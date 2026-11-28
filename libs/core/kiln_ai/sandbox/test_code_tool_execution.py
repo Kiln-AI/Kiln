@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from kiln_ai.adapters.errors import record_usage_before_cancel
+from kiln_ai.adapters.errors import record_usage_before_cancel, usage_before_cancel
 from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.project import Project
 from kiln_ai.sandbox.spawn import _spawn_lock
@@ -1760,3 +1760,66 @@ async def test_a_code_tool_that_times_out_counts_a_sub_agent_still_running(tmp_p
     assert result.usage is not None
     assert result.usage.input_tokens == 300
     assert result.usage.cost == pytest.approx(0.03)
+
+
+@pytest.mark.asyncio
+async def test_a_code_tool_stopped_by_an_outer_one_records_what_its_tools_spent(
+    tmp_path,
+):
+    """An outer code tool's timeout cancels this one while its code still runs."""
+    paid = FakeTool(
+        "kiln_tool::add_numbers",
+        "fake_add",
+        result=ToolCallResult(
+            output="3", usage=MessageUsage(input_tokens=100, cost=0.01)
+        ),
+    )
+    pct = _make_python_code_tool(
+        tmp_path,
+        "def run(x):\n    return x\n",
+        tool_allowlist=["kiln_tool::add_numbers"],
+    )
+    called = asyncio.Event()
+
+    async def child_calls_the_tool_then_waits(*, server: NestedToolServer, **_kwargs):
+        await server.serve(
+            {
+                "type": "tool_call",
+                "call_id": 1,
+                "tool_name": "fake_add",
+                "arguments": {},
+            },
+            _CollectedResponses(),
+        )
+        called.set()
+        await asyncio.sleep(30)
+        raise AssertionError("The outer code tool must stop this one")
+
+    recorded: list[MessageUsage | None] = []
+
+    async def run_like_an_outer_code_tool_server() -> None:
+        # Read inside the cancelled task, as the outer code tool's server does.
+        try:
+            await pct.run(x="go")
+        except asyncio.CancelledError as cancelled:
+            recorded.append(usage_before_cancel(cancelled))
+            raise
+
+    with (
+        patch(
+            "kiln_ai.tools.tool_registry.tool_from_id_and_project", return_value=paid
+        ),
+        patch(
+            "kiln_ai.tools.code_tool.run_bridged_child",
+            side_effect=child_calls_the_tool_then_waits,
+        ),
+    ):
+        call = asyncio.create_task(run_like_an_outer_code_tool_server())
+        await called.wait()
+        call.cancel()
+        await asyncio.wait([call])
+
+    (spent,) = recorded
+    assert spent is not None
+    assert spent.input_tokens == 100
+    assert spent.cost == pytest.approx(0.01)

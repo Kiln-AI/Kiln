@@ -28,6 +28,7 @@ from kiln_ai.adapters.errors import (
     EMPTY_RESPONSE_ERROR_MESSAGE,
     KilnRunError,
     record_usage_before_cancel,
+    take_usage_before_cancel,
 )
 from kiln_ai.adapters.litellm_utils.litellm_streaming import StreamingCompletion
 from kiln_ai.adapters.litellm_utils.tool_calls import (
@@ -360,6 +361,10 @@ class LiteLlmAdapter(BaseAdapter):
             usage.total_llm_latency_ms = (
                 usage.total_llm_latency_ms or 0
             ) + call_latency_ms
+            # Keyed by the index the reply takes once appended. Recorded before
+            # the reply is checked: a refused or empty reply was still paid for.
+            message_latency[len(messages)] = call_latency_ms
+            message_usage[len(messages)] = call_usage
 
             # Extract content and tool calls
             if not hasattr(response_choice, "message"):
@@ -373,8 +378,6 @@ class LiteLlmAdapter(BaseAdapter):
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
-            message_latency[len(messages) - 1] = call_latency_ms
-            message_usage[len(messages) - 1] = call_usage
 
             # Process tool calls if any
             if tool_calls and len(tool_calls) > 0:
@@ -1144,14 +1147,38 @@ class LiteLlmAdapter(BaseAdapter):
             tools_by_name = {
                 await tool.name(): tool for tool in await self._tools_for_execution()
             }
-            tool_call_response_messages = list(
-                await asyncio.gather(
-                    *(
-                        self._run_tool_call(tool_call, tools_by_name)
-                        for tool_call in standard_tool_calls
+            # What each call spent, for a cancellation that stops the batch:
+            # gather() then returns no results and re-raises at most one call's
+            # CancelledError (on Python 3.10, a new one).
+            finished: list[ChatCompletionToolMessageParamWrapper] = []
+            stopped: list[MessageUsage] = []
+
+            async def run_one(
+                tool_call: ChatCompletionMessageToolCall,
+            ) -> ChatCompletionToolMessageParamWrapper:
+                try:
+                    message = await self._run_tool_call(tool_call, tools_by_name)
+                except asyncio.CancelledError as cancelled:
+                    spent = take_usage_before_cancel(cancelled)
+                    if spent is not None:
+                        stopped.append(spent)
+                    raise
+                finished.append(message)
+                return message
+
+            try:
+                tool_call_response_messages = list(
+                    await asyncio.gather(
+                        *(run_one(tool_call) for tool_call in standard_tool_calls)
                     )
                 )
-            )
+            except asyncio.CancelledError as cancelled:
+                spent = MessageUsage.from_trace(finished)
+                for usage in stopped:
+                    spent += usage
+                if not spent.is_empty():
+                    record_usage_before_cancel(cancelled, spent)
+                raise
 
         if (
             assistant_output_from_toolcall is not None

@@ -111,6 +111,15 @@ def usage_before_cancel(cancelled: BaseException) -> MessageUsage | None:
     return usage if isinstance(usage, MessageUsage) else None
 
 
+def take_usage_before_cancel(cancelled: BaseException) -> MessageUsage | None:
+    """Like `usage_before_cancel`, and clears it, so a caller that records the
+    spend again on another cancellation (or this one) counts it once."""
+    usage = usage_before_cancel(cancelled)
+    if hasattr(cancelled, _SPEND_BEFORE_CANCEL_ATTR):
+        delattr(cancelled, _SPEND_BEFORE_CANCEL_ATTR)
+    return usage
+
+
 class StructuredOutputParseError(ValueError):
     """Raised when a structured-output task's model response is the wrong
     shape: not valid JSON, or valid JSON that isn't the object the task needs

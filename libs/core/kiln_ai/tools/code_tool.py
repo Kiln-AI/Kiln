@@ -10,6 +10,7 @@ the shared bridge.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -146,12 +147,22 @@ class PythonCodeTool(KilnToolInterface):
         self, context: ToolCallContext | None, kwargs: dict[str, Any]
     ) -> ChildOutcome:
         server = self._build_server(context)
-        result = await run_bridged_child(
-            target=child_main,
-            args=(self._code_tool.code, kwargs),
-            timeout_s=float(self._code_tool.timeout_seconds),
-            server=server,
-        )
+        try:
+            result = await run_bridged_child(
+                target=child_main,
+                args=(self._code_tool.code, kwargs),
+                timeout_s=float(self._code_tool.timeout_seconds),
+                server=server,
+            )
+        except asyncio.CancelledError as cancelled:
+            # Whoever stopped this code tool (an outer code tool's timeout)
+            # still counts what the tools its code called spent.
+            # Function-local: tools/ and adapters/ import each other.
+            from kiln_ai.adapters.errors import record_usage_before_cancel
+
+            if server.usage is not None:
+                record_usage_before_cancel(cancelled, server.usage)
+            raise
         outcome = _bridge_result_to_outcome(result)
         outcome.usage = server.usage
         return outcome

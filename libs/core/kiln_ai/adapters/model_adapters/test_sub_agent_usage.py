@@ -622,6 +622,27 @@ async def test_a_sub_agent_that_fails_after_a_grandchild_call_adds_both(
     assert_usage(run.cumulative_usage, **total)
 
 
+@streamed_or_not
+async def test_a_sub_agent_whose_reply_is_refused_adds_that_paid_call(
+    agents, provider, streamed
+):
+    child = agents.add("child")
+    parent = agents.add("parent", sub_agents=(child,))
+    parent_calls_child_once(provider, parent)
+    refusal = reply(None, cost=0.02, input_tokens=2000, output_tokens=5)
+    refusal.choices[0].finish_reason = "content_filter"
+    provider.script(child, refusal)
+
+    run = await run_agent(agents.adapter(parent), "go", streamed)
+
+    (tool_message,) = tool_messages(run)
+    assert tool_message["is_error"] is True
+    assert_usage(tool_message["usage"], cost=0.02, input_tokens=2000, output_tokens=5)
+    total = {"cost": 0.023, "input_tokens": 2220, "output_tokens": 20}
+    assert_usage(run.usage, **total)
+    assert_usage(run.cumulative_usage, **total)
+
+
 async def test_a_run_ending_sub_agent_error_still_fails_the_parent(agents, provider):
     child = agents.add("child")
     parent = agents.add("parent", sub_agents=(child,))
@@ -919,6 +940,33 @@ class _Responses:
         self.messages.append(msg)
 
 
+def start_ask_child_through_a_code_tool_server(
+    agents: Agents, caller: Task
+) -> tuple[NestedToolServer, asyncio.Task[None]]:
+    """The path a code tool's timeout takes, without the child process: the
+    bridge's server runs the caller's `ask_child` call as a task."""
+    tools = agents.run_config(caller).run_config_properties.tools_config
+    assert tools is not None
+    server = NestedToolServer(
+        allowlist=tools.tools,
+        project=agents.project,
+        task=None,
+        context=ToolCallContext(allow_saving=False),
+    )
+    call = asyncio.create_task(
+        server.serve(
+            {
+                "type": "tool_call",
+                "call_id": 1,
+                "tool_name": "ask_child",
+                "arguments": {"input": "question"},
+            },
+            _Responses(),
+        )
+    )
+    return server, call
+
+
 @pytest.mark.parametrize(
     "stopped_in",
     ["its_own_model_call", "its_own_sub_agent_call"],
@@ -926,8 +974,7 @@ class _Responses:
 async def test_a_code_tool_counts_a_sub_agent_it_stops_mid_run(
     agents, provider, stopped_in
 ):
-    """The path a code tool's timeout takes, without the child process: the
-    bridge's server runs the sub-agent call as a task, then cancels it."""
+    """A code tool's timeout cancels the sub-agent call it is serving."""
     grandchild = agents.add("grandchild")
     child = agents.add("child", sub_agents=(grandchild,))
     caller = agents.add("caller", sub_agents=(child,))
@@ -944,26 +991,7 @@ async def test_a_code_tool_counts_a_sub_agent_it_stops_mid_run(
             child, reply(calls=(("k1", "ask_grandchild"),), **paid_first_call)
         )
         provider.script(grandchild, hang)
-    tools = agents.run_config(caller).run_config_properties.tools_config
-    assert tools is not None
-    server = NestedToolServer(
-        allowlist=tools.tools,
-        project=agents.project,
-        task=None,
-        context=ToolCallContext(allow_saving=False),
-    )
-
-    call = asyncio.create_task(
-        server.serve(
-            {
-                "type": "tool_call",
-                "call_id": 1,
-                "tool_name": "ask_child",
-                "arguments": {"input": "question"},
-            },
-            _Responses(),
-        )
-    )
+    server, call = start_ask_child_through_a_code_tool_server(agents, caller)
     await hang.reached.wait()
     call.cancel()
     await asyncio.wait([call])
@@ -971,3 +999,46 @@ async def test_a_code_tool_counts_a_sub_agent_it_stops_mid_run(
     # The child's finished call is counted; the call still in flight is not.
     assert call.cancelled()
     assert_usage(server.usage, **paid_first_call)
+
+
+async def test_a_code_tool_counts_the_parallel_calls_of_a_sub_agent_it_stops(
+    agents, provider
+):
+    """The sub-agent waits on two calls of its own: one finished, one running."""
+    fast = agents.add("fast")
+    slow = agents.add("slow")
+    child = agents.add("child", sub_agents=(fast, slow))
+    caller = agents.add("caller", sub_agents=(child,))
+    hang = Hang()
+    provider.script(
+        child,
+        reply(
+            calls=(("k1", "ask_fast"), ("k2", "ask_slow")),
+            cost=0.01,
+            input_tokens=1000,
+            output_tokens=10,
+        ),
+    )
+    provider.script(
+        fast, reply("fast answer", cost=0.1, input_tokens=10000, output_tokens=100)
+    )
+    # Slower than `fast`, so `fast` has finished when `slow` hangs.
+    provider.script(
+        slow,
+        reply(
+            calls=(("s1", "no_such_tool"),),
+            cost=1.0,
+            input_tokens=100000,
+            output_tokens=1000,
+        ),
+        hang,
+        delay_s=0.05,
+    )
+
+    server, call = start_ask_child_through_a_code_tool_server(agents, caller)
+    await hang.reached.wait()
+    call.cancel()
+    await asyncio.wait([call])
+
+    assert call.cancelled()
+    assert_usage(server.usage, cost=1.11, input_tokens=111000, output_tokens=1110)
