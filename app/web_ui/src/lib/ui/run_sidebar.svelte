@@ -271,12 +271,9 @@
     return total
   }
 
-  // Base usage for the Usage panel. Multiturn shows the whole conversation via
-  // the run's cumulative_usage (sum across every turn in the trace, including
-  // seeded prior turns); single-turn shows the run's own usage. Both hold the
-  // cost and tokens of subtasks whose tool message carries `usage`; older runs
-  // get theirs added from subtask_usage. cumulative_usage can be null on
-  // records predating the field, so fall back to the run's usage.
+  // cumulative_usage is null on records older than that field. Both usages
+  // already hold the cost and tokens of subtasks whose tool message carries
+  // `usage`; subtask_usage adds only the older ones.
   $: base_cost = is_multiturn
     ? run?.cumulative_usage?.cost ?? run?.usage?.cost ?? 0
     : run?.usage?.cost ?? 0

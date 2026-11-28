@@ -531,6 +531,26 @@ describe("usage_properties", () => {
     )
   })
 
+  it("says subtask cost is included only when it is", () => {
+    const latency_tooltip = (subtasks: SubtaskUsage) =>
+      usage_properties(run_usage, subtasks, {
+        cost: false,
+        latency: false,
+      }).find((row) => row.name === "Total Latency")?.tooltip
+
+    expect(latency_tooltip(eval_run_subtasks)).toContain(
+      "Their cost and tokens are included.",
+    )
+    // An older eval run: no subtask run was saved and its tool messages have
+    // no usage, so cost and tokens leave the subtasks out too.
+    const older = latency_tooltip({
+      ...eval_run_subtasks,
+      cost_complete: false,
+    })
+    expect(older).toContain("eval run")
+    expect(older).not.toContain("cost and tokens are included")
+  })
+
   it("shows the run's own figures with no warning when there are no subtasks", () => {
     const rows = usage_properties(run_usage, null, {
       cost: false,
