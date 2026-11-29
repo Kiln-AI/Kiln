@@ -28,7 +28,7 @@ A line number of a route is the line of its decorator. All line numbers are thos
 - What an agent should do with a route that it has is said in the skill, in an HT role file or in an HT prompt. Kiln does not check it.
 - This document names the rule where it says why a call is or is not refused: the eval-input reads of the review role (3.3), the two run lists (6.1), the eval job route (section 10) and test scores (11.1).
 
-The owner's decisions are applied. Three points have no decision of the owner yet. Each is marked with the words "Proposed, to be confirmed by the owner": a run in the middle of a multi-turn chain (5.2), a record whose source item is gone (5.3), and the place where the opt-out URL is written (11.3). What is not known is in section 14.2.
+The owner's decisions are applied. One point has no decision of the owner yet. It is marked with the words "Proposed, to be confirmed by the owner": a record whose source item is gone (5.3). What is not known is in section 14.2.
 
 ## 1. The package
 
@@ -559,7 +559,7 @@ The split names come from the eval definitions only. The name of a tag is never 
 Two known limits:
 
 - **The results route looks only at the split that the request names** (`require_rows`). An item that is train in one eval and held out in another is returned in the train rows of the first eval. This is accepted (functional spec 5.3). A direct read of that item is still refused.
-- **A run in the middle of a multi-turn chain. Proposed, to be confirmed by the owner.** `Task.runs()` gives only the last run of a chain to a split (`libs/core/kiln_ai/datamodel/task.py:214-258`). The helper tests a middle run with the filter on the run's own fields. The proposal: a middle run that does not pass the filter is readable by id, also when the last run of its chain is withheld. No list returns a middle run, and the chain route of a withheld run is refused, so a caller does not learn such an id from the API.
+- **A run in the middle of a multi-turn chain** (decided by the owner, 2026-11-29). `Task.runs()` gives only the last run of a chain to a split (`libs/core/kiln_ai/datamodel/task.py:214-258`). The helper tests a middle run with the filter on the run's own fields. A middle run that does not pass the filter is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the [backlog](../backlog.md). No list returns a middle run, and the chain route of a withheld run is refused, so a caller does not learn such an id from the API.
 
 ### 5.3 The item key of each kind of record
 
@@ -903,7 +903,7 @@ This section also gives the texts for the further lines that a search found. A s
 - **Release note line:** "Kiln's MCP server now withholds held-out eval data by default. An agent on `/mcp` cannot read the items, result rows or traces of val and test splits, or test scores. It can read val scores as numbers, and it can start eval jobs on every split. It can run a test eval and give the user the link to the compare view, where the user reads the test results. It gets a list of runs only when it passes `exclude_eval_sets` with `val` and `test`."
 - **The Connect page does not change** (`app/web_ui/src/routes/(app)/settings/connect_agent/connect_agent.ts:7` keeps `MCP_PATH = "/mcp"`).
 - **The opt-out URL** (`/mcp/open`) is not written in the skill or in any error text: an agent must not learn from Kiln how to get another role (functional spec 5.4).
-- **Where the opt-out URL is written. Proposed, to be confirmed by the owner.** The functional spec (5.8) says that the opt-out URL is in the docs. The proposal: it is written in `app/mcp/README.md` only, and not in `docs/agent_install.md`, because agents read that file.
+- **Where the opt-out URL is written** (decided by the owner, 2026-11-29). It is written in `app/mcp/README.md` only, and not in `docs/agent_install.md`, because agents read that file.
 
 ## 12. Tests
 

@@ -347,6 +347,8 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
   - For a rating score with no p value, significance is read from the ends of the interval before rounding, as Kiln's statistics do. HT rounded them to four places first.
 
 - **The two run lists.** They get the parameter `exclude_eval_sets`. A caller whose role withholds item data must pass it; the runs of those splits are then left out, with no count. Without it the request is refused, and the error names the parameter, so that a caller finds it at once.
+- **A run in the middle of a multi-turn chain** is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the backlog.
+- **The opt-out URL** (`/mcp/open`) is written in `app/mcp/README.md` only.
 - **The baseline reviewer and expected outputs.** Nothing is blocked: it is train data. Its prompt says not to use expected outputs, because its job is to judge the design.
 
 **The tool lock** (decided by the owner, 2026-11-29). `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. Loop code checks it before a run config is measured or promoted, and that is enough: no check is added at the moment of creation. The gateway also refused to archive a locked skill or code tool; that protection is lost, and accepted, because an agent can undo an archive. What is added is guidance: the builder and the probe are told of the locked tools in their input and their prompt (5.4). Today only the planner is told.
