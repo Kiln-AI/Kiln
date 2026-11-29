@@ -226,7 +226,7 @@ class EvalAccess:
 1. **Check the sandbox first.** The agent CLIs' connection to Kiln's MCP server over HTTP was verified many times in the MCP project. What is new here is HT's own sandbox settings: the shell's network is off, and the session may read only named folders. So the first step runs each of the three CLIs with those settings, calls both tools, and opens a file that `call_kiln_api` saved.
 2. Move what loop code imports out of `gateway/` (below).
 3. Port the role files into Kiln's skill.
-4. Switch the dispatch to the role URLs, and the prompts to the role files.
+4. Switch the dispatch to the role URLs, and the prompts to the role files, with the loop code that takes the place of the gateway's rules and tools (5.4).
 5. Make loop code import the shared functions, and remove HT's copies.
 6. Remove the rest.
 

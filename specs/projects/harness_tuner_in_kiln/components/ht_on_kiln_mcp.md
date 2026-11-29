@@ -246,7 +246,7 @@ It takes the place of the gateway skill. It is new text, at most 30,000 characte
 5. **How you reach Kiln.** Read `references/knowledge/api_docs/calling_the_kiln_api.md` before the first call. Read the endpoint doc before you call its endpoint. The ids of the project and the task are in your prompt; put them in each path. You have no other way to Kiln: the project's files are not readable and your shell has no network.
 6. **Long answers.** `body_limit`, `jq_filter` and a saved file. A saved file is in a folder that only sessions of your connection's role can read. Search it with your file tools.
 7. **What your connection refuses, and why.** Per Kiln role, in words, with a pointer to `references/knowledge/train_val_test.md`: item data of val and test; numbers of val and test (the val readers see val numbers); for the three train-side roles, the memory record tagged `val`, which is hidden, and a write of the tag `val` or `baseline`, or an update of a record that carries one of them; a route that is not in your role, such as a delete, a change of the task or of an eval, and the plain run route. The `baseline` record is not hidden: the prompt of a train-side agent says never to read it, and that is guidance (4.2). A refusal is an answer. Do not look for another way. Say what you needed in what you return.
-8. **The owner's restrictions.** The builder and the probe get the allowed models in their input, and their role file and prompt say to use no other. The locked tools are in the same input. Code checks each run config after you return it (6.1).
+8. **The owner's restrictions.** The builder and the probe get the allowed models in their input, and their role file and prompt say to use no other. The locked tools are in the same input. Code checks each run config that a builder returns (6.1).
 9. **Sequences.** The Kiln roles do not all have the routes of each sequence. So each sequence names the Kiln roles that have its routes (`roles.md`, 3.3):
    - One run config by id (tool 4): all four roles.
    - Train results and the trace as text (15, 16): `tuner_build`, `tuner_plan` and `tuner_review`. The read of a whole run: `tuner_build` and `tuner_plan` only.
@@ -332,7 +332,7 @@ The tail keeps the target block, the input and the output rules. Its two sentenc
   - "You have two tools: `call_kiln_api` and `kiln_skill`."
   - "To read a path of the Kiln skill, call `kiln_skill` with that exact path as `path`." This sentence is here, in HT's own text, because Kiln's check keeps the tool's name out of the skill's files.
   - "First read `references/client_guidance/harness_tuner/every_role.md`. Then read your role file, which this prompt names."
-  - "The project's files are not readable in this session, and your shell has no network. Your connection refuses val and test data. A refusal is final."
+  - "The project's files are not readable in this session, and your shell has no network. Your connection refuses the val and test data that your role may not read. A refusal is final."
 - The host and the project path stay out of the prompt (`_PROMPT_EXCLUDED`, `:723-725`). The URL is in the MCP config only.
 
 ### 4.2 Each template
@@ -394,7 +394,7 @@ STATS_READER_ROLES = frozenset({"batch_plan", "create_experiment_rc", "probe",
 
 ### 5.3 The MCP config files
 
-`render_run_configs` (`HT:cli.py:991-1250`) still writes `mcp_config.json` (the preflight) and one `mcp_config.<role>.json` for each key of `KILN_ROLE`.
+`render_run_configs` (`HT:cli.py:991-1250`) still writes `mcp_config.json` (the preflight) and one `mcp_config.<role>.json` for each other key of `KILN_ROLE`.
 
 | Place | Today | After |
 |---|---|---|
@@ -441,7 +441,9 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 `ClaudeCliDispatcher.preflight` (`HT:dispatch/claude_cli.py:1099-1150`) still runs one small session before the first wave. Its prompt asks for two calls: the API tool with `GET /ping`, and the skill tool with the path of the entry file. The session returns the answer of the ping and the first line of the file. A failure is fatal, as today. The error text names Kiln's MCP server and the role URL in place of the gateway.
 
-## 6. Phase 4, step 5: loop code
+## 6. Phase 4, steps 4 and 5: loop code
+
+Parts 6.1 to 6.6 land with step 4, in one change with the prompts and the dispatch: the prompts of section 4 name the fields that these parts add, and step 4 takes away the gateway tools that these parts replace. Part 6.7 and section 7 are step 5.
 
 ### 6.1 The check of each run config that an agent made
 
@@ -449,8 +451,8 @@ Each session with a connection may read the folder of its Kiln role and no other
 - **New function** `built_rc_refusal(ctx, rc_id, parent_rc_id) -> str | None` in `HT:orchestrator.py`, beside `policy_refusal` (`:3271`). It returns the first reason, in this order:
   1. The run config is not in the task's list, or its type is not `kiln_agent`.
   2. The model policy refuses its pair: `ctx.model_policy.refusal(provider, model)`, then the models that the preflight flagged, as `require_policy` does (`:3356-3372`). The baseline chain is exempt, as today.
-  3. The parent check, with the rules of `HT:rc_inherit.py`. It calls `inherit(parent_properties, candidate_properties, RC_PROP_KEYS)`. An `InheritError` is a reason: a frozen property changed, or OpenRouter's zero data retention was dropped. A property in the returned list `carried` is a reason too: the candidate dropped a property of its parent that HT does not manage. The gateway carried such a property in silence; now the agent builds the whole body, and code checks it.
-- **On a refusal.** The event `model_policy_refused` for reason 2, as today. A new event `built_rc_refused` with `item_id`, `rc_id` and `reason` for reasons 1 and 3. The check raises `ModelPolicyRefused` (`HT:analysis.py:165`) with the reason, so the item ends as it ends today when `rc_guard` raises inside the measurement (`HT:analysis.py:1280-1281`). There is no rebuild.
+  3. The parent check, with the rules of `HT:rc_inherit.py`. It calls `inherit(parent_properties, candidate_properties, RC_PROP_KEYS)`. An `InheritError` is a reason: a frozen property changed, or OpenRouter's zero data retention was dropped. A property in the returned list `carried` is a reason too: the candidate dropped a property of its parent that HT does not manage. The gateway carried such a property in silence; now the agent builds the whole body, and code checks it. **Proposed, to be confirmed by the owner:** that a dropped property refuses the run config. The owner's decision says only that loop code checks the result against the parent.
+- **On a refusal.** The event `model_policy_refused` for reason 2, as today. A new event `built_rc_refused` with `item_id`, `rc_id` and `reason` for reasons 1 and 3. The check raises `ModelPolicyRefused` (`HT:analysis.py:165`) with the reason, so the item ends as it ends today when `rc_guard` raises inside the measurement (`HT:analysis.py:1280-1281`). There is no rebuild, as today for a run config that `rc_guard` refuses.
 - **Not changed.** `rc_guard` still runs before each eval job. The tool lock keeps its check there and at the gate (`tool_lock_refusal`, `HT:orchestrator.py:3286-3312`; `:1421-1430`). No check is added when a run config is created, and none of an archive.
 - **Not checked by code:** an agent's own quick runs. A probe makes a run config and runs it in its own session, and a builder can run its run config before it returns it. The owner accepted this (functional spec 6.4, loss 8).
 - **Tests** (`HT-tests:test_items.py`): a build on a model outside the policy never reaches the review step; a build that changes a frozen property is refused; a build that drops a property of its parent is refused; a build that leaves OpenRouter and drops `openrouter_routing` passes; a reused run config is checked; the rebuild is checked.
@@ -469,7 +471,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 - **Filled** by one new helper in `HT:orchestrator.py`, which returns the values that the planner's input gets today (`:1062-1070`). It is used at `HT:items.py:792`, at the rebuild (`:1365`) and at `:572`.
 - **The prompts** (`create_experiment_rc.md`, `probe.md`) gain one paragraph:
-  - "Use only a model of `allowed_models`. Code refuses a run config on any other model after you return it."
+  - "Use only a model of `allowed_models`." The builder's prompt adds: "Code refuses a run config on any other model after you return it." The probe's prompt does not: code does not check a probe's run config (6.1).
   - "When `locked_tools` is not empty: every new run config must keep these tools, with the same tool ids as the baseline run config. Do not drop one, do not replace one, and do not put one behind a code tool. Do not archive one of them."
 - **The role files** (`builder.md`, `probe_agent.md`) say the same of the models: use a model of `allowed_models`, and no other. Their sentences on a model that the gateway refuses are rewritten for this, and the sentence diff lists them under the class "Gateway tool" (3.9).
 - **The concurrency** (decided in the architecture; to be confirmed by the owner). The builder and the probe are the agents that start runs. Their two inputs gain one more field, `max_concurrent_evals`, which holds the user's `--max-concurrent-evals` value. Their prompts gain one sentence: "Use `max_concurrent_evals` as the `concurrency` of each eval job that you start." No role file and no shared file fixes a number. The gateway held all the runs of a session under this value; now it is guidance, and code does not limit what an agent starts (6.8).
@@ -544,7 +546,7 @@ HT gains a dependency on `kiln-server`. Each function below is called from the s
 - A shared function can take other arguments than HT's copy. For example `fewest_significant_wins(test, n, room, alpha)` takes the place of `fewest_wins(score_type, n, room)`. The caller passes `paired_test(spec.type)` and `1 - 0.95`. The caller stays where it is.
 - **The noise check** (`--noise-check`) does what it does today. It calls Kiln's floor functions where it called HT's copy.
 - **`significant`** in the shared paired comparison reads the unrounded p value (functional spec 4.5). HT compared a rounded value. The owner accepted the difference.
-- **The contract preflight** (`HT:contract.py`) checks the answer shapes of `POST /api/statistics` on the live server. When `_stats_row` no longer calls that route, the two statistics fixtures (`:32-43`) go. Its checks of the result rows stay.
+- **The contract preflight** (`HT:contract.py`) checks the answer shapes of `POST /api/statistics` on the live server. When `_stats_row` no longer calls that route, the two statistics fixtures (`:32-43`) go. Its checks of the result rows stay: they are existing loop code, and the rule is minimal rewrites. **Proposed, to be confirmed by the owner:** 8.1, row 10, removes the start-up probe of Kiln's API list because HT and Kiln are one release; the same reason could remove this check too.
 - **Tests with pinned values.** Each HT test that pins a floor, an interval or a comparison value has a Kiln test with the same value since phase 2. The HT test goes with the function (section 9).
 
 ## 8. Phase 4, step 6: removals
@@ -557,21 +559,21 @@ Each row is one commit that leaves the suite green. A piece that the unused gate
 |---|---|---|---|
 | 1 | The role skill files: the seven role skills (9 files, 3,075 lines) and `kiln-harness-tuner-gateway` (407 lines) | 3,482 lines | Steps 3 and 4 |
 | 2 | The skills `memory` (96 lines), `experiment-costing` (264), `kiln-task-setup` (60), `kiln-harness-tuner-code-tool-authoring` (10 files, 1,068) | 1,488 lines | Step 3 |
-| 3 | `kiln-harness-tuner-knowledge` (81 files, 7,236 lines); `HT:knowledge/` (6 modules, 1,334 lines); the maintenance skill of HT, `app/harness-tuner/.agents/skills/knowledge-maintenance/` (5 files, 507 lines) | 9,077 lines | 6.7, the smell titles |
+| 3 | `kiln-harness-tuner-knowledge` (81 files, 7,236 lines); `HT:knowledge/` (6 modules, 1,334 lines); the maintenance skill of HT, `app/harness-tuner/.agents/skills/knowledge-maintenance/` (5 files, 507 lines), with the entry `app/harness-tuner/.agents/skills` in the root config of ruff, which phase 1 added for it | 9,077 lines | 6.7, the smell titles |
 | 4 | `kiln-api`, the API reference docs (291 files, 23,588 lines) | 23,588 lines | Step 3 |
-| 5 | The skill-copying code: `HT:install_agents.py` (365 lines), `HT:agent_files/AGENTS.md`, `HT:agent_files/claude/settings.json` and `.mcp.json`, then the empty folder `agent_files/`; the console script `harness-tuner-install-agents`; the entries for `agent_files/` in the root config of ruff and of ty | About 380 lines | 5.6 |
+| 5 | The skill-copying code: `HT:install_agents.py` (365 lines), `HT:agent_files/AGENTS.md`, `HT:agent_files/claude/settings.json` and `.mcp.json`, then the empty folder `agent_files/`; the console script `harness-tuner-install-agents`; the entries that phase 1 and the type check phase added for `agent_files/`: the exclude in the root config of ruff, the exclude in the root config of ty, the line in the root `.gitattributes`, and the line in HT's `.gitignore` that keeps `agent_files/claude/.mcp.json` | About 380 lines | 5.6 |
 | 6 | `src/kiln_api_mcp/` (3 modules, 338 lines); the console script `kiln_api_mcp`; its entry in the wheel's package list | 338 lines | 5.4 |
 | 7 | `HT:skill_installer/` (3 modules, 575 lines); the console script `harness-tuner-skill-installer-mcp` | 575 lines | 6.7, the skill files |
 | 8 | Loop code's use of the model catalogue: the fetch at run start and the write of its snapshot (`HT:cli.py:1587-1588`); the option `--no-model-catalog` (`HT:cli.py:427`, `:804`, `:1587`; `HT:onboarding/flow.py:174`, `:237`); the events `model_catalog` and `model_catalog_unavailable` (`HT:cli.py:1348-1356`); each import of `model_catalog` in loop code. The package `HT:model_catalog/` (6 modules, 777 lines) is not in this row: the gateway imports it, so it stays until phase 6 | About 40 lines | 6.7, model information |
 | 9 | `HT:smells/detectors/`, `HT:smells/thresholds.py`, `HT:smells/model.py`, and the functions of section 7 | About 1,100 lines | Section 7 |
 | 10 | The start-up probes of Kiln's API list: `REQUIRED_APIS`, `missing_apis` and the read of `/openapi.json` in `HT:onboarding/kiln_check.py:44-51`, `:76-93`, `:166-174`; `EvalJobDriver.judge_free` (`HT:job_drives.py:236-263`) and the judged fallback that it guards (`:345-360`, `:399-425`). The `/ping` check stays. The step line shows "running at <host>" | About 150 lines | Phases 2 and 3 are in the same release |
 | 11 | The eval-building option, in full (8.2) | About 190 lines in `src` | Step 4, and the check of old run records (8.2) |
-| 12 | Loop code's part in the run-folder files that only the gateway read or wrote: `gateway_created.jsonl`, `gateway_memory.jsonl`, `val_summary.json`, `model_policy.json`, `restrictions.json`, `model_catalog.json`. Their entries of `RUN_DIR_ENTRIES` (`HT:cli.py:934-949`) go, and so do the lines of loop code that write them (the policy copy, `HT:cli.py:1593-1598` and `HT:orchestrator.py:3418`; the catalogue snapshot, `HT:cli.py:1587-1588`; the call of `write_restrictions`, `HT:orchestrator.py:3345`). The functions and constants that the gateway or its tests import stay until phase 6: `write_restrictions`, `load_tool_lock`, `RESTRICTIONS_FILE`, `VAL_SUMMARY_FILE`, `MEMORY_FILE`, `write_catalog`. `train_set.json` stays: the generality check reads it | — | 6.4, 6.5 |
+| 12 | Loop code's part in the run-folder files that only the gateway read or wrote: `gateway_created.jsonl`, `gateway_memory.jsonl`, `val_summary.json`, `model_policy.json`, `restrictions.json`, `model_catalog.json`. Their entries of `RUN_DIR_ENTRIES` (`HT:cli.py:934-949`) go, and so do the lines of loop code that write them (the policy copy, `HT:cli.py:1593-1598` and `HT:orchestrator.py:3418`; the call of `write_restrictions`, `HT:orchestrator.py:3345`; the catalogue snapshot went in row 8). The functions and constants that the gateway or its tests import stay until phase 6: `write_restrictions`, `load_tool_lock`, `RESTRICTIONS_FILE`, `VAL_SUMMARY_FILE`, `MEMORY_FILE`, `write_catalog`. `train_set.json` stays: the generality check reads it | — | 6.4, 6.5 |
 
 - The gateway's code is not removed in this phase. It is not used. Its tests still run and pass.
 - What stays in this phase only because the gateway imports it: the package `HT:model_catalog/`; the functions and constants of row 12; `GATEWAY_RUN_TAG`. Phase 6 deletes each one (11.4).
 - The two tests of the judged fallback of `EvalJobDriver` go in row 10 (section 9). They are tests of loop code. No test of the gateway uses the fallback.
-- `pyproject.toml` of HT loses three console scripts (`:41`, `:43`, `:44`) and the package `src/kiln_api_mcp`. It gains the dependencies `kiln-server` and `kiln-mcp-server`. The dependency `jq` goes when no module that stays imports it; this is checked in row 6. The dependency `mcp` stays in this phase: the gateway's server imports it.
+- `pyproject.toml` of HT loses three console scripts (`:41`, `:43`, `:44`) and the package `src/kiln_api_mcp`. It gains the dependencies `kiln-server` and `kiln-mcp-server`, each with a workspace source. `kiln-mcp-server` is not on PyPI, and the `kiln-server` on PyPI can be older than the shared code. So from this phase the smoke script cannot install HT's wheel from PyPI alone: it builds the wheels of the workspace members that HT depends on and installs from that folder (not verified). The dependency `jq` goes when no module that stays imports it; this is checked in row 6. The dependency `mcp` stays in this phase: the gateway's server imports it.
 
 ### 8.2 The eval-building option
 
@@ -665,11 +667,11 @@ HT's suite stays offline: no live server and no model spend.
 | `test_job_drives.py` | 462, 20 | Stays. `test_an_older_server_gets_judged_jobs_and_one_log_line` and `test_a_legacy_default_judge_falls_back_to_judged_jobs` go. The one gateway test (`:387`) stays until phase 6 |
 | `test_rc_inherit.py` | 242, 18 | Stays until phase 6 as it is |
 | `test_restrictions.py` | 707, 43 | Stays. A test of loop code that reads a run-folder file which loop code no longer writes (8.1, row 12) asserts the value in the context in its place. `TestTheGatewayEnforcesTheToolLock` (9 tests) and the tests of `write_restrictions` and `load_tool_lock` stay until phase 6 as they are |
-| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6 as they are, and pass. Each piece that they import stays until then (section 2, and 8.1) |
-| `test_cli_reference.py`, `test_docs.py` | 345, 9; 388, 9 | Stay. The docs change, not the tests |
+| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6, and pass. One edit: `test_gateway.py` imports `trainset` from its new place (`:31`, `:105`), because step 2 moves that module. Each other piece that they import stays until phase 6 (section 2, and 8.1) |
+| `test_cli_reference.py`, `test_docs.py` | 345, 9; 388, 9 | Stay, with edits. `test_cli_reference.py` imports `install_agents` (`:37`, `:50`); `test_docs.py` reads `agent_files/AGENTS.md` and the maintenance skill (`:52`, `:59`). Those lines go with the files (8.1, rows 3 and 5). The other tests follow the docs, which change |
 | `fake_dispatcher.py` | 139 | Loses `eval_build` (`:99-100`) |
-| `packaging/smoke_installed_wheel.py`, `packaging/fake_claude.py` | 617; 119 | Rewritten: the fake CLI reads the `kiln` entry; the smoke test checks the console scripts that are left |
-| New: `test_mcp_hook.py`, `test_kiln_roles.py`, `test_trace_stats.py`, `test_trainset.py` | — | The hook; the role map and the info call; the statistics files; the 7 tests of `TestTheTrainSet` (moved in phase 6) |
+| `packaging/smoke_installed_wheel.py`, `packaging/fake_claude.py` | 617; 119 | Rewritten: the fake CLI reads the `kiln` entry; the smoke test checks the console scripts that are left, and installs HT's wheel with the wheels of the workspace members it depends on (8.1) |
+| New: `test_mcp_hook.py`, `test_kiln_roles.py`, `test_trace_stats.py`, `test_trainset.py` | — | The hook; the role map and the info call; the statistics files. `test_trainset.py` is made in phase 6, not in phase 4: it gets the 7 tests of `TestTheTrainSet` when `test_gateway.py` is deleted (11.4) |
 
 No test is skipped. A test that is deleted has its reason in this table.
 
@@ -807,7 +809,7 @@ After the role tests, the audit and the runs pass, one change deletes:
 
 | What | Where |
 |---|---|
-| The gateway package: `__init__.py` (1 line), `errors.py` (7), `hook.py` (89), `model_info.py` (382), `models.py` (864), `ops.py` (2,144), `server.py` (135), `trace_files.py` (what phase 4 left), `trainset.py` (what phase 4 left) | `HT:gateway/` |
+| The gateway package: `__init__.py` (1 line), `errors.py` (7), `hook.py` (89), `model_info.py` (382), `models.py` (864), `ops.py` (2,144), `server.py` (135), `trace_files.py` (what phase 4 left). `trainset.py` is not in the package any more: step 2 of phase 4 moved it | `HT:gateway/` |
 | The model catalogue package (6 modules, 777 lines): `__init__.py` (31), `build.py` (445), `fetch.py` (90), `providers.py` (56), `schema.py` (116), `store.py` (39). Since phase 4 only the gateway imports it | `HT:model_catalog/` |
 | The console script `harness-tuner-gateway-mcp`. The dependency `mcp`, when no module that is left imports it | `app/harness-tuner/pyproject.toml` |
 | Functions and constants that phase 4 left only for the gateway and its tests: `load_tool_lock` and `write_restrictions` with `RESTRICTIONS_FILE` (`HT:restrictions.py:388-400`); `VAL_SUMMARY_FILE` (`HT:orchestrator.py`); `MEMORY_FILE` (`HT:memory_feed.py`); `GATEWAY_RUN_TAG` and its place in `LOOP_TASK_RUN_TAGS` (`HT:reconcile.py:50-55`) | Loop code |
@@ -870,3 +872,4 @@ If the proof fails and cannot be fixed:
 15. What an agent sends as `concurrency` when the user set `--max-concurrent-evals` to 0, which means no limit, or to a number above the largest value that Kiln's eval job takes (6.2).
 16. Which tests of `test_restrictions.py` read a run-folder file that loop code no longer writes after phase 4 (9.2).
 17. That the part of the planner's entry text which 3.1 names as not ported, about 1,900 characters, is text that Kiln's index holds. The two texts were compared by reading, not by a diff. The sentence diff lists each sentence (3.9).
+18. That the smoke script can install HT's wheel with wheels built from the workspace members it depends on, and that the wheel of `kiln-mcp-server` holds `skill_checks` and the skill tree (8.1, 6.7).
