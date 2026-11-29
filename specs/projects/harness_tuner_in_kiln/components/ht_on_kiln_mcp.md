@@ -742,7 +742,7 @@ The role tests run against Kiln's real app, in Kiln's test suite, beside the rol
 | `test_the_val_readers_get_the_code_assembled_tables` | 1 | For `tuner_val`: the four summary routes with `split=val` and the paired comparison on val return numbers; a val row and a val trace are refused; each route that writes is refused. The loop test of 6.4 covers the tables in the input |
 | `TestTraceFiles` | 7 | The trace as text of a run that was made from a val item is refused for each tuner role. The other tests pin HT's file layout: Kiln tests its route (phase 2), and `test_trace_stats.py` tests the statistics |
 | `TestTheAnswerCap`, `test_a_tool_answer_is_text_only` | 4, 1 | None. `body_limit`, `jq_filter` and the saved file are Kiln's, with Kiln's tests. Loss 14 |
-| `test_restrictions.py::TestTheGatewayEnforcesTheToolLock` | 9 | None. The owner decided: loop code checks the lock before a measurement or a promotion, and nothing checks an archive (architecture, section 10). The 34 other tests of the file stay |
+| `test_restrictions.py::TestTheGatewayEnforcesTheToolLock` | 9 | None. The owner decided: loop code checks the lock before a measurement or a promotion, and nothing checks an archive (architecture, section 10). The 34 other tests of the file are not fence tests of the gateway; 11.4 gives the fate of the file |
 | `test_rc_inherit.py` | 18 | None in Kiln. The tests of `inherit` are rewritten on the function itself, and the loop tests of 6.1 cover the check |
 | `test_job_drives.py`: `test_the_gateway_drives_a_multi_turn_train_item_through_a_train_job` | 1 | The role test of the drive, above |
 
@@ -858,5 +858,5 @@ If the proof fails and cannot be fixed:
 16. The differences between HT at `6780366`, which the functional spec names, and `d6a9534`, which this document cites.
 17. What an agent sends as `concurrency` when the user set `--max-concurrent-evals` to 0, which means no limit, or to a number above the largest value that Kiln's eval job takes (6.2).
 18. Which tests of `test_restrictions.py` read a run-folder file that loop code no longer writes after phase 4 (9.2).
-19. The exact sentences of the planner's entry text that Kiln's index holds. The number of about 1,900 characters is the owner's; the sentence diff lists each one (3.1, 3.9).
+19. That the part of the planner's entry text which 3.1 names as not ported is the owner's 1,900 characters. The two texts were compared by reading, not by a diff. The sentence diff lists each sentence (3.9).
 20. The form of the value of `exclude_eval_sets` in a call (3.4). The owner's decision writes `exclude_eval_sets=val,test`. `kiln_apis.md` (12.1) declares a repeated key, one for each split, and says that the form with a comma is not used.
