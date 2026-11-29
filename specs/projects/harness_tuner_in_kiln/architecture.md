@@ -57,7 +57,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 
 | Check | What it finds in HT today | Decision |
 |---|---|---|
-| ruff lint | 269 findings with Kiln's rules. 165 are "ambiguous unicode character" for `×`, `−` and `–`, which HT prints on purpose | HT's own ruff section is removed, so Kiln's rules apply. The three unicode rules are turned off for HT's folder. The other 104 are fixed in this phase |
+| ruff lint | 269 findings with Kiln's rules. 165 are "ambiguous unicode character" for `×`, `−` and `–`, which HT prints on purpose | HT's own ruff section is removed, so Kiln's rules apply. The three unicode rules are turned off for HT's folder. Of the other 104, 12 are in HT's `specs/` folder, which is not moved. The 92 that remain are fixed in this phase |
 | ruff format | Clean, if HT's agent files stay excluded | The exclude moves to Kiln's root config. Seven wrapper templates are copied by agents exactly as they are, so they are not formatted |
 | ruff import order | About 120 findings in `tests/` without a first-party setting | A `src` setting for HT's folder |
 | ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock; 26 more in HT's test support files | **One phase of its own, directly after the move** (decided by the owner). The move excludes the whole folder `app/harness-tuner/` from ty. The next phase is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it. One narrow exclude stays until phase 4: `agent_files/`, where seven wrapper templates import a module named `kiln` and must not change by a byte |

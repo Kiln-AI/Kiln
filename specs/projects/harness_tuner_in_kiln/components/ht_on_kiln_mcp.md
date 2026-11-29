@@ -6,6 +6,8 @@ status: draft
 
 This document gives the detail of phases 4, 5 and 6 of the project "Harness Tuner in Kiln": the move of the tuner's agents to Kiln's MCP server and skill, the coherence check, and the proof that ends with the deletion of the gateway. It adds detail to the [architecture](../architecture.md) (sections 5 and 6) and the [functional spec](../functional_spec.md) (sections 6, 7 and 8). It may not change a decision of the architecture.
 
+**The rule on blocking** (decided by the owner, 2026-11-29; architecture, section 10): "A block is for what would break the withholding of val and test data. Everything else is guidance." So this document adds no block for a thing that a role file or a prompt can say. A section that uses the rule names it "the rule on blocking".
+
 ## 0. Words, paths and sources
 
 - **HT** is Kiln Harness Tuner. **Loop agents** are the agent sessions that HT starts. **Loop code** is HT's own Python. **The gateway** is HT's own MCP server for its agents, with 54 tools.
@@ -14,7 +16,7 @@ This document gives the detail of phases 4, 5 and 6 of the project "Harness Tune
 - `HT:` is `app/harness-tuner/src/kiln_harness_tuner/`. `HT-tests:` is `app/harness-tuner/tests/`. `HT-docs:` is `app/harness-tuner/docs/`. `MCP/` is `app/mcp/kiln_mcp_server/`. `SKILL/` is `MCP/skill/`. `D/` is `references/knowledge/api_docs/`, a folder of Kiln's skill.
 - `BASE` is `/api/projects/{project_id}/tasks/{task_id}`. `PROJ` is `/api/projects/{project_id}`.
 - Line numbers of HT are those of commit `d6a9534` of the harness-tuner repository. Line numbers of Kiln are those of commit `c05ba31ba`. Check each one against the code when the work starts.
-- Two other component docs own facts that this document uses and does not repeat. [roles.md](roles.md) owns the route list of each Kiln role (its section 3.3), the answer of `GET /api/mcp/info` (9.2) and the limit on judged eval jobs (10). [kiln_apis.md](kiln_apis.md) owns the shared functions (its section 1.3) and the new routes.
+- Two other component docs own facts that this document uses and does not repeat. [roles.md](roles.md) owns the route list of each Kiln role (its section 3.3), the settings of each role and the answer of `GET /api/mcp/info` (9.2). [kiln_apis.md](kiln_apis.md) owns the shared functions (its section 1.3) and the new routes. Where this document and one of the two differ on a point that the owner decided on 2026-11-29, the decision is the truth.
 
 The HT roles and their Kiln roles:
 
@@ -90,11 +92,12 @@ Loop code imports from `gateway/` today. Each symbol below moves with no change 
 | `parse_trace`, `trace_stats`, `summary_line` | `HT:gateway/trace_files.py:96-241` | Not moved inside HT. Loop code imports them from `kiln_server.trace_text`, which has them since phase 2. The gateway keeps its own copies until phase 6 | `HT:smells/run.py:19`; the new `HT:trace_stats.py` |
 | `RC_PROP_KEYS` | `HT:gateway/ops.py:102` | `HT:rc_inherit.py` | Gateway: `ops.py:405`, `:1446`. Test: `test_rc_inherit.py:11`. New: the check of 6.1 |
 | `GATEWAY_RUN_TAG` | `HT:gateway/ops.py:95` | `HT:reconcile.py` | `HT:reconcile.py:44`. Gateway: `ops.py:1498` |
-| `VAL_SUMMARY_FILE` | `HT:gateway/ops.py:100` | `HT:orchestrator.py`, until 6.4 removes the file | `HT:orchestrator.py:67`. Gateway: `ops.py:1806` |
-| `MEMORY_FILE` | `HT:gateway/ops.py:99` | `HT:memory_feed.py`, until 6.5 removes the file | `HT:cli.py:59-64`. Gateway: `ops.py:249`. Test: `test_loop_events.py:32`, `test_cli.py:41` |
+| `VAL_SUMMARY_FILE` | `HT:gateway/ops.py:100` | `HT:orchestrator.py`. Loop code stops using it in 6.4. The constant stays for the gateway, and goes in phase 6 | `HT:orchestrator.py:67`. Gateway: `ops.py:1806` |
+| `MEMORY_FILE` | `HT:gateway/ops.py:99` | `HT:memory_feed.py`. Loop code stops using it in 6.5. The constant stays for the gateway, and goes in phase 6 | `HT:cli.py:59-64`. Gateway: `ops.py:249`. Test: `test_loop_events.py:32`, `test_cli.py:41` |
 
 - Not moved, but replaced in step 4: `ROLE_OPS`, `role_tools`, `TRACE_READER_ROLES`, `GATEWAY_SERVER` (`HT:gateway/ops.py`), and `MCP_MATCHER`, `SKILL_INSTALLER_TOOLS`, `hook_command` (`HT:gateway/hook.py`). Section 5 gives their replacements.
 - `HT:quarantine.py` and `HT:job_drives.py` are loop code. They stay where they are.
+- **What the gateway imports stays until the gateway goes** (decided by the owner). A module, a function or a constant that the gateway imports is not deleted in phase 4, and no stand-in for it is added inside `gateway/`. When loop code stops using such a piece, the piece stays where it is. It is deleted in phase 6, with the gateway (11.4). So the gateway and its tests stay whole and green until then.
 - The renderer of a trace as text (`TraceWriter`, `_messages_text`, `_header`, `_system_text`) stays in `gateway/trace_files.py`. Kiln has its own copy since phase 2. HT's copy goes with the gateway in phase 6.
 - Done when: `grep -rn "kiln_harness_tuner.gateway" HT: --include=*.py` finds only lines inside `gateway/`, the lines of section 5, and `HT:knowledge/__main__.py:25`, which step 6 removes.
 
@@ -118,7 +121,7 @@ All targets are in `SKILL/references/client_guidance/harness_tuner/`. Source pat
 | `kiln-harness-tuner-baseline-review/SKILL.md` | 6,878 | `baseline_reviewer.md` | Whole |
 | `kiln-harness-tuner-promote/SKILL.md` | 16,538 | `promoter.md` | Whole |
 | `kiln-harness-tuner-report/SKILL.md` | 21,592 | `report_agent.md` | Whole |
-| `kiln-harness-tuner-knowledge/references/planner.md` | 3,095 hand-written | `planner_knowledge.md` | The hand-written text. Each of the six generated tables becomes a pointer to the section of the same name in `references/improving_agents/index.md` |
+| `kiln-harness-tuner-knowledge/references/planner.md` (the planner's entry text) | 3,095 hand-written | `planner_knowledge.md` | Only the hand-written text that Kiln's index does not hold, about 1,200 characters: the opening paragraph, and steps 1 and 4 of the list "How to use the knowledge" (read the playbooks of the kind `order` before you plan; reach a technique through a playbook or a smell). About 1,900 characters are **not ported** (decided by the owner): steps 2, 3 and 5 of the list, the paragraph on the `technique` field and the paragraph on task shapes. `references/improving_agents/index.md` holds the same text in its section "How to read these documents". The file points to that section in their place. Each of the six generated tables becomes a pointer to the section of the same name in the index |
 | `kiln-harness-tuner-knowledge/references/builder.md` | 1,382 hand-written | `builder_knowledge.md` | The hand-written text. The `techniques` table becomes a pointer to "Techniques" of `references/improving_agents/index.md`. The `levers` table becomes a pointer to `references/levers/index.md`, whose column "API docs" takes the place of the column "Gateway operations" |
 | `kiln-harness-tuner-knowledge/references/analyzer.md` | 1,316 hand-written | `analyst_knowledge.md` | The hand-written text. Two pointers: "Failure patterns" and "Eval problems" of the index |
 | `kiln-harness-tuner-knowledge/references/smells.md` | 1,127 hand-written | `baseline_reviewer_knowledge.md` | The hand-written text. The `smells-detail` table becomes a pointer to "Smells" of the index. The sentence on the column "Detected by" changes: the smells that code detects are the ones in the input's `detections` |

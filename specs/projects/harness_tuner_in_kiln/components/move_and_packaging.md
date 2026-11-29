@@ -26,7 +26,7 @@ This is a trial on a branch that is thrown away. Nothing else of phase 1 is plan
 4. Run the suite from HT's folder (section 3.1 has the call).
 5. Record: each failure and its cause, the time of a serial run, and whether a run with `-n auto` passes and how long it takes.
 6. Run `misspell` v0.3.4 over HT's folder, as `format_and_lint.yml:27-28` does for the whole checkout.
-7. Run `uv run ty check` on HT's `src`, now that `textual` is installed, and record the count for section 5.
+7. Run `uv run ty check` on HT's folder, now that `textual` is installed, and record the count for section 5.
 
 A failure that comes from the workspace is fixed in the set-up. A test is not changed to assert something else. The known differences from HT's own set-up:
 
@@ -39,22 +39,24 @@ A failure that comes from the workspace is fixed in the set-up. A test is not ch
 
 ### 1.2 Step 2: copy the tree
 
-Copy the files at one named commit of HT's main. The commit message of the move names that commit.
+The move is one commit in the Kiln repository. It takes the files at one named commit of HT's main, and its message names that commit. HT's git history is not imported. (Decided by the owner.)
 
 | HT path | In the Kiln repository |
 |---|---|
-| `src/`, `tests/`, `docs/`, `examples/`, `pyproject.toml`, `README.md`, `AGENTS.md`, `.gitignore` | The same relative path under `app/harness-tuner/` |
+| `src/`, `tests/`, `docs/`, `examples/`, `pyproject.toml`, `README.md`, `AGENTS.md`, `.gitignore` | The same relative path under `app/harness-tuner/`. One test file is not brought along (the `LICENSE` row) |
 | `.agents/skills/knowledge-maintenance/` (5 files) | `app/harness-tuner/.agents/skills/knowledge-maintenance/`, unchanged. Three test files read it. Phase 4 removes it |
 | `specs/backlog.md` | `app/harness-tuner/specs/backlog.md`, with its open entries only (section 4) |
 | `specs/projects/` (9 projects, 9.1 MB) | Not moved |
 | `.github/workflows/ci.yml` | Not moved. Kiln's workflows replace it (section 3) |
 | `.github/CONTRIBUTING.md` | `app/harness-tuner/CONTRIBUTING.md` (section 4) |
 | `.github/RELEASING.md` | Not moved. No release is made from this repository before phase 7 |
-| `LICENSE`, `.github/CLA.md` | The owner decides; no change without the owner |
+| `LICENSE`, `.github/CLA.md`, `tests/test_license_metadata.py` | Not brought along (the licence paragraph of this section) |
 | `uv.lock`, `CLAUDE.md`, `.benchmarks/` | Not moved. The workspace has one lock. Kiln generates `CLAUDE.md` and ignores it in git (`.gitignore:14`) |
 
 - `app/harness-tuner/` gets no `__init__.py`. A folder name with a hyphen cannot be imported, so it cannot shadow a library on the desktop build's `--paths=.` path. `app/mcp/` needs a test for this; HT's folder does not.
 - Kiln's root `.gitignore:24` ignores every file named `.mcp.json`. HT ships one as package data: `src/kiln_harness_tuner/agent_files/claude/.mcp.json`, which `install_agents.py:253-269` reads. A plain `git add` leaves it out in silence. HT's `.gitignore` gains one line that keeps it: `!src/kiln_harness_tuner/agent_files/claude/.mcp.json`. No other tracked file of HT is ignored by Kiln's root rules (checked with `git check-ignore` on all 1,342 paths).
+
+**The licence** (decided by the owner, 2026-11-29). HT's code comes into `app/` and is under the licence of that folder. HT's own licence file, the licence fields of its `pyproject.toml` and its licence test (`tests/test_license_metadata.py`) are not brought along. The same holds for the other things that test pins: `.github/CLA.md` and the "Licence" section of `CONTRIBUTING.md`. Each other place in this document that touches the subject points here.
 
 ### 1.3 Steps 3 to 5: the workspace
 
@@ -68,7 +70,7 @@ Copy the files at one named commit of HT's main. The commit message of the move 
 | `[tool.ruff]` | Add `src = [".", "src", "app/harness-tuner/src"]`. The first two are ruff's defaults, so Kiln's own import order does not change |
 | `[tool.ruff] exclude` | Add `"app/harness-tuner/src/kiln_harness_tuner/agent_files/skills"` and `"app/harness-tuner/.agents/skills"` |
 | `[tool.ruff.lint.per-file-ignores]` (new) | `"app/harness-tuner/**" = ["RUF001", "RUF002", "RUF003"]` |
-| `[tool.ty.src] exclude` | Add `"app/harness-tuner/**"` (section 5 removes it) |
+| `[tool.ty.src] exclude` | Add `"app/harness-tuner/**"`, the whole folder (section 5 replaces it with one narrow entry) |
 
 **Step 4. HT's `pyproject.toml`:**
 
@@ -76,7 +78,7 @@ Copy the files at one named commit of HT's main. The commit message of the move 
 |---|---|
 | `name` | `kiln-harness-tuner` |
 | `version` | Kiln's version (`1.2.1` in this checkout). It joins the files that carry the number by hand |
-| `license`, `license-files`, the licence classifier | The owner decides; no change without the owner |
+| `license`, `license-files`, the licence classifier | Not brought along (1.2) |
 | `requires-python` | Stays `>=3.11`. Main requires the same |
 | `dependencies` | `kiln-ai` loses its range and gets a workspace source, as in `app/mcp/pyproject.toml`. The other seven keep their ranges |
 | `[tool.uv]` (new) | `exclude-newer = "7 days"`, as every member has |
@@ -105,7 +107,7 @@ Copy the files at one named commit of HT's main. The commit message of the move 
 
 - **Import order.** With the `src` setting, the import blocks of HT's tests are clean. Without it, 122 findings appear (run for this document).
 - **Format.** Clean, when the seven wrapper templates under `agent_files/skills/` stay excluded. Agents copy them exactly as they are, and `tests/test_wrapper_templates.py` runs them.
-- **Lint.** The architecture counts 269 findings, 165 of them the three unicode rules. 19 of the 269 are in HT's `specs/`, which is not moved. In `src/` and `tests/` there are 250: 158 unicode findings, which the per-file ignore turns off, and 92 that are fixed. `examples/` is clean.
+- **Lint.** The architecture counts 269 findings with Kiln's rules: 165 for the three unicode rules, and 104 others. Of the 165, 158 are in `src/` and `tests/`, and the per-file ignore turns them off. The other 7 are in HT's `specs/`, which is not moved. Of the 104 others, 12 are in HT's `specs/` too. The other 92 are in `src/` and `tests/`, and phase 1 fixes them. `examples/` is clean. The table lists the 92.
 
 | Rule | `src` | `tests` | Approach |
 |---|---|---|---|
@@ -115,12 +117,13 @@ Copy the files at one named commit of HT's main. The commit message of the move 
 | RUF100 unused `noqa` | 4 | 3 | `ruff check --fix` removes the directive. They name rules Kiln does not select (`BLE001`, `B023`, `N802`, `N815`) |
 | RUF043 pytest `match` pattern | 0 | 8 | A raw string with the metacharacters escaped, or `re.escape`. The test must still match the same message |
 | RUF015, RUF007 | 0 | 5 | `next(...)` and `itertools.pairwise` |
-| I001 | 0 | 4 | `tomllib` counted as third-party for a 3.10 target. Expected to go away on main, which targets 3.11 (not verified). Else `ruff check --fix` |
+| I001 | 0 | 4 | `tomllib` counted as third-party for a 3.10 target. Main targets 3.11, so these four may need no edit (not verified). Else `ruff check --fix` |
 | TID251 `typing.cast` | 2 | 0 | Six call sites in `tui/screens/details.py` (78, 181, 185, 186) and `tui/screens/run.py` (398, 623). Each becomes a narrowing that is true at run time (`isinstance`). No `noqa` |
+| **Total** | **23** | **69** | 92 findings |
 
-**Step 9. ty.** The exclude of step 3 is the whole of phase 1's work for the type check. Section 5 is the phase that removes it.
+**Step 9. ty.** The exclude of step 3 covers the whole of HT's folder, so it covers HT's 12 test-support files too. It is the whole of phase 1's work for the type check. Section 5 is the phase that fixes the diagnostics and replaces the exclude with one narrow entry.
 
-**Step 10. The output function.** The debug detector fails on `(?<!\.)\bprint\(` in any `*.py` file (`.github/workflows/debug_detector.yml:20`). HT has 35 hits: 21 in 8 files of `src/`, and 14 in 9 files of `tests/`.
+**Step 10. The output function.** The debug detector fails on `(?<!\.)\bprint\(` in any `*.py` file (`.github/workflows/debug_detector.yml:20`). HT has 35 hits: 21 in 8 files of `src/`, and 14 in 9 files of `tests/`. The rule is minimal rewrites: the 21 go through one function in one file, and the 14 are not rewritten.
 
 - New file `src/kiln_harness_tuner/cli_output.py`, with one function:
 
@@ -132,9 +135,11 @@ Copy the files at one named commit of HT's main. The commit message of the move 
 - The file imports the standard library only. `launch.py:24` writes before `cli.py` is imported, and `gateway/hook.py:78,84` runs under a 10 second limit.
 - The 21 calls in `src/` become `write_line(...)` with the same arguments: `cli.py` (5), `knowledge/__main__.py` (5), `install_agents.py` (3), `onboarding/console.py` (3), `gateway/hook.py` (2), `launch.py`, `tui/closing.py`, `skill_installer/mcp_server.py` (1 each). The stream is still looked up at the time of the call, so tests that capture output see the same text.
 - `debug_detector.yml:20` gains `--exclude=cli_output.py`, beside `--exclude=conventions_gate.py`. grep matches the file name anywhere, so the name must stay unique in the repository. It is unique today.
-- The 14 hits in `tests/` are not HT's output. They are fake programs, code passed to `python -c`, and stray lines that a test writes on purpose. Each becomes `sys.stdout.write(...)` or `sys.stderr.write(...)`, which the detector does not match. `tests/test_gateway.py:2477` is a string of code tool source: it keeps its length and its escaped characters, with a statement that is not `print(`. No second exemption is added. The detector's other check, `TODO` or `FIXME` outside `*.md`, finds nothing in HT.
+- The 14 hits in `tests/` are not rewritten. They are not HT's output: they are fake programs, code passed to `python -c`, and stray lines that a test writes on purpose. The detector's exemption also covers the folder `app/harness-tuner/tests/`.
+- The folder is exempt by its path. grep's `--exclude-dir` matches the base name of a folder, not a path (run for this document, GNU grep 3.11), and `libs/core/tests` and `app/web_ui/tests` have the same base name. So the `print(` check drops the result lines whose path starts with `./app/harness-tuner/tests/`.
+- The detector's other check, `TODO` or `FIXME` outside `*.md`, finds nothing in HT. It gets no exemption.
 
-**The conventions gate.** Kiln's conventions skill treats existing code as grandfathered and checks added lines only. The move adds no new code: it moves code. Phase 1 does not rewrite HT to the conventions, and no entry is added to `gate_config.json`. The gate is not in CI. Code that a later phase adds or changes in HT's folder follows the conventions.
+**The conventions** (decided by the owner). The moved code is not rewritten to Kiln's conventions in phase 1. Kiln's lint and format checks apply to it from phase 1, and Kiln's type check applies after the type check phase (section 5). New code that a later phase writes in HT's folder follows the conventions. No entry is added to `gate_config.json`. The conventions gate checks added lines only, and it is not in CI.
 
 **Step 11. Line endings.** `.gitattributes` gains `app/harness-tuner/src/kiln_harness_tuner/agent_files/** text eol=lf`. HT compares these files byte for byte at the start of each run (`install_agents.py:128-143`).
 
@@ -144,21 +149,22 @@ Every one of these tests builds its root as `Path(__file__).resolve().parents[1]
 
 | Test file | What it reads | Change |
 |---|---|---|
-| `tests/test_docs.py` | `docs/**`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `agent_files/AGENTS.md`, the maintenance skill, `specs/backlog.md`, `.github/CONTRIBUTING.md`, `.github/RELEASING.md`, `examples/moderation/README.md`, `pyproject.toml` (the scripts), and `git check-ignore` run in its root | Drop `CLAUDE.md` from `ROOT_DOCS` (line 51) and `.github/RELEASING.md` from `USER_DOCS` (line 72). Change the two `CONTRIBUTING.md` paths (lines 71 and 262) |
+| `tests/test_docs.py` | `docs/**`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `agent_files/AGENTS.md`, the maintenance skill, `specs/backlog.md`, `.github/CONTRIBUTING.md`, `.github/RELEASING.md`, `examples/moderation/README.md`, `pyproject.toml` (the scripts), and `git check-ignore` run in its root | Drop `CLAUDE.md` from `ROOT_DOCS` (line 51) and `.github/RELEASING.md` from `USER_DOCS` (line 72). Change the two `CONTRIBUTING.md` paths (lines 71 and 262). Take the entry for the bare name `kiln-harness-tuner` out of `RETIRED_FORMS` (lines 82-83; see below) |
 | `tests/test_knowledge.py` | `AGENTS.md` (it must name `.agents/skills/knowledge-maintenance/SKILL.md`), the maintenance skill, `.gitignore`, `.github/CONTRIBUTING.md` | Change the `CONTRIBUTING.md` path |
 | `tests/test_agent_templates.py` | `.agents/skills/` (line 126), `AGENTS.md` (line 1120) | None |
 | `tests/test_backlog.py` | `specs/backlog.md`, and its fixed format | None |
 | `tests/test_cli_reference.py` | `docs/cli.md`, `docs/objectives.md`, `examples/model-policy.json` | None |
 | `tests/test_launch.py` | `pyproject.toml`: the `harness-tuner` script | None |
 | `tests/test_moderation_example.py`, `tests/test_model_policy.py`, `tests/test_cli.py` | `examples/` and HT's root | None |
-| `tests/test_license_metadata.py` | The licence fields of `pyproject.toml`, `LICENSE`, `.github/CONTRIBUTING.md`, `.github/CLA.md` | The owner decides; no change without the owner |
+| `tests/test_license_metadata.py` | The licence fields of `pyproject.toml`, `LICENSE`, `.github/CONTRIBUTING.md`, `.github/CLA.md` | The test file is not brought along (1.2) |
 | `tests/packaging/smoke_installed_wheel.py` (a script, not collected by pytest) | The built sdist and wheel, `git ls-files` and `git status` in HT's folder | The names of step 6 |
 
-Three rules of `tests/test_docs.py` bind every document in HT's folder after the move:
+Two rules of `tests/test_docs.py` bind every document in HT's folder after the move:
 
 - **A link may not leave HT's folder.** `resolve_inside_the_repository` (line 163) refuses a target outside its root. A document of HT names a Kiln file as a path in code format, not as a link.
-- **The bare name `kiln-harness-tuner` is a "retired form"** (line 83) and fails the test. It is now the distribution's name. Phase 1 does not write that name in `README.md`, `AGENTS.md`, `CONTRIBUTING.md` or `docs/`.
 - **`AGENTS.md` keeps its `## Layout` block** (line 351), with one line for each package folder.
+
+**The distribution name.** The test's list `RETIRED_FORMS` (line 81) has five entries. The first one (lines 82-83) treats the bare name `kiln-harness-tuner` as a retired form. That name is now the real name of the workspace distribution. So the move takes that entry out of the list, and the other four stay. HT's documents can write the name.
 
 One link breaks in the move: `.agents/skills/knowledge-maintenance/SKILL.md:39` points into `specs/projects/`, which is not moved. The link becomes plain text.
 
@@ -224,9 +230,9 @@ A new job in `.github/workflows/build_and_test.yml`, beside the `build` job:
 | Thing | Where it lives after phase 1 |
 |---|---|
 | HT's reference docs (12 files, about 7,400 lines) | `app/harness-tuner/docs/`, unchanged. Kiln has no other home for them, and HT's tests read them there |
-| `README.md` | `app/harness-tuner/README.md`, unchanged. Its install lines stay true until phase 7, because the PyPI package is untouched |
+| `README.md` | `app/harness-tuner/README.md`. Its licence badge (line 19) and its licence line (line 218) are not brought along (1.2). The rest is unchanged. Its install lines stay true until phase 7, because the PyPI package is untouched |
 | HT's contributor rules | `app/harness-tuner/AGENTS.md` |
-| `CONTRIBUTING.md` | `app/harness-tuner/CONTRIBUTING.md`. Its set-up and check commands are rewritten for the workspace. Its "Licence" section: the owner decides; no change without the owner |
+| `CONTRIBUTING.md` | `app/harness-tuner/CONTRIBUTING.md`. Its set-up and check commands are rewritten for the workspace. Its "Licence" section is not brought along (1.2) |
 | The backlog | `app/harness-tuner/specs/backlog.md` |
 | `examples/` | `app/harness-tuner/examples/`, unchanged |
 
@@ -243,7 +249,7 @@ Kiln's root `AGENTS.md` gains one line in its list of folders, which names `app/
 
 ## 5. The type check phase
 
-Directly after the move. One commit. It fixes every diagnostic and removes the exclude of step 3. No behaviour changes.
+Directly after the move. One clear commit. It fixes every diagnostic and removes the whole-folder exclude of step 3. One narrow exclude stays, for `agent_files/**` (5.3). No behaviour changes.
 
 ### 5.1 The diagnostics
 
@@ -261,7 +267,7 @@ Measured with Kiln's ty (0.0.8) and Kiln's config, at Python 3.11, without `text
 By kind: 56 unresolved imports, 49 `invalid-argument-type`, 24 `possibly-missing-attribute` (warnings), 3 `unresolved-attribute`, 3 `invalid-return-type`, and 8 others.
 
 - **The `textual` imports.** Phase 1 puts `textual` in the lock, so the 49 go away with no edit. Errors that were hidden behind the unknown types can then appear. The count with `textual` installed is not known. Step 1 records it, and this phase starts from that number.
-- **The test-support files.** Kiln's ty skips `**/test_*.py` and checks everything else. HT has 12 files in `tests/` that are not named `test_*.py` (`conftest.py`, the fakes, the pseudo-terminal harness, the three packaging scripts; 4,189 lines). They have 26 diagnostics. This is why phase 1 excludes the whole of HT's folder, not only `src/`. This phase fixes the 26 as well. `examples/moderation/scorer.py` was not measured.
+- **The test-support files.** Kiln's ty skips `**/test_*.py` and checks everything else. HT has 12 files in `tests/` that are not named `test_*.py` (`conftest.py`, the fakes, the pseudo-terminal harness, the three packaging scripts; 4,189 lines). They have 26 diagnostics. Phase 1's exclude of the whole folder covers these files too. This phase fixes the 26 as well. `examples/moderation/scorer.py` was not measured.
 
 ### 5.2 The rules for a fix
 
@@ -269,14 +275,14 @@ By kind: 56 unresolved imports, 49 `invalid-argument-type`, 24 `possibly-missing
 2. **No blanket ignore.** No rule is turned off in `[tool.ty.rules]` for HT. No bare `# type: ignore` is added. A single `# ty: ignore[<rule>]` with a reason on the line above is allowed only where the type is right at run time and ty cannot express it. Each of HT's 51 existing `# type: ignore` comments is kept only if ty still needs it.
 3. **No `typing.cast`.** Kiln's ruff config bans it.
 4. **Warnings count.** The 24 `possibly-missing-attribute` warnings are fixed like errors.
-5. **The gateway's 22 are fixed too**, although phase 6 deletes the gateway. The phase is done when the exclude is gone, and the gateway is live code until then.
+5. **The gateway's 22 are fixed too**, although phase 6 deletes the gateway. The phase is done when the whole-folder exclude is gone, and the gateway is live code until then.
 6. **The suite does not change**, except for annotations in the test-support files.
 
 ### 5.3 The wrapper templates
 
-Seven files under `agent_files/skills/kiln-harness-tuner-code-tool-authoring/references/wrappers/` say `from kiln import tools`. The module `kiln` exists only inside Kiln's code tool sandbox. Kiln's tree has no stub for it. The templates are not HT's source: an agent copies them exactly into a code tool, and a test runs them. So their bytes do not change, and no ignore comment goes into them.
+Seven files under `agent_files/skills/kiln-harness-tuner-code-tool-authoring/references/wrappers/` say `from kiln import tools`. The module `kiln` exists only inside Kiln's code tool sandbox. Kiln's tree has no stub for it. The templates are not HT's source: an agent copies them exactly into a code tool, and a test runs them. So the seven files stay byte-identical, and no ignore comment goes into them.
 
-The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one narrow entry, `"app/harness-tuner/src/kiln_harness_tuner/agent_files/**"`. It is the same folder that ruff excludes, for the same reason. Phase 4 deletes the skill, and the entry goes with it.
+The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one narrow entry, `"app/harness-tuner/src/kiln_harness_tuner/agent_files/**"`. ruff excludes the `skills` folder inside it for the same reason. The narrow entry goes in phase 4, when those files leave HT.
 
 ### 5.4 Done when
 
@@ -289,7 +295,7 @@ The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one
 
 By this phase HT starts no MCP server of its own, if phase 6 passed. One thing must run from Kiln's release: the `harness-tuner` command.
 
-**This document does not choose how Kiln's release runs HT.** The owner left it open until this phase. The parts below give the candidates, the trial that must come first, and what the launcher does once a mechanism exists.
+**This document does not choose how Kiln's release runs HT.** The mechanism stays open until this phase (decided by the owner). The parts below give the candidates, the trial that must come first, and what the launcher does once a mechanism exists.
 
 ### 6.1 The candidates
 
@@ -369,17 +375,17 @@ The launcher does not start the Kiln app. HT's own start-up check asks for a run
 | Console script | `harness-tuner` only. HT's workspace distribution has a script of the same name, so the launcher is **not** a dependency of the root project. A developer's `uv run harness-tuner` stays HT itself |
 | Dependencies | None. Standard library only (`urllib`, `hashlib`, `zipfile`, `subprocess`), so `uvx harness-tuner` stays quick |
 | Version | Kiln's version, as every package in the repository. It is higher than 0.6.0, so an upgrade of the old package gets the launcher |
-| Licence fields | The owner decides; no change without the owner |
+| Licence fields | None. HT's licence fields are not brought along (1.2). The launcher's folder is in `app/` too, under the licence of that folder |
 | README | `app/harness-tuner-launcher/README.md`. It is HT's README of today, with the edits below |
 | Publishing | Not known. The repository has no workflow and no document that publishes to PyPI, for any package. HT is released by hand today: `uv build`, `uv publish`, a tag (HT's `.github/RELEASING.md`). Phase 7 writes the launcher's steps in its folder |
 
-Edits to the README text:
+The README must not depend on a link, a badge or an image that the old repository hosts. That repository becomes private as the last step (6.7), and PyPI would then show dead links and broken images. Edits to the README text:
 
-- Its 17 links to `github.com/Kiln-AI/harness-tuner/blob/main/...` become links to the same files under `app/harness-tuner/` in the Kiln repository. The old repository becomes private, and PyPI would then show dead links.
-- The CI badge (line 17) names a Kiln workflow.
+- Its 17 links to `github.com/Kiln-AI/harness-tuner/blob/main/...`: 16 become links to the same files under `app/harness-tuner/` in the Kiln repository. The other one is the licence link (below).
+- The CI badge (line 17) names a Kiln workflow. Its image comes from the old repository today.
 - The install lines stay: `uv tool install harness-tuner`, then `harness-tuner`. One sentence says that the command gets the Kiln app when it is not installed.
-- The licence badge (line 19) and the licence link (line 218): the owner decides; no change without the owner.
-- Its images are GitHub attachments. Whether they stay readable after the old repository is private is not verified.
+- The licence badge (line 19) and the licence line with its link (line 218) are not brought along (1.2).
+- Its four images are GitHub attachments (lines 4 to 6, 23 and 54). Whether they stay readable after the old repository is private is not verified. The README must not depend on that. So each image gets an address that does not depend on the old repository.
 
 In the same phase, HT's own documents stop naming the old repository (`docs/install.md:152` and `CONTRIBUTING.md:12` each have a `git clone` of it), and HT's messages that say "reinstall with `uv tool install harness-tuner`" (`dispatch/claude_cli.py:1143`, `install_agents.py:91`) are checked against the new install.
 
@@ -413,14 +419,14 @@ The owner makes the old repository private. Before that, all of these are true:
 
 1. The launcher is on PyPI, and `uvx harness-tuner --help` starts HT from a Kiln release on Apple silicon macOS, on Linux and in WSL.
 2. The Kiln release that holds HT has its five assets, and the daily release check passes.
-3. The page of `harness-tuner` on PyPI has no link into the old repository, and its images load in a browser that is not signed in to GitHub.
+3. The page of `harness-tuner` on PyPI has no link, badge or image that the old repository hosts, and its images load in a browser that is not signed in to GitHub.
 4. Nothing in the Kiln repository names the old repository as a place to read or install from.
 
 ## 7. Tests
 
 | Part | Tests |
 |---|---|
-| Phase 1 | HT's suite, with the edits of 1.5 and no others. The smoke script, in the CI job |
+| Phase 1 | HT's suite, with the edits that section 1 names and no others. The smoke script, in the CI job |
 | Phase 1, new | `cli_output.write_line`: the text, the stream at the time of the call, `flush`. One test that HT's version equals the version in `app/desktop/pyproject.toml`, which is the canonical one (`build_desktop_app.sh:10-12`) |
 | Phase 1, Kiln's side | None new. The root run must collect no file under `app/harness-tuner/`: step 1 checks it once |
 | Type check phase | None new. `uv run ty check` and HT's suite, both unchanged in what they assert |
@@ -436,6 +442,7 @@ Nobody has run or checked these:
 - That pytest, started in HT's folder, does not load Kiln's root `conftest.py`; that `collect_ignore` keeps the root run out of HT's folder; and what `uv run` does inside a member folder, with or without `--project ../..`.
 - That `uv build` and the smoke script pass for a workspace member whose wheel depends on `kiln-ai` from PyPI.
 - That ruff reads only the root config once HT's `[tool.ruff]` section is gone, and that the four `tomllib` findings go away with a 3.11 target. The counts in 1.4 were measured on HT's tree outside the repository.
+- That the debug detector passes on the moved tree with the two exemptions of step 10. Only grep's `--exclude-dir` rule was run.
 - The ty count with `textual` installed, and the diagnostics of `examples/moderation/scorer.py`.
 - `misspell` on HT's tree: 630 `.kiln` files, 624 forum posts and 399 Markdown files. A finding in data that a test pins cannot be fixed by editing the data.
 - The conventions gate on HT's code. It reads files through git, so it could not be run on a tree outside the repository.

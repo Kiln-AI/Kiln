@@ -9,12 +9,13 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 ## 0. Words, marks and scope
 
 - **HT** is Kiln Harness Tuner. Its code was read at commit `d6a9534`. `HT:x.py:N` is line N of `src/kiln_harness_tuner/x.py` in HT's repository. `HT-tests:x.py` is a file of its `tests/` folder.
-- Paths with no prefix are in the Kiln repository. Line numbers are those of the current code. Section 15 lists what was not verified.
+- Paths with no prefix are in the Kiln repository. Line numbers are those of the current code. Section 16 lists what was not verified.
 - **A split** is one of an eval's item sets: `train`, `val` or `test`. **A run config** is a saved harness of a task. **A judge config** is an eval config.
 - **A replicate** is one of several stored result records of one item, for one run config and one judge config. **Room** is the number of items that are not at the best value of a score. **The floor** is the fewest changed items, all one way, that a paired test can call significant.
 - **Pinned** means: an HT test fixes the value, and a Kiln test fixes the same value.
-- HT changes nothing in this phase. In phase 4 HT's own code imports the shared functions of this document. It does not call the routes for them. So each shared function is a plain Python function: no HTTP, no `HTTPException`, no global state.
-- Sections 2 to 12 give the files, models, algorithm, errors and tests of each part. Section 13 gives the agent policy and the generated files of every part.
+- HT changes nothing in this phase. In phase 4 HT's own code imports the shared functions that 1.3 names. It does not call the routes for them. So each shared function is a plain Python function: no HTTP, no `HTTPException`, no global state.
+- **Decided** means: the owner of the project made the decision. The document states it and does not ask it again.
+- Sections 2 to 13 give the files, models, algorithm, errors and tests of each part. Section 14 gives the agent policy and the generated files of every part.
 
 ## 1. Files and shared rules
 
@@ -28,8 +29,10 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 | `eval_measure/rows.py` | `ItemScores`, `fold_replicates`, `stored_rows`, `score_values` |
 | `eval_measure/detectability.py` | `score_room`, `TrainFacts`, `ValFacts`, `train_facts`, `val_facts` |
 | `eval_measure/comparison.py` | `ScoreComparison`, `compare_score`, `compare_rows` |
+| `eval_measure/splits.py` | `run_split_filters`, `run_in_splits`: the test of one run against the splits of evals (section 12) |
 | `libs/server/kiln_server/smell_checks.py` | The five limits and the five checks (section 6) |
 | `libs/server/kiln_server/trace_text.py`, `run_api.py` | The trace renderer and the route `trace_text` (section 10) |
+| `libs/server/kiln_server/run_api.py` | The parameter `exclude_eval_sets` on the two run lists (section 12) |
 | `app/desktop/studio_server/services/eval_measurement.py` | `unarchived_evals`, `select_evals`, `eval_detectability`, `paired_comparison`: they read loaded models and build the response models |
 | `app/desktop/studio_server/api_models/eval_measurement_models.py` | The response models of sections 5 and 8 |
 | `app/desktop/studio_server/eval_api.py` | The routes `eval_detectability` and `paired_comparison`. The `split` parameter (section 7) |
@@ -40,7 +43,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 | `app/desktop/studio_server/skill_api.py` | The three skill bundle routes and their models |
 | `libs/core/kiln_ai/utils/validation.py` | New `skill_name_errors` (section 9.2) |
 | `libs/core/kiln_ai/adapters/eval/base_eval.py`, `eval_runner.py` | The drive of a job with `judge: false` (section 11) |
-| `app/mcp/kiln_mcp_server/skill/` | The skill text (section 12) |
+| `app/mcp/kiln_mcp_server/skill/` | The skill text (section 13) |
 
 A test file sits beside each module as `test_<module>.py`.
 
@@ -59,12 +62,20 @@ A test file sits beside each module as `test_<module>.py`.
 
 | HT module | Imports from Kiln | In place of |
 |---|---|---|
-| `detectability.py`, `noise.py` | `kiln_server.statistics_lib`: `significance_floor`, `fewest_significant_wins`, `interval_wins`, `interval_best_case`. `kiln_server.eval_measure`: `ScoreSpec`, `paired_test`, `fold_replicates`, `score_room`, `train_facts`, `val_facts` | `HT:detectability.py:114-406` |
-| `analysis.py` | `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | `HT:analysis.py:86-87`, `:266-272`, `:386-415`, and the arithmetic of `:1804-1963` |
-| `smells/` | `kiln_server.smell_checks`: the limits, `SmellInputs`, `run_smell_checks` | `HT:smells/thresholds.py`, `HT:smells/detectors/` |
-| The module that takes over `gateway/trace_files.py` | `kiln_server.trace_text`: `parse_trace`, `trace_stats`, `summary_line` | `HT:gateway/trace_files.py:96-241` |
+| `detectability.py` | `kiln_server.statistics_lib`: `significance_floor`, `fewest_significant_wins`, `interval_wins`, `interval_best_case`. `kiln_server.eval_measure`: `ScoreSpec`, `paired_test`, `fold_replicates`, `score_room`, `train_facts`, `val_facts` | The arithmetic of `HT:detectability.py`. The floors: `binary_floor`, `wilcoxon_all_positive_p`, `rating_floor`, `significance_floor`, `fewest_wins`. The interval functions: `_z`, `_wilson`, `paired_ci_low`, `bootstrap_ci_excludes_zero`, `interval_wins`, `interval_best_case`. `score_room`. The arithmetic of `train_row` and of `build_rows` |
+| `noise.py` | `kiln_server.statistics_lib`: `fewest_significant_wins`. `kiln_server.eval_measure`: `score_room` | HT's `fewest_wins` and `score_room`, which the noise check takes from `HT:detectability.py` today (`HT:noise.py:77`) |
+| `analysis.py` | `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | The two sets (`HT:analysis.py:86-87`), `ScoreSpec` (`:266-272`), the fold of `_runs_by_item` (`:386-415`), and the arithmetic of `_stats_row` (`:1804-1963`) |
+| `smells/` | `kiln_server.smell_checks`: the limits, `SmellInputs` and its part types, `run_smell_checks` | `HT:smells/thresholds.py`, `HT:smells/detectors/`, `HT:smells/model.py` |
+| `smells/run.py`, and the new module `trace_stats.py` | `kiln_server.trace_text`: `parse_trace`, `trace_stats`, `summary_line` | Their import from `HT:gateway/trace_files.py` (`:96-241`). The gateway keeps its own copies until phase 6 |
 
-HT keeps `expand_targets` (`HT:analysis.py:292`), because it reads HT's own planner targets. HT calls the skill bundle routes and the model info routes over REST. The component doc of phase 4 owns the HT side.
+What stays in HT:
+
+- `comparable_specs` (`HT:detectability.py:313`). It reads HT's own planner targets through `expand_targets` (`HT:analysis.py:292`), which stays too. HT does not import `comparable_scores` (4.1).
+- `train_detectability` (`HT:detectability.py:334`), the function that reads the stored train rows over REST. HT does not import `stored_rows` (4.1).
+- `train_row` and `build_rows`, as the callers that fill HT's own row models. `compare_rows` and `_stats_row` of `HT:analysis.py`, as the callers that pair the rows and build HT's result rows.
+- The whole noise check. It calls Kiln's two functions in place of HT's copies. Kiln ports no function for noise.
+
+HT calls the skill bundle routes and the model info routes over REST. The component doc of phase 4, [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md) (its section 7), owns the HT side.
 
 ## 2. Significance floor
 
@@ -81,7 +92,7 @@ HT keeps `expand_targets` (`HT:analysis.py:292`), because it reads HT's own plan
 
 - HT's copies `_wilson`, `paired_ci_low`, `_z` and `wilcoxon_all_positive_p` are not ported. Kiln's own functions give the same pinned values (run against the current code).
 - The rule for `compare_paired` in `interval_wins` is the closed form. It does not call `paired_bootstrap_diff_ci`, whose seeded draw can answer either way at the edge. A test pins this.
-- No function for noise is ported.
+- No function for noise is ported. HT's noise check stays in HT and calls `fewest_significant_wins` and `score_room` (1.3).
 
 ### 2.2 Request: additions to `StatisticsRequest` (`statistics_api.py:47`)
 
@@ -164,6 +175,7 @@ Tests (`test_statistics_lib.py`):
 - A binary value `>= 0.5` is a pass. A folded mean is read at this line after the mean, so replicates `1, 0, 1` are a pass.
 - Kiln's datamodel refuses a custom score type and refuses `lower_is_better` on the three types above (`libs/core/kiln_ai/datamodel/eval.py:927-946`). So the package has no code for either. `direction` is carried as a fact only.
 - An item key is the pair `(source, id)` of `kiln_ai.datamodel.eval_splits`, never a bare id, in every call that Kiln makes.
+- `comparable_scores`, `stored_rows` and `score_values` take Kiln's loaded models. Kiln's routes call them. HT does not import them: it keeps `comparable_specs` and its own read of the stored train rows over REST (1.3).
 
 ### 4.2 Detectability arithmetic (`detectability.py`)
 
@@ -171,9 +183,9 @@ Tests (`test_statistics_lib.py`):
 |---|---|---|
 | `score_room(values: Iterable[float], spec: ScoreSpec) -> int` | `HT:detectability.py:266-278`, `normalize` (`HT:analysis.py:784`) | Binary: the count of values `< 0.5`. Rating: the count of values with `min(1.0, max(0.0, (value - 1) / 4)) < 1 - 1e-9` |
 | `TrainFacts` | `TrainDetectability` (`HT:schemas.py`) | Frozen dataclass: `n`, `room`, `unscored`, `floor`, `fewest_wins`, `best_case_change`, `interval_wins` |
-| `train_facts(values: Sequence[float], spec, split_size: int, confidence: float = 0.95) -> TrainFacts` | `train_row` (`HT:detectability.py:281-310`) and `train_interval_wins` of `build_rows` | With `test = paired_test(spec.type)` and `alpha = 1 - confidence`: `n = len(values)`; `room = score_room(values, spec)`; `unscored = max(split_size - n, 0)`; `floor = significance_floor(test, alpha)`; `fewest_wins = fewest_significant_wins(test, n, room, alpha)`; `best_case_change = floor / n` when `n >= floor`, else `None`; `interval_wins = interval_wins(test, n, room, confidence)` |
+| `train_facts(values: Sequence[float], spec, split_size: int, confidence: float = 0.95) -> TrainFacts` | The arithmetic of `train_row` (`HT:detectability.py:281-310`) and `train_interval_wins` of `build_rows` | With `test = paired_test(spec.type)` and `alpha = 1 - confidence`: `n = len(values)`; `room = score_room(values, spec)`; `unscored = max(split_size - n, 0)`; `floor = significance_floor(test, alpha)`; `fewest_wins = fewest_significant_wins(test, n, room, alpha)`; `best_case_change = floor / n` when `n >= floor`, else `None`; `interval_wins = interval_wins(test, n, room, confidence)` |
 | `ValFacts` | The val fields of `DetectabilityRow` | Frozen dataclass: `n`, `room_estimate`, `best_case_change`, `interval_best_case`. Each is `int \| None` or `float \| None` |
-| `val_facts(train: TrainFacts, spec, val_size: int \| None, confidence: float = 0.95) -> ValFacts` | The val half of `build_rows` (`HT:detectability.py:370-406`) | `n = val_size`. `room_estimate = round(val_size * train.room / train.n)` when `val_size` is not `None` and `train.n > 0`. `best_case_change = train.floor / val_size` when `val_size >= train.floor`. `interval_best_case = interval_best_case(test, val_size, confidence)` when `val_size` is not `None`. Each is `None` otherwise |
+| `val_facts(train: TrainFacts, spec, val_size: int \| None, confidence: float = 0.95) -> ValFacts` | The arithmetic of the val half of `build_rows` (`HT:detectability.py:370-406`) | `n = val_size`. `room_estimate = round(val_size * train.room / train.n)` when `val_size` is not `None` and `train.n > 0`. `best_case_change = train.floor / val_size` when `val_size >= train.floor`. `interval_best_case = interval_best_case(test, val_size, confidence)` when `val_size` is not `None`. Each is `None` otherwise |
 
 ### 4.3 Comparison arithmetic (`comparison.py`)
 
@@ -184,6 +196,8 @@ Tests (`test_statistics_lib.py`):
 1. For each spec, take the item keys, sorted, where both sides have a value that is not null for the score.
 2. `values_a` are the baseline values and `values_b` the candidate values, in that order.
 3. Call `compare_score(spec, values_a, values_b, confidence)`. One row for each spec, in the order of the specs.
+
+Kiln's route calls `compare_rows`. HT imports `compare_score` only: its own `compare_rows` and `_stats_row` stay as the callers that pair the rows (1.3).
 
 `compare_score(spec, values_a: Sequence[float], values_b: Sequence[float], confidence: float = 0.95) -> ScoreComparison` ports the arithmetic of `_stats_row` (`HT:analysis.py:1804-1963`). It calls the library functions that the two statistics operations call. It does not call `_op_mcnemar_paired` or `_op_compare_paired`, which round the p value.
 
@@ -199,7 +213,9 @@ Tests (`test_statistics_lib.py`):
 | `fail_to_pass`, `pass_to_fail` | `n01` and `n10` | `None` |
 
 - With no paired item, `n_items` is 0, every number is `None` and `significant` is false. HT turns such a row into its "hole" (`HT:analysis.py:1733-1746`).
-- HT compared the p value rounded to 4 places with 0.05 until now. A p value from 0.04995 up to 0.05 changes side. The owner accepted this.
+- **The p value is not rounded before the test. Decided.** HT compared the p value rounded to 4 places with 0.05 until now. A p value from 0.04995 up to 0.05 changes side. The owner accepted this.
+- **The ends of the interval are not rounded before the test. Decided.** For a rating score with no p value, `significant` is read from the ends of the interval before rounding, as Kiln's statistics operation does (`statistics_api.py:413-421`). HT read the two ends that the operation serves, which are rounded to 4 places (`HT:analysis.py:1905-1916`). So an end that rounds to 0.0 changes side: HT called such a row not significant, and the shared code calls it significant. The owner signed off this change, as the unrounded p value. It is a change to a rule of the method (architecture, section 10).
+- The served `ci_low` and `ci_high` are still rounded to 4 places. Only the test reads the ends before rounding.
 
 ### 4.4 Tests
 
@@ -212,7 +228,7 @@ Tests (`test_statistics_lib.py`):
 | No shared item: one row with `n_items 0` and null numbers | `test_no_paired_items_is_a_hole_not_a_row` |
 | A rating score with fewer than 5 differences that are not zero: `p_value is None`; `significant` follows the interval | `test_compare_paired_small_n_uses_the_ci_when_wilcoxon_is_omitted` |
 
-New cases: `train_facts` and `val_facts` for 40 values with room 10 give `floor 6`, `fewest_wins 6` and `best_case_change 0.15`; with val size 30 the val `best_case_change` is 0.2 and `room_estimate` is `round(30 * 10 / 40)`; with val size 5 it is `None`; with val size `None` every val fact is `None`. `p_value` and the interval ends equal the library functions for one binary and one rating fixture. A binary fixture with 117 items that pass only on the baseline and 150 that pass only on the candidate has `p_value == approx(0.04998317639678605)` and `significant is True`. `stored_rows` leaves out a record of another run config, a record outside the split and a skip record. A `TaskRun` and an `EvalInput` with the same id are two items.
+New cases: `train_facts` and `val_facts` for 40 values with room 10 give `floor 6`, `fewest_wins 6` and `best_case_change 0.15`; with val size 30 the val `best_case_change` is 0.2 and `room_estimate` is `round(30 * 10 / 40)`; with val size 5 it is `None`; with val size `None` every val fact is `None`. `p_value` and the interval ends equal the library functions for one binary and one rating fixture. A binary fixture with 117 items that pass only on the baseline and 150 that pass only on the candidate has `p_value == approx(0.04998317639678605)` and `significant is True`. A rating fixture with no p value, with `paired_bootstrap_diff_ci` patched to give the lower end 0.00004, has `ci_low == 0.0` and `significant is True`. `stored_rows` leaves out a record of another run config, a record outside the split and a skip record. A `TaskRun` and an `EvalInput` with the same id are two items.
 
 Not ported, because Kiln cannot produce the case: `test_ci_is_sign_normalized_with_the_delta_on_lower_is_better`, `test_five_star_lower_is_better_sign_flip`, and the `lower_is_better` and custom type cases above.
 
@@ -238,7 +254,7 @@ Query: `eval_ids: list[str] | None = None` (repeat the key). The confidence is f
 ### 5.2 Algorithm
 
 1. The handler loads the task (`task_from_id`) and the run config (`task_run_config_from_id`). It checks each id of `eval_ids` with `eval_from_id`.
-2. `select_evals(task, eval_ids) -> list[tuple[Eval, EvalConfig]]`. With no `eval_ids`: `unarchived_evals(task)`, which is the rule of `run_config_eval_scores` today (`eval_api.py:1347-1355`); that function calls the new helper, so the rule has one copy. With `eval_ids`: those evals, in the order given, duplicates dropped. In both cases an eval is kept only when `eval.current_config_id` names one of its configs. This is HT's rule (`HT:setup.py:672-683`). An eval without one is left out, with no error.
+2. `select_evals(task, eval_ids) -> list[tuple[Eval, EvalConfig]]`. With no `eval_ids`: `unarchived_evals(task)`, which is the rule of `run_config_eval_scores` today (`eval_api.py:1347-1355`); that function calls the new helper, so the rule has one copy. With `eval_ids`: those evals, in the order given, duplicates dropped. In both cases an eval is kept only when `eval.current_config_id` is set and names one of its configs. This is HT's rule (`measurable_evals`, `HT:setup.py:672-683`). An eval without one is left out, with no error. **Decided:** the rule is not changed to Kiln's wider rule, `summary_eval_config` (`eval_api.py:1153`), which also takes the only judge config of an eval that names no default. HT imports the shared code in phase 4 and keeps this rule for its own rows. Its behaviour must not change, so the route and HT must give the same rows for the same eval. The summary routes of section 7 keep `summary_eval_config`.
 3. For each eval: `specs = comparable_scores(eval)`. With no spec, go to the next eval.
 4. `train = resolve_split(task, eval, "train")` (`kiln_ai.datamodel.eval_splits`), which is what the results route resolves. An eval with no train split gives no row, as in HT, where the read of such an eval fails and the eval is dropped (`HT:detectability.py:353-358`).
 5. `val = resolve_split(task, eval, "val")`. `val_size = len(val)`, or `None` with no val split. The route uses no result of a val or test item: step 6 keeps only records of train items.
@@ -253,7 +269,7 @@ The service resolves one distinct split filter once for each request, with a dic
 
 - Rows for an eval with stored train rows, with the numbers of 4.4.
 - No val or test result is used: the fixture stores val and test records with scores that would change `n` and `room`, and the row does not change.
-- `n = 0` rows for an eval with no stored row. An eval with no default judge config is absent. An eval with no train split is absent. An archived eval is absent by default and present when `eval_ids` names it. An unknown eval id is a 404.
+- `n = 0` rows for an eval with no stored row. An eval with no default judge config is absent, also when it has exactly one judge config. An eval with no train split is absent. An archived eval is absent by default and present when `eval_ids` names it. An unknown eval id is a 404.
 - `val` is always present. With a val split: the size, `round(val_n * room / n)`, `floor / val_n` and `interval_best_case`. With no val split: four nulls.
 - Replicates fold by the mean. A second call returns the same body. The project folder has no changed file after the call.
 
@@ -391,6 +407,8 @@ Tests (`test_eval_api.py`), on a fixture whose train, val and test splits hold d
 
 `POST /api/projects/{project_id}/skills/from_folder`, in `skill_api.py`. Tag `Skills`. Summary `Create Skill From Folder`. First sentence: `Create a skill from a folder on the machine that runs Kiln, with its reference and asset files.` The docstring names the folder shape and the limits.
 
+**Decided:** every MCP client can call the route. To create a skill with reference files over MCP is wanted for any client, not only for HT (functional spec 4.6). So the route has no block for MCP (section 14.1).
+
 `SkillFromFolderRequest`: `folder_path: str` (1 to 4,096 characters; an absolute path on the machine that runs Kiln) and `provenance: KilnArtifactProvenance | None = None`, as on `POST …/skills` (`skill_api.py:25-39`). `SkillFromFolderResponse(SkillResponse)`: every field of `SkillResponse` (`skill_api.py:49-70`), and `tool_id: str`, which is `build_skill_tool_id(skill.id)` (`libs/core/kiln_ai/datamodel/tool_id.py:243`).
 
 The order of the work:
@@ -402,7 +420,7 @@ The order of the work:
 
 ### 9.2 The folder rules
 
-Ports `validate_bundle` and `parse_skill_md` (`HT:skill_installer/bundle.py:99-146`, `:177-284`). Every rule runs and every failure is collected, except where a rule says "stop". Not ported: HT's rule that the folder is inside the agent's scratch folder, its two argument rules, and its rule that a name must be new. A name that another skill of the project has is allowed, as on `POST …/skills`.
+Ports `validate_bundle` and `parse_skill_md` (`HT:skill_installer/bundle.py:99-146`, `:177-284`). Every rule runs and every failure is collected, except where a rule says "stop". Not ported: HT's rule that the folder is inside the agent's scratch folder, its two argument rules, and its rule that a name must be new. A name that another skill of the project has is allowed, as on `POST …/skills`. **Decided:** a new version of a skill may keep its name, and this is common, because a new run config attaches the new version in place of the old one.
 
 | # | Rule | Error text |
 |---|---|---|
