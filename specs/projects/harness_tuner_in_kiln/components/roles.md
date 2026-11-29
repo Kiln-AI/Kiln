@@ -21,14 +21,14 @@ Path short forms: `LS/` is `libs/server/kiln_server/`. `SS/` is `app/desktop/stu
 
 A line number of a route is the line of its decorator. All line numbers are those of the code at commit `c05ba31ba`; the only commits after it change files under `specs/`.
 
-**The owner's rule on blocking (decided).** A block is for what would break the withholding of val and test data. Everything else is guidance.
+**The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance.
 
-- A rule in a handler refuses a call only when its answer would give the caller data of a split that its role withholds.
-- What an agent should do with a route that it has is said in the skill or in an HT role file. Kiln does not check it.
-- The rule decides the rules on data. It does not change the route map of section 3, which follows the functional spec (5.2).
+- The route map is section 3. It follows the functional spec (5.2). It is the map, and not a rule inside a route, that keeps deletes and edits out of the tuner roles.
+- A rule in a handler refuses a call only when its answer would give the caller data of a split that its role withholds. The hidden `val` memory record is such a rule: the record holds val numbers. The memory tags that a role cannot write (1.1) are a decision of their own: the owner decided to keep the gateway's rules of today.
+- What an agent should do with a route that it has is said in the skill, in an HT role file or in an HT prompt. Kiln does not check it.
 - This document names the rule where it says why a call is or is not refused: the eval-input reads of the review role (3.3), the two run lists (6.1), the eval job route (section 10) and test scores (11.1).
 
-No line of this document waits for a decision. The owner's decisions are applied. Where a decision of the owner differs from the text of the architecture or of the functional spec, the owner's decision stands, and this document says so at that place. What is not known is in section 14.2.
+The owner's decisions are applied. Three points have no decision of the owner yet. Each is marked with the words "Proposed, to be confirmed by the owner": a run in the middle of a multi-turn chain (5.2), a record whose source item is gone (5.3), and the place where the opt-out URL is written (11.3). What is not known is in section 14.2.
 
 ## 1. The package
 
@@ -39,7 +39,7 @@ One new package, `LS/access/`. It is in `libs/server` because the handlers that 
 | `roles.py` | `Role`, `ROLES`, `NO_ROLE`, `DEFAULT_MCP_ROLE`, and the route groups. It imports nothing from `kiln_server` |
 | `guard.py` | `ROLE_HEADER`, `role_guard` |
 | `eval_access.py` | `EvalAccess`, `eval_access` |
-| `withheld.py` | The pure test "is this item in a withheld split?". No HTTP, no `HTTPException` |
+| `withheld.py` | The pure test "is this item in a withheld split?". It calls the functions of `kiln_server.eval_measure.splits` (5.2). No HTTP, no `HTTPException` |
 | `messages.py` | The error texts of the guard and of the helper |
 | `__init__.py` | Re-exports the names of `roles.py` only |
 
@@ -55,25 +55,30 @@ class Role:
     name: str
     withheld_item_splits: frozenset[str]     # per-item data of these splits is withheld
     withheld_number_splits: frozenset[str]   # numbers of these splits are withheld
-    reserved_memory_tags: frozenset[str]     # records with these tags are hidden and cannot be written
+    hidden_memory_tags: frozenset[str]       # records with these tags are hidden
+    unwritable_memory_tags: frozenset[str]   # these tags, and records that carry them, cannot be written
 
 ROLES: Mapping[str, Role]    # read-only; keys: chat, open, tuner_build, tuner_plan, tuner_review, tuner_val
 NO_ROLE: Role                # withholds nothing; a request that names no role gets it
 DEFAULT_MCP_ROLE: Role       # ROLES["chat"]; the role of an MCP connection whose URL names none
 ```
 
-| Role | MCP URL | Item data withheld | Numbers withheld | Reserved memory tags |
-|---|---|---|---|---|
-| `chat` | `/mcp` | val, test | test | none |
-| `open` | `/mcp/open` | none | none | none |
-| `tuner_build` | `/mcp/tuner_build` | val, test | val, test | `val`, `baseline` |
-| `tuner_plan` | `/mcp/tuner_plan` | val, test | val, test | `val`, `baseline` |
-| `tuner_review` | `/mcp/tuner_review` | val, test | val, test | `val`, `baseline` |
-| `tuner_val` | `/mcp/tuner_val` | val, test | test | none |
+| Role | MCP URL | Item data withheld | Numbers withheld | Memory tags hidden | Memory tags not writable |
+|---|---|---|---|---|---|
+| `chat` | `/mcp` | val, test | test | none | none |
+| `open` | `/mcp/open` | none | none | none | none |
+| `tuner_build` | `/mcp/tuner_build` | val, test | val, test | `val` | `val`, `baseline` |
+| `tuner_plan` | `/mcp/tuner_plan` | val, test | val, test | `val` | `val`, `baseline` |
+| `tuner_review` | `/mcp/tuner_review` | val, test | val, test | `val` | `val`, `baseline` |
+| `tuner_val` | `/mcp/tuner_val` | val, test | test | none | none (it has no route that writes) |
 
-- `NO_ROLE` is not in `ROLES`. No header value selects it.
+- `NO_ROLE` is not in `ROLES`. No header value selects it. Its four sets are empty.
 - `ROLES` is a `MappingProxyType`, so no code can add a role at run time (conventions C7).
-- A reserved memory tag has two effects: a record that carries it is hidden from the role, and the role cannot write the tag.
+- **A hidden memory tag.** A record that carries the tag is hidden from the role: the role sees the store as if the record did not exist. A list that asks for the tag is refused.
+- **An unwritable memory tag.** The role cannot create a record with the tag, cannot add the tag in an update, and cannot update a record that carries the tag.
+- The two memory settings keep the gateway's rules of today, with the same logic (decided by the owner). The gateway hides the `val` record from HT's train-side roles and refuses a write of the `val` tag. It refuses a write of the `baseline` tag and any update of the `baseline` record, and it does not hide that record.
+- So a record tagged `baseline` stays readable for the three train-side tuner roles. Their prompts tell them not to read it. That is guidance.
+- A chat client may read and write both records: the `chat` role has no memory setting.
 - The six `Role(...)` values are built at module level. The conventions gate reports this as a `module-level-construct` warning. It is the same pattern as the policy constants of `LS/utils/agent_checks/policy.py:28-32`, and the pull request says so.
 
 The route groups are sets of role names, for the route declarations:
@@ -82,18 +87,22 @@ The route groups are sets of role names, for the route declarations:
 |---|---|---|
 | `NO_MCP` | none (the empty set) | A route in no role. Only a request with no role can call it |
 | `CHAT` | `chat`, `open` | Every route that an MCP client may call |
-| `TUNER_ALL` | the four tuner roles | The architecture calls this group `TUNER_READ` |
+| `TUNER_ALL` | the four tuner roles | Reads that every tuner role has |
 | `TUNER_TRAIN` | `tuner_build`, `tuner_plan`, `tuner_review` | Reads of train data and of the task's definition |
-| `TUNER_BUILD` | `tuner_build` | The architecture calls this group `TUNER_WRITE` |
-| `TUNER_PLAN`, `TUNER_REVIEW`, `TUNER_VAL` | one role each | The rest |
+| `TUNER_BUILD` | `tuner_build` | The creates, the eval job, the job reads, and the reads of a skill's files |
+| `TUNER_PLAN`, `TUNER_REVIEW`, `TUNER_VAL` | one role each | A route line names `TUNER_PLAN` beside `TUNER_BUILD`, and `TUNER_VAL` alone. No route line names `TUNER_REVIEW` today: each route of the review role is in `TUNER_ALL` or `TUNER_TRAIN` |
 
-The names differ from the architecture's two examples because the real lists need seven different sets (section 3.2), and "read" does not describe a set that holds memory writes.
+Section 3.3 says which rows have which groups.
 
 ### 1.2 Where a role's name may appear
 
 - **As a string: in `LS/access/roles.py` only.** Every other file uses `ROLES`, `NO_ROLE`, `DEFAULT_MCP_ROLE`, a group, or a `Role` object.
 - **A route line names groups**, not strings (section 2).
-- **No handler and no other code reads `role.name` to decide anything.** `role.name` is used in three places, as data: the guard tests it against a route's declared set, the error texts print it, and the MCP server uses it as a folder name and a header value.
+- **No handler and no other code reads `role.name` to decide anything.** `role.name` is used in these places, as data:
+  - The guard tests it against a route's declared set.
+  - The error texts print it.
+  - The MCP server uses it as a header value and as the name of the folder of saved files.
+  - The info route of section 9 returns it, as the role's name and as the last part of the role's URL path.
 - Tests may name roles: the expected route lists are data of the tests.
 - The test `LS/access/test_no_role_names.py` enforces this (section 12).
 
@@ -113,7 +122,7 @@ class EvalData(StrEnum):
     EXCLUDE = "exclude"  # a list of dataset runs: the request must exclude the withheld splits
     BULK = "bulk"        # copies many items out: refused for a role that withholds any item data
     NUMBERS = "numbers"  # scores of one split
-    MEMORY = "memory"    # memory records: reserved tags
+    MEMORY = "memory"    # memory records: hidden tags and unwritable tags
 
 def roles(agent_policy: dict, *groups: frozenset[str], eval_data: EvalData | None = None) -> dict
 def route_roles(openapi_extra: Mapping | None) -> frozenset[str] | None
@@ -206,7 +215,7 @@ The tests that read these names:
 1. **`NO_MCP`**: a route that no agent may call over MCP. These are the 30 routes of today's block list (section 3.4) and the new `GET /api/mcp/info`.
 2. **`CHAT`**: every other route. So `chat` and `open` have every route that MCP allows today. Most routes have `CHAT` alone.
 3. **A tuner group is added** only when an HT agent needs the route for its job (section 3.3). A new route is never in a tuner role until its author puts it there.
-4. **No tuner role has** a route that deletes; a route that edits the task, an eval, a judge, an eval input or a dataset item; or the plain run route `POST BASE/run`, which takes free input text. The build role has three writes that change an existing record (W2, W5 and W7 in section 3.3).
+4. **No tuner role has** a route that deletes; a route that edits the task, an eval, a judge, an eval input or a dataset item; or the plain run route `POST BASE/run`, which takes free input text. The build role has three writes that change an existing record of the harness (W2, W5 and W7 in section 3.3). The update of a memory record, `PATCH PROJ/memories/{memory_id}` (W10), is a fourth write that changes an existing record. It is in the build role and in the plan role, and the unwritable memory tags limit it (section 7).
 5. **Every role's routes are also in `chat`.** The API reference holds an endpoint doc only for a route in `chat`, and a tuner agent reads the same docs. A test checks this.
 
 ### 3.2 Operations by source file
@@ -254,13 +263,15 @@ Phase 2 adds seven operations, and this phase adds one. After both, the app has 
 | Role | Routes that exist today | Routes of phase 2 | Total | Of which writes |
 |---|---|---|---|---|
 | `tuner_build` | 47 | 4 | 51 | 11 |
-| `tuner_plan` | 36 | 5 | 41 | 2 |
-| `tuner_review` | 23 | 4 | 27 | 0 |
+| `tuner_plan` | 36 | 1 | 37 | 2 |
+| `tuner_review` | 23 | 1 | 24 | 0 |
 | `tuner_val` | 13 | 1 | 14 | 0 |
+
+Of the seven operations of phase 2, five are in a tuner role (rows 24, 25, 26, 48 and W8 of section 3.3). The smell check and the detectability read are `CHAT` only.
 
 ### 3.3 The routes of the tuner roles
 
-The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/ops.py`), with the rules of section 3.1. Each line number was checked against the built app. A cell names the HT roles that need the route: Bu builder, Pr probe, Pl planner, An analyst, Br baseline review, De describe eval, Pm promote, Rw report writer. `–` means the route is not in the role. `R` is a read: a `GET`, or a `POST` that changes nothing. `W` is a write. A file with "phase 2" and no line is a route of phase 2: its path and its file are those of [kiln_apis.md](kiln_apis.md), and it has no line yet.
+The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/ops.py`), with the rules of section 3.1. Each line number was checked against the built app. A cell names the HT roles that need the route: Bu builder, Pr probe, Pl planner, An analyst, Br baseline review, De describe eval, Pm promote, Rw report writer. `–` means the route is not in the role. `R` is a read: a `GET`, or a `POST` that changes nothing. `W` is a write. A file with "phase 2" and no line is a route of phase 2: its path and its file are those of [kiln_apis.md](kiln_apis.md), and it has no line yet. The table has no row 38 and no row 39: the two numbers are not used.
 
 | # | Method and path | Kiln file:line | R/W | build | plan | review | val | Mark |
 |---|---|---|---|---|---|---|---|---|
@@ -287,8 +298,8 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 21 | `GET BASE/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results` | `SS/eval_api.py:3076` | R | Bu Pr | Pl An | Br | – | `ROWS` |
 | 22 | `GET BASE/eval_inputs` | `SS/eval_api.py:2273` | R | Bu Pr | Pl An | Br | – | `ITEMS` |
 | 23 | `GET BASE/eval_inputs/{eval_input_id}` | `SS/eval_api.py:2320` | R | Bu Pr | Pl An | Br | – | `ITEM` |
-| 24 | `GET PROJ/skills/{skill_id}/files` | `SS/skill_api.py`, phase 2 | R | Bu | Pl An | Br | – | |
-| 25 | `GET PROJ/skills/{skill_id}/files/{path}` | `SS/skill_api.py`, phase 2 | R | Bu | Pl An | Br | – | |
+| 24 | `GET PROJ/skills/{skill_id}/files` | `SS/skill_api.py`, phase 2 | R | Bu | – | – | – | |
+| 25 | `GET PROJ/skills/{skill_id}/files/{path}` | `SS/skill_api.py`, phase 2 | R | Bu | – | – | – | |
 | 26 | `GET BASE/runs/{run_id}/trace_text` | `LS/run_api.py`, phase 2 | R | Bu Pr | Pl An | Br | – | `ITEM` |
 | 27 | `GET PROJ/code_tools` | `SS/code_tool_api.py:347` | R | Bu Pr | Pl An | – | – | |
 | 28 | `GET PROJ/skills` | `SS/skill_api.py:100` | R | Bu Pr | Pl An | – | – | |
@@ -301,8 +312,6 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 35 | `GET /api/model_info/models` | `SS/model_info_api.py:35` | R | Bu Pr | Pl | – | – | |
 | 36 | `GET /api/model_info/model_details` | `SS/model_info_api.py:165` | R | Bu Pr | Pl | – | – | |
 | 37 | `GET /api/model_info/providers` | `SS/model_info_api.py:202` | R | Bu Pr | Pl | – | – | |
-| 38 | `GET BASE/run_configs/{run_config_id}/smell_check` | `SS/smell_check_api.py`, phase 2 | R | – | Pl | Br | – | |
-| 39 | `GET BASE/run_configs/{run_config_id}/eval_detectability` | `SS/eval_api.py`, phase 2 | R | – | Pl | – | – | `NUMBERS` |
 | 40 | `POST /api/jobs/wait` | `SS/jobs/api.py:260` | R | Bu Pr | – | – | – | |
 | 41 | `GET /api/jobs/{id}` | `SS/jobs/api.py:411` | R | Bu Pr | – | – | – | |
 | 42 | `GET /api/jobs/{id}/errors` | `SS/jobs/api.py:476` | R | Bu Pr | – | – | – | |
@@ -324,19 +333,22 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | W10 | `PATCH PROJ/memories/{memory_id}` | `LS/memory_api.py:181` | W | Bu | Pl An | – | – | `MEMORY` |
 | W11 | `POST /api/jobs/evals/run` | `SS/jobs/api.py:284` | W | Bu Pr | – | – | – | none (section 10) |
 
-So the groups are: rows 1 to 8 `TUNER_ALL`; rows 9 to 26 `TUNER_TRAIN`; rows 27 to 37, W9 and W10 `TUNER_BUILD, TUNER_PLAN`; row 38 `TUNER_PLAN, TUNER_REVIEW`; row 39 `TUNER_PLAN`; rows 40 to 42 and W1 to W8 and W11 `TUNER_BUILD`; rows 43 to 48 `TUNER_VAL`. Each line also has `CHAT`.
+So the groups are: rows 1 to 8 `TUNER_ALL`; rows 9 to 23 and row 26 `TUNER_TRAIN`; rows 27 to 37, W9 and W10 `TUNER_BUILD, TUNER_PLAN`; rows 24, 25 and 40 to 42, and W1 to W8 and W11, `TUNER_BUILD`; rows 43 to 48 `TUNER_VAL`. Each line also has `CHAT`.
+
+The counts of section 3.2 follow from the table. `tuner_build` has rows 1 to 37, 40 to 42 and W1 to W11: 51 routes. `tuner_plan` has rows 1 to 23, 26 to 37, W9 and W10: 37 routes. `tuner_review` has rows 1 to 23 and 26: 24 routes. `tuner_val` has rows 1 to 8 and 43 to 48: 14 routes.
 
 Notes:
 
 - **Row 1.** HT's start-up check runs one session that only calls `/ping`. The route is in all four roles so that the session can use any role URL.
 - **Row 5 and row 21 for the probe.** The probe reads them today only inside the gateway's run tool. In the union it can call them directly.
 - **Rows 22 and 23.** The gateway reads train items from disk. These two routes take its place. The list has a filter by tag, not by split (`SS/eval_api.py:2288-2293`), so the agent reads the eval first and passes the filter of its train split.
-- **Rows 22 and 23 for the review role (decided).** The two eval-input reads return an item's expected output with its input. HT's baseline review has the item list and not the expected output today. The `tuner_review` role has both reads, and nothing is blocked: the expected output of a train item is train data, and a block is only for what would break the withholding of val and test data. A read of a val or test item is refused for this role, as for every tuner role (6.1). What the reviewer's role file says about the expected output is guidance, and the component doc of phase 4 owns it.
-- **Rows 24 and 25 for plan and review.** Only the builder can read a skill's reference files today. The planner, the analyst and the baseline review read `SKILL.md` only.
+- **Rows 22 and 23 for the review role (decided).** The two eval-input reads return an item's expected output with its input. HT's baseline review has the item list and not the expected output today. The `tuner_review` role has both reads, and nothing is blocked: the expected output of a train item is train data, so by the owner's rule no rule inside the route applies. A read of a val or test item is refused for this role, as for every tuner role (6.1). The guidance is one sentence in the reviewer's prompt: "Do not use expected outputs. Judge the design, not whether an answer is right." [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md) (4.2) owns that prompt.
+- **Rows 24 and 25 are in the build role only.** Only the builder reads a skill's reference files today, and `ht_on_kiln_mcp.md` keeps that (3.4). The planner, the analyst and the baseline review read `SKILL.md` only (row 16). So by rule 3 of section 3.1 the two routes are not in the plan role and not in the review role.
 - **Row 34 is not in the review role.** HT's baseline review has no read of one task run, on purpose. It gets the trace as text (row 26).
-- **Rows 38 and 39.** HT's loop code puts the smell detections and the detectability rows in the planner's and the reviewer's input today. The routes are in the roles so that a role file may name them.
+- **The smell check and the detectability read are in no tuner role.** `GET BASE/run_configs/{run_config_id}/smell_check` (`SS/smell_check_api.py`, phase 2) and `GET BASE/run_configs/{run_config_id}/eval_detectability` (`SS/eval_api.py`, phase 2) are `CHAT` only. HT's loop code puts the smell detections and the detectability rows in the agents' input, today and after phase 4 (`ht_on_kiln_mcp.md`, section 7). No HT agent is told to call the two routes, so rule 3 of section 3.1 keeps them out of the tuner roles.
 - **Row 41** is new for HT: the gateway reads the job record from the answer of the wait. An agent needs it after a wait that timed out.
 - **Row 43** is in the val role only, as the gateway's statistics tool is today.
+- **Rows 44 to 48.** The four summary routes and the paired comparison are in `tuner_val` because the functional spec (5.2 and 6.2) says that the val readers may read val by numbers. HT's role files, which are ported as written, do not name them, because the val tables are in the agents' input.
 - **W2 and W7** do a little more than their names say. `PATCH BASE/run_configs/{run_config_id}` also sets `starred` and the prompt's name (`SS/eval_api.py:583-592`). `PATCH PROJ/skills/{skill_id}` also sets the skill's name (`SS/skill_api.py:203-217`). Neither changes what a run config or a skill does.
 - **W11 (decided).** The build role has the eval job route with no rule on `judge` and no rule on `split`. Section 10 gives the reason.
 - **Routes that the gateway calls today and that are in no tuner role:** `POST BASE/run` (`LS/run_api.py:754`), the plain run route; `POST PROJ/add_code_trust` (`SS/eval_api.py:3563`), which is `NO_MCP`; `GET /api/available_models` (`SS/provider_api.py:420`), which the model info routes replace; and the seven routes of the removed eval-building role (`LS/spec_api.py:138`; `SS/eval_api.py:2030`, `:2158`, `:2654`, `:2981`, `:2811`; `LS/run_api.py:609`).
@@ -408,7 +420,7 @@ These are the routes that need a rule. Each has a mark. Section 6 gives the call
 | `NUMBERS` | The four summary routes | `SS/eval_api.py:3227`, `:3262`, `:3507`, `:3535` | val |
 | `NUMBERS` | `GET BASE/evals/…/eval_config/{eval_config_id}/run_comparison` | `SS/eval_api.py:2901` | – |
 | `NUMBERS` | `GET BASE/evals/…/run_config/{run_config_id}/paired_comparison` | `SS/eval_api.py`, phase 2 | val |
-| `NUMBERS` | `GET BASE/run_configs/{run_config_id}/eval_detectability` | `SS/eval_api.py`, phase 2 | plan |
+| `NUMBERS` | `GET BASE/run_configs/{run_config_id}/eval_detectability` | `SS/eval_api.py`, phase 2 | – |
 | `MEMORY` | The six memory routes | `LS/memory_api.py:82`, `:104`, `:148`, `:168`, `:181`, `:207` | section 3.3 |
 
 Routes that read an eval store and get **no rule**, with the reason. The test of section 12 pins this list, so a change to it is seen in review.
@@ -503,7 +515,7 @@ class EvalAccess:
 
 - `eval_access` takes only the request, so it adds no parameter to any operation.
 - `item_key` accepts an `ItemKey` or a loaded record. The helper finds the key of a record itself (section 5.3), so a handler passes what it loaded.
-- Three methods are more than the architecture lists. `require_excluded_splits` is the call for the two run lists: it answers "which splits must this caller exclude?" by a test of the splits that the request excludes (6.1). `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a reserved tag (section 7.2).
+- Three methods are more than the architecture lists. `require_excluded_splits` is the call for the two run lists: it answers "which splits must this caller exclude?" by a test of the splits that the request excludes (6.1). `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a hidden tag (section 7.2).
 - `EvalAccess` raises `HTTPException(403)`. It is code of the HTTP layer, like `task_from_id`: a route handler calls it, and service code and job workers do not. The test of membership itself is in `withheld.py`, which knows nothing of HTTP.
 - An app that was built without the guard (a small test app) has no `request.state.role`. `eval_access` then uses `NO_ROLE`, so existing tests of single routers do not change.
 
@@ -517,26 +529,37 @@ class EvalAccess:
 | `require_items(task, item_keys)` | The same test for each entry. Count the withheld ones. Raise once, with the count, when the count is not zero. Nothing is returned in part |
 | `require_excluded_splits(excluded)` | Raise when a name of the role's `withheld_item_splits` is not in `excluded`. `None` is the value of a request with no `exclude_eval_sets`, and it names no split. The text names the parameter and the value to pass. The method loads no item and tests none: the handler leaves the runs out (6.1) |
 | `require_no_withheld_items(what)` | Raise when the role's `withheld_item_splits` is not empty |
-| `hidden_memory_tags()` | Return the role's `reserved_memory_tags` |
-| `require_visible_tags(tags)` | Raise when a tag of `tags` is in the role's `reserved_memory_tags`. `None` and an empty list pass |
-| `require_writable_tags(tags)` | Raise when a tag of `tags` is in the role's `reserved_memory_tags`. `None` and an empty list pass |
+| `hidden_memory_tags()` | Return the role's `hidden_memory_tags` |
+| `require_visible_tags(tags)` | Raise when a tag of `tags` is in the role's `hidden_memory_tags`. `None` and an empty list pass |
+| `require_writable_tags(tags)` | Raise when a tag of `tags` is in the role's `unwritable_memory_tags`. `None` and an empty list pass. A handler calls it with the tags of the request. Before an update it also calls it with the tags of the stored record (section 7.2) |
 
-For `NO_ROLE` and `open` the three sets are empty, so every method returns at once. No method tests a role's name.
+For `NO_ROLE` and `open` the four sets are empty, so every method returns at once. No method tests a role's name.
 
 ### 5.2 "Is an item withheld?"
 
 An item is withheld when it is in a withheld split of any eval of the task. Archived evals count.
 
-1. **The filters of the task, once for each request.** On the first item test, the helper loads `task.evals(readonly=True)`. For each eval and each name in the role's `withheld_item_splits`, it reads `eval.splits.get(name)` (`libs/core/kiln_ai/datamodel/eval.py:1492-1495`). It keeps each different pair `(source, filter_id)` once; evals of one task often share a filter. It turns each pair into the filter function, with `dataset_filter_from_id` for a task-run split and `eval_input_filter_from_id` for an eval-input split (`libs/core/kiln_ai/datamodel/dataset_filters.py`).
-2. **The test.** The item is withheld when a filter of its own store returns true for it. A filter is a test on one item, so no store is walked.
+**One copy of the membership test.** The test "is this item in one of these splits of an eval of the task?" is in the shared module `kiln_server/eval_measure/splits.py`. Phase 2 makes that module for the two run lists ([kiln_apis.md](kiln_apis.md), 12.2). `withheld.py` calls its functions and builds no filter of its own.
+
+| Function of `eval_measure/splits.py` | From | What it does |
+|---|---|---|
+| `run_split_filters(evals, split_names) -> list[DatasetFilter]` | Phase 2 | The filters of the named splits that are splits of task runs. Each different `filter_id` is kept once. A split of eval inputs adds nothing |
+| `run_in_splits(run, filters) -> bool` | Phase 2 | True when one of the filters returns true for the run |
+| `eval_input_split_filters(evals, split_names) -> list[EvalInputFilter]` | This phase | The same for the named splits that are splits of eval inputs, with `eval_input_filter_from_id` (`libs/core/kiln_ai/datamodel/dataset_filters.py:250`). A split of task runs adds nothing |
+| `eval_input_in_splits(eval_input, filters) -> bool` | This phase | True when one of the filters returns true for the eval input |
+
+Phase 2 covers task runs only, because no run is in a split of eval inputs. This phase adds the two functions for eval inputs to the same module, with their tests in `eval_measure/test_splits.py`. The module still imports `kiln_ai.datamodel` only.
+
+1. **The filters of the task, once for each request.** On the first item test, the helper loads `task.evals(readonly=True)`. `withheld.py` calls `run_split_filters` and `eval_input_split_filters` with those evals and the role's `withheld_item_splits`. Evals of one task often share a filter, and each function keeps a filter once.
+2. **The test.** A task run is withheld when `run_in_splits` is true for it. An eval input is withheld when `eval_input_in_splits` is true for it. A filter is a test on one item, so no store is walked.
 3. **Kept for the request.** The filters are kept on the `EvalAccess` object, by task id. FastAPI makes one `EvalAccess` for each request, so the cache lives for one request and has no other owner. No module holds state.
 
 The split names come from the eval definitions only. The name of a tag is never read.
 
-Two known limits, accepted or small:
+Two known limits:
 
 - **The results route looks only at the split that the request names** (`require_rows`). An item that is train in one eval and held out in another is returned in the train rows of the first eval. This is accepted (functional spec 5.3). A direct read of that item is still refused.
-- **A run in the middle of a multi-turn chain.** `Task.runs()` gives only the last run of a chain to a split (`libs/core/kiln_ai/datamodel/task.py:214-258`). The helper tests a middle run with the filter on the run's own fields. So a middle run that does not pass the filter is readable by id, also when the last run of its chain is withheld. No list returns a middle run, and the chain route of a withheld run is refused, so a caller does not learn such an id from the API.
+- **A run in the middle of a multi-turn chain. Proposed, to be confirmed by the owner.** `Task.runs()` gives only the last run of a chain to a split (`libs/core/kiln_ai/datamodel/task.py:214-258`). The helper tests a middle run with the filter on the run's own fields. The proposal: a middle run that does not pass the filter is readable by id, also when the last run of its chain is withheld. No list returns a middle run, and the chain route of a withheld run is refused, so a caller does not learn such an id from the API.
 
 ### 5.3 The item key of each kind of record
 
@@ -550,7 +573,7 @@ Two known limits, accepted or small:
 | An `ItemKey` | Itself | The item, loaded by id |
 
 - A load by id is `TaskRun.from_id_and_parent_path` or `EvalInput.from_id_and_parent_path` on the task's path.
-- **An item that cannot be loaded.** The source item of a trace or of a score record can be gone. The helper cannot test a missing item. For a role that withholds item data it refuses the read, because the record can come from a held-out item.
+- **An item that cannot be loaded. Proposed, to be confirmed by the owner.** The source item of a trace or of a score record can be gone. The helper cannot test a missing item. The proposal: for a role that withholds item data the helper refuses the read, because the record can come from a held-out item.
 - **A dataset run that is in no split** is readable.
 
 ### 5.4 A legacy `EvalRun` with an inline trace
@@ -612,7 +635,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
   - If it does not, the request is refused with a 403. The text T8 names the parameter and the value to pass, so that a caller finds it at once.
   - A caller with no role, or with the `open` role, is not affected. For it the parameter stays optional.
   - By the owner's rule, the block is only for an answer that would hold a run of a val or test split. Both lists return dataset runs only: `Task.runs()` leaves out the traces that an eval made (`libs/core/kiln_ai/datamodel/task.py:214-258`). So the runs of the named splits are every withheld record that a list can hold.
-  - This decision takes the place of "the two run lists fail in full" of the functional spec (5.3) and of the architecture (4.5).
+  - The functional spec (5.3) and the architecture (4.5) state the same rule.
 
 ### 6.2 The error texts
 
@@ -625,13 +648,15 @@ Each text has three parts: what was refused, why, and what to call in its place.
 | T3 | `Refused: <kind> <id>. It is an item of a split that this connection does not read, or it was made from one. In its place: read an item of the train split, or read this split's result as numbers where your connection can. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 | T4 | `Refused: this list. <n> of its <m> items are in a split that this connection does not read, so the list is not returned in part. In its place: <C>. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 | T5 | `Refused: <what>. It copies many items at once, and this connection does not read the items of every split. In its place: read the rows of a split you can read with the results endpoint. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
-| T6 | `Refused: the memory tag "<tag>". It is reserved on this connection. In its place: save the record without this tag. The rule is in the Kiln skill: references/knowledge/memory.md.` |
+| T6 | `Refused: <what>. This connection cannot write the memory tag "<tag>", and cannot change a record that carries it. In its place: <D>. The rule is in the Kiln skill: references/knowledge/memory.md.` |
 | T7 | `Refused: memory records with the tag "<tag>". This connection does not read them. In its place: list without this tag. The rule is in the Kiln skill: references/knowledge/memory.md.` |
 | T8 | `Refused: this list of runs, because the request does not leave out the runs of the <names> splits. This connection does not read those runs. In its place: send the same request with the query parameter exclude_eval_sets=<value>. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 
 - `<A>`: when the role may read the split's numbers, `read this split's result as numbers: a summary endpoint with split=<split>, or the paired comparison`. Else `work on the train split (split=train)`.
 - `<B>`: `read the numbers of a split you can read (<names>)`, with the split names that the role does not withhold. For the test split the text adds `Test results are withheld from agents. The user can see them in the Kiln app: give the user the link to the compare view.`
 - `<C>`: `pass filter_id with the tag filter of a split you can read, for example the train split; the eval's splits give each filter`. T4 is the text of the eval-input list only.
+- T6 is the text of an unwritable memory tag. It has two forms. For a tag in the request, `<what>` is `a memory write with the tag "<tag>"` and `<D>` is `save the record without this tag`. For a tag on the stored record, `<what>` is `the update of memory <id>` and `<D>` is `leave this record as it is`.
+- T7 is the text of a hidden memory tag, for a list that asks for the tag.
 - `<names>` and `<value>` of T8 are the role's withheld item splits, in the order train, val, test. For a role that withholds val and test, `<names>` is `val and test`, and `<value>` is the repeated key that the route takes (`kiln_apis.md`, 12.1). So the text holds `exclude_eval_sets=val&exclude_eval_sets=test`, and for a caller of `call_kiln_api` it adds `query_params={"exclude_eval_sets": ["val", "test"]}`.
 
 ### 6.3 The docstring of the eval job route
@@ -662,11 +687,11 @@ These routes are simply out of the tuner roles, so a loop agent cannot change me
 
 ### 6.6 Routes that leave items out
 
-The two run lists leave runs out, and only because the request asks for it: the caller names the splits in `exclude_eval_sets` (6.1). So nothing is dropped in silence. The answer gives no count of the runs that it leaves out. This is the owner's decision, and it takes the place of the count that the functional spec asks for (5.4).
+The two run lists leave runs out, and only because the request asks for it: the caller names the splits in `exclude_eval_sets` (6.1). So nothing is dropped in silence. The answer gives no count of the runs that it leaves out. This is the owner's decision (functional spec 5.3 and 5.4).
 
 No other route that returns eval items, rows or numbers leaves a withheld item out of its answer. Each one succeeds in full or fails.
 
-The memory routes are the other place where a record is left out, and the answer does not count it. That is the rule itself, not an exception to it: a record with a reserved tag is hidden (functional spec 5.3), so the role sees the store as if the record did not exist. Section 7 gives the detail.
+The memory routes are the other place where a record is left out, and the answer does not count it. That is the rule itself, not an exception to it: a record with a hidden tag is hidden from the role (functional spec 5.3), so the role sees the store as if the record did not exist. Only the role's `hidden_memory_tags` leave a record out. An unwritable tag leaves nothing out: a record tagged `baseline` is in every answer. Section 7 gives the detail.
 
 ## 7. Memory
 
@@ -681,30 +706,34 @@ The memory routes are the other place where a record is left out, and the answer
 | `get_memories` | `:175-176` | The same keyword. An excluded record is left out, as an unknown id is |
 | `update_memory`, `delete_memory` | `:178-207`, `:209-217` | The same keyword. An excluded record raises `MemoryNotFoundError`, as an unknown id does |
 
-The store knows nothing of roles. It gets a set of tags.
+The store knows nothing of roles. It gets a set of tags. A handler passes the role's hidden tags as `exclude_tags`. The store has no change for the unwritable tags: that rule is in the handlers (7.2).
 
 ### 7.2 The routes
 
-All in `LS/memory_api.py`. Each handler gains the `access` parameter.
+All in `LS/memory_api.py`. Each handler gains the `access` parameter. `exclude_tags=…` in the table is `exclude_tags=access.hidden_memory_tags()`.
 
 | Handler | Line | Change |
 |---|---|---|
-| `save_memory` | `:82` | `access.require_writable_tags(body.tags)` before the store call |
-| `list_memories` | `:104` | `access.require_visible_tags(tags)` on the `tags` filter of the query: a request that asks for a reserved tag is refused with the reason (text T7), as the gateway does today. Then `exclude_tags=access.hidden_memory_tags()` |
-| `memory_summary` | `:148` | `exclude_tags=access.hidden_memory_tags()` |
-| `get_memories` | `:168` | `exclude_tags=access.hidden_memory_tags()` |
-| `update_memory` | `:181` | `access.require_writable_tags(body.tags)` when `tags` is in the body. Then `exclude_tags=…`: a hidden record answers 404, as an unknown id |
-| `delete_memory` | `:207` | `exclude_tags=…`. The route is in `chat` and `open` only, which reserve no tag; the keyword keeps the rule true for any role |
+| `save_memory` | `:82` | `access.require_writable_tags(body.tags)` before the store call: a create with an unwritable tag is refused (text T6) |
+| `list_memories` | `:104` | `access.require_visible_tags(tags)` on the `tags` filter of the query: a request that asks for a hidden tag is refused with the reason (text T7), as the gateway does today. Then `exclude_tags=…` |
+| `memory_summary` | `:148` | `exclude_tags=…` |
+| `get_memories` | `:168` | `exclude_tags=…` |
+| `update_memory` | `:181` | Three checks, before the store's update. (1) `access.require_writable_tags(body.tags)` when `tags` is in the body: an update that adds an unwritable tag is refused (T6). (2) The handler reads the stored record with `get_memories([memory_id], exclude_tags=…)`. An unknown id and a hidden record answer 404. (3) `access.require_writable_tags(record.tags)` with the tags of the stored record: a record that carries an unwritable tag is not updated (T6). Then the store's `update_memory`, with `exclude_tags=…` |
+| `delete_memory` | `:207` | `exclude_tags=…`. The route is in `chat` and `open` only, which hide no tag; the keyword keeps the rule true for any role |
+
+- The read of step (2) and the update run in one function, in the thread that the handler uses today.
+- For a caller with no role, and for `chat` and `open`, the two sets are empty. The answer of each route is today's.
+- A record tagged `baseline` is not excluded for any role. The list, the read by ids and the summary return it.
 
 ### 7.3 What this keeps and what it changes
 
-- **Kept from the gateway:** a train-side role cannot read the `val` record, cannot ask for it by tag, and cannot write the tags `val` and `baseline`.
+- **Kept from the gateway:** a train-side role cannot read the `val` record and cannot ask for it by tag. It cannot write the tags `val` and `baseline`, and it cannot update the `baseline` record. It can read the `baseline` record, as today.
+- **Guidance, not a rule:** the prompts of HT's train-side roles tell them not to read the `baseline` record ([ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), 4.2), and the skill says the same (`MCP/skill/references/knowledge/memory.md:180`). Kiln does not check it.
 - **Better than the gateway:** the gateway removes hidden rows after Kiln has made the page, so a page can be short and `matched` can count a hidden record. Here the counts and the pages are right.
-- **Changed:** the gateway only refuses a write of the `baseline` record. Here the record is also hidden from the three train-side roles. The skill already tells those agents not to read it (`MCP/skill/references/knowledge/memory.md:180`).
 
 ### 7.4 The tests that pin pages and counts
 
-In `libs/core/kiln_ai/memory/test_memory_store.py`, with a store of records where some carry a reserved tag:
+In `libs/core/kiln_ai/memory/test_memory_store.py`, with a store of records where some carry a tag that the call excludes:
 
 - A list with `limit` smaller than the number of visible records returns a full page of visible records. `matched` is the number of visible records. `remaining` plus the page length equals `matched`.
 - `remaining_tag_counts` holds no excluded tag, and does not count a record that also carries an excluded tag.
@@ -768,7 +797,7 @@ class TmpFileStore:
 - **The role is never free text.** `save` gets the name of a `ConnectionScope`, which is a key of `ROLES` or the default. The endpoint has refused every other name before the tool runs.
 - **The clean-up** (`_purge`, `:81-103`) removes the regular files directly in the root, as today, and the regular files directly in each sub-folder. The first part removes files that an older Kiln saved in the root. It does not follow a symlink, does not go deeper than one level, and never removes a folder.
 - **The folders are made at start.** `KilnMcpServer.run` calls `purge_all` and then `ensure_folders(ROLES)`, in a thread, when the app's lifespan starts. So all six folders exist before any agent session starts. HT builds an agent CLI's file rules from the folders that exist at that moment. When a folder cannot be made, the server logs a warning and starts; a later save fails with the same error that a save gives today.
-- **Six folders: one for each role, and none for "no role".** A REST request with no role saves no file: only the MCP tool saves, and every MCP connection has a role. The functional spec (5.6) gives a request with no role a sub-folder too; that folder is not made.
+- **Six folders: one for each role, and none for "no role".** A REST request with no role saves no file: only the MCP tool saves, and every MCP connection has a role (functional spec 5.6).
 
 ### 9.2 The info route
 
@@ -829,12 +858,12 @@ The skill tree is `MCP/skill/`. Every change to it follows `.agents/skills/knowl
 
 **The guidance on test scores (decided).** In the owner's words: a chat client can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise. Each new text below keeps close to this sentence.
 
-**Sign-off.** A skill wording that changes a rule of the method gets the owner's sign-off (functional spec 5.3). The texts below change the rule "Never read test": an agent may start a test eval, and may not read its result. The owner has signed off this change in substance, with the sentence above.
+**Sign-off.** A skill wording that changes a rule of the method gets the owner's sign-off (functional spec, section 2). The texts below change the rule "Never read test": an agent may start a test eval, and may not read its result. The owner has signed off this change in substance, with the sentence above.
 
 Facts for every row of the table:
 
 - The lines and the present texts are those of the skill tree today.
-- Phase 2 changes some of the same lines first (`kiln_apis.md`, section 12.1): it gives the summary calls their `split` parameter and adds the paired comparison. The new texts are written on top of that change.
+- Phase 2 changes some of the same lines first (`kiln_apis.md`, section 13.1): it gives the summary calls their `split` parameter and adds the paired comparison. The new texts are written on top of that change.
 - No new text holds `split=test` or `"split": "test"`. The skill check `tree-test-split` refuses such a line (`MCP/skill_checks/tree_check.py:235`), so a new text names the test split in words.
 - The compare view is `http://localhost:8757/specs/{project_id}/{task_id}/compare`, with the `models=` parameter that `references/knowledge/eval_scores.md:38` gives.
 - Each changed file names `references/knowledge/train_val_test.md`, as the checks `tree-split-pointer` and `tree-test-split` ask.
@@ -857,9 +886,9 @@ Facts for every row of the table:
 | `references/knowledge/api_docs/calling_the_kiln_api.md` | `:13` | "**A non-2xx answer is data.** A result with a `status_code` of 400 or more is the API's own error. Read the body and act on it; it is not a failure of the tool." | The bullet stays. One bullet is added after it: "A 403 that names your connection's role, or that starts with `Refused:`, is final for the call as you sent it. Do not send it again unchanged, and do not look for another route to the same data. Do what the message says in its place." |
 | `references/knowledge/api_docs/post_api_jobs_evals_run.md` | Generated | The docstring of today | Generated again from the new docstring (section 6.3) |
 
-The functional spec (5.8) names `references/knowledge/train_val_test.md` and `SKILL.md` only. The three files `eval_scores.md`, `project_status.md` and `fine_tuning.md` must change in this phase too, or a chat client gets a refused call when it follows the skill.
+The table gives the texts for the files that the functional spec (5.8) names: `references/knowledge/train_val_test.md`, `SKILL.md`, `eval_scores.md`, `project_status.md` and `fine_tuning.md`. Without these changes a chat client gets a refused call when it follows the skill. The table also gives the new bullet of `calling_the_kiln_api.md` and the endpoint doc that is generated again.
 
-A search of the tree for the calls that a default connection now refuses finds these lines also:
+This section also gives the texts for the further lines that a search found. A search of the tree for the calls that a default connection now refuses finds these lines also:
 
 - `references/knowledge/benchmark_eval_inputs.md:71` says "`score_summary` and `eval_results_summary` read the test split, for a report of where the benchmark stands". It gets the new text of `eval_scores.md:10`.
 - `references/knowledge/model_work.md:77` labels the score summary "(per run config; test split)". The label becomes "(per run config; the split you name)".
