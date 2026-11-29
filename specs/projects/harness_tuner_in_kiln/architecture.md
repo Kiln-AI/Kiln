@@ -333,7 +333,7 @@ Answered by the owner on 2026-11-27:
 - **How Kiln's release runs HT** is left open until phase 7 (section 7).
 - **The `baseline` memory record:** the three train-side tuner roles cannot write the `baseline` or the `val` tag. (The `val` record is also hidden from them, by the owner's earlier decision. The `baseline` record is not hidden, as today.)
 - **Kiln's memory tool or API tool on a new run config:** no check. Nothing gives an agent those tool ids, and this spec does not guard obscure cases. It is listed with the cases of functional spec 5.7.
-- **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent. A frozen property that changed is refused. A property that the agent left out is not: code cannot know whether the agent meant to drop it (2026-11-29).
+- **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent. A frozen property that changed is refused. A property that the agent left out is not: code cannot know whether the agent meant to drop it (2026-11-29). This is about the properties that are not frozen. A frozen property that was left out is a changed one.
 - **Native Windows** stays a P2, in the backlog.
 
 Answered by the owner on 2026-11-29, after the component docs were drafted:
