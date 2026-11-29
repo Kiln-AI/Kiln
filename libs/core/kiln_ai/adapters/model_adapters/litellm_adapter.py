@@ -463,7 +463,10 @@ class LiteLlmAdapter(BaseAdapter):
         messages: list[ChatCompletionMessageIncludingLiteLLM] = trace_ref  # type: ignore[assignment]
         try:
             return await self._run_turns(input, trace_ref, prior_trace, records)
-        except KilnRunError:
+        except KilnRunError as e:
+            # A sub-agent's run-ending error passes through this run unchanged,
+            # so a caller that recovers from it (a code tool) counts this run too.
+            e.add_usage_before_failure(records.spent(messages))
             raise
         except asyncio.CancelledError as e:
             # A caller that stopped this run (a code tool's timeout) can still
@@ -1143,6 +1146,13 @@ class LiteLlmAdapter(BaseAdapter):
             else:
                 standard_tool_calls.append(tool_call)
 
+        # Rejected before any tool runs: the results would be discarded, and a
+        # paid sub-agent call would be on no record.
+        if assistant_output_from_toolcall is not None and standard_tool_calls:
+            raise RuntimeError(
+                "Model asked for impossible combination: task_response tool call and other tool calls were both provided in the same turn. This is not supported as it means the model asked us to both return task_response results (ending the turn) and run new tools calls to send back to the model. If the model makes this mistake often, try a difference structured data model like JSON schema, where this is impossible."
+            )
+
         if standard_tool_calls:
             tools_by_name = {
                 await tool.name(): tool for tool in await self._tools_for_execution()
@@ -1179,14 +1189,6 @@ class LiteLlmAdapter(BaseAdapter):
                 if not spent.is_empty():
                     record_usage_before_cancel(cancelled, spent)
                 raise
-
-        if (
-            assistant_output_from_toolcall is not None
-            and len(tool_call_response_messages) > 0
-        ):
-            raise RuntimeError(
-                "Model asked for impossible combination: task_response tool call and other tool calls were both provided in the same turn. This is not supported as it means the model asked us to both return task_response results (ending the turn) and run new tools calls to send back to the model. If the model makes this mistake often, try a difference structured data model like JSON schema, where this is impossible."
-            )
 
         return assistant_output_from_toolcall, tool_call_response_messages
 

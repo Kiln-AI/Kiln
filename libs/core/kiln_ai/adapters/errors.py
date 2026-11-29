@@ -78,11 +78,17 @@ class KilnRunError(Exception):
 
     def usage_before_failure(self) -> MessageUsage | None:
         """Tokens and cost this run spent before it failed: its own model calls
-        and the usage its tool calls reported. Not a seeded prior trace. None when
+        and the usage its tool calls reported, plus the spend of each run that
+        this error ended on its way out. Not a seeded prior trace. None when
         nothing was recorded."""
         if self._usage is None or self._usage.is_empty():
             return None
         return self._usage
+
+    def add_usage_before_failure(self, usage: MessageUsage) -> None:
+        """Add the spend of a run that this error ended on its way out (a
+        sub-agent's run-ending error that its parent re-raises)."""
+        self._usage = usage if self._usage is None else self._usage + usage
 
 
 _SPEND_BEFORE_CANCEL_ATTR = "kiln_usage_before_cancel"

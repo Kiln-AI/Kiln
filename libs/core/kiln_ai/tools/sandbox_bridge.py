@@ -613,13 +613,17 @@ async def _pump(
         still_running = list(pending_tasks)
         for t in still_running:
             t.cancel()
+        # Killed before the first await, so a second cancellation during the
+        # waits below cannot leave the child running.
+        child_alive = p.is_alive()
+        if child_alive:
+            p.kill()
         if still_running:
             # Let each cancelled call record what it spent before the caller
             # reads the server's usage; a call that ignores the cancellation is
             # left behind.
             await asyncio.wait(still_running, timeout=_CANCELLED_CALL_GRACE_S)
-        if p.is_alive():
-            p.kill()
+        if child_alive:
             await loop.run_in_executor(executor, p.join, 5)
 
 

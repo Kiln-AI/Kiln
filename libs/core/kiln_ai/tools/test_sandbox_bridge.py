@@ -583,3 +583,67 @@ class TestNestedToolServerUsage:
         assert server.usage is not None
         assert server.usage.input_tokens == 27
         assert server.usage.cost == pytest.approx(0.09)
+
+
+class _StubbornServer(NestedToolServer):
+    """Serves every request by waiting; on cancellation it keeps the bridge in
+    its grace wait until `release` is set."""
+
+    def __init__(self, tmp_path):
+        super().__init__(
+            allowlist=[], project=_make_project(tmp_path), task=None, context=None
+        )
+        self.serving = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def serve(self, msg, responses) -> None:
+        self.serving.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            await self.release.wait()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_a_second_cancellation_during_the_grace_wait_still_kills_the_child(
+    tmp_path,
+):
+    server = _StubbornServer(tmp_path)
+    started: list = []
+    real_start = sandbox_bridge.start_process_with_light_main
+
+    def start_and_keep(p) -> None:
+        started.append(p)
+        real_start(p)
+
+    with patch.object(sandbox_bridge, "start_process_with_light_main", start_and_keep):
+        bridge = asyncio.create_task(
+            run_bridged_child(
+                target=child_main,
+                args=(
+                    "from kiln import tools\ndef run(x):\n    return tools.anything()\n",
+                    {"x": "a"},
+                ),
+                timeout_s=30,
+                server=server,
+            )
+        )
+        await asyncio.wait_for(server.serving.wait(), timeout=30)
+        bridge.cancel()
+        # The bridge is now in its grace wait for the call that ignores the cancel.
+        await asyncio.sleep(0.2)
+        assert not bridge.done()
+        bridge.cancel()
+        await asyncio.wait([bridge])
+
+    (child,) = started
+    try:
+        await asyncio.to_thread(child.join, 5)
+        assert child.exitcode is not None, "The sandbox child is still running"
+    finally:
+        if child.is_alive():
+            child.kill()
+            await asyncio.to_thread(child.join, 5)
+        server.release.set()
+        await asyncio.sleep(0)

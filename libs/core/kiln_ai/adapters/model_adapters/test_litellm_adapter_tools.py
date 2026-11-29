@@ -1783,7 +1783,16 @@ async def test_process_tool_calls_task_response_with_normal_tools_error(tmp_path
     )
     litellm_adapter = LiteLlmAdapter(config=config, kiln_task=task)
 
-    mock_tool = MockTool("add", return_value="5")
+    class CountingTool(MockTool):
+        runs = 0
+
+        async def run(
+            self, context: ToolCallContext | None = None, **kwargs
+        ) -> ToolCallResult:
+            self.runs += 1
+            return await super().run(context, **kwargs)
+
+    mock_tool = CountingTool("add", return_value="5")
     tool_calls = [
         MockToolCall("call_1", "task_response", '{"answer": "42"}'),
         MockToolCall("call_2", "add", '{"a": 2, "b": 3}'),
@@ -1797,6 +1806,8 @@ async def test_process_tool_calls_task_response_with_normal_tools_error(tmp_path
             match="task_response tool call and other tool calls were both provided",
         ):
             await litellm_adapter.process_tool_calls(tool_calls)  # type: ignore
+    # Its result would be discarded, and a paid sub-agent call would be lost.
+    assert mock_tool.runs == 0
 
 
 async def test_run_model_turn_return_on_tool_call_mixed_task_response_raises(
