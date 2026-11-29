@@ -41,12 +41,12 @@ Harness-tuner's own Python code is trusted. It calls Kiln with no role and keeps
    - **1b. Type check.** Directly after the move: one clear commit that fixes every finding of Kiln's type checker in harness-tuner's code, with no change of behaviour.
 2. **Kiln APIs.** The APIs that every client gets (below).
 3. **Roles.** The map of routes for each role, the rules for withheld data, the default for MCP connections, and the skill text that explains them. Harness-tuner still runs on its gateway, so this phase is tested with MCP clients alone.
-4. **Harness-tuner on Kiln's MCP server and skill.** Its role skills move into Kiln's skill and name endpoints. Its agents connect on the URL of their role. Its copies are removed.
+4. **Harness-tuner on Kiln's MCP server and skill.** Its role skills move into Kiln's skill and name endpoints. Its agents connect on the URL of their role. Its copies are removed. The change that moves the agents also deletes the gateway, with what only the gateway used, and rewrites the gateway's fence tests as tests of the tuner roles.
 5. **Coherence check.** Nothing is built. A check that every needed update was made: no name of a removed thing is left, every pointer resolves, and the docs and tests match.
-6. **Proof.** The gateway's fence tests are rewritten as tests of the tuner roles. An audit against harness-tuner's core concepts, and runs on the demo project. When the proof passes, the gateway is deleted, with the model catalogue package that only it still uses.
+6. **Proof, before the merge.** An audit against harness-tuner's core concepts, and runs on the demo project. When the proof passes, the work of phases 4 to 6 merges.
 7. **The launcher package.** The PyPI package `harness-tuner` becomes a thin launcher: it gets Kiln's release, installs it, and starts Kiln's copy of harness-tuner. Last, by hand, the owner makes the old repository private.
 
-Phases 1 to 3 need nothing from phase 4. Until phase 4 lands, harness-tuner keeps working on its gateway. If the proof of phase 6 fails, the gateway stays, and the result is still sound: roles for every other MCP client, and the gateway for the loop.
+Phases 1 to 3 need nothing from phase 4, and each merges on its own. Phases 4 to 6 are done on one branch, which merges only after the proof passes. No commit holds the gateway and the new path side by side. Until that merge, harness-tuner keeps working on its gateway on main. If the proof fails and cannot be fixed, the branch does not merge, and the result is still sound: roles for every other MCP client, and the gateway for the loop.
 
 ## Roles
 
@@ -88,7 +88,7 @@ Harness-tuner's own code imports the shared calculation code; it is not rewritte
 - **Connections.** Each agent session connects to Kiln's MCP server on the URL of its role.
 - **Gateway tools that are not one API call.** Each has a home: a trace as text is a new route of phase 2; the val summary goes into the val readers' input.
 - **Rules that no role carries** stay in harness-tuner's code. One example is the model policy, which the code already checks before an eval job.
-- **Removed in phase 4:** harness-tuner's copy of the knowledge, its API reference docs, its `call_kiln_api` server, its skill installer, its smell detectors, its own copies of the measurement calculations, and its code's use of its model catalogue. **Removed in phase 6:** the gateway, and the model catalogue package.
+- **Removed in phase 4:** harness-tuner's copy of the knowledge, its API reference docs, its `call_kiln_api` server, its skill installer, its smell detectors, its own copies of the measurement calculations, its model catalogue, its start-up check of Kiln's answer shapes, and the gateway.
 
 ## Carried over
 

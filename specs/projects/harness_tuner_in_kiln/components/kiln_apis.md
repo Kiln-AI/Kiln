@@ -68,7 +68,7 @@ A test file sits beside each module as `test_<module>.py`.
 | `noise.py` | `kiln_server.statistics_lib`: `fewest_significant_wins`. `kiln_server.eval_measure`: `score_room` | HT's `fewest_wins` and `score_room`, which the noise check takes from `HT:detectability.py` today (`HT:noise.py:77`) |
 | `analysis.py` | `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | The two sets (`HT:analysis.py:86-87`), `ScoreSpec` (`:266-272`), the fold of `_runs_by_item` (`:386-415`), and the arithmetic of `_stats_row` (`:1804-1963`) |
 | `smells/` | `kiln_server.smell_checks`: the limits, `SmellInputs` and its part types, `run_smell_checks` | `HT:smells/thresholds.py`, `HT:smells/detectors/`, `HT:smells/model.py` |
-| `smells/run.py`, and the new module `trace_stats.py` | `kiln_server.trace_text`: `parse_trace`, `trace_stats`, `summary_line` | Their import from `HT:gateway/trace_files.py` (`:96-241`). The gateway keeps its own copies until phase 6 |
+| `smells/run.py`, and the new module `trace_stats.py` | `kiln_server.trace_text`: `parse_trace`, `trace_stats`, `summary_line` | Their import from `HT:gateway/trace_files.py` (`:96-241`), which goes with the gateway in phase 4 |
 
 What stays in HT:
 

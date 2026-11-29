@@ -276,7 +276,7 @@ By kind: 56 unresolved imports, 49 `invalid-argument-type`, 24 `possibly-missing
 2. **No blanket ignore.** No rule is turned off in `[tool.ty.rules]` for HT. No bare `# type: ignore` is added. A single `# ty: ignore[<rule>]` with a reason on the line above is allowed only where the type is right at run time and ty cannot express it. Each of HT's 51 existing `# type: ignore` comments is kept only if ty still needs it.
 3. **No `typing.cast`.** Kiln's ruff config bans it.
 4. **Warnings count.** The 24 `possibly-missing-attribute` warnings are fixed like errors.
-5. **The gateway's 22 are fixed too**, although phase 6 deletes the gateway. The phase is done when the whole-folder exclude is gone, and the gateway is live code until then.
+5. **The gateway's 22 are fixed too**, although phase 4 deletes the gateway. The phase is done when the whole-folder exclude is gone, and the gateway is live code until then.
 6. **The suite does not change**, except for annotations in the test-support files.
 
 ### 5.3 The wrapper templates
@@ -294,7 +294,7 @@ The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one
 
 ## 6. Phase 7: the launcher
 
-By this phase HT starts no MCP server of its own, if phase 6 passed. Two things must run from Kiln's release: the `harness-tuner` command, and the hook that HT gives Claude Code for each MCP tool call (`dispatch/mcp_hook.py`, added in phase 4: [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), 5.4).
+By this phase HT starts no MCP server of its own, if the branch of phases 4 to 6 merged. Two things must run from Kiln's release: the `harness-tuner` command, and the hook that HT gives Claude Code for each MCP tool call (`dispatch/mcp_hook.py`, added in phase 4: [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), 5.4).
 
 **This document does not choose how Kiln's release runs HT.** The mechanism stays open until this phase (decided by the owner). The parts below give the candidates, the trial that must come first, and what the launcher does once a mechanism exists.
 
@@ -407,7 +407,7 @@ In the same phase, HT's own documents stop naming the old repository: `app/harne
 
 ### 6.6 If the proof of phase 6 fails
 
-Then the gateway stays, and phase 4 is taken back. The frozen build must run more than the one command. Each is one more entry of the kind the chosen mechanism has:
+Then the branch of phases 4 to 6 does not merge, and the gateway stays. The frozen build must run more than the one command. Each is one more entry of the kind the chosen mechanism has:
 
 | What HT starts today | Where | Why it breaks frozen |
 |---|---|---|

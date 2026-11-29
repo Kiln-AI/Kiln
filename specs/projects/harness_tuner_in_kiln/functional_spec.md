@@ -11,7 +11,7 @@ Words used here:
 - **HT** is Kiln Harness Tuner. The studies behind this spec read its code at commit `d6a9534` of its own repository. The move takes the newest commit of its main branch at that time, and names it.
 - **Spec one** is the Kiln MCP server project, [kiln_mcp_server](../kiln_mcp_server/project_overview.md), which is on main.
 - **The train-side roles** of HT are the ones that do not read val: planner, builder, probe, analyst, baseline review and describe eval. **The val readers** are promote and report.
-- **The gateway** is HT's own MCP server for its agents. It has 54 tools. It stays until phase 6.
+- **The gateway** is HT's own MCP server for its agents. It has 54 tools. It is deleted in phase 4.
 - **Loop agents** are the agent sessions HT starts (planner, builder, analyst and the others). **Loop code** is HT's own Python.
 - **A chat client** is an agent that works with a user over Kiln's MCP server.
 - **A role** (section 5) says which routes a caller of Kiln's API may call and which eval data it may see. "HT's roles" are something else: the jobs of its agents, such as planner and builder.
@@ -54,7 +54,7 @@ HT's code, tests, docs and demo project come into the Kiln repository. HT works 
 
   | Command | What it is | Goes in |
   |---|---|---|
-  | `harness-tuner-gateway-mcp` | Starts the gateway. HT runs it for each agent session; a person does not | Phase 6, with the gateway |
+  | `harness-tuner-gateway-mcp` | Starts the gateway. HT runs it for each agent session; a person does not | Phase 4, with the gateway |
   | `harness-tuner-skill-installer-mcp` | Starts the skill installer's server. HT runs it for two of its roles | Phase 4: the skill bundle routes replace it |
   | `harness-tuner-install-agents` | Copies HT's skills into a person's own project, for work by hand with an agent | Phase 4: Kiln's MCP server and skill replace it |
   | `kiln_api_mcp` | HT's own `call_kiln_api` server, for the same work by hand | Phase 4: Kiln's MCP server replaces it |
@@ -365,7 +365,7 @@ Reviewed by the owner on 2026-11-27. The roles of 5.2 keep most of what the gate
 
 4. **Code trust.** The route that grants it is blocked for every MCP connection, on purpose: only the user grants trust. Loop code grants it, from code, at the point where an agent does it today.
 5. **The `val` and `baseline` memory records.** The `val` record stays hidden from the train-side roles, and they can write neither tag (5.3).
-6. **The memory write feed.** The gateway wrote one line for each memory write, and HT showed it in its log and on its screen. Loop code reads the memory list after each session and reports the new records. An update of an old record is not reported, and a session that is cancelled may not have its records reported.
+6. **The memory write feed.** The gateway wrote one line for each memory write, and HT showed it in its log and on its screen. Loop code reads the memory list after each session and reports the new records. An update of an old record is not reported, and a session that is cancelled may not have its records reported. When two sessions are open at once, the report does not say which one wrote a record. The owner accepted these limits.
 7. **Val readers write nothing, on disk too.** The val role has no route that writes. The file rule is HT's own, unchanged.
 
 **Lost, and accepted by the owner:**
@@ -377,10 +377,10 @@ Reviewed by the owner on 2026-11-27. The roles of 5.2 keep most of what the gate
 10. **Tags that are named like a held-out split.** The gateway keeps an item tagged `val`, `test` or `holdout…` from agents, also when no eval uses the tag. After, held-out status comes from eval definitions only. HT's start-up check still finds such tags and warns the user before a run.
 11. **An item that is train in one eval and held out in another.** The gateway keeps it from agents in every read. After, it is returned in the train rows of the first eval; a direct read of the item is still refused. HT's start-up check still reports each overlap.
 12. **One project and one task.** After, the agent names both ids on each call and can read another task. This is wanted: a sub-agent is another task.
-13. **How much at once.** The gateway limits the runs an agent starts to four at once. After, the build role chooses the concurrency of an eval job, up to Kiln's limit. The user's `--max-concurrent-evals` value is in the agent's input, and its prompt says to use it. HT does not track the cost of what agents start.
+13. **How much at once.** The gateway limits the runs an agent starts to four at once. After, the build role chooses the concurrency of an eval job, up to Kiln's limit. The user's `--max-concurrent-evals` applies to the eval jobs that loop code starts. It does not apply to a job that an agent starts. The owner accepted this: an agent is told to start only a run of train items without a judge. HT does not track the cost of what agents start.
 14. **Small things.** The gateway repairs a name that Kiln would refuse, checks a request before it reaches Kiln, and limits an answer to 40,000 characters. After, Kiln answers with its own error, and `call_kiln_api` limits a body with `body_limit`.
 
-15. **A new run config against its parent.** The gateway fills in the parent's properties that the agent did not name, and sets or refuses the output mode. After, the agent builds the whole body, the role file says how, and loop code checks the result against the parent.
+15. **A new run config against its parent.** The gateway fills in the parent's properties that the agent did not name, and sets or refuses the output mode. After, the agent builds the whole body, the role file says how, and loop code checks the result against the parent: a frozen property that changed is refused. A property that the agent left out is not refused. Code cannot know whether the agent meant to drop it (decided by the owner).
 16. **The tool lock** (`--lock-tool`). Loop code's check before a run config is measured or promoted stays. The gateway's refusal to archive a locked skill or code tool is lost: an agent can undo an archive. New: the builder and the probe are told of the locked tools in their input and prompt; today only the planner is told.
 17. **The baseline reviewer and expected outputs.** The gateway gave the reviewer the input of a train item, not its expected output. Kiln's route returns both. Nothing is blocked, because it is train data; the reviewer's prompt says not to use expected outputs.
 
@@ -398,15 +398,16 @@ Loop code is trusted. It calls Kiln with no role, and it keeps val and test data
 
 - Its copy of the knowledge, with the code that loads, checks and indexes it, and its maintenance skill for coding agents.
 - Its API reference docs, and its `call_kiln_api` server.
-- The use of its model catalogue by loop code, and the option `--no-model-catalog`. The catalogue's package is deleted in phase 6, with the gateway, which still imports it.
+- Its model catalogue, and the option `--no-model-catalog`.
 - Its skill installer.
 - Its five smell detectors, and its own floor, detectability and comparison arithmetic.
 - The skills `memory`, `kiln-harness-tuner-code-tool-authoring`, `experiment-costing` and `kiln-task-setup`. Kiln's skill has each.
-- Three console scripts: `harness-tuner-install-agents`, the skill installer's server, and `kiln_api_mcp` (section 3 has the table). The gateway's server goes in phase 6.
-- Its start-up probes of Kiln's API list. One release has both.
+- Three console scripts: `harness-tuner-install-agents`, the skill installer's server, and `kiln_api_mcp` (section 3 has the table).
+- Its start-up probes of Kiln's API list, and its start-up check of the shapes of Kiln's answers. One release has both, so there is no version check.
+- The gateway: its package, its console script and its tests. Each of its fence tests gets a test of the same intent on a connection with a tuner role, or a line in the record that says why there is none (6.4).
 - The option `--experimental-eval-building` and the eval-building role (6.2).
 
-The gateway's code is not removed in this phase. It is no longer used. It goes at the end of phase 6.
+**One branch, and no commit with both paths** (decided by the owner, 2026-11-29). Phases 4, 5 and 6 are done on one branch. It merges to main only after the proof of phase 6 passes. The change that moves the agents to Kiln's MCP server also deletes the gateway, so no commit holds the gateway and the new path side by side. Nothing is kept for an unused gateway.
 
 Done when: HT's tests pass, and a run on the demo project completes with every agent on the connection of its role.
 
@@ -424,15 +425,15 @@ Phase 4 changes many things at once. This phase builds nothing. It checks that e
 
 Done when: the list is worked through, each finding is fixed or recorded with a reason, and the owner has seen the record.
 
-## 8. Phase 6: Proof, then the gateway goes
+## 8. Phase 6: Proof, before the merge
 
-1. **Role tests.** Each of the gateway's fence tests has a test of the same intent on a connection with a tuner role: a held-out row cannot be read, a val number cannot be read by a train-side role, an eval cannot be changed, a val reader cannot write. Also: an agent opens a file that it saved, and it cannot open a file in the folder of another role (6.2). A gateway test with no role test is listed, with the reason (6.4).
+1. **Role tests.** They are written in phase 4, in the change that deletes the gateway's tests. This phase checks that the list is complete. Each of the gateway's fence tests has a test of the same intent on a connection with a tuner role: a held-out row cannot be read, a val number cannot be read by a train-side role, an eval cannot be changed, a val reader cannot write. Also: an agent opens a file that it saved, and it cannot open a file in the folder of another role (6.2). A gateway test with no role test is listed, with the reason (6.4).
 2. **The audit.** A read of the moved HT against the checklist of its core concepts. Each item is checked in the place that now carries it: a Kiln role, a role file, Kiln's skill or HT's code. The checklist is the switchover's (its functional spec, section 7): tune on train, confirm on val, never read test; val by numbers only; the promotion rule; one change for each experiment; new objects only; provenance; no train item value or judge text in a prompt, skill or tool; hard limits; only allowed models; cost from recorded usage; the memory conventions; val readers write nothing; one attempt for each idea; the task's default run config is never changed; the verdict words; the loop never asks a person.
-3. **Runs on the demo project.** Full runs with default options. A run passes when it finishes without an error from a missing file, a refused call that the role needed, or a wrong call that the agent could not correct, and its report is written. The owner reads the runs and decides whether agent sessions on the generic API work well enough, by the number of failed calls and the cost of each session against a run from phase 1. (Approved as proposed.) The owner also decides how many runs, at that time.
-4. **Then:** the gateway, its tests, its console script and the model catalogue package are deleted, and the searches of phase 5 are run again.
-5. **A warning, if it applies.** The prompt generators that copy stored runs into a prompt are fixed by the cleanup and robustness project, not by this one. At the end of this phase, check main. If the fix is not there, tell the owner in plain words: a held-out item can still reach an agent through such a generator. The same check is made once more as the last step of the project.
+3. **Runs on the demo project.** Full runs with default options. A run passes when it finishes without an error from a missing file, a refused call that the role needed, or a wrong call that the agent could not correct, and its report is written. The owner reads the runs and decides whether agent sessions on the generic API work well enough, by the number of failed calls and the cost of each session against a run on the gateway (the run of phase 1, or a run on main). (Approved as proposed.) The owner also decides how many runs, at that time.
+4. **Then:** the branch merges.
+5. **A warning, if it applies.** The prompt generators that copy stored runs into a prompt are fixed by the cleanup and robustness project, not by this one. Before the merge, check main. If the fix is not there, tell the owner in plain words: a held-out item can still reach an agent through such a generator. The same check is made once more as the last step of the project.
 
-If the proof fails and cannot be fixed, phase 4 is taken back. HT stays on its gateway. Phases 1 to 3 stand.
+If the proof fails and cannot be fixed, the branch does not merge. HT stays on its gateway. Phases 1 to 3 stand.
 
 ## 9. Phase 7: The launcher package, and the old repository
 
@@ -459,7 +460,7 @@ Out of scope:
 
 Risks:
 
-- **Loop agents on the generic API.** A typed tool is hard to call wrongly. On `call_kiln_api` an agent reads a doc, then builds a path and a body. More tokens and more wrong calls are likely. Phase 6 measures it, and the gateway is the fallback until then.
+- **Loop agents on the generic API.** A typed tool is hard to call wrongly. On `call_kiln_api` an agent reads a doc, then builds a path and a body. More tokens and more wrong calls are likely. Phase 6 measures it before the merge, and main runs on the gateway until then.
 - **A weaker fence in known places** (6.4, items 8 to 17). Each is accepted under "accidental, not adversarial". HT's public promise says the test set is never read; its docs must say what enforces that after the move.
 - **A route that is marked wrongly.** A new route is out of the tuner roles until someone puts it in, so a mistake there costs a feature, not a leak. The chat role is the other way: it has every route. A route that returns eval data and is not marked as such leaks to a chat client, in silence. The marks and the review check of 5.5 are the guard.
 - **A role that leaks into background work.** An eval job that a request with a role starts must run with no role, or it filters its own reads. The architecture keeps the role on the request.

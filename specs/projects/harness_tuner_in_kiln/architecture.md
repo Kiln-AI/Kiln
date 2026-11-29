@@ -228,7 +228,7 @@ class EvalAccess:
 1. **Check the sandbox first.** The agent CLIs' connection to Kiln's MCP server over HTTP was verified many times in the MCP project. What is new here is HT's own sandbox settings: the shell's network is off, and the session may read only named folders. So the first step runs each of the three CLIs with those settings, calls both tools, and opens a file that `call_kiln_api` saved.
 2. Move what loop code imports out of `gateway/` (below).
 3. Port the role files into Kiln's skill.
-4. Switch the dispatch to the role URLs, and the prompts to the role files, with the loop code that takes the place of the gateway's rules and tools (5.4).
+4. Switch the dispatch to the role URLs, and the prompts to the role files, with the loop code that takes the place of the gateway's rules and tools (5.4). The same change deletes the gateway, its console script and its tests. No commit holds both paths.
 5. Make loop code import the shared functions, and remove HT's copies.
 6. Remove the rest.
 
@@ -252,17 +252,16 @@ class EvalAccess:
 
 | What | Where | Change |
 |---|---|---|
-| Check of each run config an agent made | Where the builder's output enters the loop (`items.py`), before the review step | The model policy is checked here, earlier than today. New: the run config is checked against its parent, with the rules of HT's `rc_inherit`. The tool lock keeps its check where it is today, before a run config is measured or promoted |
+| Check of each run config an agent made | Where the builder's output enters the loop (`items.py`), before the review step | The model policy is checked here, earlier than today. New: the run config is checked against its parent, with the rules of HT's `rc_inherit`: a frozen property that changed is refused. A property that the agent left out is not refused. The tool lock keeps its check where it is today, before a run config is measured or promoted |
 | Allowed models and locked tools in the builder's and the probe's input | `schemas.py`, and the two prompts | New fields. Today only the planner's input has them; the builder learns of a restriction when the gateway refuses a call. When the user set `--lock-tool`, the prompt says so in plain words: every new run config must keep these tools, with the same tool ids as the baseline run config, and none of them may be archived |
 | Code trust | Where a builder or probe session is dispatched | Loop code calls the trust route once, with no role. The probe's own code already does this |
 | The val table for the report writer | `ReportInput` in `schemas.py` | New field. The promoter's input has it already |
 | Memory write feed | After each session | Loop code lists the memory records made since the session began and leaves out its own, which it knows by id. An update of an old record is not seen; see section 11 |
 | Statistics files for the analyst | Loop code, with `trace_stats` | Kept. Loop code writes them into the analyst's scratch from the train rows it already reads |
 | Shared calculations | `detectability.py`, `analysis.py`, `smells/`, `noise.py` | They import from `kiln_server`. Their own copies go |
-| Model information, skill bundles | `kiln.py` and the callers | They call Kiln's routes. Loop code stops using HT's model catalogue in this phase. The catalogue package itself goes in phase 6 with the gateway, which still imports it |
-| Concurrency of the eval jobs that agents start | The inputs of the builder and the probe | The user's `--max-concurrent-evals` value is in the input, and the prompt says to use it |
+| Model information, skill bundles | `kiln.py` and the callers | They call Kiln's routes. HT's model catalogue package is deleted in this phase |
 
-### 5.5 What moves before the gateway can go
+### 5.5 What moves out of the gateway before it is deleted
 
 Loop code imports from `gateway/` today: `trainset.compute`, the trace parser and statistics, the run tag, the val summary file name, and the tool lists. Each moves to a module outside `gateway/` in step 2 of 5.1, with no change of behaviour. `quarantine.py` and `job_drives.py` are loop code and stay.
 
@@ -271,12 +270,13 @@ Loop code imports from `gateway/` today: `trainset.compute`, the trace parser an
 - HT's suite stays offline. `tests/fake_kiln.py` gains the routes that loop code newly calls.
 - The tests of the role files move to Kiln, as checks of the skill.
 - A test that bound a role file's text to HT's code can now do so directly: both are in one repository. The test reads the skill file from the `kiln_mcp_server` package.
-- The gateway's own tests stay until phase 6.
+- The gateway's own tests are deleted with the gateway, in step 4. In the same change, each fence test gets a test of the same intent on `/mcp/tuner_*`, or a line in the record that says why there is none.
 
 ## 6. Phases 5 and 6
 
 - **Phase 5** is a list of searches and reads (functional spec, section 7). Its record is one file in this spec's folder, with each finding and what was done.
-- **Phase 6.** The gateway's fence tests are the source of the role tests: for each, a test of the same intent on `/mcp/tuner_*`, or a line in the record that says why there is none. The runs on the demo project are done by a person with a real agent CLI. Then the `gateway/` folder, its console script, the model catalogue package and whatever else only the gateway imported are deleted. 15 test files import the gateway today; the component doc gives the fate of each. The searches of phase 5 are run again.
+- **Phase 6** is the proof, before the merge: the audit, and the runs on the demo project, which a person does with a real agent CLI. The role tests are written in phase 4, from the gateway's fence tests. 15 test files import the gateway today; the component doc gives the fate of each.
+- **One branch.** Phases 4, 5 and 6 are done on one branch, which merges to main only after the proof passes. Until then main runs on the gateway. If the proof fails and cannot be fixed, the branch does not merge.
 
 ## 7. Phase 7: the launcher
 
@@ -310,9 +310,9 @@ Facts that limit the design:
 | 3 | Phase 3 | Phase 2, for the routes that give val results as numbers |
 | 4 | **A Kiln release** with phases 2 and 3. Chat clients get the new default | |
 | 5 | Phase 4, 5, 6 | Phases 1 to 3 |
-| 6 | Phase 7, and **the Kiln release that holds HT** | Phase 6 passed, or its fallback is decided |
+| 6 | Phase 7, and **the Kiln release that holds HT** | The branch of phases 4 to 6 merged, or the owner decided to stay on the gateway |
 
-- If phase 6 fails and the gateway stays, phase 7 must also run the gateway's server from the frozen app. That is one more sub-command of the same kind.
+- If the proof fails and the branch does not merge, the gateway stays, and phase 7 must also run the gateway's server from the frozen app. That is one more sub-command of the same kind.
 
 ## 9. Risks
 
@@ -333,7 +333,7 @@ Answered by the owner on 2026-11-27:
 - **How Kiln's release runs HT** is left open until phase 7 (section 7).
 - **The `baseline` memory record:** the three train-side tuner roles cannot write the `baseline` or the `val` tag. (The `val` record is also hidden from them, by the owner's earlier decision. The `baseline` record is not hidden, as today.)
 - **Kiln's memory tool or API tool on a new run config:** no check. Nothing gives an agent those tool ids, and this spec does not guard obscure cases. It is listed with the cases of functional spec 5.7.
-- **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent.
+- **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent. A frozen property that changed is refused. A property that the agent left out is not: code cannot know whether the agent meant to drop it (2026-11-29).
 - **Native Windows** stays a P2, in the backlog.
 
 Answered by the owner on 2026-11-29, after the component docs were drafted:
@@ -349,6 +349,12 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
 - **The two run lists.** They get the parameter `exclude_eval_sets`. A caller whose role withholds item data must pass it; the runs of those splits are then left out, with no count. Without it the request is refused, and the error names the parameter, so that a caller finds it at once.
 - **A run in the middle of a multi-turn chain** is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the backlog.
 - **The opt-out URL** (`/mcp/open`) is written in `app/mcp/README.md` only.
+- **The gateway is deleted in phase 4, and no commit holds both paths.** Phases 4 to 6 are one branch, which merges after the proof. Nothing is kept for an unused gateway: the model catalogue package and the gateway's tests go in phase 4 too.
+- **The start-up check of the shapes of Kiln's answers** (`contract.py`) is removed in phase 4. One release has both, so there is no version check.
+- **The planner's entry text.** Only the text that Kiln's index does not hold is ported. The role file points to the existing documents for the rest.
+- **`--max-concurrent-evals`** applies to the jobs that loop code starts. Nothing is passed to agents, and a job that an agent starts is not under it. Accepted.
+- **The memory feed's two limits** are accepted: a cancelled session may not have its new records shown, and the role is empty when sessions overlap.
+- **The eval-building option** is removed in full, the schema fields too.
 - **A trace or a judge trace whose dataset item was deleted** is readable. The item is in no split, and every read by split leaves its score out already.
 - **Cost.** A role check that needs extra work runs only when the role can withhold something on that call. The raw API has no cost from the checks.
 - **The baseline reviewer and expected outputs.** Nothing is blocked: it is train data. Its prompt says not to use expected outputs, because its job is to judge the design.
@@ -374,7 +380,8 @@ All of these were made in the functional spec on 2026-11-29. The list is kept as
 13. **5.2 and 6.4:** a tuner role has no rule on the eval jobs it starts. The owner's rule for what a role blocks is added.
 14. **4.9, 5.8:** the skill's text on test scores follows the owner's guidance (section 10). Three more skill files change: `eval_scores.md`, `project_status.md` and `fine_tuning.md`.
 15. **6.4:** the baseline reviewer can read expected outputs; guidance only. An answer of the trace route has no tool definitions.
-16. **6.6:** the model catalogue package is deleted in phase 6, with the gateway. Loop code stops using it in phase 4.
+16. **6.6 and section 8:** the gateway, its tests and the model catalogue package are deleted in phase 4, in the change that moves the agents. Phases 4 to 6 are one branch that merges after the proof. The start-up check of Kiln's answer shapes is removed too.
+20. **6.4, items 13 and 15:** `--max-concurrent-evals` is not passed to agents. A run config that leaves out a property of its parent is not refused.
 17. **Section 3:** HT's licence file and licence test are not brought along; the code is under the licence of `app/`. The move is one commit.
 18. **4.5:** for a rating score with no p value, significance is read from the ends of the interval before rounding. Signed off by the owner.
 19. **4.5 and 4.6:** the paired comparison gives a row for each score that is not informational. The file list of a skill names what it lists: `SKILL.md` and the files under `references/` and `assets/`.
