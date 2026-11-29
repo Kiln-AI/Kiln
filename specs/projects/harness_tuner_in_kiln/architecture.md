@@ -174,7 +174,7 @@ class EvalAccess:
     def require_writable_tags(self, tags) -> None
 ```
 
-- For `NO_ROLE` and `open` every method returns at once. So a caller with no role runs the same code and gets today's result.
+- For `NO_ROLE` and `open` every method returns at once. So a caller with no role runs the same code and gets today's result. **The raw API pays nothing** (decided by the owner): a check that needs extra work, such as a load of the task, of its evals or of an item, runs only for a role whose settings can withhold something on that call.
 - **Is an item withheld?** For each eval of the task and each withheld split name, the item is tested with the split's filter. Kiln's filters are tests on one item, so no store is read. The evals of the task are loaded once for each request.
 - A task run that an eval made points at its item (`eval_source`). The helper follows it, so a trace of a withheld item is withheld.
 - The helper raises a 403 with a message in three parts: what was refused, why, and what to call in its place.
@@ -349,6 +349,8 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
 - **The two run lists.** They get the parameter `exclude_eval_sets`. A caller whose role withholds item data must pass it; the runs of those splits are then left out, with no count. Without it the request is refused, and the error names the parameter, so that a caller finds it at once.
 - **A run in the middle of a multi-turn chain** is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the backlog.
 - **The opt-out URL** (`/mcp/open`) is written in `app/mcp/README.md` only.
+- **A trace or a judge trace whose dataset item was deleted** is readable. The item is in no split, and every read by split leaves its score out already.
+- **Cost.** A role check that needs extra work runs only when the role can withhold something on that call. The raw API has no cost from the checks.
 - **The baseline reviewer and expected outputs.** Nothing is blocked: it is train data. Its prompt says not to use expected outputs, because its job is to judge the design.
 
 **The tool lock** (decided by the owner, 2026-11-29). `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. Loop code checks it before a run config is measured or promoted, and that is enough: no check is added at the moment of creation. The gateway also refused to archive a locked skill or code tool; that protection is lost, and accepted, because an agent can undo an archive. What is added is guidance: the builder and the probe are told of the locked tools in their input and their prompt (5.4). Today only the planner is told.

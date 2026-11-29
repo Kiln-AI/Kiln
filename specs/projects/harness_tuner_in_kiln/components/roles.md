@@ -28,7 +28,7 @@ A line number of a route is the line of its decorator. All line numbers are thos
 - What an agent should do with a route that it has is said in the skill, in an HT role file or in an HT prompt. Kiln does not check it.
 - This document names the rule where it says why a call is or is not refused: the eval-input reads of the review role (3.3), the two run lists (6.1), the eval job route (section 10) and test scores (11.1).
 
-The owner's decisions are applied. One point has no decision of the owner yet. It is marked with the words "Proposed, to be confirmed by the owner": a record whose source item is gone (5.3). What is not known is in section 14.2.
+The owner's decisions are applied. No point of this document waits for a decision of the owner. What is not known is in section 14.2.
 
 ## 1. The package
 
@@ -525,7 +525,7 @@ class EvalAccess:
 |---|---|
 | `require_rows(split)` | Raise when `split` is in the role's `withheld_item_splits` |
 | `require_numbers(split)` | Raise when `split` is in the role's `withheld_number_splits` |
-| `require_item(task, item_key)` | Return at once when the role withholds no item data. Else find the item (5.3) and test it (5.2). Raise when it is withheld |
+| `require_item(task, item_key)` | Return at once when the role withholds no item data. Else find the item (5.3) and test it (5.2). Raise when it is withheld. `task` is a loaded `Task`, or a function with no argument that loads it: a handler that has no task of its own passes the function, and the helper calls it only after the early return |
 | `require_items(task, item_keys)` | The same test for each entry. Count the withheld ones. Raise once, with the count, when the count is not zero. Nothing is returned in part |
 | `require_excluded_splits(excluded)` | Raise when a name of the role's `withheld_item_splits` is not in `excluded`. `None` is the value of a request with no `exclude_eval_sets`, and it names no split. The text names the parameter and the value to pass. The method loads no item and tests none: the handler leaves the runs out (6.1) |
 | `require_no_withheld_items(what)` | Raise when the role's `withheld_item_splits` is not empty |
@@ -573,7 +573,7 @@ Two known limits:
 | An `ItemKey` | Itself | The item, loaded by id |
 
 - A load by id is `TaskRun.from_id_and_parent_path` or `EvalInput.from_id_and_parent_path` on the task's path.
-- **An item that cannot be loaded. Proposed, to be confirmed by the owner.** The source item of a trace or of a score record can be gone. The helper cannot test a missing item. The proposal: for a role that withholds item data the helper refuses the read, because the record can come from a held-out item.
+- **An item that cannot be loaded** (decided by the owner, 2026-11-29). The source item of a trace or of a score record can be gone, because a user deleted it. The read is allowed. A deleted item is in no split, as a dataset run that is in no split: every read by split leaves its score record out already, and only its run trace and its judge trace can still be read, by an id that the caller had before.
 - **A dataset run that is in no split** is readable.
 
 ### 5.4 A legacy `EvalRun` with an inline trace
@@ -594,6 +594,8 @@ No other route returns the inline fields. So a legacy record needs no code of it
 | `require_item` with a trace, a score record or a key | The same, and one load by id. A load by id reads the folder's file list and uses the id cache (`libs/core/kiln_ai/datamodel/basemodel.py:780-800`) | None |
 | `require_items` with N items | One load of the evals, then N times the filter calls, in memory | None |
 
+**The rule on cost** (decided by the owner, 2026-11-29): the raw API pays nothing. A check that needs extra work (a load of the task, of its evals or of an item, or a walk of a list) runs only for a role whose settings can withhold something on that call. For `NO_ROLE` and `open` no file is read and no list is walked for a check. A test pins this (section 12).
+
 The loads are disk reads. A handler that already works in a thread (`to_thread_retrying_torn_read`) calls the helper inside that function. A handler that loads its record in `async def` today calls the helper beside that load; this follows the local pattern (conventions H24), and the pull request says so.
 
 ## 6. The handlers that change
@@ -605,7 +607,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 | Handler | Route and file:line | Call added | Needs | Text |
 |---|---|---|---|---|
 | `get_eval_run_results` | results, `SS/eval_api.py:3076` | `require_rows(split)`, before the loads at `:3107` | Request | T1 |
-| `get_eval_run_judge_trace` | judge trace, `SS/eval_api.py:3130` | `require_item(task, eval_run)` after `:3157`. The handler also loads the task | Loaded | T3 |
+| `get_eval_run_judge_trace` | judge trace, `SS/eval_api.py:3130` | `require_item(load_task, eval_run)` after `:3157`. The handler has no task today, so it passes a function that loads it (5.1) | Loaded | T3 |
 | `get_eval_input` | `SS/eval_api.py:2320` | `require_item(task, eval_input)` | Loaded | T3 |
 | `update_eval_input` | `SS/eval_api.py:2390` | `require_item(task, eval_input)`, before the edit | Loaded | T3 |
 | `get_eval_inputs` | `SS/eval_api.py:2273` | `require_items(task, eval_inputs)`, after the filter at `:2308-2316` | Loaded | T4 |
@@ -617,7 +619,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 | `get_runs_summary` | `LS/run_api.py:653` | The same | Request | T8 |
 | `list_feedback`, `create_feedback` | `LS/feedback_api.py:34`, `:56` | `require_item(task, run)`. `_run_from_ids` (`:25-30`) returns the task as well | Loaded | T3 |
 | `run_repair`, `post_repair_run` | `SS/repair_api.py:49`, `:160` | `require_item(task, run)`, after `task_and_run_from_id` | Loaded | T3 |
-| The trace as text | `GET BASE/runs/{run_id}/trace_text`, `LS/run_api.py` (phase 2) | `require_item(task, run)`. The handler also loads the task | Loaded | T3 |
+| The trace as text | `GET BASE/runs/{run_id}/trace_text`, `LS/run_api.py` (phase 2) | `require_item(load_task, run)`. The handler has no task, so it passes a function that loads it (5.1) | Loaded | T3 |
 | `download_dataset_jsonl` | `SS/finetune_api.py:697` | `require_no_withheld_items("the dataset download")`, first line | Request | T5 |
 | `judge_traces` | `SS/eval_builder_api.py:1404` | `require_no_withheld_items("the judge trace stream")`, before the response is built | Request | T5 |
 | `get_eval_config_score_summary`, `get_eval_results_summary`, `get_run_config_eval_scores`, `get_all_run_configs_eval_scores` | `SS/eval_api.py:3227`, `:3262`, `:3507`, `:3535` | `require_numbers(split)`. With no `split` the value is `test`, the default of the parameter | Request | T2 |
@@ -914,7 +916,7 @@ All tests are offline. A REST test builds the real app (`kiln_server.server.make
 | `LS/access/test_roles.py` | New | The six roles and `NO_ROLE` have the settings of the table in 1.1. `ROLES` cannot be changed. Each group holds only names of `ROLES`. `NO_MCP` is empty |
 | `LS/utils/agent_checks/test_roles.py` | New | `roles(...)` keeps the agent policy and does not change its input; sorts the names; leaves `eval_data` out when there is none; raises for no group, for `NO_MCP` with another group, for an unknown name, for a missing agent policy. `route_roles` gives `None` for no declaration and the empty set for `NO_MCP` |
 | `LS/access/test_guard.py` | New | With a fake request for each case: no header gives `NO_ROLE`; an unknown value, an empty value and two values give 400; a role in the route passes and is put on `request.state`; a role not in the route gives 403 with the text of 4.3; a route with no declaration gives 403. The guard sets no context variable |
-| `LS/access/test_withheld.py`, `test_eval_access.py` | New | Each method for each role of `ROLES` and for `NO_ROLE`, with the expected result computed from the role's settings. Each kind of record of 5.3: an eval input, a dataset run, an eval-made trace, a score record, a legacy score record, a key. A dataset run in no split is readable. A missing source item is refused for a role that withholds and read for one that does not (the proposal of 5.3). A middle run of a chain is tested on its own fields (the proposal of 5.2). An item that is held out in a second eval is refused. The task's evals are loaded once for a list of many items. `require_excluded_splits` passes with the role's withheld splits and with more, and refuses with none and with a part of them; its text names `exclude_eval_sets` and the value to pass. Each text of 6.2 has its three parts and names its skill file |
+| `LS/access/test_withheld.py`, `test_eval_access.py` | New | Each method for each role of `ROLES` and for `NO_ROLE`, with the expected result computed from the role's settings. Each kind of record of 5.3: an eval input, a dataset run, an eval-made trace, a score record, a legacy score record, a key. A dataset run in no split is readable. A record whose source item is missing is read by every role (5.3). A middle run of a chain is tested on its own fields (5.2). For `NO_ROLE` and for `open`, with the loads of the task, of its evals and of an item patched to raise, every method returns: no check reads a file for them (5.5). An item that is held out in a second eval is refused. The task's evals are loaded once for a list of many items. `require_excluded_splits` passes with the role's withheld splits and with more, and refuses with none and with a part of them; its text names `exclude_eval_sets` and the value to pass. Each text of 6.2 has its three parts and names its skill file |
 | `LS/eval_measure/test_splits.py` | Changed | The cases of phase 2 (`kiln_apis.md`, 12.4), for the two functions of eval inputs: two evals with one filter give one filter; a split of task runs adds nothing; for each split name, the eval inputs for which `eval_input_in_splits` is true are the items of `resolve_split(task, eval, name)` |
 | `LS/access/test_no_role_names.py` | New | Parses every Python file of `libs/core/kiln_ai`, `libs/server/kiln_server`, `app/desktop` and `app/mcp/kiln_mcp_server`, except test files and `LS/access/roles.py`. Fails for: a string equal to a tuner role's name; a string equal to any role's name as an operand of a comparison or as a `match` case; a comparison that has an attribute `name` of a value whose name holds `role` |
 | `SS/test_route_declarations.py` | New. Replaces the CI step | One walk of `make_app().routes`, for each operation under `/api/` and `/ping`: a valid `x-agent-policy`; a roles declaration (not `None`); a description whose first sentence is at most 100 characters, for a route in `chat`; a tag. Then: the annotation files that `dump_annotations` writes from `make_app().openapi()` into a temp folder equal the committed files of the same name. The step "Check agent policy annotations" of `.github/workflows/check_api_bindings.yml:65-97` is removed; the schema check of the same step stays |
