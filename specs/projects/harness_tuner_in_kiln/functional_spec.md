@@ -162,7 +162,7 @@ Kiln's API can create a skill today, but only its `SKILL.md`. It cannot add or r
 
 ### 4.6b A filter on the two run lists
 
-`GET …/tasks/{task_id}/runs` and `GET …/tasks/{task_id}/runs_summaries` gain an optional parameter, `exclude_eval_sets`: one or more of `train`, `val`, `test`. Runs that are in a named split of any eval of the task are left out of the answer. The answer does not say how many. With no parameter the routes behave as today. Section 5.3 says who must pass it.
+`GET …/tasks/{task_id}/runs` and `GET …/tasks/{task_id}/runs_summaries` gain an optional parameter, `exclude_eval_sets`: one or more of `train`, `val`, `test`, as a repeated key. Runs that are in a named split of any eval of the task are left out of the answer. The answer does not say how many. With no parameter the routes behave as today. Section 5.3 says who must pass it.
 
 ### 4.7 The exact test
 
@@ -375,7 +375,7 @@ Reviewed by the owner on 2026-11-27. The roles of 5.2 keep most of what the gate
 10. **Tags that are named like a held-out split.** The gateway keeps an item tagged `val`, `test` or `holdout…` from agents, also when no eval uses the tag. After, held-out status comes from eval definitions only. HT's start-up check still finds such tags and warns the user before a run.
 11. **An item that is train in one eval and held out in another.** The gateway keeps it from agents in every read. After, it is returned in the train rows of the first eval; a direct read of the item is still refused. HT's start-up check still reports each overlap.
 12. **One project and one task.** After, the agent names both ids on each call and can read another task. This is wanted: a sub-agent is another task.
-13. **How much at once.** The gateway limits the runs an agent starts to four at once. After, the build role chooses the concurrency of an eval job, up to Kiln's limit. The role file gives the number. HT does not track the cost of what agents start.
+13. **How much at once.** The gateway limits the runs an agent starts to four at once. After, the build role chooses the concurrency of an eval job, up to Kiln's limit. The user's `--max-concurrent-evals` value is in the agent's input, and its prompt says to use it. HT does not track the cost of what agents start.
 14. **Small things.** The gateway repairs a name that Kiln would refuse, checks a request before it reaches Kiln, and limits an answer to 40,000 characters. After, Kiln answers with its own error, and `call_kiln_api` limits a body with `body_limit`.
 
 15. **The `baseline` memory record.** The gateway refuses an agent's write of the `baseline` tag. After, the three train-side tuner roles cannot read or write a record tagged `baseline` or `val` (5.3). Kept, by the role's settings.
