@@ -8,11 +8,11 @@ This document fixes the technical decisions for the [functional spec](functional
 
 **HT** is Kiln Harness Tuner. **A role** is a role of section 5 of the functional spec. "HT's roles" are the jobs of its agents.
 
-A line marked **Proposed** is a call made while drafting. Section 10 lists the decisions that are the owner's. Section 11 lists the places where the functional spec is wrong and must be corrected.
+Section 10 lists the owner's decisions. Section 11 lists the corrections that this work made to the functional spec.
 
-Component docs will add the detail of each part. They are written after the owner has answered section 10, so that they are written once:
+Component docs add the detail of each part:
 
-- `components/move_and_packaging.md`: phases 1 and 7.
+- `components/move_and_packaging.md`: phases 1, 1b (the type check) and 7.
 - `components/kiln_apis.md`: phase 2.
 - `components/roles.md`: phase 3.
 - `components/ht_on_kiln_mcp.md`: phases 4, 5 and 6.
@@ -60,7 +60,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 | ruff lint | 269 findings with Kiln's rules. 165 are "ambiguous unicode character" for `×`, `−` and `–`, which HT prints on purpose | HT's own ruff section is removed, so Kiln's rules apply. The three unicode rules are turned off for HT's folder. Of the other 104, 12 are in HT's `specs/` folder, which is not moved. The 92 that remain are fixed in this phase |
 | ruff format | Clean, if HT's agent files stay excluded | The exclude moves to Kiln's root config. Seven wrapper templates are copied by agents exactly as they are, so they are not formatted |
 | ruff import order | About 120 findings in `tests/` without a first-party setting | A `src` setting for HT's folder |
-| ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock; 26 more in HT's test support files | **One phase of its own, directly after the move** (decided by the owner). The move excludes the whole folder `app/harness-tuner/` from ty. The next phase is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it. One narrow exclude stays until phase 4: `agent_files/`, where seven wrapper templates import a module named `kiln` and must not change by a byte |
+| ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock; 26 more in HT's test support files | **One phase of its own, directly after the move** (decided by the owner). The move excludes the whole folder `app/harness-tuner/` from ty. Phase 1b is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it. One narrow exclude stays until phase 4: `agent_files/`, where seven wrapper templates import a module named `kiln` and must not change by a byte |
 | Debug detector (`print(`) | 35 hits, which are the command line's output | HT's output goes through one small function in one file, and that file is exempt, as one Kiln file is today |
 | pytest | Not run under Kiln's set-up yet. Known differences: Kiln runs tests in parallel; HT's `conftest` module name clashes with Kiln's; HT's tests import `fcntl` and `pty` | HT's suite runs as its own pytest call, from HT's folder, in `checks.sh` and in a CI job of its own. It is skipped on Windows. Whether it runs in parallel is found in this phase |
 
@@ -120,26 +120,27 @@ class Role:
     name: str
     withheld_item_splits: frozenset[str]     # per-item data of these splits is withheld
     withheld_number_splits: frozenset[str]   # numbers of these splits are withheld
-    reserved_memory_tags: frozenset[str]     # records with these tags are hidden and cannot be written
+    hidden_memory_tags: frozenset[str]       # records with these tags are hidden
+    unwritable_memory_tags: frozenset[str]   # these tags cannot be written
 
 ROLES: dict[str, Role]   # chat, open, tuner_build, tuner_plan, tuner_review, tuner_val
 NO_ROLE: Role            # withholds nothing; used when a request names no role
 ```
 
-| Role | URL | Item data withheld | Numbers withheld | Reserved memory tags |
-|---|---|---|---|---|
-| `chat` | `/mcp` | val, test | test | — |
-| `open` | `/mcp/open` | — | — | — |
-| `tuner_build`, `tuner_plan`, `tuner_review` | `/mcp/<name>` | val, test | val, test | `val`, `baseline` |
-| `tuner_val` | `/mcp/tuner_val` | val, test | test | — |
+| Role | URL | Item data withheld | Numbers withheld | Memory tags hidden | Memory tags not writable |
+|---|---|---|---|---|---|
+| `chat` | `/mcp` | val, test | test | — | — |
+| `open` | `/mcp/open` | — | — | — | — |
+| `tuner_build`, `tuner_plan`, `tuner_review` | `/mcp/<name>` | val, test | val, test | `val` | `val`, `baseline` |
+| `tuner_val` | `/mcp/tuner_val` | val, test | test | — | — (it has no route that writes) |
 
-- `reserved_memory_tags` is the rule of the functional spec (a record tagged with the name of a withheld split), made a setting, so that it also covers the `baseline` record, which the gateway protects today. (Decided by the owner.)
+- The two memory settings keep the gateway's rules of today, with the same logic (decided by the owner). The gateway hides the `val` record from HT's train-side roles and refuses a write of the `val` tag. It refuses a write of the `baseline` tag, and does not hide that record. A chat client may read the `val` record, as spec one decided.
 - No code outside this package compares a role's name. A test searches the source for it.
-- **The owner's rule for what a role blocks:** a block is for what would break the withholding of val and test data. Everything else is guidance, in the role files. So a tuner role has no rule on the eval jobs it starts: an agent that runs a val or test job against its instructions still cannot read the job's traces or numbers.
+- **The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance, in the role files. So the build role, which has the eval job route, has no rule on the jobs it starts: an agent that runs a val or test job against its instructions still cannot read the job's traces or numbers.
 
 ### 4.2 The route map
 
-- Each route declares its roles in its `openapi_extra`, beside the agent policy it declares today. New helpers in `kiln_server/utils/agent_checks/` build the value, so a route line stays one line, for example `openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_READ)`.
+- Each route declares its roles in its `openapi_extra`, beside the agent policy it declares today. New helpers in `kiln_server/utils/agent_checks/` build the value, so a route line stays one line, for example `openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL)`.
 - Named groups keep the choice short: in no role; chat and open; all four tuner roles; the train-side tuner roles; and the single role names. The component doc gives the names.
 - Today's block list for MCP (`x-mcp-policy`, 30 routes) becomes `NO_MCP`. The old key and its helpers are removed. The generator of the skill's API reference, which leaves blocked routes out, reads the new declaration: a route that is not in `chat` gets no endpoint doc.
 - All 272 operations get a declaration in this phase. Most are `CHAT`. The lists of the four tuner roles are in the component doc; they come from the gateway's lists of today (40 to 14 routes for each role).
@@ -188,7 +189,7 @@ class EvalAccess:
 | The two run lists | They have the parameter `exclude_eval_sets` from phase 2. When the caller's role withholds item data, the request must name at least those splits. Then the runs of those splits are left out, with no count. Without it the request is refused, and the error names the parameter and the value to pass |
 | Dataset download; the judge-trace stream of the eval builder | Refused for a role that withholds any item data |
 | The four summary routes; the paired comparison; `run_comparison` | `require_numbers(split)`. No `split` means `test` |
-| Memory: list, by ids, summary, create, update | Hidden tags go into the store's query, so pages and counts are right. Writes call `require_writable_tags` |
+| Memory: list, by ids, summary, create, update | Hidden tags go into the store's query, so pages and counts are right. Writes call `require_writable_tags`, which refuses a tag the role cannot write |
 | Eval job start | No check: a job on a withheld split is allowed (run, then link). The docstring says so |
 
 - Each of these routes carries a mark in its declaration (`eval_data=…`) that names its rule. A test fails for a route that is in a role that withholds data, returns eval data by its mark, and has no call.
@@ -302,7 +303,8 @@ Facts that limit the design:
 | Order | What | Needs |
 |---|---|---|
 | 1 | Phase 1 | — |
-| 2 | Phase 2 | — (can go before or beside phase 1) |
+| 1b | Phase 1b, the type check | Phase 1 |
+| 2 | Phase 2 | — (can go before or beside phases 1 and 1b) |
 | 3 | Phase 3 | Phase 2, for the routes that give val results as numbers |
 | 4 | **A Kiln release** with phases 2 and 3. Chat clients get the new default | |
 | 5 | Phase 4, 5, 6 | Phases 1 to 3 |
@@ -327,8 +329,8 @@ Answered by the owner on 2026-11-27:
 - **Python:** main requires 3.11. No change.
 - **The type check** is one phase of its own, one clear commit, directly after the move.
 - **How Kiln's release runs HT** is left open until phase 7 (section 7).
-- **The `baseline` memory record:** the three train-side tuner roles cannot write `baseline` or `val`.
-- **Kiln's memory tool or API tool on a new run config:** no check. Nothing gives an agent those tool ids, and this spec does not guard obscure cases. It belongs with the cases of functional spec 5.7.
+- **The `baseline` memory record:** the three train-side tuner roles cannot write the `baseline` or the `val` tag. (The `val` record is also hidden from them, by the owner's earlier decision. The `baseline` record is not hidden, as today.)
+- **Kiln's memory tool or API tool on a new run config:** no check. Nothing gives an agent those tool ids, and this spec does not guard obscure cases. It is listed with the cases of functional spec 5.7.
 - **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent.
 - **Native Windows** stays a P2, in the backlog.
 
@@ -338,7 +340,7 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
 - **History.** The move is one commit, from one named commit of HT's repository. HT's git history is not imported.
 - **Test scores and a chat client.** A chat client cannot read test scores, and that is intended. The skill's guidance: it can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise. The skill files that tell a chat client to read and report test scores are changed to say this.
 - **Eval jobs of the build role: no limit.** The role file says to run train items only, without a judge. If an agent does otherwise, the withheld data stays withheld: it cannot read the traces or the numbers of a val or test job. **The rule behind this: a block is for what would break the withholding of val and test. Everything else is guidance.** The proposed setting "eval jobs without a judge only" is dropped.
-- **Two changes to rules of the method, signed off:**
+- **Changes to rules of the method, signed off** (with the unrounded p value of the paired comparison, which the owner accepted on 2026-11-25):
   - The builder's and the probe's text "never invoke eval jobs" becomes: the only eval job you start is a run of train items without a judge; never start a judged eval job.
   - For a rating score with no p value, significance is read from the ends of the interval before rounding, as Kiln's statistics do. HT rounded them to four places first.
 
@@ -349,20 +351,20 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
 
 ## 11. Corrections to the functional spec
 
-To be made when this document is approved:
+All of these were made in the functional spec on 2026-11-29. The list is kept as a record of what changed after its approval.
 
-1. **5.3 and 5.7:** the calibration route reads the golden set, not the test split. It is not a "numbers of a withheld split" route.
+1. **5.3:** the calibration route reads the golden set, not the test split. It is not a "numbers of a withheld split" route.
 2. **5.2:** "the ones blocked for MCP today" is 30 routes.
 3. **5.2:** "no route that edits" is too wide. The build role has three writes that change an existing record: rename a run config, archive a skill, archive a code tool.
 4. **5.3:** the eval-input list has no filter by split. Its filter is by tag. The rule is: the request fails in full when the answer holds a withheld item. The two run lists get the parameter `exclude_eval_sets` in its place (section 10).
 5. **5.6:** "a way to learn the folder of a role" is `GET /api/mcp/info`, and the folders are made at start. There are six, one for each role. A request with no role saves no file, so it has none.
-6. **6.1:** the entry files hold no hand-kept table. Both tables that the spec names are generated, and both go.
+6. **6.1:** the entry files hold no hand-kept table. Every table in them is generated, and each becomes a pointer to Kiln's index.
 7. **6.3:** "Run a train eval" is not something an HT role that stays does today; only the removed eval-building role did. The row goes. The build role has no rule on eval jobs (section 10).
 8. **6.4, item 6:** the memory feed reports new records only, not updates.
 9. *(Removed: the gap for an old-kind judge is closed, as the functional spec says.)*
 10. **Section 9:** "each platform Kiln supports" becomes "each platform HT supports". Native Windows is a P2, in the backlog.
-11. **6.4:** the `baseline` tag, the check of a run config against its parent, and the tool lock are added to the list, with the owner's decisions.
-12. **Section 3:** the type check is one phase of its own, not steps.
+11. **5.3 and 6.4:** the `baseline` tag (not writable by the train-side tuner roles), the check of a run config against its parent, and the tool lock are added, with the owner's decisions.
+12. **Section 3:** the type check is one phase of its own, 1b, not steps.
 13. **5.2 and 6.4:** a tuner role has no rule on the eval jobs it starts. The owner's rule for what a role blocks is added.
 14. **4.9, 5.8:** the skill's text on test scores follows the owner's guidance (section 10). Three more skill files change: `eval_scores.md`, `project_status.md` and `fine_tuning.md`.
 15. **6.4:** the baseline reviewer can read expected outputs; guidance only. An answer of the trace route has no tool definitions.

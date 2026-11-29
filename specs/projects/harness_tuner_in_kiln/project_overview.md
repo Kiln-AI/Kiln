@@ -33,15 +33,17 @@ Harness-tuner's own Python code is trusted. It calls Kiln with no role and keeps
 - **Harness-tuner's method does not change.** This is a move and a port, not a redesign of how it tunes. Where a rule must change, a person signs it off first.
 - **No duplicate code, and no poor shape carried over.** One copy of each calculation and each rule.
 - **Each phase stands on its own.** A later phase can wait, or not happen, and the earlier ones are still complete and useful.
+- **A block only where the withholding needs it.** The map of routes decides what a role may call. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance.
 
 ## Phases
 
 1. **Move.** Harness-tuner's code and tests come into the Kiln repository, with its gateway and its own skills as they are. It behaves as before. Nothing of the two-repository machinery is built.
+   - **1b. Type check.** Directly after the move: one clear commit that fixes every finding of Kiln's type checker in harness-tuner's code, with no change of behaviour.
 2. **Kiln APIs.** The APIs that every client gets (below).
 3. **Roles.** The map of routes for each role, the rules for withheld data, the default for MCP connections, and the skill text that explains them. Harness-tuner still runs on its gateway, so this phase is tested with MCP clients alone.
 4. **Harness-tuner on Kiln's MCP server and skill.** Its role skills move into Kiln's skill and name endpoints. Its agents connect on the URL of their role. Its copies are removed.
 5. **Coherence check.** Nothing is built. A check that every needed update was made: no name of a removed thing is left, every pointer resolves, and the docs and tests match.
-6. **Proof.** The gateway's fence tests are rewritten as tests of the tuner roles. An audit against harness-tuner's core concepts, and runs on the demo project. When the proof passes, the gateway is deleted.
+6. **Proof.** The gateway's fence tests are rewritten as tests of the tuner roles. An audit against harness-tuner's core concepts, and runs on the demo project. When the proof passes, the gateway is deleted, with the model catalogue package that only it still uses.
 7. **The launcher package.** The PyPI package `harness-tuner` becomes a thin launcher: it gets Kiln's release, installs it, and starts Kiln's copy of harness-tuner. Last, by hand, the owner makes the old repository private.
 
 Phases 1 to 3 need nothing from phase 4. Until phase 4 lands, harness-tuner keeps working on its gateway. If the proof of phase 6 fails, the gateway stays, and the result is still sound: roles for every other MCP client, and the gateway for the loop.
@@ -75,16 +77,18 @@ Standard REST routes, reached through `call_kiln_api`. No new MCP tools. They co
 - **Significance floor and detectability.**
 - **Scores by split, and a paired comparison of two run configs** that returns no rows. An MCP client needs them to confirm on val by numbers. The owner also wants the compare view of the UI to show val and test results, so a clean route for top-level results of a split serves both.
 - **The fix of the exact test** that fails above about 1,030 changed pairs.
+- **A trace as readable text**, and **running a train item by its id** for any kind of judge. The gateway did both with tools of its own.
+- **A filter on the two run lists**, `exclude_eval_sets`, that leaves out the runs of the named eval splits.
 
-Harness-tuner's own code may call these routes or import the same code. Either way there is one copy.
+Harness-tuner's own code imports the shared calculation code; it is not rewritten to call the routes. There is one copy.
 
 ## Harness-tuner on Kiln's MCP server and skill (phase 4)
 
 - **Role skills.** They move to `references/client_guidance/harness_tuner/` in Kiln's skill, and name endpoints, as Kiln's knowledge does. The skill copying code and the skill files of harness-tuner are deleted.
 - **Connections.** Each agent session connects to Kiln's MCP server on the URL of its role.
-- **Gateway tools that are not one API call.** Examples: the val summary, and traces written as files that an agent can search. Each gets a home in the functional spec. The likely answer is a new API.
+- **Gateway tools that are not one API call.** Each has a home: a trace as text is a new route of phase 2; the val summary goes into the val readers' input.
 - **Rules that no role carries** stay in harness-tuner's code. One example is the model policy, which the code already checks before an eval job.
-- **Removed:** the gateway, harness-tuner's copy of the knowledge, its API reference docs, its `call_kiln_api` server, its model catalogue, its skill installer, its smell detectors, and its own copies of the measurement calculations.
+- **Removed in phase 4:** harness-tuner's copy of the knowledge, its API reference docs, its `call_kiln_api` server, its skill installer, its smell detectors, its own copies of the measurement calculations, and its code's use of its model catalogue. **Removed in phase 6:** the gateway, and the model catalogue package.
 
 ## Carried over
 
@@ -96,8 +100,9 @@ Harness-tuner's own code may call these routes or import the same code. Either w
 - Withholding on the raw API by default.
 - A port of harness-tuner's noise check. It stays as it is, behind its option. In one repository it imports Kiln's code where it used a copy.
 - A UI for harness-tuner.
+- Harness-tuner on native Windows. It is a P2, in the [backlog](backlog.md).
 
 ## Open
 
-- **How the launcher gets and installs Kiln's release** on each platform (phase 7). For the architecture.
-- **The cleanup and robustness project** fixes the prompt generators that can copy a held-out item into a prompt. This spec does not work around them. It warns the owner at the end if the fix is not on main.
+- **How Kiln's release runs harness-tuner, and how the launcher gets and installs the release** (phase 7). The owner left this open until that phase. It needs a trial first.
+- **The cleanup and robustness project** fixes the prompt generators that can copy a held-out item into a prompt. This spec does not work around them. It warns the owner if the fix is not on main: when the gateway is deleted, and again at the end of the project.
