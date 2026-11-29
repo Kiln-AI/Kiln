@@ -19,6 +19,7 @@ from kiln_ai.adapters.adapter_registry import adapter_for_task
 from kiln_ai.adapters.errors import KilnRunError, usage_before_cancel
 from kiln_ai.adapters.eval.eval_runner import EvalJob, EvalRunner
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig, BaseAdapter
+from kiln_ai.adapters.retry_classification import unwrap_kiln_run_error
 from kiln_ai.datamodel import (
     DataSource,
     DataSourceType,
@@ -53,6 +54,7 @@ from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties, ToolsRunC
 from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.datamodel.tool_id import build_kiln_task_tool_id
 from kiln_ai.tools.base_tool import ToolCallContext
+from kiln_ai.tools.kiln_task_tool import KilnTaskTool
 from kiln_ai.tools.sandbox_bridge import NestedToolServer
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.open_ai_types import ChatCompletionMessageParam
@@ -108,6 +110,22 @@ class Hang:
 
     def __init__(self) -> None:
         self.reached = asyncio.Event()
+
+
+async def wait_until_reached(hang: Hang, worker: asyncio.Task) -> None:
+    """Wait until `worker` makes the hanging call; fail, not hang, if it ends
+    first or never gets there."""
+    reached = asyncio.ensure_future(hang.reached.wait())
+    await asyncio.wait({reached, worker}, timeout=30, return_when="FIRST_COMPLETED")
+    if reached.done():
+        return
+    reached.cancel()
+    if worker.done():
+        worker.result()
+        pytest.fail("The worker finished before it reached the hanging call")
+    worker.cancel()
+    await asyncio.wait([worker])
+    pytest.fail("The worker did not reach the hanging call within 30 s")
 
 
 class ScriptedProvider:
@@ -659,8 +677,9 @@ async def test_a_run_ending_sub_agent_error_still_fails_the_parent(agents, provi
         ),
     )
 
-    with pytest.raises(KilnRunError):
+    with pytest.raises(KilnRunError) as failed:
         await run_agent(agents.adapter(parent), "go", streamed=False)
+    assert isinstance(unwrap_kiln_run_error(failed.value), litellm.RateLimitError)
 
 
 @streamed_or_not
@@ -896,7 +915,7 @@ async def test_a_stopped_sub_agent_records_its_completed_calls_on_the_cancellati
             raise
 
     run = asyncio.create_task(run_child_like_a_code_tool())
-    await hang.reached.wait()
+    await wait_until_reached(hang, run)
     run.cancel()
     with pytest.raises(asyncio.CancelledError):
         await run
@@ -992,7 +1011,7 @@ async def test_a_code_tool_counts_a_sub_agent_it_stops_mid_run(
         )
         provider.script(grandchild, hang)
     server, call = start_ask_child_through_a_code_tool_server(agents, caller)
-    await hang.reached.wait()
+    await wait_until_reached(hang, call)
     call.cancel()
     await asyncio.wait([call])
 
@@ -1002,7 +1021,7 @@ async def test_a_code_tool_counts_a_sub_agent_it_stops_mid_run(
 
 
 async def test_a_code_tool_counts_the_parallel_calls_of_a_sub_agent_it_stops(
-    agents, provider
+    agents, provider, monkeypatch
 ):
     """The sub-agent waits on two calls of its own: one finished, one running."""
     fast = agents.add("fast")
@@ -1022,7 +1041,6 @@ async def test_a_code_tool_counts_the_parallel_calls_of_a_sub_agent_it_stops(
     provider.script(
         fast, reply("fast answer", cost=0.1, input_tokens=10000, output_tokens=100)
     )
-    # Slower than `fast`, so `fast` has finished when `slow` hangs.
     provider.script(
         slow,
         reply(
@@ -1032,13 +1050,59 @@ async def test_a_code_tool_counts_the_parallel_calls_of_a_sub_agent_it_stops(
             output_tokens=1000,
         ),
         hang,
-        delay_s=0.05,
     )
+    fast_returned = asyncio.Event()
+    run_tool = KilnTaskTool.run
+
+    async def run_and_signal_fast(self, context=None, **kwargs):
+        result = await run_tool(self, context, **kwargs)
+        if await self.name() == "ask_fast":
+            fast_returned.set()
+        return result
+
+    monkeypatch.setattr(KilnTaskTool, "run", run_and_signal_fast)
 
     server, call = start_ask_child_through_a_code_tool_server(agents, caller)
-    await hang.reached.wait()
+    await wait_until_reached(hang, call)
+    await asyncio.wait_for(fast_returned.wait(), timeout=30)
     call.cancel()
     await asyncio.wait([call])
 
     assert call.cancelled()
     assert_usage(server.usage, cost=1.11, input_tokens=111000, output_tokens=1110)
+
+
+async def test_a_code_tool_counts_a_sub_agent_ended_by_its_own_sub_agents_error(
+    agents, provider
+):
+    """A run-ending error passes through the sub-agent to the code tool, which
+    goes on; the sub-agent's own calls are counted with the failed one's."""
+    grandchild = agents.add("grandchild")
+    child = agents.add("child", sub_agents=(grandchild,))
+    caller = agents.add("caller", sub_agents=(child,))
+    provider.script(
+        child,
+        reply(
+            calls=(("k1", "ask_grandchild"),),
+            cost=0.01,
+            input_tokens=1000,
+            output_tokens=10,
+        ),
+    )
+    provider.script(
+        grandchild,
+        reply(
+            calls=(("g1", "no_such_tool"),),
+            cost=0.1,
+            input_tokens=10000,
+            output_tokens=100,
+        ),
+        litellm.RateLimitError(
+            message="slow down", llm_provider="openai", model="gpt-4.1-mini"
+        ),
+    )
+
+    server, call = start_ask_child_through_a_code_tool_server(agents, caller)
+    await asyncio.wait_for(call, timeout=30)
+
+    assert_usage(server.usage, cost=0.11, input_tokens=11000, output_tokens=110)
