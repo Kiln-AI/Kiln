@@ -10,7 +10,7 @@ Words used here:
 
 - **HT** is Kiln Harness Tuner. **HT's folder** is `app/harness-tuner/` in the Kiln repository.
 - **The workspace** is Kiln's uv workspace: one root `pyproject.toml`, one `uv.lock`, and member folders. **A frozen build** is the desktop app that PyInstaller makes from `app/desktop/desktop.py`.
-- **Not verified** marks a statement that nobody has run or read in code. Section 8 lists them all.
+- **Not verified** marks a statement that nobody has run or read in code. Section 8 lists them.
 - **Paths.** A path that starts with `src/`, `tests/`, `docs/` or `examples/` is in HT's tree, and under HT's folder after the move. A short module path such as `cli.py:165` or `dispatch/claude_cli.py:196` is under `src/kiln_harness_tuner/`. `desktop.py`, `desktop_main.py`, `build_desktop_app.sh` and `linux_installer.sh` are in `app/desktop/`. A workflow file is in Kiln's `.github/workflows/`. Every other path is in the Kiln repository, unless the text says it is HT's.
 - The workflows are cited from Kiln's main at `bb66014ae`, and HT's code from `d6a9534`.
 
@@ -21,12 +21,13 @@ Words used here:
 This is a trial on a branch that is thrown away. Nothing else of phase 1 is planned until it is green.
 
 1. Copy HT's tree to `app/harness-tuner/` (the table of 1.2).
-2. Do the minimum wiring: steps 3 to 6 below.
+2. Do the minimum wiring: steps 3 to 7 below.
 3. Run `uv lock`, then `uv sync --all-extras --dev`.
-4. Run the suite from HT's folder (section 3.1 has the call).
+4. Run the suite from HT's folder (section 3.1 has the call). Then collect the root run (`python3 -m pytest --collect-only -q` from the repository root) and check that it names no file under `app/harness-tuner/`.
 5. Record: each failure and its cause, the time of a serial run, and whether a run with `-n auto` passes and how long it takes.
 6. Run `misspell` v0.3.4 over HT's folder, as `format_and_lint.yml:27-28` does for the whole checkout.
 7. Run `uv run ty check` on HT's folder, now that `textual` is installed, and record the count for section 5.
+8. Run `uv run ruff check` on HT's folder with main's Python target, and record the count of each rule for step 8 of the move.
 
 A failure that comes from the workspace is fixed in the set-up. A test is not changed to assert something else. The known differences from HT's own set-up:
 
@@ -44,7 +45,7 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 | HT path | In the Kiln repository |
 |---|---|
 | `src/`, `tests/`, `docs/`, `examples/`, `pyproject.toml`, `README.md`, `AGENTS.md`, `.gitignore` | The same relative path under `app/harness-tuner/`. One test file is not brought along (the `LICENSE` row) |
-| `.agents/skills/knowledge-maintenance/` (5 files) | `app/harness-tuner/.agents/skills/knowledge-maintenance/`, unchanged. Three test files read it. Phase 4 removes it |
+| `.agents/skills/knowledge-maintenance/` (5 files) | `app/harness-tuner/.agents/skills/knowledge-maintenance/`, with one link changed to plain text (1.5). Three test files read it. Phase 4 removes it |
 | `specs/backlog.md` | `app/harness-tuner/specs/backlog.md`, with its open entries only (section 4) |
 | `specs/projects/` (9 projects, 9.1 MB) | Not moved |
 | `.github/workflows/ci.yml` | Not moved. Kiln's workflows replace it (section 3) |
@@ -56,7 +57,7 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 - `app/harness-tuner/` gets no `__init__.py`. A folder name with a hyphen cannot be imported, so it cannot shadow a library on the desktop build's `--paths=.` path. `app/mcp/` needs a test for this; HT's folder does not.
 - Kiln's root `.gitignore:24` ignores every file named `.mcp.json`. HT ships one as package data: `src/kiln_harness_tuner/agent_files/claude/.mcp.json`, which `install_agents.py:253-269` reads. A plain `git add` leaves it out in silence. HT's `.gitignore` gains one line that keeps it: `!src/kiln_harness_tuner/agent_files/claude/.mcp.json`. No other tracked file of HT is ignored by Kiln's root rules (checked with `git check-ignore` on all 1,342 paths).
 
-**The licence** (decided by the owner, 2026-11-29). HT's code comes into `app/` and is under the licence of that folder. HT's own licence file, the licence fields of its `pyproject.toml` and its licence test (`tests/test_license_metadata.py`) are not brought along. The same holds for the other things that test pins: `.github/CLA.md` and the "Licence" section of `CONTRIBUTING.md`. Each other place in this document that touches the subject points here.
+**The licence** (decided by the owner, 2026-11-29). HT's code comes into `app/` and is under the licence of that folder. HT's own licence file, the licence fields of its `pyproject.toml` and its licence test (`tests/test_license_metadata.py`) are not brought along. The owner named the licence file, the licence fields and the licence test. This document applies the same to the other things that the test pins, and to the two lines of the README that state HT's own licence: `.github/CLA.md`, the "Licence" section of `CONTRIBUTING.md`, and the README's licence badge and licence line. **Proposed, to be confirmed by the owner.** Each other place in this document that touches the subject points here.
 
 ### 1.3 Steps 3 to 5: the workspace
 
@@ -77,7 +78,7 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 | Part | Change |
 |---|---|
 | `name` | `kiln-harness-tuner` |
-| `version` | Kiln's version (`1.2.1` in this checkout). It joins the files that carry the number by hand |
+| `version` | Kiln's version (`1.2.1` in this checkout). It joins the files that carry the number by hand. (Functional spec, section 3: approved as proposed) |
 | `license`, `license-files`, the licence classifier | Not brought along (1.2) |
 | `requires-python` | Stays `>=3.11`. Main requires the same |
 | `dependencies` | `kiln-ai` loses its range and gets a workspace source, as in `app/mcp/pyproject.toml`. The other seven keep their ranges |
@@ -105,7 +106,7 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 
 **Step 8. ruff.** With the settings of step 3, run `uv run ruff check` and `uv run ruff format --check .`.
 
-- **Import order.** With the `src` setting, the import blocks of HT's tests are clean. Without it, 122 findings appear (run for this document).
+- **Import order.** With the `src` setting, the import blocks of HT's tests are clean, except the four of the table below. Without it, 122 findings appear (run for this document).
 - **Format.** Clean, when the seven wrapper templates under `agent_files/skills/` stay excluded. Agents copy them exactly as they are, and `tests/test_wrapper_templates.py` runs them.
 - **Lint.** The architecture counts 269 findings with Kiln's rules: 165 for the three unicode rules, and 104 others. Of the 165, 158 are in `src/` and `tests/`, and the per-file ignore turns them off. The other 7 are in HT's `specs/`, which is not moved. Of the 104 others, 12 are in HT's `specs/` too. The other 92 are in `src/` and `tests/`, and phase 1 fixes them. `examples/` is clean. The table lists the 92.
 
@@ -117,9 +118,9 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 | RUF100 unused `noqa` | 4 | 3 | `ruff check --fix` removes the directive. They name rules Kiln does not select (`BLE001`, `B023`, `N802`, `N815`) |
 | RUF043 pytest `match` pattern | 0 | 8 | A raw string with the metacharacters escaped, or `re.escape`. The test must still match the same message |
 | RUF015, RUF007 | 0 | 5 | `next(...)` and `itertools.pairwise` |
-| I001 | 0 | 4 | `tomllib` counted as third-party for a 3.10 target. Main targets 3.11, so these four may need no edit (not verified). Else `ruff check --fix` |
+| I001 | 0 | 4 | `tomllib` counted as third-party for a 3.10 target, which the measured checkout had. Main targets 3.11, so these four may need no edit, and the total is then 88. Step 1 measures again. Else `ruff check --fix` |
 | TID251 `typing.cast` | 2 | 0 | Six call sites in `tui/screens/details.py` (78, 181, 185, 186) and `tui/screens/run.py` (398, 623). Each becomes a narrowing that is true at run time (`isinstance`). No `noqa` |
-| **Total** | **23** | **69** | 92 findings |
+| **Total** | **23** | **69** | 92 findings, measured with a 3.10 target |
 
 **Step 9. ty.** The exclude of step 3 covers the whole of HT's folder, so it covers HT's 12 test-support files too. It is the whole of phase 1's work for the type check. Section 5 is the phase that fixes the diagnostics and replaces the exclude with one narrow entry.
 
@@ -177,14 +178,14 @@ One link breaks in the move: `.agents/skills/knowledge-maintenance/SKILL.md:39` 
 | The gateway, the skill installer, HT's skills and its copy of the knowledge | Yes |
 | How HT reaches Kiln | REST to a running Kiln app. No new import from Kiln |
 | The state folder `~/.kiln_ai/harness_tuner/` | Yes. One visible difference: the agents folder is named by the version (`cli.py:1536`), so it is now named by Kiln's version |
-| Every line HT writes to the terminal | Yes, byte for byte |
+| Every line HT writes to the terminal | Yes, byte for byte. One visible difference: where HT prints its version (the welcome screen, `onboarding/flow.py:181`), the number is now Kiln's |
 | The PyPI package `harness-tuner` 0.6.0 and the old repository | Not touched |
 
 How phase 1 proves it:
 
 1. **The suite.** HT's full suite passes in Kiln's CI, with the slow test file included. The only test edits are the ones this document names.
 2. **The five commands, installed from the repository.** After `uv sync`, each of the five names is in the environment's `bin` folder, and `uv run harness-tuner --help` prints the same help. The smoke script goes further: it builds the wheel, installs it into an empty folder, checks that the terminal app imports with its stylesheet, and makes a run with a fake `claude` and a fake Kiln server.
-3. **One run on the demo project.** A person runs `uv run harness-tuner --demo-project` from the Kiln repository, against a running Kiln app, with a real agent CLI. It spends money. It passes when the run finishes with no error and writes its report. The run is compared with a run from the old repository by its stages and the parts of its report, not by its numbers.
+3. **One run on the demo project.** A person runs `uv run harness-tuner --demo-project` from the Kiln repository, against a running Kiln app, with a real agent CLI. It spends money. It passes when the run finishes with no error and writes its report. The run is compared with a run from the old repository by its stages and the parts of its report, not by its numbers. The run folder is kept: the proof of phase 6 compares its runs against it (functional spec, section 8).
 
 ## 3. CI and checks
 
@@ -209,7 +210,7 @@ A new job in `.github/workflows/build_and_test.yml`, beside the `build` job:
 
 - `uvx twine check` is not carried over. Nothing publishes HT's wheel from this repository.
 - The job `test_all_platforms` (on a release, or by hand) gains one step that runs HT's suite, with `if: runner.os != 'Windows'`. This gives a run on Apple silicon macOS, which HT supports and its own CI never ran.
-- No other workflow changes. `playwright.yml` filters on `app/desktop/**`, `app/mcp/**` and `libs/**`, so a change in HT's folder does not start the UI tests.
+- One more workflow changes: `debug_detector.yml` (step 10). No other does. `playwright.yml` filters on `app/desktop/**`, `app/mcp/**` and `libs/**`, so a change in HT's folder does not start the UI tests.
 
 ### 3.3 `checks.sh`
 
@@ -230,7 +231,7 @@ A new job in `.github/workflows/build_and_test.yml`, beside the `build` job:
 | Thing | Where it lives after phase 1 |
 |---|---|
 | HT's reference docs (12 files, about 7,400 lines) | `app/harness-tuner/docs/`, unchanged. Kiln has no other home for them, and HT's tests read them there |
-| `README.md` | `app/harness-tuner/README.md`. Its licence badge (line 19) and its licence line (line 218) are not brought along (1.2). The rest is unchanged. Its install lines stay true until phase 7, because the PyPI package is untouched |
+| `README.md` | `app/harness-tuner/README.md`. Its licence badge (line 19) and its licence line (line 218) are not brought along (1.2). The rest is unchanged in phase 1: its install lines and its 17 links to the old repository stay true until phase 7, because the PyPI package and the old repository are untouched. Phase 7 changes the links (6.4) |
 | HT's contributor rules | `app/harness-tuner/AGENTS.md` |
 | `CONTRIBUTING.md` | `app/harness-tuner/CONTRIBUTING.md`. Its set-up and check commands are rewritten for the workspace. Its "Licence" section is not brought along (1.2) |
 | The backlog | `app/harness-tuner/specs/backlog.md` |
@@ -293,7 +294,7 @@ The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one
 
 ## 6. Phase 7: the launcher
 
-By this phase HT starts no MCP server of its own, if phase 6 passed. One thing must run from Kiln's release: the `harness-tuner` command.
+By this phase HT starts no MCP server of its own, if phase 6 passed. Two things must run from Kiln's release: the `harness-tuner` command, and the hook that HT gives Claude Code for each MCP tool call (`dispatch/mcp_hook.py`, added in phase 4: [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), 5.4).
 
 **This document does not choose how Kiln's release runs HT.** The mechanism stays open until this phase (decided by the owner). The parts below give the candidates, the trial that must come first, and what the launcher does once a mechanism exists.
 
@@ -335,11 +336,14 @@ Each trial of A and B runs `--help`, then `--demo-project` up to the first scree
 | Is the version metadata there? | `kiln_harness_tuner.__version__` is Kiln's version, not `0+unknown` | Both |
 | Does the read fence cover the demo project? | 6.5, last row | Linux one-file above all |
 | Do signals and the exit code pass? | Ctrl-C in a run, and `echo $?` after a failed start | Both |
+| Does the hook of phase 4 start, and in time? | It is started as `<sys.executable> -P -m …mcp_hook` on every MCP tool call. A frozen executable does not read `-P` or `-m` (6.6), so the mechanism must give the hook an entry of its own. Time one call | Both. Linux one-file above all |
 | How does a process outside read the version of the installed app? | 6.3, step 3 | Both |
 
 The owner chooses the mechanism from the written results.
 
 ### 6.3 What the launcher does
+
+This part is a proposal, and it is settled together with the mechanism. Steps 2 to 4 are for candidates A and B: with candidate C the launcher installs a wheel, and there is no installed app to find and no asset to download. The functional spec fixes only this: the launcher gets Kiln's release, installs it, starts Kiln's copy of HT with the user's options unchanged, and says which Kiln version it started.
 
 1. **Check the platform.** On native Windows it prints the message that `launch.py` prints today, and stops. On a platform HT does not support, it says so and stops.
 2. **Find an installed Kiln:**
@@ -349,7 +353,7 @@ The owner chooses the mechanism from the written results.
    | macOS | `/Applications/Kiln.app`, then `~/Applications/Kiln.app`; the executable is `Contents/MacOS/Kiln` | The user drags the app from the DMG, so the folder is the user's choice. A search by the bundle id `com.kiln-ai.kiln.studio` is possible (not verified) |
    | Linux, and WSL | `kiln` on `PATH`, `/usr/local/bin/kiln`, `~/.local/bin/kiln`, then the `Exec=` line of `~/.local/share/applications/kiln.desktop` | These are the places `linux_installer.sh` writes (lines 135-148, 172-202). Inside WSL the launcher needs the Linux build, not the Windows app |
 
-3. **Decide whether it holds HT and is new enough.** The launcher holds one constant: the first Kiln version that holds HT. It must learn the version of the installed app **without starting it**. Kiln's executable reads no arguments today: an older Kiln started with arguments starts the app, or opens the browser and quits (`desktop_main.py:249-252`). Nothing gives the version from outside today: there is no `--version`, no version route, and `/ping` returns only `"pong"`. So the release that first holds HT must carry its version where a file read can find it. The investigation names that place for each platform. The macOS `Info.plist` is a candidate (not verified). For the one-file Linux build no place is known.
+3. **Decide whether it holds HT and is new enough.** The launcher holds one constant: the first Kiln version that holds HT. (The functional spec's "no minimum-version field" is about HT and Kiln in one repository. This constant is a different thing: a launcher outside the app must know whether an installed app holds HT at all.) It must learn the version of the installed app **without starting it**. Kiln's executable reads no arguments today: an older Kiln started with arguments starts the app, or opens the browser and quits (`desktop_main.py:249-252`). Nothing gives the version from outside today: there is no `--version`, no version route, and `/ping` returns only `"pong"`. So the release that first holds HT must carry its version where a file read can find it. The investigation names that place for each platform. The macOS `Info.plist` is a candidate (not verified). For the one-file Linux build no place is known.
 4. **Download, if there is no Kiln or it is too old.** It prints the asset, its size and where it will go, before it starts.
 
    | Platform | Asset | Then |
@@ -375,7 +379,7 @@ The launcher does not start the Kiln app. HT's own start-up check asks for a run
 | Console script | `harness-tuner` only. HT's workspace distribution has a script of the same name, so the launcher is **not** a dependency of the root project. A developer's `uv run harness-tuner` stays HT itself |
 | Dependencies | None. Standard library only (`urllib`, `hashlib`, `zipfile`, `subprocess`), so `uvx harness-tuner` stays quick |
 | Version | Kiln's version, as every package in the repository. It is higher than 0.6.0, so an upgrade of the old package gets the launcher |
-| Licence fields | None. HT's licence fields are not brought along (1.2). The launcher's folder is in `app/` too, under the licence of that folder |
+| Licence fields | Not set by this spec. The PyPI package of today declares a licence. What the launcher's metadata declares is the owner's decision, made by a person in phase 7 |
 | README | `app/harness-tuner-launcher/README.md`. It is HT's README of today, with the edits below |
 | Publishing | Not known. The repository has no workflow and no document that publishes to PyPI, for any package. HT is released by hand today: `uv build`, `uv publish`, a tag (HT's `.github/RELEASING.md`). Phase 7 writes the launcher's steps in its folder |
 
@@ -387,7 +391,7 @@ The README must not depend on a link, a badge or an image that the old repositor
 - The licence badge (line 19) and the licence line with its link (line 218) are not brought along (1.2).
 - Its four images are GitHub attachments (lines 4 to 6, 23 and 54). Whether they stay readable after the old repository is private is not verified. The README must not depend on that. So each image gets an address that does not depend on the old repository.
 
-In the same phase, HT's own documents stop naming the old repository (`docs/install.md:152` and `CONTRIBUTING.md:12` each have a `git clone` of it), and HT's messages that say "reinstall with `uv tool install harness-tuner`" (`dispatch/claude_cli.py:1143`, `install_agents.py:91`) are checked against the new install.
+In the same phase, HT's own documents stop naming the old repository: `app/harness-tuner/README.md` gets the same link edits as the launcher's README, and `docs/install.md:152` and the set-up part of `CONTRIBUTING.md` are checked for a `git clone` of it. Also in this phase, HT's messages that say "reinstall with `uv tool install harness-tuner`" (`dispatch/claude_cli.py:1143`, `install_agents.py:91`) are checked against the new install.
 
 ### 6.5 What must be true in the frozen build, for A and for B
 
@@ -398,6 +402,7 @@ In the same phase, HT's own documents stop naming the old repository (`docs/inst
 | Imports | PyInstaller bundles a module only when something imports it or a hidden import names it. The entry of the mechanism imports `kiln_harness_tuner.launch` | `--collect-submodules` for `textual`, if the trial shows it is needed |
 | Version metadata | `__init__.py` reads the distribution's metadata and falls back to `0+unknown` | `--copy-metadata kiln-harness-tuner`, or a read of Kiln's `_version.py` |
 | The build | The build environment must hold HT, and a change of HT must start the build | Add `kiln-harness-tuner` to the dependencies and sources of `app/desktop/pyproject.toml`, as `kiln-mcp-server` was added. Add `app/harness-tuner/**` to the path filter of `build_desktop.yml` |
+| The hook of phase 4 | `dispatch/mcp_hook.py` is started as `<sys.executable> -P -m kiln_harness_tuner.dispatch.mcp_hook --role <role>`, on every MCP tool call of a Claude Code session. In a frozen build `sys.executable` is the app (6.6, third row) | One more entry of the kind the mechanism has, and a command line that names it. Its start time must fit Claude Code's limit for a hook |
 | The demo project's read fence | `demo_fence_root()` (`onboarding/demo.py:59-62`) is the packaged demo folder, which holds the labels of every split. The fence denies that one path (`cli.py:907-917`). In a one-file build each process unpacks to its own temp folder (not verified) | The fence must also cover the copy that the running Kiln app unpacked. The trial finds where each process unpacks |
 
 ### 6.6 If the proof of phase 6 fails
@@ -418,7 +423,7 @@ Also: the Codex dispatcher passes only `UV_*`, `PYTHON*` and `VIRTUAL_ENV` to a 
 The owner makes the old repository private. Before that, all of these are true:
 
 1. The launcher is on PyPI, and `uvx harness-tuner --help` starts HT from a Kiln release on Apple silicon macOS, on Linux and in WSL.
-2. The Kiln release that holds HT has its five assets, and the daily release check passes.
+2. The Kiln release that holds HT has its five assets, and the daily release check passes (for candidates A and B).
 3. The page of `harness-tuner` on PyPI has no link, badge or image that the old repository hosts, and its images load in a browser that is not signed in to GitHub.
 4. Nothing in the Kiln repository names the old repository as a place to read or install from.
 
@@ -428,10 +433,10 @@ The owner makes the old repository private. Before that, all of these are true:
 |---|---|
 | Phase 1 | HT's suite, with the edits that section 1 names and no others. The smoke script, in the CI job |
 | Phase 1, new | `cli_output.write_line`: the text, the stream at the time of the call, `flush`. One test that HT's version equals the version in `app/desktop/pyproject.toml`, which is the canonical one (`build_desktop_app.sh:10-12`) |
-| Phase 1, Kiln's side | None new. The root run must collect no file under `app/harness-tuner/`: step 1 checks it once |
+| Phase 1, Kiln's side | None new. The root run must collect no file under `app/harness-tuner/`: step 1 checks it once (1.1, item 4) |
 | Type check phase | None new. `uv run ty check` and HT's suite, both unchanged in what they assert |
 | Phase 7, the launcher | Offline unit tests in its folder: the platform table; the search places, on a temp folder; the version compare; a fake release answer with a digest that matches and one that does not; an asset that is missing; the arguments passed on unchanged; the line that names the version. No test downloads a release |
-| Phase 7, the frozen build | Tests of the new hook in `app/desktop/test_pyinstaller_hooks.py`: the templates, the stylesheet and the demo project with its `scorer.py` are collected. One step in `check_release_downloads.yml` starts HT with `--help` from each asset HT supports |
+| Phase 7, the frozen build | Tests of the new hook in `app/desktop/test_pyinstaller_hooks.py`: the templates, the stylesheet and the demo project with its `scorer.py` are collected. One step in `check_release_downloads.yml` starts HT with `--help` from each asset HT supports. Both are for candidates A and B |
 | Phase 7, end to end | By a person, on each supported platform: `uvx harness-tuner --demo-project` on a machine with no Kiln, and on one with an older Kiln |
 
 ## 8. Not verified
@@ -454,4 +459,6 @@ Nobody has run or checked these:
 - Where an installed Kiln keeps a version that a file read can find.
 - Whether the published macOS DMG is signed and notarized, and what Gatekeeper does with an app that a command-line tool copied.
 - How `kiln-ai` and `kiln-server` reach PyPI, how a CI artifact becomes a release asset, and who can publish `harness-tuner`. Whether the README's images stay readable after the old repository is private.
-- Whether a hook command of any kind stays in HT after phase 6.
+- The hook of phase 4 in a frozen build: its entry and its start time.
+- That `tests/test_wrapper_templates.py` wins over the `kiln_tools` pytest plugin for the module name `kiln`, and that HT's own pytest section keeps `-n auto` of the root config off.
+- A search for an installed macOS app by its bundle id, and the `Info.plist` as the place of the version.

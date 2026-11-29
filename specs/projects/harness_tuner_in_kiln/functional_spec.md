@@ -130,7 +130,7 @@ Four summary routes are fixed to the test split today: the judge config's `score
 
 Compares a candidate with a baseline on one eval, from stored results, without returning any row.
 
-- **Out:** for each score: `score_key`, `score_type`, `direction`, `n_items`, `baseline_score`, `candidate_score`, `delta`, `p_value`, `significant`, `ci_low`, `ci_high`, `headroom`, `fail_to_pass`, `pass_to_fail`. Also how many items each side has a result for.
+- **Out:** for each score that is not informational: `score_key`, `score_type`, `direction`, `n_items`, `baseline_score`, `candidate_score`, `delta`, `p_value`, `significant`, `ci_low`, `ci_high`, `headroom`, `fail_to_pass`, `pass_to_fail`. Also how many items each side has a result for.
 - No item id and no per-item value is in the response.
 - `significant` reads the unrounded p value. HT compared a rounded value until now, so a p between 0.04995 and 0.05 changes side. For a rating score with no p value, `significant` reads the ends of the interval before they are rounded; HT rounded them to four places first. The owner signed off both changes.
 - One eval for each call. It returns no headline number across evals.
@@ -159,7 +159,7 @@ Kiln's API can create a skill today, but only its `SKILL.md`. It cannot add or r
 
 **Read back:**
 
-- `GET /api/projects/{project_id}/skills/{skill_id}/files` lists every file of a skill with its path and size.
+- `GET /api/projects/{project_id}/skills/{skill_id}/files` lists the files of a skill with the path and size of each: `SKILL.md` and the files under `references/` and `assets/`. It does not list `skill.kiln` or a symlink.
 - `GET /api/projects/{project_id}/skills/{skill_id}/files/{path}` returns one file as text.
 
 ### 4.6b A filter on the two run lists

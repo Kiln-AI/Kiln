@@ -14,7 +14,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 - **A replicate** is one of several stored result records of one item, for one run config and one judge config. **Room** is the number of items that are not at the best value of a score. **The floor** is the fewest changed items, all one way, that a paired test can call significant.
 - **Pinned** means: an HT test fixes the value, and a Kiln test fixes the same value.
 - HT changes nothing in this phase. In phase 4 HT's own code imports the shared functions that 1.3 names. It does not call the routes for them. So each shared function is a plain Python function: no HTTP, no `HTTPException`, no global state.
-- **Decided** means: the owner of the project made the decision. The document states it and does not ask it again.
+- **Decided** means: the owner of the project made the decision. The document states it and does not ask it again. **Proposed** means: the owner has not been asked yet.
 - Sections 2 to 13 give the files, models, algorithm, errors and tests of each part. Section 14 gives the agent policy and the generated files of every part.
 
 ## 1. Files and shared rules
@@ -25,7 +25,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 |---|---|
 | `libs/server/kiln_server/statistics_lib.py` | The fix of `mcnemar_exact_p` (section 3). The four floor functions (section 2) |
 | `libs/server/kiln_server/statistics_api.py` | The `significance_floor` operation |
-| `libs/server/kiln_server/eval_measure/__init__.py` (empty), `scores.py` | `ScoreSpec`, the score type sets, `paired_test`, `comparable_scores` |
+| `libs/server/kiln_server/eval_measure/__init__.py`, `scores.py` | `scores.py`: `ScoreSpec`, the score type sets, `paired_test`, `comparable_scores`. `__init__.py` holds imports only: it gives each public name of the package's modules under `kiln_server.eval_measure`, so a caller imports from the package |
 | `eval_measure/rows.py` | `ItemScores`, `fold_replicates`, `stored_rows`, `score_values` |
 | `eval_measure/detectability.py` | `score_room`, `TrainFacts`, `ValFacts`, `train_facts`, `val_facts` |
 | `eval_measure/comparison.py` | `ScoreComparison`, `compare_score`, `compare_rows` |
@@ -39,10 +39,12 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 | `app/desktop/studio_server/services/smell_check.py` | The collection of the smell check inputs |
 | `app/desktop/studio_server/api_models/smell_check_models.py` | The response models of section 6 |
 | `app/desktop/studio_server/smell_check_api.py` | `connect_smell_check_api(app, *, model_info)` |
+| `app/desktop/studio_server/services/model_info/service.py`, `model_info_api.py`, `app/desktop/desktop_server.py` | The new method `catalog_model`; `connect_model_info_api` returns its service; the wiring (section 6.3, step 5) |
 | `app/desktop/studio_server/services/skill_bundle.py` | The folder rules, the write, the file list and the file read (section 9) |
 | `app/desktop/studio_server/skill_api.py` | The three skill bundle routes and their models |
 | `libs/core/kiln_ai/utils/validation.py` | New `skill_name_errors` (section 9.2) |
 | `libs/core/kiln_ai/adapters/eval/base_eval.py`, `eval_runner.py` | The drive of a job with `judge: false` (section 11) |
+| `app/desktop/studio_server/jobs/api.py`, `jobs/workers/eval.py` | Text only, for the same change (section 11.1, step 7) |
 | `app/mcp/kiln_mcp_server/skill/` | The skill text (section 13) |
 
 A test file sits beside each module as `test_<module>.py`.
@@ -75,7 +77,7 @@ What stays in HT:
 - `train_row` and `build_rows`, as the callers that fill HT's own row models. `compare_rows` and `_stats_row` of `HT:analysis.py`, as the callers that pair the rows and build HT's result rows.
 - The whole noise check. It calls Kiln's two functions in place of HT's copies. Kiln ports no function for noise.
 
-HT calls the skill bundle routes and the model info routes over REST. The component doc of phase 4, [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md) (its section 7), owns the HT side.
+HT calls the skill bundle routes and the model info routes over REST. The component doc of phase 4, [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), owns the HT side.
 
 ## 2. Significance floor
 
@@ -87,7 +89,7 @@ HT calls the skill bundle routes and the model info routes over REST. The compon
 |---|---|---|
 | `significance_floor(test: PairedTest, alpha: float) -> int` | `binary_floor`, `rating_floor`, `significance_floor` (`HT:detectability.py:114-153`) | `mcnemar_paired`: the smallest `k >= 1` with `mcnemar_exact_p(0, k) < alpha`. `compare_paired`: the smallest `k >= 5` with `wilcoxon_signed_rank_p([1.0] * k) < alpha`. Both stop at the search limit |
 | `fewest_significant_wins(test, n: int, room: int, alpha: float) -> int \| None` | `fewest_wins` (`:156-163`) | The floor when `min(room, n) >= floor`. Else `None` |
-| `interval_wins(test, n: int, room: int, confidence: float) -> int \| None` | `interval_wins`, `paired_ci_low`, `bootstrap_ci_excludes_zero` (`:183-246`) | `None` when `n <= 0` or `room <= 0`. Else the smallest `k` in `1..min(room, n)` for which: (`mcnemar_paired`) the lower end of `paired_proportion_diff_ci(n - room, 0, k, room - k, z_for_confidence(confidence))` is `> 0`; (`compare_paired`) `((n - k) / n) ** n < (1 - confidence) / 2` |
+| `interval_wins(test, n: int, room: int, confidence: float) -> int \| None` | `interval_wins` and `paired_ci_low` (`:183-246`). For `compare_paired` it replaces `bootstrap_ci_excludes_zero` with the closed form below, which gives the same pinned values | `None` when `n <= 0` or `room <= 0`. Else the smallest `k` in `1..min(room, n)` for which: (`mcnemar_paired`) the lower end of `paired_proportion_diff_ci(n - room, 0, k, room - k, z_for_confidence(confidence))` is `> 0`; (`compare_paired`) `((n - k) / n) ** n < (1 - confidence) / 2` |
 | `interval_best_case(test, n: int, confidence: float) -> int \| None` | `interval_best_case` (`:249-260`) | The smallest `interval_wins` over `room = 1..n`. The search stops when it reaches 1 |
 
 - HT's copies `_wilson`, `paired_ci_low`, `_z` and `wilcoxon_all_positive_p` are not ported. Kiln's own functions give the same pinned values (run against the current code).
@@ -254,7 +256,7 @@ Query: `eval_ids: list[str] | None = None` (repeat the key). The confidence is f
 ### 5.2 Algorithm
 
 1. The handler loads the task (`task_from_id`) and the run config (`task_run_config_from_id`). It checks each id of `eval_ids` with `eval_from_id`.
-2. `select_evals(task, eval_ids) -> list[tuple[Eval, EvalConfig]]`. With no `eval_ids`: `unarchived_evals(task)`, which is the rule of `run_config_eval_scores` today (`eval_api.py:1347-1355`); that function calls the new helper, so the rule has one copy. With `eval_ids`: those evals, in the order given, duplicates dropped. In both cases an eval is kept only when `eval.current_config_id` is set and names one of its configs. This is HT's rule (`measurable_evals`, `HT:setup.py:672-683`). An eval without one is left out, with no error. **Decided:** the rule is not changed to Kiln's wider rule, `summary_eval_config` (`eval_api.py:1153`), which also takes the only judge config of an eval that names no default. HT imports the shared code in phase 4 and keeps this rule for its own rows. Its behaviour must not change, so the route and HT must give the same rows for the same eval. The summary routes of section 7 keep `summary_eval_config`.
+2. `select_evals(task, eval_ids) -> list[tuple[Eval, EvalConfig]]`. With no `eval_ids`: `unarchived_evals(task)`, which is the rule of `run_config_eval_scores` today (`eval_api.py:1347-1355`); that function calls the new helper, so the rule has one copy. With `eval_ids`: those evals, in the order given, duplicates dropped. In both cases an eval is kept only when `eval.current_config_id` is set and names one of its configs. This is HT's rule (`measurable_evals`, `HT:setup.py:672-683`). An eval without one is left out, with no error. The rule is not changed to Kiln's wider rule, `summary_eval_config` (`eval_api.py:1153`), which also takes the only judge config of an eval that names no default. This follows from the owner's rule that HT's method does not change: HT imports the shared code in phase 4 and keeps this rule for its own rows, so the route and HT must give the same rows for the same eval. The summary routes of section 7 keep `summary_eval_config`.
 3. For each eval: `specs = comparable_scores(eval)`. With no spec, go to the next eval.
 4. `train = resolve_split(task, eval, "train")` (`kiln_ai.datamodel.eval_splits`), which is what the results route resolves. An eval with no train split gives no row, as in HT, where the read of such an eval fails and the eval is dropped (`HT:detectability.py:353-358`).
 5. `val = resolve_split(task, eval, "val")`. `val_size = len(val)`, or `None` with no val split. The route uses no result of a val or test item: step 6 keeps only records of train items.
@@ -291,7 +293,7 @@ HT's three "default" strings name the tuner or an HT module (`HT:smells/threshol
 
 Types (frozen dataclasses): `ToolText(tool_id, name, description)`; `SkillText(tool_id, name, skill_md)`; `ModelRelease(model_name, display_name, release_date: date | None)`; `SmellInputs(prompt: str | None, tool_ids: Sequence[str], tools: Sequence[ToolText], skills: Sequence[SkillText], model: ModelRelease | None, today: date)`; `SmellDetection(smell, detector, scope, fact, value, reference, reference_source)`. HT's `Detection` (`HT:schemas.py:1769`) has the same field names.
 
-`run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]` runs the five checks in this order. A value equal to the limit gives no detection (`>`).
+`run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]` runs the five checks in this order. For checks 1 to 4, a value equal to the limit gives no detection (`>`). Check 5 compares dates, not the count of months: it can report 8 months, one day after the eighth month ends.
 
 | # | `detector` | `smell` | What it measures (HT file under `HT:smells/detectors/`) | `fact` |
 |---|---|---|---|---|
@@ -315,7 +317,7 @@ Types (frozen dataclasses): `ToolText(tool_id, name, description)`; `SkillText(t
 | `checked` | `list[SmellCheckLimit]` | Always the five checks: `smell`, `detector`, `reference: int`, `unit: Literal["characters", "tools", "months"]`, `reference_source` |
 | `unread_tools` | `list[str]` | The tool ids whose definition could not be read |
 | `unread_skills` | `list[str]` | The tool ids of the attached skills that could not be read |
-| `model` | `SmellCheckModel \| None` | `model_name`, `model_provider_name`, `display_name`, `release_date: date \| None`, `release_date_estimated: bool`. Null when the run config names no model. `release_date` null: the date is not known, and check 5 is silent |
+| `model` | `SmellCheckModel \| None` | `model_name` and `model_provider_name` (from the run config's properties), `display_name`, `release_date: date \| None` and `release_date_estimated: bool` (from the catalogue entry, `services/model_info/catalog_schema.py:39-51`; false when the catalogue lacks the model). Null when the run config names no model. `release_date` null: the date is not known, and check 5 is silent |
 
 `SmellDetection` (API model): `smell`, `detector`, `scope: Literal["harness"]`, `fact` (at most 300 characters), `value: int`, `reference: int`, `reference_source`.
 
@@ -327,7 +329,7 @@ Ports `_collect` and `_model_facts` (`HT:smells/run.py:454-520`) and `rc_prompt_
 2. **The tool ids**: `properties.tools_config.tools`, in order, or none.
 3. **The tool definitions.** For each tool id that is not a skill id: `tool_from_id(tool_id, task)`, then `await tool.toolcall_definition()`, as the route `tools/{tool_id}/definition` does (`tool_api.py:1072-1075`). On any exception the id goes to `unread_tools`.
 4. **The skills.** For each attached `kiln_tool::skill::<id>`: `Skill.from_id_and_parent_path(id, project.path)` and `skill.skill_md_raw()` (`libs/core/kiln_ai/datamodel/skill.py:56`). A skill that is missing, or whose `SKILL.md` is missing or is not UTF-8, goes to `unread_skills`. The other skills are still checked.
-5. **The model.** Properties that are not `kiln_agent`: `None`. Else the model info service gives the catalogue entry. `connect_model_info_api` (`model_info_api.py:28`) returns its `ModelInfoService`, and `desktop_server.make_app` passes it to `connect_smell_check_api`. The service gets one method: `async def catalog_model(self, model_id: str) -> CatalogModel | None`, which calls `self._kiln_model_list()`, `await self._models_dev.current()` and `self._catalog(...)` (`services/model_info/service.py:88-109`), then `catalog.model(model_id)`. It does not read the provider list. A model that the catalogue lacks: `display_name` is the model id and the date is null. The date string is read with `date.fromisoformat`; a bad string is "not known".
+5. **The model.** Properties that are not `kiln_agent`: `None`. Else the model info service gives the catalogue entry. `connect_model_info_api` (`model_info_api.py:28`) is changed to return its `ModelInfoService`, and `desktop_server.make_app` passes it to `connect_smell_check_api`. The service gets one method: `async def catalog_model(self, model_id: str) -> CatalogModel | None`, which calls `self._kiln_model_list()`, `await self._models_dev.current()` and `self._catalog(...)` (`services/model_info/service.py:88-109`), then `catalog.model(model_id)`. It does not read the provider list. A model that the catalogue lacks: `display_name` is the model id and the date is null. The date string is read with `date.fromisoformat`; a bad string is "not known".
 
 Steps 1, 2 and 4 run in one worker thread call. Steps 3 and 5 are awaited. `ModelsDevCache.current()` can wait up to 15 seconds for a first load (`services/model_info/models_dev.py:68`, `:96`). The smell check adds no wait of its own.
 
@@ -430,7 +432,7 @@ Ports `validate_bundle` and `parse_skill_md` (`HT:skill_installer/bundle.py:99-1
 | F4 | No symlink under `references/` or `assets/`, and every entry is a folder or a regular file. A symlinked folder is not entered | `symlinked folder not allowed: {rel}` · `symlinked file not allowed: {rel}` · `not a regular file: {rel}` |
 | F5 | Each file has at most 4,194,304 bytes (4 MB) | `file too large: {rel} is {size} bytes (limit 4194304)` |
 | F6 | All files together, `SKILL.md` included, have at most 26,214,400 bytes (25 MB) | `folder too large: {total} bytes in all (limit 26214400)` |
-| F7 | The walk stops at entry 1,001 | `the folder has more than 1000 files and folders; it is not a skill folder` |
+| F7 | The walk stops at entry 1,001. **Proposed, to be confirmed by the owner:** HT has no such rule and the functional spec names none; it stops a walk of a folder that is not a skill | `the folder has more than 1000 files and folders; it is not a skill folder` |
 | F8 | Every file is UTF-8 text, under `assets/` too. A file over F5 is not read | `file is not UTF-8 text: {rel}` |
 | F9 | `SKILL.md` exists at the root. Stop the `SKILL.md` rules | `the folder has no SKILL.md at its root` |
 | F10 | `SKILL.md` starts with `---\n`. Stop the `SKILL.md` rules | ``SKILL.md must start with a `---` front matter block that holds `name` and `description` `` |
@@ -453,7 +455,7 @@ Kiln writes with its own datamodel. `skills/` is the project's skill folder.
 3. `skill.save_skill_md(bundle.body)` (`skill.py:117`). It writes `SKILL.md` with the front matter built from `name` and `description`, and creates `references/` and `assets/`. `bundle.body` is the text after the front matter without leading newlines, as `Skill.body()` reads it (`skill.py:65`, `:135-141`).
 4. Write each file of `bundle.files`, as UTF-8, with its folders.
 5. `skill.save_to_file()` writes `skill.kiln` last (`basemodel.py:497`). Kiln lists a skill by its `skill.kiln` (`basemodel.py:681`), so the skill is listed only when it is whole.
-6. On any exception in 2 to 5: `shutil.rmtree(skill.path.parent, ignore_errors=True)`, then raise `SkillBundleWriteError`. The route never changes an existing folder.
+6. A failure of step 2 raises `SkillBundleWriteError` and removes nothing: the folder was not made by this call. On any exception in 3 to 5: `shutil.rmtree(skill.path.parent, ignore_errors=True)`, then raise `SkillBundleWriteError`. So the route never changes and never removes a folder that it did not make.
 
 There is no staging folder, no sweep, no rename, no lock and no retry. Git sync needs no code here: `GitSyncMiddleware` wraps every POST under `/api/projects/{project_id}`.
 
@@ -482,10 +484,10 @@ Unknown skill on both routes: the 404 of `_get_skill` (`skill_api.py:91`).
 `services/test_skill_bundle.py`, with the names of `HT-tests:test_skill_installer.py`:
 
 - `TestValidateBundle`: `test_happy_path`, `test_bundle_is_a_file`, `test_missing_skill_md`, `test_stray_root_entries_rejected`, `test_symlinks_rejected`, `test_frontmatter_missing`, `test_frontmatter_unclosed`, `test_frontmatter_extra_and_missing_keys`, `test_bad_name_reported` (two name errors in one answer), `test_description_bounds`, `test_empty_body`, `test_size_caps` (4 MB and 25 MB), `test_all_errors_reported_at_once`.
-- `TestInstall`: `test_installed_tree_and_sidecar` (the skill loads with `Skill.from_id_and_parent_path`; `skill.body()` is the body; every other file is equal; `created_by` and the provenance are set), `test_skill_md_only_bundle_installs`, `test_rejection_writes_nothing`, `test_failure_after_staging_cleans_up` (here: `save_to_file` patched to raise; the new folder is gone and the skill list is unchanged).
+- `TestInstall`: `test_installed_tree_and_sidecar` (the skill loads with `Skill.from_id_and_parent_path`; `skill.body()` is the body; every other file is equal; `created_by` and the provenance are set), `test_skill_md_only_bundle_installs`, `test_rejection_writes_nothing`, `test_failure_during_the_write_cleans_up` (HT's `test_failure_after_staging_cleans_up`; here `save_to_file` is patched to raise, the new folder is gone and the skill list is unchanged), and a new case: `mkdir` patched to raise `FileExistsError` leaves the folder that exists as it was.
 - `TestExport`: `test_copies_the_bundle_without_the_identity_file` (the list has no `skill.kiln`, and reading it is 422), `test_refuses_an_unknown_or_malformed_id` (404), `test_refuses_a_symlink_inside_the_skill` (not listed; 422 on read).
 - Changed against HT: `test_non_utf8_reference_rejected_binary_asset_accepted` becomes a test that a file that is not UTF-8 is refused under `references/` and under `assets/`. `test_name_collision_via_sidecar_and_dirname` becomes a test that a second skill with the same name is created.
-- New: a relative path; 25 stray root entries give 20 lines and one count line, and no stray folder is walked; the guard of F7; each refusal of the path checks, with `..`, `%2e%2e`, a backslash and an absolute path; a nested reference file; a round trip in which every file of a created skill reads back equal.
+- New: a relative path; 25 stray root entries give 20 lines and one count line, and no stray folder is walked; the guard of F7; each refusal of the path checks, with `..`, `%2e%2e`, a backslash and an absolute path; a nested reference file; a round trip: every file under `references/` and `assets/` of a created skill reads back equal, and `SKILL.md` reads back with the same name, description and body (Kiln builds its front matter again, so the file is not compared byte for byte).
 - Not ported: `test_bundle_outside_scratch`, `test_bundle_is_scratch_root_itself`, `test_provenance_args`, `test_id_collision_retries`, `TestSweep`, `TestSanitizeParity`, `TestServer`. `TestValidateSkillName.test_each_branch` becomes a test of `skill_name_errors` in `libs/core/kiln_ai/utils/test_validation.py`.
 
 `test_skill_api.py`: create end to end and read the skill back; the 422 holds two errors on two lines; an unknown parent is 400; an unknown project is 404; the answer has `tool_id`.
@@ -665,7 +667,7 @@ Each edit follows from a route of this phase: the `split` parameter, the paired 
 | `references/knowledge/train_val_test.md`, table "Which call and which page reads which split", results row | "On val, read summary numbers only: set `jq_filter` so that the answer holds them, not the rows" | On val, do not use this call. Read val numbers with the summary calls and the paired comparison |
 | same, the three rows of the four summary calls | "Test, with no `split` argument" and "Do not use it. Use the results call with `split`" | The `split` query parameter; the default is the test split. For train or val: `query_params: {"split": "train"}` or `{"split": "val"}` |
 | same, the two page rows, and one new row | "No page shows train or val scores. Read them with the results call" | "…Read them with the summary calls". New row: the paired comparison (its endpoint doc) reads the `split` you give, which is required, and returns numbers and no row |
-| `references/knowledge/eval_scores.md`, `:10-20` and `:42` | "Most score calls of this file read an eval's **test** split, and take no `split` argument", with the table under it | The same change as in `train_val_test.md`: the calls take the `split` query parameter, and val numbers come from the summary calls and the paired comparison. Functional spec 4.9 does not name this file, but 4.4 makes its text false. The sentence of `:10` that tells the reader to report the numbers as test scores is under the rule below the table |
+| `references/knowledge/eval_scores.md`, `:10-20` and `:42` | "Most score calls of this file read an eval's **test** split, and take no `split` argument", with the table under it | The same change as in `train_val_test.md`: the calls take the `split` query parameter, and val numbers come from the summary calls and the paired comparison. The sentence of `:10` that tells the reader to report the numbers as test scores is under the rule below the table |
 
 - **Test scores and a chat client.** A sentence that tells a chat client to read or to report test scores is not reworded here: the document of phase 3, `components/roles.md`, owns that wording.
 - **The skill bundle text. Decided.** It says that any MCP client can create a skill with reference files through the route. It says that a new version of a skill may keep its name, and that this is common, because a new run config attaches the new version in place of the old one. The texts "install it under a new name" and "Each name can be installed once" go.
@@ -741,7 +743,7 @@ Steps 1, 2, 4 and 7 to 11 do not depend on each other. Each route can merge with
 
 ## 16. Not verified
 
-- Nothing of this design was built. Two things were run against the current code: the overflow of `mcnemar_exact_p` and its whole-number form, and the pinned floor and interval values of 2.4 with Kiln's own functions. The line numbers of HT are those of commit `d6a9534`; the functional spec names `6780366`.
+- Nothing of this design was built. Two things were run against the current code: the overflow of `mcnemar_exact_p` and its whole-number form, and the pinned floor and interval values of 2.4 with Kiln's own functions. The line numbers of HT are those of commit `d6a9534`.
 - That HT's reader and `resolve_split` give the same train count for every eval. `unscored` is HT's number only when they do.
 - A `{path:path}` parameter with the annotation files, the Kiln Assistant's policy lookup and the name of the generated endpoint doc. No route has such a parameter today.
 - A query parameter that is a list of split names (`list[EvalSplitName] | None`) in the generated endpoint doc and in `api_schema.d.ts`. No route has a query list of fixed names today. The exact text of FastAPI's 422 for one bad entry of the list.

@@ -61,7 +61,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 | ruff format | Clean, if HT's agent files stay excluded | The exclude moves to Kiln's root config. Seven wrapper templates are copied by agents exactly as they are, so they are not formatted |
 | ruff import order | About 120 findings in `tests/` without a first-party setting | A `src` setting for HT's folder |
 | ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock; 26 more in HT's test support files | **One phase of its own, directly after the move** (decided by the owner). The move excludes the whole folder `app/harness-tuner/` from ty. Phase 1b is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it. One narrow exclude stays until phase 4: `agent_files/`, where seven wrapper templates import a module named `kiln` and must not change by a byte |
-| Debug detector (`print(`) | 35 hits, which are the command line's output | HT's output goes through one small function in one file, and that file is exempt, as one Kiln file is today |
+| Debug detector (`print(`) | 35 hits: 21 in `src/`, which are the command line's output, and 14 in `tests/`, which are fake programs and text that a test writes on purpose | The 21 go through one small function in one file, and that file is exempt, as one Kiln file is today. The 14 are not rewritten: HT's `tests/` folder is exempt by its path |
 | pytest | Not run under Kiln's set-up yet. Known differences: Kiln runs tests in parallel; HT's `conftest` module name clashes with Kiln's; HT's tests import `fcntl` and `pty` | HT's suite runs as its own pytest call, from HT's folder, in `checks.sh` and in a CI job of its own. It is skipped on Windows. Whether it runs in parallel is found in this phase |
 
 - The lock gains `textual` and moves `rich` from 13 to 14 for the whole app. That starts the desktop build workflow on the pull request, which is the check that the app still builds.
@@ -371,3 +371,4 @@ All of these were made in the functional spec on 2026-11-29. The list is kept as
 16. **6.6:** the model catalogue package is deleted in phase 6, with the gateway. Loop code stops using it in phase 4.
 17. **Section 3:** HT's licence file and licence test are not brought along; the code is under the licence of `app/`. The move is one commit.
 18. **4.5:** for a rating score with no p value, significance is read from the ends of the interval before rounding. Signed off by the owner.
+19. **4.5 and 4.6:** the paired comparison gives a row for each score that is not informational. The file list of a skill names what it lists: `SKILL.md` and the files under `references/` and `assets/`.
