@@ -243,8 +243,8 @@ class EvalAccess:
 
 | What | Where | Change |
 |---|---|---|
-| Check of each run config an agent made | Where the builder's output enters the loop (`items.py`), before the review step | New place for two checks that exist (the model policy, the tool lock) and one new one: the run config against its parent, with the rules of HT's `rc_inherit` |
-| Allowed models in the builder's and the probe's input | `schemas.py` | New field, filled from the policy |
+| Check of each run config an agent made | Where the builder's output enters the loop (`items.py`), before the review step | The model policy is checked here, earlier than today. New: the run config is checked against its parent, with the rules of HT's `rc_inherit`. The tool lock keeps its check where it is today, before a run config is measured or promoted |
+| Allowed models and locked tools in the builder's and the probe's input | `schemas.py`, and the two prompts | New fields. Today only the planner's input has them; the builder learns of a restriction when the gateway refuses a call. When the user set `--lock-tool`, the prompt says so in plain words: every new run config must keep these tools, with the same tool ids as the baseline run config, and none of them may be archived |
 | Code trust | Where a builder or probe session is dispatched | Loop code calls the trust route once, with no role. The probe's own code already does this |
 | The val table for the report writer | `ReportInput` in `schemas.py` | New field. The promoter's input has it already |
 | Memory write feed | After each session | Loop code lists the memory records made since the session began and leaves out its own, which it knows by id. An update of an old record is not seen; see section 11 |
@@ -327,10 +327,9 @@ Answered by the owner on 2026-11-27:
 
 Still open:
 
-- **The tool lock and archives.** See the note below.
 - **Judged eval jobs.** The build role has the eval job route, for the run of one train item. With it, a builder or a probe could start a judged eval job, which no HT role that stays can do today. **Proposed:** one more setting of a role, "eval jobs without a judge only", and one call of the shared helper in the handler that starts an eval job. It is the same pattern as the other rules, and it keeps today's limit.
 
-**The tool lock.** `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. HT refuses a run config that drops such a tool, replaces it, or wraps it in a new code tool. Loop code makes this check before a run config is measured or promoted, and that stays. The gateway does two more things: it makes the check at the moment an agent creates the run config, and it refuses to archive a locked skill or code tool. After the move, the first is covered by the new check of 5.4. The second is not: the build role has the two archive routes, and Kiln does not know the lock. **Proposed:** the role file names the locked tools, and loop code's check of 5.4 also confirms that no locked tool was archived by the session.
+**The tool lock** (decided by the owner, 2026-11-29). `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. Loop code checks it before a run config is measured or promoted, and that is enough: no check is added at the moment of creation. The gateway also refused to archive a locked skill or code tool; that protection is lost, and accepted, because an agent can undo an archive. What is added is guidance: the builder and the probe are told of the locked tools in their input and their prompt (5.4). Today only the planner is told.
 
 ## 11. Corrections to the functional spec
 
