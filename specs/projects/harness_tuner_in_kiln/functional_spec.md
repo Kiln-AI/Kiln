@@ -56,7 +56,10 @@ HT's code, tests, docs and demo project come into the Kiln repository. HT works 
   | `harness-tuner-skill-installer-mcp` | Starts the skill installer's server. HT runs it for two roles | Phase 4: the skill bundle routes replace it |
   | `harness-tuner-install-agents` | Copies HT's skills into a person's own project, for work by hand with an agent | Phase 4: Kiln's MCP server and skill replace it |
   | `kiln_api_mcp` | HT's own `call_kiln_api` server, for the same work by hand | Phase 4: Kiln's MCP server replaces it |
-- **Kiln's checks.** HT's tests run in Kiln's CI. HT's code passes Kiln's lint and format checks. **Proposed:** the type check may come in steps, which the architecture sets, because HT has about 57,000 lines that Kiln's type checker has not seen.
+- **Kiln's checks.** HT's tests run in Kiln's CI. HT's code passes Kiln's lint and format checks. The moved code is not rewritten to Kiln's conventions; new code in later phases follows them.
+- **The type check is a phase of its own**, directly after the move: one clear commit that fixes every finding of Kiln's type checker in HT's code, with no change of behaviour. The move itself leaves HT's code out of the type check.
+- **One commit.** The move is one commit, from one named commit of HT's repository. HT's git history is not brought along.
+- **The licence.** HT's code is in `app/`, under the licence of that folder. HT's own licence file and its licence test are not brought along. (Decided by the owner.)
 - **Not built.** Nothing of the two-repository design: no version route, no minimum-version field, no contract test, no reader of Kiln's skill over MCP.
 - **The version.** **Proposed:** from its first release out of the Kiln repository, HT has Kiln's version number.
 - **The old repository** keeps working for its users until phase 7. It is made private as the last step of this project (section 9).
@@ -127,7 +130,7 @@ Compares a candidate with a baseline on one eval, from stored results, without r
 
 - **Out:** for each score: `score_key`, `score_type`, `direction`, `n_items`, `baseline_score`, `candidate_score`, `delta`, `p_value`, `significant`, `ci_low`, `ci_high`, `headroom`, `fail_to_pass`, `pass_to_fail`. Also how many items each side has a result for.
 - No item id and no per-item value is in the response.
-- `significant` reads the unrounded p value. HT compared a rounded value until now, so a p between 0.04995 and 0.05 changes side. The owner accepted this.
+- `significant` reads the unrounded p value. HT compared a rounded value until now, so a p between 0.04995 and 0.05 changes side. For a rating score with no p value, `significant` reads the ends of the interval before they are rounded; HT rounded them to four places first. The owner signed off both changes.
 - One eval for each call. It returns no headline number across evals.
 - The confidence is fixed at 0.95.
 - `split` is required and may be `train`, `val` or `test`. The route itself does not refuse `test`: a caller with no role, such as the UI, may compare on it. A role that withholds test numbers is refused (section 5).
@@ -157,6 +160,10 @@ Kiln's API can create a skill today, but only its `SKILL.md`. It cannot add or r
 - `GET /api/projects/{project_id}/skills/{skill_id}/files` lists every file of a skill with its path and size.
 - `GET /api/projects/{project_id}/skills/{skill_id}/files/{path}` returns one file as text.
 
+### 4.6b A filter on the two run lists
+
+`GET …/tasks/{task_id}/runs` and `GET …/tasks/{task_id}/runs_summaries` gain an optional parameter, `exclude_eval_sets`: one or more of `train`, `val`, `test`. Runs that are in a named split of any eval of the task are left out of the answer. The answer does not say how many. With no parameter the routes behave as today. Section 5.3 says who must pass it.
+
 ### 4.7 The exact test
 
 `mcnemar_exact_p` fails above about 1,030 changed pairs today. The arithmetic is fixed, with a test. No new route works around it.
@@ -177,6 +184,7 @@ Two gateway tools do work that no single API call does. Phase 4 needs an answer 
 - **A new version of a skill.** The lever says "install it under a new name" and "Each name can be installed once". Both go. The new text: a new version may keep the name, and this is common. A new run config attaches the new version in place of the old one, so no prompt that names the skill needs a change.
 - `references/knowledge/train_val_test.md`, the table of which call reads which split, names the `split` parameter and the paired comparison. It stops telling the reader to use the results call with a `jq_filter` for val numbers.
 - The chat guide's section on reading the shared documents names the detectability read and the smell check, where it says today that a chat client does not have them.
+- `references/knowledge/eval_scores.md` names the `split` parameter of the summary routes.
 - The knowledge trees themselves are not reworded for these routes. Spec one's rule holds: they keep HT's text, and the chat guide explains them.
 
 Done when: each route has tests with HT's pinned values, and the skill's checks pass.
@@ -206,7 +214,7 @@ Done when: each route has tests with HT's pinned values, and the skill's checks 
 
 | Role | URL | Routes that are in | Data withheld | Numbers withheld |
 |---|---|---|---|---|
-| Chat (the default) | `/mcp` | Every route, except the ones blocked for MCP today | val, test | test |
+| Chat (the default) | `/mcp` | Every route, except the 30 that are blocked for MCP today | val, test | test |
 | Open | `/mcp/open` | The same routes as chat | none | none |
 | Tuner: build | `/mcp/<name>` | Reads of the task's definition and of train data. Creates of run configs, prompts, code tools and skills. Runs and eval jobs. Memory reads and writes | val, test | val, test |
 | Tuner: plan | `/mcp/<name>` | The same reads. Memory reads and writes. No create, no run, no eval job | val, test | val, test |
@@ -215,7 +223,8 @@ Done when: each route has tests with HT's pinned values, and the skill's checks 
 
 - The four tuner roles are named by the job, not by HT's own role names. There are four lists, not one for each of HT's roles; 6.2 says which of HT's roles uses which. The architecture sets the names and the exact routes of each, starting from the gateway's lists of today.
 - The route that today's block list refuses for every MCP connection is out of every role but "no header".
-- No tuner role has a route that deletes, a route that edits the task, an eval, a judge or an eval input, a route that changes a dataset item, or the plain run route that takes free input text.
+- No tuner role has a route that deletes, a route that edits the task, an eval, a judge or an eval input, a route that changes a dataset item, or the plain run route that takes free input text. The build role has three writes that change a record that exists: rename a run config, archive a skill, archive a code tool.
+- **What a role blocks, by the owner's rule:** a block is for what would break the withholding of val and test data. Everything else is guidance, in the role files. So no tuner role has a rule on the eval jobs it starts: an agent that runs a val or test job against its instructions still cannot read the job's traces or numbers.
 - A URL that names an unknown role is refused when the client connects.
 
 ### 5.3 Withheld data
@@ -228,15 +237,15 @@ These rules are the same for every role that withholds a split. They are the par
 - Withheld: the item itself (an eval input, or a dataset run), its result rows, its traces and its judge traces.
 - The results route looks only at the split that the request names: a request for a withheld split is refused. An item that is train in one eval and held out in another is still returned in the train rows of the first. This is a known limit, accepted.
 - A direct read of a withheld item or of a run made from it is refused.
-- The eval-input list is asked with its existing filter for a split the caller can read. It fails in full if the answer would hold a withheld item.
-- The two run lists fail in full when the answer would hold a withheld item. Runs are the older form of eval data, so a good error is enough here.
+- The eval-input list has a filter by tag. It fails in full if the answer would hold a withheld item, and the error says to filter by a tag of a split the caller can read.
+- **The two run lists have a parameter, `exclude_eval_sets`** (a new API of phase 2: the runs of the named splits of any eval are left out; no count is returned). A caller whose role withholds item data must pass it, with at least the withheld splits. Without it the request is refused, and the error names the parameter and the value to pass, so that a caller finds it at once.
 - A dataset run that is in no split is readable.
 - Routes that copy many items out at once, such as the dataset download, are refused.
 
 **Numbers of a withheld split:**
 
 - The four summary routes of 4.4 and the paired comparison of 4.5 are refused for a withheld split. A call to a summary route with no `split` means `test`, so it is refused when `test` is withheld.
-- The existing routes that run a comparison or a calibration over the test split are refused when `test` is withheld.
+- The existing route that runs a comparison over the test split is refused when `test` is withheld. The calibration routes read the golden set, which is not a split; they have no rule.
 - **An eval job on a withheld split is allowed** for a role that has the eval job route. The caller cannot read what the job produces, but it can run the job and give the user the link to the page of the UI that shows the result. This is a common case, for example the test result at the end of the work. The docstring of the eval job route names this case as allowed: run, then link. The skill's text on the test split is updated for it, and that wording gets the owner's sign-off, because it touches a rule of the method.
 - **A memory record that carries a tag with the name of a withheld split, for example `val`, is hidden,** and the caller cannot write that tag. HT's code stores the val numbers of each promotion in such a record. This is the gateway's rule of today, kept with the same logic.
 
@@ -260,11 +269,11 @@ These rules are the same for every role that withholds a split. They are the par
 
 `call_kiln_api` can save a large answer to a file (`save_to_tmpfile`). Today every connection saves into one folder, so an agent that may read that folder can read a file that a connection with another role saved there.
 
-- **A folder for each role.** A connection saves into a sub-folder of Kiln's temp folder, named from its role. A request with no role has a sub-folder too.
+- **A folder for each role.** A connection saves into a sub-folder of Kiln's temp folder, named from its role. There are six folders, one for each role. A request with no role saves no file.
 - Connections with the same role share a sub-folder. They may read the same data, so nothing is disclosed.
 - The clean-up of old files covers every sub-folder, as it covers the one folder today.
 - The tool's answer gives the full path of the saved file, as today.
-- Kiln gives a caller a way to learn the folder of a role before any file is saved, so that a sandbox can be set up first. The architecture sets how.
+- `GET /api/mcp/info` tells a caller the URL path and the saved-files folder of each role, as the running app resolves them. The folders are made when the server starts, so that a sandbox can be set up before any file is saved.
 
 ### 5.7 What the roles do not do
 
@@ -279,6 +288,7 @@ Stated so that nobody assumes more:
 ### 5.8 What users see
 
 - **The MCP server is live.** After this phase a chat client on `/mcp` can no longer read val or test rows, or test numbers. The release notes say so.
+- **Test scores, in the owner's words:** a chat client can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise. Three more skill files say otherwise today and are changed: `eval_scores.md` (it tells a chat client to read and report test scores), `project_status.md` (it counts runs with a run list, and now passes `exclude_eval_sets`), and `fine_tuning.md` (the dataset download is refused for the chat role; the user downloads the file in the app).
 - **The skill** explains the default and its reason: the rule in `references/knowledge/train_val_test.md`, and one line in the root `SKILL.md`. The val numbers come from the routes of 4.4 and 4.5, which is why phase 2 comes first.
 - **The Connect page does not change.** The opt-out URL is in the docs.
 
@@ -291,9 +301,10 @@ Done when: the tests of 5.5 pass, and a chat client on `/mcp` can do a one-off e
 - HT's seven role skills, the reference files of the build skill, and the hand-written parts of its role entry files move into Kiln's skill, under `references/client_guidance/harness_tuner/`.
 - They are ported as written. The changes are: a gateway tool becomes the endpoint doc of the call it made; a link to HT's knowledge copy becomes the path in Kiln's skill; a removed skill (`memory`, `kiln-api`, the code tool skill, `experiment-costing`, `kiln-task-setup`) becomes the Kiln file that replaced it.
 - **Proposed:** in prose, the words follow the renames that Kiln's knowledge already uses ("candidate", "quick check", "confirmation on val"). The names of HT's input and output fields do not change.
+- **A rule of the method changes its words, signed off by the owner.** The builder's and the probe's text says never to start an eval job. Running a train item is now an eval job without a judge. The new text: the only eval job you start is a run of train items without a judge; never start a judged eval job.
 - One file holds what every role shares: you are not interactive; your role file wins over any other file; never read the chat guidance; which calls your connection will refuse and why. It takes the place of the gateway skill.
 - Where the gateway did several calls for one tool, the role file teaches the sequence. Examples: the list of available tools (three calls), a sub-task's prompt (four calls).
-- A generated table in an entry file becomes a pointer to the same table in Kiln's index. The two hand-kept tables of the entry files go: the smell check lists the smells that code detects, and the lever documents name their endpoints.
+- A generated table in an entry file becomes a pointer to the same table in Kiln's index. The tables of the entry files are all generated, and all become pointers: the smell check lists the smells that code detects, and the lever documents name their endpoints.
 - A file over Kiln's limit of 30,000 characters is split. The planner's file has 75,000.
 - A role's prompt names its role file by path. The agent reads it with `kiln_skill`.
 - HT's code that copies skills into each agent CLI's folder is removed, with the skill files.
@@ -327,7 +338,7 @@ Each agent session connects to Kiln's MCP server on the URL of its role. It has 
 | One task run, with its trace | The run route, and the trace as text (4.8) |
 | Train items and their expected outputs | The eval-input routes, asked for the train split |
 | Run a run config on a train item | The eval job of 4.8 |
-| Run a train eval | The eval job route with `split=train`, and the wait route |
+| The trace's tool definitions | Not in the trace text. Kiln stores a trace without them. The agent reads the run config's tools with the tool routes |
 | Create a run config, a prompt, a code tool; archive | The same writes through `call_kiln_api` |
 | Install and export a skill bundle | The skill bundle routes (4.6) |
 | Model information | Kiln's model info routes |
@@ -352,10 +363,12 @@ Reviewed by the owner on 2026-11-27. The roles of 5.2 keep most of what the gate
 
 4. **Code trust.** The route that grants it is blocked for every MCP connection, on purpose: only the user grants trust. Loop code grants it, from code, at the point where an agent does it today.
 5. **The `val` memory record** stays hidden from the train-side roles (5.3).
-6. **The memory write feed.** The gateway wrote one line for each memory write, and HT showed it in its log and on its screen. Loop code reads the memory list after each session and reports what is new.
+6. **The memory write feed.** The gateway wrote one line for each memory write, and HT showed it in its log and on its screen. Loop code reads the memory list after each session and reports the new records. An update of an old record is not reported, and a session that is cancelled may not have its records reported.
 7. **Val readers write nothing, on disk too.** The val role has no route that writes. The file rule is HT's own, unchanged.
 
 **Lost, and accepted by the owner:**
+
+(Items 15 to 18 were added after the architecture's study of the code.)
 
 8. **The model policy.** The role files state the allowed models. Loop code checks each run config that an agent made, before anything else uses it. An agent with the build role can still create a run config with another model and run it itself, in a quick check, before loop code sees it.
 9. **An answer holds only named fields.** The gateway copies a fixed list of fields from each of Kiln's answers and drops the rest, so a field that Kiln adds later cannot reach an agent. After, the agent gets Kiln's whole answer. The code review check of 5.5 is the guard for a new field that carries eval data.
@@ -364,6 +377,11 @@ Reviewed by the owner on 2026-11-27. The roles of 5.2 keep most of what the gate
 12. **One project and one task.** After, the agent names both ids on each call and can read another task. This is wanted: a sub-agent is another task.
 13. **How much at once.** The gateway limits the runs an agent starts to four at once. After, the build role chooses the concurrency of an eval job, up to Kiln's limit. The role file gives the number. HT does not track the cost of what agents start.
 14. **Small things.** The gateway repairs a name that Kiln would refuse, checks a request before it reaches Kiln, and limits an answer to 40,000 characters. After, Kiln answers with its own error, and `call_kiln_api` limits a body with `body_limit`.
+
+15. **The `baseline` memory record.** The gateway refuses an agent's write of the `baseline` tag. After, the three train-side tuner roles cannot read or write a record tagged `baseline` or `val` (5.3). Kept, by the role's settings.
+16. **A new run config against its parent.** The gateway fills in the parent's properties that the agent did not name, and sets or refuses the output mode. After, the agent builds the whole body, the role file says how, and loop code checks the result against the parent.
+17. **The tool lock** (`--lock-tool`). Loop code's check before a run config is measured or promoted stays. The gateway's refusal to archive a locked skill or code tool is lost: an agent can undo an archive. New: the builder and the probe are told of the locked tools in their input and prompt; today only the planner is told.
+18. **The baseline reviewer and expected outputs.** The gateway gave the reviewer the input of a train item, not its expected output. Kiln's route returns both. Nothing is blocked, because it is train data; the reviewer's prompt says not to use expected outputs.
 
 ### 6.5 Loop code
 
@@ -379,7 +397,7 @@ Loop code is trusted. It calls Kiln with no role, and it keeps val and test data
 
 - Its copy of the knowledge, with the code that loads, checks and indexes it, and its maintenance skill for coding agents.
 - Its API reference docs, and its `call_kiln_api` server.
-- Its model catalogue, and the option `--no-model-catalog`.
+- The use of its model catalogue by loop code, and the option `--no-model-catalog`. The catalogue's package is deleted in phase 6, with the gateway, which still imports it.
 - Its skill installer.
 - Its five smell detectors, and its own floor, detectability and comparison arithmetic.
 - The skills `memory`, `kiln-harness-tuner-code-tool-authoring`, `experiment-costing` and `kiln-task-setup`. Kiln's skill has each.
@@ -424,7 +442,7 @@ If the proof fails and cannot be fixed, phase 4 is taken back. HT stays on its g
 - How it finds, downloads and installs Kiln's release on each platform is for the architecture.
 - **Last, by hand:** when the launcher is published and works, the owner makes the old repository private. This is the final step of the project.
 
-Done when: `harness-tuner` from PyPI starts HT from a Kiln release on each platform Kiln supports, and the old repository is private.
+Done when: `harness-tuner` from PyPI starts HT from a Kiln release on each platform HT supports (Apple silicon macOS, and Linux with WSL), and the old repository is private. Native Windows is a P2, in the [backlog](backlog.md).
 
 ## 10. Out of scope, and risks
 

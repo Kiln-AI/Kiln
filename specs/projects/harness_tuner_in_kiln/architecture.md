@@ -60,7 +60,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 | ruff lint | 269 findings with Kiln's rules. 165 are "ambiguous unicode character" for `×`, `−` and `–`, which HT prints on purpose | HT's own ruff section is removed, so Kiln's rules apply. The three unicode rules are turned off for HT's folder. The other 104 are fixed in this phase |
 | ruff format | Clean, if HT's agent files stay excluded | The exclude moves to Kiln's root config. Seven wrapper templates are copied by agents exactly as they are, so they are not formatted |
 | ruff import order | About 120 findings in `tests/` without a first-party setting | A `src` setting for HT's folder |
-| ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock | **One phase of its own, directly after the move** (decided by the owner). The move excludes HT's `src` from ty. The next phase is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it |
+| ty type check | 143 diagnostics in `src` at 3.11, 49 of them imports of `textual` that go away when the dependency is in the lock; 26 more in HT's test support files | **One phase of its own, directly after the move** (decided by the owner). The move excludes the whole folder `app/harness-tuner/` from ty. The next phase is one clear commit that fixes every diagnostic and removes the exclude. No behaviour changes in it. One narrow exclude stays until phase 4: `agent_files/`, where seven wrapper templates import a module named `kiln` and must not change by a byte |
 | Debug detector (`print(`) | 35 hits, which are the command line's output | HT's output goes through one small function in one file, and that file is exempt, as one Kiln file is today |
 | pytest | Not run under Kiln's set-up yet. Known differences: Kiln runs tests in parallel; HT's `conftest` module name clashes with Kiln's; HT's tests import `fcntl` and `pty` | HT's suite runs as its own pytest call, from HT's folder, in `checks.sh` and in a CI job of its own. It is skipped on Windows. Whether it runs in parallel is found in this phase |
 
@@ -87,6 +87,9 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 | Routes: detectability, smell check, `split` on the four summary routes, `paired_comparison` | `app/desktop/studio_server/`: service code under `services/`, models under `api_models/`, routes in `eval_api.py` and a new `smell_check_api.py` |
 | Skill bundle routes | `app/desktop/studio_server/skill_api.py`, with the folder rules in `services/skill_bundle.py` |
 | The trace as text | `libs/server/kiln_server/trace_text.py` (the renderer, moved from HT's `gateway/trace_files.py`), and a route beside the run routes |
+| The parameter `exclude_eval_sets` on the two run lists | `libs/server/kiln_server/run_api.py` |
+| Running a task without a judge, for any kind of judge config | `libs/core/kiln_ai/adapters/eval/`: the code that runs the task is split from the judge's class, and the eval runner uses it for a job with `judge: false` |
+| Small additions to existing code | `skill_name_errors` in `libs/core/kiln_ai/utils/validation.py` (every failure of a skill name, for the bundle route); the model info service gains a read of one model's release facts, and its connect function returns the service |
 | Skill text | `app/mcp/kiln_mcp_server/skill/` |
 
 - **Why `libs/server`.** The shared functions must be importable by Kiln's routes, which are in `app/desktop`, and by HT's loop code. `libs/server` is the lowest package that already holds the statistics code. HT gains a dependency on `kiln-server`.
@@ -96,7 +99,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 
 ### 3.2 Decisions on single routes
 
-- **The trace as text** is one task run's trace, whole. HT's files move the system prompt and the tool definitions to a shared file, to save space across many traces; the route puts them at the top of the text. The per-run-config statistics files that HT writes are not part of the route: loop code keeps writing them for the analyst (6.4).
+- **The trace as text** is one task run's trace, whole, answered as plain text, so that a saved answer is a file an agent can search. The system prompt is at the top. The text has no tool definitions: Kiln stores a trace as a list of messages, without them, and an agent reads the run config's tools with the tool routes. The per-run-config statistics files that HT writes are not part of the route: loop code keeps writing them for the analyst (5.4).
 - **Running a train item by id** is the eval job with `judge: false`, `split: "train"` and `item_ids`. Today that job needs a judge config of the V2 kind, because the old kind of judge runs the task and judges it in one call. **The gap is closed in this phase, as the functional spec says:** a job with `judge: false` runs the task with the drive path that V2 uses, whatever kind the named judge config is. No judge runs in such a job, so the kind of the judge does not matter to it. The component doc gives the change in the eval runner.
 - **Skill bundle create** writes with Kiln's datamodel: build the `Skill`, write `SKILL.md` with `save_skill_md`, write the reference files, and write `skill.kiln` last. On any failure the new folder is removed.
 - **The old-model smell** reads the release date from the model info service of the MCP project. That service's connect function returns the service, so the smell check route can use it.
@@ -132,11 +135,12 @@ NO_ROLE: Role            # withholds nothing; used when a request names no role
 
 - `reserved_memory_tags` is the rule of the functional spec (a record tagged with the name of a withheld split), made a setting, so that it also covers the `baseline` record, which the gateway protects today. (Decided by the owner.)
 - No code outside this package compares a role's name. A test searches the source for it.
+- **The owner's rule for what a role blocks:** a block is for what would break the withholding of val and test data. Everything else is guidance, in the role files. So a tuner role has no rule on the eval jobs it starts: an agent that runs a val or test job against its instructions still cannot read the job's traces or numbers.
 
 ### 4.2 The route map
 
 - Each route declares its roles in its `openapi_extra`, beside the agent policy it declares today. New helpers in `kiln_server/utils/agent_checks/` build the value, so a route line stays one line, for example `openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_READ)`.
-- Named groups keep the choice short: `NO_MCP` (in no role), `CHAT` (chat and open), `TUNER_READ` (all four tuner roles), `TUNER_WRITE` (build only), and the single names for the rest.
+- Named groups keep the choice short: in no role; chat and open; all four tuner roles; the train-side tuner roles; and the single role names. The component doc gives the names.
 - Today's block list for MCP (`x-mcp-policy`, 30 routes) becomes `NO_MCP`. The old key and its helpers are removed. The generator of the skill's API reference, which leaves blocked routes out, reads the new declaration: a route that is not in `chat` gets no endpoint doc.
 - All 272 operations get a declaration in this phase. Most are `CHAT`. The lists of the four tuner roles are in the component doc; they come from the gateway's lists of today (40 to 14 routes for each role).
 - The new key appears in `/openapi.json` only. The web client's schema and the API reference ignore unknown keys, so they do not change.
@@ -162,6 +166,7 @@ class EvalAccess:
     def require_numbers(self, split: str) -> None         # raises 403 when numbers of the split are withheld
     def require_item(self, task, item_key) -> None        # raises 403 when the item is in a withheld split of any eval of the task
     def require_items(self, task, item_keys) -> None      # the same for a list: fails in full
+    def splits_to_exclude(self) -> frozenset[str]         # the splits a list of runs must leave out for this caller
     def hidden_memory_tags(self) -> frozenset[str]
     def require_writable_tags(self, tags) -> None
 ```
@@ -179,7 +184,8 @@ class EvalAccess:
 | Eval result rows | `require_rows(split)`, from the request |
 | Judge trace; one eval input; one run; a run's chain, feedback and repair; a run with a parent run | `require_item`, on the loaded record |
 | Edits that return the item (`PATCH` of a run or an eval input) | `require_item`, before the edit |
-| Eval-input list; the two run lists | `require_items`, on the loaded list: the request fails in full |
+| Eval-input list | `require_items`, on the loaded list: the request fails in full. The error says to filter by a tag of a split the caller can read |
+| The two run lists | They have the parameter `exclude_eval_sets` from phase 2. When the caller's role withholds item data, the request must name at least those splits. Then the runs of those splits are left out, with no count. Without it the request is refused, and the error names the parameter and the value to pass |
 | Dataset download; the judge-trace stream of the eval builder | Refused for a role that withholds any item data |
 | The four summary routes; the paired comparison; `run_comparison` | `require_numbers(split)`. No `split` means `test` |
 | Memory: list, by ids, summary, create, update | Hidden tags go into the store's query, so pages and counts are right. Writes call `require_writable_tags` |
@@ -250,7 +256,8 @@ class EvalAccess:
 | Memory write feed | After each session | Loop code lists the memory records made since the session began and leaves out its own, which it knows by id. An update of an old record is not seen; see section 11 |
 | Statistics files for the analyst | Loop code, with `trace_stats` | Kept. Loop code writes them into the analyst's scratch from the train rows it already reads |
 | Shared calculations | `detectability.py`, `analysis.py`, `smells/`, `noise.py` | They import from `kiln_server`. Their own copies go |
-| Model information, skill bundles | `kiln.py` and the callers | They call Kiln's routes |
+| Model information, skill bundles | `kiln.py` and the callers | They call Kiln's routes. Loop code stops using HT's model catalogue in this phase. The catalogue package itself goes in phase 6 with the gateway, which still imports it |
+| Concurrency of the eval jobs that agents start | The inputs of the builder and the probe | The user's `--max-concurrent-evals` value is in the input, and the prompt says to use it |
 
 ### 5.5 What moves before the gateway can go
 
@@ -266,7 +273,7 @@ Loop code imports from `gateway/` today: `trainset.compute`, the trace parser an
 ## 6. Phases 5 and 6
 
 - **Phase 5** is a list of searches and reads (functional spec, section 7). Its record is one file in this spec's folder, with each finding and what was done.
-- **Phase 6.** The gateway's fence tests are the source of the role tests: for each, a test of the same intent on `/mcp/tuner_*`, or a line in the record that says why there is none. The runs on the demo project are done by a person with a real agent CLI. Then the `gateway/` folder, its 15 test files and its console script are deleted, and the searches of phase 5 are run again.
+- **Phase 6.** The gateway's fence tests are the source of the role tests: for each, a test of the same intent on `/mcp/tuner_*`, or a line in the record that says why there is none. The runs on the demo project are done by a person with a real agent CLI. Then the `gateway/` folder, its console script, the model catalogue package and whatever else only the gateway imported are deleted. 15 test files import the gateway today; the component doc gives the fate of each. The searches of phase 5 are run again.
 
 ## 7. Phase 7: the launcher
 
@@ -335,10 +342,8 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
   - The builder's and the probe's text "never invoke eval jobs" becomes: the only eval job you start is a run of train items without a judge; never start a judged eval job.
   - For a rating score with no p value, significance is read from the ends of the interval before rounding, as Kiln's statistics do. HT rounded them to four places first.
 
-Still open:
-
-- **The two run lists for a chat client:** fail in full, or leave the withheld runs out and say how many.
-- **The baseline reviewer and expected outputs.**
+- **The two run lists.** They get the parameter `exclude_eval_sets`. A caller whose role withholds item data must pass it; the runs of those splits are then left out, with no count. Without it the request is refused, and the error names the parameter, so that a caller finds it at once.
+- **The baseline reviewer and expected outputs.** Nothing is blocked: it is train data. Its prompt says not to use expected outputs, because its job is to judge the design.
 
 **The tool lock** (decided by the owner, 2026-11-29). `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. Loop code checks it before a run config is measured or promoted, and that is enough: no check is added at the moment of creation. The gateway also refused to archive a locked skill or code tool; that protection is lost, and accepted, because an agent can undo an archive. What is added is guidance: the builder and the probe are told of the locked tools in their input and their prompt (5.4). Today only the planner is told.
 
@@ -349,12 +354,18 @@ To be made when this document is approved:
 1. **5.3 and 5.7:** the calibration route reads the golden set, not the test split. It is not a "numbers of a withheld split" route.
 2. **5.2:** "the ones blocked for MCP today" is 30 routes.
 3. **5.2:** "no route that edits" is too wide. The build role has three writes that change an existing record: rename a run config, archive a skill, archive a code tool.
-4. **5.3:** the eval-input list has no filter by split. Its filter is by tag. The rule is: the request fails in full when the answer holds a withheld item.
-5. **5.6:** "a way to learn the folder of a role" is `GET /api/mcp/info`, and the folders are made at start.
+4. **5.3:** the eval-input list has no filter by split. Its filter is by tag. The rule is: the request fails in full when the answer holds a withheld item. The two run lists get the parameter `exclude_eval_sets` in its place (section 10).
+5. **5.6:** "a way to learn the folder of a role" is `GET /api/mcp/info`, and the folders are made at start. There are six, one for each role. A request with no role saves no file, so it has none.
 6. **6.1:** the entry files hold no hand-kept table. Both tables that the spec names are generated, and both go.
-7. **6.3:** "Run a train eval" is not something an HT role that stays does today; only the removed eval-building role did. The row goes. See D7.
+7. **6.3:** "Run a train eval" is not something an HT role that stays does today; only the removed eval-building role did. The row goes. The build role has no rule on eval jobs (section 10).
 8. **6.4, item 6:** the memory feed reports new records only, not updates.
 9. *(Removed: the gap for an old-kind judge is closed, as the functional spec says.)*
 10. **Section 9:** "each platform Kiln supports" becomes "each platform HT supports". Native Windows is a P2, in the backlog.
 11. **6.4:** the `baseline` tag, the check of a run config against its parent, and the tool lock are added to the list, with the owner's decisions.
 12. **Section 3:** the type check is one phase of its own, not steps.
+13. **5.2 and 6.4:** a tuner role has no rule on the eval jobs it starts. The owner's rule for what a role blocks is added.
+14. **4.9, 5.8:** the skill's text on test scores follows the owner's guidance (section 10). Three more skill files change: `eval_scores.md`, `project_status.md` and `fine_tuning.md`.
+15. **6.4:** the baseline reviewer can read expected outputs; guidance only. An answer of the trace route has no tool definitions.
+16. **6.6:** the model catalogue package is deleted in phase 6, with the gateway. Loop code stops using it in phase 4.
+17. **Section 3:** HT's licence file and licence test are not brought along; the code is under the licence of `app/`. The move is one commit.
+18. **4.5:** for a rating score with no p value, significance is read from the ends of the interval before rounding. Signed off by the owner.
