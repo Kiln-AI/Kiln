@@ -77,7 +77,7 @@ Each CLI must pass each condition that applies to it.
 
 - Recorded and not required: the time a tool call may take before the CLI ends it.
 - Also recorded: the temp folder that HT resolves (`tempfile.gettempdir()`) and the folder that `/api/mcp/info` returns. They can differ when the app and the terminal have a different `TMPDIR`. HT uses the answer of Kiln, so a difference is not a failure.
-- If a CLI fails a condition and no setting corrects it, phase 4 stops. The owner decides: that CLI is not supported after phase 4, or HT stays on its gateway.
+- If a CLI fails a condition and no setting corrects it, phase 4 stops, and the record goes to the owner.
 
 ## 2. Phase 4, step 2: what moves out of `gateway/`
 
@@ -213,7 +213,7 @@ A role file never names a gateway tool after the port. Each name becomes the tex
 | — | `install_skill_bundle` (skill installer) | Sequence: write the skill folder in the scratch folder; then `D/post_api_projects_project_id_skills_from_folder.md` with its path |
 | — | `export_skill_bundle` (skill installer) | `D/get_api_projects_project_id_skills_skill_id_files.md` and `D/get_api_projects_project_id_skills_skill_id_files_path.md` |
 
-- 51 of the endpoint docs that the table names exist in the tree today. The docs of the phase 2 routes do not exist yet.
+- The 48 endpoint docs of existing routes that the table names are in the tree today. The docs of the phase 2 routes do not exist yet.
 - An answer of the gateway had the gateway's own field names. After the port the agent reads Kiln's answer. Where a role file names a field of a gateway answer (`trace_path`, `trace_summary`, `dropped`, `carried_properties`), the sentence is rewritten for Kiln's answer, and the sentence diff lists it under the class "gateway tool".
 
 ### 3.5 The removed HT skills and the Kiln files that replace them
@@ -331,14 +331,14 @@ The tail keeps the target block, the input and the output rules. Its two sentenc
 | `create_experiment_rc.md` | `builder.md`; `builder_merging.md` for a merge; `builder_skill_authoring.md` for a skill item; `references/knowledge/code_tool_authoring.md` for a tool item; `builder_knowledge.md` in place of `references/builder.md` | New paragraph on `allowed_models` and `locked_tools` (6.2). "sanity-smoke it" names the sequence "Running a train item" of `every_role.md` | Additive, never change the parent. Stamp provenance. Never touch evals, splits, issue states or other experiments' artifacts. Never query `tags=val`. Never read the `baseline` record. The rule on eval jobs changes (below) |
 | `probe.md` | `probe_agent.md` | "(the gateway's `run_task`, after `create_run_config` for the fork)" becomes "(create the fork, then run each item: `every_role.md`, 'Running a train item')". "reading the trace files it names (`trace_path`…)" becomes "reading the trace of each run as text; save it to a file and search it". New paragraph on `allowed_models` and `locked_tools` | No measurement, no experiment memory. Never read val or test eval inputs. Never touch evals or splits. Never set the task's default run config. Keep the parent's model, provider, thinking level and sampling |
 | `analyze_experiment_results.md` | `analyst.md`; `builder_merging.md` for a merge item; `analyst_knowledge.md` in place of `references/analyzer.md` | None | Train side only. Never query `tags=val`. Never read the `baseline` record. Never pass `split=val` or `split=test`. Never edit a run config or an eval. Discovery writes only |
-| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | None | Train records only. Never read the expected output of an item. Do not plan, build, drive or measure. Write nothing |
+| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | One new sentence: do not read the `reference` (the expected output) of an eval input. The gateway gave this role no tool for it. The Kiln role can hold the route that returns it (`components/roles.md`) | Train records only: never pass `split=val` or `split=test`, never query `tags=val`, never read the `baseline` record. Do not diagnose why an item failed. Do not judge whether an answer is right. Do not plan, build, drive or measure. Write nothing |
 | `describe_eval.md` | No role file. The three reads name their endpoint docs: tools 11 and 10, 12, 14 and 13 of 3.4 | The two paragraphs on the gateway (`:23-36`) go. The shared tail and `every_role.md` say the same. The fallback order stays: the single read, then the list | Write nothing. Report `failed_expected` only after both reads failed |
 | `promote_best.md` | `promoter.md` | None. The val tables are in the input today | No write of any kind. Never start an eval job. Never item-level or trace-level val detail in the rationale |
 | `report_writer.md` | `report_agent.md`; `report_knowledge.md` in place of `references/report.md` | "(`memory_list`, `memory_get`, `get_val_summary`; …)" becomes "(the memory routes; the val tables of the last gate are in your input, `val_tables`)" | Reading is the only API activity. No file writes, no memory writes, no eval jobs |
 | `integrity_review.md`, `generality_review.md` | No change | No change | No change |
 | `eval_build.md` | Deleted (8.2) | — | — |
 
-**The rule on eval jobs changes for two roles.** The builder's file says today "never invoke eval jobs at all" (`kiln-harness-tuner-experiment-build/SKILL.md:294-295`). The probe's template says "no judge, no eval job, no measurement" (`HT:agents/probe.md:16`). After the port, the run of a train item is an eval job. The new wording, in the role files and in the two templates: "The only eval job you start is the run of train items: `judge: false`, `split: "train"`, and `item_ids`. Never start a job with a judge. Measurement is done by code." The intent of the rule does not change. Its wording does, so it is in the list for the owner's sign-off.
+**The rule on eval jobs changes for two roles.** The builder's file says today "never invoke eval jobs at all" (`kiln-harness-tuner-experiment-build/SKILL.md:294-295`). The probe's template says "no judge, no eval job, no measurement" (`HT:agents/probe.md:16`). After the port, the run of a train item is an eval job. The new wording, in the role files and in the two templates: "The only eval job you start is the run of train items: `judge: false`, `split: "train"`, and `item_ids`. Never start a job with a judge. Measurement is done by code." The intent of the rule does not change. Its wording does. So a person signs off the new wording before it is merged, as the functional spec (section 2) requires for a rule of the method.
 
 ## 5. Phase 4, step 4: the dispatch
 
@@ -392,7 +392,7 @@ STATS_READER_ROLES = frozenset({"batch_plan", "create_experiment_rc", "probe",
 | Claude Code | `HT:dispatch/claude_cli.py:43`, `:147-167` (`DEFAULT_ALLOWED_TOOLS`) | For each key of `KILN_ROLE`: `mcp__kiln__call_kiln_api`, `mcp__kiln__kiln_skill`, and `Read`, `Grep`, `Glob`, `Bash` (not for `preflight`). The two installer tools go. The two no-tool roles keep an empty list |
 | Claude Code | The hook: `HT:cli.py:1115-1132`, `:1208`, `:1230`, `:1237`; `HT:gateway/hook.py` | New module `HT:dispatch/mcp_hook.py`, started as `<python> -P -m kiln_harness_tuner.dispatch.mcp_hook --role <role>`. It allows an `mcp__` tool only when the role is a key of `KILN_ROLE` and the tool is one of the two names. Role `none` blocks each MCP tool, as today |
 | Claude Code | `HT:cli.py:1167-1168`: the deny of `mcp__kiln_api_mcp` | Goes. That server is removed (8.1) |
-| Codex | `HT:dispatch/codex_cli.py:364-389` (`_mcp_servers`) | A `url` entry gives `{url, enabled_tools = ["call_kiln_api", "kiln_skill"], default_tools_approval_mode = "approve", startup_timeout_sec, tool_timeout_sec}`. No `command`, `args` or `env`. `_mcp_env` (`:350-362`) and `mcp_tool_names` (`:222-231`) go |
+| Codex | `HT:dispatch/codex_cli.py:364-389` (`_mcp_servers`) | A `url` entry gives `{url, enabled_tools = ["call_kiln_api", "kiln_skill"], default_tools_approval_mode = "approve", startup_timeout_sec, tool_timeout_sec}`. No `command`, `args` or `env`. `_mcp_env` (`:352-362`) and `mcp_tool_names` (`:222-231`) go |
 | OpenCode | `HT:dispatch/opencode_cli.py:274-290` (`_mcp_servers`), `:296-306` | A `url` entry gives `{"type": "remote", "url", "enabled": true, "oauth": false, "timeout": MCP_TIMEOUT_MS}`. The permission allows `kiln_call_kiln_api` and `kiln_kiln_skill` by name. No wildcard |
 
 ### 5.5 Read access to the folder of saved files
@@ -417,7 +417,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 | CLI | Today | After |
 |---|---|---|
 | Claude Code | The session runs in `<state>/agents/claude/<version>/`, which holds `.claude/skills/` and `CLAUDE.md` (`HT:dispatch/claude_cli.py:1554-1557`) | The session runs in `<state>/agents/claude/`, an empty folder that `cli._run` makes. The `Edit` deny on it stays. The two read allows for the skills and `CLAUDE.md` go (`HT:cli.py:920-924`) |
-| Codex, OpenCode | `stage_workspace` links `.agents/skills` and copies `AGENTS.md` into the workspace (`HT:dispatch/codex_cli.py:180-195`) | `stage_workspace` only makes the workspace. The `skills_dir` entry of the profile (`:211`) and of the OpenCode config (`:124`, `:136-151`) goes, with the `skill` permission and the deny of the link folder |
+| Codex, OpenCode | `stage_workspace` links `.agents/skills` and copies `AGENTS.md` into the workspace (`HT:dispatch/codex_cli.py:180-195`) | `stage_workspace` only makes the workspace. The `skills_dir` entry of the profile (`:211`) and of the OpenCode config (`HT:dispatch/opencode_cli.py:126`, `:137-152`) goes, with the `skill` permission and the deny of the link folder |
 
 ### 5.7 The preflight
 
@@ -449,7 +449,7 @@ Each session with a connection may read the folder of its Kiln role and no other
   locked_tools: list[str] = []
   ```
 
-- **Filled** by one new helper in `HT:orchestrator.py`, which returns the values that the planner's input gets today (`:1060-1070`). It is used at `HT:items.py:792`, at the rebuild (`:1365`) and at `:572`.
+- **Filled** by one new helper in `HT:orchestrator.py`, which returns the values that the planner's input gets today (`:1062-1070`). It is used at `HT:items.py:792`, at the rebuild (`:1365`) and at `:572`.
 - **The prompts** (`create_experiment_rc.md`, `probe.md`) gain one paragraph:
   - "Use only a model of `allowed_models`. Code refuses a run config on any other model after you return it."
   - "When `locked_tools` is not empty: every new run config must keep these tools, with the same tool ids as the baseline run config. Do not drop one, do not replace one, and do not put one behind a code tool. Do not archive one of them."
@@ -475,12 +475,12 @@ Each session with a connection may read the folder of its Kiln role and no other
 - **Today:** the gateway writes one line for each memory write of an agent, and `MemoryFeed` turns the lines into `memory_written` events (`HT:memory_feed.py`).
 - **After:** `MemoryFeed` reads Kiln's memory list.
   1. `MemoryClient._post` (`HT:memory.py:587`) adds each id that loop code creates to a set, `written_ids`.
-  2. At the start of the run, the feed lists the records of both scopes (`project` and `task::<id>`) once and keeps their ids as known.
-  3. `collect(agent, label, started_at)` is a coroutine. The dispatcher awaits it at the end of each session (`HT:dispatch/claude_cli.py:1168`; `_session_ended` and `on_session_end` become coroutines). It lists both scopes, newest first, and stops at a record that was made before the session began. A record is new when its id is not known and not in `written_ids`.
+  2. `collect(agent, label, started_at)` is a coroutine. The dispatcher awaits it at the end of each session (`HT:dispatch/claude_cli.py:1172`; `_session_ended`, `:1175`, and `on_session_end`, `:835`, become coroutines). It lists the records of both scopes (`project` and `task::<id>`), newest first, and stops at a record that was made before the session began.
+  3. A record is new when its id is not in `written_ids` and the feed did not report it before. The feed keeps the ids that it reported, because two sessions that are open at once list the same records.
   4. For each new record the feed emits `memory_written` with the fields of today: `id`, `op` (always `create`), `role`, `scope`, `tags`, `overview`, `record_kind`, `written_at` (the record's `created_at`), `forwarded_by`.
   5. `role` is the HT role of the session that was open when the record was made. When more than one session was open at that time, `role` is empty.
 - An update of an old record is not reported. Kiln's list has no update time.
-- `_ReconcileBeforeExit.event` (`HT:orchestrator.py:526-531`) is not a coroutine and cannot read Kiln. So a record that a cancelled session made is reported at the end of the next session, and not at all when no session follows.
+- `_ReconcileBeforeExit.event` (`HT:orchestrator.py:526-531`) is not a coroutine and cannot read Kiln. Its call of the feed goes. So a record that a cancelled session made is reported only when another session was open at the same time.
 - A failure of the list reports nothing and raises nothing: the feed is a display.
 - `gateway_memory.jsonl` is no longer written or read. Its entry of `RUN_DIR_ENTRIES` goes.
 - **Tests** (`HT-tests:test_loop_events.py`, rewritten): a record an agent made is reported once; a record loop code made is not; an update is not; two sessions open at once give an empty `role`; a failed list does not fail the dispatch.
@@ -519,7 +519,7 @@ HT gains a dependency on `kiln-server`. Each function below is called from the s
 
 - **The noise check** (`--noise-check`) does what it does today. It calls Kiln's floor functions where it called HT's copy.
 - **`significant`** in the shared paired comparison reads the unrounded p value (functional spec 4.5). HT compared a rounded value. The owner accepted the difference.
-- **The contract preflight** (`HT:contract.py`) checks the answer shapes of `POST /api/statistics` on the live server. When `_stats_row` no longer calls that route, the two statistics fixtures (`:33-45`) go. Its checks of the result rows stay.
+- **The contract preflight** (`HT:contract.py`) checks the answer shapes of `POST /api/statistics` on the live server. When `_stats_row` no longer calls that route, the two statistics fixtures (`:32-43`) go. Its checks of the result rows stay.
 - **Tests with pinned values.** Each HT test that pins a floor, an interval or a comparison value has a Kiln test with the same value since phase 2. The HT test goes with the function (section 9).
 
 ## 8. Phase 4, step 6: removals
@@ -758,7 +758,7 @@ Each item gets one row in the record: the place, what was read, and pass or the 
 
 - **Who.** A person: the owner, or a developer the owner names. Not an agent.
 - **With what.** The merged code of phases 1 to 5, a Kiln app from the same commit, and a real agent CLI. The command is `uv run harness-tuner --demo-project` with default options.
-- **How many.** **Proposed:** two full runs with Claude Code, the default CLI, and one full run with each of Codex and OpenCode. The two runs with the default CLI decide the pass.
+- **How many.** Two full runs with Claude Code, the default CLI, and one full run with each of Codex and OpenCode. The two runs with the default CLI decide the pass.
 - **What is recorded**, for each run: the commit, the CLI and its version, and for each session: the HT role, the turns, the tokens, the wall time, the count of tool calls, the count of failed calls by kind (a refusal by the guard, a 4xx of Kiln for a wrong body or path, a 5xx), the count of skill reads, and whether the output was accepted. The sources are the step records (`runs/<id>/steps/`), the wave log and the session transcripts under `traces/`.
 - **A run passes** when it finishes with no error from a missing file, no refused call that the role needed, and no wrong call that the agent could not correct, and its report is written.
 - **What the owner compares.** The same record from a run of phase 1 on the same demo project, on the gateway. If the run folder of phase 1's done condition was not kept, one run is made on the last commit before phase 4. The owner reads, for each HT role, the failed calls and the tokens of a session, side by side, and decides whether the agents work well enough on the generic API.
@@ -772,7 +772,7 @@ After the role tests, the audit and the runs pass, one change deletes:
 |---|---|
 | The gateway package: `__init__.py` (1 line), `errors.py` (7), `hook.py` (89), `model_info.py` (382), `models.py` (864), `ops.py` (2,144), `server.py` (135), `trace_files.py` (what phase 4 left), `trainset.py` (what phase 4 left), and `catalog_snapshot.py` (moved in by phase 4) | `HT:gateway/` |
 | The console script `harness-tuner-gateway-mcp` | `app/harness-tuner/pyproject.toml` |
-| Functions whose only caller was the gateway: `load_tool_lock` and `write_restrictions` with `RESTRICTIONS_FILE` (`HT:restrictions.py:388-400`); `openenv_tool_parts` if no loop code uses it (`HT:job_drives.py`); `GATEWAY_RUN_TAG` and its place in `LOOP_TASK_RUN_TAGS` (`HT:reconcile.py:50-55`) | Loop code |
+| Functions whose only caller was the gateway: `load_tool_lock` and `write_restrictions` with `RESTRICTIONS_FILE` (`HT:restrictions.py:388-400`); `GATEWAY_RUN_TAG` and its place in `LOOP_TASK_RUN_TAGS` (`HT:reconcile.py:50-55`) | Loop code |
 | The gateway's line of "Internal commands" | `HT-docs:cli.md` |
 
 The 15 test files that import the gateway:

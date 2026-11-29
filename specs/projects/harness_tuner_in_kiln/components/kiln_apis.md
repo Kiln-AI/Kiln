@@ -123,9 +123,7 @@ HT keeps `expand_targets` (`HT:analysis.py:292`), because it reads HT's own plan
 | Lower end of `paired_proportion_diff_ci` with `z_for_confidence(0.95)`: `(5,0,3,2)` 0.0335; `(5,0,2,3)` -0.0493; `(15,0,5,0)` 0.0313; `(15,0,4,1)` -0.0171; `(0,0,1,0)` 1.0; `(50,2,6,2)` -0.0415 | `test_the_interval_route_is_the_servers_arithmetic` |
 | `interval_wins("mcnemar_paired", 10, 5, 0.95) == 3`; `(1, 1)` 1; `interval_wins("compare_paired", 20, 10, 0.95) == 4`; `(20, 3)` `None` | same |
 
-Also: with `paired_bootstrap_diff_ci` patched to raise, `interval_wins("compare_paired", 20, 10, 0.95)` is still 4.
-
-`test_statistics_api.py`: every output key for `test=mcnemar_paired, n=30, room=6`; every optional output null when only `test` is given, with `floor == 6`; each error of 2.3; `n=0` is a 422; `interpretation` is one sentence; `test_openapi_exposes_operation_enum_and_agent_allow` (`:261`) lists five operations.
+Also: with `paired_bootstrap_diff_ci` patched to raise, `interval_wins("compare_paired", 20, 10, 0.95)` is still 4. `test_statistics_api.py`: every output key for `test=mcnemar_paired, n=30, room=6`; every optional output null when only `test` is given, with `floor == 6`; each error of 2.3; `n=0` is a 422; `interpretation` is one sentence; `test_openapi_exposes_operation_enum_and_agent_allow` (`:261`) lists five operations.
 
 ## 3. The fix of the exact test
 
@@ -220,7 +218,7 @@ Not ported, because Kiln cannot produce the case: `test_ci_is_sign_normalized_wi
 
 ## 5. Detectability of a run config
 
-`GET /api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability`, in `eval_api.py`. Tag `Run Configs`. Summary `Get Run Config Eval Detectability`. First sentence of the docstring: `Report what each eval score can show for this run config, from its stored train rows.` The docstring also says that the route reads no val or test result, and that it returns facts and no verdict.
+`GET /api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability`, in `eval_api.py`. Tag `Run Configs`. Summary `Get Run Config Eval Detectability`. First sentence of the docstring: `Report what each eval score can show for this run config, from its stored train rows.` The docstring also says that the route uses no val or test result, and that it returns facts and no verdict.
 
 ### 5.1 Query and response
 
@@ -243,7 +241,7 @@ Query: `eval_ids: list[str] | None = None` (repeat the key). The confidence is f
 2. `select_evals(task, eval_ids) -> list[tuple[Eval, EvalConfig]]`. With no `eval_ids`: `unarchived_evals(task)`, which is the rule of `run_config_eval_scores` today (`eval_api.py:1347-1355`); that function calls the new helper, so the rule has one copy. With `eval_ids`: those evals, in the order given, duplicates dropped. In both cases an eval is kept only when `eval.current_config_id` names one of its configs. This is HT's rule (`HT:setup.py:672-683`). An eval without one is left out, with no error.
 3. For each eval: `specs = comparable_scores(eval)`. With no spec, go to the next eval.
 4. `train = resolve_split(task, eval, "train")` (`kiln_ai.datamodel.eval_splits`), which is what the results route resolves. An eval with no train split gives no row, as in HT, where the read of such an eval fails and the eval is dropped (`HT:detectability.py:353-358`).
-5. `val = resolve_split(task, eval, "val")`. `val_size = len(val)`, or `None` with no val split. The route reads no `EvalRun` of a val or test item: step 6 keeps only records of train items.
+5. `val = resolve_split(task, eval, "val")`. `val_size = len(val)`, or `None` with no val split. The route uses no result of a val or test item: step 6 keeps only records of train items.
 6. `rows = stored_rows(config.runs(readonly=True), run_config_id, train)`.
 7. For each spec: `train_facts(score_values(rows, spec.key), spec, len(train))` and `val_facts(...)`. An eval with no stored train row gives rows with `n = 0`.
 
@@ -254,7 +252,7 @@ The service resolves one distinct split filter once for each request, with a dic
 ### 5.3 Tests (`services/test_eval_measurement.py`, `test_eval_api.py`)
 
 - Rows for an eval with stored train rows, with the numbers of 4.4.
-- No val or test result is read: the fixture stores val and test records with scores that would change `n` and `room`, and the row does not change.
+- No val or test result is used: the fixture stores val and test records with scores that would change `n` and `room`, and the row does not change.
 - `n = 0` rows for an eval with no stored row. An eval with no default judge config is absent. An eval with no train split is absent. An archived eval is absent by default and present when `eval_ids` names it. An unknown eval id is a 404.
 - `val` is always present. With a val split: the size, `round(val_n * room / n)`, `floor / val_n` and `interval_best_case`. With no val split: four nulls.
 - Replicates fold by the mean. A second call returns the same body. The project folder has no changed file after the call.
@@ -512,7 +510,7 @@ Nothing of a message is cut. A float is written with 6 significant digits (`:262
 
 `test_trace_text.py`, on the trace fixture of `HT-tests:test_gateway.py` (three assistant turns, one user turn, two tool calls, one tool error):
 
-- The header lines and the block heads of `test_a_trace_file_moves_the_system_prompt_and_tools_out` (`:2295`): `task_cost_usd: 0.02`, `input_tokens: 2700`, `assistant_turns: 3`, `tool_calls: 2`, `tool_errors: 1`; seven blocks `## [0` to `## [6`; the tool result in full; `TOOL_ERROR` on the failed result only; `### tool call kestrel_api (id c1)`. Changed: the system prompt and the tool definitions are in the text, once, in section 3, and block 0 points to it.
+- The header lines and the block heads of `test_a_trace_file_moves_the_system_prompt_and_tools_out` (`:2295`): `task_cost_usd: 0.02`, `input_tokens: 2700`, `assistant_turns: 3`, `tool_calls: 2`, `tool_errors: 1`; seven blocks `## [0` to `## [6`; the tool result in full; `TOOL_ERROR` on the failed result only; `### tool call kestrel_api (id c1)`. Changed: the system prompt and the tool definitions are in the text, once, in part 3 of the text, and block 0 points to it.
 - `summary_line` gives `3 assistant turns, 1 user turns, 2 tool calls (1 tool errors), final reply <n> chars` (`test_the_answer_has_paths_and_no_trace`, `:2274`).
 - A trace given as JSON text and as a list render the same. A text that is not JSON renders as one block of role `trace`. A field that no rule names is not in the text.
 
@@ -540,7 +538,7 @@ Nothing else changes. The job worker already skips the item limits of a V1 judge
 
 | File | Case |
 |---|---|
-| `test_eval_runner.py`, class `TestDriveOnly` (`:5990`) | `test_refuses_a_legacy_judge` (`:6040`) becomes `test_drives_with_a_legacy_judge_config`: every item is driven, `driven_runs` names each run, no `EvalRun` is stored, each trace has `eval_source` |
+| `test_eval_runner.py`, class `TestDriveOnly` (`:5989`) | `test_refuses_a_legacy_judge` (`:6040`) becomes `test_drives_with_a_legacy_judge_config`: every item is driven, `driven_runs` names each run, no `EvalRun` is stored, each trace has `eval_source` |
 | same | New: with `judge=False`, `v2_eval_adapter_from_config` and `legacy_eval_adapter_from_type` are patched to raise, and the run passes for a V2 config and for a legacy config |
 | same | New: a legacy config on a split of eval inputs drives each input. `test_refuses_two_eval_configs` and `test_refuses_judge_calibration` pass unchanged |
 | `test_eval_runner_openenv.py` (`:1279`) | New: a multi-turn item and an item with an `openenv_reset` are driven with a legacy config. `validate_openenv_readiness` raises for a drive-only runner with a legacy config and a run config whose tools cannot run the item |
@@ -568,7 +566,7 @@ The tree is `app/mcp/kiln_mcp_server/skill/`. Paths below are from that root. Us
 | same, `:76` | "**`references/*` files have NO API.**" | A skill with `references/` or `assets/` files is written as a folder and created with the create-from-folder call |
 | `references/client_guidance/chat/using_kiln_from_chat.md`, "How to read the shared documents", `:114-117` | "An input that Kiln Harness Tuner measures (`train_noise`, `train_detectability`, `probe_results`, `lever_attempts`): you do not have it, so follow the document's rule for when it is absent." | `train_detectability`: read it with the detectability call, and name its endpoint doc. The three other inputs: as today |
 | same, `:118-120` | "'Code checks', 'code refuses', 'the code detection in your input': Kiln Harness Tuner's code does this for its agents. Check it yourself, with the same rule and threshold." | Adds: for the five smells that code detects, the smell check call gives the detections; name its endpoint doc |
-| same, `:126-130` | "For the skill installer or the skill-authoring guide, create the skill with `references/knowledge/adding_skills.md`, which writes the `SKILL.md` body only, with no `references/` files." | For the skill installer, create the skill from a folder, as `references/knowledge/adding_skills.md` says. The screening stays the one tool that Kiln does not have |
+| same, `:126-130` | "For the skill installer or the skill-authoring guide, create the skill with `references/knowledge/adding_skills.md`, which writes the `SKILL.md` body only, with no `references/` files." | For the skill installer, create the skill from a folder, as `references/knowledge/adding_skills.md` says. The text for the skill-authoring guide stays. The screening stays the one tool that Kiln does not have |
 | `references/knowledge/train_val_test.md`, table "Which call and which page reads which split", results row | "On val, read summary numbers only: set `jq_filter` so that the answer holds them, not the rows" | On val, do not use this call. Read val numbers with the summary calls and the paired comparison |
 | same, the three rows of the four summary calls | "Test, with no `split` argument" and "Do not use it. Use the results call with `split`" | The `split` query parameter; the default is the test split. For train or val: `query_params: {"split": "train"}` or `{"split": "val"}` |
 | same, the two page rows, and one new row | "No page shows train or val scores. Read them with the results call" | "…Read them with the summary calls". New row: the paired comparison (its endpoint doc) reads the `split` you give, which is required, and returns numbers and no row |
@@ -619,8 +617,7 @@ The roles declaration of each route is added in phase 3. `components/roles.md` o
 
 - `uv run ./checks.sh --agent-mode`: lint, format, type check, tests.
 - `app/web_ui/src/lib/check_schema.sh`, and the CI step `check_api_bindings` (the annotations).
-- `uv run python -m app.desktop.skill_api_reference check`. It is skipped below Python 3.13, so run it on 3.13.
-- `uv run python -m kiln_mcp_server.skill_checks check`.
+- `uv run python -m app.desktop.skill_api_reference check`. It is skipped below Python 3.13, so run it on 3.13. `uv run python -m kiln_mcp_server.skill_checks check`.
 - `app/desktop/studio_server/test_route_descriptions.py`: every route has a description, and its first sentence has at most 100 characters. The first sentences in this document have 38 to 95. `test_server.py` beside it: `test_all_routes_have_tags`, `test_api_parameter_descriptions`.
 - `app/desktop/studio_server/test_mcp_block_list.py` and `app/desktop/test_skill_api_reference.py::test_committed_docs_match_the_block_list` pass with no change to the block list.
 - The conventions gate: `uv run python .agents/skills/kiln-conventions/scripts/conventions_gate.py --range origin/main...HEAD`.
@@ -643,11 +640,10 @@ Steps 1, 2, 4 and 7 to 10 do not depend on each other. Each route can merge with
 
 ## 15. Not verified
 
-- Nothing of this design was built. Two things were run against the current code: the overflow of `mcnemar_exact_p` with the whole-number form, and the pinned floor and interval values of 2.5 with Kiln's own functions.
+- Nothing of this design was built. Two things were run against the current code: the overflow of `mcnemar_exact_p` and its whole-number form, and the pinned floor and interval values of 2.4 with Kiln's own functions. The line numbers of HT are those of commit `d6a9534`; the functional spec names `6780366`.
 - That HT's reader and `resolve_split` give the same train count for every eval. `unscored` is HT's number only when they do.
 - A `{path:path}` parameter with the annotation files, the Kiln Assistant's policy lookup and the name of the generated endpoint doc. No route has such a parameter today.
 - A `text/plain` answer in `api_schema.d.ts` and in the API reference. No route answers plain text today. The reference generator reads the schema of `application/json` answers only (`openapi2skill/parser.py:384-389`), so the two docs show no body type.
 - `Skill.path` set before the first save, `save_skill_md` before `skill.kiln`, and `GitSyncMiddleware` after a failed write. Read in the code, not run.
 - That `json.loads(serialize_trace(trace))` gives plain dicts for each message's `usage`. Read in the docstring of `serialize_trace`. How many tests patch `BaseV2EvalBridge.run_task` on a drive-only run and must patch `TaskRunGenerator.run_task`.
 - That an OpenEnv tool definition cannot be read outside an episode, and so is in `unread_tools`. The 15 second wait of a first models.dev load, on a machine with no network.
-- The line numbers of HT are those of commit `d6a9534`. The functional spec names `6780366`.
