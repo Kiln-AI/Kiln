@@ -539,7 +539,7 @@ describe("usage_properties", () => {
       }).find((row) => row.name === "Total Latency")?.tooltip
 
     expect(latency_tooltip(eval_run_subtasks)).toContain(
-      "Their cost and tokens are included.",
+      "Their reported cost and tokens are included.",
     )
     // An older eval run: no subtask run was saved and its tool messages have
     // no usage, so cost and tokens leave the subtasks out too.
@@ -548,7 +548,7 @@ describe("usage_properties", () => {
       cost_complete: false,
     })
     expect(older).toContain("eval run")
-    expect(older).not.toContain("cost and tokens are included")
+    expect(older).not.toContain("tokens are included")
   })
 
   it("shows the run's own figures with no warning when there are no subtasks", () => {

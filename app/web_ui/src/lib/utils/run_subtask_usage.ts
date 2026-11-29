@@ -228,7 +228,7 @@ const COST_INCOMPLETE_TOOLTIP =
   "Leaves out subtasks whose usage was not recorded: runs from an older Kiln version whose subtask runs were not saved or could not be loaded."
 const LATENCY_INCOMPLETE_TOOLTIP =
   "Leaves out subtasks whose runs were not saved or could not be loaded, such as the subtasks of an eval run."
-const LATENCY_INCOMPLETE_COST_INCLUDED_TOOLTIP = `${LATENCY_INCOMPLETE_TOOLTIP} Their cost and tokens are included.`
+const LATENCY_INCOMPLETE_COST_INCLUDED_TOOLTIP = `${LATENCY_INCOMPLETE_TOOLTIP} Their reported cost and tokens are included.`
 
 /**
  * The Usage panel rows. `loading` names the rows still waiting on subtask
