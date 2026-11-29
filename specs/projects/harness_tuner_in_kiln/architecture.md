@@ -325,9 +325,20 @@ Answered by the owner on 2026-11-27:
 - **The parent's properties on a new run config:** the agent builds the whole body, the role file says how, and loop code checks the result against the parent.
 - **Native Windows** stays a P2, in the backlog.
 
+Answered by the owner on 2026-11-29, after the component docs were drafted:
+
+- **HT's licence file and its licence test.** They are removed in the move. HT's code is in `app/`, under the licence of that folder. The move is not described as a licence removal: the code simply comes in under the folder's licence.
+- **History.** The move is one commit, from one named commit of HT's repository. HT's git history is not imported.
+- **Test scores and a chat client.** A chat client cannot read test scores, and that is intended. The skill's guidance: it can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise. The skill files that tell a chat client to read and report test scores are changed to say this.
+- **Eval jobs of the build role: no limit.** The role file says to run train items only, without a judge. If an agent does otherwise, the withheld data stays withheld: it cannot read the traces or the numbers of a val or test job. **The rule behind this: a block is for what would break the withholding of val and test. Everything else is guidance.** The proposed setting "eval jobs without a judge only" is dropped.
+- **Two changes to rules of the method, signed off:**
+  - The builder's and the probe's text "never invoke eval jobs" becomes: the only eval job you start is a run of train items without a judge; never start a judged eval job.
+  - For a rating score with no p value, significance is read from the ends of the interval before rounding, as Kiln's statistics do. HT rounded them to four places first.
+
 Still open:
 
-- **Judged eval jobs.** The build role has the eval job route, for the run of one train item. With it, a builder or a probe could start a judged eval job, which no HT role that stays can do today. **Proposed:** one more setting of a role, "eval jobs without a judge only", and one call of the shared helper in the handler that starts an eval job. It is the same pattern as the other rules, and it keeps today's limit.
+- **The two run lists for a chat client:** fail in full, or leave the withheld runs out and say how many.
+- **The baseline reviewer and expected outputs.**
 
 **The tool lock** (decided by the owner, 2026-11-29). `--lock-tool` is an option of the user: it names tools of the baseline run config that must not change. Loop code checks it before a run config is measured or promoted, and that is enough: no check is added at the moment of creation. The gateway also refused to archive a locked skill or code tool; that protection is lost, and accepted, because an agent can undo an archive. What is added is guidance: the builder and the probe are told of the locked tools in their input and their prompt (5.4). Today only the planner is told.
 
