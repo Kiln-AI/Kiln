@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 ---
 
 # Component: Harness Tuner on Kiln's MCP server and skill (phases 4, 5 and 6)

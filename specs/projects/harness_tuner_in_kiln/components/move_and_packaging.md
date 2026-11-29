@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 ---
 
 # Component: The Move, the Type Check and the Launcher
