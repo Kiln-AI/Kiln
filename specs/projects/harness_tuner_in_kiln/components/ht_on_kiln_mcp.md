@@ -121,7 +121,7 @@ All targets are in `SKILL/references/client_guidance/harness_tuner/`. Source pat
 | `kiln-harness-tuner-baseline-review/SKILL.md` | 6,878 | `baseline_reviewer.md` | Whole |
 | `kiln-harness-tuner-promote/SKILL.md` | 16,538 | `promoter.md` | Whole |
 | `kiln-harness-tuner-report/SKILL.md` | 21,592 | `report_agent.md` | Whole |
-| `kiln-harness-tuner-knowledge/references/planner.md` (the planner's entry text) | 3,095 hand-written | `planner_knowledge.md` | Only the hand-written text that Kiln's index does not hold, about 1,200 characters: the opening paragraph, and steps 1 and 4 of the list "How to use the knowledge" (read the playbooks of the kind `order` before you plan; reach a technique through a playbook or a smell). About 1,900 characters are **not ported** (decided by the owner): steps 2, 3 and 5 of the list, the paragraph on the `technique` field and the paragraph on task shapes. `references/improving_agents/index.md` holds the same text in its section "How to read these documents". The file points to that section in their place. Each of the six generated tables becomes a pointer to the section of the same name in the index |
+| `kiln-harness-tuner-knowledge/references/planner.md` (the planner's entry text) | 3,095 hand-written | `planner_knowledge.md` | Only the hand-written text that Kiln's index does not hold, about 1,200 characters: the opening paragraph, and steps 1 and 4 of the list "How to use the knowledge" (read the playbooks of the kind `order` before you plan; reach a technique through a playbook or a smell). About 1,900 characters are **not ported** (decided by the owner): steps 2, 3 and 5 of the list, the paragraph on the `technique` field and the paragraph on task shapes. `references/improving_agents/index.md` holds the same text: the steps and the `technique` field in its section "How to read these documents", and the task shapes in "The parts". The file points to "How to read these documents" in their place. Each of the six generated tables becomes a pointer to the section of the same name in the index |
 | `kiln-harness-tuner-knowledge/references/builder.md` | 1,382 hand-written | `builder_knowledge.md` | The hand-written text. The `techniques` table becomes a pointer to "Techniques" of `references/improving_agents/index.md`. The `levers` table becomes a pointer to `references/levers/index.md`, whose column "API docs" takes the place of the column "Gateway operations" |
 | `kiln-harness-tuner-knowledge/references/analyzer.md` | 1,316 hand-written | `analyst_knowledge.md` | The hand-written text. Two pointers: "Failure patterns" and "Eval problems" of the index |
 | `kiln-harness-tuner-knowledge/references/smells.md` | 1,127 hand-written | `baseline_reviewer_knowledge.md` | The hand-written text. The `smells-detail` table becomes a pointer to "Smells" of the index. The sentence on the column "Detected by" changes: the smells that code detects are the ones in the input's `detections` |
@@ -132,6 +132,7 @@ All targets are in `SKILL/references/client_guidance/harness_tuner/`. Source pat
 | (none) | — | `harness_tuner_agents.md` | New: the entry file (3.7) |
 
 - The folder has 19 files. The 12 role files hold about 190,000 characters of ported text.
+- The five `…_knowledge.md` files hold about 5,800 characters of ported text. Their sources have 7,724 hand-written characters; the 1,900 characters of the planner's entry text that Kiln's index holds are not ported.
 - No target file name is the name of an HT prompt template (`probe.md`, `baseline_review.md`, `report_writer.md` and the others). The role files name those templates in prose. Kiln's rule `tree-bare-name` reports a bare name that exactly one file of the tree has.
 - The planner's split is at `## ` headings only. No section is cut. Each part is under 26,000 characters, so that the longer endpoint paths still fit in 30,000.
 - A link between two parts of the planner's file names the full path of the other part.
@@ -203,7 +204,7 @@ A role file never names a gateway tool after the port. Each name becomes the tex
 | 36 | `create_run_config` | `D/post_api_projects_project_id_tasks_task_id_run_configs.md`. One call. The agent builds the whole body from the parent's properties, changes only its lever, and names the parent in `provenance.derived_from_ids`. The output mode follows `references/levers/output_mode.md`. Loop code checks the result (6.1) |
 | 37 | `rename_run_config` | `D/patch_api_projects_project_id_tasks_task_id_run_configs_run_config_id.md`, with the name only. Kiln's route can also set `starred` and the prompt's name; the file says to send neither |
 | 38 | `create_prompt` | `D/post_api_projects_project_id_tasks_task_id_prompts.md` |
-| 39 | `run_task` | Sequence: `D/post_api_jobs_evals_run.md` with `judge: false`, `split: "train"`, `item_ids` and `concurrency`; `D/post_api_jobs_wait.md`; after a 504, `D/get_api_jobs_id.md`; for an error, `D/get_api_jobs_id_errors.md`. The job's result names the run of each item. Read it as 16 says |
+| 39 | `run_task` | Sequence: `D/post_api_jobs_evals_run.md` with `judge: false`, `split: "train"`, `item_ids` and `concurrency` (the value of the input, 6.2); `D/post_api_jobs_wait.md`; after a 504, `D/get_api_jobs_id.md`; for an error, `D/get_api_jobs_id_errors.md`. The job's result names the run of each item. Read it as 16 says |
 | 40 | `create_code_tool` | `D/post_api_projects_project_id_code_tools.md` |
 | 41 | `archive_code_tool` | `D/post_api_projects_project_id_code_tools_code_tool_id_archive.md` |
 | 42 | `test_code_tool` | `D/post_api_projects_project_id_test_code_tool.md` |
@@ -218,6 +219,7 @@ A role file never names a gateway tool after the port. Each name becomes the tex
 
 - The 48 endpoint docs of existing routes that the table names are in the tree today. The docs of the phase 2 routes do not exist yet.
 - An answer of the gateway had the gateway's own field names. After the port the agent reads Kiln's answer. Where a role file names a field of a gateway answer (`trace_path`, `trace_summary`, `dropped`, `carried_properties`), the sentence is rewritten for Kiln's answer, and the sentence diff lists it under the class "gateway tool".
+- **The two run lists.** No gateway tool listed the runs of the task, so no row of the table names a run list. The two run lists (`GET BASE/runs` and `GET BASE/runs_summaries`) need the query parameter `exclude_eval_sets` from a caller whose role withholds item data. For a tuner role the value is `exclude_eval_sets=val,test`. If a role file or `every_role.md` tells an agent to list runs, it says to pass the parameter.
 
 ### 3.5 The removed HT skills and the Kiln files that replace them
 
@@ -244,7 +246,7 @@ It takes the place of the gateway skill. It is new text, at most 30,000 characte
 7. **What your connection refuses, and why.** Per Kiln role, in words, with a pointer to `references/knowledge/train_val_test.md`: item data of val and test; numbers of val and test (the val readers see val numbers); memory records tagged `val` or `baseline` for the train-side roles; a route that is not in your role, such as a delete, a change of the task or of an eval, and the plain run route. A refusal is an answer. Do not look for another way. Say what you needed in what you return.
 8. **The owner's restrictions.** The allowed models and the locked tools are in your input. Code checks each run config after you return it (6.1).
 9. **Sequences that every role uses.** One run config by id (tool 4). Train results and a trace (15, 16). The train items of an eval (17). An update of a memory record (23). The list of available tools (29). A task that is used as a tool (35).
-10. **Running a train item** (the roles of `tuner_build` only): the sequence of tool 39, with `concurrency: 4`, the default of `--max-concurrent-evals`. Never start a job with a judge. Never name a split other than `train`.
+10. **Running a train item** (the roles of `tuner_build` only): the sequence of tool 39. The wording that the owner approved (4.2): "The only eval job you start is a run of train items without a judge (`judge: false`, `split: "train"`, `item_ids`). Never start a judged eval job." This is guidance. Kiln's eval job route has no rule for the build role (the rule on blocking). The file fixes no number for `concurrency`: it says that the number is in your input, and that your prompt says how to use it (6.2).
 11. **Trace statistics.** `<scratch>/traces/<run_config_id>/_stats.md` and `_stats.json` are written by code before your session (6.6).
 
 ### 3.7 The entry file: `harness_tuner_agents.md`
@@ -277,11 +279,12 @@ The port is checked by a sentence diff against HT's text at the pinned commit, t
 | Removed skill | The name of a removed skill becomes the Kiln file of 3.5 |
 | Rename | "arm" to "candidate", "probe run" to "quick check", "val gate" to "confirmation on val", in prose only. A field name of an input or an output does not change |
 | Generated table | A generated table becomes a pointer to Kiln's index |
+| Index repeat | One named removal: the part of the planner's entry text that Kiln's index holds (3.1, about 1,900 characters) is removed, and one pointer to the section "How to read these documents" of the index takes its place. No other source and no other sentence may have this class |
 | Eval building | A sentence that exists only for the eval-building option is removed (8.2) |
 | Check fix | A change that a rule of 3.3 needs, and the two added lines of 3.2 |
 | Split | A link between two parts of the planner's file |
 
-- A pass: each difference has a class, and no sentence of a source is missing from its target without one.
+- A pass: each difference has a class, and no sentence of a source is missing from its target without one. The class "Index repeat" is the one named removal of text that is not for the eval-building option.
 - The output of the diff, with the class of each difference, is kept in `specs/projects/harness_tuner_in_kiln/phase_4_role_file_diff.md`. The script is written for this one use. Where the MCP project kept its script is not verified.
 - The prose renames come from Kiln's knowledge. The reviewer of the phase reads each "Rename" difference, because a renamed word can also be a field name.
 
@@ -331,17 +334,19 @@ The tail keeps the target block, the input and the output rules. Its two sentenc
 | Template | Names after the change | Other changes | Hard rules that stay |
 |---|---|---|---|
 | `batch_plan.md` | `planner.md` and its three other parts, each at the step that needs it; `planner_knowledge.md` in place of `references/planner.md` | "with your gateway operations" (`:6`) becomes "with the Kiln API". The paragraph "Eval building is experimental" and the paragraph on `dropped_eval_items` go (`:27-46`). The sentence that the gateway refuses a locked tool is reworded: code refuses it | Never query `tags=val`. Never read the `baseline` record. Never pass `split=val` or `split=test`. Never ask a human. Discovery memory writes only |
-| `create_experiment_rc.md` | `builder.md`; `builder_merging.md` for a merge; `builder_skill_authoring.md` for a skill item; `references/knowledge/code_tool_authoring.md` for a tool item; `builder_knowledge.md` in place of `references/builder.md` | New paragraph on `allowed_models` and `locked_tools` (6.2). "sanity-smoke it" names the sequence "Running a train item" of `every_role.md` | Additive, never change the parent. Stamp provenance. Never touch evals, splits, issue states or other experiments' artifacts. Never query `tags=val`. Never read the `baseline` record. The rule on eval jobs changes (below) |
-| `probe.md` | `probe_agent.md` | "(the gateway's `run_task`, after `create_run_config` for the fork)" becomes "(create the fork, then run each item: `every_role.md`, 'Running a train item')". "reading the trace files it names (`trace_path`…)" becomes "reading the trace of each run as text; save it to a file and search it". New paragraph on `allowed_models` and `locked_tools` | No measurement, no experiment memory. Never read val or test eval inputs. Never touch evals or splits. Never set the task's default run config. Keep the parent's model, provider, thinking level and sampling |
+| `create_experiment_rc.md` | `builder.md`; `builder_merging.md` for a merge; `builder_skill_authoring.md` for a skill item; `references/knowledge/code_tool_authoring.md` for a tool item; `builder_knowledge.md` in place of `references/builder.md` | New paragraph on `allowed_models` and `locked_tools`, and one sentence on `max_concurrent_evals` (6.2). "sanity-smoke it" names the sequence "Running a train item" of `every_role.md` | Additive, never change the parent. Stamp provenance. Never touch evals, splits, issue states or other experiments' artifacts. Never query `tags=val`. Never read the `baseline` record. The rule on eval jobs changes (below) |
+| `probe.md` | `probe_agent.md` | "(the gateway's `run_task`, after `create_run_config` for the fork)" becomes "(create the fork, then run each item: `every_role.md`, 'Running a train item')". "reading the trace files it names (`trace_path`…)" becomes "reading the trace of each run as text; save it to a file and search it". New paragraph on `allowed_models` and `locked_tools`, and one sentence on `max_concurrent_evals` (6.2). "no judge, no eval job, no measurement" (`:16`) takes the wording on eval jobs below | No measurement, no experiment memory. Never read val or test eval inputs. Never touch evals or splits. Never set the task's default run config. Keep the parent's model, provider, thinking level and sampling |
 | `analyze_experiment_results.md` | `analyst.md`; `builder_merging.md` for a merge item; `analyst_knowledge.md` in place of `references/analyzer.md` | None | Train side only. Never query `tags=val`. Never read the `baseline` record. Never pass `split=val` or `split=test`. Never edit a run config or an eval. Discovery writes only |
-| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | One new sentence: do not read the `reference` (the expected output) of an eval input. The gateway gave this role no tool for it. The Kiln role `tuner_review` has the route that returns it (`roles.md`, 3.3, row 23) | Train records only: never pass `split=val` or `split=test`, never query `tags=val`, never read the `baseline` record. Do not diagnose why an item failed. Do not judge whether an answer is right. Do not plan, build, drive or measure. Write nothing |
+| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | One new line, decided by the owner: "Do not use expected outputs. Judge the design, not whether an answer is right." Nothing is blocked: the expected output of a train item is train data (the rule on blocking). The gateway gave this role no tool for it. The Kiln role `tuner_review` has the route that returns it (`roles.md`, 3.3, row 23) | Train records only: never pass `split=val` or `split=test`, never query `tags=val`, never read the `baseline` record. Do not diagnose why an item failed. Do not judge whether an answer is right. Do not plan, build, drive or measure. Write nothing |
 | `describe_eval.md` | No role file. The three reads name their endpoint docs: tools 11 and 10, 12, 14 and 13 of 3.4 | The two paragraphs on the gateway (`:23-36`) go. The shared tail and `every_role.md` say the same. The fallback order stays: the single read, then the list | Write nothing. Report `failed_expected` only after both reads failed |
 | `promote_best.md` | `promoter.md` | None. The val tables are in the input today | No write of any kind. Never start an eval job. Never item-level or trace-level val detail in the rationale |
 | `report_writer.md` | `report_agent.md`; `report_knowledge.md` in place of `references/report.md` | "(`memory_list`, `memory_get`, `get_val_summary`; …)" becomes "(the memory routes; the val tables of the last gate are in your input, `val_tables`)" | Reading is the only API activity. No file writes, no memory writes, no eval jobs |
 | `integrity_review.md`, `generality_review.md` | No change | No change | No change |
 | `eval_build.md` | Deleted (8.2) | — | — |
 
-**The rule on eval jobs changes for two roles.** The builder's file says today "never invoke eval jobs at all" (`kiln-harness-tuner-experiment-build/SKILL.md:294-295`). The probe's template says "no judge, no eval job, no measurement" (`HT:agents/probe.md:16`). After the port, the run of a train item is an eval job. The new wording, in the role files and in the two templates: "The only eval job you start is the run of train items: `judge: false`, `split: "train"`, and `item_ids`. Never start a job with a judge. Measurement is done by code." The intent of the rule does not change. Its wording does. So a person signs off the new wording before it is merged, as the functional spec (section 2) requires for a rule of the method.
+**The rule on eval jobs changes for two roles.** The builder's file says today "never invoke eval jobs at all" (`kiln-harness-tuner-experiment-build/SKILL.md:294-295`). The probe's template says "no judge, no eval job, no measurement" (`HT:agents/probe.md:16`). After the port, the run of a train item is an eval job. The new wording, in the two role files, in `every_role.md` and in the two templates: "The only eval job you start is a run of train items without a judge (`judge: false`, `split: "train"`, `item_ids`). Never start a judged eval job." The intent of the rule does not change. Its wording does. The owner approved this wording on 2026-11-29 (architecture, section 10), as the functional spec (section 2) requires for a rule of the method.
+
+**The wording is guidance, and no block stands behind it.** The build role has the eval job route with no rule (the rule on blocking). If an agent starts a judged job, or a job on val or test, the withheld data stays withheld: the role cannot read the rows, the traces or the numbers of a val or test split.
 
 ## 5. Phase 4, step 4: the dispatch
 
@@ -386,7 +391,7 @@ STATS_READER_ROLES = frozenset({"batch_plan", "create_experiment_rc", "probe",
 | `HT:cli.py:1041-1098` (`gateway_server`, `installer`, `write_mcp`) | Two stdio servers | `write_mcp` writes `{"mcpServers": {"kiln": {"type": "http", "url": <the role's URL>}}}`. `gateway_server` and `installer` go |
 | `HT:cli.py:1100-1103` | Loops over `ROLE_OPS` | Loops over `KILN_ROLE` |
 | `HT:cli.py:964-988` (`GATEWAY_MODULE`, `INSTALLER_MODULE`, `python_module_command`) | Used for the servers and the hook | Only `python_module_command` stays, for the hook |
-| `render_run_configs` arguments `model_policy`, `max_concurrent_evals` (`:997-998`) | Passed to the gateway | Go. `--max-concurrent-evals` stays an option: loop code uses it for its own jobs (`HT:cli.py:1311`) |
+| `render_run_configs` arguments `model_policy`, `max_concurrent_evals` (`:997-998`) | Passed to the gateway | Go. `--max-concurrent-evals` stays an option: loop code uses it for its own jobs (`HT:cli.py:1311`), and puts its value in the input of the builder and the probe (6.2) |
 
 ### 5.4 The tool allow lists, for each CLI
 
@@ -440,7 +445,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 - **Not checked by code:** a run config that a probe makes and runs in its own session. The owner accepted this.
 - **Tests** (`HT-tests:test_items.py`): a build on a model outside the policy never reaches the review step; a build that changes a frozen property is refused; a build that drops a property of its parent is refused; a build that leaves OpenRouter and drops `openrouter_routing` passes; a reused run config is checked; the rebuild is checked.
 
-### 6.2 Allowed models and locked tools for the builder and the probe
+### 6.2 Allowed models, locked tools and the concurrency for the builder and the probe
 
 - **New fields** of `RcBuildInput` (`HT:schemas.py:1983-2001`) and of `ProbeInput` (`:2012-2020`), with the names and types of the planner's input (`:1911-1926`):
 
@@ -456,7 +461,8 @@ Each session with a connection may read the folder of its Kiln role and no other
 - **The prompts** (`create_experiment_rc.md`, `probe.md`) gain one paragraph:
   - "Use only a model of `allowed_models`. Code refuses a run config on any other model after you return it."
   - "When `locked_tools` is not empty: every new run config must keep these tools, with the same tool ids as the baseline run config. Do not drop one, do not replace one, and do not put one behind a code tool. Do not archive one of them."
-- **Tests**: the two inputs carry the values of the run; a run with `--lock-tool` puts the tool ids in both; the two templates hold the two sentences (a template test).
+- **The concurrency** (decided by the owner). The builder and the probe are the agents that start runs. Their two inputs gain one more field, `max_concurrent_evals`, which holds the user's `--max-concurrent-evals` value. Their prompts gain one sentence: "Use `max_concurrent_evals` as the `concurrency` of each eval job that you start." No role file and no shared file fixes a number. The gateway held all the runs of a session under this value; now it is guidance, and code does not limit what an agent starts (6.8).
+- **Tests**: the two inputs carry the values of the run; a run with `--lock-tool` puts the tool ids in both; the two inputs carry the value of `--max-concurrent-evals`; the two templates hold the three sentences (a template test).
 
 ### 6.3 Code trust
 
@@ -469,7 +475,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 - **New field** `val_tables: list[CandidateValTable] = []` on `ReportInput` (`HT:schemas.py:2284-2295`). It holds the tables of the last promotion gate, which the file `val_summary.json` held.
 - **Filled** at `HT:report.py:1180` from a new field of the context, `last_val_tables`. The gate sets it at the two places that call `write_val_summary` today (`HT:orchestrator.py:1479`, `:1511`).
-- `write_val_summary` (`:1983-1993`), `VAL_SUMMARY_FILE` and the entry of `RUN_DIR_ENTRIES` (`HT:cli.py:945`) go. Each gate's tables stay in the wave log (`gate_val_tables`).
+- `write_val_summary` (`:1983-1993`) and the entry of `RUN_DIR_ENTRIES` (`HT:cli.py:945`) go. The constant `VAL_SUMMARY_FILE` stays until phase 6, because the gateway imports it (section 2). Each gate's tables stay in the wave log (`gate_val_tables`).
 - The promoter's input does not change (`PromotionInput.candidates`, `:2096-2098`).
 - **Tests**: the report input holds the tables of the last gate; it is empty when no gate ran.
 
@@ -485,7 +491,8 @@ Each session with a connection may read the folder of its Kiln role and no other
 - An update of an old record is not reported. Kiln's list has no update time.
 - `_ReconcileBeforeExit.event` (`HT:orchestrator.py:526-531`) is not a coroutine and cannot read Kiln. Its call of the feed goes. So a record that a cancelled session made is reported only when another session was open at the same time.
 - A failure of the list reports nothing and raises nothing: the feed is a display.
-- `gateway_memory.jsonl` is no longer written or read. Its entry of `RUN_DIR_ENTRIES` goes.
+- **Accepted by the owner:** the two limits of this feed. A session that is cancelled may not have its new records reported. `role` is empty when sessions overlap.
+- Loop code no longer reads `gateway_memory.jsonl`, and no gateway runs to write it. Its entry of `RUN_DIR_ENTRIES` goes. The constant `MEMORY_FILE` stays until phase 6, because the gateway imports it (section 2).
 - **Tests** (`HT-tests:test_loop_events.py`, rewritten): a record an agent made is reported once; a record loop code made is not; an update is not; two sessions open at once give an empty `role`; a failed list does not fail the dispatch.
 
 ### 6.6 The statistics files for the analyst
@@ -498,7 +505,8 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 ### 6.7 Model information and skill files from Kiln's routes
 
-- **Model information.** `HT:model_catalog/` goes. One new module, `HT:model_facts.py`, reads `GET /api/model_info/models` (each page) and `GET /api/model_info/providers` once at run start, with no role. It gives loop code the read interface that the `Catalog` class gave: the list of models, a model by id, a provider by id, and the state of the two sources. The callers keep their call sites: `HT:restrictions.py:200-314` (open weights, families), `HT:onboarding/restrictions.py`, `HT:onboarding/questions.py:467`, `HT:onboarding/flow.py:321-331`, `HT:smells/run.py:499-513` (the release date). The map from the fields of Kiln's answer to this interface is not verified.
+- **Model information.** Loop code stops using the model catalogue. The fetch at run start and the write of its snapshot (`HT:cli.py:1587-1588`) go, and so does the option `--no-model-catalog`. One new module, `HT:model_facts.py`, reads `GET /api/model_info/models` (each page) and `GET /api/model_info/providers` once at run start, with no role. It gives loop code the read interface that the `Catalog` class gave: the list of models, a model by id, a provider by id, and the state of the two sources. The callers keep their call sites: `HT:restrictions.py:200-314` (open weights, families), `HT:onboarding/restrictions.py`, `HT:onboarding/questions.py:467`, `HT:onboarding/flow.py:321-331`, `HT:smells/run.py:499-513` (the release date). The map from the fields of Kiln's answer to this interface is not verified.
+- **The package `HT:model_catalog/` is not deleted in this phase** (decided by the owner). After this step only the gateway, the gateway's tests and `test_model_catalog.py` import it. No stand-in module is added to `gateway/`. The package goes in phase 6, with the gateway (11.4).
 - **Skill files.** `read_skill` (`HT:prompt_text.py:181-190`) finds a skill's folder with `installed_skill_dir` of the skill installer. It changes to the two read routes of the skill bundle (`GET PROJ/skills/{skill_id}/files` and `…/files/{path}`), and becomes a coroutine; its one caller, `rc_texts` (`:313-345`), is a coroutine today. `sweep_staging` (`HT:cli.py:156`, `:1620`) goes with the installer. `project_skills` (`HT:reference_check.py:165-169`) reads names from disk and imports nothing of the installer: it does not change.
 - **The smell titles.** `_smell_titles` (`HT:smells/run.py:440-451`) loads the smell documents from HT's knowledge copy. It changes to Kiln's loader, `kiln_mcp_server.skill_checks.knowledge_load.load`, which has the same shape (`by_kind("smells")`, `id`, `meta.title`). So `kiln-mcp-server` becomes a dependency of HT.
 
@@ -506,7 +514,9 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 - No tracking of the cost of the runs that agents start. A run that an agent starts through the eval job carries no tag of HT, so `HT:reconcile.py` does not book it.
 - No check that a run config adds Kiln's memory tool or Kiln's API tool.
-- No limit by code on how many runs an agent starts at once. `every_role.md` gives the number.
+- No limit by code on how many runs an agent starts at once. The agent's input gives the number, and its prompt says to use it (6.2).
+- No block on a judged eval job, or on an eval job on val or test, for the build role. The role files give the guidance (4.2). The rule on blocking decides this: such a job gives the role no val or test data that it can read.
+- No block on the read of an expected output of a train item by the baseline reviewer. Its prompt gives the guidance (4.2).
 
 ## 7. Phase 4, step 5: imports of shared code, and the removal of HT's copies
 
@@ -530,7 +540,7 @@ HT gains a dependency on `kiln-server`. Each function below is called from the s
 
 ### 8.1 What goes, in a safe order
 
-Each row is one commit that leaves the suite green. A piece that the unused gateway still imports is not deleted: it moves into `gateway/`, and goes with the gateway in phase 6.
+Each row is one commit that leaves the suite green. A piece that the unused gateway still imports is not deleted and not moved: it stays where it is, and goes with the gateway in phase 6 (section 2, and 11.4). No stand-in module is added to `gateway/`.
 
 | Order | What goes | Size | Before it can go |
 |---|---|---|---|
@@ -541,17 +551,26 @@ Each row is one commit that leaves the suite green. A piece that the unused gate
 | 5 | The skill-copying code: `HT:install_agents.py` (365 lines), `HT:agent_files/AGENTS.md`, `HT:agent_files/claude/settings.json` and `.mcp.json`, then the empty folder `agent_files/`; the console script `harness-tuner-install-agents`; the entries for `agent_files/` in the root config of ruff and of ty | About 380 lines | 5.6 |
 | 6 | `src/kiln_api_mcp/` (3 modules, 338 lines); the console script `kiln_api_mcp`; its entry in the wheel's package list | 338 lines | 5.4 |
 | 7 | `HT:skill_installer/` (3 modules, 575 lines); the console script `harness-tuner-skill-installer-mcp` | 575 lines | 6.7, the skill files |
-| 8 | `HT:model_catalog/` (6 modules, 777 lines); the option `--no-model-catalog` (`HT:cli.py:427`, `:804`, `:1587`; `HT:onboarding/flow.py:174`, `:237`); the events `model_catalog` and `model_catalog_unavailable` (`HT:cli.py:1348-1356`). The three pieces that the gateway imports (`Catalog` and its entry classes, `load_catalog`, `kiln_suggested_for`) move to `HT:gateway/catalog_snapshot.py` | 777 lines, less the moved pieces | 6.7, model information |
+| 8 | Loop code's use of the model catalogue: the fetch at run start and the write of its snapshot (`HT:cli.py:1587-1588`); the option `--no-model-catalog` (`HT:cli.py:427`, `:804`, `:1587`; `HT:onboarding/flow.py:174`, `:237`); the events `model_catalog` and `model_catalog_unavailable` (`HT:cli.py:1348-1356`); each import of `model_catalog` outside `gateway/`. The package `HT:model_catalog/` (6 modules, 777 lines) is not in this row: the gateway imports it, so it stays until phase 6 | About 40 lines | 6.7, model information |
 | 9 | `HT:smells/detectors/`, `HT:smells/thresholds.py`, `HT:smells/model.py`, and the functions of section 7 | About 1,100 lines | Section 7 |
 | 10 | The start-up probes of Kiln's API list: `REQUIRED_APIS`, `missing_apis` and the read of `/openapi.json` in `HT:onboarding/kiln_check.py:44-51`, `:76-93`, `:166-174`; `EvalJobDriver.judge_free` (`HT:job_drives.py:236-263`) and the judged fallback that it guards (`:345-360`, `:399-425`). The `/ping` check stays. The step line shows "running at <host>" | About 150 lines | Phases 2 and 3 are in the same release |
-| 11 | The eval-building option (8.2) | About 190 lines in `src` | Step 4 |
-| 12 | The run-folder files that only the gateway read: `gateway_created.jsonl`, `gateway_memory.jsonl`, `val_summary.json`, `model_policy.json`, `restrictions.json`, `model_catalog.json`. Their entries of `RUN_DIR_ENTRIES` (`HT:cli.py:934-949`) go, and so do their writers (`HT:cli.py:1590-1598`, `:1587-1588`; `write_restrictions`, `HT:orchestrator.py:3345`). `train_set.json` stays: the generality check reads it | — | 6.4, 6.5 |
+| 11 | The eval-building option, in full (8.2) | About 190 lines in `src` | Step 4, and the check of old run records (8.2) |
+| 12 | Loop code's part in the run-folder files that only the gateway read or wrote: `gateway_created.jsonl`, `gateway_memory.jsonl`, `val_summary.json`, `model_policy.json`, `restrictions.json`, `model_catalog.json`. Their entries of `RUN_DIR_ENTRIES` (`HT:cli.py:934-949`) go, and so do the lines of loop code that write them (`HT:cli.py:1590-1598`, `:1587-1588`; the call of `write_restrictions`, `HT:orchestrator.py:3345`). The functions and constants that the gateway or its tests import stay until phase 6: `write_restrictions`, `load_tool_lock`, `RESTRICTIONS_FILE`, `VAL_SUMMARY_FILE`, `MEMORY_FILE`, `write_catalog`. `train_set.json` stays: the generality check reads it | — | 6.4, 6.5 |
 
-- The gateway's code is not removed in this phase. It is not used. Its tests still run.
-- The gateway's `EvalJobDriver` tests that use the judged fallback are rewritten in row 10 (section 9).
-- `pyproject.toml` of HT loses three console scripts (`:41`, `:43`, `:44`) and the package `src/kiln_api_mcp`. It gains the dependencies `kiln-server` and `kiln-mcp-server`. The dependencies `jq` and `mcp` go when no module that stays imports them; this is checked in row 6.
+- The gateway's code is not removed in this phase. It is not used. Its tests still run, and none of them is changed.
+- What stays in this phase only because the gateway imports it: the package `HT:model_catalog/`; the functions and constants of row 12; `GATEWAY_RUN_TAG`. Phase 6 deletes each one (11.4).
+- The two tests of the judged fallback of `EvalJobDriver` go in row 10 (section 9). They are tests of loop code. No test of the gateway uses the fallback.
+- `pyproject.toml` of HT loses three console scripts (`:41`, `:43`, `:44`) and the package `src/kiln_api_mcp`. It gains the dependencies `kiln-server` and `kiln-mcp-server`. The dependency `jq` goes when no module that stays imports it; this is checked in row 6. The dependency `mcp` stays in this phase: the gateway's server imports it.
 
 ### 8.2 The eval-building option
+
+**Decided by the owner:** the experimental eval-building option is removed in full in phase 4. What goes: the option; the role; its prompt; the instructions in the role files that exist only for it; the schema fields; and the mentions of its input in three files of Kiln's own skill, which the table names.
+
+**The check of old run records, before the schema fields go.** A record that an older version of HT wrote, for example a stored run status or a memory record, can hold `needs_eval`, an `eval_only` item, `eval_building`, `dropped_eval_items` or the state `building_eval`.
+
+1. Before the schema fields are removed, phase 4 checks that run records written by older versions still load without the fields.
+2. If each record loads, the fields go.
+3. If a record does not load, the reader is made tolerant of the old fields: it accepts them and does not use them. Then the fields go from every place that writes them.
 
 Search pattern, any case: `experimental.eval.building|eval_building|eval_build|eval-build|EvalBuild|eval_only|EvalOnlyItem|needs_eval|building_eval|eval_item_dropped|dropped_eval`. The words `needs_eval_job` and `doc_needs_eval_job` (`HT:probes.py`, `HT:job_drives.py`) match the pattern and are a different thing. They stay.
 
@@ -567,12 +586,12 @@ Search pattern, any case: `experimental.eval.building|eval_building|eval_build|e
 | `HT:tui/model/` (`cards.py`, `words.py`, `state.py`, `fold.py`) | 7 | The state `building_eval` and the handler of `eval_item_dropped` |
 | `HT:agents/eval_build.md` (27 lines), `HT:agents/batch_plan.md` | 5 and 5 | The template; the two paragraphs of the planner's template |
 | The role files (before the port) | 26 in the planner's, 4 in the report's | The class "Eval building" of the sentence diff |
-| Kiln's skill | 3 | `references/improving_agents/playbooks/dealing-with-a-wrong-eval.md:50`, `…/dealing-with-a-saturated-eval.md:48` and `references/knowledge/memory.md:257` name `eval_building` or an `eval_only` item. Each is reworded, with the knowledge-maintenance skill. Kiln's text on new evals for a chat client stays |
+| Kiln's skill | 3, in 3 files | `references/improving_agents/playbooks/dealing-with-a-wrong-eval.md:50` and `references/improving_agents/playbooks/dealing-with-a-saturated-eval.md:48` name the input `eval_building` and an `eval_only` item. `references/knowledge/memory.md:257` names an `eval_only` item. Each is reworded, with the knowledge-maintenance skill. Kiln's text on new evals for a chat client stays |
 | `HT-docs:` | 44, in 9 files | `architecture.md` (15), `agents.md` (10), `limitations.md` (6), `how-it-works.md` (5), `cli.md` (2), `agent-cli.md` (2), `objectives.md` (2), `concepts.md` (1), `your-own-task.md` (1) |
 | `HT-tests:` | 26 files | Section 9 |
 
 - `quarantine.new_eval_split_problem` (`HT:quarantine.py:483-507`) is not part of the option. It stays: a user can make an eval in the Kiln app during a run.
-- Not verified: whether a record of an earlier run (a stored run status, or a memory record) holds `needs_eval` or an `eval_only` item that the new schema must still read.
+- The gateway has its own entry `eval_build` in `ROLE_OPS` and the seven tools of that role (3.4, tools 45 to 51). They are inside `gateway/` and match the pattern. They stay until phase 6, as the rest of the gateway does (8.1).
 
 ### 8.3 Docs and the command-line reference
 
@@ -583,7 +602,7 @@ Search pattern, any case: `experimental.eval.building|eval_building|eval_build|e
 | `HT-docs:agents.md`, `HT-docs:agent-cli.md` | Each role names its role file and its Kiln role. The `eval_build` section goes. The MCP entry for each CLI |
 | `HT-docs:install.md`, `HT-docs:your-own-task.md` | No install of skills into a project. Work by hand with an agent uses Kiln's MCP server |
 | `HT-docs:limitations.md`, `HT-docs:how-it-works.md`, `HT-docs:concepts.md`, `HT-docs:costs.md`, `HT-docs:objectives.md` | What keeps val and test from an agent: the Kiln roles, and loop code. The accepted losses of the functional spec, 6.4. The cost of the runs that agents start is not tracked |
-| `app/harness-tuner/AGENTS.md` | The layout; the rule on `agent_files/` becomes a rule on the role files in Kiln's skill: nothing measured on a target goes into them |
+| `app/harness-tuner/AGENTS.md` | The layout: the lines of `gateway/` and `model_catalog/` say that the package is not used and goes in phase 6. The rule on `agent_files/` becomes a rule on the role files in Kiln's skill: nothing measured on a target goes into them |
 | The parser's help text (`HT:cli.py`) | No help line names the gateway, the catalogue or the skill installer |
 | `app/mcp/README.md`, Kiln's help articles on the MCP server | Checked in phase 5: the four tuner roles are described, and HT is named as their user |
 
@@ -612,7 +631,7 @@ HT's suite stays offline: no live server and no model spend.
 | File | Lines, tests | Fate |
 |---|---|---|
 | `test_knowledge.py`, `test_knowledge_checks.py` | 562, 31; 971, 71 | Deleted. Kiln's `skill_checks` tests cover Kiln's tree |
-| `test_model_catalog.py` | 651, 37 | Deleted. New `test_model_facts.py` for 6.7 |
+| `test_model_catalog.py` | 651, 37 | Stays until phase 6 as it is, with the package `HT:model_catalog/`. New `test_model_facts.py` for 6.7 |
 | `test_skill_installer.py` | 547, 43 | Deleted. Kiln has the tests of the skill bundle routes |
 | `test_install_agents.py` | 499, 34 | Deleted |
 | `test_kiln_api_server.py`, `test_kiln_api_tool.py` | 304, 19; 620, 52 | Deleted |
@@ -622,17 +641,18 @@ HT's suite stays offline: no live server and no model spend.
 | `test_detectability.py` | 451, 25 | Split. The tests of the floor arithmetic go. The tests of the refusal rule and of where the val side may go stay |
 | `test_analysis.py` | 2,917, 152 | Stays. The tests that pin the comparison arithmetic go |
 | `test_noise.py` | 277, 12 | Stays, unchanged in what it asserts |
-| `test_cli.py` | 2,033, 95 | Stays. The tests of the rendered MCP files and settings are rewritten for 5.3 to 5.5 (the 7 tests that import `ROLE_OPS`, `:1246-1470`). The tests of the eval-building option and of the catalogue go |
+| `test_cli.py` | 2,033, 95 | Stays. The tests of the rendered MCP files and settings are rewritten for 5.3 to 5.5 (the 7 tests that import `ROLE_OPS`, `:1246-1470`). The tests of the eval-building option, of the catalogue fetch at run start and of `--no-model-catalog` go |
 | `test_dispatch_claude_cli.py`, `test_dispatch_codex_cli.py`, `test_dispatch_opencode_cli.py` | 2,329, 118; 538, 34; 429, 29 | Stay. Rewritten where they assert the MCP entry, the tool lists, the read paths and the skills link. New tests: the role's folder is readable and each other entry of the temp folder is denied, for each CLI |
 | `test_loop_events.py` | 569, 18 | Stays. The feed tests are rewritten (6.5) |
 | `test_items.py`, `test_orchestrator.py`, `test_schemas.py`, `test_status.py` | 1,345, 60; 3,122, 100; 589, 40; 855, 49 | Stay. The eval-building tests go. New tests of 6.1 to 6.3 |
 | `test_report.py`, `test_memory.py`, `test_ui.py`, `test_onboarding_summary.py`, 4 files of `tests/tui/` | — | Stay. Only their eval-building lines change |
 | `test_onboarding_kiln_check.py` | 407, 26 | Stays. The tests of the API list go (11 test names match) |
-| `test_onboarding_*.py`, `conftest.py` (`:16`) | — | Stay. They build model facts in place of a `Catalog` |
+| `test_onboarding_*.py`, `conftest.py` (`:16`), and the tests of `test_smells.py` and `test_restrictions.py` that build a `Catalog` for loop code | — | Stay. They build model facts in place of a `Catalog` |
 | `test_model_preflight.py`, `test_preflight_messages.py` | 590, 21; 177, 5 | Stay. Imports only: `trainset` from its new place; `load_policy` of the gateway is replaced by a direct `ModelPolicy` |
 | `test_job_drives.py` | 462, 20 | Stays. `test_an_older_server_gets_judged_jobs_and_one_log_line` and `test_a_legacy_default_judge_falls_back_to_judged_jobs` go. The one gateway test (`:387`) stays until phase 6 |
-| `test_rc_inherit.py`, `test_restrictions.py` | 242, 18; 707, 43 | Stay until phase 6 as they are |
-| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6. `test_gateway_model_info.py` imports the catalogue classes from `gateway/catalog_snapshot.py` |
+| `test_rc_inherit.py` | 242, 18 | Stays until phase 6 as it is |
+| `test_restrictions.py` | 707, 43 | Stays. A test of loop code that reads a run-folder file which loop code no longer writes (8.1, row 12) asserts the value in the context in its place. `TestTheGatewayEnforcesTheToolLock` (9 tests) and the tests of `write_restrictions` and `load_tool_lock` stay until phase 6 as they are |
+| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6 as they are. No line of them changes in phase 4: each piece that they import stays (section 2, and 8.1) |
 | `test_cli_reference.py`, `test_docs.py` | 345, 9; 388, 9 | Stay. The docs change, not the tests |
 | `fake_dispatcher.py` | 139 | Loses `eval_build` (`:99-100`) |
 | `packaging/smoke_installed_wheel.py`, `packaging/fake_claude.py` | 617; 119 | Rewritten: the fake CLI reads the `kiln` entry; the smoke test checks the console scripts that are left |
@@ -645,7 +665,7 @@ No test is skipped. A test that is deleted has its reason in this table.
 - Both are in one repository now, so the test reads the real file.
 - New helper `HT-tests:role_files.py`: `read_role_file(name)` returns the text of `references/client_guidance/harness_tuner/<name>.md`. It reads the packaged skill with `importlib.resources.files("kiln_mcp_server").joinpath("skill")`, the way Kiln's own reader does (`MCP/skill_files.py:64`).
 - Examples of tests that stay, with this helper: the stamp text of a rejection matches the code that writes it (`test_agent_templates.py:506`); the report file and the template quote the header that code renders (`:447`); each reason that code writes for a val rejection is quoted (`:342`).
-- New tests of this kind: each template names a role file that exists; each input field that a role file names is a field of the role's input model; `every_role.md` gives the number of `DEFAULT_MAX_CONCURRENT_EVALS` (`HT:cli.py:175`).
+- New tests of this kind: each template names a role file that exists; each input field that a role file names is a field of the role's input model; `every_role.md` fixes no number for `concurrency` and names the input field `max_concurrent_evals` (6.2).
 
 ## 10. Phase 5: the coherence check
 

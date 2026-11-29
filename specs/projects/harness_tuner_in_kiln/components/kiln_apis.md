@@ -498,7 +498,7 @@ Ported from `HT:gateway/trace_files.py`. The functions take plain JSON data (dic
 
 | Function | Ports | Meaning |
 |---|---|---|
-| `parse_trace(raw) -> tuple[list[dict], list]` | `:96-114` | The messages and the tool definitions of a stored trace: a message list, its JSON text, or an object with `messages` and `tools` |
+| `parse_trace(raw) -> tuple[list[dict], list]` | `:96-114` | The messages and the tool definitions of a trace: a message list, its JSON text, or an object with `messages` and `tools`. The second value is empty for a message list. The signature is HT's, because HT calls the function in phase 4 |
 | `trace_stats(messages, run_usage=None) -> dict` | `:164-228` | Turns, tool calls by tool name, tool errors, sizes by role, usage for each turn and for the run |
 | `summary_line(stats) -> str` | `:235-241` | `<a> assistant turns, <u> user turns, <t> tool calls (<e> tool errors), final reply <c> chars` |
 | `render_trace_text(*, title, fields, raw_trace, run_usage, sections) -> str` | `TraceWriter._write`, `_header`, `_system_text`, `_messages_text` (`:247-331`, `:361-405`) | The whole text of one trace |
@@ -506,13 +506,15 @@ Ported from `HT:gateway/trace_files.py`. The functions take plain JSON data (dic
 
 HT writes each trace to a file and moves the system prompt and the tool definitions to a shared file (`:347-359`). The renderer writes no file and moves nothing out.
 
+**Decided, and an accepted limit:** the text holds the system prompt and the messages. It holds no tool definitions. Kiln stores a trace as a list of messages (`libs/core/kiln_ai/datamodel/task_run.py:122`), and that list does not carry the definitions of the tools that the model had. So `render_trace_text` writes none, and HT's block `## tool definitions` (`:255-259`) is not ported. The agent reads the tools of the run config with the tool routes: the run config names its tool ids, and `GET …/tasks/{task_id}/tools/{tool_id}/definition` (`app/desktop/studio_server/tool_api.py:1041`) gives the definition of one tool.
+
 ### 10.2 The text
 
 `task_run_trace_text` first makes plain data: `json.loads(serialize_trace(run.trace))` (`libs/core/kiln_ai/utils/open_ai_types.py:244`), because a loaded trace holds a model object in each message's `usage`. A run with no trace renders with zero messages. Then, in this order:
 
 1. `# Task run <id>` and one blank line.
 2. Header lines `key: value`. A line whose value is null is left out: `task_run_id`; `item_id` (`run.eval_source.source_id`, when the run has an eval source); `task_cost_usd`, `latency_ms`, `input_tokens`, `output_tokens`, `cached_tokens` (from `run.usage`: `cost`, `total_llm_latency_ms` and the three token counts); `assistant_turns`, `user_turns`, `tool_calls`, `tool_errors`, `final_reply_chars` (from `trace_stats`); `system` (`<n> chars, in the section below`, or `none in the stored trace`); `messages` (the count).
-3. `# System prompt and tool definitions`, when the trace has a system or developer message or a tool definition. For each such message: `## [<index>] <role>` and its text. Then `## tool definitions` and the JSON of the definitions, when the stored trace carries them. Kiln stores a trace as a message list (`libs/core/kiln_ai/datamodel/task_run.py:122`), so this part is present only for a trace stored in the object form.
+3. `# System prompt`, when the trace has a system or developer message. For each such message: `## [<index>] <role>` and its text. No tool definition is written (10.1).
 4. `# Input` and `run.input`. `# Output` and `run.output.output`.
 5. `# Messages`, then one block for each message, in trace order. The index is the index in the stored trace.
    - `## [n] <role> (<chars> chars, in the section above)` for a system or developer message. The text is not repeated.
@@ -522,13 +524,13 @@ HT writes each trace to a file and moves the system prompt and the tool definiti
 
 Nothing of a message is cut. A float is written with 6 significant digits (`:262-267`).
 
-**The route** is `GET /api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text`, in `run_api.py`, beside `get_run` (`run_api.py:454`). Tag `Runs`. Summary `Get Run Trace As Text`. First sentence: `Get one run's trace as readable plain text, with the system prompt at the top.` The answer is `text/plain; charset=utf-8` (`PlainTextResponse`). The handler loads the run with `run_from_id` (`run_api.py:425`) and renders in a worker thread. Error: 404 for an unknown project, task or run.
+**The route** is `GET /api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text`, in `run_api.py`, beside `get_run` (`run_api.py:454`). Tag `Runs`. Summary `Get Run Trace As Text`. First sentence: `Get one run's trace as readable plain text, with the system prompt at the top.` The docstring also says: the text holds the system prompt and the messages, and no tool definitions; read the tools of the run config with the tool routes. The answer is `text/plain; charset=utf-8` (`PlainTextResponse`). The handler loads the run with `run_from_id` (`run_api.py:425`) and renders in a worker thread. Error: 404 for an unknown project, task or run.
 
 ### 10.3 Tests
 
 `test_trace_text.py`, on the trace fixture of `HT-tests:test_gateway.py` (three assistant turns, one user turn, two tool calls, one tool error):
 
-- The header lines and the block heads of `test_a_trace_file_moves_the_system_prompt_and_tools_out` (`:2295`): `task_cost_usd: 0.02`, `input_tokens: 2700`, `assistant_turns: 3`, `tool_calls: 2`, `tool_errors: 1`; seven blocks `## [0` to `## [6`; the tool result in full; `TOOL_ERROR` on the failed result only; `### tool call kestrel_api (id c1)`. Changed: the system prompt and the tool definitions are in the text, once, in part 3 of the text, and block 0 points to it.
+- The header lines and the block heads of `test_a_trace_file_moves_the_system_prompt_and_tools_out` (`:2295`): `task_cost_usd: 0.02`, `input_tokens: 2700`, `assistant_turns: 3`, `tool_calls: 2`, `tool_errors: 1`; seven blocks `## [0` to `## [6`; the tool result in full; `TOOL_ERROR` on the failed result only; `### tool call kestrel_api (id c1)`. Changed: the system prompt is in the text, once, in part 3 of the text, and block 0 points to it. The fixture's tool definition (`tool_89`) is not in the text, and the text has no heading `## tool definitions`.
 - `summary_line` gives `3 assistant turns, 1 user turns, 2 tool calls (1 tool errors), final reply <n> chars` (`test_the_answer_has_paths_and_no_trace`, `:2274`).
 - A trace given as JSON text and as a list render the same. A text that is not JSON renders as one block of role `trace`. A field that no rule names is not in the text.
 
@@ -564,39 +566,118 @@ Nothing else changes. The job worker already skips the item limits of a V1 judge
 | `jobs/workers/test_eval.py` | New: a drive-only job with a legacy config names its task runs in `result.driven_runs` |
 | All | A judged run with a legacy config still goes through `_run_legacy_job`. The tests of a drive-only run that patch `BaseV2EvalBridge.run_task` patch `TaskRunGenerator.run_task` (the helper `generating`, `test_eval_runner.py:190-203`) |
 
-## 12. Skill text
+## 12. A flag on the two run lists
 
-The tree is `app/mcp/kiln_mcp_server/skill/`. Paths below are from that root. Use the `knowledge-maintenance` skill for these edits (`AGENTS.md`). `<docs>` is `references/knowledge/api_docs`. The new endpoint docs are named in section 13.2.
+**Decided.** The two lists of a task's runs get one optional query parameter, `exclude_eval_sets`. It leaves out the runs that are in the named splits of the task's evals. It is a general filter: it does not depend on who calls, and it reads no header.
 
-### 12.1 The edits
+| Route | Handler | Change |
+|---|---|---|
+| `GET /api/projects/{project_id}/tasks/{task_id}/runs` | `get_runs` (`libs/server/kiln_server/run_api.py:586`; the route is at `:573`) | The parameter, and the filter before the sort and the `limit` |
+| `GET /api/projects/{project_id}/tasks/{task_id}/runs_summaries` | `get_runs_summary` (`run_api.py:665`; the route is at `:653`) | The parameter, and the filter before the summaries are built |
+
+### 12.1 The parameter
+
+`exclude_eval_sets: Annotated[list[EvalSplitName] | None, Query(description="Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out.")] = None`
+
+- **The form is the repeated key**: `?exclude_eval_sets=val&exclude_eval_sets=test`. Kiln's list parameters in a query are declared this way: `ids` of `GET …/memories/by_ids` (`libs/server/kiln_server/memory_api.py:176`), `run_config_ids` (`eval_api.py:2921-2924`), and `eval_ids` of section 5.1. `call_kiln_api` takes a list as a value of `query_params` (`libs/core/kiln_ai/tools/built_in_tools/kiln_api_call_tool.py:183`): `query_params: {"exclude_eval_sets": ["val", "test"]}`.
+- The comma-separated form is not used. Two document routes have it for free tags, with a parser of their own (`libs/server/kiln_server/document_api.py:145`, `:1118`, `:1453`). A typed list needs no parser, and FastAPI refuses an unknown name.
+- `EvalSplitName` is `Literal["train", "val", "test"]` (`libs/core/kiln_ai/datamodel/eval.py:1449`). A name given twice counts once.
+- **With no parameter the two routes do exactly what they do today.** No eval is loaded, and the body is the same.
+- **The answer does not say how many runs were left out.** The response models do not change (`list[TaskRun]`, `list[RunSummary]`). No field, no header and no count is added.
+- On `get_runs`, `limit` counts the runs that are kept: the filter runs first, then the sort by `created_at`, then the cut.
+- Phase 3 adds one rule on top, which `components/roles.md` owns: a caller whose role withholds item data must pass this parameter, and gets an error that names it otherwise.
+
+**The description** of each route is the `description` of its decorator (`run_api.py:576-582`, `:656-661`). The first sentence does not change: `List the task's runs (its dataset items), in full.` (50 characters) and `List short summaries of the task's runs, lighter than List Runs.` (64 characters). Two sentences are added at the end of each: `With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.`
+
+### 12.2 The membership test (`eval_measure/splits.py`)
+
+A run is in a split of an eval when that split's filter returns true for the run. The test is on the one run. No split is resolved, so no store is walked for a split.
+
+| Name | Definition |
+|---|---|
+| `run_split_filters(evals: Iterable[Eval], split_names: Collection[str]) -> list[DatasetFilter]` | For each eval and each name: `split_ref = eval.splits.get(name)`. An eval that has no such split adds nothing. A `TaskRunSplit` adds `dataset_filter_from_id(split_ref.filter_id)` (`libs/core/kiln_ai/datamodel/dataset_filters.py:172`). An `EvalInputSplit` adds nothing: its items are eval inputs, so no run is in it. Each different `filter_id` is kept once, because the evals of one task often share a filter |
+| `run_in_splits(run: TaskRun, filters: Sequence[DatasetFilter]) -> bool` | True when one of the filters returns true for the run |
+
+- The module is in the shared package, so that the two handlers, and later code that tests one item against the splits of evals, use one copy. It imports `kiln_ai.datamodel` only. HT does not import it.
+- This is the test that `resolve_split` makes for a split of task runs (`libs/core/kiln_ai/datamodel/eval_splits.py:144-151`): the same filter, on the runs of `task.runs(readonly=True)`. So the runs that the parameter leaves out are the items of the named splits, for every eval.
+- Every eval of the task counts, an archived eval too.
+- The golden set of an eval (`eval_configs_filter_id`) is not a split (`eval_splits.py:9-14`). It is never tested.
+- A run that an eval made (`eval_source` is set) is in neither list today: `Task.runs()` leaves it out by default (`libs/core/kiln_ai/datamodel/task.py:234-254`). The parameter does not change that.
+
+### 12.3 Algorithm
+
+1. `task_from_id(project_id, task_id)`, as today.
+2. `exclude_eval_sets is None`: the code of today, unchanged. Stop.
+3. `filters = run_split_filters(task.evals(readonly=True), set(exclude_eval_sets))`. The task's evals are loaded once for each request, here.
+4. `runs = [run for run in task.runs(readonly=True) if not run_in_splits(run, filters)]`.
+5. `get_runs`: sort by `created_at`, newest first, then apply `limit`. `get_runs_summary`: `RunSummary.from_run(run)` for each run that is kept.
+
+Steps 3 to 5 run in one sync function, called through `to_thread_retrying_torn_read` (rule 3 of 1.2). `run_api.py` imports it today (`:27`) and `get_tags` calls it (`:1029`). One private helper in `run_api.py`, `_runs_outside_eval_sets(task, exclude_eval_sets) -> list[TaskRun]`, holds steps 3 and 4 for both handlers.
+
+**Errors.** 404 for an unknown project or task, as today. 422 for a value that is not a split name: FastAPI's own text, with `exclude_eval_sets` named (rule 8 of 1.2). A named split that no eval of the task has is not an error: no run is left out for it. A task with no eval is not an error: the whole list is returned.
+
+### 12.4 Tests
+
+`eval_measure/test_splits.py`:
+
+- Two evals whose val splits have the same filter give one filter. An eval with no val split adds nothing. A split of eval inputs adds nothing.
+- `run_in_splits` is true for a run that passes one of the filters and false for a run that passes none. With no filter it is false.
+- For an eval with train, val and test splits of task runs, and for each name: the runs for which `run_in_splits` is true are the items of `resolve_split(task, eval, name)`.
+
+`test_run_api.py`, for both routes, on a task with two evals. The first eval has train, val and test splits of task runs, by tag. The second has a val split with another tag. The task also has a run in no split:
+
+- With no parameter the body equals the body of today, and `task.evals` is not called (patched to raise). The existing tests of the two routes pass unchanged (`test_run_api.py:713-864`, `:1127-1254`, `:2670-2703`).
+- `exclude_eval_sets=val`: the val runs of both evals are absent. Every other run is present.
+- The key given twice, with `val` and `test`: the runs of both splits are absent.
+- A run that is train in the first eval and val in the second is absent with `val`.
+- A third eval, with splits of eval inputs, leaves out no run. An archived eval leaves out its runs.
+- A split name that no eval has: 200, and the whole list. A task with no eval: 200, and the whole list.
+- `exclude_eval_sets=golden`: 422, and the body names `exclude_eval_sets`.
+- The body is a list of the same shape as today. It holds no count.
+- `task.evals` is called once for a task with many runs.
+- `get_runs` with `limit=2` and a newest run that is in val: the answer holds the two newest runs that are kept.
+- A multi-turn task: only the last run of a chain is returned, as today, and it is left out when it is in a named split.
+- The two routes return the same run ids for the same parameter.
+
+## 13. Skill text
+
+The tree is `app/mcp/kiln_mcp_server/skill/`. Paths below are from that root. Use the `knowledge-maintenance` skill for these edits (`AGENTS.md`). `<docs>` is `references/knowledge/api_docs`. The new endpoint docs are named in section 14.2.
+
+Each edit follows from a route of this phase: the `split` parameter, the paired comparison, the skill bundle routes, the detectability read and the smell check.
+
+### 13.1 The edits
 
 | File and place | Present text | It becomes |
 |---|---|---|
 | `references/levers/skill.md`, front matter `api_docs` (`:5-11`) and `reviewed` | Six docs; `2026-11-13` | Adds the three skill bundle docs; the date of the edit |
 | same, "How to change it", "Read" (`:34-39`) | Three read docs | Adds the file list and the file read, for the files of one skill |
-| same, `:40-43` | "**A new skill** is a bundle that you write and install with the `install_skill_bundle` tool of Kiln Harness Tuner's skill installer. The skill installer is not a Kiln endpoint. The result gives the `tool_id` to attach." | A new skill is a folder that you write and then create with `<docs>/post_api_projects_project_id_skills_from_folder.md` (`folder_path`, `provenance`). The result gives the `tool_id` to attach |
-| same, `:44-47` | "**A new version of an inherited skill**: export it with `export_skill_bundle`, change the copy, and install it under a new name, with the old skill's id in `derived_from_ids`. On the new run config, attach the new version and drop the old one." | Read every file of the old skill with the two file calls, change the copy in a new folder, and create it from the folder, with the old skill's id in `derived_from_ids`. A new version may keep the name, and this is common. The new run config attaches the new version in place of the old one, so no prompt that names the skill needs a change |
+| same, `:40-43` | "**A new skill** is a bundle that you write and install with the `install_skill_bundle` tool of Kiln Harness Tuner's skill installer. The skill installer is not a Kiln endpoint. The result gives the `tool_id` to attach." | A new skill is a folder that you write and then create with `<docs>/post_api_projects_project_id_skills_from_folder.md` (`folder_path`, `provenance`). Any MCP client can make this call, for a skill with reference files too. The result gives the `tool_id` to attach |
+| same, `:44-47` | "**A new version of an inherited skill**: export it with `export_skill_bundle`, change the copy, and install it under a new name, with the old skill's id in `derived_from_ids`. On the new run config, attach the new version and drop the old one." | Read every file of the old skill with the two file calls, change the copy in a new folder, and create it from the folder, with the old skill's id in `derived_from_ids`. A new version may keep the name, and this is common, because the new run config attaches the new version in place of the old one. So no prompt that names the skill needs a change |
 | same, `:56-57` | "**A skill is immutable after install.** A change is a new version with a new name. Each name can be installed once." | A skill cannot be changed after it is created. A change is a new version. It may keep the name |
 | same, `:58-59` | "**The install is atomic.** A refused bundle writes nothing, and the refusal lists every problem at once." | The same rule, with "create" and "folder" for "install" and "bundle" |
 | same, `:65-66` | "At most 512 KB for one file, and 2 MB for one bundle. Text files only in `references/`." | At most 4 MB for one file, and 25 MB for one folder. Text files only (UTF-8), under `references/` and `assets/`. No symlinks |
 | `references/knowledge/adding_skills.md`, "Key endpoint docs" (`:24-27`) | Three docs | Adds the three skill bundle docs, one line each |
-| same, `:72` | "To change one, create a new skill from its content (`GET …/content`, edit, then `POST`)" | Adds: for a skill with reference files, read its files and create the new version from a folder |
-| same, `:76` | "**`references/*` files have NO API.**" | A skill with `references/` or `assets/` files is written as a folder and created with the create-from-folder call |
+| same, `:72` | "To change one, create a new skill from its content (`GET …/content`, edit, then `POST`)" | Adds: for a skill with reference files, read its files and create the new version from a folder. The new version may keep the name |
+| same, `:76` | "**`references/*` files have NO API.**" | A skill with `references/` or `assets/` files is written as a folder and created with the create-from-folder call. Any MCP client can make this call |
 | `references/client_guidance/chat/using_kiln_from_chat.md`, "How to read the shared documents", `:114-117` | "An input that Kiln Harness Tuner measures (`train_noise`, `train_detectability`, `probe_results`, `lever_attempts`): you do not have it, so follow the document's rule for when it is absent." | `train_detectability`: read it with the detectability call, and name its endpoint doc. The three other inputs: as today |
 | same, `:118-120` | "'Code checks', 'code refuses', 'the code detection in your input': Kiln Harness Tuner's code does this for its agents. Check it yourself, with the same rule and threshold." | Adds: for the five smells that code detects, the smell check call gives the detections; name its endpoint doc |
 | same, `:126-130` | "For the skill installer or the skill-authoring guide, create the skill with `references/knowledge/adding_skills.md`, which writes the `SKILL.md` body only, with no `references/` files." | For the skill installer, create the skill from a folder, as `references/knowledge/adding_skills.md` says. The text for the skill-authoring guide stays. The screening stays the one tool that Kiln does not have |
 | `references/knowledge/train_val_test.md`, table "Which call and which page reads which split", results row | "On val, read summary numbers only: set `jq_filter` so that the answer holds them, not the rows" | On val, do not use this call. Read val numbers with the summary calls and the paired comparison |
 | same, the three rows of the four summary calls | "Test, with no `split` argument" and "Do not use it. Use the results call with `split`" | The `split` query parameter; the default is the test split. For train or val: `query_params: {"split": "train"}` or `{"split": "val"}` |
 | same, the two page rows, and one new row | "No page shows train or val scores. Read them with the results call" | "…Read them with the summary calls". New row: the paired comparison (its endpoint doc) reads the `split` you give, which is required, and returns numbers and no row |
-| `references/knowledge/eval_scores.md`, `:10-20` and `:42` | "Most score calls of this file read an eval's **test** split, and take no `split` argument", with the table under it | The same change as in `train_val_test.md`. Functional spec 4.9 does not name this file, but 4.4 makes its text false |
+| `references/knowledge/eval_scores.md`, `:10-20` and `:42` | "Most score calls of this file read an eval's **test** split, and take no `split` argument", with the table under it | The same change as in `train_val_test.md`: the calls take the `split` query parameter, and val numbers come from the summary calls and the paired comparison. Functional spec 4.9 does not name this file, but 4.4 makes its text false. The sentence of `:10` that tells the reader to report the numbers as test scores is under the rule below the table |
 
-The two knowledge trees (`references/levers/`, `references/improving_agents/`) get no other change. The playbooks that name `train_detectability` keep their text; the chat guide explains it.
+- **Test scores and a chat client.** A sentence that tells a chat client to read or to report test scores is not reworded here: the document of phase 3, `components/roles.md`, owns that wording.
+- **The skill bundle text. Decided.** It says that any MCP client can create a skill with reference files through the route. It says that a new version of a skill may keep its name, and that this is common, because a new run config attaches the new version in place of the old one. The texts "install it under a new name" and "Each name can be installed once" go.
+- **The run lists.** No hand-written skill file names `exclude_eval_sets` in this phase. The two generated endpoint docs carry it (14.2).
+- **The trace as text.** No hand-written skill file changes for it. Its generated endpoint doc carries the limit of 10.1.
+- The two knowledge trees (`references/levers/`, `references/improving_agents/`) get no other change. The playbooks that name `train_detectability` keep their text; the chat guide explains it.
 
-### 12.2 The checks each edit must pass
+### 13.2 The checks each edit must pass
 
 From `app/mcp/kiln_mcp_server/skill_checks/`:
 
-- **Paths** (`tree-path`, `tree-relative`, `tree-bare-name`): a skill file is named by its full path from the root. Every path exists, so the endpoint docs are generated first (section 14).
+- **Paths** (`tree-path`, `tree-relative`, `tree-bare-name`): a skill file is named by its full path from the root. Every path exists, so the endpoint docs are generated first (section 15).
 - **Tool names** (`tree-call-syntax`, `tree_check.py:57-60`): no `kiln_skill` and no `skill(name=` outside `SKILL.md`. **Banned terms** (`tree-banned-term`, `tree_check.py:66-158`). In `references/levers/skill.md`: no gateway tool name, and none of `gateway`, `the tuner`, `harness-tuner`, `probe`, `arm`. In every file: no `model_info` outside an endpoint path, no `requires approval`.
 - **Split wording** (`tree-test-split`, `tree-split-pointer`, `tree_check.py:235`, `:541-571`): no line holds `split=test` or `"split": "test"`. So the new table text says "the default is the test split". A file that names a doc of `TEST_SPLIT_READERS` (`tree_check.py:188-201`) names `references/knowledge/train_val_test.md`.
 - **Pinned text.** `test_the_split_rule_file_states_the_rule` (`test_shipped_skill.py:190`): `train_val_test.md` keeps the six rule parts and still names every path of `TEST_SPLIT_READERS`. `test_the_chat_guide_explains_harness_tuner_words_to_chat_clients` (`test_shipped_skill.py:692`): the section "How to read the shared documents" keeps its heading and its three paths.
@@ -605,11 +686,11 @@ From `app/mcp/kiln_mcp_server/skill_checks/`:
 - **Wording.** No branch phrases (`test_glue_files_have_no_harness_tuner_branch`, `test_the_knowledge_trees_have_no_harness_tuner_branch`, `:665-688`): no `applies when running` and no `when running Kiln Harness Tuner`. Simplified Technical English in the lever. App pages are written `http://localhost:8757/<path>` (`tree-app-link`).
 - **Run**: `make skill_index`, then `uv run python -m kiln_mcp_server.skill_checks check`, and the pytest files of `skill_checks/`.
 
-## 13. Agent policy and generated files
+## 14. Agent policy and generated files
 
-### 13.1 Agent policy for the Kiln Assistant
+### 14.1 Agent policy for the Kiln Assistant
 
-The agent policy is the `x-agent-policy` value in a route's `openapi_extra` (`libs/server/kiln_server/utils/agent_checks/policy.py:31-43`). Each new route follows the route beside it. No new route is blocked for MCP: none gets `with_mcp_deny`.
+The agent policy is the `x-agent-policy` value in a route's `openapi_extra` (`libs/server/kiln_server/utils/agent_checks/policy.py:31-43`). Each new route follows the route beside it. No new route is blocked for MCP: none gets `with_mcp_deny`. So every MCP client can call each of them, the skill bundle routes too (9.1).
 
 | Route | `openapi_extra` | The route it follows |
 |---|---|---|
@@ -620,27 +701,28 @@ The agent policy is the `x-agent-policy` value in a route's `openapi_extra` (`li
 | `POST …/skills/from_folder` | `ALLOW_AGENT` | `POST …/skills` (`skill_api.py:158-160`) |
 | `GET …/skills/{skill_id}/files` and `…/files/{path}` | `ALLOW_AGENT` | `GET …/skills/{skill_id}/content` (`skill_api.py:129-133`) |
 | `GET …/runs/{run_id}/trace_text` | `ALLOW_AGENT` | `GET …/runs/{run_id}` (`run_api.py:458`) |
+| `GET …/runs` and `GET …/runs_summaries`, with `exclude_eval_sets` (section 12) | `ALLOW_AGENT`, unchanged (`run_api.py:584`, `:663`) | — |
 | `POST /api/jobs/evals/run` | `_EVAL_JOB_APPROVAL`, unchanged | — |
 
-The roles declaration of each route is added in phase 3. `components/roles.md` owns it. This document designs no role.
+The roles declaration of each route is added in phase 3. `components/roles.md` owns it, and the rule that a role must pass `exclude_eval_sets` (12.1). This document designs no role.
 
-### 13.2 Generated files, in the same change as the route
+### 14.2 Generated files, in the same change as the route
 
 1. `make annotations`, against the dev server on port 8757. One new JSON file for each new route under `libs/server/kiln_server/utils/agent_checks/annotations/`: seven files. A changed route gives no new file.
-2. `make schema`: rewrites `app/web_ui/src/lib/api_schema.d.ts`.
-3. `make api_docs` (Python 3.13): rewrites `references/knowledge/api_docs/` in the skill. One new endpoint doc for each new route. Its name is the method and the path in lower case, with each run of other characters as `_`: for example `post_api_projects_project_id_skills_from_folder.md` and `get_api_projects_project_id_skills_skill_id_files_path.md`. Changed docs: `post_api_statistics.md`, the four summary docs, `post_api_jobs_evals_run.md`, and the catalogue lists.
+2. `make schema`: rewrites `app/web_ui/src/lib/api_schema.d.ts`. The two run list operations get the query parameter `exclude_eval_sets`; the web app does not send it.
+3. `make api_docs` (Python 3.13): rewrites `references/knowledge/api_docs/` in the skill. One new endpoint doc for each new route. Its name is the method and the path in lower case, with each run of other characters as `_`: for example `post_api_projects_project_id_skills_from_folder.md` and `get_api_projects_project_id_skills_skill_id_files_path.md`. Changed docs: `post_api_statistics.md`, the four summary docs, the two run list docs (`get_api_projects_project_id_tasks_task_id_runs.md` and `get_api_projects_project_id_tasks_task_id_runs_summaries.md`), `post_api_jobs_evals_run.md`, and the catalogue lists.
 4. `make skill_index`, after the skill text.
 
-### 13.3 Checks that must pass
+### 14.3 Checks that must pass
 
 - `uv run ./checks.sh --agent-mode`: lint, format, type check, tests.
 - `app/web_ui/src/lib/check_schema.sh`, and the CI step `check_api_bindings` (the annotations).
 - `uv run python -m app.desktop.skill_api_reference check`. It is skipped below Python 3.13, so run it on 3.13. `uv run python -m kiln_mcp_server.skill_checks check`.
-- `app/desktop/studio_server/test_route_descriptions.py`: every route has a description, and its first sentence has at most 100 characters. The first sentences in this document have 38 to 95. `test_server.py` beside it: `test_all_routes_have_tags`, `test_api_parameter_descriptions`.
+- `app/desktop/studio_server/test_route_descriptions.py`: every route has a description, and its first sentence has at most 100 characters. The first sentences in this document have 38 to 95. The first sentences of the two run lists do not change (12.1). `test_server.py` beside it: `test_all_routes_have_tags`, `test_api_parameter_descriptions`.
 - `app/desktop/studio_server/test_mcp_block_list.py` and `app/desktop/test_skill_api_reference.py::test_committed_docs_match_the_block_list` pass with no change to the block list.
 - The conventions gate: `uv run python .agents/skills/kiln-conventions/scripts/conventions_gate.py --range origin/main...HEAD`.
 
-## 14. Order of work
+## 15. Order of work
 
 | Step | Work | Needs |
 |---|---|---|
@@ -651,16 +733,19 @@ The roles declaration of each route is added in phase 3. `components/roles.md` o
 | 5, 6 | The detectability route (section 5). The paired comparison route (section 8) | 3 |
 | 7 | `smell_checks.py`, the model info method and the smell check route (section 6) | — |
 | 8, 9, 10 | The skill bundle routes (section 9). The trace renderer and its route (section 10). The eval job without a judge (section 11) | — |
-| 11 | The generated files of 13.2, steps 1 to 3 | Each route of 2 and 4 to 10 |
-| 12 | The skill text (section 12), then `make skill_index` | 11: the text names the new endpoint docs |
+| 11 | `eval_measure/splits.py` and `exclude_eval_sets` on the two run lists (section 12) | — (the module needs only the package folder, which the first of steps 3 and 11 creates) |
+| 12 | The generated files of 14.2, steps 1 to 3 | Each route of 2 and 4 to 11 |
+| 13 | The skill text (section 13), then `make skill_index` | 12: the text names the new endpoint docs |
 
-Steps 1, 2, 4 and 7 to 10 do not depend on each other. Each route can merge with its own generated files; step 12 comes after the last route that it names.
+Steps 1, 2, 4 and 7 to 11 do not depend on each other. Each route can merge with its own generated files; step 13 comes after the last route that it names.
 
-## 15. Not verified
+## 16. Not verified
 
 - Nothing of this design was built. Two things were run against the current code: the overflow of `mcnemar_exact_p` and its whole-number form, and the pinned floor and interval values of 2.4 with Kiln's own functions. The line numbers of HT are those of commit `d6a9534`; the functional spec names `6780366`.
 - That HT's reader and `resolve_split` give the same train count for every eval. `unscored` is HT's number only when they do.
 - A `{path:path}` parameter with the annotation files, the Kiln Assistant's policy lookup and the name of the generated endpoint doc. No route has such a parameter today.
+- A query parameter that is a list of split names (`list[EvalSplitName] | None`) in the generated endpoint doc and in `api_schema.d.ts`. No route has a query list of fixed names today. The exact text of FastAPI's 422 for one bad entry of the list.
+- The time of the filter of section 12 on a task with many thousands of runs. The work is in memory after the runs are loaded, and both lists load them today.
 - A `text/plain` answer in `api_schema.d.ts` and in the API reference. No route answers plain text today. The reference generator reads the schema of `application/json` answers only (`openapi2skill/parser.py:384-389`), so the two docs show no body type.
 - `Skill.path` set before the first save, `save_skill_md` before `skill.kiln`, and `GitSyncMiddleware` after a failed write. Read in the code, not run.
 - That `json.loads(serialize_trace(trace))` gives plain dicts for each message's `usage`. Read in the docstring of `serialize_trace`. How many tests patch `BaseV2EvalBridge.run_task` on a drive-only run and must patch `TaskRunGenerator.run_task`.

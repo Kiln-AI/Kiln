@@ -21,7 +21,14 @@ Path short forms: `LS/` is `libs/server/kiln_server/`. `SS/` is `app/desktop/stu
 
 A line number of a route is the line of its decorator. All line numbers are those of the code at commit `c05ba31ba`; the only commits after it change files under `specs/`.
 
-A line marked **Proposed** is a call that waits for the owner.
+**The owner's rule on blocking (decided).** A block is for what would break the withholding of val and test data. Everything else is guidance.
+
+- A rule in a handler refuses a call only when its answer would give the caller data of a split that its role withholds.
+- What an agent should do with a route that it has is said in the skill or in an HT role file. Kiln does not check it.
+- The rule decides the rules on data. It does not change the route map of section 3, which follows the functional spec (5.2).
+- This document names the rule where it says why a call is or is not refused: the eval-input reads of the review role (3.3), the two run lists (6.1), the eval job route (section 10) and test scores (11.1).
+
+No line of this document waits for a decision. The owner's decisions are applied. Where a decision differs from the text of the architecture or of the functional spec, the decision stands, and this document says so at that place. What is not known is in section 14.2.
 
 ## 1. The package
 
@@ -103,6 +110,7 @@ class EvalData(StrEnum):
     ROWS = "rows"        # result rows of the split that the request names
     ITEM = "item"        # one item, or a record made from one item
     ITEMS = "items"      # a list of items: the request fails in full
+    EXCLUDE = "exclude"  # a list of dataset runs: the request must exclude the withheld splits
     BULK = "bulk"        # copies many items out: refused for a role that withholds any item data
     NUMBERS = "numbers"  # scores of one split
     MEMORY = "memory"    # memory records: reserved tags
@@ -252,7 +260,7 @@ Phase 2 adds seven operations, and this phase adds one. After both, the app has 
 
 ### 3.3 The routes of the tuner roles
 
-The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/ops.py`), with the rules of section 3.1. Each line number was checked against the built app. A cell names the HT roles that need the route: Bu builder, Pr probe, Pl planner, An analyst, Br baseline review, De describe eval, Pm promote, Rw report writer. `–` means the route is not in the role. `R` is a read: a `GET`, or a `POST` that changes nothing. `W` is a write. "p2" is a route of phase 2, which has no line yet.
+The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/ops.py`), with the rules of section 3.1. Each line number was checked against the built app. A cell names the HT roles that need the route: Bu builder, Pr probe, Pl planner, An analyst, Br baseline review, De describe eval, Pm promote, Rw report writer. `–` means the route is not in the role. `R` is a read: a `GET`, or a `POST` that changes nothing. `W` is a write. A file with "phase 2" and no line is a route of phase 2: its path and its file are those of [kiln_apis.md](kiln_apis.md), and it has no line yet.
 
 | # | Method and path | Kiln file:line | R/W | build | plan | review | val | Mark |
 |---|---|---|---|---|---|---|---|---|
@@ -279,9 +287,9 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 21 | `GET BASE/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results` | `SS/eval_api.py:3076` | R | Bu Pr | Pl An | Br | – | `ROWS` |
 | 22 | `GET BASE/eval_inputs` | `SS/eval_api.py:2273` | R | Bu Pr | Pl An | Br | – | `ITEMS` |
 | 23 | `GET BASE/eval_inputs/{eval_input_id}` | `SS/eval_api.py:2320` | R | Bu Pr | Pl An | Br | – | `ITEM` |
-| 24 | `GET PROJ/skills/{skill_id}/files` | p2 | R | Bu | Pl An | Br | – | |
-| 25 | `GET PROJ/skills/{skill_id}/files/{path}` | p2 | R | Bu | Pl An | Br | – | |
-| 26 | One task run's trace as text | p2 | R | Bu Pr | Pl An | Br | – | `ITEM` |
+| 24 | `GET PROJ/skills/{skill_id}/files` | `SS/skill_api.py`, phase 2 | R | Bu | Pl An | Br | – | |
+| 25 | `GET PROJ/skills/{skill_id}/files/{path}` | `SS/skill_api.py`, phase 2 | R | Bu | Pl An | Br | – | |
+| 26 | `GET BASE/runs/{run_id}/trace_text` | `LS/run_api.py`, phase 2 | R | Bu Pr | Pl An | Br | – | `ITEM` |
 | 27 | `GET PROJ/code_tools` | `SS/code_tool_api.py:347` | R | Bu Pr | Pl An | – | – | |
 | 28 | `GET PROJ/skills` | `SS/skill_api.py:100` | R | Bu Pr | Pl An | – | – | |
 | 29 | `GET PROJ/rag_configs` | `LS/document_api.py:2296` | R | Bu Pr | Pl An | – | – | |
@@ -293,8 +301,8 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 35 | `GET /api/model_info/models` | `SS/model_info_api.py:35` | R | Bu Pr | Pl | – | – | |
 | 36 | `GET /api/model_info/model_details` | `SS/model_info_api.py:165` | R | Bu Pr | Pl | – | – | |
 | 37 | `GET /api/model_info/providers` | `SS/model_info_api.py:202` | R | Bu Pr | Pl | – | – | |
-| 38 | `GET BASE/run_configs/{run_config_id}/smell_check` | p2 | R | – | Pl | Br | – | |
-| 39 | `GET BASE/run_configs/{run_config_id}/eval_detectability` | p2 | R | – | Pl | – | – | `NUMBERS` |
+| 38 | `GET BASE/run_configs/{run_config_id}/smell_check` | `SS/smell_check_api.py`, phase 2 | R | – | Pl | Br | – | |
+| 39 | `GET BASE/run_configs/{run_config_id}/eval_detectability` | `SS/eval_api.py`, phase 2 | R | – | Pl | – | – | `NUMBERS` |
 | 40 | `POST /api/jobs/wait` | `SS/jobs/api.py:260` | R | Bu Pr | – | – | – | |
 | 41 | `GET /api/jobs/{id}` | `SS/jobs/api.py:411` | R | Bu Pr | – | – | – | |
 | 42 | `GET /api/jobs/{id}/errors` | `SS/jobs/api.py:476` | R | Bu Pr | – | – | – | |
@@ -303,7 +311,7 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 45 | `GET BASE/eval_results_summary` | `SS/eval_api.py:3262` | R | – | – | – | Pm Rw | `NUMBERS` |
 | 46 | `GET BASE/run_configs/{run_config_id}/eval_scores` | `SS/eval_api.py:3507` | R | – | – | – | Pm Rw | `NUMBERS` |
 | 47 | `GET BASE/run_configs/eval_scores` | `SS/eval_api.py:3535` | R | – | – | – | Pm Rw | `NUMBERS` |
-| 48 | `GET BASE/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison` | p2 | R | – | – | – | Pm Rw | `NUMBERS` |
+| 48 | `GET BASE/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison` | `SS/eval_api.py`, phase 2 | R | – | – | – | Pm Rw | `NUMBERS` |
 | W1 | `POST BASE/run_configs` | `SS/eval_api.py:2520` | W | Bu Pr | – | – | – | |
 | W2 | `PATCH BASE/run_configs/{run_config_id}` (rename) | `SS/eval_api.py:2609` | W | Bu | – | – | – | |
 | W3 | `POST BASE/prompts` | `LS/prompt_api.py:221` | W | Bu | – | – | – | |
@@ -311,10 +319,10 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | W5 | `POST PROJ/code_tools/{code_tool_id}/archive` | `SS/code_tool_api.py:417` | W | Bu | – | – | – | |
 | W6 | `POST PROJ/test_code_tool` (runs code, stores nothing) | `SS/code_tool_api.py:283` | W | Bu Pr | – | – | – | |
 | W7 | `PATCH PROJ/skills/{skill_id}` (archive) | `SS/skill_api.py:185` | W | Bu | – | – | – | |
-| W8 | `POST PROJ/skills/from_folder` | p2 | W | Bu Pr | – | – | – | |
+| W8 | `POST PROJ/skills/from_folder` | `SS/skill_api.py`, phase 2 | W | Bu Pr | – | – | – | |
 | W9 | `POST PROJ/memories` | `LS/memory_api.py:82` | W | Bu Pr | Pl An | – | – | `MEMORY` |
 | W10 | `PATCH PROJ/memories/{memory_id}` | `LS/memory_api.py:181` | W | Bu | Pl An | – | – | `MEMORY` |
-| W11 | `POST /api/jobs/evals/run` | `SS/jobs/api.py:284` | W | Bu Pr | – | – | – | section 10 |
+| W11 | `POST /api/jobs/evals/run` | `SS/jobs/api.py:284` | W | Bu Pr | – | – | – | none (section 10) |
 
 So the groups are: rows 1 to 8 `TUNER_ALL`; rows 9 to 26 `TUNER_TRAIN`; rows 27 to 37, W9 and W10 `TUNER_BUILD, TUNER_PLAN`; row 38 `TUNER_PLAN, TUNER_REVIEW`; row 39 `TUNER_PLAN`; rows 40 to 42 and W1 to W8 and W11 `TUNER_BUILD`; rows 43 to 48 `TUNER_VAL`. Each line also has `CHAT`.
 
@@ -323,13 +331,14 @@ Notes:
 - **Row 1.** HT's start-up check runs one session that only calls `/ping`. The route is in all four roles so that the session can use any role URL.
 - **Row 5 and row 21 for the probe.** The probe reads them today only inside the gateway's run tool. In the union it can call them directly.
 - **Rows 22 and 23.** The gateway reads train items from disk. These two routes take its place. The list has a filter by tag, not by split (`SS/eval_api.py:2288-2293`), so the agent reads the eval first and passes the filter of its train split.
-- **Row 23 for the review role.** The route returns the item's expected output. HT's baseline review has the item list and not the expected output today. After, only the role file keeps the expected output from the reviewer.
+- **Rows 22 and 23 for the review role (decided).** The two eval-input reads return an item's expected output with its input. HT's baseline review has the item list and not the expected output today. The `tuner_review` role has both reads, and nothing is blocked: the expected output of a train item is train data, and a block is only for what would break the withholding of val and test data. A read of a val or test item is refused for this role, as for every tuner role (6.1). What the reviewer's role file says about the expected output is guidance, and the component doc of phase 4 owns it.
 - **Rows 24 and 25 for plan and review.** Only the builder can read a skill's reference files today. The planner, the analyst and the baseline review read `SKILL.md` only.
 - **Row 34 is not in the review role.** HT's baseline review has no read of one task run, on purpose. It gets the trace as text (row 26).
 - **Rows 38 and 39.** HT's loop code puts the smell detections and the detectability rows in the planner's and the reviewer's input today. The routes are in the roles so that a role file may name them.
 - **Row 41** is new for HT: the gateway reads the job record from the answer of the wait. An agent needs it after a wait that timed out.
 - **Row 43** is in the val role only, as the gateway's statistics tool is today.
 - **W2 and W7** do a little more than their names say. `PATCH BASE/run_configs/{run_config_id}` also sets `starred` and the prompt's name (`SS/eval_api.py:583-592`). `PATCH PROJ/skills/{skill_id}` also sets the skill's name (`SS/skill_api.py:203-217`). Neither changes what a run config or a skill does.
+- **W11 (decided).** The build role has the eval job route with no rule on `judge` and no rule on `split`. Section 10 gives the reason.
 - **Routes that the gateway calls today and that are in no tuner role:** `POST BASE/run` (`LS/run_api.py:754`), the plain run route; `POST PROJ/add_code_trust` (`SS/eval_api.py:3563`), which is `NO_MCP`; `GET /api/available_models` (`SS/provider_api.py:420`), which the model info routes replace; and the seven routes of the removed eval-building role (`LS/spec_api.py:138`; `SS/eval_api.py:2030`, `:2158`, `:2654`, `:2981`, `:2811`; `LS/run_api.py:609`).
 
 ### 3.4 The routes that are `NO_MCP`
@@ -390,16 +399,16 @@ These are the routes that need a rule. Each has a mark. Section 6 gives the call
 | `ITEM` | `POST BASE/runs/{run_id}/feedback` | `LS/feedback_api.py:56` | – |
 | `ITEM` | `POST BASE/runs/{run_id}/generate_repair` | `SS/repair_api.py:49` | – |
 | `ITEM` | `POST BASE/runs/{run_id}/save_repair` | `SS/repair_api.py:160` | – |
-| `ITEM` | The trace as text of one task run | p2 | build, plan, review |
+| `ITEM` | `GET BASE/runs/{run_id}/trace_text` | `LS/run_api.py`, phase 2 | build, plan, review |
 | `ITEMS` | `GET BASE/eval_inputs` | `SS/eval_api.py:2273` | build, plan, review |
-| `ITEMS` | `GET BASE/runs` | `LS/run_api.py:573` | – |
-| `ITEMS` | `GET BASE/runs_summaries` | `LS/run_api.py:653` | – |
+| `EXCLUDE` | `GET BASE/runs` | `LS/run_api.py:573` | – |
+| `EXCLUDE` | `GET BASE/runs_summaries` | `LS/run_api.py:653` | – |
 | `BULK` | `GET /api/download_dataset_jsonl` | `SS/finetune_api.py:697` | – |
 | `BULK` | `POST BASE/eval_builder/judge_traces` | `SS/eval_builder_api.py:1404` | – |
 | `NUMBERS` | The four summary routes | `SS/eval_api.py:3227`, `:3262`, `:3507`, `:3535` | val |
 | `NUMBERS` | `GET BASE/evals/…/eval_config/{eval_config_id}/run_comparison` | `SS/eval_api.py:2901` | – |
-| `NUMBERS` | `…/paired_comparison` | p2 | val |
-| `NUMBERS` | `…/eval_detectability` | p2 | plan |
+| `NUMBERS` | `GET BASE/evals/…/run_config/{run_config_id}/paired_comparison` | `SS/eval_api.py`, phase 2 | val |
+| `NUMBERS` | `GET BASE/run_configs/{run_config_id}/eval_detectability` | `SS/eval_api.py`, phase 2 | plan |
 | `MEMORY` | The six memory routes | `LS/memory_api.py:82`, `:104`, `:148`, `:168`, `:181`, `:207` | section 3.3 |
 
 Routes that read an eval store and get **no rule**, with the reason. The test of section 12 pins this list, so a change to it is seen in review.
@@ -408,8 +417,8 @@ Routes that read an eval store and get **no rule**, with the reason. The test of
 |---|---|---|
 | `GET BASE/evals/{eval_id}/run_calibration`, `GET BASE/evals/{eval_id}/eval_configs_score_summary` | `SS/eval_api.py:3031`, `:3352` | They read the golden set (`eval.eval_configs_filter_id`), which is not a split (`SS/eval_api.py:3052-3058`, `:3378-3385`) |
 | `GET BASE/evals/{eval_id}/progress` | `SS/eval_api.py:3163` | Sizes and counts. No score and no item |
-| `POST /api/jobs/evals/run` | `SS/jobs/api.py:284` | A job on a withheld split is allowed: run, then give the user the link. The docstring says so (section 6.3) |
-| The job reads | `SS/jobs/api.py:225`, `:260`, `:411`, `:426`, `:445` | Counts and ids. A task run that a job made is read through `GET BASE/runs/{run_id}`, which has the rule |
+| `POST /api/jobs/evals/run` | `SS/jobs/api.py:284` | The owner's decision: no rule on `split` and none on `judge`, for any role (section 10). A job on a withheld split is allowed: run, then give the user the link. The docstring says so (section 6.3) |
+| The job reads | `SS/jobs/api.py:225`, `:260`, `:411`, `:426`, `:445` | Counts and ids. A task run that a job made is read through `GET BASE/runs/{run_id}` or `GET BASE/runs/{run_id}/trace_text`, which have the rule |
 | `GET /api/jobs/{id}/errors` | `SS/jobs/api.py:476` | Not mitigated, by decision (functional spec 5.7) |
 | The prompt generators | `SS/prompt_api.py:18`, `LS/prompt_api.py:357`, `SS/eval_api.py:2520` | The owner's decision. The cleanup project fixes the generators |
 | `GET BASE/tags`, `GET BASE/agent_overview`, `GET BASE/dataset_splits`, `GET BASE/finetune_dataset_info` | `LS/run_api.py:1007`, `SS/agent_api.py:533`, `SS/finetune_api.py:295`, `:501` | Counts and ids. No content |
@@ -485,6 +494,7 @@ class EvalAccess:
     def require_numbers(self, split: str) -> None
     def require_item(self, task: Task, item_key: ItemRef) -> None
     def require_items(self, task: Task, item_keys: Sequence[ItemRef]) -> None
+    def require_excluded_splits(self, excluded: Collection[str]) -> None
     def require_no_withheld_items(self, what: str) -> None
     def hidden_memory_tags(self) -> frozenset[str]
     def require_visible_tags(self, tags: Iterable[str] | None) -> None
@@ -493,7 +503,7 @@ class EvalAccess:
 
 - `eval_access` takes only the request, so it adds no parameter to any operation.
 - `item_key` accepts an `ItemKey` or a loaded record. The helper finds the key of a record itself (section 5.3), so a handler passes what it loaded.
-- Two methods are more than the architecture lists. `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a reserved tag (section 7.2).
+- Three methods are more than the architecture lists. `require_excluded_splits` is the call for the two run lists: it answers "which splits must this caller exclude?" by a test of the splits that the request excludes (6.1). `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a reserved tag (section 7.2).
 - `EvalAccess` raises `HTTPException(403)`. It is code of the HTTP layer, like `task_from_id`: a route handler calls it, and service code and job workers do not. The test of membership itself is in `withheld.py`, which knows nothing of HTTP.
 - An app that was built without the guard (a small test app) has no `request.state.role`. `eval_access` then uses `NO_ROLE`, so existing tests of single routers do not change.
 
@@ -505,6 +515,7 @@ class EvalAccess:
 | `require_numbers(split)` | Raise when `split` is in the role's `withheld_number_splits` |
 | `require_item(task, item_key)` | Return at once when the role withholds no item data. Else find the item (5.3) and test it (5.2). Raise when it is withheld |
 | `require_items(task, item_keys)` | The same test for each entry. Count the withheld ones. Raise once, with the count, when the count is not zero. Nothing is returned in part |
+| `require_excluded_splits(excluded)` | Raise when a name of the role's `withheld_item_splits` is not in `excluded`. The text names the parameter and the value to pass. The method loads no item and tests none: the handler leaves the runs out (6.1) |
 | `require_no_withheld_items(what)` | Raise when the role's `withheld_item_splits` is not empty |
 | `hidden_memory_tags()` | Return the role's `reserved_memory_tags` |
 | `require_visible_tags(tags)` | Raise when a tag of `tags` is in the role's `reserved_memory_tags`. `None` and an empty list pass |
@@ -555,7 +566,7 @@ No other route returns the inline fields. So a legacy record needs no code of it
 
 | Call | Work for a role that withholds | Work for `NO_ROLE` and `open` |
 |---|---|---|
-| `require_rows`, `require_numbers`, `require_no_withheld_items`, the three memory methods | A set test | A set test |
+| `require_rows`, `require_numbers`, `require_excluded_splits`, `require_no_withheld_items`, the three memory methods | A set test | A set test |
 | `require_item` with a loaded `EvalInput` or dataset run | One load of the task's evals (a few files, cached by modification time), then one filter call for each different filter | None |
 | `require_item` with a trace, a score record or a key | The same, and one load by id. A load by id reads the folder's file list and uses the id cache (`libs/core/kiln_ai/datamodel/basemodel.py:780-800`) | None |
 | `require_items` with N items | One load of the evals, then N times the filter calls, in memory | None |
@@ -579,22 +590,29 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 | `get_run_chain` | `LS/run_api.py:475` | `require_item(task, run)`, after the load of the named run | Loaded | T3 |
 | `update_run` | `LS/run_api.py:848` | `require_item(task, run)`, before `update_run_util` (`:872`) | Loaded | T3 |
 | `run_task` | `LS/run_api.py:754` | `require_item(task, parent_task_run)`, after `:802-821`, only when `parent_task_run_id` is set | Loaded | T3 |
-| `get_runs` | `LS/run_api.py:573` | `require_items(task, runs)`, after the cut to `limit` | Loaded | T4 |
-| `get_runs_summary` | `LS/run_api.py:653` | `require_items(task, runs)`, before the summaries are made | Loaded | T4 |
+| `get_runs` | `LS/run_api.py:573` | `require_excluded_splits(exclude_eval_sets)`, first line. The handler then leaves out the runs of the splits that the request names, with the code of phase 2 | Request | T8 |
+| `get_runs_summary` | `LS/run_api.py:653` | The same | Request | T8 |
 | `list_feedback`, `create_feedback` | `LS/feedback_api.py:34`, `:56` | `require_item(task, run)`. `_run_from_ids` (`:25-30`) returns the task as well | Loaded | T3 |
 | `run_repair`, `post_repair_run` | `SS/repair_api.py:49`, `:160` | `require_item(task, run)`, after `task_and_run_from_id` | Loaded | T3 |
-| The trace as text | p2 | `require_item(task, run)` | Loaded | T3 |
+| The trace as text | `GET BASE/runs/{run_id}/trace_text`, `LS/run_api.py` (phase 2) | `require_item(task, run)`. The handler also loads the task | Loaded | T3 |
 | `download_dataset_jsonl` | `SS/finetune_api.py:697` | `require_no_withheld_items("the dataset download")`, first line | Request | T5 |
 | `judge_traces` | `SS/eval_builder_api.py:1404` | `require_no_withheld_items("the judge trace stream")`, before the response is built | Request | T5 |
 | `get_eval_config_score_summary`, `get_eval_results_summary`, `get_run_config_eval_scores`, `get_all_run_configs_eval_scores` | `SS/eval_api.py:3227`, `:3262`, `:3507`, `:3535` | `require_numbers(split)`. With no `split` the value is `test`, the default of the parameter | Request | T2 |
 | `run_eval_config` | run comparison, `SS/eval_api.py:2901` | `require_numbers("test")`, first line | Request | T2 |
-| The paired comparison | p2 | `require_numbers(split)` | Request | T2 |
-| The detectability read | p2 | `require_numbers("train")`. No role withholds train numbers; the call keeps the rule true for a role that does | Request | T2 |
+| The paired comparison | `GET BASE/evals/…/run_config/{run_config_id}/paired_comparison`, `SS/eval_api.py` (phase 2) | `require_numbers(split)` | Request | T2 |
+| The detectability read | `GET BASE/run_configs/{run_config_id}/eval_detectability`, `SS/eval_api.py` (phase 2) | `require_numbers("train")`. No role withholds train numbers; the call keeps the rule true for a role that does | Request | T2 |
 | The memory handlers | section 7 | section 7 | | T6, T7 |
 
 - **The two routes that stream** (`run_eval_config`, `judge_traces`) return a streaming response. The call is made before the response object is built, so the refusal is a normal 403 and not an event after a 200.
 - **`delete_feedback`** (`LS/feedback_api.py:85`) returns nothing and gets no call.
-- **`run_eval_job`** gets no call for the split. Section 10 proposes one call for the judge.
+- **`run_eval_job`** gets no call: no rule on `split` and none on `judge` (section 10).
+- **The two run lists (decided).** Phase 2 adds an optional query parameter `exclude_eval_sets` to `GET BASE/runs` and `GET BASE/runs_summaries`; [kiln_apis.md](kiln_apis.md) owns it. With it, the runs that are in one of the named splits of any eval of the task are left out, and no count of them is returned. The rule of this phase is one call:
+  - When the caller's role withholds item data, the request must name at least the role's withheld splits in `exclude_eval_sets`. It may name more.
+  - If it does, the handler leaves those runs out and answers.
+  - If it does not, the request is refused with a 403. The text T8 names the parameter and the value to pass, so that a caller finds it at once.
+  - A caller with no role, or with the `open` role, is not affected. For it the parameter stays optional.
+  - By the owner's rule, the block is only for an answer that would hold a run of a val or test split. Both lists return dataset runs only: `Task.runs()` leaves out the traces that an eval made (`libs/core/kiln_ai/datamodel/task.py:214-258`). So the runs of the named splits are every withheld record that a list can hold.
+  - This decision takes the place of "the two run lists fail in full" of the functional spec (5.3) and of the architecture (4.5).
 
 ### 6.2 The error texts
 
@@ -609,10 +627,12 @@ Each text has three parts: what was refused, why, and what to call in its place.
 | T5 | `Refused: <what>. It copies many items at once, and this connection does not read the items of every split. In its place: read the rows of a split you can read with the results endpoint. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 | T6 | `Refused: the memory tag "<tag>". It is reserved on this connection. In its place: save the record without this tag. The rule is in the Kiln skill: references/knowledge/memory.md.` |
 | T7 | `Refused: memory records with the tag "<tag>". This connection does not read them. In its place: list without this tag. The rule is in the Kiln skill: references/knowledge/memory.md.` |
+| T8 | `Refused: this list of runs, because the request does not leave out the runs of the <names> splits. This connection does not read those runs. In its place: send the same request with the query parameter exclude_eval_sets=<value>. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 
 - `<A>`: when the role may read the split's numbers, `read this split's result as numbers: a summary endpoint with split=<split>, or the paired comparison`. Else `work on the train split (split=train)`.
 - `<B>`: `read the numbers of a split you can read (<names>)`, with the split names that the role does not withhold. For the test split the text adds `The user can see test scores on the eval's page in the Kiln app.`
-- `<C>` for eval inputs: `pass filter_id with the filter of a split you can read; the eval's splits give each filter`. For runs: `read the train rows with the results endpoint (split=train), or read one run by its id`.
+- `<C>`: `pass filter_id with the tag filter of a split you can read, for example the train split; the eval's splits give each filter`. T4 is the text of the eval-input list only.
+- `<names>` and `<value>` of T8 are the role's withheld item splits, in the order train, val, test. For a role that withholds val and test they are `val and test`, and `val,test`. So the text holds `exclude_eval_sets=val,test`.
 
 ### 6.3 The docstring of the eval job route
 
@@ -642,9 +662,11 @@ These routes are simply out of the tuner roles, so a loop agent cannot change me
 
 ### 6.6 Routes that leave items out
 
-No route that returns eval items, rows or numbers leaves a withheld item out of its answer. Each one succeeds in full or fails.
+The two run lists leave runs out, and only because the request asks for it: the caller names the splits in `exclude_eval_sets` (6.1). So nothing is dropped in silence. The answer gives no count of the runs that it leaves out. This is the owner's decision, and it takes the place of the count that the functional spec asks for (5.4).
 
-The memory routes are the one place where a record is left out, and the answer does not count it. That is the rule itself, not an exception to it: a record with a reserved tag is hidden (functional spec 5.3), so the role sees the store as if the record did not exist. Section 7 gives the detail.
+No other route that returns eval items, rows or numbers leaves a withheld item out of its answer. Each one succeeds in full or fails.
+
+The memory routes are the other place where a record is left out, and the answer does not count it. That is the rule itself, not an exception to it: a record with a reserved tag is hidden (functional spec 5.3), so the role sees the store as if the record did not exist. Section 7 gives the detail.
 
 ## 7. Memory
 
@@ -746,7 +768,7 @@ class TmpFileStore:
 - **The role is never free text.** `save` gets the name of a `ConnectionScope`, which is a key of `ROLES` or the default. The endpoint has refused every other name before the tool runs.
 - **The clean-up** (`_purge`, `:81-103`) removes the regular files directly in the root, as today, and the regular files directly in each sub-folder. The first part removes files that an older Kiln saved in the root. It does not follow a symlink, does not go deeper than one level, and never removes a folder.
 - **The folders are made at start.** `KilnMcpServer.run` calls `purge_all` and then `ensure_folders(ROLES)`, in a thread, when the app's lifespan starts. So all six folders exist before any agent session starts. HT builds an agent CLI's file rules from the folders that exist at that moment. When a folder cannot be made, the server logs a warning and starts; a later save fails with the same error that a save gives today.
-- A REST request with no role saves no file: only the MCP tool saves, and every MCP connection has a role. So there are six folders.
+- **Six folders: one for each role, and none for "no role".** A REST request with no role saves no file: only the MCP tool saves, and every MCP connection has a role. The functional spec (5.6) gives a request with no role a sub-folder too; that folder is not made.
 
 ### 9.2 The info route
 
@@ -781,19 +803,15 @@ class McpInfo(BaseModel):
 - `SS/test_kiln_mcp_mount.py:81-85`: after the lifespan starts, the test folder holds six empty folders and no file.
 - `SS/test_mcp_info_api.py` (new): the answer has one entry for each role of `ROLES`; each folder is under the test's temp root and exists after start; `default_url_path` is `/mcp`; a request with any role header gets a 403.
 
-## 10. The limit on judged eval jobs (Proposed)
+## 10. The eval job route: no limit
 
-**Proposed. It waits for the owner. Nothing in sections 1 to 9 depends on it.**
+**Decided by the owner.** No role has a limit on eval jobs. The build role has `POST /api/jobs/evals/run` (W11 of 3.3) with no rule on `judge` and no rule on `split`. The `chat` and `open` roles have the route in the same way.
 
-The build role has `POST /api/jobs/evals/run`, to run one train item with `judge: false`. With that route a builder or a probe can also start a judged eval job. No HT role that stays can do that today.
-
-- **One more setting of a role:** `judge_free_eval_jobs_only: bool = False`. It is true for `tuner_build` and false for every other role and for `NO_ROLE`.
-- **One more method of the helper:** `require_eval_job(self, judge: bool) -> None`. It raises a 403 when the setting is true and `judge` is true.
-- **One call:** `run_eval_job` (`SS/jobs/api.py:284`) calls `access.require_eval_job(params.judge)` as its first line. `EvalJobParams.judge` defaults to true (`SS/jobs/workers/eval.py:120-167`), so a request that leaves `judge` out is refused for the build role.
-- **The text:** `Refused: an eval job with a judge. This connection starts eval jobs only to run the task on items. In its place: send "judge": false. The rule is in the Kiln skill: references/knowledge/train_val_test.md.`
-- **Tests:** the route for each role of `ROLES`, with `judge` true and false; the role that has the setting gets a 403 for true and a 201 for false.
-
-It is the same pattern as the other rules: a setting, a question to the helper, and no role name in the handler.
+- **The reason.** HT's role file tells the agent to run train items only, without a judge. If an agent does otherwise, the withheld data stays withheld, because it cannot read the traces or the numbers of a val or test job. So by the owner's rule there is nothing to block, and the limit is guidance.
+- **What follows in the code.** A role has no setting for eval jobs. The helper has no method for them. `run_eval_job` (`SS/jobs/api.py:284`) gets no call and no refusal text.
+- **What keeps the data withheld.** A task run that a job made from a val or test item is refused by `require_item` (5.3). The rows of a val or test split are refused by `require_rows`, and the numbers by `require_numbers` or by the route map: the build role has no summary route (3.3). The job reads return counts and ids (3.5).
+- **What an agent can now do.** With the route, a builder or a probe can start a judged eval job, or a job on a val or test split. No HT role that stays can do that today. This is accepted.
+- **The test** is in `SS/jobs/test_api.py` (section 12): a job that a request with a role starts runs a withheld split, and the read of its driven run is refused.
 
 ## 11. What users and the skill see
 
