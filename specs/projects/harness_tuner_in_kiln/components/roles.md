@@ -515,7 +515,7 @@ class EvalAccess:
 
 - `eval_access` takes only the request, so it adds no parameter to any operation.
 - `item_key` accepts an `ItemKey` or a loaded record. The helper finds the key of a record itself (section 5.3), so a handler passes what it loaded.
-- Three methods are more than the architecture lists. `require_excluded_splits` is the call for the two run lists: it answers "which splits must this caller exclude?" by a test of the splits that the request excludes (6.1). `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a hidden tag (section 7.2).
+- The methods are those of the architecture (4.4). `require_excluded_splits` is the call for the two run lists: it answers "which splits must this caller exclude?" by a test of the splits that the request excludes (6.1). `require_no_withheld_items` is the call for the two `BULK` routes, which the architecture refuses "for a role that withholds any item data". `require_visible_tags` is the call for a memory list that asks for a hidden tag (section 7.2).
 - `EvalAccess` raises `HTTPException(403)`. It is code of the HTTP layer, like `task_from_id`: a route handler calls it, and service code and job workers do not. The test of membership itself is in `withheld.py` and in the shared module that it calls (5.2). Neither knows anything of HTTP.
 - An app that was built without the guard (a small test app) has no `request.state.role`. `eval_access` then uses `NO_ROLE`, so existing tests of single routers do not change.
 

@@ -143,7 +143,7 @@ NO_ROLE: Role            # withholds nothing; used when a request names no role
 - Each route declares its roles in its `openapi_extra`, beside the agent policy it declares today. New helpers in `kiln_server/utils/agent_checks/` build the value, so a route line stays one line, for example `openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL)`.
 - Named groups keep the choice short: in no role; chat and open; all four tuner roles; the train-side tuner roles; and the single role names. The component doc gives the names.
 - Today's block list for MCP (`x-mcp-policy`, 30 routes) becomes `NO_MCP`. The old key and its helpers are removed. The generator of the skill's API reference, which leaves blocked routes out, reads the new declaration: a route that is not in `chat` gets no endpoint doc.
-- All 272 operations get a declaration in this phase. Most are `CHAT`. The lists of the four tuner roles are in the component doc; they come from the gateway's lists of today (40 to 14 routes for each role).
+- All 272 operations get a declaration in this phase. Most are `CHAT`. The lists of the four tuner roles are in the component doc; they come from the gateway's lists of today, and are far shorter than `CHAT`: 51 routes for `tuner_build`, 37 for `tuner_plan`, 24 for `tuner_review` and 14 for `tuner_val`, with the routes of phase 2.
 - The new key appears in `/openapi.json` only. The web client's schema and the API reference ignore unknown keys, so they do not change.
 
 ### 4.3 The guard
@@ -167,8 +167,10 @@ class EvalAccess:
     def require_numbers(self, split: str) -> None         # raises 403 when numbers of the split are withheld
     def require_item(self, task, item_key) -> None        # raises 403 when the item is in a withheld split of any eval of the task
     def require_items(self, task, item_keys) -> None      # the same for a list: fails in full
-    def splits_to_exclude(self) -> frozenset[str]         # the splits a list of runs must leave out for this caller
+    def require_excluded_splits(self, excluded) -> None   # the two run lists: raises 403 unless the request excludes each split whose item data is withheld
+    def require_no_withheld_items(self, what) -> None     # the bulk routes: raises 403 for a role that withholds any item data
     def hidden_memory_tags(self) -> frozenset[str]
+    def require_visible_tags(self, tags) -> None          # raises 403 when a memory request asks for a hidden tag
     def require_writable_tags(self, tags) -> None
 ```
 
