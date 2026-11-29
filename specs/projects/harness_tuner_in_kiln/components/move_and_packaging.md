@@ -57,7 +57,7 @@ The move is one commit in the Kiln repository. It takes the files at one named c
 - `app/harness-tuner/` gets no `__init__.py`. A folder name with a hyphen cannot be imported, so it cannot shadow a library on the desktop build's `--paths=.` path. `app/mcp/` needs a test for this; HT's folder does not.
 - Kiln's root `.gitignore:24` ignores every file named `.mcp.json`. HT ships one as package data: `src/kiln_harness_tuner/agent_files/claude/.mcp.json`, which `install_agents.py:253-269` reads. A plain `git add` leaves it out in silence. HT's `.gitignore` gains one line that keeps it: `!src/kiln_harness_tuner/agent_files/claude/.mcp.json`. No other tracked file of HT is ignored by Kiln's root rules (checked with `git check-ignore` on all 1,342 paths).
 
-**The licence** (decided by the owner, 2026-11-29). HT's code comes into `app/` and is under the licence of that folder. HT's own licence file, the licence fields of its `pyproject.toml` and its licence test (`tests/test_license_metadata.py`) are not brought along. The owner named the licence file, the licence fields and the licence test. This document applies the same to the other things that the test pins, and to the two lines of the README that state HT's own licence: `.github/CLA.md`, the "Licence" section of `CONTRIBUTING.md`, and the README's licence badge and licence line. **Proposed, to be confirmed by the owner.** Each other place in this document that touches the subject points here.
+**The licence** (decided by the owner, 2026-11-29). HT's code comes into `app/` and is under the licence of that folder. HT's own licence file, the licence fields of its `pyproject.toml` and its licence test (`tests/test_license_metadata.py`) are not brought along. The same holds for every other statement of a licence of HT's own, and for every mention of MIT: `.github/CLA.md`, the "Licence" section of `CONTRIBUTING.md`, and the README's licence badge and licence line. Phase 1 searches HT's tree for `licen` and `MIT`, any case, and takes out each such statement. The code is simply under the `app/` folder. Each other place in this document that touches the subject points here.
 
 ### 1.3 Steps 3 to 5: the workspace
 
@@ -379,7 +379,7 @@ The launcher does not start the Kiln app. HT's own start-up check asks for a run
 | Console script | `harness-tuner` only. HT's workspace distribution has a script of the same name, so the launcher is **not** a dependency of the root project. A developer's `uv run harness-tuner` stays HT itself |
 | Dependencies | None. Standard library only (`urllib`, `hashlib`, `zipfile`, `subprocess`), so `uvx harness-tuner` stays quick |
 | Version | Kiln's version, as every package in the repository. It is higher than 0.6.0, so an upgrade of the old package gets the launcher |
-| Licence fields | Not set by this spec. The PyPI package of today declares a licence. What the launcher's metadata declares is the owner's decision, made by a person in phase 7 |
+| Licence fields | None, and no mention of MIT (1.2). The launcher's folder is under `app/` too |
 | README | `app/harness-tuner-launcher/README.md`. It is HT's README of today, with the edits below |
 | Publishing | Not known. The repository has no workflow and no document that publishes to PyPI, for any package. HT is released by hand today: `uv build`, `uv publish`, a tag (HT's `.github/RELEASING.md`). Phase 7 writes the launcher's steps in its folder |
 

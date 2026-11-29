@@ -14,7 +14,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 - **A replicate** is one of several stored result records of one item, for one run config and one judge config. **Room** is the number of items that are not at the best value of a score. **The floor** is the fewest changed items, all one way, that a paired test can call significant.
 - **Pinned** means: an HT test fixes the value, and a Kiln test fixes the same value.
 - HT changes nothing in this phase. In phase 4 HT's own code imports the shared functions that 1.3 names. It does not call the routes for them. So each shared function is a plain Python function: no HTTP, no `HTTPException`, no global state.
-- **Decided** means: the owner of the project made the decision. The document states it and does not ask it again. **Proposed** means: the owner has not been asked yet.
+- **Decided** means: the owner of the project made the decision. The document states it and does not ask it again.
 - Sections 2 to 13 give the files, models, algorithm, errors and tests of each part. Section 14 gives the agent policy and the generated files of every part.
 
 ## 1. Files and shared rules
@@ -432,18 +432,17 @@ Ports `validate_bundle` and `parse_skill_md` (`HT:skill_installer/bundle.py:99-1
 | F4 | No symlink under `references/` or `assets/`, and every entry is a folder or a regular file. A symlinked folder is not entered | `symlinked folder not allowed: {rel}` · `symlinked file not allowed: {rel}` · `not a regular file: {rel}` |
 | F5 | Each file has at most 4,194,304 bytes (4 MB) | `file too large: {rel} is {size} bytes (limit 4194304)` |
 | F6 | All files together, `SKILL.md` included, have at most 26,214,400 bytes (25 MB) | `folder too large: {total} bytes in all (limit 26214400)` |
-| F7 | The walk stops at entry 1,001. **Proposed, to be confirmed by the owner:** HT has no such rule and the functional spec names none; it stops a walk of a folder that is not a skill | `the folder has more than 1000 files and folders; it is not a skill folder` |
-| F8 | Every file is UTF-8 text, under `assets/` too. A file over F5 is not read | `file is not UTF-8 text: {rel}` |
-| F9 | `SKILL.md` exists at the root. Stop the `SKILL.md` rules | `the folder has no SKILL.md at its root` |
-| F10 | `SKILL.md` starts with `---\n`. Stop the `SKILL.md` rules | ``SKILL.md must start with a `---` front matter block that holds `name` and `description` `` |
-| F11 | The front matter closes with `\n---\n`. Stop the `SKILL.md` rules | ``SKILL.md front matter has no closing `---` line`` |
-| F12 | The front matter is YAML, and a mapping. Stop the key rules; F16 still runs | `SKILL.md front matter is not valid YAML: {error}` · `SKILL.md front matter must be a YAML mapping` |
-| F13 | The keys are exactly `name` and `description`; `description` is a string | ``SKILL.md front matter must hold exactly `name` and `description`; unexpected keys: {sorted keys}`` · ``SKILL.md front matter has no `name` `` · ``SKILL.md front matter has no `description` `` · ``SKILL.md front matter `description` must be a string`` |
-| F14 | `name` follows Kiln's skill name rules. Every failure is listed, from `skill_name_errors(name)` | The existing texts of `skill_name_validator` |
-| F15 | `description` has 1 to 1,024 characters | `description must have 1 to 1024 characters (it has {n})` |
-| F16 | The body after the front matter is not blank | `the SKILL.md body, after the front matter, must not be blank` |
+| F7 | Every file is UTF-8 text, under `assets/` too. A file over F5 is not read | `file is not UTF-8 text: {rel}` |
+| F8 | `SKILL.md` exists at the root. Stop the `SKILL.md` rules | `the folder has no SKILL.md at its root` |
+| F9 | `SKILL.md` starts with `---\n`. Stop the `SKILL.md` rules | ``SKILL.md must start with a `---` front matter block that holds `name` and `description` `` |
+| F10 | The front matter closes with `\n---\n`. Stop the `SKILL.md` rules | ``SKILL.md front matter has no closing `---` line`` |
+| F11 | The front matter is YAML, and a mapping. Stop the key rules; F15 still runs | `SKILL.md front matter is not valid YAML: {error}` · `SKILL.md front matter must be a YAML mapping` |
+| F12 | The keys are exactly `name` and `description`; `description` is a string | ``SKILL.md front matter must hold exactly `name` and `description`; unexpected keys: {sorted keys}`` · ``SKILL.md front matter has no `name` `` · ``SKILL.md front matter has no `description` `` · ``SKILL.md front matter `description` must be a string`` |
+| F13 | `name` follows Kiln's skill name rules. Every failure is listed, from `skill_name_errors(name)` | The existing texts of `skill_name_validator` |
+| F14 | `description` has 1 to 1,024 characters | `description must have 1 to 1024 characters (it has {n})` |
+| F15 | The body after the front matter is not blank | `the SKILL.md body, after the front matter, must not be blank` |
 
-- F2 to F7 read names, types and sizes only (`os.scandir`, `os.lstat`). After that each regular file inside F5 is read once. Reading stops when the bytes read pass the limit of F6. Where the platform has it, a file is opened with `os.O_NOFOLLOW`. The text in memory is the text that is checked and the text that is written.
+- F2 to F6 read names, types and sizes only (`os.scandir`, `os.lstat`). After that each regular file inside F5 is read once. Reading stops when the bytes read pass the limit of F6. Where the platform has it, a file is opened with `os.O_NOFOLLOW`. The text in memory is the text that is checked and the text that is written.
 - `skill_name_errors(name: object) -> list[str]` is new in `libs/core/kiln_ai/utils/validation.py`. It holds the checks of `skill_name_validator` (`validation.py:103-133`) in the same order and returns every failure. `skill_name_validator` then raises `ValueError(errors[0])`, so its behaviour does not change.
 
 ### 9.3 The write
@@ -487,7 +486,7 @@ Unknown skill on both routes: the 404 of `_get_skill` (`skill_api.py:91`).
 - `TestInstall`: `test_installed_tree_and_sidecar` (the skill loads with `Skill.from_id_and_parent_path`; `skill.body()` is the body; every other file is equal; `created_by` and the provenance are set), `test_skill_md_only_bundle_installs`, `test_rejection_writes_nothing`, `test_failure_during_the_write_cleans_up` (HT's `test_failure_after_staging_cleans_up`; here `save_to_file` is patched to raise, the new folder is gone and the skill list is unchanged), and a new case: `mkdir` patched to raise `FileExistsError` leaves the folder that exists as it was.
 - `TestExport`: `test_copies_the_bundle_without_the_identity_file` (the list has no `skill.kiln`, and reading it is 422), `test_refuses_an_unknown_or_malformed_id` (404), `test_refuses_a_symlink_inside_the_skill` (not listed; 422 on read).
 - Changed against HT: `test_non_utf8_reference_rejected_binary_asset_accepted` becomes a test that a file that is not UTF-8 is refused under `references/` and under `assets/`. `test_name_collision_via_sidecar_and_dirname` becomes a test that a second skill with the same name is created.
-- New: a relative path; 25 stray root entries give 20 lines and one count line, and no stray folder is walked; the guard of F7; each refusal of the path checks, with `..`, `%2e%2e`, a backslash and an absolute path; a nested reference file; a round trip: every file under `references/` and `assets/` of a created skill reads back equal, and `SKILL.md` reads back with the same name, description and body (Kiln builds its front matter again, so the file is not compared byte for byte).
+- New: a relative path; 25 stray root entries give 20 lines and one count line, and no stray folder is walked; each refusal of the path checks, with `..`, `%2e%2e`, a backslash and an absolute path; a nested reference file; a round trip: every file under `references/` and `assets/` of a created skill reads back equal, and `SKILL.md` reads back with the same name, description and body (Kiln builds its front matter again, so the file is not compared byte for byte).
 - Not ported: `test_bundle_outside_scratch`, `test_bundle_is_scratch_root_itself`, `test_provenance_args`, `test_id_collision_retries`, `TestSweep`, `TestSanitizeParity`, `TestServer`. `TestValidateSkillName.test_each_branch` becomes a test of `skill_name_errors` in `libs/core/kiln_ai/utils/test_validation.py`.
 
 `test_skill_api.py`: create end to end and read the skill back; the 422 holds two errors on two lines; an unknown parent is 400; an unknown project is 404; the answer has `tool_id`.

@@ -641,7 +641,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 
 ### 6.2 The error texts
 
-Each text has three parts: what was refused, why, and what to call in its place. It names the skill file with the rule. It does not say how to get another role. `LS/access/messages.py` builds each from the role's settings, not from its name.
+Each text but T8 has three parts: what was refused, why, and what to call in its place. It names the skill file with the rule. It does not say how to get another role. `LS/access/messages.py` builds each from the role's settings, not from its name.
 
 | Id | Text |
 |---|---|
@@ -652,14 +652,15 @@ Each text has three parts: what was refused, why, and what to call in its place.
 | T5 | `Refused: <what>. It copies many items at once, and this connection does not read the items of every split. In its place: read the rows of a split you can read with the results endpoint. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
 | T6 | `Refused: <what>. This connection cannot write the memory tag "<tag>", and cannot change a record that carries it. In its place: <D>. The rule is in the Kiln skill: references/knowledge/memory.md.` |
 | T7 | `Refused: memory records with the tag "<tag>". This connection does not read them. In its place: list without this tag. The rule is in the Kiln skill: references/knowledge/memory.md.` |
-| T8 | `Refused: this list of runs, because the request does not leave out the runs of the <names> splits. This connection does not read those runs. In its place: send the same request with the query parameter exclude_eval_sets=<value>. The rule is in the Kiln skill: references/knowledge/train_val_test.md.` |
+| T8 | `You do not have access to the eval <sets>. Pass <value> to get the records you can access.` |
 
 - `<A>`: when the role may read the split's numbers, `read this split's result as numbers: a summary endpoint with split=<split>, or the paired comparison`. Else `work on the train split (split=train)`.
 - `<B>`: `read the numbers of a split you can read (<names>)`, with the split names that the role does not withhold. For the test split the text adds `Test results are withheld from agents. The user can see them in the Kiln app: give the user the link to the compare view.`
 - `<C>`: `pass filter_id with the tag filter of a split you can read, for example the train split; the eval's splits give each filter`. T4 is the text of the eval-input list only.
 - T6 is the text of an unwritable memory tag. It has two forms. For a tag in the request, `<what>` is `a memory write with the tag "<tag>"` and `<D>` is `save the record without this tag`. For a tag on the stored record, `<what>` is `the update of memory <id>` and `<D>` is `leave this record as it is`.
 - T7 is the text of a hidden memory tag, for a list that asks for the tag.
-- `<names>` and `<value>` of T8 are the role's withheld item splits, in the order train, val, test. For a role that withholds val and test, `<names>` is `val and test`, and `<value>` is the repeated key that the route takes (`kiln_apis.md`, 12.1). So the text holds `exclude_eval_sets=val&exclude_eval_sets=test`, and for a caller of `call_kiln_api` it adds `query_params={"exclude_eval_sets": ["val", "test"]}`.
+- T8 is the owner's wording, and it is shorter than the other texts. `<sets>` and `<value>` come from the role's withheld item splits that the request did not name, in the order train, val, test. For one split: `You do not have access to the eval set 'test'. Pass exclude_eval_sets=test to get the records you can access.` For two, `<sets>` is `sets 'val' and 'test'` and `<value>` is the repeated key that the route takes (`kiln_apis.md`, 12.1): `exclude_eval_sets=val&exclude_eval_sets=test`. The text does not name a caller or a tool.
+- **A route's description says what the route does** (the owner's rule, 2026-11-29). It does not describe a caller, a role or a client: such text cannot be kept true. So the description of `exclude_eval_sets` says only that it is a filter (`kiln_apis.md`, 12.1). What a caller may not read is said in the error text, and guidance for agents is in the skill.
 
 ### 6.3 The docstring of the eval job route
 

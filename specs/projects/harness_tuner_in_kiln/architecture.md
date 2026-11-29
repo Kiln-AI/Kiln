@@ -338,7 +338,7 @@ Answered by the owner on 2026-11-27:
 
 Answered by the owner on 2026-11-29, after the component docs were drafted:
 
-- **HT's licence file and its licence test.** They are removed in the move. HT's code is in `app/`, under the licence of that folder. The move is not described as a licence removal: the code simply comes in under the folder's licence.
+- **HT's licence file and its licence test.** They are removed in the move, with every other statement of a licence of HT's own and every mention of MIT (its `CLA.md`, the licence section of its `CONTRIBUTING.md`, the README's badge and line; the launcher package too). HT's code is in `app/`, under the licence of that folder. The move is not described as a licence removal: the code simply comes in under the folder's licence.
 - **History.** The move is one commit, from one named commit of HT's repository. HT's git history is not imported.
 - **Test scores and a chat client.** A chat client cannot read test scores, and that is intended. The skill's guidance: it can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise. The skill files that tell a chat client to read and report test scores are changed to say this.
 - **Eval jobs of the build role: no limit.** The role file says to run train items only, without a judge. If an agent does otherwise, the withheld data stays withheld: it cannot read the traces or the numbers of a val or test job. **The rule behind this: a block is for what would break the withholding of val and test. Everything else is guidance.** The proposed setting "eval jobs without a judge only" is dropped.
@@ -349,6 +349,8 @@ Answered by the owner on 2026-11-29, after the component docs were drafted:
 - **The two run lists.** They get the parameter `exclude_eval_sets`. A caller whose role withholds item data must pass it; the runs of those splits are then left out, with no count. Without it the request is refused, and the error names the parameter, so that a caller finds it at once.
 - **A run in the middle of a multi-turn chain** is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the backlog.
 - **The opt-out URL** (`/mcp/open`) is written in `app/mcp/README.md` only.
+- **A route's description says what the route does.** It does not describe a caller or a role. The refusal of a run list says: "You do not have access to the eval set 'test'. Pass exclude_eval_sets=test to get the records you can access."
+- **A skill folder has two limits**, 4 MB for a file and 25 MB for the folder. No limit on the count of files.
 - **The gateway is deleted in phase 4, and no commit holds both paths.** Phases 4 to 6 are one branch, which merges after the proof. Nothing is kept for an unused gateway: the model catalogue package and the gateway's tests go in phase 4 too.
 - **The start-up check of the shapes of Kiln's answers** (`contract.py`) is removed in phase 4. One release has both, so there is no version check.
 - **The planner's entry text.** Only the text that Kiln's index does not hold is ported. The role file points to the existing documents for the rest.
