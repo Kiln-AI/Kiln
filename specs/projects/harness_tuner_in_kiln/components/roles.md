@@ -819,6 +819,10 @@ class McpInfo(BaseModel):
 
 After this phase a client on `/mcp` has the role `chat`. It can no longer read the items, result rows or traces of a val or test split, or the numbers of a test split. It gets a 403 with the reason and the call to use. It can read val scores as numbers (the routes of phase 2), and it can start an eval job on any split.
 
+- **Test scores (decided).** A chat client cannot read test scores, and that is intended. It can run a test eval and give the user the link to the compare view, but test results are withheld from agents, because agents are often used to optimise.
+- **The two run lists** answer for a chat client when the request passes `exclude_eval_sets=val,test`. Without it, the 403 names the parameter and the value (6.1).
+- **The dataset download** is refused. The user downloads the file in the app (11.2).
+
 ### 11.2 The skill text
 
 The skill tree is `MCP/skill/`. Every change to it follows `.agents/skills/knowledge-maintenance/SKILL.md`. The text is the same for every role, because `kiln_skill` does not depend on the role. So it says "by default".

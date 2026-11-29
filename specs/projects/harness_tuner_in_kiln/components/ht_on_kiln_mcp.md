@@ -652,7 +652,7 @@ HT's suite stays offline: no live server and no model spend.
 | `test_job_drives.py` | 462, 20 | Stays. `test_an_older_server_gets_judged_jobs_and_one_log_line` and `test_a_legacy_default_judge_falls_back_to_judged_jobs` go. The one gateway test (`:387`) stays until phase 6 |
 | `test_rc_inherit.py` | 242, 18 | Stays until phase 6 as it is |
 | `test_restrictions.py` | 707, 43 | Stays. A test of loop code that reads a run-folder file which loop code no longer writes (8.1, row 12) asserts the value in the context in its place. `TestTheGatewayEnforcesTheToolLock` (9 tests) and the tests of `write_restrictions` and `load_tool_lock` stay until phase 6 as they are |
-| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6 as they are. No line of them changes in phase 4: each piece that they import stays (section 2, and 8.1) |
+| `test_gateway.py`, `test_gateway_model_info.py` | 2,521, 106; 524, 25 | Stay until phase 6 as they are, and pass. Each piece that they import stays until then (section 2, and 8.1) |
 | `test_cli_reference.py`, `test_docs.py` | 345, 9; 388, 9 | Stay. The docs change, not the tests |
 | `fake_dispatcher.py` | 139 | Loses `eval_build` (`:99-100`) |
 | `packaging/smoke_installed_wheel.py`, `packaging/fake_claude.py` | 617; 119 | Rewritten: the fake CLI reads the `kiln` entry; the smoke test checks the console scripts that are left |
