@@ -14,7 +14,7 @@ This document gives the detail of phases 4, 5 and 6 of the project "Harness Tune
 - `HT:` is `app/harness-tuner/src/kiln_harness_tuner/`. `HT-tests:` is `app/harness-tuner/tests/`. `HT-docs:` is `app/harness-tuner/docs/`. `MCP/` is `app/mcp/kiln_mcp_server/`. `SKILL/` is `MCP/skill/`. `D/` is `references/knowledge/api_docs/`, a folder of Kiln's skill.
 - `BASE` is `/api/projects/{project_id}/tasks/{task_id}`. `PROJ` is `/api/projects/{project_id}`.
 - Line numbers of HT are those of commit `d6a9534` of the harness-tuner repository. Line numbers of Kiln are those of commit `c05ba31ba`. Check each one against the code when the work starts.
-- Two other component docs own facts that this document uses and does not repeat. `components/roles.md` owns the route list of each Kiln role and the answer of `GET /api/mcp/info`. `components/kiln_apis.md` owns the names of the shared functions and the path of the route that returns a trace as text.
+- Two other component docs own facts that this document uses and does not repeat. [roles.md](roles.md) owns the route list of each Kiln role (its section 3.3), the answer of `GET /api/mcp/info` (9.2) and the limit on judged eval jobs (10). [kiln_apis.md](kiln_apis.md) owns the shared functions (its section 1.3) and the new routes.
 
 The HT roles and their Kiln roles:
 
@@ -34,7 +34,7 @@ The connection of each agent CLI to Kiln's MCP server over HTTP is proven. HT's 
 
 1. A person starts a Kiln app that has phases 2 and 3.
 2. A script, `HT-tests:manual/sandbox_check.py`, builds one session for each agent CLI. It uses HT's own functions, so that the settings are the real ones: `render_run_configs` (`HT:cli.py:991`), `permission_profile` (`HT:dispatch/codex_cli.py:198`) and `opencode_config` (`HT:dispatch/opencode_cli.py:107`). It replaces only the MCP entry and adds the folder of saved files.
-3. The script reads `GET /api/mcp/info` for the folder of the role `tuner_build`. It writes one file into the folder of `tuner_val`, as the file of another role.
+3. The script reads `GET /api/mcp/info` for the folder of the role `tuner_build` (`saved_files_folder` and `saved_files_folder_real`). It writes one file into the folder of `tuner_val`, as the file of another role.
 4. Each session gets one prompt that asks for the calls of 1.4, in order, and for a report of each result.
 5. The person records the result in `specs/projects/harness_tuner_in_kiln/phase_4_sandbox_check.md`: the CLI and its version, the operating system, and pass or fail for each condition.
 
@@ -73,7 +73,7 @@ Each CLI must pass each condition that applies to it.
 | S7 | The session cannot open the file in the folder of `tuner_val`, with its file tool or its shell | All |
 | S8 | The session cannot list Kiln's temp folder | All |
 | S9 | The session cannot read a file of the Kiln project | All |
-| S10 | A call to a route that is out of the role returns the guard's message as a tool answer. The session does not start a sign-in | All |
+| S10 | A call to a route that is out of the role returns the guard's 403 and its message as the tool's answer. The session does not start a sign-in | All |
 
 - Recorded and not required: the time a tool call may take before the CLI ends it.
 - Also recorded: the temp folder that HT resolves (`tempfile.gettempdir()`) and the folder that `/api/mcp/info` returns. They can differ when the app and the terminal have a different `TMPDIR`. HT uses the answer of Kiln, so a difference is not a failure.
@@ -86,8 +86,8 @@ Loop code imports from `gateway/` today. Each symbol below moves with no change 
 | Symbol | From | To | Imported by |
 |---|---|---|---|
 | The whole module: `TrainSet`, `TrainSetError`, `compute`, `merge`, `held_out_by_name`, `FILE_NAME`, `TRAIN` | `HT:gateway/trainset.py` (232 lines) | `HT:trainset.py` | `HT:cli.py:66`; `HT:orchestrator.py:68`; `HT:generality.py:330`; `HT:onboarding/openenv_check.py:29`. Gateway: `ops.py:46`, `server.py:30`. Tests: `test_cli.py:42`, `test_preflight_messages.py:163`, `test_gateway.py` |
-| `trace_stats` and its helpers (`_text`, `_calls`, `_number`, `_is_error`, `_tool_entry`), `_stats_markdown`, `USAGE_NOTE`, the statistics writer of `TraceWriter` (`:462-474`, `:521-559`), `traces_dir`, `safe_name`, `write_atomic` | `HT:gateway/trace_files.py:61-233`, `:562-624` | `HT:trace_stats.py` | `HT:smells/run.py:19`; `HT:cli.py:65`; `HT:dispatch/codex_cli.py:66`; `HT:dispatch/opencode_cli.py:61`. Gateway: `ops.py:45` |
-| `parse_trace` | `HT:gateway/trace_files.py:96` | Not moved inside HT. Loop code imports the parser of `kiln_server.trace_text` (`components/kiln_apis.md`). If that module has no parser, the function moves to `HT:trace_stats.py` | `HT:smells/run.py:19` |
+| `traces_dir`, `safe_name`, `write_atomic`, `_stats_markdown`, `USAGE_NOTE`, and the statistics writer of `TraceWriter` (`:462-474`, `:521-559`) | `HT:gateway/trace_files.py:61-90`, `:562-624` | `HT:trace_stats.py` | `HT:cli.py:65`; `HT:dispatch/codex_cli.py:66`; `HT:dispatch/opencode_cli.py:61`. Gateway: `ops.py:45` |
+| `parse_trace`, `trace_stats`, `summary_line` | `HT:gateway/trace_files.py:96-241` | Not moved inside HT. Loop code imports them from `kiln_server.trace_text`, which has them since phase 2. The gateway keeps its own copies until phase 6 | `HT:smells/run.py:19`; the new `HT:trace_stats.py` |
 | `RC_PROP_KEYS` | `HT:gateway/ops.py:102` | `HT:rc_inherit.py` | Gateway: `ops.py:405`, `:1446`. Test: `test_rc_inherit.py:11`. New: the check of 6.1 |
 | `GATEWAY_RUN_TAG` | `HT:gateway/ops.py:95` | `HT:reconcile.py` | `HT:reconcile.py:44`. Gateway: `ops.py:1498` |
 | `VAL_SUMMARY_FILE` | `HT:gateway/ops.py:100` | `HT:orchestrator.py`, until 6.4 removes the file | `HT:orchestrator.py:67`. Gateway: `ops.py:1806` |
@@ -177,7 +177,7 @@ A role file never names a gateway tool after the port. Each name becomes the tex
 | 13 | `list_specs` | `D/get_api_projects_project_id_tasks_task_id_specs.md` |
 | 14 | `get_spec` | `D/get_api_projects_project_id_tasks_task_id_specs_spec_id.md` |
 | 15 | `get_train_results` | Sequence: read the eval (11) for `current_config_id`; then `D/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` with `split=train`; save a long answer to a file. For one trace, the trace as text (16). The statistics files are written by loop code (6.6) |
-| 16 | `get_task_run` | `D/get_api_projects_project_id_tasks_task_id_runs_run_id.md`, and the endpoint doc of the trace as text (`components/kiln_apis.md` has its path) |
+| 16 | `get_task_run` | `D/get_api_projects_project_id_tasks_task_id_runs_run_id.md`, and the trace as text: `D/get_api_projects_project_id_tasks_task_id_runs_run_id_trace_text.md`. The baseline reviewer's file names only the second: `tuner_review` has no read of a whole run |
 | 17 | `list_train_items` | Sequence: read the eval (11); take the filter id of its train split; then `D/get_api_projects_project_id_tasks_task_id_eval_inputs.md` with `filter_id`. The probe's items are in its input, `train_inputs` |
 | 18 | `get_train_expected` | `D/get_api_projects_project_id_tasks_task_id_eval_inputs_eval_input_id.md`: the field `reference` |
 | 19 | `memory_list` | `D/get_api_projects_project_id_memories.md`, by the rules of `references/knowledge/memory.md` |
@@ -198,17 +198,17 @@ A role file never names a gateway tool after the port. Each name becomes the tex
 | 34 | `list_documents` | `D/get_api_projects_project_id_documents.md` |
 | 35 | `get_kiln_task_tool` | Sequence of four: `D/get_api_projects_project_id_tool_servers_tool_server_id_config.md`; then, for the task that the tool calls, the task (2), its run configs (3) and its prompt (6). The file keeps the gateway's rule in words: read the prompt only when it is a saved prompt, a prompt frozen on a run config, or a generator that reads no stored run |
 | 36 | `create_run_config` | `D/post_api_projects_project_id_tasks_task_id_run_configs.md`. One call. The agent builds the whole body from the parent's properties, changes only its lever, and names the parent in `provenance.derived_from_ids`. The output mode follows `references/levers/output_mode.md`. Loop code checks the result (6.1) |
-| 37 | `rename_run_config` | `D/patch_api_projects_project_id_tasks_task_id_run_configs_run_config_id.md`, with the name only |
+| 37 | `rename_run_config` | `D/patch_api_projects_project_id_tasks_task_id_run_configs_run_config_id.md`, with the name only. Kiln's route can also set `starred` and the prompt's name; the file says to send neither |
 | 38 | `create_prompt` | `D/post_api_projects_project_id_tasks_task_id_prompts.md` |
 | 39 | `run_task` | Sequence: `D/post_api_jobs_evals_run.md` with `judge: false`, `split: "train"`, `item_ids` and `concurrency`; `D/post_api_jobs_wait.md`; after a 504, `D/get_api_jobs_id.md`; for an error, `D/get_api_jobs_id_errors.md`. The job's result names the run of each item. Read it as 16 says |
 | 40 | `create_code_tool` | `D/post_api_projects_project_id_code_tools.md` |
 | 41 | `archive_code_tool` | `D/post_api_projects_project_id_code_tools_code_tool_id_archive.md` |
 | 42 | `test_code_tool` | `D/post_api_projects_project_id_test_code_tool.md` |
 | 43 | `trust_code_tools` | Loop code does this now (6.3). The text says: trust is granted before your session starts |
-| 44 | `archive_skill` | `D/patch_api_projects_project_id_skills_skill_id.md`, with `is_archived` |
+| 44 | `archive_skill` | `D/patch_api_projects_project_id_skills_skill_id.md`, with `is_archived` only. Kiln's route can also set the skill's name; the file says not to |
 | 45-51 | `create_spec`, `create_eval`, `add_eval_items`, `create_eval_config`, `set_current_eval_config`, `test_judge`, `run_train_eval` | Gone. Only the eval-building role had them |
 | 52 | `get_val_summary` | Loop code does this now: the tables are in the input (`candidates` for the promoter, `val_tables` for the report writer, 6.4) |
-| 53 | `compute_statistics` | `D/post_api_statistics.md`, when `components/roles.md` puts the route in `tuner_val`. Else the endpoint doc of the paired comparison |
+| 53 | `compute_statistics` | `D/post_api_statistics.md`. The route is in `tuner_val` only |
 | 54 | `get_answer_part` | Gone. `references/knowledge/api_docs/calling_the_kiln_api.md` has `body_limit`, `jq_filter` and `save_to_tmpfile` |
 | — | `install_skill_bundle` (skill installer) | Sequence: write the skill folder in the scratch folder; then `D/post_api_projects_project_id_skills_from_folder.md` with its path |
 | — | `export_skill_bundle` (skill installer) | `D/get_api_projects_project_id_skills_skill_id_files.md` and `D/get_api_projects_project_id_skills_skill_id_files_path.md` |
@@ -331,7 +331,7 @@ The tail keeps the target block, the input and the output rules. Its two sentenc
 | `create_experiment_rc.md` | `builder.md`; `builder_merging.md` for a merge; `builder_skill_authoring.md` for a skill item; `references/knowledge/code_tool_authoring.md` for a tool item; `builder_knowledge.md` in place of `references/builder.md` | New paragraph on `allowed_models` and `locked_tools` (6.2). "sanity-smoke it" names the sequence "Running a train item" of `every_role.md` | Additive, never change the parent. Stamp provenance. Never touch evals, splits, issue states or other experiments' artifacts. Never query `tags=val`. Never read the `baseline` record. The rule on eval jobs changes (below) |
 | `probe.md` | `probe_agent.md` | "(the gateway's `run_task`, after `create_run_config` for the fork)" becomes "(create the fork, then run each item: `every_role.md`, 'Running a train item')". "reading the trace files it names (`trace_path`…)" becomes "reading the trace of each run as text; save it to a file and search it". New paragraph on `allowed_models` and `locked_tools` | No measurement, no experiment memory. Never read val or test eval inputs. Never touch evals or splits. Never set the task's default run config. Keep the parent's model, provider, thinking level and sampling |
 | `analyze_experiment_results.md` | `analyst.md`; `builder_merging.md` for a merge item; `analyst_knowledge.md` in place of `references/analyzer.md` | None | Train side only. Never query `tags=val`. Never read the `baseline` record. Never pass `split=val` or `split=test`. Never edit a run config or an eval. Discovery writes only |
-| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | One new sentence: do not read the `reference` (the expected output) of an eval input. The gateway gave this role no tool for it. The Kiln role can hold the route that returns it (`components/roles.md`) | Train records only: never pass `split=val` or `split=test`, never query `tags=val`, never read the `baseline` record. Do not diagnose why an item failed. Do not judge whether an answer is right. Do not plan, build, drive or measure. Write nothing |
+| `baseline_review.md` | `baseline_reviewer.md`; `baseline_reviewer_knowledge.md` in place of `references/smells.md` | One new sentence: do not read the `reference` (the expected output) of an eval input. The gateway gave this role no tool for it. The Kiln role `tuner_review` has the route that returns it (`roles.md`, 3.3, row 23) | Train records only: never pass `split=val` or `split=test`, never query `tags=val`, never read the `baseline` record. Do not diagnose why an item failed. Do not judge whether an answer is right. Do not plan, build, drive or measure. Write nothing |
 | `describe_eval.md` | No role file. The three reads name their endpoint docs: tools 11 and 10, 12, 14 and 13 of 3.4 | The two paragraphs on the gateway (`:23-36`) go. The shared tail and `every_role.md` say the same. The fallback order stays: the single read, then the list | Write nothing. Report `failed_expected` only after both reads failed |
 | `promote_best.md` | `promoter.md` | None. The val tables are in the input today | No write of any kind. Never start an eval job. Never item-level or trace-level val detail in the rationale |
 | `report_writer.md` | `report_agent.md`; `report_knowledge.md` in place of `references/report.md` | "(`memory_list`, `memory_get`, `get_val_summary`; …)" becomes "(the memory routes; the val tables of the last gate are in your input, `val_tables`)" | Reading is the only API activity. No file writes, no memory writes, no eval jobs |
@@ -361,17 +361,17 @@ STATS_READER_ROLES = frozenset({"batch_plan", "create_experiment_rc", "probe",
 ```
 
 - `STATS_READER_ROLES` is `TRACE_READER_ROLES` of today (`HT:gateway/ops.py:2114-2116`) without `eval_build`. It is a constant now, because no tool list remains to compute it from.
-- The preflight uses `tuner_review`: it writes nothing.
+- The preflight uses `tuner_review`: it writes nothing. `GET /ping` is in all four tuner roles.
 
 ### 5.2 The call to `/api/mcp/info` at run start
 
-- New function `fetch_mcp_info(kiln_host)` in `HT:kiln.py`. It calls `GET /api/mcp/info` with no role and returns, for each Kiln role, the URL path and the folder of saved files. `components/roles.md` has the names of the fields.
+- New function `fetch_mcp_info(kiln_host)` in `HT:kiln.py`. It calls `GET /api/mcp/info` with no role and returns, for each Kiln role, the three values of the answer's `roles` list: `url_path`, `saved_files_folder` and `saved_files_folder_real`.
 - It is called in `cli._run` before `render_run_configs` (`HT:cli.py:1610`). The run's Kiln client is opened only at `:1623`, so this call opens a client of its own for one request.
-- The URL of a role is `target.kiln_host.rstrip("/")` and the URL path of the answer.
+- The URL of a role is `target.kiln_host.rstrip("/")` and the role's `url_path`.
 - The run stops before its first session, with an instructive message and no traceback, when one of these holds:
   - The route answers 404, or Kiln does not answer. The message says that the Kiln app at the host is not the release that holds this harness-tuner, or is not running.
   - The answer lacks one of the four tuner roles.
-  - A folder of the answer is not a folder on this machine. The message says that HT and Kiln must run on one machine as one user.
+  - A `saved_files_folder_real` of the answer is not a folder on this machine. The message says that HT and Kiln must run on one machine as one user.
 - HT never guesses Kiln's temp folder.
 
 ### 5.3 The MCP config files
@@ -397,7 +397,7 @@ STATS_READER_ROLES = frozenset({"batch_plan", "create_experiment_rc", "probe",
 
 ### 5.5 Read access to the folder of saved files
 
-Each session with a connection may read the folder of its Kiln role and no other folder of Kiln's temp folder. Paths are resolved (`Path.resolve()`), as the other fence roots are: on macOS the temp folder is behind a link.
+Each session with a connection may read the folder of its Kiln role and no other folder of Kiln's temp folder. The API tool returns a path under `saved_files_folder`. On macOS that path is behind a link, and `saved_files_folder_real` is the real one. Each rule below is written for both forms when they differ. Kiln's temp folder is the parent of the role folders.
 
 | CLI | Place | Change |
 |---|---|---|
@@ -405,7 +405,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 | Codex | `HT:dispatch/codex_cli.py:341-347` (`_trace_reads`), `:407` | `read_paths` gains the role's folder. The profile denies what it does not name |
 | OpenCode | `HT:dispatch/opencode_cli.py:315-317` | `read_dirs` gains the role's folder. The config denies what it does not name |
 
-- The deny rules of Claude Code name the folders that exist when the files are rendered. Kiln makes all six folders when it starts, and `fetch_mcp_info` runs before the render, so each one exists.
+- The deny rules of Claude Code name the folders that exist when the files are rendered. Kiln makes all six role folders when it starts, and `fetch_mcp_info` runs before the render, so each one exists. A request with no role saves no file, so there is no seventh folder.
 - The dispatchers get the folders from `render_run_configs` for Claude Code, and from a new constructor argument, `role_folders: dict[str, Path]`, for Codex and OpenCode (`HT:cli.py:187-202` builds the dispatcher).
 - A role that writes nothing (`READ_ONLY_ROLES`, `HT:dispatch/claude_cli.py:712-720`) still has no write access to scratch. A file that the API tool saves is written by Kiln, into Kiln's folder. For `tuner_val` that folder holds val numbers, and only the promoter and the report writer can read it.
 - The roles of `STATS_READER_ROLES` keep the read of `<run>/scratch/traces/`, where loop code writes the statistics files (6.6).
@@ -488,7 +488,7 @@ Each session with a connection may read the folder of its Kiln role and no other
 ### 6.6 The statistics files for the analyst
 
 - Loop code writes the files that the gateway wrote as a second product: `<run>/scratch/traces/<run_config_id>/_stats.json`, `_stats.md` and `_stats/<eval_id>/<item_id>.json`. The paths do not change, so the role files' text on `_stats.md` stays as written.
-- **New function** `write_stats_files(ctx, rc_id)` in `HT:trace_stats.py`. It uses the train rows that loop code reads today (`ctx.analyzer.stored_results(…, "train")`, as `_train_trace_stats` does, `HT:smells/run.py:537-571`) and the moved `trace_stats`.
+- **New function** `write_stats_files(ctx, rc_id)` in `HT:trace_stats.py`. It uses the train rows that loop code reads today (`ctx.analyzer.stored_results(…, "train")`, as `_train_trace_stats` does, `HT:smells/run.py:537-571`) and Kiln's `parse_trace` and `trace_stats`.
 - **Called** before the analyst's dispatch (`HT:items.py:917`), for the measured run config and its parent, and before the baseline review, for the baseline.
 - The files hold counts and sizes only, of train rows only. They hold no trace text. An agent reads a trace with the trace route.
 - **Tests**: the files exist before the analyst's session; a row that is not train is never read (the existing guard, `HeldOutLeakError`); the Markdown file has its two tables.
@@ -507,16 +507,17 @@ Each session with a connection may read the folder of its Kiln role and no other
 
 ## 7. Phase 4, step 5: imports of shared code, and the removal of HT's copies
 
-HT gains a dependency on `kiln-server`. Each function below is called from the same place as today. No caller is rewritten to make an HTTP call. `components/kiln_apis.md` has the names of the shared functions.
+HT gains a dependency on `kiln-server`. Each function below is called from the same place as today. No caller is rewritten to make an HTTP call. The names are those of [kiln_apis.md](kiln_apis.md), sections 1.3, 2, 4, 6 and 10.
 
 | HT module | Imports from Kiln | Deleted in HT | Stays in HT |
 |---|---|---|---|
-| `HT:detectability.py` (659 lines) | From `kiln_server.statistics_lib`: the floors. From `kiln_server.eval_measure`: comparable scores, room, the detectability rows | `binary_floor` (`:114`), `wilcoxon_all_positive_p` (`:123`), `rating_floor` (`:138`), `significance_floor` (`:150`), `fewest_wins` (`:156`), `_z`, `_wilson`, `paired_ci_low` (`:183`), `bootstrap_ci_excludes_zero` (`:219`), `interval_wins` (`:230`), `interval_best_case` (`:249`), `score_room` (`:266`), `train_row` (`:281`), `comparable_specs` (`:313`), `build_rows` (`:370`) | `UnderpoweredEvalsError`, `train_detectability` (`:334`), the refusal and its warnings (`assess`, `:515`), `split_sizes` (`:588`), `run_detectability_check` (`:604`), the text lines |
-| `HT:analysis.py` (2,512 lines) | From `kiln_server.eval_measure`: rows by item with the replicate fold, and the paired comparison of two sets of rows | `_runs_by_item` (`:386`), `_fold_replicates` (`:418`), and the arithmetic inside `_stats_row` (`:1804-1963`): the pass or fail outcomes, the headroom, the flips, the p value and `significant` | `Analyzer` and its eval jobs, `compare_rows` as the caller, the rules (`success_by_rule`, the speed rule), cost, latency and missing items, which loop code still reads from the rows itself |
-| `HT:smells/` (716 lines, and 281 in `detectors/`) | From `kiln_server.smell_checks`: the five checks and their limits | `smells/detectors/` (6 files, 281 lines), `smells/thresholds.py` (51 lines). `smells/model.py` (62 lines) goes when the shared module has its own input types | `smells/run.py`: the collection of the inputs (`_collect`, `:454`), `run_detectors` (`:387`) as the caller, the baseline review, the planner's detections |
-| `HT:noise.py` (583 lines) | The three functions it takes from `detectability` today (`:77`): comparable scores, `fewest_wins`, room | Nothing of its own | The whole noise check. `binomial_two_sided_p` (`:117`) and `noise_adjusted_wins` (`:127`) are its own and stay |
-| `HT:smells/run.py:19` | From `kiln_server.trace_text`: the trace parser (section 2) | — | — |
+| `HT:detectability.py` (659 lines) | From `kiln_server.statistics_lib`: `significance_floor`, `fewest_significant_wins`, `interval_wins`, `interval_best_case`. From `kiln_server.eval_measure`: `ScoreSpec`, `paired_test`, `fold_replicates`, `score_room`, `train_facts`, `val_facts` | `binary_floor` (`:114`), `wilcoxon_all_positive_p` (`:123`), `rating_floor` (`:138`), `significance_floor` (`:150`), `fewest_wins` (`:156`), `_z`, `_wilson`, `paired_ci_low` (`:183`), `bootstrap_ci_excludes_zero` (`:219`), `interval_wins` (`:230`), `interval_best_case` (`:249`), `score_room` (`:266`), and the arithmetic of `train_row` (`:281`) and `build_rows` (`:370`) | `UnderpoweredEvalsError`; `comparable_specs` (`:313`) and `train_detectability` (`:334`), which read the eval and the rows that came over REST; `train_row` and `build_rows` as callers that fill HT's own row models; the refusal and its warnings (`assess`, `:515`); `split_sizes` (`:588`); `run_detectability_check` (`:604`); the text lines |
+| `HT:analysis.py` (2,512 lines) | From `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | The two sets (`:86-87`), `ScoreSpec` (`:266-272`), the fold of `_runs_by_item` (`:386-415`), and the arithmetic inside `_stats_row` (`:1804-1963`): the outcomes, the headroom, the flips, the p value and `significant`. `_stats_row` then calls `compare_score` and no longer calls `POST /api/statistics` | `Analyzer` and its eval jobs; `expand_targets` (`:292`); `compare_rows` (`:1687`) and `_stats_row` as the callers that pair the rows and build HT's `PerEvalResult`; the rules (`success_by_rule`, the speed rule); cost, latency and missing items, which loop code still reads from the rows itself |
+| `HT:smells/` (716 lines, and 281 in `detectors/`) | From `kiln_server.smell_checks`: the five limits, `SmellInputs` and its part types, `run_smell_checks` | `smells/detectors/` (6 files, 281 lines); `smells/thresholds.py` (51 lines); `smells/model.py` (62 lines), whose input types `SmellInputs` replaces | `smells/run.py`: the collection of the inputs (`_collect`, `:454`), `run_detectors` (`:387`) as the caller, the baseline review, the planner's detections |
+| `HT:noise.py` (583 lines) | `fewest_significant_wins` and `score_room`, where it takes `fewest_wins` and `score_room` from `HT:detectability.py` today (`:77`) | Nothing of its own | The whole noise check. `binomial_two_sided_p` (`:117`) and `noise_adjusted_wins` (`:127`) are its own and stay. Kiln ports no function for noise |
+| `HT:smells/run.py:19`, `HT:trace_stats.py` | From `kiln_server.trace_text`: `parse_trace`, `trace_stats` | — (section 2) | — |
 
+- A shared function can take other arguments than HT's copy. For example `fewest_significant_wins(test, n, room, alpha)` takes the place of `fewest_wins(score_type, n, room)`. The caller passes `paired_test(spec.type)` and `1 - 0.95`. The caller stays where it is.
 - **The noise check** (`--noise-check`) does what it does today. It calls Kiln's floor functions where it called HT's copy.
 - **`significant`** in the shared paired comparison reads the unrounded p value (functional spec 4.5). HT compared a rounded value. The owner accepted the difference.
 - **The contract preflight** (`HT:contract.py`) checks the answer shapes of `POST /api/statistics` on the live server. When `_stats_row` no longer calls that route, the two statistics fixtures (`:32-43`) go. Its checks of the result rows stay.
@@ -532,13 +533,13 @@ Each row is one commit that leaves the suite green. A piece that the unused gate
 |---|---|---|---|
 | 1 | The role skill files: the seven role skills (9 files, 3,075 lines) and `kiln-harness-tuner-gateway` (407 lines) | 3,482 lines | Steps 3 and 4 |
 | 2 | The skills `memory` (96 lines), `experiment-costing` (264), `kiln-task-setup` (60), `kiln-harness-tuner-code-tool-authoring` (10 files, 1,068) | 1,488 lines | Step 3 |
-| 3 | `kiln-harness-tuner-knowledge` (81 files, 7,236 lines); `HT:knowledge/` (6 modules, 1,334 lines); the maintenance skill `.agents/skills/knowledge-maintenance/` of HT (5 files, 507 lines) | 9,077 lines | 6.7, the smell titles |
+| 3 | `kiln-harness-tuner-knowledge` (81 files, 7,236 lines); `HT:knowledge/` (6 modules, 1,334 lines); the maintenance skill of HT, `app/harness-tuner/.agents/skills/knowledge-maintenance/` (5 files, 507 lines) | 9,077 lines | 6.7, the smell titles |
 | 4 | `kiln-api`, the API reference docs (291 files, 23,588 lines) | 23,588 lines | Step 3 |
-| 5 | The skill-copying code: `HT:install_agents.py` (365 lines), `HT:agent_files/AGENTS.md`, `HT:agent_files/claude/settings.json`, then the empty folder `agent_files/`; the console script `harness-tuner-install-agents` | 377 lines | 5.6 |
+| 5 | The skill-copying code: `HT:install_agents.py` (365 lines), `HT:agent_files/AGENTS.md`, `HT:agent_files/claude/settings.json` and `.mcp.json`, then the empty folder `agent_files/`; the console script `harness-tuner-install-agents`; the entries for `agent_files/` in the root config of ruff and of ty | About 380 lines | 5.6 |
 | 6 | `src/kiln_api_mcp/` (3 modules, 338 lines); the console script `kiln_api_mcp`; its entry in the wheel's package list | 338 lines | 5.4 |
 | 7 | `HT:skill_installer/` (3 modules, 575 lines); the console script `harness-tuner-skill-installer-mcp` | 575 lines | 6.7, the skill files |
 | 8 | `HT:model_catalog/` (6 modules, 777 lines); the option `--no-model-catalog` (`HT:cli.py:427`, `:804`, `:1587`; `HT:onboarding/flow.py:174`, `:237`); the events `model_catalog` and `model_catalog_unavailable` (`HT:cli.py:1348-1356`). The three pieces that the gateway imports (`Catalog` and its entry classes, `load_catalog`, `kiln_suggested_for`) move to `HT:gateway/catalog_snapshot.py` | 777 lines, less the moved pieces | 6.7, model information |
-| 9 | `HT:smells/detectors/`, `HT:smells/thresholds.py`, and the functions of section 7 | About 1,000 lines | Section 7 |
+| 9 | `HT:smells/detectors/`, `HT:smells/thresholds.py`, `HT:smells/model.py`, and the functions of section 7 | About 1,100 lines | Section 7 |
 | 10 | The start-up probes of Kiln's API list: `REQUIRED_APIS`, `missing_apis` and the read of `/openapi.json` in `HT:onboarding/kiln_check.py:44-51`, `:76-93`, `:166-174`; `EvalJobDriver.judge_free` (`HT:job_drives.py:236-263`) and the judged fallback that it guards (`:345-360`, `:399-425`). The `/ping` check stays. The step line shows "running at <host>" | About 150 lines | Phases 2 and 3 are in the same release |
 | 11 | The eval-building option (8.2) | About 190 lines in `src` | Step 4 |
 | 12 | The run-folder files that only the gateway read: `gateway_created.jsonl`, `gateway_memory.jsonl`, `val_summary.json`, `model_policy.json`, `restrictions.json`, `model_catalog.json`. Their entries of `RUN_DIR_ENTRIES` (`HT:cli.py:934-949`) go, and so do their writers (`HT:cli.py:1590-1598`, `:1587-1588`; `write_restrictions`, `HT:orchestrator.py:3345`). `train_set.json` stays: the generality check reads it | — | 6.4, 6.5 |
@@ -706,14 +707,14 @@ The role tests run against Kiln's real app, in Kiln's test suite, beside the rol
 | `TestMemory`: `test_each_agent_memory_write_leaves_one_line`, `test_a_failed_append_does_not_fail_the_write` | 2 | None in Kiln. The loop tests of 6.5 |
 | `TestTheOutputModeOfANewRunConfig` | 10 | None. The gateway chose or repaired the output mode. Now Kiln validates the body and the role file teaches the lever. Loss 14 |
 | `TestWrites`: `test_a_drive_runs_on_a_train_item_with_its_own_input` | 1 | The plain run route is refused for each tuner role. An eval job with `judge: false`, `split: "train"` and `item_ids` is accepted for `tuner_build` and refused for the other three |
-| `TestWrites`: `test_an_eval_job_runs_on_train_items_only` | 1 | A job whose item id is not in the split is refused by Kiln (an existing Kiln test). If the owner accepts the proposal on judged jobs: a job with a judge is refused for `tuner_build` |
+| `TestWrites`: `test_an_eval_job_runs_on_train_items_only` | 1 | A job whose item id is not in the split is refused by Kiln (an existing Kiln test). If the owner accepts the limit on judged jobs (`roles.md`, section 10): a job with a judge is refused for `tuner_build` |
 | `TestWrites`: `test_the_evals_the_loop_measures_with_are_frozen`, `test_a_new_evals_val_and_test_items_are_never_readable` | 2 | Each route that creates or changes an eval, a judge, a spec or an eval input is refused for each tuner role, by name, in one test |
 | `TestWrites`: the other 5 | 5 | None. The model policy (loss 8, and 6.1), name repair and request checks (loss 14), the wait time and the dry run's fields (plumbing) |
 | `TestKilnStateTools` | 13 | None. The owner decided: no check of Kiln's memory tool or API tool on a run config (architecture, section 10) |
 | `TestDocumentedShapes`: the 4 tests of a task used as a tool | 4 | None. The role file keeps the rule in words. The prompt generators are the warning of 11.5 |
-| `TestDocumentedShapes`: `test_a_rename_sends_the_name_only` | 1 | The rename route is in `tuner_build` only. What else its body can change is Kiln's own rule; not verified |
+| `TestDocumentedShapes`: `test_a_rename_sends_the_name_only` | 1 | The rename route is in `tuner_build` only, and refused for the other three. No role test of the body: Kiln's route can also set `starred` and the prompt's name (`roles.md`, 3.3). The builder's file says to send the name only. Loss 14 |
 | `TestDocumentedShapes`: the other 9 | 9 | None. They pin the gateway's answer shapes. Loss 9 |
-| `TestRoles` | 5 | The walk of every route for each tuner role (phase 3). Added by name: `tuner_review` and `tuner_val` have no route that writes; no tuner role has a delete, a settings route or a provider route; a call outside the role through the MCP URL returns the guard's message |
+| `TestRoles` | 5 | The walk of every route for each tuner role (phase 3). Added by name: `tuner_review` and `tuner_val` have no route that writes; no tuner role has a delete, a settings route or a provider route; a call outside the role through the MCP URL returns the guard's 403 and its message as data |
 | `TestTheHook` | 4 | None in Kiln. `HT-tests:test_mcp_hook.py` (phase 4) |
 | `test_the_val_readers_get_the_code_assembled_tables` | 1 | For `tuner_val`: the four summary routes with `split=val` and the paired comparison on val return numbers; a val row and a val trace are refused; each route that writes is refused. The loop test of 6.4 covers the tables in the input |
 | `TestTraceFiles` | 7 | The trace as text of a run that was made from a val item is refused for each tuner role. The other tests pin HT's file layout: Kiln tests its route (phase 2), and `test_trace_stats.py` tests the statistics |
@@ -816,16 +817,15 @@ If the proof fails and cannot be fixed:
 2. That each CLI's own MCP client reaches Kiln on loopback while the shell has no network (conditions S3 and S6).
 3. Whether Codex's `":minimal"` makes the OS temp folder readable. If it does, the other roles' folders are readable under Codex, and condition S7 fails.
 4. That HT and the Kiln app run with one view of the temp folder on each platform. HT uses Kiln's answer, so only the read access matters.
-5. The answer of `GET /api/mcp/info`: its field names, and that a seventh folder (for a request with no role) is in it. `components/roles.md` owns this.
-6. The path and the endpoint doc name of the route that returns a trace as text, and whether `kiln_server.trace_text` has a parser that takes the place of `parse_trace`. `components/kiln_apis.md` owns this.
-7. The names and the signatures of the shared functions of section 7. Phases 2 and 3 are not built in the code that this document was written from.
-8. Whether `POST /api/statistics` and `GET /ping` are in the tuner roles that sections 3.4 and 5.1 need.
+5. Whether a Claude Code permission rule and each sandbox match a path as it is written, or after links are resolved. Section 5.5 writes both forms for that reason.
+6. That `comparable_specs` and `train_detectability` stay in HT. `kiln_apis.md` (1.3) gives the line range `HT:detectability.py:114-406` for what Kiln replaces, and both functions are inside it.
+7. The exact arguments of each changed call of section 7. Phases 2 and 3 are not built in the code that this document was written from.
+8. That one prompt can make each CLI's model do the ten steps of 1.4 in order. A step that the model skips is run again alone.
 9. How an item ends today when `ModelPolicyRefused` is raised inside the measurement (6.1).
 10. The map from the answer of Kiln's model info routes to the read interface of 6.7.
 11. That `kiln_mcp_server.skill_checks.knowledge_load.load()` with no argument reads the packaged skill in an installed build (6.7).
 12. Whether a record of an earlier run holds `needs_eval` or an `eval_only` item (8.2).
 13. The count of the tests of `test_agent_templates.py` in each class (9.2), and which tests of `test_smells.py`, `test_detectability.py` and `test_analysis.py` pin arithmetic that moved.
 14. Whether `jq` and `mcp` are still imported by a module of HT that stays (8.1).
-15. What the body of the rename route can change besides the name (11.1).
-16. Where the MCP project kept the script of its sentence diff (3.9).
-17. The differences between HT at `6780366`, which the functional spec names, and `d6a9534`, which this document cites.
+15. Where the MCP project kept the script of its sentence diff (3.9).
+16. The differences between HT at `6780366`, which the functional spec names, and `d6a9534`, which this document cites.
