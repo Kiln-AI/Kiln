@@ -1,5 +1,5 @@
 ---
-status: complete
+status: draft
 ---
 
 # Component: Kiln APIs (phase 2)
@@ -8,7 +8,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 
 ## 0. Words, marks and scope
 
-- **HT** is Kiln Harness Tuner. Its code was read at commit `d6a9534`. `HT:x.py:N` is line N of `src/kiln_harness_tuner/x.py` in HT's repository. `HT-tests:x.py` is a file of its `tests/` folder.
+- **HT** is Kiln Harness Tuner. Behavioral parity is measured at `c90b1ae4`. Original line-number references in this component are from `d6a9534`; use symbol names against the import revision. `HT:` means the tuner package and `HT-tests:` its tests.
 - Paths with no prefix are in the Kiln repository. Line numbers are those of the current code. Section 16 lists what was not verified.
 - **A split** is one of an eval's item sets: `train`, `val` or `test`. **A run config** is a saved harness of a task. **A judge config** is an eval config.
 - **A replicate** is one of several stored result records of one item, for one run config and one judge config. **Room** is the number of items that are not at the best value of a score. **The floor** is the fewest changed items, all one way, that a paired test can call significant.
@@ -30,7 +30,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 | `eval_measure/detectability.py` | `score_room`, `TrainFacts`, `ValFacts`, `train_facts`, `val_facts` |
 | `eval_measure/comparison.py` | `ScoreComparison`, `compare_score`, `compare_rows` |
 | `eval_measure/splits.py` | `run_split_filters`, `run_in_splits`: the test of one run against the splits of evals (section 12) |
-| `libs/server/kiln_server/smell_checks.py` | The five limits and the five checks (section 6) |
+| `libs/server/kiln_server/smell_checks.py` | The seven configuration thresholds and checks (section 6) |
 | `libs/server/kiln_server/trace_text.py`, `run_api.py` | The trace renderer and the route `trace_text` (section 10) |
 | `libs/server/kiln_server/run_api.py` | The parameter `exclude_eval_sets` on the two run lists (section 12) |
 | `app/desktop/studio_server/services/eval_measurement.py` | `unarchived_evals`, `select_evals`, `eval_detectability`, `paired_comparison`: they read loaded models and build the response models |
@@ -67,8 +67,8 @@ A test file sits beside each module as `test_<module>.py`.
 | `detectability.py` | `kiln_server.statistics_lib`: `significance_floor`, `fewest_significant_wins`, `interval_wins`, `interval_best_case`. `kiln_server.eval_measure`: `ScoreSpec`, `paired_test`, `fold_replicates`, `score_room`, `train_facts`, `val_facts` | The arithmetic of `HT:detectability.py`. The floors: `binary_floor`, `wilcoxon_all_positive_p`, `rating_floor`, `significance_floor`, `fewest_wins`. The interval functions: `_z`, `_wilson`, `paired_ci_low`, `bootstrap_ci_excludes_zero`, `interval_wins`, `interval_best_case`. `score_room`. The arithmetic of `train_row` and of `build_rows` |
 | `noise.py` | `kiln_server.statistics_lib`: `fewest_significant_wins`. `kiln_server.eval_measure`: `score_room` | HT's `fewest_wins` and `score_room`, which the noise check takes from `HT:detectability.py` today (`HT:noise.py:77`) |
 | `analysis.py` | `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | The two sets (`HT:analysis.py:86-87`), `ScoreSpec` (`:266-272`), the fold of `_runs_by_item` (`:386-415`), and the arithmetic of `_stats_row` (`:1804-1963`) |
-| `smells/` | `kiln_server.smell_checks`: the limits, `SmellInputs` and its part types, `run_smell_checks` | `HT:smells/thresholds.py`, `HT:smells/detectors/`, `HT:smells/model.py` |
-| `smells/run.py`, and the new module `trace_stats.py` | `kiln_server.trace_text`: `parse_trace`, `trace_stats`, `summary_line` | Their import from `HT:gateway/trace_files.py` (`:96-241`), which goes with the gateway in phase 4 |
+| Configuration detectors | Shared pure checks, current thresholds and source strings | Seven configuration checks (section 6). HT retains detector registration, reporting, blind-input semantics and its five trace-dependent detectors. |
+| Gateway trace renderer | Reuse compatible pure parsing functions | Preserve the gateway file writer, parser, section markers, stable paths and generality consumers. Test the existing file fixtures before sharing any rendering code. |
 
 What stays in HT:
 
@@ -77,7 +77,7 @@ What stays in HT:
 - `train_row` and `build_rows`, as the callers that fill HT's own row models. `compare_rows` and `_stats_row` of `HT:analysis.py`, as the callers that pair the rows and build HT's result rows.
 - The whole noise check. It calls Kiln's two functions in place of HT's copies. Kiln ports no function for noise.
 
-HT calls the skill bundle routes and the model info routes over REST. The component doc of phase 4, [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), owns the HT side.
+Kiln clients use the REST routes. The tuner retains its gateway, model catalogue, startup checks and skill installer. See [gateway and shared skills](gateway_and_shared_skills.md).
 
 ## 2. Significance floor
 
@@ -213,13 +213,17 @@ Kiln's route calls `compare_rows`. HT imports `compare_score` only: its own `com
 | `significant` | `p_value < 1 - confidence`, on the p value that is not rounded | The same when there is a p value. Else `low > 0 or high < 0`, on the ends before rounding, as `statistics_api.py:413-421` |
 | `headroom` | `1 - baseline_score` | `None` |
 | `fail_to_pass`, `pass_to_fail` | `n01` and `n10` | `None` |
+| `n_differing` | `n01 + n10` | Count paired values whose absolute difference exceeds HT's `_HEADROOM_EPS` |
+| `n_room` | Count baseline outcomes away from the best outcome for the score direction | Count baseline scores whose direction-normalized value is below `1 - _HEADROOM_EPS` |
 
-- With no paired item, `n_items` is 0, every number is `None` and `significant` is false. HT turns such a row into its "hole" (`HT:analysis.py:1733-1746`).
+- With no paired item, `n_items` is 0, the new evidence counts are unknown (null for a hole), and `significant` is false. Preserve unknown counts for previously saved result rows. A missing count and a measured zero have different verdict semantics. HT turns such a row into its "hole" (`HT:analysis.py:1733-1746`).
 - **The p value is not rounded before the test. Decided.** HT compared the p value rounded to 4 places with 0.05 until now. A p value from 0.04995 up to 0.05 changes side. The owner accepted this.
 - **The ends of the interval are not rounded before the test. Decided.** For a rating score with no p value, `significant` is read from the ends of the interval before rounding, as Kiln's statistics operation does (`statistics_api.py:413-421`). HT read the two ends that the operation serves, which are rounded to 4 places (`HT:analysis.py:1905-1916`). So an end that rounds to 0.0 changes side: HT called such a row not significant, and the shared code calls it significant. The owner signed off this change, as the unrounded p value. It is a change to a rule of the method (architecture, section 10).
 - The served `ci_low` and `ci_high` are still rounded to 4 places. Only the test reads the ends before rounding.
 
 ### 4.4 Tests
+
+Use `tests/test_thin_evidence.py` as the oracle for both score families, both directions, zero versus unknown counts, and the train-only full-room exception. Run the repeat-measurement and tie-promotion suites on the integrated callers. A repeat clone remains outside the candidate pool. The shared calculation returns facts. The tuner keeps authority over train verdicts, validation decisions and tie selection.
 
 | File and case | HT test |
 |---|---|
@@ -232,7 +236,7 @@ Kiln's route calls `compare_rows`. HT imports `compare_score` only: its own `com
 
 New cases: `train_facts` and `val_facts` for 40 values with room 10 give `floor 6`, `fewest_wins 6` and `best_case_change 0.15`; with val size 30 the val `best_case_change` is 0.2 and `room_estimate` is `round(30 * 10 / 40)`; with val size 5 it is `None`; with val size `None` every val fact is `None`. `p_value` and the interval ends equal the library functions for one binary and one rating fixture. A binary fixture with 117 items that pass only on the baseline and 150 that pass only on the candidate has `p_value == approx(0.04998317639678605)` and `significant is True`. A rating fixture with no p value, with `paired_bootstrap_diff_ci` patched to give the lower end 0.00004, has `ci_low == 0.0` and `significant is True`. `stored_rows` leaves out a record of another run config, a record outside the split and a skip record. A `TaskRun` and an `EvalInput` with the same id are two items.
 
-Not ported, because Kiln cannot produce the case: `test_ci_is_sign_normalized_with_the_delta_on_lower_is_better`, `test_five_star_lower_is_better_sign_flip`, and the `lower_is_better` and custom type cases above.
+Retain in the shared library and tuner parity suite, even where Kiln’s route cannot currently produce the case: `test_ci_is_sign_normalized_with_the_delta_on_lower_is_better`, `test_five_star_lower_is_better_sign_flip`, and the `lower_is_better` and custom type cases above.
 
 ## 5. Detectability of a run config
 
@@ -279,21 +283,23 @@ The service resolves one distinct split filter once for each request, with a dic
 
 ### 6.1 The pure checks (`kiln_server/smell_checks.py`)
 
-Constants, with a `<NAME>_SOURCE` string each. The numbers are HT's (`HT:smells/thresholds.py`).
+Constants, with a `<NAME>_SOURCE` string each. Preserve current thresholds and source attribution. The numbers are HT's (`HT:smells/thresholds.py`).
 
 | Constant | Value | `_SOURCE` string |
 |---|---|---|
 | `LONG_PROMPT_CHARS` | `200_000` | `a Kiln default, about 50,000 tokens; no published limit for a system prompt is known` |
 | `LONG_TOOL_DESCRIPTION_CHARS` | `4_096` | `Claude Code cuts the description of a tool that loads up front at this length (Claude Code documentation, read 2026-11-13)` |
 | `LONG_SKILL_DESCRIPTION_CHARS` | `1_024` | `the maximum length of a skill description in the Agent Skills specification (read 2026-11-13)` |
+| `MANY_SKILLS` | `20` | From HT’s current threshold and source string for the startup cost of skill descriptions |
+| `SMALL_SKILL_BODY_CHARS` | `400` | From HT’s current threshold and source string for a skill with no other text file |
 | `MANY_TOOLS` | `40` | `a Kiln default; not a measured optimum` |
 | `OLD_MODEL_MONTHS` | `8` | `a Kiln default; no published value is known` |
 
-HT's three "default" strings name the tuner or an HT module (`HT:smells/thresholds.py:14-17`, `:42-44`, `:48-51`). In Kiln they name Kiln.
+The original three default strings name the tuner or an HT module (`HT:smells/thresholds.py:14-17`, `:42-44`, `:48-51`). In Kiln they name Kiln.
 
-Types (frozen dataclasses): `ToolText(tool_id, name, description)`; `SkillText(tool_id, name, skill_md)`; `ModelRelease(model_name, display_name, release_date: date | None)`; `SmellInputs(prompt: str | None, tool_ids: Sequence[str], tools: Sequence[ToolText], skills: Sequence[SkillText], model: ModelRelease | None, today: date)`; `SmellDetection(smell, detector, scope, fact, value, reference, reference_source)`. HT's `Detection` (`HT:schemas.py:1769`) has the same field names.
+Types (frozen dataclasses): `ToolText(tool_id, name, description)`; `SkillText(tool_id, name, skill_md, readable_text_paths)`; `ModelRelease(model_name, display_name, release_date: date | None)`; `SmellInputs(prompt: str | None, tool_ids: Sequence[str], tools: Sequence[ToolText], skills: Sequence[SkillText], model: ModelRelease | None, today: date)`; `SmellDetection(smell, detector, scope, fact, value, reference, reference_source)`. HT's `Detection` (`HT:schemas.py:1769`) has the same field names.
 
-`run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]` runs the five checks in this order. For checks 1 to 4, a value equal to the limit gives no detection (`>`). Check 5 compares dates, not the count of months: it can report 8 months, one day after the eighth month ends.
+`run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]` runs these seven configuration checks. For checks 1 to 4, a value equal to the limit gives no detection (`>`). Check 5 compares dates, not the count of months: it can report 8 months, one day after the eighth month ends.
 
 | # | `detector` | `smell` | What it measures (HT file under `HT:smells/detectors/`) | `fact` |
 |---|---|---|---|---|
@@ -302,19 +308,21 @@ Types (frozen dataclasses): `ToolText(tool_id, name, description)`; `SkillText(t
 | 3 | `long_skill_description` | `very-long-skill-description` | `len()` of the `description` in the front matter of each `SkillText.skill_md`, read by `skill_description()`. A file with no text description: silent. The name is cut at 64 (`long_skill_description.py`) | ``The description of the skill `{name}` has {value:,} characters. The reference is {reference:,}.`` |
 | 4 | `many_tools` | `too-many-tools` | The count of distinct ids of `tool_ids` that do not start with `kiln_tool::skill::`. A tool whose definition was not read still counts (`many_tools.py`) | `The run config attaches {value:,} tools, not counting skills. The reference is {reference:,}.` |
 | 5 | `old_model` | `old-model` | The whole calendar months from the release date to `today`. It fires when `add_months(release_date, 8) < today`. No model or no date: silent (`old_model.py`) | `The run config's model, {display_name[:80]} ({model_name[:80]}), was released on {release_date}, {value} months before {today}. The reference is 8 months.` |
+| 6 | `many_skills` | `too-many-skills` | More than 20 distinct attached skill IDs, including unread ones | Preserve the description length when all texts are available |
+| 7 | `small_skill` | `skill-too-small-to-earn-its-place` | Trimmed body shorter than 400 characters in a skill whose only readable text file is SKILL.md | One finding per matching skill |
 
 - Ported helpers, unchanged: `skill_description(skill_md) -> str | None`, `add_months(d, months)` (the day is clamped to the last day of the month), `whole_months(start, end)`.
-- `SMELL_CHECKS` is a tuple of five entries (detector, smell, limit, unit, source). The response field `checked` is built from it.
+- `SMELL_CHECKS` is a tuple of seven entries (detector, smell, limit, unit, source). The response field `checked` is built from it.
 - The sentence of check 5 differs from HT's ("The baseline's model … before this run", `HT:smells/detectors/old_model.py:55-58`), because the function knows no baseline and no run.
 
 ### 6.2 Route and models
 
-`GET /api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check`, in `smell_check_api.py`. Tag `Run Configs`. Summary `Check Run Config For Smells`. First sentence: `Check a run config for the five smells that code can detect.` No query parameter. The limits are fixed. The date is today's date of the server, read in the handler.
+`GET /api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check`, in `smell_check_api.py`. Tag `Run Configs`. Summary `Check Run Config For Smells`. First sentence: `Check a run configuration for seven configuration-based smells.` No query parameter. The limits are fixed. The date is today's date of the server, read in the handler.
 
 | Field of `SmellCheckResponse` | Type | Meaning |
 |---|---|---|
 | `detections` | `list[SmellDetection]` | In the order of the checks; inside a check, in the order of the run config's tools |
-| `checked` | `list[SmellCheckLimit]` | Always the five checks: `smell`, `detector`, `reference: int`, `unit: Literal["characters", "tools", "months"]`, `reference_source` |
+| `checked` | `list[SmellCheckLimit]` | The seven configured checks (supported thresholds, independent of input availability): `smell`, `detector`, `reference: int`, `unit: Literal["characters", "tools", "skills", "months"]`, `reference_source` |
 | `unread_tools` | `list[str]` | The tool ids whose definition could not be read |
 | `unread_skills` | `list[str]` | The tool ids of the attached skills that could not be read |
 | `model` | `SmellCheckModel \| None` | `model_name` and `model_provider_name` (from the run config's properties), `display_name`, `release_date: date \| None` and `release_date_estimated: bool` (from the catalogue entry, `services/model_info/catalog_schema.py:39-51`; false when the catalogue lacks the model). Null when the run config names no model. `release_date` null: the date is not known, and check 5 is silent |
@@ -328,7 +336,7 @@ Ports `_collect` and `_model_facts` (`HT:smells/run.py:454-520`) and `rc_prompt_
 1. **The prompt text.** An MCP run config: the empty string. A run config with a frozen `prompt`: `prompt.prompt`, then `prompt.chain_of_thought_instructions` when it is set, joined with `"\n"`. Else: `prompt_builder_from_id(properties.prompt_id, task)`, then `build_prompt(include_json_instructions=False)` and `chain_of_thought_prompt()`, joined the same way, as the route `gen_prompt` does (`app/desktop/studio_server/prompt_api.py:38-45`). Any error: `None`.
 2. **The tool ids**: `properties.tools_config.tools`, in order, or none.
 3. **The tool definitions.** For each tool id that is not a skill id: `tool_from_id(tool_id, task)`, then `await tool.toolcall_definition()`, as the route `tools/{tool_id}/definition` does (`tool_api.py:1072-1075`). On any exception the id goes to `unread_tools`.
-4. **The skills.** For each attached `kiln_tool::skill::<id>`: `Skill.from_id_and_parent_path(id, project.path)` and `skill.skill_md_raw()` (`libs/core/kiln_ai/datamodel/skill.py:56`). A skill that is missing, or whose `SKILL.md` is missing or is not UTF-8, goes to `unread_skills`. The other skills are still checked.
+4. **The skills.** For each attached `kiln_tool::skill::<id>`: `Skill.from_id_and_parent_path(id, project.path)` and `skill.skill_md_raw()` (`libs/core/kiln_ai/datamodel/skill.py:56`). A skill that is missing, or whose `SKILL.md` is missing or is not UTF-8, goes to `unread_skills`. Collect the readable text-file names using the tuner’s skill bundle rules for the small-skill check. The other skills are still checked.
 5. **The model.** Properties that are not `kiln_agent`: `None`. Else the model info service gives the catalogue entry. `connect_model_info_api` (`model_info_api.py:28`) is changed to return its `ModelInfoService`, and `desktop_server.make_app` passes it to `connect_smell_check_api`. The service gets one method: `async def catalog_model(self, model_id: str) -> CatalogModel | None`, which calls `self._kiln_model_list()`, `await self._models_dev.current()` and `self._catalog(...)` (`services/model_info/service.py:88-109`), then `catalog.model(model_id)`. It does not read the provider list. A model that the catalogue lacks: `display_name` is the model id and the date is null. The date string is read with `date.fromisoformat`; a bad string is "not known".
 
 Steps 1, 2 and 4 run in one worker thread call. Steps 3 and 5 are awaited. `ModelsDevCache.current()` can wait up to 15 seconds for a first load (`services/model_info/models_dev.py:68`, `:96`). The smell check adds no wait of its own.
@@ -337,11 +345,13 @@ Steps 1, 2 and 4 run in one worker thread call. Steps 3 and 5 are awaited. `Mode
 
 ### 6.4 Tests
 
+Compare the seven configuration checks with the pinned detector registry at either side of each threshold. Cover an unread skill, an unread description, and a short skill with a reference or text asset. Compare the tuner’s full registry, order and per-detector output on its existing fixtures. Its five train-trace detectors are `large_tool_result`, `repeated_call`, `run_near_limit`, `unused_tool` and `unused_skill`. Keep them in the tuner with trace collection, failure/skip reporting and rules for when an issue may close. The public configuration endpoint neither reads held-out traces nor represents these five as checked.
+
 `test_smell_checks.py`, with the names and boundary values of `HT-tests:test_smells.py` (`:132-311`): `test_long_prompt_is_silent_at_the_reference`, `test_long_prompt_reports_above_the_reference_with_value_and_source`, the same pair for `long_tool_description`, `long_skill_description` and `many_tools`, `test_many_tools_counts_neither_skills_nor_a_repeated_id`, `test_a_detection_names_each_tool_and_each_skill_over_the_reference`, `test_a_detector_is_silent_when_the_text_cannot_be_read`, `test_skill_description_reads_the_front_matter`, `test_a_detection_fact_has_no_judgement_word`, `test_every_threshold_has_a_source_comment`, `test_old_model_fires_after_eight_months`, `test_old_model_is_silent_at_exactly_eight_months`, `test_old_model_is_silent_without_a_date`, `test_old_model_clamps_the_day_at_month_end`, `test_old_model_cuts_a_long_name`.
 
 Pinned values of the old-model tests: released 2025-01-10, today 2025-09-11 gives 8; 2025-09-10 gives nothing; 2026-03-09 gives 13. Released 2025-05-31, today 2026-02-01 gives 8. `add_months(2025-06-30, 8)` is 2026-02-28 and `add_months(2023-06-30, 8)` is 2024-02-29. Released 2025-06-30 gives nothing on 2026-02-28 and 8 on 2026-03-01. `whole_months(2025-05-31, 2025-06-30)` is 1 and `(2025-05-31, 2025-06-29)` is 0.
 
-`test_smell_check_api.py`, with a project on disk and a fake model info service: a long prompt and one long tool description are detected, and a skill is never resolved as a tool (`test_run_detectors_reads_the_baseline_and_emits_the_detections`); an unread tool is counted by check 4 and named (`test_run_detectors_counts_the_attached_tools_whose_definition_is_unread`); an unknown run config is a 404; the release date comes from the catalogue (`test_collect_reads_the_release_date_from_the_catalogue`); no date for a model that the catalogue lacks, a bad date and no date (`test_old_model_is_silent_when_the_catalogue_has_no_date`); an MCP run config gives `model: null`. New: one unreadable skill is in `unread_skills` and a second skill over the limit is still detected; `checked` has the five rows; the project folder is unchanged after the call.
+`test_smell_check_api.py`, with a project on disk and a fake model info service: a long prompt and one long tool description are detected, and a skill is never resolved as a tool (`test_run_detectors_reads_the_baseline_and_emits_the_detections`); an unread tool is counted by check 4 and named (`test_run_detectors_counts_the_attached_tools_whose_definition_is_unread`); an unknown run config is a 404; the release date comes from the catalogue (`test_collect_reads_the_release_date_from_the_catalogue`); no date for a model that the catalogue lacks, a bad date and no date (`test_old_model_is_silent_when_the_catalogue_has_no_date`); an MCP run config gives `model: null`. New: one unreadable skill is in `unread_skills` and a second skill over the limit is still detected; `checked` has the seven rows; the project folder is unchanged after the call.
 
 Not ported, because they test HT's loop: the events, the unknown-smell filter, the trace stats, `ensure_detections`, the planner input and the report.
 
@@ -379,6 +389,7 @@ Tests (`test_eval_api.py`), on a fixture whose train, val and test splits hold d
 |---|---|---|
 | `score_key`, `score_type`, `direction` | `str` | |
 | `n_items` | `int` | The paired items |
+| `n_differing`, `n_room` | `int \| None` | Changed paired items and paired baseline items with room, respectively. Preserve actual zeros and unknowns as in section 4.3. |
 | `baseline_score`, `candidate_score`, `delta` | `float \| None` | Null when `n_items` is 0 |
 | `p_value` | `float \| None` | Not rounded |
 | `significant` | `bool` | |
@@ -661,7 +672,7 @@ Each edit follows from a route of this phase: the `split` parameter, the paired 
 | same, `:72` | "To change one, create a new skill from its content (`GET …/content`, edit, then `POST`)" | Adds: for a skill with reference files, read its files and create the new version from a folder. The new version may keep the name |
 | same, `:76` | "**`references/*` files have NO API.**" | A skill with `references/` or `assets/` files is written as a folder and created with the create-from-folder call. Any MCP client can make this call |
 | `references/client_guidance/chat/using_kiln_from_chat.md`, "How to read the shared documents", `:114-117` | "An input that Kiln Harness Tuner measures (`train_noise`, `train_detectability`, `probe_results`, `lever_attempts`): you do not have it, so follow the document's rule for when it is absent." | `train_detectability`: read it with the detectability call, and name its endpoint doc. The three other inputs: as today |
-| same, `:118-120` | "'Code checks', 'code refuses', 'the code detection in your input': Kiln Harness Tuner's code does this for its agents. Check it yourself, with the same rule and threshold." | Adds: for the five smells that code detects, the smell check call gives the detections; name its endpoint doc |
+| same, `:118-120` | "'Code checks', 'code refuses', 'the code detection in your input': Kiln Harness Tuner's code does this for its agents. Check it yourself, with the same rule and threshold." | Adds: for the seven configuration checks, the smell check call gives the detections; name its endpoint doc |
 | same, `:126-130` | "For the skill installer or the skill-authoring guide, create the skill with `references/knowledge/adding_skills.md`, which writes the `SKILL.md` body only, with no `references/` files." | For the skill installer, create the skill from a folder, as `references/knowledge/adding_skills.md` says. The text for the skill-authoring guide stays. The screening stays the one tool that Kiln does not have |
 | `references/knowledge/train_val_test.md`, table "Which call and which page reads which split", results row | "On val, read summary numbers only: set `jq_filter` so that the answer holds them, not the rows" | On val, do not use this call. Read val numbers with the summary calls and the paired comparison |
 | same, the three rows of the four summary calls | "Test, with no `split` argument" and "Do not use it. Use the results call with `split`" | The `split` query parameter; the default is the test split. For train or val: `query_params: {"split": "train"}` or `{"split": "val"}` |

@@ -1,5 +1,5 @@
 ---
-status: complete
+status: draft
 ---
 
 # Component: Roles
@@ -19,7 +19,7 @@ Words used here:
 
 Path short forms: `LS/` is `libs/server/kiln_server/`. `SS/` is `app/desktop/studio_server/`. `GS/` is `app/desktop/git_sync/`. `MCP/` is `app/mcp/kiln_mcp_server/`. `BASE` is `/api/projects/{project_id}/tasks/{task_id}`. `PROJ` is `/api/projects/{project_id}`.
 
-A line number of a route is the line of its decorator. All line numbers are those of the code at commit `c05ba31ba`; the only commits after it change files under `specs/`.
+Route numbers and source lines below refer to the original design on `c05ba31ba`. Kiln `bb66014ae` still exposes 272 operations in the generated desktop schema. Rebuild the map from the actual app as routes change. The four tuner-named HTTP profiles are available for scoped API clients. HT runs use their typed gateway, including conditional eval building.
 
 **The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance.
 
@@ -67,16 +67,16 @@ DEFAULT_MCP_ROLE: Role       # ROLES["chat"]; the role of an MCP connection whos
 |---|---|---|---|---|---|
 | `chat` | `/mcp` | val, test | test | none | none |
 | `open` | `/mcp/open` | none | none | none | none |
-| `tuner_build` | `/mcp/tuner_build` | val, test | val, test | `val` | `val`, `baseline` |
-| `tuner_plan` | `/mcp/tuner_plan` | val, test | val, test | `val` | `val`, `baseline` |
-| `tuner_review` | `/mcp/tuner_review` | val, test | val, test | `val` | `val`, `baseline` |
+| `tuner_build` | `/mcp/tuner_build` | val, test | val, test | `val` | `val`, `baseline`, `owner_question` |
+| `tuner_plan` | `/mcp/tuner_plan` | val, test | val, test | `val` | `val`, `baseline`, `owner_question` |
+| `tuner_review` | `/mcp/tuner_review` | val, test | val, test | `val` | `val`, `baseline`, `owner_question` |
 | `tuner_val` | `/mcp/tuner_val` | val, test | test | none | none (it has no route that writes) |
 
 - `NO_ROLE` is not in `ROLES`. No header value selects it. Its four sets are empty.
 - `ROLES` is a `MappingProxyType`, so no code can add a role at run time (conventions C7).
 - **A hidden memory tag.** A record that carries the tag is hidden from the role: the role sees the store as if the record did not exist. A list that asks for the tag is refused.
 - **An unwritable memory tag.** The role cannot create a record with the tag, cannot add the tag in an update, and cannot update a record that carries the tag.
-- The two memory settings keep the gateway's rules of today, with the same logic (decided by the owner). The gateway hides the `val` record from HT's train-side roles and refuses a write of the `val` tag. It refuses a write of the `baseline` tag and any update of the `baseline` record, and it does not hide that record.
+- These settings reflect the gateway’s trusted-code tags. Train-side roles cannot write `val`, `baseline` or `owner_question`, including updates to existing records that carry them. Owner answers and the baseline remain readable under the normal read policy.
 - So a record tagged `baseline` stays readable for the three train-side tuner roles. Their prompts tell them not to read it. That is guidance.
 - The `chat` role has no memory setting. A chat client may read the `val` record.
 - The six `Role(...)` values are built at module level. The conventions gate reports this as a `module-level-construct` warning. It is the same pattern as the policy constants of `LS/utils/agent_checks/policy.py:28-32`, and the pull request says so.
@@ -122,6 +122,7 @@ class EvalData(StrEnum):
     EXCLUDE = "exclude"  # a list of dataset runs: the request must exclude the withheld splits
     BULK = "bulk"        # copies many items out: refused for a role that withholds any item data
     NUMBERS = "numbers"  # scores of one split
+    RAG = "rag"          # retrieval documents can contain held-out examples
     MEMORY = "memory"    # memory records: hidden tags and unwritable tags
 
 def roles(agent_policy: dict, *groups: frozenset[str], eval_data: EvalData | None = None) -> dict
@@ -214,7 +215,7 @@ The tests that read these names:
 
 1. **`NO_MCP`**: a route that no agent may call over MCP. These are the 30 routes of today's block list (section 3.4) and the new `GET /api/mcp/info`.
 2. **`CHAT`**: every other route. So `chat` and `open` have every route that MCP allows today. Most routes have `CHAT` alone.
-3. **A tuner group is added** only when an HT agent needs the route for its job (section 3.3). A new route is never in a tuner role until its author puts it there.
+3. **A tuner group is added** only for an operation required by that scoped API profile (section 3.3). A new route is never in a tuner role until its author puts it there.
 4. **No tuner role has** a route that deletes; a route that edits the task, an eval, a judge, an eval input or a dataset item; or the plain run route `POST BASE/run`, which takes free input text. The build role has three writes that change an existing record of the harness (W2, W5 and W7 in section 3.3). The update of a memory record, `PATCH PROJ/memories/{memory_id}` (W10), is a fourth write that changes an existing record. It is in the build role and in the plan role, and the unwritable memory tags limit it (section 7).
 5. **Every role's routes are also in `chat`.** The API reference holds an endpoint doc only for a route in `chat`, and a tuner agent reads the same docs. A test checks this.
 
@@ -271,7 +272,7 @@ Of the seven operations of phase 2, five are in a tuner role (rows 24, 25, 26, 4
 
 ### 3.3 The routes of the tuner roles
 
-The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/ops.py`), with the rules of section 3.1. Each line number was checked against the built app. A cell names the HT roles that need the route: Bu builder, Pr probe, Pl planner, An analyst, Br baseline review, De describe eval, Pm promote, Rw report writer. `–` means the route is not in the role. `R` is a read: a `GET`, or a `POST` that changes nothing. `W` is a write. A file with "phase 2" and no line is a route of phase 2: its path and its file are those of [kiln_apis.md](kiln_apis.md), and it has no line yet. The table has no row 38 and no row 39: the two numbers are not used.
+These are scoped HTTP allowlists, originally derived from tuner jobs. The labels describe the reason to grant each API capability. Bu = builder, Pr = probe, Pl = planner, An = analyst, Br = baseline review, De = describe eval, Pm = promote and Rw = report writer. R means read, W means write. The retained gateway separately enforces its actual per-session roles and its 61-operation registry.
 
 | # | Method and path | Kiln file:line | R/W | build | plan | review | val | Mark |
 |---|---|---|---|---|---|---|---|---|
@@ -305,7 +306,7 @@ The lists come from the gateway's lists of today (`ROLE_OPS` of HT's `gateway/op
 | 28 | `GET PROJ/skills` | `SS/skill_api.py:100` | R | Bu Pr | Pl An | – | – | |
 | 29 | `GET PROJ/rag_configs` | `LS/document_api.py:2296` | R | Bu Pr | Pl An | – | – | |
 | 30 | `GET PROJ/rag_configs/{rag_config_id}` | `LS/document_api.py:2378` | R | Bu Pr | Pl An | – | – | |
-| 31 | `POST PROJ/rag_configs/{rag_config_id}/search` | `LS/document_api.py:2530` | R | Bu Pr | Pl An | – | – | |
+| 31 | `POST PROJ/rag_configs/{rag_config_id}/search` | `LS/document_api.py:2530` | R | Bu Pr | Pl An | – | – | `RAG` |
 | 32 | `GET PROJ/documents` | `LS/document_api.py:1107` | R | Bu Pr | Pl An | – | – | |
 | 33 | `GET PROJ/tool_servers/{tool_server_id}/config` | `SS/tool_api.py:677` | R | Bu Pr | Pl An | – | – | |
 | 34 | `GET BASE/runs/{run_id}` | `LS/run_api.py:454` | R | Bu Pr | An | – | – | `ITEM` |
@@ -339,19 +340,9 @@ The counts of section 3.2 follow from the table. `tuner_build` has rows 1 to 37,
 
 Notes:
 
-- **Row 1.** HT's start-up check runs one session that only calls `/ping`. The route is in all four roles so that the session can use any role URL.
-- **Row 5 and row 21 for the probe.** The probe reads them today only inside the gateway's run tool. In the union it can call them directly.
-- **Rows 22 and 23.** The gateway reads train items from disk. These two routes take its place. The list has a filter by tag, not by split (`SS/eval_api.py:2288-2293`), so the agent reads the eval first and passes the filter of its train split.
-- **Rows 22 and 23 for the review role (decided).** The two eval-input reads return an item's expected output with its input. HT's baseline review has the item list and not the expected output today. The `tuner_review` role has both reads, and nothing is blocked: the expected output of a train item is train data, so the owner's rule gives no reason for a rule inside the route. A read of a val or test item is refused for this role, as for every tuner role (6.1). The guidance is one sentence in the reviewer's prompt: "Do not use expected outputs. Judge the design, not whether an answer is right." [ht_on_kiln_mcp.md](ht_on_kiln_mcp.md) (4.2) owns that prompt.
-- **Rows 24 and 25 are in the build role only.** Only the builder reads a skill's reference files today, and `ht_on_kiln_mcp.md` keeps that (3.4). The planner, the analyst and the baseline review read `SKILL.md` only (row 16). So by rule 3 of section 3.1 the two routes are not in the plan role and not in the review role.
-- **Row 34 is not in the review role.** HT's baseline review has no read of one task run, on purpose. It gets the trace as text (row 26).
-- **The smell check and the detectability read are in no tuner role.** `GET BASE/run_configs/{run_config_id}/smell_check` (`SS/smell_check_api.py`, phase 2) and `GET BASE/run_configs/{run_config_id}/eval_detectability` (`SS/eval_api.py`, phase 2) are `CHAT` only. HT's loop code puts the smell detections and the detectability rows in the agents' input, today and after phase 4 (`ht_on_kiln_mcp.md`, 3.4 and section 7). No HT agent is told to call the two routes, so rule 3 of section 3.1 keeps them out of the tuner roles.
-- **Row 41** is new for HT: the gateway reads the job record from the answer of the wait. An agent needs it after a wait that timed out.
-- **Row 43** is in the val role only, as the gateway's statistics tool is today.
-- **Rows 44 to 48.** The four summary routes and the paired comparison are in `tuner_val` because the functional spec (5.2 and 6.2) says that the val readers may read val by numbers. HT's role files, which are ported as written, do not name them, because the val tables are in the agents' input.
-- **W2 and W7** do a little more than their names say. `PATCH BASE/run_configs/{run_config_id}` also sets `starred` and the prompt's name (`SS/eval_api.py:583-592`). `PATCH PROJ/skills/{skill_id}` also sets the skill's name (`SS/skill_api.py:203-217`). Neither changes what a run config or a skill does.
-- **W11 (decided).** The build role has the eval job route with no rule on `judge` and no rule on `split`. Section 10 gives the reason.
-- **Routes that the gateway calls today and that are in no tuner role:** `POST BASE/run` (`LS/run_api.py:754`), the plain run route; `POST PROJ/add_code_trust` (`SS/eval_api.py:3563`), which is `NO_MCP`; `GET /api/available_models` (`SS/provider_api.py:420`), which the model info routes replace; and the seven routes of the removed eval-building role (`LS/spec_api.py:138`; `SS/eval_api.py:2030`, `:2158`, `:2654`, `:2981`, `:2811`; `LS/run_api.py:609`).
+- The review API profile can read train inputs. HT's baseline reviewer keeps its existing gateway restrictions, including the file rules for expected outputs.
+- The scoped build profile can create configurations and the val profile can read aggregate validation numbers. The gateway continues to expose its own job-specific operations, including its experimental eval-building role. The table grants no additional gateway operations.
+- **Row 31, retrieval.** For any role withholding item data, check the retrieval corpus before returning content, including on the default chat URL. The endpoint is project-scoped. Check the applicable held-out inputs across the project's tasks and return a refusal if overlap is present or the relevant scope cannot be checked completely. Run the expensive check only when the caller withholds item data. Reuse tested document-overlap logic when possible and keep the gateway's checks on search, create, attach and drive. Cover a clean corpus, an overlapping one and an indeterminate scan through the REST header and default MCP path. Return no protected text in an error.
 
 ### 3.4 The routes that are `NO_MCP`
 
@@ -399,6 +390,7 @@ These are the routes that need a rule. Each has a mark. Section 6 gives the call
 
 | Mark | Route | File:line | Also in tuner roles |
 |---|---|---|---|
+| `RAG` | `POST PROJ/rag_configs/{rag_config_id}/search` | `LS/document_api.py` | build, plan |
 | `ROWS` | `GET BASE/evals/…/run_config/{run_config_id}/results` | `SS/eval_api.py:3076` | build, plan, review |
 | `ITEM` | `GET BASE/evals/…/eval_run/{eval_run_id}/judge_trace` | `SS/eval_api.py:3130` | – |
 | `ITEM` | `GET BASE/eval_inputs/{eval_input_id}` | `SS/eval_api.py:2320` | build, plan, review |
@@ -502,6 +494,7 @@ async def eval_access(request: Request) -> EvalAccess    # EvalAccess(getattr(re
 
 class EvalAccess:
     def __init__(self, role: Role) -> None
+    async def require_safe_retrieval(self, project, rag_config) -> None
     def require_rows(self, split: str) -> None
     def require_numbers(self, split: str) -> None
     def require_item(self, task: Task, item_key: ItemRef) -> None
@@ -523,6 +516,7 @@ class EvalAccess:
 
 | Method | Algorithm |
 |---|---|
+| `require_safe_retrieval(project, rag_config)` | Apply the project-scoped rule of section 3.3 before search. With no withheld item splits, return immediately. |
 | `require_rows(split)` | Raise when `split` is in the role's `withheld_item_splits` |
 | `require_numbers(split)` | Raise when `split` is in the role's `withheld_number_splits` |
 | `require_item(task, item_key)` | Return at once when the role withholds no item data. Else find the item (5.3) and test it (5.2). Raise when it is withheld. `task` is a loaded `Task`, or a function with no argument that loads it: a handler that has no task of its own passes the function, and the helper calls it only after the early return |
@@ -606,6 +600,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 
 | Handler | Route and file:line | Call added | Needs | Text |
 |---|---|---|---|---|
+| RAG search | `POST PROJ/rag_configs/{rag_config_id}/search`, `LS/document_api.py` | Await `require_safe_retrieval(project, rag_config)` before executing search. Offload synchronous document reads from the event loop. | Loaded | Generic 403 with no matched text |
 | `get_eval_run_results` | results, `SS/eval_api.py:3076` | `require_rows(split)`, before the loads at `:3107` | Request | T1 |
 | `get_eval_run_judge_trace` | judge trace, `SS/eval_api.py:3130` | `require_item(load_task, eval_run)` after `:3157`. The handler has no task today, so it passes a function that loads it (5.1) | Loaded | T3 |
 | `get_eval_input` | `SS/eval_api.py:2320` | `require_item(task, eval_input)` | Loaded | T3 |
@@ -686,7 +681,7 @@ Each text but T8 has three parts: what was refused, why, and what to call in its
 | `PATCH BASE/evals/{eval_id}` (its splits) | `SS/eval_api.py:2158` | No | No rule |
 | `POST BASE/eval_inputs`, `POST BASE/runs` (a new item with a tag) | `SS/eval_api.py:2341`, `LS/run_api.py:609` | No | No rule |
 
-These routes are simply out of the tuner roles, so a loop agent cannot change membership. The chat role has no limit on what it may write (functional spec 5.7): a chat client works with a user, across the whole API. A chat client that removes a tag or edits an eval's splits can make a held-out item readable. The roles prevent accidents; they are not a defence against a caller that works to get around them.
+These routes are simply out of the tuner roles, so clients of those HTTP profiles cannot change membership. The chat role has no limit on what it may write (functional spec 5.7): a chat client works with a user, across the whole API. A chat client that removes a tag or edits an eval's splits can make a held-out item readable. The roles prevent accidents; they are not a defence against a caller that works to get around them.
 
 ### 6.6 Routes that leave items out
 
@@ -730,8 +725,8 @@ All in `LS/memory_api.py`. Each handler gains the `access` parameter. `exclude_t
 
 ### 7.3 What this keeps and what it changes
 
-- **Kept from the gateway:** a train-side role cannot read the `val` record and cannot ask for it by tag. It cannot write the tags `val` and `baseline`, and it cannot update the `baseline` record. It can read the `baseline` record, as today.
-- **Guidance, not a rule:** the prompts of HT's train-side roles tell them not to read the `baseline` record ([ht_on_kiln_mcp.md](ht_on_kiln_mcp.md), 4.2), and the skill says the same (`MCP/skill/references/knowledge/memory.md:180`). Kiln does not check it.
+- Create and update tests cover all three protected tags on the proposed and stored record, including an attempt to remove a protected tag. Trusted loop code can record the owner’s decision. Verify interactive and unattended planner inputs in HT.
+- The tuner’s own guidance describes how each job uses memory. See [gateway and shared skills](gateway_and_shared_skills.md).
 - **Better than the gateway:** the gateway removes hidden rows after Kiln has made the page, so a page can be short and `matched` can count a hidden record. Here the counts and the pages are right.
 
 ### 7.4 The tests that pin pages and counts
@@ -799,7 +794,7 @@ class TmpFileStore:
 - **Each level is private.** `_ensure_root` (`:64-69`) and `_check_root` (`:71-79`) become one check that runs for the root and for the sub-folder: make with mode `0o700`, refuse a symlink, a file, or a folder of another user.
 - **The role is never free text.** `save` gets the name of a `ConnectionScope`, which is a key of `ROLES` or the default. The endpoint has refused every other name before the tool runs.
 - **The clean-up** (`_purge`, `:81-103`) removes the regular files directly in the root, as today, and the regular files directly in each sub-folder. The first part removes files that an older Kiln saved in the root. It does not follow a symlink, does not go deeper than one level, and never removes a folder.
-- **The folders are made at start.** `KilnMcpServer.run` calls `purge_all` and then `ensure_folders(ROLES)`, in a thread, when the app's lifespan starts. So all six folders exist before any agent session starts. HT builds an agent CLI's file rules from the folders that exist at that moment. When a folder cannot be made, the server logs a warning and starts; a later save fails with the same error that a save gives today.
+- **The folders are made at start.** `KilnMcpServer.run` calls `purge_all` and then `ensure_folders(ROLES)`, in a thread, when the app's lifespan starts. So all six folders exist before any agent session starts. Sandboxed HTTP clients can use the folders from startup. When a folder cannot be made, the server logs a warning and starts; a later save fails with the same error that a save gives today.
 - **Six folders: one for each role, and none for "no role".** A REST request with no role saves no file: only the MCP tool saves, and every MCP connection has a role (functional spec 5.6).
 
 ### 9.2 The info route
@@ -824,7 +819,7 @@ class McpInfo(BaseModel):
 - The route reads nothing from disk except the resolution of the real path. It works before any file is saved.
 - `saved_files_folder` is `str(role_tmp_folder(tmp_root, name))`, the same function that `save` uses.
 - `saved_files_folder_real` is there because the temp folder of macOS is behind a symlink (`/var` to `/private/var`), and a sandbox can need the real path.
-- The route is in no role. HT's loop code calls it with no header at the start of a run. An agent cannot call it.
+- The route is in no role. Trusted clients can use it for discovery. The tuner continues to resolve its own run folders. An agent cannot call it.
 - The route adds one operation, so `api_schema.d.ts` and one file under `annotations/` are generated. It gets no endpoint doc, because it is not in `chat`.
 
 ### 9.3 Tests
@@ -835,15 +830,9 @@ class McpInfo(BaseModel):
 - `SS/test_kiln_mcp_mount.py:81-85`: after the lifespan starts, the test folder holds six empty folders and no file.
 - `SS/test_mcp_info_api.py` (new): the answer has one entry for each role of `ROLES`; each folder is under the test's temp root and exists after start; `default_url_path` is `/mcp`; a request with any role header gets a 403.
 
-## 10. The eval job route: no limit
+## 10. Eval jobs
 
-**Decided by the owner.** No role has a limit on eval jobs. The build role has `POST /api/jobs/evals/run` (W11 of 3.3) with no rule on `judge` and no rule on `split`. The `chat` and `open` roles have the route in the same way.
-
-- **The reason.** HT's role file tells the agent to run train items only, without a judge. If an agent does otherwise, the withheld data stays withheld, because it cannot read the traces or the numbers of a val or test job. So by the owner's rule there is nothing to block, and the limit is guidance.
-- **What follows in the code.** A role has no setting for eval jobs. The helper has no method for them. `run_eval_job` (`SS/jobs/api.py:284`) gets no call and no refusal text.
-- **What keeps the data withheld.** A task run that a job made from a val or test item is refused by `require_item` (5.3). The rows of a val or test split are refused by `require_rows`, and the numbers by `require_numbers` or by the route map: the build role has no summary route (3.3). The job reads return counts and ids (3.5).
-- **What an agent can now do.** With the route, a builder or a probe can start a judged eval job, or a job on a val or test split. No HT role that stays can do that today. This is accepted.
-- **The test** is in `SS/jobs/test_api.py` (section 12): a job that a request with a role starts runs a withheld split, and the read of its driven run is refused.
+Scoped Kiln API callers with the job-start route can start an eval on any split. The role's read rules apply to its results. Test that a successful job start grants no access to withheld rows, traces or scores. HT's gateway continues to apply the existing rules of the job that requested a tool.
 
 ## 11. What users and the skill see
 
@@ -903,6 +892,8 @@ This section also gives the texts for the further lines that a search found. A s
 
 ### 11.3 The release note, and the Connect page
 
+Before release A, check `MultiShotPromptBuilder.collect_examples` and its tests. A stored repaired or highly rated held-out run can enter a generated prompt at the Kiln baseline. Verify a generated-prompt read through the chat path. If the separate cleanup has not landed, disclose the remaining indirect exposure in the release notes and chat guidance and record it for the owner. Repeat the check before release B.
+
 - **Release note line:** "Kiln's MCP server now withholds held-out eval data by default. An agent on `/mcp` cannot read the items, result rows or traces of val and test splits, or test scores. It can read val scores as numbers, and it can start eval jobs on every split. It can run a test eval and give the user the link to the compare view, where the user reads the test results. It gets a list of runs only when it passes `exclude_eval_sets` with `val` and `test`."
 - **The Connect page does not change** (`app/web_ui/src/routes/(app)/settings/connect_agent/connect_agent.ts:7` keeps `MCP_PATH = "/mcp"`).
 - **The opt-out URL** (`/mcp/open`) is not written in the skill or in any error text: an agent must not learn from Kiln how to get another role (functional spec 5.4).
@@ -923,7 +914,7 @@ All tests are offline. A REST test builds the real app (`kiln_server.server.make
 | `SS/test_route_declarations.py` | New. Replaces the CI step | One walk of `make_app().routes`, for each operation under `/api/` and `/ping`: a valid `x-agent-policy`; a roles declaration (not `None`); a description whose first sentence is at most 100 characters, for a route in `chat`; a tag. Then: the annotation files that `dump_annotations` writes from `make_app().openapi()` into a temp folder equal the committed files of the same name. The step "Check agent policy annotations" of `.github/workflows/check_api_bindings.yml:65-97` is removed; the schema check of the same step stays |
 | `SS/test_route_roles.py` | New. Replaces `test_mcp_block_list.py` | `EXPECTED_NO_MCP` (31 rows) equals the routes with the empty set. For each tuner role, the routes that declare it equal an expected list in the file (section 3.3). `chat` and `open` have the same routes: every route that is not `NO_MCP`. Every route of a tuner role is also in `chat`. Every route under `/api/git_sync/` is `NO_MCP`. The agent policies of the `NO_MCP` routes are as today |
 | The same file, the walk for each role | New | A stub app is built from the real app: for each API route, a route with the same path, methods and `openapi_extra`, a handler that returns 204, and the real guard. For each role of `ROLES`, one test calls every route with the header: a route that is out answers 403 with the guard's text; a route that is in answers 204. With no header every route answers 204. The stub handlers make the walk safe: the real handlers of 249 routes are not run with made-up arguments. One more test checks that the real app has `role_guard` in its dependencies |
-| The same file, the marks | New | `EXPECTED_EVAL_DATA` pins the mark of each route of 3.5. For each route with a mark that is in a role that withholds data: the handler depends on `eval_access`, and its source calls the method that the mark names (`ROWS`: `require_rows`; `ITEM`: `require_item`; `ITEMS`: `require_items`; `EXCLUDE`: `require_excluded_splits`; `BULK`: `require_no_withheld_items`; `NUMBERS`: `require_numbers`; `MEMORY`: `hidden_memory_tags` or `require_writable_tags`). A route whose response model holds `TaskRun`, `EvalInput`, `EvalRun`, `RunSummary`, `ScoreSummary`, `Memory` or `MemoryListing`, and that has no mark, fails, unless it is on the pinned list `EVAL_DATA_NO_RULE` with its reason |
+| The same file, the marks | New | `EXPECTED_EVAL_DATA` pins the mark of each route of 3.5. For each route with a mark that is in a role that withholds data: the handler depends on `eval_access`, and its source calls the method that the mark names (`RAG`: `require_safe_retrieval`; `ROWS`: `require_rows`; `ITEM`: `require_item`; `ITEMS`: `require_items`; `EXCLUDE`: `require_excluded_splits`; `BULK`: `require_no_withheld_items`; `NUMBERS`: `require_numbers`; `MEMORY`: `hidden_memory_tags` or `require_writable_tags`). A route whose response model holds `TaskRun`, `EvalInput`, `EvalRun`, `RunSummary`, `ScoreSummary`, `Memory` or `MemoryListing`, and that has no mark, fails, unless it is on the pinned list `EVAL_DATA_NO_RULE` with its reason |
 | `SS/test_eval_access_rules.py` | New | With a project that has an eval with train, val and test splits on eval inputs, a second eval with task-run splits, results for each split, an eval-made trace for a val item, and a legacy score record. Each rule of 6.1 that is in `app/desktop`, for every role of `ROLES` and for no header. The expected answer comes from the role's settings and from whether the route is in the role. Checked for each refusal: the status, the three parts of the text, and that the body holds no part of the withheld item. Checked for each pass: the body equals the body with no header |
 | `LS/test_run_api.py`, `test_feedback_api.py`, `test_memory_api.py` | Changed | The same for the rules in `libs/server`: one run, the chain, the update, a run with a parent, feedback, and the memory rules of 7.2. For memory, for a role with the two settings: a record with a hidden tag is left out of the list, the read by ids and the summary, and its update answers 404; a list that asks for a hidden tag is refused with T7; a create with an unwritable tag and an update that adds one are refused with T6; an update of a record that carries an unwritable tag is refused with T6, and the file is not changed; a record tagged `baseline` is returned by the list, the read by ids and the summary. For a role with empty settings and for no header, each answer equals today's. The two run lists, for a role that withholds item data: without `exclude_eval_sets`, and with a part of the role's splits, the answer is a 403 with the text T8, which holds the parameter and the value; with the role's splits, the answer is a 200 that holds no run of a withheld split and equals the answer to the same request with no header. For no header and for `open`, the answer with and without the parameter is that of phase 2 |
 | `SS/jobs/test_api.py` | Changed | **A job started by a request with a role reads a withheld split.** A request with the header of a role that withholds val starts a judge-free job with `split: "val"`. The job ends with `success` equal to the size of the val split. Then, with the same header, the read of one driven run is refused, and with no header it is returned. This test fails if a role ever reaches a job through a context variable. It also pins section 10: the start is not refused for its `split`. One more case: with the header of each role that has the route, a start with `judge` true is accepted as the same start with no header is. No role is refused for `judge` |
@@ -949,7 +940,7 @@ A new item at the end of "Project specific guide" (after `:48`):
 
 Item 8 (`:14`) is replaced:
 
-> 8. **Agent policy and roles** on the route decorator: set `openapi_extra=roles(<agent policy>, <groups>)` from `kiln_server.utils.agent_checks`. The agent policy is `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")`. The groups say which MCP roles may call the route: `CHAT` for a route that any MCP client may call, `NO_MCP` for a route that no agent may call over MCP, and a `TUNER_*` group only when a Harness Tuner agent needs the route. Add `eval_data=EvalData.<RULE>` when the response can hold eval items, their results or their scores, and call the matching `EvalAccess` method in the handler. After adding a route or changing its path, method or policy, run `make annotations` and commit the generated files. See `app/mcp/README.md` and the [agent policy README](../libs/server/kiln_server/utils/agent_checks/README.md).
+> 8. **Agent policy and roles** on the route decorator: set `openapi_extra=roles(<agent policy>, <groups>)` from `kiln_server.utils.agent_checks`. The agent policy is `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")`. The groups say which MCP roles may call the route: `CHAT` for a route that any MCP client may call, `NO_MCP` for a route that no agent may call over MCP, and a `TUNER_*` group only when the scoped HTTP profile requires the route. Add `eval_data=EvalData.<RULE>` when the response can hold eval items, their results or their scores, and call the matching `EvalAccess` method in the handler. After adding a route or changing its path, method or policy, run `make annotations` and commit the generated files. See `app/mcp/README.md` and the agent policy guide at `libs/server/kiln_server/utils/agent_checks/README.md`.
 
 Two lines are added to "What to flag in code review" (after `:55`):
 
@@ -961,7 +952,7 @@ Two lines are added to "What to flag in code review" (after `:55`):
 In `.agents/skills/kiln-conventions/references/server_desktop.md`, the first gotcha (`:7`) is replaced by two:
 
 > - **Every API route declares an agent policy and its roles.** Set `openapi_extra=roles(<agent policy>, <groups>)` from `kiln_server.utils.agent_checks`. The agent policy is `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")`. After adding a route or changing its path, method or policy, run `make annotations` against the running dev server on port 8757 and commit the generated files. The test `test_route_declarations.py` rejects a route with no agent policy, no roles, no description, or a missing or outdated annotation. Keep annotations for older endpoints so older clients remain supported. A route change that reaches the OpenAPI document (path, method, parameters, models, summary, description) also changes the Kiln skill's API reference: run `make api_docs` (Python 3.13, no server needed) and commit `app/mcp/kiln_mcp_server/skill/references/knowledge/api_docs/`; `checks.sh` and CI fail when it is stale.
-> - **Choosing a new route's roles.** Start with `CHAT`: every MCP client may call the route. Use `NO_MCP` in its place when no agent may call it over MCP: it handles secrets or provider keys, opens a window or a folder on the user's machine, configures git sync, grants code trust, or is a stream for the UI. Add a `TUNER_*` group only when a Harness Tuner agent needs the route for its job, and never for a route that deletes, edits the task, or changes an eval, a judge, an eval input or a dataset item. If the response can hold an eval input, a dataset run, an eval result row, a trace or a score, add `eval_data=EvalData.<RULE>`, take `access: Annotated[EvalAccess, Depends(eval_access)]`, and call the matching method in the handler, after the load and before any write or return. Never put the call in a loader that a job worker shares, never test a role's name, and never keep the role in a context variable: a job copies the context of the request that started it. The roles, their rules and the tests are in `app/mcp/README.md`.
+> - **Choosing a new route's roles.** Start with `CHAT`: every MCP client may call the route. Use `NO_MCP` in its place when no agent may call it over MCP: it handles secrets or provider keys, opens a window or a folder on the user's machine, configures git sync, grants code trust, or is a stream for the UI. Add a `TUNER_*` group only when the scoped HTTP profile requires the route for its job, and never for a route that deletes, edits the task, or changes an eval, a judge, an eval input or a dataset item. If the response can hold an eval input, a dataset run, an eval result row, a trace or a score, add `eval_data=EvalData.<RULE>`, take `access: Annotated[EvalAccess, Depends(eval_access)]`, and call the matching method in the handler, after the load and before any write or return. Never put the call in a loader that a job worker shares, never test a role's name, and never keep the role in a context variable: a job copies the context of the request that started it. The roles, their rules and the tests are in `app/mcp/README.md`.
 
 ### 13.4 `app/mcp/README.md` (new)
 
@@ -988,7 +979,7 @@ Each step leaves every check green. After each of steps 1 to 5, an MCP client be
 1. **The package's data.** `roles.py`, the declaration helpers, `EvalData`, and their tests.
 2. **The declarations.** Every route line gets `roles(...)`. The readers of `x-mcp-policy` read the new key; the old key and its helpers go (2.3). The MCP tool's own check stays in this step, on the new key. `test_route_declarations.py` and the expected lists of `test_route_roles.py` come in.
 3. **The guard.** `role_guard` in `make_app`, with its tests and the walk for each role.
-4. **The helper and the handlers.** `EvalAccess`, then the rules in this order: rows, numbers, one item, the eval-input list, the two run lists, the two bulk routes. Each rule comes with its REST tests and its mark.
+4. **The helper and the handlers.** `EvalAccess`, then the rules in this order: rows, numbers, one item, the eval-input list, the two run lists, the two bulk routes and restricted retrieval. Each rule comes with its REST tests and its mark.
 5. **Memory.** The store's keyword, the routes, the tests.
 6. **The MCP side.** The role route, the scope, the header on the loopback call. The MCP tool's own check goes. From this step a client on `/mcp` has the role `chat`.
 7. **Saved files and the info route.**
