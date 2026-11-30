@@ -1,0 +1,387 @@
+/* The app's stylesheet: ui_design sections 4, 8 and 9 in TCSS. Colors are
+   theme variables only; the themes are in theme.py. */
+
+Screen {
+    background: $background;
+    color: $foreground;
+}
+
+/* 4.9 Links: blue, underlined. The ↗ is in the text. */
+Static {
+    link-color: $text-primary;
+    link-background: transparent;
+    link-style: underline;
+    link-color-hover: $text-primary;
+    link-background-hover: $boost;
+    link-style-hover: underline bold;
+}
+
+/* 4.1 Title bar */
+.title-bar, TitleBar {
+    dock: top;
+    height: 1;
+    padding: 0 1;
+    background: $panel;
+}
+TitleBar {
+    & > .title-mark { width: auto; }
+    & > .title-context { width: 1fr; margin-left: 3; }
+    & > .title-meta { width: auto; }
+}
+
+/* 4.3 Card */
+Card {
+    height: auto;
+    padding: 0 1;
+    background: $surface;
+    border: round $border-muted;
+    border-title-color: $foreground;
+    border-title-style: none;
+    border-subtitle-color: $text-muted;
+    border-subtitle-style: none;
+    border-subtitle-align: right;
+    &.-live { border: round $primary; }
+}
+
+/* ---- Start-up screen (8) ---- */
+
+/* The transcript scrolls; its column is at most 128 cells wide, and every
+   part in it at most as wide as the column, so text wraps, never cut. */
+#transcript {
+    padding: 1 2 0 2;
+    scrollbar-size-vertical: 1;
+}
+#column {
+    height: auto;
+    max-width: 128;
+}
+#welcome {
+    width: 68;
+    max-width: 100%;
+    margin-bottom: 1;
+}
+.startup-card {
+    width: auto;
+    max-width: 100%;
+    margin: 1 0;
+    & > Static { width: auto; max-width: 100%; }
+}
+.-problem { border: round $error; }
+.said { margin-top: 1; }
+
+.prompt {
+    height: auto;
+    margin-top: 1;
+    & > .description { margin-top: 1; }
+}
+
+/* Action menus and pickers: OptionList without its box; the highlighted
+   row in reverse $primary, focused or not. */
+OptionList.menu {
+    width: auto;
+    min-width: 30;
+    max-width: 100%;
+    max-height: 20;
+    height: auto;
+    border: none;
+    padding: 0;
+    background: transparent;
+    &:focus { border: none; background-tint: transparent; }
+    & > .option-list--option-highlighted {
+        color: $block-cursor-foreground;
+        background: $primary;
+        text-style: bold;
+    }
+    &:focus > .option-list--option-highlighted {
+        color: $block-cursor-foreground;
+        background: $primary;
+        text-style: bold;
+    }
+    & > .option-list--option-disabled { color: $text-muted; }
+}
+
+/* Inputs: rounded like cards, blue with focus, red when refused. */
+Input {
+    width: 72;
+    max-width: 100%;
+    height: 3;
+    padding: 0 1;
+    background: $surface;
+    border: round $border-muted;
+    &:focus { border: round $primary; background-tint: transparent; }
+    &.-invalid { border: round $error; }
+    &.-invalid:focus { border: round $error; }
+}
+
+/* ---- Run screen (6, 7) ---- */
+
+/* 4.2 Section: a square box, its name the border title. The frame is
+   $text-muted, so it differs from the cards' $border-muted in 256 colours
+   too, where $faint and $border-muted become almost one grey. */
+.section {
+    height: auto;
+    padding: 0 1;
+    border: solid $text-muted;
+    border-title-color: $foreground;
+    border-title-style: none;
+}
+SectionHeader {
+    height: 1;
+    & > .header-context { width: 1fr; text-wrap: nowrap; text-overflow: ellipsis; }
+    & > .header-meta { width: auto; margin-left: 2; }
+}
+/* The card grids reach the frame, so the frame costs the cards no width;
+   the lines of text keep one cell of padding. */
+#results, #experiments {
+    padding: 0;
+    & > SectionHeader, & > KeyLine, & > .step-lines, & > .subhead, & > .wave-note {
+        padding: 0 1;
+    }
+}
+
+CardGrid {
+    height: auto;
+    grid-size: 3;
+    grid-rows: auto;
+    grid-gutter: 1 1;
+}
+
+/* 4.5 Gauge, and every ProgressBar */
+ProgressBar {
+    width: 1fr;
+    & > Bar { width: 1fr; }
+    & > Bar > .bar--bar { color: $primary; background: $border-muted; }
+    & > Bar > .bar--complete { color: $primary; background: $border-muted; }
+}
+RunScreen.-done ProgressBar > Bar > .bar--bar { color: $foreground; }
+RunScreen.-done ProgressBar > Bar > .bar--complete { color: $foreground; }
+.gauge {
+    height: 1;
+    & > .gauge-label { width: 6; color: $text-muted; }
+    & > .gauge-value { width: 8; text-align: right; text-style: bold; }
+    & > ProgressBar { margin: 0 2; }
+    & > .gauge-limit { width: 9; text-align: right; color: $text-muted; }
+}
+.gauge-note {
+    padding-left: 16;
+    color: $text-muted;
+}
+
+/* The layout (6) */
+/* The boxes reach the screen's edges. The scrollbars keep their column
+   when they are not shown: else a scrollbar that comes or goes changes the
+   width under it, and the log writes all its lines again (ui_design 13). */
+#body {
+    padding: 0;
+    scrollbar-size-vertical: 1;
+    scrollbar-gutter: stable;
+}
+/* ui_design 6 and 14: the Goal's data line (functional spec 16.4) needs
+   69 columns, and its frame and padding 4 more, so the Goal takes 73. At
+   210 columns the line then fits on one row, and the Goal is as tall as
+   Time & spend. */
+#top {
+    height: auto;
+    & > #goal { width: 1fr; min-width: 73; }
+    & > #spend { width: 2fr; margin: 0 0 0 1; }
+}
+#bottom {
+    height: auto;
+    layout: vertical;
+}
+#log-lines {
+    background: transparent;
+    overflow-x: hidden;
+    padding: 0;
+    scrollbar-size-vertical: 1;
+    scrollbar-gutter: stable;
+    &:focus { background-tint: transparent; }
+}
+
+/* At 150 columns and up: Experiments 68%, the Log the rest. Both fill the
+   bottom area, which is at least the rest of the screen and at least as
+   tall as the Experiments' content (`ExperimentsSection.fit_bottom`), so
+   the two are always the same height. Below: stacked, the Log 12 rows
+   high. */
+RunScreen.-wide #bottom {
+    layout: horizontal;
+    height: 1fr;
+    & > #experiments { width: 68%; height: 100%; }
+    & > #log { width: 1fr; height: 100%; margin: 0 0 0 1; }
+    & #log-lines { height: 1fr; }
+}
+RunScreen.-narrow #bottom #log-lines { height: 12; }
+
+/* Below 150 columns the Goal (73 columns, its data line the widest) can't
+   take a third of the width, so Goal and Time & spend stack too. */
+RunScreen.-narrow #top {
+    layout: vertical;
+    & > #spend { width: 1fr; margin: 0; }
+}
+
+/* 7.4 Results */
+#results-key { margin-bottom: 0; }
+TierBars { width: 1fr; }
+
+/* 7.5 Experiments. A card opens its details panel on a click: its border
+   and its "details ›" marker light up on hover. */
+.experiment-card {
+    &:hover {
+        border: round $text-primary;
+        border-subtitle-color: $text-primary;
+        background: $panel;
+    }
+    & > .card-line { height: 1; text-wrap: nowrap; text-overflow: ellipsis; }
+    & > .line4 { height: 1; }
+    & > .line4 > .line4-label {
+        width: auto;
+        margin-left: 1;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+    }
+    & > .line4.-note > .line4-label { width: 1fr; margin-left: 0; }
+}
+.step-lines {
+    height: auto;
+    margin-bottom: 1;
+    & > .step-line { height: auto; }
+}
+.subhead {
+    color: $text-muted;
+    margin-bottom: 1;
+}
+.wave-note {
+    color: $text-muted;
+    margin-top: 1;
+}
+#run-complete {
+    width: 1fr;
+    & > .run-complete-body { height: auto; }
+    & > .next-title { margin-top: 1; }
+    & > .next-steps { height: auto; }
+}
+.next-step {
+    height: auto;
+    & > Static { width: auto; }
+    & > .next-step-text { width: 1fr; }
+}
+.goal-rows { height: auto; }
+.goal-data {
+    height: auto;
+    & > .label { width: auto; }
+    & > .goal-data-text { width: 1fr; }
+}
+
+/* ---- 4.11 Stop dialog ---- */
+
+StopDialog {
+    align: center middle;
+    background: $background 60%;
+}
+#dialog {
+    width: 60;
+    padding: 0 2;
+    background: $panel;
+    border: round $primary;
+    & > #dialog-message { margin: 1 0; }
+}
+#dialog-buttons {
+    height: 1;
+    align-horizontal: right;
+    margin-bottom: 1;
+    & > Button { margin-left: 2; padding: 0 2; }
+}
+#dialog-buttons Button {
+    background: $border-muted;
+    color: $foreground;
+    &:focus { background: $primary; color: $block-cursor-foreground; text-style: bold; }
+    &.-error { color: $text-error; }
+    &.-error:focus { background: $error; color: $block-cursor-foreground; }
+}
+
+/* ---- The owner questions dialog: the stop dialog's pattern (4.11) ---- */
+
+OwnerQuestionsDialog {
+    align: center middle;
+    background: $background 60%;
+}
+#owner-dialog {
+    width: 84;
+    max-width: 100%;
+    height: auto;
+    max-height: 100%;
+    padding: 0 2;
+    background: $panel;
+    border: round $primary;
+    & > #owner-question { margin-top: 1; text-style: bold; }
+    & > #owner-why { margin-top: 1; color: $text-muted; }
+    & > #owner-options {
+        margin-top: 1;
+        height: auto;
+        max-height: 16;
+        border: none;
+        background: $panel;
+        padding: 0;
+    }
+    & > #owner-other { margin-top: 1; }
+    & > #owner-hint { margin: 1 0; color: $text-muted; }
+}
+
+/* ---- 4.13 Details modal: the details panel and the experiment picker ---- */
+
+DetailsPanel, ExperimentPicker {
+    align: center middle;
+    background: $background 60%;
+}
+#details, #picker {
+    width: 100;
+    max-width: 100%;
+    background: $panel;
+    border: round $primary;
+}
+#details {
+    padding: 0 2;
+    & > .detail-status { margin: 1 0; }
+    & > .detail-links { margin: 1 0; }
+}
+/* The middle scrolls: the status line and the links stay in place. */
+.detail-body {
+    height: auto;
+    max-height: 65vh;
+    scrollbar-size-vertical: 1;
+    &:focus { background-tint: transparent; }
+    & > .detail-title { margin-top: 1; }
+    & > .detail-title:first-child { margin-top: 0; }
+    & > .detail-line { height: auto; }
+}
+.detail-field {
+    height: auto;
+    & > .detail-label { width: 12; }
+    & > .detail-value { width: 1fr; }
+}
+.detail-bullet {
+    height: auto;
+    & > Static { width: auto; }
+    & > .detail-bullet-text { width: 1fr; }
+}
+#picker {
+    padding: 0 1;
+    & > OptionList {
+        height: auto;
+        max-height: 75vh;
+        border: none;
+        padding: 0;
+        background: transparent;
+        scrollbar-size-vertical: 1;
+        &:focus { border: none; background-tint: transparent; }
+        /* Not reverse blue: the rows' statuses keep their colors. */
+        & > .option-list--option-highlighted {
+            background: $border-muted;
+            text-style: bold;
+        }
+        &:focus > .option-list--option-highlighted {
+            background: $border-muted;
+            text-style: bold;
+        }
+    }
+}

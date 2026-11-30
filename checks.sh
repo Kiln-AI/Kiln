@@ -146,7 +146,7 @@ start_check "ty check"           uv run ty check
 
 # Misspelling check
 if command -v misspell >/dev/null 2>&1; then
-    start_check "misspell" bash -c 'find . -type f -not -path "*/node_modules/*" -not -path "*/\.*" -not -path "*/dist/*" -not -path "*/desktop/build/*" -not -path "*/app/web_ui/build/*" -print0 | xargs -0 misspell -error'
+    start_check "misspell" bash -c 'find . -type f -not -path "*/node_modules/*" -not -path "*/\.*" -not -path "*/dist/*" -not -path "*/desktop/build/*" -not -path "*/app/web_ui/build/*" -not -path "./app/harness-tuner/examples/moderation/posts.jsonl" -not -path "./app/harness-tuner/src/kiln_harness_tuner/demo_project/*/eval_inputs/*/eval_input.kiln" -print0 | xargs -0 misspell -error'
 else
     echo -e "\033[33mWarning: misspell not found, skipping. Install: https://github.com/golangci/misspell\033[0m"
 fi
@@ -162,6 +162,11 @@ if [ "$staged_only" = false ] || [[ "$changed_files" == *"app/web_ui/"* ]]; then
     start_check "web check"   bash -c 'cd app/web_ui && npm run check'
     start_check "web test"    bash -c 'cd app/web_ui && npm run test_run'
     start_check "web build"   bash -c 'cd app/web_ui && npm run build'
+fi
+
+# Harness Tuner uses a separate pytest root and POSIX terminal fixtures.
+if [[ "${OS:-}" != Windows_NT ]] && { [ "$staged_only" = false ] || [[ "$changed_files" == *"app/harness-tuner/"* ]]; }; then
+    start_check "harness tuner tests" bash -c 'cd app/harness-tuner && python3 -m pytest -q -m "not slow"'
 fi
 
 # Python tests

@@ -1,0 +1,69 @@
+[project]
+name = "kiln-harness-tuner"
+version = "1.2.1"
+description = "Automatically tune an AI agent's harness (prompt, model, tools, skills), measured by your evals and confirmed on held-out data."
+readme = "README.md"
+authors = [{ name = "Kiln AI" }]
+keywords = ["kiln", "llm", "evals", "prompt-optimization", "agents"]
+# One floor for the whole repository, the vendored MCP server included. The
+# whole dependency set (`kiln-ai`, `jq`, `mcp`, `pydantic`, `rich`, `pyyaml`,
+# `httpx`) installs on CPython 3.11, and the full suite passes there.
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "jq>=1.11",
+    "kiln-ai",
+    # mcp 2.0 renamed mcp.server.fastmcp -> mcp.server.mcpserver (FastMCP ->
+    # MCPServer) and dropped mcp.client.streamable_http.streamablehttp_client,
+    # which kiln-ai still imports. kiln-ai only asks for mcp>=1.10.1, so the
+    # ceiling is held here.
+    "mcp>=1.10.1,<2",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    # Textual needs rich 14.2 or later.
+    "rich>=14.2",
+    # The terminal app of an interactive run (`kiln_harness_tuner.tui`). The
+    # plain path does not import it.
+    "textual>=8.2.8,<9",
+]
+
+[project.urls]
+Homepage = "https://kiln.tech"
+Repository = "https://github.com/Kiln-AI/Kiln"
+
+[project.scripts]
+harness-tuner = "kiln_harness_tuner.launch:main"
+harness-tuner-skill-installer-mcp = "kiln_harness_tuner.skill_installer.mcp_server:main"
+harness-tuner-gateway-mcp = "kiln_harness_tuner.gateway.server:main"
+harness-tuner-install-agents = "kiln_harness_tuner.install_agents:main"
+kiln_api_mcp = "kiln_api_mcp.server:main"
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.uv.sources]
+kiln-ai = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# The agent files (`kiln_harness_tuner/agent_files/`) ship as package data,
+# like the role templates (`kiln_harness_tuner/agents/`).
+packages = ["src/kiln_harness_tuner", "src/kiln_api_mcp"]
+
+[tool.hatch.build.targets.sdist]
+# The package source and its metadata only. Tests, docs, specs and
+# `examples/` (whose corpus holds every split's labels) stay in git.
+only-include = ["src", "pyproject.toml", "README.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# Without this, pytest-asyncio warns once per async test about the unset
+# default loop scope.
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+# `-m "not slow"` leaves out the tests that drive the app in a
+# pseudo-terminal (`tests/tui/test_pty.py`). CI runs them all.
+markers = ["slow: a test that drives a real process in a pseudo-terminal"]

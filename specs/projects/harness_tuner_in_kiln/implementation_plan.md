@@ -4,7 +4,7 @@ status: draft
 
 # Implementation plan
 
-The spec uses phases 1, 1b and 2–7 throughout. These are future implementation steps. The two release points both run the tuner through its existing gateway.
+The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. The human-run demo comparison is still open. See the [phase 1 trial](phase_1_trial.md) for the baseline. The two release points both run the tuner through its existing gateway.
 
 | Phase | Deliverable | Acceptance |
 |---|---|---|

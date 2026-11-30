@@ -60,6 +60,30 @@ jobs:
         run: uv build
         working-directory: ./app/mcp
 
+  harness_tuner:
+    name: Harness Tuner (Python ${{ matrix.python-version }})
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-extras --dev
+      - name: Test tuner and gateway
+        working-directory: app/harness-tuner
+        run: ../../.venv/bin/python -m pytest
+      - name: Test installed distribution
+        working-directory: app/harness-tuner
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/tuner-dist"
+          ../../.venv/bin/python tests/packaging/smoke_installed_wheel.py --dist "$RUNNER_TEMP/tuner-dist"
+
   # The full Python suite on every platform the desktop app ships on. Too slow for every
   # push, so it runs on release and when started by hand from the Actions tab.
   test_all_platforms:
@@ -99,6 +123,11 @@ jobs:
 
       - name: Test All Python
         run: uv run python -m pytest --runslow .
+
+      - name: Test Harness Tuner
+        if: runner.os != 'Windows'
+        working-directory: app/harness-tuner
+        run: ../../.venv/bin/python -m pytest
 
   # The web host serves web app routes off the file system, and Windows rejects
   # filenames that our routes allow. Only a real Windows file system catches that,
