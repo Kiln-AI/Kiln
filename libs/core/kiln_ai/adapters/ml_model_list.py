@@ -386,6 +386,7 @@ class ModelName(str, Enum):
     beam_1_0 = "beam_1_0"
     glimpse = "glimpse"
     xing_4_0_29b_a4b = "xing_4_0_29b_a4b"
+    ling_3_2_flash = "ling_3_2_flash"
     ling_3_1_flash = "ling_3_1_flash"
     mercury_3 = "mercury_3"
     ternary_bonsai_2_9b = "ternary_bonsai_2_9b"
@@ -13980,6 +13981,38 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Ling 3.2 Flash. OpenRouter lists reasoning as an on/off toggle with no efforts, so it has no thinking levels.
+    # reasoning_capable left False: reasoning is on by default but can be turned off, so a response can carry no reasoning.
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.ling_3_2_flash,
+        friendly_name="Ling 3.2 Flash",
+        editorial_notes="inclusionAI's hybrid-reasoning flash model. Text and image input, 1M context.",
+        agent_notes=(
+            "Description: InclusionAI's hybrid-reasoning flash model in the Ling 3.2 generation, built for visual analysis, planning and tool use.\n"
+            "Lineup: InclusionAI's flash-tier model. Replaced Ling 3.1 Flash."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/ling-3.2-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Ling 3.1 Flash
     KilnModel(
         family=ModelFamily.ling,
@@ -13989,9 +14022,9 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: InclusionAI's efficient open-weight flash model.\n"
             "Lineup: InclusionAI's flash-tier model.\n"
+            "Superseded by: Ling 3.2 Flash, the next flash-tier release from InclusionAI.\n"
             "Useful for: Budget tasks at high volume."
         ),
-        tags=["current"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
