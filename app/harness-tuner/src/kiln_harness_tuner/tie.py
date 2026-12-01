@@ -420,7 +420,9 @@ def tie_rule_text(technique_id: str) -> str:
     return (
         f"This arm follows the technique `{technique_id}`, whose document says"
         " 'Keep it.' when the change does not move the evals. So the arm need"
-        " not improve its target. `successful` is true when the arm is NOT"
+        " not improve its target. When the arm improves its target, judge it"
+        " as any other arm: the rule below is not for it. When the arm does"
+        " not improve its target, `successful` is true when the arm is NOT"
         " WORSE on train: the primary target was measured; every measured"
         " score is at the coverage floor; no score is down significantly; no"
         " score lost more net items than the noise that the run measured on"

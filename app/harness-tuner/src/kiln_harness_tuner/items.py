@@ -1629,6 +1629,29 @@ async def _execute_plan_item(
             " the row's headroom, not the item's prediction."
         )
         ctx.log.event("veto_overridden", item_id=item.id, veto_reason="prediction_miss")
+    elif (
+        not res.data.successful
+        and verdict.ok
+        and res.data.veto_reason is None
+        and not efficiency
+    ):
+        # The analysis skill says that every veto of a passing rule carries
+        # a `veto_reason`. A veto with no reason is not a judgment that code
+        # can read: the arm stays successful and goes to the val gate. The
+        # analyzer's findings stay, and one warning line names the arm.
+        line = (
+            f"{item.id}: the analyzer said not successful and gave no"
+            " veto_reason, but the code rule passed — the arm stays successful"
+            " and goes to the val gate"
+        )
+        logger.warning("%s", line)
+        res.data.successful = True
+        res.data.findings = res.data.findings.rstrip() + (
+            "\n\n[code rule] successful: the code rule passed, and the"
+            " analyzer's veto gave no veto_reason. A veto of a passing rule"
+            " needs one; the findings above are caution, not a verdict."
+        )
+        ctx.log.event("veto_overridden", item_id=item.id, veto_reason=None, line=line)
 
     if (
         res.data.unverified_reason is not None

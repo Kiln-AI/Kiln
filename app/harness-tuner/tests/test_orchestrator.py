@@ -1128,7 +1128,10 @@ async def test_planner_input_carries_capacity_and_measured_lever_costs():
         ok(make_plan(loop_exit="done")),
     )
     d.queue("create_experiment_rc", rc_ok("rc_cand"))
-    d.queue("analyze_experiment_results", ok(make_result(successful=False)))
+    d.queue(
+        "analyze_experiment_results",
+        ok(make_result(successful=False, veto_reason="other")),
+    )
 
     await orchestrate(ctx, "", timeout_mins=180)
 

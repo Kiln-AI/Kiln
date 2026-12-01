@@ -289,6 +289,17 @@ def test_a_dropped_item_id_is_a_warning_line_and_a_resolved_one_is_not():
     assert (last.glyph, last.text) == ("!", line)
 
 
+def test_a_veto_set_aside_is_a_warning_line_and_a_prediction_miss_is_not():
+    run = Run().standard_start()
+    before = len(run.model.log)
+    run.emit("veto_overridden", item_id="w1-1", veto_reason="prediction_miss")
+    assert len(run.model.log) == before
+    line = "w1-1: the analyzer said not successful and gave no veto_reason"
+    run.emit("veto_overridden", item_id="w1-1", veto_reason=None, line=line)
+    (last,) = run.model.log[-1:]
+    assert (last.glyph, last.text) == ("!", line)
+
+
 def test_a_defect_guard_action_is_a_warning_line():
     # A fix arm that code changed or dropped because of a defect outside
     # the harness: the arm gets no card, only this line.

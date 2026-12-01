@@ -2,9 +2,15 @@
 
 The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` into Kiln at `bb66014ae1ac67b4b6b6f8c623e0ea2141325eb4`. The skill corpus still ships from the tuner package at this stage. Phase 4 will reconcile it with Kiln's canonical skill tree.
 
-## Refreshed baseline on December 2, 2026
+## Current baseline through tuner PR #76
 
-The current comparison is Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `b74027eae70e9b13135d2558b5fc0b6709f71a7e`. It includes the eight tuner PRs through #75 and Kiln's sub-agent usage rollup in #2077.
+Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `d410c12b99aabf77db0294cab74c6ca76fce58f7` are the comparison pair. The nine-file patch matches the standalone change. It updates experiment analysis, the handling and display of a veto without a reason, and the associated tests.
+
+On macOS with Python 3.13.7, the tuner suite passed 5,221 tests with 3 skips. All 1,070 wheel resources matched the corresponding upstream Git blobs. The installed CLI and gateway smoke test passed with default and overridden state locations. The knowledge, lint, formatting and change-specific conventions checks passed. The direct tuner type check reported 122 diagnostics. The human-run demo remains open.
+
+## Baseline through tuner PR #75
+
+The comparison through tuner PR #75 used Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `b74027eae70e9b13135d2558b5fc0b6709f71a7e`. It includes the eight tuner PRs through #75 and Kiln's sub-agent usage rollup in #2077.
 
 - The tuner suite passed 5,219 tests with 3 skips on macOS and Python 3.13.7. Kiln's 30 sub-agent usage tests passed. In a separate offline check, the tuner read the serialized result of a real Kiln adapter with a scripted model, in streaming and non-streaming mode. It recognized the rolled-up cost, withheld latency and withheld cost when the tool message’s usage field was removed to simulate a legacy result.
 - All 62 gateway operations match in name, description and request schema. All ten ordered role allowlists match. All 428 agent files, 11 role templates, 631 demo resources and five example files have the standalone revision’s content.

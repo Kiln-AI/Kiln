@@ -287,15 +287,26 @@ points.
 
 When your input has **`tie_rule`**, the arm follows a technique whose
 document says `Keep it.` when the change does not move the evals. That
-text is the exact rule. In short: the arm need not improve its target, and
-`successful` means "not worse on train": the targets measured at the
-coverage floor, no score down significantly, no score down by more net
-items than the noise the run measured on it, and the net items pooled over
-every score at zero or above. Do not veto such an arm because it shows no
-gain, and do not set `veto_reason: prediction_miss` for it. Veto it for any
-other reason that you would veto an arm for. A gain is still a gain:
-report it as usual. A tie on train is not a promotion: the val gate tests
-the tie again, on cost and latency too.
+text is the exact rule. The rule is only for an arm with no gain on its
+target:
+
+- **The arm improves its target.** Judge it as any other arm, with the
+  rest of this skill. The "not worse" test below does not apply. Do not
+  refuse a gain because a guard score lost a few items that are not
+  significant: that is caution in `findings`, as for any arm.
+- **The arm does not improve its target.** The arm need not improve it,
+  and `successful` means "not worse on train": the targets measured at the
+  coverage floor, no score down significantly, no score down by more net
+  items than the noise the run measured on it, and the net items pooled
+  over every score at zero or above.
+
+Do not veto such an arm because it shows no gain, and do not set
+`veto_reason: prediction_miss` for it. Veto it for any other reason that
+you would veto an arm for, and give the `veto_reason`. A veto of a
+passing rule with no `veto_reason` is not read: code keeps the arm
+successful. A gain is still a gain: report it as usual. A tie on train is
+not a promotion: the val gate tests the tie again, on cost and latency
+too.
 
 ## The judgment: `successful` + graded caution
 
@@ -357,7 +368,8 @@ promotion pass together with the planner's `promotion_candidate` intent.
   contains), `measurement_holes`, `secondary_regression`, `other` — or
   `prediction_miss`, which code does NOT honour: when the primary target
   improved and the floor passed, the arm stays `successful` and the miss goes
-  in `findings` as the caution to adopt with. Judge magnitude against the
+  in `findings` as the caution to adopt with. Code does not honour a veto of
+  a passing rule with no `veto_reason` either: the arm stays `successful`. Judge magnitude against the
   row's **`headroom`** (the largest delta the score can still show: `1 −
   baseline pass rate` on a binary score), not against the item's prediction:
   a prediction above the headroom was impossible by construction and says

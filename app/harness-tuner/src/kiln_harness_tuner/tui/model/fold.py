@@ -621,6 +621,13 @@ class RunModel:
         if text:
             self._say(s, "warn", text)
 
+    def _on_veto_overridden(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        # An analyzer veto with no reason that code set aside. A
+        # prediction-miss override has no line.
+        text = _text(f.get("line"))
+        if text:
+            self._say(s, "warn", text)
+
     def _on_baseline_found(self, s: Stamped, f: Mapping[str, Any]) -> None:
         rc = _text(f.get("rc_id"))
         if not rc:

@@ -1094,13 +1094,40 @@ async def test_analyzer_veto_survives_a_passing_code_rule():
     ctx.dispatch.queue(
         "create_experiment_rc", ok(RcBuildResult(rc_id="rc_cand", build_notes="b"))
     )
-    ctx.dispatch.queue("analyze_experiment_results", ok(make_result(successful=False)))
+    ctx.dispatch.queue(
+        "analyze_experiment_results",
+        ok(make_result(successful=False, veto_reason="other")),
+    )
 
     outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
 
     assert outcome.result is not None and outcome.result.successful is False
     (rule,) = [f for k, f in ctx.log.events if k == "success_rule"]
     assert rule["rule_ok"] is True and rule["analyzer_successful"] is False
+
+
+async def test_a_veto_with_no_reason_over_a_passing_code_rule_is_set_aside():
+    """The skill says that every veto of a passing rule gives a
+    `veto_reason`. A veto with none is not a judgment that code can read:
+    the arm stays successful and goes to the val gate, with a warning
+    line that names it."""
+    ctx = make_ctx()
+    kiln = ctx.kiln
+    kiln.evals["eval_1"] = make_eval("eval_1", "ec_1")
+    kiln.results[("eval_1", "rc_base", "train")] = [make_run("t1", accuracy=0.0)]
+    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("t1", accuracy=1.0)]
+    ctx.dispatch.queue(
+        "create_experiment_rc", ok(RcBuildResult(rc_id="rc_cand", build_notes="b"))
+    )
+    ctx.dispatch.queue("analyze_experiment_results", ok(make_result(successful=False)))
+
+    outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+
+    assert outcome.result is not None and outcome.result.successful is True
+    assert "gave no veto_reason" in outcome.result.findings
+    (overridden,) = [f for k, f in ctx.log.events if k == "veto_overridden"]
+    assert overridden["veto_reason"] is None
+    assert overridden["line"].startswith("w1-1: the analyzer said not successful")
 
 
 async def test_a_prediction_miss_veto_is_overridden_when_the_code_rule_passes():

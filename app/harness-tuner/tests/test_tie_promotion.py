@@ -369,6 +369,7 @@ class TestTheTrainSide:
     def test_the_rule_text_names_the_technique_and_no_number_of_the_run(self):
         text = tie.tie_rule_text("t-keep")
         assert "`t-keep`" in text and "NOT" in text
+        assert "When the arm improves its target, judge it as any other arm" in text
         assert " val " not in text and not any(c.isdigit() for c in text)
 
 

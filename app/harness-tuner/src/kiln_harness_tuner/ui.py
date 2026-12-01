@@ -350,6 +350,9 @@ SETUP_LINE_EVENTS = frozenset(
         "defect_guard",
         # A planned item id that is not a train id, dropped from a fix arm.
         "item_ids",
+        # An analyzer veto with no reason over a passing code rule, which
+        # code set aside. A prediction-miss override has no line.
+        "veto_overridden",
         # Each design review of a baseline.
         "baseline_review",
         # Promotion on a tie: the test of each candidate, and the promotion.
