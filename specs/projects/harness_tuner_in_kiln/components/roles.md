@@ -19,9 +19,9 @@ Words used here:
 
 Path short forms: `LS/` is `libs/server/kiln_server/`. `SS/` is `app/desktop/studio_server/`. `GS/` is `app/desktop/git_sync/`. `MCP/` is `app/mcp/kiln_mcp_server/`. `BASE` is `/api/projects/{project_id}/tasks/{task_id}`. `PROJ` is `/api/projects/{project_id}`.
 
-Route numbers and source lines below refer to the original design on `c05ba31ba`. Kiln `bb66014ae` still exposes 272 operations in the generated desktop schema. Rebuild the map from the actual app as routes change. The four tuner-named HTTP profiles are available for scoped API clients. HT runs use their typed gateway, including conditional eval building.
+Route numbers and source lines below refer to the original design on `c05ba31ba`. Kiln `bb66014ae` still exposes 272 operations in the generated desktop schema. Rebuild the map from the actual app as routes change. Phase 3 introduces four tuner-named HTTP profiles while HT still uses its gateway. Before loop dispatch moves in phase 4, enforce the narrower permissions of each job bound to a profile, including the optional eval-building grant. See [operation and job parity](gateway_and_shared_skills.md).
 
-**The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance.
+**The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. For an ordinary client of a phase 3 profile the other workflow instructions are guidance. Under phase 4, the additional run-specific limits currently enforced by the gateway remain enforced for HT jobs.
 
 - The route map is section 3. It follows the functional spec (5.2). It is the map, and not a rule inside a route, that keeps deletes and edits out of the tuner roles.
 - A rule in a handler refuses a call only when its answer would give the caller data of a split that its role withholds. The hidden `val` memory record is such a rule: the record holds val numbers. The memory tags that a role cannot write (1.1) are a decision of their own: the owner decided to keep the gateway's rules of today.
@@ -216,7 +216,7 @@ The tests that read these names:
 1. **`NO_MCP`**: a route that no agent may call over MCP. These are the 30 routes of today's block list (section 3.4) and the new `GET /api/mcp/info`.
 2. **`CHAT`**: every other route. So `chat` and `open` have every route that MCP allows today. Most routes have `CHAT` alone.
 3. **A tuner group is added** only for an operation required by that scoped API profile (section 3.3). A new route is never in a tuner role until its author puts it there.
-4. **No tuner role has** a route that deletes; a route that edits the task, an eval, a judge, an eval input or a dataset item; or the plain run route `POST BASE/run`, which takes free input text. The build role has three writes that change an existing record of the harness (W2, W5 and W7 in section 3.3). The update of a memory record, `PATCH PROJ/memories/{memory_id}` (W10), is a fourth write that changes an existing record. It is in the build role and in the plan role, and the unwritable memory tags limit it (section 7).
+4. **No phase 3 tuner API profile has** a route that deletes; a route that edits the task, an eval, a judge, an eval input or a dataset item; or the plain run route `POST BASE/run`, which takes free input text. The build role has three writes that change an existing record of the harness (W2, W5 and W7 in section 3.3). The update of a memory record, `PATCH PROJ/memories/{memory_id}` (W10), is a fourth write that changes an existing record. It is in the build role and in the plan role, and the unwritable memory tags limit it (section 7).
 5. **Every role's routes are also in `chat`.** The API reference holds an endpoint doc only for a route in `chat`, and a tuner agent reads the same docs. A test checks this.
 
 ### 3.2 Operations by source file
@@ -272,7 +272,7 @@ Of the seven operations of phase 2, five are in a tuner role (rows 24, 25, 26, 4
 
 ### 3.3 The routes of the tuner roles
 
-These are scoped HTTP allowlists, originally derived from tuner jobs. The labels describe the reason to grant each API capability. Bu = builder, Pr = probe, Pl = planner, An = analyst, Br = baseline review, De = describe eval, Pm = promote and Rw = report writer. R means read, W means write. The retained gateway separately enforces its actual per-session roles and its 61-operation registry.
+These are scoped HTTP allowlists, originally derived from tuner jobs. The labels describe the reason to grant each API capability. Bu = builder, Pr = probe, Pl = planner, An = analyst, Br = baseline review, De = describe eval, Pm = promote and Rw = report writer. R means read, W means write. Release A’s gateway separately enforces its ten job allowlists and 62 operations. Release B must enforce those job limits on the MCP execution path.
 
 | # | Method and path | Kiln file:line | R/W | build | plan | review | val | Mark |
 |---|---|---|---|---|---|---|---|---|
@@ -340,8 +340,8 @@ The counts of section 3.2 follow from the table. `tuner_build` has rows 1 to 37,
 
 Notes:
 
-- The review API profile can read train inputs. HT's baseline reviewer keeps its existing gateway restrictions, including the file rules for expected outputs.
-- The scoped build profile can create configurations and the val profile can read aggregate validation numbers. The gateway continues to expose its own job-specific operations, including its experimental eval-building role. The table grants no additional gateway operations.
+- The review API profile can read train inputs. When dispatching the baseline reviewer, preserve its narrower restrictions, including expected outputs obtainable through alternate item reads and saved files.
+- The scoped build profile can create configurations and the val profile can read aggregate validation numbers. This table describes the phase 3 public profiles. In phase 4, narrow their permitted calls by job and bind optional eval building separately. Preserve its gated create and train operations without granting them to the regular builder or probe.
 - **Row 31, retrieval.** For any role withholding item data, check the retrieval corpus before returning content, including on the default chat URL. The endpoint is project-scoped. Check the applicable held-out inputs across the project's tasks and return a refusal if overlap is present or the relevant scope cannot be checked completely. Run the expensive check only when the caller withholds item data. Reuse tested document-overlap logic when possible and keep the gateway's checks on search, create, attach and drive. Cover a clean corpus, an overlapping one and an indeterminate scan through the REST header and default MCP path. Return no protected text in an error.
 
 ### 3.4 The routes that are `NO_MCP`
@@ -819,7 +819,7 @@ class McpInfo(BaseModel):
 - The route reads nothing from disk except the resolution of the real path. It works before any file is saved.
 - `saved_files_folder` is `str(role_tmp_folder(tmp_root, name))`, the same function that `save` uses.
 - `saved_files_folder_real` is there because the temp folder of macOS is behind a symlink (`/var` to `/private/var`), and a sandbox can need the real path.
-- The route is in no role. Trusted clients can use it for discovery. The tuner continues to resolve its own run folders. An agent cannot call it.
+- The route is in no role. Trusted clients can use it for discovery. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch uses discovery to configure each sandbox and confines saved evidence to its permitted job and task. An agent cannot call the discovery route.
 - The route adds one operation, so `api_schema.d.ts` and one file under `annotations/` are generated. It gets no endpoint doc, because it is not in `chat`.
 
 ### 9.3 Tests
@@ -832,7 +832,7 @@ class McpInfo(BaseModel):
 
 ## 10. Eval jobs
 
-Scoped Kiln API callers with the job-start route can start an eval on any split. The role's read rules apply to its results. Test that a successful job start grants no access to withheld rows, traces or scores. HT's gateway continues to apply the existing rules of the job that requested a tool.
+Scoped Kiln API callers with the job-start route can start an eval on any split. The role's read rules apply to its results. Test that a successful job start grants no access to withheld rows, traces or scores. On the phase 4 loop path, apply the existing job-specific limits in addition to this profile rule. For example, a probe may drive the permitted train items without a judge.
 
 ## 11. What users and the skill see
 

@@ -8,13 +8,13 @@ Read the [project overview](project_overview.md) first. This document says what 
 
 ## 1. What changes
 
-Harness Tuner (HT) moves into Kiln. Its loop agents continue to use the typed gateway and its trusted loop code continues to orchestrate experiments. Kiln's MCP server serves chat and other API clients. The two paths use a shared skill corpus and compatible measurements. The standalone reference for behavior and content is HT `d410c12b`. The Kiln reference is `350342a88`.
+Harness Tuner (HT) moves into Kiln. Release A keeps its typed gateway. In release B each tool-using loop agent connects to Kiln’s role-specific MCP endpoint, reads the path in its prompt with `kiln_skill`, and calls permitted API operations with `call_kiln_api`. Trusted Python keeps orchestrating experiments. Use HT `d410c12b` and Kiln `350342a88` as the comparison pair.
 
-A gateway role describes an HT job and its operations. An API role in section 5 describes a caller's access to Kiln routes and eval data. Only clients of Kiln's MCP server select these API roles via MCP URLs. The two permission maps are tested independently.
+An HT job describes what one agent may do on one run. An API role in section 5 groups routes and withheld data. When dispatch connects a job to a role, Kiln must also enforce the narrower run, artifact and job limits that the gateway enforces today. The [migration design](components/gateway_and_shared_skills.md) gives the mapping and proof.
 
 ## 2. Rules for every phase
 
-- **Each phase is complete on its own.** It can be merged and released without the next one.
+- **Release boundaries.** Phases 1–3 can ship with the gateway. Phases 4–6 form one production cutover after the owner accepts the comparison.
 - **HT's method does not change.** Its numbers, its rules for keeping a candidate and its loop are moved, not redesigned. Where a rule must change, a person signs it off first, in so many words. This document names the changes it knows of.
 - **Loop code has minimal rewrites.** HT's own Python keeps its structure and its call sites. Where Kiln and HT must share one calculation, the function moves to a place both import; its callers in HT are not rewritten.
 - **One copy.** When a phase gives Kiln a calculation or a rule, the same phase or phase 4 removes HT's copy. No phase ends with a new duplicate that has no planned removal.
@@ -195,10 +195,10 @@ Done when: each route has tests with HT's pinned values, and the skill's checks 
 | Tuner: review (`tuner_review`) | `/mcp/tuner_review` | The same reads. Nothing that writes | val, test | val, test |
 | Tuner: val (`tuner_val`) | `/mcp/tuner_val` | A few reads of the task and its run configs, the summary routes and the paired comparison, memory reads. Nothing that writes | val, test | test |
 
-- The four scoped API profiles serve clients of Kiln’s MCP server. HT continues to select gateway operations by job. A public API route being available to a profile grants no tool to a tuner session.
+- The four scoped API profiles serve clients of Kiln’s MCP server. Release A keeps the tuner's gateway allowlists. For release B, enforce each bound job's narrower permissions on the Kiln MCP path, including the optional eval builder's separate grants. The public role table alone is insufficient to dispatch a loop job.
 
 - Each of the 30 routes that today's block list refuses for every MCP connection is in no role. Only a request with no header can call it.
-- No tuner role has a route that deletes, a route that edits the task, an eval, a judge or an eval input, a route that changes a dataset item, or the plain run route that takes free input text. The build role has three writes that change a record that exists: rename a run config, archive a skill, archive a code tool.
+- No phase 3 tuner API profile has a route that deletes, a route that edits the task, an eval, a judge or an eval input, a route that changes a dataset item, or the plain run route that takes free input text. The build role has three writes that change a record that exists: rename a run config, archive a skill, archive a code tool.
 - **The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. Everything else is guidance, in the role files. So the build role, which has the eval job route, has no rule on the jobs it starts: an agent that runs a val or test job against its instructions still cannot read the job's traces or numbers.
 - A URL that names an unknown role is refused when the client connects.
 
@@ -245,7 +245,7 @@ These rules are the same for every role that withholds a split. They are the par
 `call_kiln_api` can save a large answer to a file (`save_to_tmpfile`). Today every connection saves into one folder, so an agent that may read that folder can read a file that a connection with another role saved there.
 
 - **A folder for each role.** A connection saves into a sub-folder of Kiln's temp folder, named from its role. There are six folders, one for each role. A request with no role saves no file.
-- Connections with the same role share a sub-folder. They may read the same data, so nothing is disclosed.
+- Phase 3 scopes saves by API profile. When a tuner job is bound to its run and task, its readable saved files must also be scoped to that job’s permitted data. Test two sessions sharing a profile that may read different items.
 - The clean-up of old files covers every sub-folder, as it covers the one folder today.
 - The tool's answer gives the full path of the saved file, as today.
 - `GET /api/mcp/info` tells a caller the URL path and the saved-files folder of each role, as the running app resolves them. The folders are made when the server starts, so that a sandbox can be set up before any file is saved.
@@ -258,7 +258,7 @@ Stated so that nobody assumes more:
 - They do not control file access. An agent that can read the project folder can read every item.
 - Not mitigated, by decision: a task that uses Kiln's own API tool or memory tool, a tool server at Kiln's own address, code that a code tool or a code judge runs, and the job error log read by run id.
 - Before the first role-enabled release, check whether stored-example prompt builders exclude all held-out examples and whether a test covers a generated prompt read by chat. If the separate cleanup is outstanding, disclose this indirect exposure to the owner and in that release's user-facing guidance. Repeat the check before release B. Direct route protections alone do not establish prompt isolation.
-- For role-limited retrieval, apply the document-overlap rule in the roles component before returning search results. On a project-wide search, withhold the result if safe scope cannot be established. The tuner's existing gateway checks remain in force independently.
+- For role-limited retrieval, apply the document-overlap rule in the roles component before returning search results. On a project-wide search, withhold the result if safe scope cannot be established. Transfer the tuner's existing checks on attach, search, create and drive to the Kiln MCP path before the switch.
 
 - The chat role has no limit on what it may write or delete. A chat client works with a user, across the whole API.
 
@@ -271,22 +271,24 @@ Stated so that nobody assumes more:
 
 Done when: the tests of 5.5 pass, and a chat client on `/mcp` can do a one-off experiment by the skill's guide with no refused call.
 
-## 6. Phase 4. Centralize skills
+## 6. Phase 4. Canonical skills and loop dispatch
 
-Kiln's existing lever, technique, playbook and smell trees become the editable source for both clients. Port role-specific procedures into gated tuner guidance and keep chat workflows in chat guidance. Preserve operation names in gateway instructions, the manual install commands, the CLI-specific skill layouts, and the loader used by trusted Python. Keep conditional eval building and its schema fields. The [component spec](components/gateway_and_shared_skills.md) gives the source-to-target inventory and behavioral contracts.
+Merge the lever, technique, playbook and smell trees and retain the full job procedures, conditional eval building and structured input/output fields. Put interactive chat guidance and tuner role guidance in their own sections of the canonical skill. For each CLI, test a loop session with only the assigned Kiln MCP connection. Its first role-file read uses `kiln_skill(path=...)`. A session with an absent file or incompatible server must fail preflight before model spend. The running loop no longer requires the per-CLI skill installation on this path. Trusted Python reads technique metadata from the matching packaged resources.
+
+Keep the original gateway and local files available for baseline runs during implementation and proof. The [component design](components/gateway_and_shared_skills.md) specifies the operation inventory, session restrictions and the checks before removal.
 
 ## 7. Phase 5. Coherence
 
-Compare both source trees by kind, ID and section. Verify all references, generated indexes, installed role entry points and gateway schemas. Compare all twelve detectors and the technique metadata used for promotion. Run these checks against the wheel outside a checkout.
+Compare the two source trees by kind, ID and section, including the source paragraphs reconciled into an existing Kiln file. Verify every role path and reference via the MCP tool and test the trusted loader from an installed distribution. Compare all 62 gateway operations, ten job allowlists, the skill installer, twelve detectors and technique stances with the new path. Keep the existing assertions for supported behavior and for refusals.
 
-## 8. Phase 6. Proof
+## 8. Phase 6. Proof and cutover
 
-Run the pinned and integrated tuners on the same demo, both through the gateway. Check restricted data access, owner questions, trace-based generality checks, repeat measurement, thin-evidence decisions and promotion on a tie with the fixtures in the component spec. Record human demo results and owner review before merging the skill work. A failed comparison holds this merge while the phase 3 release continues to work.
+A person runs both the pinned gateway demo and the integrated tuner on Kiln MCP on Claude Code, Codex and OpenCode. For each run record failed calls and token usage per role. Record the actual `kiln_skill` read on the candidate, a permitted action and scope refusals. Missing evidence on any required CLI holds cutover. Cover the loop's traces, owner questions, conditional eval building, repeated measurements, thin evidence and promotion on ties. The owner reviews the recorded differences. After acceptance, switch dispatch, retire the gateway and local loop skill installation, and run the same suite and a clean installation against the final code. Release A remains available if the proof fails.
 
 ## 9. Phase 7. Launcher and release
 
-The PyPI launcher locates or installs the matching Kiln release and starts its tuner. The release must also run its gateway, hook and installer and carry the canonical skill resources. Select the packaging mechanism after trials on supported platforms, then verify clean and upgrade installs. The [packaging component](components/move_and_packaging.md) gives the trials and the owner's final publication steps.
+The PyPI launcher locates or installs the matching Kiln release and starts its tuner. A clean installation can read the canonical role files through Kiln MCP and complete a demo. Select the packaging mechanism after trials on supported platforms, then verify clean and upgrade installs. The [packaging component](components/move_and_packaging.md) gives the trials and the owner's publication steps.
 
 ## 10. Scope
 
-A switch to Kiln's generic HTTP MCP tools for loop agents would require a separate project and decision. Native Windows, a tuner GUI and extending Kiln's public API to return the tuner's trace-based smell findings remain outside these stages. Keep the tuner's existing noise check, model policy, typed gateway and CLI behavior.
+Keep the tuning method, protected data, model policy and optional workflows while moving the agent connection. Native Windows, a tuner GUI and a public API for the tuner's five trace-based smell findings remain outside these stages.

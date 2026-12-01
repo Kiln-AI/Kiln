@@ -4,19 +4,23 @@ status: draft
 
 # Architecture: Harness Tuner in Kiln
 
-The [functional spec](functional_spec.md) separates the tuner's execution path from Kiln's public MCP endpoint. Kiln `350342a88` and HT `d410c12b` are the comparison pair. Older file/line numbers and diagnostic counts in the implementation notes are historical measurements. Recalculate them from the imported SHA.
+The [functional spec](functional_spec.md) describes two release points. Kiln `350342a88` and HT `d410c12b` are the comparison pair. Older file/line numbers and diagnostic counts in the implementation notes are historical measurements.
 
 ## 1. Runtime and content
 
 ```text
-loop agent → role-specific stdio gateway → Kiln REST
-trusted tuner orchestration → Kiln REST and shared calculations
-chat client → Kiln MCP → Kiln REST with X-Kiln-Role
-Kiln skill resources → kiln_skill for chat
-                    → local versioned CLI skills and the tuner's Python knowledge reader
+Release A     loop agent → job's stdio gateway → Kiln REST
+              loop agent → installed files for its CLI
+
+Release B     loop agent → job-scoped Kiln MCP connection
+                kiln_skill → packaged role procedure and shared references
+                call_kiln_api → permitted Kiln REST operations
+
+Both          trusted tuner Python → Kiln REST and shared calculations
+              chat → Kiln MCP → canonical skill and role-limited Kiln REST
 ```
 
-The gateway owns its job allowlists, session scope, artifact files and orchestration-specific checks. Kiln's role guard owns access through role-bearing REST requests. Raw REST remains available to trusted loop code. Content ownership and tool access are independent.
+The gateway supplies the behavioral reference until phase 6. On the new path the Kiln API role guards held-out data. Trusted run context and per-job checks preserve the tighter limits on resources, actions and files. Agents never choose or widen their own run context. Direct REST by trusted loop code and packaged reads by the Python stance reader remain available.
 
 ## 2. Phase 1: the move
 
@@ -66,7 +70,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 | The seven configuration checks and their limits | New `libs/server/kiln_server/smell_checks.py` (pure functions over the collected inputs) |
 | Routes: detectability, smell check, `split` on the four summary routes, `paired_comparison` | `app/desktop/studio_server/`: service code under `services/`, models under `api_models/`, routes in `eval_api.py` and a new `smell_check_api.py` |
 | Skill bundle routes | `app/desktop/studio_server/skill_api.py`, with the folder rules in `services/skill_bundle.py` |
-| The trace as text | `libs/server/kiln_server/trace_text.py` (the renderer, moved from HT's `gateway/trace_files.py`), and a route beside the run routes |
+| The trace as text | `libs/server/kiln_server/trace_text.py` (reuse compatible parsing from HT’s `gateway/trace_files.py` and preserve its separate multi-item file contract), and a route beside the run routes |
 | The parameter `exclude_eval_sets` on the two run lists | `libs/server/kiln_server/run_api.py` |
 | Running a task without a judge, for any kind of judge config | `libs/core/kiln_ai/adapters/eval/`: the code that runs the task is split from the judge's class, and the eval runner uses it for a job with `judge: false` |
 | Small additions to existing code | `skill_name_errors` in `libs/core/kiln_ai/utils/validation.py` (every failure of a skill name, for the bundle route); the model info service gains a read of one model's release facts, and its connect function returns the service |
@@ -86,7 +90,7 @@ HT's code needs Python 3.11. Main requires 3.11 since it dropped 3.10, so nothin
 
 ### 3.3 What HT does in this phase
 
-Phase 2 can ship independently. In phase 4 HT may import the equivalent pure calculations after the parity tests pass. The gateway retains its response shapes, on-disk trace formats, and run-specific checks.
+Phase 2 can ship independently. In phase 4 HT may import the equivalent pure calculations after the parity tests pass. Preserve the response meanings, trace formats and run-specific checks when moving their consumers off the gateway.
 
 ## 4. Phase 3: roles
 
@@ -192,7 +196,7 @@ class EvalAccess:
 ### 4.7 Saved files
 
 - `TmpFileStore.save` takes the role's name and writes into `kiln_mcp/<role>/`. The clean-up walks the sub-folders.
-- Create each role's saved-files folder at startup. The raw `GET /api/mcp/info` describes the running app's paths for callers configuring a sandbox. The retained tuner uses its own run folders and requires no HTTP MCP discovery.
+- Create each role's saved-files folder at startup. The raw `GET /api/mcp/info` describes the running app's paths for callers configuring a sandbox. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch discovers Kiln’s role endpoints and saved-file locations during preflight and confines each job to its own permitted results.
 
 ### 4.8 Tests and upkeep
 
@@ -202,14 +206,14 @@ class EvalAccess:
 - `.agents/code_review_guidelines.md` and the kiln-conventions rules for API code gain the check for val and test leaks, and the rule for choosing a new route's roles.
 - `app/mcp/README.md` is new: the roles, their URLs, what each withholds, the header, and how to add a route.
 
-## 5. Phase 4. Knowledge ownership and delivery
+## 5. Phase 4. Canonical content and Kiln MCP dispatch
 
-Use the [gateway and shared skills design](components/gateway_and_shared_skills.md) for placement and porting. Keep the entire typed execution surface, subprocesses, data checks and tests. The tuner materializes its permitted skill files locally from the packaged canonical content, with stable names and working cross-references. Share calculation implementations beneath current callers only when tests cover their full inputs and outputs. In particular, the public trace renderer does not supply the per-parent evidence consumed by the loop.
+Use the [gateway and shared skills design](components/gateway_and_shared_skills.md) for the content inventory and the transition from each typed operation. Keep the trusted loop, evaluation gates and artifact producers. Configure exactly one role-bound Kiln MCP connection per tool-using agent. The dispatcher puts the canonical role-file path in the prompt. CLI sessions read that file and its references with `kiln_skill`; actions use `call_kiln_api`. Keep no-tool review jobs isolated. Preserve the parent trace files needed for generality checks.
 
-## 6. Phases 5 and 6. Release evidence
+## 6. Phases 5 and 6. Coherence and proof
 
-Check the corpus, loader semantics, allowed operations and local installs. Run the original gateway suites and compare the integrated and standalone demos before merging. Both shippable states retain the gateway. The [implementation plan](implementation_plan.md) defines their boundaries.
+Run the current gateway as the baseline and the candidate through Kiln MCP. Validate content and every job's positive and negative behavior, including files it may open. Record the three CLI trials and the owner's review before switching the default and removing superseded commands. The [implementation plan](implementation_plan.md) defines the release boundaries.
 
 ## 7. Phase 7. Packaging
 
-Trial a subcommand of Kiln, a second executable, and the packaged-Python option on Apple silicon macOS and Linux including WSL. Verify that the installed release can find the skills and start every existing subprocess, including the hook within its timeout. Select the mechanism from these trials. The [packaging component](components/move_and_packaging.md) covers version discovery, artifact verification, the launcher and owner publication.
+Trial a Kiln subcommand, a second executable and packaged Python on Apple silicon macOS and Linux including WSL. From a clean install, verify the trusted runtime resources, sandbox, skill reads and API actions through Kiln MCP. The [packaging design](components/move_and_packaging.md) covers the launcher and owner publication.

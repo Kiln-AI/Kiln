@@ -68,7 +68,7 @@ A test file sits beside each module as `test_<module>.py`.
 | `noise.py` | `kiln_server.statistics_lib`: `fewest_significant_wins`. `kiln_server.eval_measure`: `score_room` | HT's `fewest_wins` and `score_room`, which the noise check takes from `HT:detectability.py` today (`HT:noise.py:77`) |
 | `analysis.py` | `kiln_server.eval_measure`: `ScoreSpec`, `BINARY_SCORE_TYPES`, `RATING_SCORE_TYPES`, `fold_replicates`, `compare_score` | The two sets (`HT:analysis.py:86-87`), `ScoreSpec` (`:266-272`), the fold of `_runs_by_item` (`:386-415`), and the arithmetic of `_stats_row` (`:1804-1963`) |
 | Configuration detectors | Shared pure checks, current thresholds and source strings | Seven configuration checks (section 6). HT retains detector registration, reporting, blind-input semantics and its five trace-dependent detectors. |
-| Gateway trace renderer | Reuse compatible pure parsing functions | Preserve the gateway file writer, parser, section markers, stable paths and generality consumers. Test the existing file fixtures before sharing any rendering code. |
+| Gateway trace renderer | Reuse compatible pure parsing functions | Preserve the gateway’s file-writing and parsing contract, section markers, stable paths and generality consumers when relocating that code. Test the existing file fixtures before sharing any rendering code. |
 
 What stays in HT:
 
@@ -77,7 +77,7 @@ What stays in HT:
 - `train_row` and `build_rows`, as the callers that fill HT's own row models. `compare_rows` and `_stats_row` of `HT:analysis.py`, as the callers that pair the rows and build HT's result rows.
 - The whole noise check. It calls Kiln's two functions in place of HT's copies. Kiln ports no function for noise.
 
-Kiln clients use the REST routes. The tuner retains its gateway, model catalogue, startup checks and skill installer. See [gateway and shared skills](gateway_and_shared_skills.md).
+Release A preserves the tuner's gateway, model catalogue, startup checks and local skill delivery. In Release B, loop agents read procedures through `kiln_skill` and use the permitted REST routes through Kiln MCP. Trusted orchestration still reads stored rows over REST, uses shared calculations and enforces job budgets and model policy. See [gateway and shared skills](gateway_and_shared_skills.md).
 
 ## 2. Significance floor
 

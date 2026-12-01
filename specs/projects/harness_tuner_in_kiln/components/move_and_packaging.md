@@ -4,7 +4,7 @@ status: draft
 
 # Component: The Move, the Type Check and the Launcher
 
-This document covers three parts of the project: phase 1 (the move of harness-tuner into the Kiln repository), the type check phase that follows it directly, and phase 7 (the launcher package). It adds detail to the [architecture](../architecture.md), sections 2, 7 and 8. It may not change a decision made there.
+This document covers three parts of the project: phase 1 (the move of harness-tuner into the Kiln repository), the type check phase that follows it directly, and phase 7 (the launcher package). It adds detail to the [architecture](../architecture.md), sections 2 and 7. It may not change a decision made there.
 
 Words used here:
 
@@ -294,7 +294,7 @@ The commit replaces `"app/harness-tuner/**"` in `[tool.ty.src] exclude` with one
 
 ## 6. Phase 7: the launcher
 
-The installed launcher must start HT and its retained gateway and support processes. Trial the mechanism against actual packaged skills and all command paths in section 6.6.
+The installed launcher must start the accepted Kiln MCP version of HT. Release A's gateway baseline is exercised before phase 6 retirement. Base the phase 7 trial on the final dispatchers, sandbox mechanisms and packaged canonical resources described in section 6.6.
 
 **This document does not choose how Kiln's release runs HT.** The mechanism stays open until this phase (decided by the owner). The parts below give the candidates, the trial that must come first, and what the launcher does once a mechanism exists.
 
@@ -324,7 +324,7 @@ Each trial of A and B runs `--help`, then `--demo-project` up to the first scree
 | Question | How it is answered | Platform |
 |---|---|---|
 | Are the data files found? | The role templates (`dispatch/claude_cli.py:196`), the stylesheet (`tui/app.py:92`) and the demo project load with no error | Both |
-| Does `importlib.resources.files(...)` give a real `pathlib.Path`? | `onboarding/demo.py:54-62` and `install_agents.py:81-93`, which refuses anything else | Both |
+| Can the trusted reader and demo locate packaged resources? | Load the demo with `onboarding/demo.py` and a real technique through the trusted reader. Read the matching agent-facing file via Kiln MCP. | Both |
 | Do `Path(__file__)` paths point into the bundle? | Print the two paths of the first row from inside the build | Both |
 | Does Textual draw in a terminal? | The start screen appears, keys work, the terminal is restored at exit. Textual loads widgets lazily, and no PyInstaller hook for it exists in Kiln's environment | Both, and WSL |
 | Does the plain path work with no terminal? | Run with output sent to a file. `display_mode()` (`cli.py:1835-1847`) must pick the plain path | Both |
@@ -336,7 +336,7 @@ Each trial of A and B runs `--help`, then `--demo-project` up to the first scree
 | Is the version metadata there? | `kiln_harness_tuner.__version__` is Kiln's version, not `0+unknown` | Both |
 | Does the read fence cover the demo project? | 6.5, last row | Linux one-file above all |
 | Do signals and the exit code pass? | Ctrl-C in a run, and `echo $?` after a failed start | Both |
-| Does the gateway hook start within its timeout? | It is started as `<sys.executable> -P -m …gateway.hook` on every MCP tool call. A frozen executable does not read `-P` or `-m` (6.6), so the mechanism must give the hook an entry of its own. Time one call | Both. Linux one-file above all |
+| Can the agent's MCP client read a role procedure and call the API under sandbox? | Inspect the CLI's configured role, run the two calls and time each dispatch hook that still participates in isolation. | Both, including a Linux one-file build |
 | How does a process outside read the version of the installed app? | 6.3, step 3 | Both |
 
 The owner chooses the mechanism from the written results.
@@ -395,30 +395,23 @@ In the same phase, HT's own documents stop naming the old repository: `app/harne
 
 ### 6.5 What must be true in the frozen build, for A and for B
 
-Include the canonical skill package and the mapping/resources for every CLI, including hidden files and executable wrapper templates. From a clean installation, load a technique through the Python stance reader, install the files for each CLI, and exercise a typed gateway operation, its hook and the builder’s skill installer. Preserve the manual install command separately. For a wheel-based mechanism perform the same checks using the release's resolved dependencies.
+Include the canonical Kiln skill package, the tuner templates and the runtime resources used by each dispatcher. From a clean installation, load a technique through the trusted Python stance reader, read the matching role procedure through `kiln_skill`, and exercise a role-scoped API action. Run with no gateway executable or per-CLI copy of the tuner skills. A wheel-based trial uses the release's resolved dependencies.
 
 | Need | Fact | What to build |
 |---|---|---|
 | Data files | PyInstaller does not bundle package data by itself (`pyinstaller_hooks/hook-kiln_mcp_server.py:1`). HT reads the role templates in `agents/`, `tui/tuner.tcss` and `demo_project/` (630 `.kiln` files and one `scorer.py`) | A hook `hook-kiln_harness_tuner.py` in `app/desktop/pyinstaller_hooks/`. `collect_data_files` leaves `.py` files out by default (not verified), so the hook must ask for the demo project's `scorer.py` |
-| Hidden names | The existing hook excludes `**/.*` | Include the CLI configuration and derived local skill layout. `agent_files/claude/.mcp.json` is a hidden file that HT reads |
+| Hidden names | The existing hook excludes `**/.*` | Verify the final CLI configuration and packaged skill resources by actually dispatching each supported client |
 | Imports | PyInstaller bundles a module only when something imports it or a hidden import names it. The entry of the mechanism imports `kiln_harness_tuner.launch` | `--collect-submodules` for `textual`, if the trial shows it is needed |
 | Version metadata | `__init__.py` reads the distribution's metadata and falls back to `0+unknown` | `--copy-metadata kiln-harness-tuner`, or a read of Kiln's `_version.py` |
 | The build | The build environment must hold HT, and a change of HT must start the build | Add `kiln-harness-tuner` to the dependencies and sources of `app/desktop/pyproject.toml`, as `kiln-mcp-server` was added. Add `app/harness-tuner/**` to the path filter of `build_desktop.yml` |
-| The retained gateway hook | `gateway/hook.py` is started as `<sys.executable> -P -m kiln_harness_tuner.gateway.hook --role <role>`, on every MCP tool call of a Claude Code session. In a frozen build `sys.executable` is the app (6.6, third row) | One more entry of the kind the mechanism has, and a command line that names it. Its start time must fit Claude Code's limit for a hook |
+| Dispatch hooks | Any hook retained for sandbox policy must work from the installed app | Exercise the hook through its CLI and measure startup against that CLI's timeout |
 | The demo project's read fence | `demo_fence_root()` (`onboarding/demo.py:59-62`) is the packaged demo folder, which holds the labels of every split. The fence denies that one path (`cli.py:907-917`). In a one-file build each process unpacks to its own temp folder (not verified) | The fence must also cover the copy that the running Kiln app unpacked. The trial finds where each process unpacks |
 
-### 6.6 Required subprocesses
+### 6.6 Installed runtime
 
-Every release runs the tuner and its support processes. Exercise each entry from a clean install outside the checkout. Each is one more entry of the kind the chosen mechanism has:
+The supported phase 7 path starts the tuner and the chosen CLI and connects the agent to the matching running Kiln server. Verify the real executable, role URL, sandbox and skill read on each supported platform. The role file and API documents come from that server. The trusted Python stance reader and executable templates come from the same release. An old or mismatched server produces a preflight error.
 
-| What HT starts today | Where | Why it breaks frozen |
-|---|---|---|
-| The gateway server, one for each role | `cli.py:1041-1072` | `python_module_command()` (`cli.py:982-988`) writes `<sys.executable> -P -m <module>`. In a frozen build `sys.executable` is the app, which does not read `-P` or `-m` |
-| The skill installer's server | `cli.py:1079-1090` | The same |
-| The hook, on every MCP tool call | `gateway/hook.py:54-67` | The same. It has a 10 second limit, so the start time of the frozen executable decides whether it works at all |
-| `kiln_api_mcp`, by its bare name | `agent_files/claude/.mcp.json` | A frozen app puts nothing on `PATH` on macOS |
-
-Also: the Codex dispatcher passes only `UV_*`, `PYTHON*` and `VIRTUAL_ENV` to a server (`dispatch/codex_cli.py:351-362`), and the agent files must be real folders on disk (`install_agents.py:81-93`). In this case mechanism C changes none of these.
+The phase 1 smoke records the gateway subprocess, per-call hook, skill-bundle installer, manual CLI installer and `kiln_api_mcp` behavior on the old path. After phase 6, fail the phase 7 trial if a loop session still spawns the gateway, needs a copied tuner skill tree, or configures an unrestricted second server. Exercise any remaining process required for isolation or trusted loop work. Preserve a documented migration for existing interactive installations.
 
 ### 6.7 The last step, by hand
 
@@ -461,6 +454,6 @@ Nobody has run or checked these:
 - Where an installed Kiln keeps a version that a file read can find.
 - Whether the published macOS DMG is signed and notarized, and what Gatekeeper does with an app that a command-line tool copied.
 - How `kiln-ai` and `kiln-server` reach PyPI, how a CI artifact becomes a release asset, and who can publish `harness-tuner`. Whether the README's images stay readable after the old repository is private.
-- The retained gateway hook in a frozen build: its entry and its start time.
+- Each supported CLI's scoped Kiln MCP connection and its sandbox behavior in the final packaged build.
 - That `tests/test_wrapper_templates.py` wins over the `kiln_tools` pytest plugin for the module name `kiln`, and that HT's own pytest section keeps `-n auto` of the root config off.
 - A search for an installed macOS app by its bundle id, and the `Info.plist` as the place of the version.
