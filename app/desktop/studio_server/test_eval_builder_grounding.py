@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import patch
 
 import pytest
@@ -39,8 +39,10 @@ from app.desktop.studio_server.eval_builder_api import (
 )
 from app.desktop.studio_server.services.eval_grounding import (
     NoGroundingServerError,
+    _case_frame,
     check_grounded_servers,
     grounding_frames,
+    grounding_server,
 )
 
 GROUND_URL = "/api/projects/p1/tasks/t1/eval_builder/ground_cases"
@@ -488,6 +490,52 @@ class TestCheckGroundedServers:
         project, _task, server = project_task_server
         with pytest.raises(NoGroundingServerError):
             check_grounded_servers(project, _run_config([]), [server.id])
+
+
+class TestGroundingServer:
+    def test_the_one_server_the_tools_reach(self, project_task_server):
+        project, _task, server = project_task_server
+        run_config = _run_config([build_openenv_tool_id(server.id, "read_notes")])
+        assert grounding_server(project, run_config).id == server.id
+
+    def test_tools_on_two_servers_are_refused(self, project_task_server):
+        project, _task, server = project_task_server
+        other = OpenEnvServer(name="other", url="http://127.0.0.1:9", parent=project)
+        other.save_to_file()
+        run_config = _run_config(
+            [
+                build_openenv_tool_id(server.id, "read_notes"),
+                build_openenv_tool_id(other.id, "read_notes"),
+            ]
+        )
+        with pytest.raises(NoGroundingServerError, match="more than one"):
+            grounding_server(project, run_config)
+
+    def test_a_server_the_project_lacks_is_refused(self, project_task_server):
+        project, _task, _server = project_task_server
+        run_config = _run_config([build_openenv_tool_id("gone", "read_notes")])
+        with (
+            patch(f"{SERVICE}.single_openenv_server_id", return_value="gone"),
+            pytest.raises(NoGroundingServerError, match="gone wasn't found"),
+        ):
+            grounding_server(project, run_config)
+
+
+class TestCaseFrame:
+    CASES: ClassVar[list[GroundCaseApi]] = [GroundCaseApi.model_validate(_case(0))]
+
+    def test_a_dropped_case_without_its_reason_is_an_error(self):
+        outcome = _dropped().model_copy(update={"drop_detail": None})
+        with pytest.raises(ValueError, match="no drop reason or detail"):
+            _case_frame(CaseGrounded(case_index=0, outcome=outcome), self.CASES)
+
+    def test_a_grounded_case_without_its_reference_is_an_error(
+        self, project_task_server
+    ):
+        _project, _task, server = project_task_server
+        outcome = _grounded(server).model_copy(update={"reference": None})
+        with pytest.raises(ValueError, match="missing its reset or reference"):
+            _case_frame(CaseGrounded(case_index=0, outcome=outcome), self.CASES)
 
 
 class TestClientAbort:

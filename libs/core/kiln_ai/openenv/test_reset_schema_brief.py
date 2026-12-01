@@ -199,6 +199,15 @@ def test_anyof_with_several_non_null_members_has_no_values():
     assert reset_arguments(schema) == [ResetArgument("either", "one of two", None)]
 
 
+def test_a_boolean_schema_is_an_argument_with_no_structure():
+    schema = {
+        "properties": {
+            "anything": {"anyOf": [True, {"type": "null"}], "description": "any value"}
+        }
+    }
+    assert reset_arguments(schema) == [ResetArgument("anything", "any value", None)]
+
+
 def test_undescribed_object_is_walked_but_not_listed():
     schema = {
         "properties": {

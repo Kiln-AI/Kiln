@@ -417,3 +417,17 @@ class TestFromModelOutput:
             DROPPED_RESULT, args_as_json_string=True
         )
         assert result.drop_reason == "no_fit"
+
+    def test_an_output_that_is_not_an_object_is_invalid(self):
+        with pytest.raises(ValueError, match="valid dictionary"):
+            GroundingResult.from_model_output([1], args_as_json_string=True)
+
+    @pytest.mark.parametrize(
+        "fact",
+        ["not a fact", {"text": "No evidence."}, {"evidence": {"args": {"id": 7}}}],
+    )
+    def test_a_fact_without_encoded_args_is_left_for_validation(self, fact):
+        output = copy.deepcopy(_grounded_result())
+        output["reference"]["facts"] = [fact]
+        with pytest.raises(ValueError, match="facts"):
+            GroundingResult.from_model_output(output, args_as_json_string=True)

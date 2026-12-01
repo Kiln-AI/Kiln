@@ -288,6 +288,23 @@ class TestFailures:
         await call(session, "start_episode", reset_kwargs={})
         assert not (await call(session, "read_notes")).is_error
 
+    async def test_a_session_lost_while_reading_state_asks_for_a_new_episode(
+        self, make_session, session_manager
+    ):
+        session = await make_session()
+        await call(session, "start_episode", reset_kwargs={})
+        with patch.object(
+            session_manager,
+            "read_state",
+            AsyncMock(side_effect=OpenEnvSessionLostError("the socket broke")),
+        ):
+            with pytest.raises(
+                ToolCallError, match=f"the socket broke {CLOSED_EPISODE_MESSAGE}"
+            ):
+                await call(session, "read_state")
+        assert session.call_log[-1].tool == "read_state"
+        assert session.call_log[-1].is_error
+
     async def test_rejected_tool_call_keeps_the_episode(
         self, make_session, session_manager
     ):

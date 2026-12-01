@@ -203,12 +203,12 @@ class GroundingResult(BaseModel):
 
     @classmethod
     def from_model_output(
-        cls, data: dict[Any, Any], *, args_as_json_string: bool
+        cls, data: Any, *, args_as_json_string: bool
     ) -> GroundingResult:
         """The result from the object the model returned in the shape of
         `result_json_schema(args_as_json_string=...)`. Raises ValueError (including
         pydantic's ValidationError) when it isn't a valid result."""
-        if not args_as_json_string:
+        if not args_as_json_string or not isinstance(data, dict):
             return cls.model_validate(data)
         reference = data.get("reference")
         facts = reference.get("facts") if isinstance(reference, dict) else None

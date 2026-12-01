@@ -1588,6 +1588,43 @@ async def test_grounded_case_on_another_server_than_the_run_config_fails(
 
 
 @pytest.mark.asyncio
+async def test_a_run_config_reaching_two_servers_fails_its_grounded_cases(
+    openenv_project, session_manager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task, server = openenv_project
+    other = OpenEnvServer(name="other", parent=task.parent_project(), url=server.url)
+    other.save_to_file()
+    _, episode_ids = _patch_episode_adapter(monkeypatch, session_manager)
+    _patch_su_driver(monkeypatch, replies_per_case=["x"])
+    run_config = _target_run_config().model_copy(
+        update={
+            "tools_config": ToolsRunConfig(
+                tools=[
+                    build_openenv_tool_id(str(server.id), "append_note"),
+                    build_openenv_tool_id(str(other.id), "append_note"),
+                ]
+            )
+        }
+    )
+
+    events = await _collect(
+        run_cases_batch(
+            cases=[_grounded_case(str(server.id))],
+            target_task=task,
+            target_run_config=run_config,
+            su_driver_config=_su_driver_config(),
+            turns=2,
+            openenv_session_manager=session_manager,
+        )
+    )
+
+    (failed,) = [e for e in events if isinstance(e, CaseFailedEvent)]
+    assert failed.error_code == "openenv_reach"
+    assert "more than one" in failed.message
+    assert episode_ids == []
+
+
+@pytest.mark.asyncio
 async def test_run_config_server_is_worked_out_once_per_batch(
     openenv_project, session_manager, monkeypatch: pytest.MonkeyPatch
 ) -> None:

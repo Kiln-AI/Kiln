@@ -2005,6 +2005,30 @@ class TestCreateSpecWithCopilotMultiTurn:
         assert response.status_code == 400
         assert "no-such-server wasn't found" in response.json()["message"]
 
+    def test_a_reviewed_run_with_no_grounded_case_is_400(
+        self,
+        client,
+        project_and_task,
+        synthetic_chain_leaves,
+        multi_turn_request_data,
+        openenv_server,
+    ):
+        project, task = project_and_task
+        self._ground(multi_turn_request_data, openenv_server.id)
+        leaf_id = synthetic_chain_leaves[0].id
+        multi_turn_request_data["multi_turn"]["reviewed_chains"] = [
+            self._reviewed_chain(leaf_id, meets_spec=True),
+        ]
+
+        response = self._post(client, project, task, multi_turn_request_data)
+
+        assert response.status_code == 400
+        assert (
+            f"Reviewed runs have no case with judge guidance: {leaf_id}."
+            in response.json()["message"]
+        )
+        assert task.evals() == []
+
     def test_failed_save_restores_golden_references(
         self,
         client,

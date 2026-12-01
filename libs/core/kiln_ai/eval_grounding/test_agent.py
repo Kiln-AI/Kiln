@@ -13,10 +13,14 @@ import pytest
 from kiln_ai.adapters import adapter_registry
 from kiln_ai.adapters.errors import KilnRunError
 from kiln_ai.adapters.ml_model_list import built_in_models
+from kiln_ai.adapters.model_adapters.adapter_stream import (
+    CONTENT_FILTER_ERROR_MESSAGE,
+)
 from kiln_ai.adapters.model_adapters.base_adapter import BaseAdapter
 from kiln_ai.datamodel.datamodel_enums import ModelProviderName, StructuredOutputMode
 from kiln_ai.eval_grounding.agent import (
     NO_SUBMISSION_ERROR,
+    _model_misbehaviour,
     ground_case,
     structured_output_mode,
 )
@@ -534,6 +538,55 @@ async def test_a_misbehaving_model_drops_the_case(
     assert outcome.call_log[0].tool == "start_episode"
     assert not outcome.usage_complete
     await server_is_free()
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "detail"),
+    [
+        (
+            ValueError(CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason="refusal")),
+            DropReason.invalid_output,
+            "the model declined to respond.",
+        ),
+        (
+            RuntimeError("Model returned neither content nor tool calls."),
+            DropReason.invalid_output,
+            "the model sent an empty reply.",
+        ),
+    ],
+)
+def test_adapter_errors_from_the_conversation_drop_the_case(error, reason, detail):
+    misbehaviour = _model_misbehaviour(error)
+    assert misbehaviour is not None
+    assert misbehaviour.reason == reason
+    assert misbehaviour.detail.endswith(detail)
+
+
+def test_other_adapter_errors_are_not_misbehaviour():
+    assert _model_misbehaviour(ValueError("Unrelated failure")) is None
+
+
+async def test_an_openenv_failure_inside_the_run_is_raised_as_itself(
+    ground, scripted_model, server_is_free
+):
+    scripted_model.script(
+        model_reply(None, start()),
+        _raises(OpenEnvTransientError("connection dropped")),
+    )
+    with pytest.raises(OpenEnvTransientError, match="connection dropped"):
+        await ground()
+    await server_is_free()
+
+
+async def test_a_result_that_is_not_an_object_is_retried(ground, scripted_model):
+    scripted_model.script(
+        model_reply(None, start()),
+        model_reply("[1]"),
+        model_reply(json.dumps(result(), ensure_ascii=False)),
+    )
+    outcome = await ground()
+    assert outcome.status == "grounded"
+    assert "is not a dict" in scripted_model.sent[2][-1]["content"]
 
 
 class TestSubmitResult:

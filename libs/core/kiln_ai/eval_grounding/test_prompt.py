@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from kiln_ai.eval_grounding import prompt as prompt_module
 from kiln_ai.eval_grounding.models import EvalContext, GroundingCase, GroundingResult
 from kiln_ai.eval_grounding.prompt import (
     case_message,
@@ -362,3 +363,11 @@ def test_follow_up_message_per_answer_style():
         "You ended early.\n\nCall submit_result with your result now. Your other "
         "tools are closed."
     )
+
+
+def test_a_single_turn_edit_that_no_longer_applies_is_an_error(monkeypatch):
+    monkeypatch.setattr(
+        prompt_module, "_SINGLE_TURN_EDITS", [("text the prompt does not have", "x")]
+    )
+    with pytest.raises(ValueError, match="doesn't apply once"):
+        prompt_module._single_turn_template()

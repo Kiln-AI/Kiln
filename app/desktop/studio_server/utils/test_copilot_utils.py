@@ -4,7 +4,7 @@ import logging
 import random
 from dataclasses import dataclass
 from typing import ClassVar
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -77,6 +77,7 @@ from app.desktop.studio_server.utils.copilot_utils import (
     get_copilot_api_key,
     persist_eval_slice,
     rate_reviewed_batch_runs,
+    restore_golden_references,
     single_turn_drive_tags,
     split_pool_train_eval,
     tag_golden_batch_runs,
@@ -2064,3 +2065,18 @@ class TestTaskCapabilitiesWithOpenEnvTools:
 
         assert exc.value.status_code == 500
         assert url in exc.value.detail
+
+
+class TestRestoreGoldenReferences:
+    def test_a_failed_restore_is_logged_and_the_rest_still_restored(self, caplog):
+        failing = MagicMock(id="leaf_a")
+        failing.save_to_file.side_effect = OSError("disk full")
+        ok = MagicMock(id="leaf_b")
+
+        with caplog.at_level(logging.ERROR):
+            restore_golden_references([(failing, None), (ok, {"old": "ref"})])
+
+        assert failing.reference is None
+        assert ok.reference == {"old": "ref"}
+        ok.save_to_file.assert_called_once_with()
+        assert "Failed to restore the reference of leaf leaf_a" in caplog.text

@@ -319,8 +319,6 @@ class _GroundingRun:
             return None, NO_SUBMISSION_ERROR
         if reply.output is None:
             return None, reply.error
-        if not isinstance(reply.output, dict):
-            return None, "The result is not a JSON object."
         try:
             result = GroundingResult.from_model_output(
                 reply.output, args_as_json_string=True

@@ -90,6 +90,13 @@ class TestServedOpenenvTools:
             await served_openenv_tools(task, ["kiln_tool::add_numbers"], manager) == {}
         )
 
+    async def test_an_openenv_id_on_a_task_without_a_project_raises(self, manager):
+        task = Task(name="t", instruction="Do it.")
+        with pytest.raises(ValueError, match="no parent project"):
+            await served_openenv_tools(
+                task, [build_openenv_tool_id("1", "append_note")], manager
+            )
+
     async def test_a_tool_the_server_does_not_serve_raises(
         self, task, one_session_url, manager
     ):
