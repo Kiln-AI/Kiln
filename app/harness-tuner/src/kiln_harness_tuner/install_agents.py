@@ -460,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     former = former_skill_copies(dest)
     if former:
-        print(former_skills_line(former))
+        write_line(former_skills_line(former))
     return 0
 
 
