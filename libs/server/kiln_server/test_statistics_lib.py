@@ -106,6 +106,21 @@ class TestMcNemar:
     def test_exact_matches_gold(self, b: int, c: int, expected_p: float) -> None:
         assert mcnemar_exact_p(b, c) == pytest.approx(expected_p, abs=1e-4)
 
+    @pytest.mark.parametrize(
+        "b,c,expected",
+        [
+            (0, 5, 0.0625),
+            (0, 6, 0.03125),
+            (3, 9, 0.14599609375),
+            (10, 25, 0.01667384780012071),
+            (100, 140, 0.011664092317677663),
+            (515, 515, 1.0),
+            (600, 700, 0.0060157938610449525),
+        ],
+    )
+    def test_exact_binomial_tail(self, b: int, c: int, expected: float) -> None:
+        assert mcnemar_exact_p(b, c) == pytest.approx(expected)
+
     def test_exact_symmetric(self) -> None:
         assert mcnemar_exact_p(13, 6) == mcnemar_exact_p(6, 13)
 

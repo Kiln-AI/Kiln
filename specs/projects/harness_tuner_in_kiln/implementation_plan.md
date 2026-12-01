@@ -17,6 +17,8 @@ The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import ha
 | 6. Proof | Exercise the integrated tuner with its gateway and Kiln chat through its own MCP server. | Compare with phase 1 by workflow and recorded decisions. Present the evidence and any differences for owner review before merging phases 4–6. |
 | 7. Launcher | Trial the supported packaging options and publish the selected launcher after acceptance. | From the installed release, start the gateway, hooks and installer and finish a real demo. The owner handles publication and retirement of the old repository. |
 
+Phase 2 has one completed server change. Kiln's existing `mcnemar_paired` API now handles large sets of discordant pairs. Tests cover an exactly balanced set, a 1,300-pair comparison through HTTP and the original small-sample values. The other measurement and skill API work is open.
+
 **Release A** follows phases 1–3. The moved tuner runs with its original skills. The API and role work can proceed alongside the move, with phase 2's aggregate routes available when phase 3 ships.
 
 **Release B** adds the centralized skills after phases 4–6 pass together. A failed comparison holds the skill integration for correction. The gateway remains part of both releases and of the launcher trial.

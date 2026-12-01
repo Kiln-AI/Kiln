@@ -149,6 +149,12 @@ class TestCompareProportions:
 
 
 class TestMcNemarPaired:
+    def test_large_discordant_sample(self, client):
+        a, b = _outcomes(0, 600, 700, 0)
+        out = _run(client, "mcnemar_paired", outcomes_a=a, outcomes_b=b)
+        assert out["p_exact"] == pytest.approx(0.0060, abs=0.00005)
+        assert out["significant"] is True
+
     def test_gold_anchor(self, client):
         # 2x2: n11=51, n10=13 (b), n01=6 (c), n00=34 (n=104) -> exact p=0.1671.
         a, b = _outcomes(51, 13, 6, 34)

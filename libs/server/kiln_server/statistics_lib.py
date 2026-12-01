@@ -437,11 +437,13 @@ def mcnemar_exact_p(b: int, c: int) -> float:
     n = b + c
     if n == 0:
         return 1.0
-    k0 = min(b, c)
-    tail = 0.0
-    for k in range(0, k0 + 1):
-        tail += math.comb(n, k) * (0.5**n)
-    return min(1.0, 2.0 * tail)
+    # Individual binomial coefficients can overflow a float. Sum them as
+    # integers and divide once to obtain the tail probability.
+    coefficient = tail = 1
+    for k in range(min(b, c)):
+        coefficient = coefficient * (n - k) // (k + 1)
+        tail += coefficient
+    return min(1.0, (2 * tail) / 2**n)
 
 
 def mcnemar_chi2_cc(b: int, c: int) -> tuple[float, float]:
