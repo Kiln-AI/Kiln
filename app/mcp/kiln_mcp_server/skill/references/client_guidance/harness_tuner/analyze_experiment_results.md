@@ -24,3 +24,15 @@ Read only the candidate train items being investigated.
 ```
 
 Match each returned train row to the targeted item and identify holes before drawing a conclusion. Response body fields: `rows[].item_id`, `rows[].scores`, `next_offset`.
+
+Name the matching failure-pattern or eval-problem playbook from `references/improving_agents/index.md` in `memory_content` when the trace shows its situation. State the failing decision and where it occurred. When none fits, describe the observed failure in ordinary terms.
+
+## Detailed procedures
+
+- Interpret the paired evidence and its coverage — `references/client_guidance/harness_tuner/recipes/read_measurement.md`
+- Judge speed, ties, failure patterns and merge attribution — `references/client_guidance/harness_tuner/recipes/decide_train.md`
+- Return a reproducible train verdict — `references/client_guidance/harness_tuner/recipes/record_train.md`
+- Attribute the ingredients of a merged arm — `references/client_guidance/harness_tuner/recipes/merge_construction.md`
+- Interpret paged train traces and shared evidence — `references/client_guidance/harness_tuner/recipes/trace_evidence.md`
+- Read eval definitions, failure cards, train items and subject drives — `references/client_guidance/harness_tuner/recipes/train_evidence.md`
+- Read and write the permitted memory formats — `references/client_guidance/harness_tuner/recipes/job_memories.md`

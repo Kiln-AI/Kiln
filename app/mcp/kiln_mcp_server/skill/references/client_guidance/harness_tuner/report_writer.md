@@ -22,3 +22,11 @@ Read the aggregate validation tables already prepared by trusted code.
 ```
 
 Label the current gate tables as validation evidence in the report. Response body fields: `candidates`, `note`.
+
+Use `references/improving_agents/index.md` and `references/improving_agents/technique_index.md` to explain a measured finding in the report. Follow the experiment record for what actually ran. Describe an idea outside the documented techniques from its evidence.
+
+## Detailed procedures
+
+- Read run history and reconstruct costs, issues and waves — `references/client_guidance/harness_tuner/recipes/report_history.md`
+- Report missing evidence and actionable next steps — `references/client_guidance/harness_tuner/recipes/report_evidence.md`
+- Read and write the permitted memory formats — `references/client_guidance/harness_tuner/recipes/job_memories.md`

@@ -5,7 +5,7 @@ description: Entry points for Kiln Harness Tuner jobs using the canonical skill.
 
 # Tuner job procedures
 
-Use the file named by dispatch for your structured job. These procedures describe the candidate runtime. Trusted startup binds the role, job, project, task, model policy, scratch folder and spend limits. The baseline runtime continues using its own instructions until the candidate passes acceptance.
+Start with the role page named by dispatch. Follow its links to the detailed procedures that apply to your assigned item. These procedures describe the candidate runtime. Trusted startup binds the role, job, project, task, model policy, scratch folder and spend limits. The baseline runtime continues using its own instructions until the candidate passes acceptance.
 
 - preflight — `references/client_guidance/harness_tuner/preflight.md`
 - describe_eval — `references/client_guidance/harness_tuner/describe_eval.md`

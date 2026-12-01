@@ -22,3 +22,9 @@ Read the aggregate validation tables already prepared by trusted code.
 ```
 
 Compare the candidate tables assembled for the gate. Read the note when no candidate is available. Response body fields: `candidates`, `note`.
+
+## Detailed procedures
+
+- Compare aggregate validation evidence and costs — `references/client_guidance/harness_tuner/recipes/gate_evidence.md`
+- Return the promotion decision and its rationale — `references/client_guidance/harness_tuner/recipes/gate_decision.md`
+- Read and write the permitted memory formats — `references/client_guidance/harness_tuner/recipes/job_memories.md`

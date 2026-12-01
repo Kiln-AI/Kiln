@@ -2,6 +2,8 @@
 `knowledge-maintenance` skill that changes its knowledge."""
 
 import ast
+import csv
+import hashlib
 import re
 from pathlib import Path
 
@@ -142,6 +144,42 @@ def test_tuner_component_ids_and_decision_inputs_survive_the_transfer():
                     .split(".", 1)[0]
                 )
                 assert section.text.strip().startswith(old_phrase + "."), path
+
+
+def test_tuner_content_manifest_covers_reference_assets_and_resolves_targets():
+    inventory = (
+        REPO_ROOT
+        / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
+    )
+    with inventory.open() as stream:
+        entries = list(csv.DictReader(stream, delimiter="\t"))
+    paths = {entry["donor_path"] for entry in entries}
+    assert len(paths) == len(entries)
+    tuner = REPO_ROOT / "app/harness-tuner"
+    skill = REPO_ROOT / "app/mcp/kiln_mcp_server/skill"
+    for folder in (
+        "src/kiln_harness_tuner/agent_files",
+        "src/kiln_harness_tuner/agents",
+        ".agents/skills/knowledge-maintenance",
+    ):
+        actual = {
+            path.relative_to(tuner).as_posix()
+            for path in (tuner / folder).rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts
+        }
+        assert actual == {path for path in paths if path.startswith(folder + "/")}
+    for entry in entries:
+        source = tuner / entry["donor_path"]
+        assert source.is_file(), source
+        if entry["donor_path"].startswith(
+            ("src/kiln_harness_tuner/agent_files/", "src/kiln_harness_tuner/agents/")
+        ):
+            data = source.read_bytes()
+            blob = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+            assert blob == entry["donor_git_blob"], source
+        for target in entry["targets"].split(" | "):
+            root = skill if target.startswith("references/") else REPO_ROOT
+            assert (root / target).exists(), target
 
 
 def test_a_document_of_each_type_exists():

@@ -16,11 +16,11 @@ three edits and under the rules of
 ```python
 """context_on_tool_surface — put the context and its rule on the tool surface.
 
-The measured finding behind this template: five instruction-text candidates
+The measured finding behind this template: five instruction-text arms
 told the model to address the user by name, and every one won on train
 and lost at val, because the failing message was emitted BEFORE or WITH
-the first tool call — the name did not exist in context yet. The one
-candidate that survived put the contract on the tool surface.
+the first tool call — the name did not exist in context yet. The one arm
+that survived put the contract on the tool surface.
 
 This template keeps that shape. The tool DESCRIPTION carries the rule:
 when to call the tool, and how the reply uses its result. The RESPONSE

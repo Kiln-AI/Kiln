@@ -5,7 +5,7 @@ description: Build an issue-specific evaluation only for an explicitly enabled, 
 
 # Build an opt-in eval
 
-Read `references/client_guidance/harness_tuner/eval_building.md` first. Both the assigned eval-build job and eval_building true from --experimental-eval-building are required. An ordinary planner or builder cannot perform these writes. If the separate scoped grant is missing, report the blocked operation.
+Read `references/client_guidance/harness_tuner/eval_building.md` first. Both the assigned eval-build job and eval_building true from --experimental-eval-building are required. An ordinary planner or builder cannot perform these writes. If the separate scoped grant is missing, report the blocked operation. The candidate server refuses Python judges, including judge tests that supply code.
 
 Given the issue and baseline config, specify the failure to reproduce. Choose its eval type, judge, priority and disjoint split sizes. Size train for the paired verdict and validation for confirmation. Use `references/knowledge/train_val_test.md`. Scoped operations must bind the run, task and newly owned spec/eval/judge IDs, enforce the training-only execution budget and honor code trust. Generic project-wide edits do not preserve this contract.
 
@@ -22,3 +22,7 @@ Read the issue specified in the enabled job input.
 ```
 
 Read the issue returned for the assigned ID. An empty list means there is no readable match. Response body fields: `[].id`, `[].overview`, `[].content`.
+
+## Detailed procedures
+
+- Build an opted-in eval and read its train result — `references/client_guidance/harness_tuner/recipes/eval_actions.md`

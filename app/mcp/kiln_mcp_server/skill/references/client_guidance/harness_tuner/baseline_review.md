@@ -22,3 +22,10 @@ Read the assigned sample for this baseline. Use its trace without ranking items 
 ```
 
 Read only the assigned trace paths. A null path marks missing trace evidence. Response body fields: `rows[].item_id`, `rows[].trace_path`, `next_offset`.
+
+Review the prompt, attached tools and skills against `references/improving_agents/index.md`. Use its listed smell ID and explain the observed design issue. For a code-detected smell distinguish the measured fact from the judgment that the design needs changing. Return supported findings only.
+
+## Detailed procedures
+
+- Review a baseline and return supported findings — `references/client_guidance/harness_tuner/recipes/review_smells.md`
+- Interpret paged train traces and shared evidence — `references/client_guidance/harness_tuner/recipes/trace_evidence.md`

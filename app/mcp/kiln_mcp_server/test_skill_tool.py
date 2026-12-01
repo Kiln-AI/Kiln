@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 import pytest
 from mcp.server.fastmcp import FastMCP
@@ -233,5 +234,31 @@ async def test_shipped_tuner_procedures_and_their_references_are_readable():
             procedure = await read(path)
             assert contract in procedure
             references.update(re.findall(r"references/[\w./-]+\.md", procedure))
-        for path in sorted(references):
-            assert (await read(path)).strip()
+        visited = set()
+        while references:
+            path = references.pop()
+            if path in visited:
+                continue
+            visited.add(path)
+            body = await read(path)
+            assert body.strip(), path
+            if path.startswith(base):
+                references.update(re.findall(r"references/[\w./-]+\.md", body))
+        recipes = {
+            key for key in get_index().files if key.startswith(base + "recipes/")
+        }
+        assert recipes and recipes <= visited
+
+        wrappers = (
+            Path(__file__).resolve().parents[3]
+            / "app/harness-tuner/src/kiln_harness_tuner/agent_files/skills"
+            / "kiln-harness-tuner-code-tool-authoring/references/wrappers"
+        )
+        sources = sorted(wrappers.glob("*.py"))
+        assert len(sources) == 8
+        for source in sources:
+            body = await read(
+                f"references/knowledge/code_tool_wrappers/{source.stem}.md"
+            )
+            (module,) = re.findall(r"^```python\n(.*?)^```$", body, re.S | re.M)
+            assert module.encode() == source.read_bytes(), source.name

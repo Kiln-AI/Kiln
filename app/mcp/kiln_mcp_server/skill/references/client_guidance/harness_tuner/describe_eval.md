@@ -22,3 +22,7 @@ Use the assigned eval ID and its current judge ID.
 ```
 
 Read the current judge type and criteria from the returned judge. Response body fields: `config_type`, `properties`.
+
+## Detailed procedures
+
+- Read assigned eval definitions and current judges — `references/client_guidance/harness_tuner/recipes/eval_definitions.md`

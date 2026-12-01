@@ -7,7 +7,7 @@ description: Call the assigned candidate job's native reads and scoped actions w
 
 Read the procedure supplied by dispatch using the advertised skill tool. Its example is an argument object for `call_kiln_api`. Replace sample IDs with the ones from your input or a preceding allowed call. The connection fixes the job, project, task, scratch and model policy. A successful API tool result carries `status_code` and `body`. On a refusal stop that action. The normal desktop catalog describes the underlying app, while your job's grant determines the calls you can make.
 
-For an allowed native request, use the method and concrete path from the job procedure. Read its referenced desktop endpoint doc for the input fields. Job responses contain only the fields the job can see. A job uses no query parameters. A private action uses `POST /api/harness_tuner/actions/<operation>` with the operation's fields in `body`. Pass an empty object for a no-argument action. Never send a split or an alternative project or job to an action. Read only traces and saved results issued to this job.
+For an allowed native request, use the method and concrete path from the job procedure. Read its referenced desktop endpoint doc for the input fields. Job responses contain only the fields the job can see. A job uses no query parameters. A private action uses `POST /api/harness_tuner/actions/<operation>` with the operation's fields in `body`. Pass an empty object for a no-argument action. The job fixes the project, task and readable split. Do not add scope parameters to reads. The opt-in eval builder specifies a destination split only when adding new items to its own eval. Read only traces and saved results issued to this job.
 
 ## Evidence
 
