@@ -702,9 +702,13 @@ noninteractive default mode.
 Record the CLI and server versions, exact run commands, starting configuration
 and demo copy IDs. Collect `agent_connection.json`, `steps/`,
 `wave_log.jsonl`, the CLI transcripts and the final report for both arms.
-Candidate `job_evidence/` records the server's tool receipts, including
-successful skill paths and API routes, the failed call count and the CLI token
-count. A null token count needs transcript evidence or a repeat. Check
+For each completed run, summarize the per-role observations from its run folder:
+
+```
+uv run python -m kiln_harness_tuner.comparison_evidence /absolute/path/to/run
+```
+
+Both modes store dispatch receipts in `job_evidence/`. The gateway's stdio server and skill installer record MCP outcomes separately for each dispatch, including repair rounds. The Kiln MCP candidate also records successful skill paths and API routes. The summary totals recorded dispatches, failed Kiln MCP calls and CLI tokens by role. An offline review has zero Kiln calls. A CLI-reported token count of zero is retained. An incomplete session, an unobserved required server or missing token accounting can produce a null. Verify missing evidence against transcripts or repeat the trial. Earlier candidate receipts may cover only calls that reached a typed handler. Their failure count is unknown. A historical gateway run without dispatch receipts needs a new matched baseline. Check
 client-side refusals in the transcripts too. Record zero counts explicitly,
 note roles that did not run, and compare the artifacts and promotion decisions.
 The fixture tests and the six human-run demo results are separate evidence.

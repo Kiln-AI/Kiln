@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import uuid
 from pathlib import Path
 
 # `FastMCP`, not mcp 2.0's `MCPServer`: this repository pins `mcp<2` because
@@ -29,6 +30,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from kiln_harness_tuner.cli_output import write_line
+from kiln_harness_tuner.comparison_evidence import observe_gateway
 from kiln_harness_tuner.skill_installer.bundle import export_bundle, install_bundle
 
 
@@ -92,6 +94,8 @@ def main() -> int:
         required=True,
         help="run scratch root — the only tree bundles are read from",
     )
+    parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--trial-session", type=uuid.UUID)
     args = parser.parse_args()
     project_path = Path(args.project_path).expanduser().resolve()
     scratch_root = Path(args.scratch_root).expanduser().resolve()
@@ -100,7 +104,10 @@ def main() -> int:
             f"--project-path is not a directory: {project_path}", file=sys.stderr
         )
         return 2
-    build_server(project_path, scratch_root).run()
+    server = build_server(project_path, scratch_root)
+    if args.run_dir and args.trial_session:
+        observe_gateway(server, args.run_dir, args.trial_session.hex, "installer")
+    server.run()
     return 0
 
 

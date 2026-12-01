@@ -166,6 +166,18 @@ class Usage(BaseModel):
     tokens: int = 0
     wall_secs: float = 0.0
 
+    # Observer metadata, kept out of persisted workflow schemas and spend totals.
+    _incomplete_token_usage: bool = False
+
+    @property
+    def reported_tokens(self) -> int | None:
+        if self._incomplete_token_usage or "tokens" not in self.model_fields_set:
+            return None
+        return self.tokens
+
+    def mark_incomplete_tokens(self) -> None:
+        self._incomplete_token_usage = True
+
 
 class WinRef(BaseModel):
     experiment_memory_id: str

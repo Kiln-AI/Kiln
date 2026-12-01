@@ -609,6 +609,28 @@ def dry_preflight(
             f" (error: {preflight.get('error')!r})\n" + output_of(proc),
         )
     ok(check(f"the gateway listed {preflight['tools']} and its ping reached Kiln"))
+    report = run(
+        check("comparison evidence"),
+        [
+            str(tool.python),
+            "-m",
+            "kiln_harness_tuner.comparison_evidence",
+            str(run_dir),
+        ],
+        env=env,
+        cwd=tmp,
+    )
+    if json.loads(report.stdout).get("preflight") != {
+        "sessions": 1,
+        "failed_calls": 0,
+        "tokens": 0,
+    }:
+        fail(check("comparison evidence"), report.stdout)
+    ok(
+        check(
+            "the installed gateway recorded a successful ping and the CLI's explicit zero usage"
+        )
+    )
 
     if any((tmp / "cwd").iterdir()):
         fail(check("cwd"), f"the run wrote {sorted((tmp / 'cwd').iterdir())}")

@@ -963,21 +963,56 @@ class TestCliArgv:
             tmp_path / "run" / "settings.json"
         )
 
-    async def test_each_role_gets_its_own_mcp_config_and_settings(self, tmp_path):
+    async def test_each_role_gets_its_own_mcp_config_and_settings(
+        self, tmp_path, monkeypatch
+    ):
         # The role's own files, when rendered, win over the shared
         # ones — its MCP config holds only its gateway, its hook knows the role.
         run = tmp_path / "run"
         run.mkdir()
-        for name in ("mcp_config.batch_plan.json", "settings.batch_plan.json"):
-            (run / name).write_text("{}")
+        source = {
+            "mcpServers": {
+                "kiln_harness_tuner_gateway": {
+                    "command": "python",
+                    "args": [
+                        "-P",
+                        "-m",
+                        "kiln_harness_tuner.gateway.server",
+                        "--role",
+                        "batch_plan",
+                    ],
+                }
+            }
+        }
+        (run / "mcp_config.json").write_text('{"mcpServers":{"unexpected":{}}}')
+        (run / "mcp_config.batch_plan.json").write_text(json.dumps(source))
+        (run / "settings.batch_plan.json").write_text("{}")
         dispatcher, runner = make_wired_dispatcher(
             tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
         )
+        original = runner.run
+        configs = []
+
+        async def inspect_config(argv, **kwargs):
+            configs.append(
+                json.loads(Path(argv[argv.index("--mcp-config") + 1]).read_text())
+            )
+            return await original(argv, **kwargs)
+
+        monkeypatch.setattr(runner, "run", inspect_config)
         await dispatcher.batch_plan(BATCH_PLAN_INPUT)
         argv = runner.calls[0].argv
-        assert argv[argv.index("--mcp-config") + 1] == str(
-            run / "mcp_config.batch_plan.json"
-        )
+        (config,) = configs
+        original_server = source["mcpServers"]["kiln_harness_tuner_gateway"]
+        rendered = config["mcpServers"]["kiln_harness_tuner_gateway"]
+        assert set(config["mcpServers"]) == {"kiln_harness_tuner_gateway"}
+        assert rendered["command"] == original_server["command"]
+        assert rendered["args"][:-2] == original_server["args"]
+        (receipt,) = (run / "job_evidence").glob("*.json")
+        assert rendered["args"][-2:] == [
+            "--trial-session",
+            json.loads(receipt.read_text())["trial_id"],
+        ]
         assert argv[argv.index("--settings") + 1] == str(
             run / "settings.batch_plan.json"
         )
@@ -1838,11 +1873,11 @@ class TestTimeoutRecovery:
     )
 
     def test_transcript_usage_tokens_sums_every_turn(self, tmp_path):
-        from kiln_harness_tuner.dispatch.claude_cli import transcript_usage_tokens
+        from kiln_harness_tuner.dispatch.claude_cli import transcript_usage
 
         path = tmp_path / "s.jsonl"
         path.write_text(self.TRANSCRIPT)
-        assert transcript_usage_tokens(path) == 100 + 20 + 300 + 5 + 50 + 25
+        assert transcript_usage(path).reported_tokens == 100 + 20 + 300 + 5 + 50 + 25
 
     async def test_timeout_recovers_the_transcript_at_the_chosen_session_id(
         self, tmp_path

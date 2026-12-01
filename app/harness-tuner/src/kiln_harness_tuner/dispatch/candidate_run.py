@@ -10,7 +10,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,6 +19,7 @@ from mcp import ClientSession
 from mcp.types import TextContent
 from pydantic import BaseModel
 
+from kiln_harness_tuner.comparison_evidence import record_session
 from kiln_harness_tuner.gateway.trace_files import traces_dir
 from kiln_harness_tuner.job_connection import (
     JOB_PROFILES,
@@ -52,6 +53,7 @@ class CandidateSession:
     scratch: Path
     host: str
     grant: JobGrant | None
+    trial_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def endpoint(self) -> str:
@@ -63,25 +65,16 @@ class CandidateSession:
         self, run_dir: Path, label: str, status: str, usage: Usage | None
     ) -> None:
         evidence = self.grant.evidence if self.grant else JobEvidence()
-        folder = run_dir / "job_evidence"
-        folder.mkdir(exist_ok=True)
-        (folder / f"{uuid.uuid4().hex}.json").write_text(
-            json.dumps(
-                {
-                    "job": self.job,
-                    "label": label,
-                    "status": status,
-                    "profile": self.grant.profile if self.grant else None,
-                    **evidence.model_dump(),
-                    # A real CLI session consumed tokens. Zero without an accounting
-                    # record is missing evidence for the comparison.
-                    "tokens": usage.tokens if usage and usage.tokens else None,
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n",
-            encoding="utf-8",
+        record_session(
+            run_dir,
+            self.job,
+            label,
+            status,
+            usage,
+            trial_id=self.trial_id,
+            connection="kiln-mcp",
+            profile=self.grant.profile if self.grant else None,
+            **evidence.model_dump(),
         )
 
 

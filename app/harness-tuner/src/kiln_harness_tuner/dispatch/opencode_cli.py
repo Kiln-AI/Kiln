@@ -350,7 +350,8 @@ def read_opencode_output(stdout: str) -> CliRound | None:
     session_id: str | None = None
     final: str | None = None
     step_text: list[str] = []
-    tokens = 0
+    tokens: int | None = None
+    incomplete_tokens = False
     cost = 0.0
     error: str | None = None
     seen = False
@@ -373,16 +374,20 @@ def read_opencode_output(stdout: str) -> CliRound | None:
             final = "".join(step_text)
         elif kind == "step_finish":
             counts = part.get("tokens")
+            if not isinstance(counts, dict) or not any(
+                isinstance(counts.get(key), (int, float))
+                for key in ("total", "input", "output", "reasoning")
+            ):
+                incomplete_tokens = True
             if isinstance(counts, dict):
                 total = counts.get("total")
                 if isinstance(total, (int, float)):
-                    tokens += int(total)
+                    tokens = (tokens or 0) + int(total)
                 else:
-                    tokens += sum(
-                        int(v)
-                        for k in ("input", "output", "reasoning")
-                        if isinstance(v := counts.get(k), (int, float))
-                    )
+                    for key in ("input", "output", "reasoning"):
+                        value = counts.get(key)
+                        if isinstance(value, (int, float)):
+                            tokens = (tokens or 0) + int(value)
             if isinstance(part.get("cost"), (int, float)):
                 cost += float(part["cost"])
         elif kind == "error":
@@ -396,7 +401,11 @@ def read_opencode_output(stdout: str) -> CliRound | None:
             error = str(message or "session failed")
     if not seen:
         return None
-    usage = Usage(cost_usd=cost, tokens=tokens)
+    usage = Usage(cost_usd=cost)
+    if tokens is not None:
+        usage.tokens = tokens
+    if incomplete_tokens:
+        usage.mark_incomplete_tokens()
     return CliRound(session_id=session_id, result_text=final, usage=usage, error=error)
 
 

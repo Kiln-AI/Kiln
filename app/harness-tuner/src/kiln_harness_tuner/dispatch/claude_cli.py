@@ -53,6 +53,7 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from kiln_harness_tuner.comparison_evidence import gateway_trial_config, record_session
 from kiln_harness_tuner.dispatch.candidate_run import (
     JOB_TOOLS,
     OFFLINE_JOBS,
@@ -686,11 +687,12 @@ _USAGE_TOKEN_KEYS = (
 )
 
 
-def transcript_usage_tokens(path: Path) -> int:
+def transcript_usage(path: Path) -> Usage:
     """Every token the CLI transcript at `path` reports across its assistant
     turns (`message.usage`): the token count of a session that never
     printed its result payload."""
-    total = 0
+    total: int | None = None
+    incomplete = False
     with path.open(encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -701,13 +703,24 @@ def transcript_usage_tokens(path: Path) -> int:
                 continue
             message = event.get("message")
             usage = message.get("usage") if isinstance(message, dict) else None
+            if event.get("type") == "assistant" and (
+                not isinstance(usage, dict)
+                or not any(
+                    isinstance(usage.get(key), (int, float))
+                    for key in _USAGE_TOKEN_KEYS
+                )
+            ):
+                incomplete = True
             if not isinstance(usage, dict):
                 continue
             for key in _USAGE_TOKEN_KEYS:
                 value = usage.get(key)
                 if isinstance(value, (int, float)) and not isinstance(value, bool):
-                    total += int(value)
-    return total
+                    total = (total or 0) + int(value)
+    observed = Usage(tokens=total) if total is not None else Usage()
+    if incomplete:
+        observed.mark_incomplete_tokens()
+    return observed
 
 
 # The prompt mandates a ```json fence, so the opener requires the tag — a bare
@@ -785,7 +798,7 @@ def _extract_envelope(
 
 def _usage_from_payload(payload: dict[str, Any]) -> Usage:
     raw_usage = payload.get("usage") or {}
-    tokens = 0
+    tokens: int | None = None
     # Cache tokens included: for skill-loading agents the cache reads typically
     # dominate, so omitting them would materially undercount Usage.tokens.
     for key in (
@@ -796,26 +809,35 @@ def _usage_from_payload(payload: dict[str, Any]) -> Usage:
     ):
         value = raw_usage.get(key)
         if isinstance(value, (int, float)):
-            tokens += int(value)
+            tokens = (tokens or 0) + int(value)
     duration_ms = payload.get("duration_ms")
     cost = payload.get("total_cost_usd")
-    return Usage(
+    usage = Usage(
         cost_usd=float(cost) if isinstance(cost, (int, float)) else 0.0,
-        tokens=tokens,
         wall_secs=(
             float(duration_ms) / 1000.0
             if isinstance(duration_ms, (int, float))
             else 0.0
         ),
     )
+    if tokens is not None:
+        usage.tokens = tokens
+    return usage
 
 
 def _add_usage(a: Usage, b: Usage) -> Usage:
-    return Usage(
+    total = Usage(
         cost_usd=a.cost_usd + b.cost_usd,
         tokens=a.tokens + b.tokens,
         wall_secs=a.wall_secs + b.wall_secs,
     )
+    # The first accumulator is an empty Usage. A missing round makes a later
+    # total incomplete even when the other rounds supplied real token counts.
+    if b.reported_tokens is None or (
+        "tokens" in a.model_fields_set and a.reported_tokens is None
+    ):
+        total.mark_incomplete_tokens()
+    return total
 
 
 # A bare "429" substring would false-positive on ids/durations that happen to
@@ -1437,6 +1459,7 @@ class ClaudeCliDispatcher:
                 self._run_dir, "preflight", None
             ) as session:
                 bound = self._bound_dispatcher(session)
+                session.record(self._run_dir, "preflight-loop", "started", None)
                 result = await bound._dispatch(
                     "preflight",
                     "preflight-loop",
@@ -1472,7 +1495,7 @@ class ClaudeCliDispatcher:
             ' status "failed_expected", data null, and put what happened in'
             ' "detail". Do nothing else.\n'
         )
-        result = await self._dispatch(
+        result = await self._gateway_dispatch(
             "preflight", "preflight-loop", prompt, PreflightData
         )
         problem: str | None = None
@@ -1529,6 +1552,7 @@ class ClaudeCliDispatcher:
                     else None
                 )
                 prompt = bound._render_prompt(agent, req, output_model, scratch)
+                session.record(self._run_dir, label, "started", None)
                 result = await bound._dispatch(
                     agent, label, prompt, output_model, content_budget=content_budget
                 )
@@ -1553,7 +1577,7 @@ class ClaudeCliDispatcher:
                 else self._make_scratch_dir(label)
             )
             prompt = self._render_prompt(agent, req, output_model, scratch_dir)
-            result = await self._dispatch(
+            result = await self._gateway_dispatch(
                 agent, label, prompt, output_model, content_budget=content_budget
             )
         self._persist_step(agent, label, req, result, started)
@@ -1617,6 +1641,47 @@ class ClaudeCliDispatcher:
             logger.warning(
                 "dispatch %s: could not persist the step record", label, exc_info=True
             )
+
+    async def _gateway_dispatch(
+        self,
+        agent: str,
+        label: str,
+        prompt: str,
+        output_model: type[M],
+        content_budget: int | None = None,
+    ) -> AgentResult[M]:
+        if self._run_dir is None:
+            return await self._dispatch(
+                agent, label, prompt, output_model, content_budget
+            )
+        trial_id = uuid.uuid4().hex
+        record_session(
+            self._run_dir,
+            agent,
+            label,
+            "started",
+            None,
+            connection="gateway",
+            trial_id=trial_id,
+        )
+        with gateway_trial_config(
+            self._mcp_config_path, self._run_dir, agent, trial_id
+        ) as config:
+            observed = copy.copy(self)
+            observed._mcp_config_path = config
+            result = await observed._dispatch(
+                agent, label, prompt, output_model, content_budget
+            )
+        record_session(
+            self._run_dir,
+            agent,
+            label,
+            result.status,
+            result.usage,
+            connection="gateway",
+            trial_id=trial_id,
+        )
+        return result
 
     async def _dispatch(
         self,
@@ -2018,8 +2083,8 @@ class ClaudeCliDispatcher:
             src = self._transcript_dir() / f"{session_id}.jsonl"
             if not src.is_file():
                 return usage
-            tokens = transcript_usage_tokens(src)
-            usage = Usage(wall_secs=elapsed_secs, tokens=tokens)
+            usage = transcript_usage(src)
+            usage.wall_secs = elapsed_secs
             self._timed_out_sessions[label] = session_id
             if self._traces_root is not None and self._run_id is not None:
                 dest_dir = (

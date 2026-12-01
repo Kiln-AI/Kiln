@@ -21,11 +21,13 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
+import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
 
+from kiln_harness_tuner.comparison_evidence import observe_gateway
 from kiln_harness_tuner.gateway import ops as gw
 from kiln_harness_tuner.gateway.trainset import FILE_NAME, TrainSet
 from kiln_harness_tuner.model_catalog import load_catalog
@@ -146,10 +148,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--project-path", default=None)
     parser.add_argument("--max-concurrent-evals", type=int, default=0)
     parser.add_argument("--traces-dir", default=None)
+    parser.add_argument("--trial-session", type=uuid.UUID)
     args = parser.parse_args(argv)
     client = KilnClient(args.kiln_host)
     gateway = gw.Gateway(client.call, load_state(args))
-    create_server(gateway, args.role).run(transport="stdio")
+    server = create_server(gateway, args.role)
+    if args.trial_session:
+        observe_gateway(server, Path(args.run_dir), args.trial_session.hex, "gateway")
+    server.run(transport="stdio")
 
 
 if __name__ == "__main__":  # pragma: no cover

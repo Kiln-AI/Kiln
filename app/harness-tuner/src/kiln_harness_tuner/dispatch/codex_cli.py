@@ -366,7 +366,8 @@ def read_codex_output(stdout: str) -> CliRound | None:
     no event parses."""
     session_id: str | None = None
     final: str | None = None
-    tokens = 0
+    tokens: int | None = None
+    incomplete_tokens = False
     error: str | None = None
     seen = False
     for line in stdout.splitlines():
@@ -390,22 +391,30 @@ def read_codex_output(stdout: str) -> CliRound | None:
                 final = item["text"]
         elif kind == "turn.completed":
             usage = event.get("usage")
+            if not isinstance(usage, dict) or not any(
+                isinstance(usage.get(key), (int, float))
+                for key in ("input_tokens", "output_tokens")
+            ):
+                incomplete_tokens = True
             if isinstance(usage, dict):
                 # Cached input is counted inside `input_tokens`.
                 for key in ("input_tokens", "output_tokens"):
                     value = usage.get(key)
                     if isinstance(value, (int, float)):
-                        tokens += int(value)
+                        tokens = (tokens or 0) + int(value)
         elif kind == "turn.failed":
             err = event.get("error")
             message = err.get("message") if isinstance(err, dict) else None
             error = str(message or "turn failed")
     if not seen:
         return None
+    round_usage = Usage(tokens=tokens) if tokens is not None else Usage()
+    if incomplete_tokens:
+        round_usage.mark_incomplete_tokens()
     return CliRound(
         session_id=session_id,
         result_text=final,
-        usage=Usage(tokens=tokens),
+        usage=round_usage,
         error=error,
     )
 
