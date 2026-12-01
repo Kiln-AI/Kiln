@@ -4,7 +4,7 @@
 
 **Tags:** Runs
 
-List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run.
+List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
 
 ## Request
 
@@ -21,6 +21,7 @@ List the task's runs (its dataset items), in full. For multi-turn tasks, only le
 |-|-|-|-|-|
 |limit|one of: integer or null|No||Maximum number of runs to return. When set, the most recent runs (by created_at) are returned. When omitted, all runs are returned.|
 |run_ids|one of: array of string or null|No||Only return the runs with these IDs. Repeat the parameter for each ID. IDs of intermediate runs, or IDs that match no run, are ignored. When omitted, runs are not filtered by ID.|
+|exclude_eval_sets|one of: array of string or null|No||Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out.|
 
 ## Responses
 

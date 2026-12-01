@@ -26,9 +26,11 @@ from kiln_ai.datamodel import (
     TaskRun,
 )
 from kiln_ai.datamodel.datamodel_enums import TurnMode
+from kiln_ai.datamodel.eval import Eval, EvalInputSplit, EvalOutputScore, TaskRunSplit
 from kiln_ai.datamodel.model_cache import ModelCache
 from kiln_ai.datamodel.task_run import EvalItemSource
 from kiln_ai.datamodel.tool_id import KilnBuiltInToolId
+from kiln_ai.datamodel.usage import MessageUsage, Usage
 from kiln_ai.utils.config import Config
 
 from kiln_server.custom_errors import connect_custom_errors
@@ -3709,3 +3711,224 @@ def test_missing_run_input_text_names_the_field_the_task_reads():
         "No input provided. This task has an input schema, so its input goes "
         "in structured_input, as a JSON object that matches the schema."
     )
+
+
+@pytest.mark.parametrize("suffix", ["runs", "runs_summaries"])
+def test_exclude_eval_sets_across_evals(client, task_run_setup_multiturn, suffix):
+    task = task_run_setup_multiturn["task"]
+    root = task_run_setup_multiturn["task_run"]
+    path = f"/api/projects/{task.parent_project().id}/tasks/{task.id}/{suffix}"
+    leaf = _make_child_run(task, root, tags=["held"])
+    free = _make_task_run(task, input_text="free", output_text="answer")
+    train = _make_task_run(task, input_text="train", output_text="answer")
+    train.tags = ["train"]
+    train.save_to_file()
+    overlap = _make_task_run(task, input_text="overlap", output_text="answer")
+    overlap.tags = ["train", "second"]
+    overlap.save_to_file()
+    test = _make_task_run(task, input_text="test", output_text="answer")
+    test.tags = ["test"]
+    test.save_to_file()
+    generated = _make_task_run(task, input_text="drive", output_text="answer")
+    generated.eval_source = EvalItemSource(source_type="task_run", source_id=free.id)
+    generated.save_to_file()
+
+    def ids(params=None):
+        response = client.get(path, params=params)
+        assert response.status_code == 200, response.text
+        return [row["id"] for row in response.json()]
+
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        with patch.object(Task, "evals", side_effect=AssertionError):
+            default = ids()
+        assert set(default) == {leaf.id, free.id, train.id, overlap.id, test.id}
+        assert ids({"exclude_eval_sets": "val"}) == default
+
+        first = Eval(
+            parent=task,
+            name="first",
+            output_scores=[EvalOutputScore(name="accuracy", type="pass_fail")],
+            splits={
+                "train": TaskRunSplit(filter_id="tag::train"),
+                "val": TaskRunSplit(filter_id="tag::held"),
+                "test": TaskRunSplit(filter_id="tag::test"),
+            },
+            eval_configs_filter_id="all",
+        )
+        first.save_to_file()
+        Eval(
+            parent=task,
+            name="second",
+            output_scores=[EvalOutputScore(name="accuracy", type="pass_fail")],
+            status="archived",
+            splits={
+                "val": TaskRunSplit(filter_id="tag::second"),
+                "test": EvalInputSplit(filter_id="all"),
+            },
+        ).save_to_file()
+        Eval(
+            parent=task,
+            name="inputs",
+            output_scores=[EvalOutputScore(name="accuracy", type="pass_fail")],
+            splits={
+                "val": EvalInputSplit(filter_id="all"),
+                "test": EvalInputSplit(filter_id="all"),
+            },
+        ).save_to_file()
+        with patch.object(
+            Task, "evals", autospec=True, side_effect=Task.evals
+        ) as read_evals:
+            assert set(ids({"exclude_eval_sets": "val"})) == {
+                free.id,
+                train.id,
+                test.id,
+            }
+            read_evals.assert_called_once_with(task, readonly=True)
+        assert set(ids({"exclude_eval_sets": ["val", "test", "val"]})) == {
+            free.id,
+            train.id,
+        }
+        assert set(ids({"exclude_eval_sets": "train"})) == {free.id, leaf.id, test.id}
+        if suffix == "runs":
+            assert ids({"exclude_eval_sets": ["val", "test"], "limit": 2}) == [
+                train.id,
+                free.id,
+            ]
+            assert ids(
+                {"exclude_eval_sets": "val", "run_ids": [overlap.id, free.id]}
+            ) == [free.id]
+        invalid = client.get(path, params={"exclude_eval_sets": "val,test"})
+        assert invalid.status_code == 422 and "exclude_eval_sets" in invalid.text
+
+
+@pytest.mark.parametrize("suffix", ["runs", "runs_summaries"])
+def test_legacy_split_fields_filter_dataset_runs(client, task_run_setup, suffix):
+    task = task_run_setup["task"]
+    ev = Eval(
+        parent=task,
+        name="legacy",
+        output_scores=[EvalOutputScore(name="accuracy", type="pass_fail")],
+        eval_set_filter_id="all",
+    )
+    ev.save_to_file()
+    data = json.loads(ev.path.read_text())
+    del data["splits"]
+    data["eval_set_filter_id"] = "all"
+    ev.path.write_text(json.dumps(data, ensure_ascii=False))
+    path = f"/api/projects/{task.parent_project().id}/tasks/{task.id}/{suffix}"
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        assert [
+            r["id"]
+            for r in client.get(path, params={"exclude_eval_sets": "val"}).json()
+        ] == [task_run_setup["task_run"].id]
+        response = client.get(path, params={"exclude_eval_sets": "test"})
+    assert response.status_code == 200 and response.json() == []
+    assert json.loads(ev.path.read_text()) == data
+
+
+def test_get_run_trace_text(client, task_run_setup):
+    task = task_run_setup["task"]
+    run = task_run_setup["task_run"]
+    run.usage = Usage(input_tokens=2700, cost=0.02)
+    run.trace = [
+        {"role": "developer", "content": "answer politely"},
+        {
+            "role": "assistant",
+            "content": "hello",
+            "usage": MessageUsage(input_tokens=900),
+            "latency_ms": 0,
+        },
+    ]
+    run.eval_source = EvalItemSource(source_type="eval_input", source_id="item")
+    run.save_to_file()
+    path = f"/api/projects/{task.parent_project().id}/tasks/{task.id}/runs"
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        response = client.get(f"{path}/{run.id}/trace_text")
+        assert (
+            response.status_code == 200
+            and response.headers["content-type"] == "text/plain; charset=utf-8"
+        )
+        for line in (
+            f"# Task run {run.id}",
+            "item_id: item",
+            "task_cost_usd: 0.02",
+            "input_tokens: 2700",
+            "## [1] assistant (turn 1, input_tokens=900, latency_ms=0)",
+            "answer politely",
+            "# Input",
+            "# Output",
+        ):
+            assert line in response.text.splitlines()
+        empty = _make_task_run(task, input_text="input", output_text="output")
+        empty_response = client.get(f"{path}/{empty.id}/trace_text")
+        assert empty_response.status_code == 200
+        assert (
+            "messages: 0" in empty_response.text
+            and "item_id:" not in empty_response.text
+        )
+        assert client.get(f"{path}/missing/trace_text").status_code == 404
+
+
+def test_trace_text_preserves_multimodal_content_and_refusals(client, task_run_setup):
+    task = task_run_setup["task"]
+    media = [
+        {
+            "type": "image_url",
+            "image_url": {"url": "data:image/png;base64,YWJj", "detail": "high"},
+        },
+        {"type": "input_audio", "input_audio": {"format": "wav", "data": "ZGVm"}},
+        {"type": "file", "file": {"filename": "練習.txt", "file_data": "Z2hp"}},
+    ]
+    run = _make_task_run(
+        task,
+        input_text="input",
+        output_text="output",
+        trace=[
+            {
+                "role": "user",
+                "content": [{"type": "text", "text": "Compare these inputs"}, *media],
+            },
+            {
+                "role": "assistant",
+                "content": [{"type": "refusal", "refusal": "No audio summary."}],
+            },
+            {"role": "assistant", "refusal": "No file summary."},
+        ],
+    )
+    path = f"/api/projects/{task.parent_project().id}/tasks/{task.id}/runs/{run.id}/trace_text"
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        response = client.get(path)
+    assert response.status_code == 200
+    assert [
+        json.loads(line) for line in response.text.splitlines() if line.startswith("{")
+    ] == media
+    assert "Compare these inputs" in response.text
+    assert "No audio summary." in response.text and "No file summary." in response.text
+    assert f"final_reply_chars: {len('No file summary.')}" in response.text
+
+
+def test_trace_text_renders_legacy_function_call_and_named_result(
+    client, task_run_setup
+):
+    task = task_run_setup["task"]
+    run = _make_task_run(
+        task,
+        input_text="input",
+        output_text="output",
+        trace=[
+            {
+                "role": "assistant",
+                "function_call": {"name": "lookup", "arguments": '{"word":"茶"}'},
+            },
+            {"role": "function", "name": "lookup", "content": "tea"},
+            {"role": "assistant", "content": "Found tea."},
+        ],
+    )
+    path = f"/api/projects/{task.parent_project().id}/tasks/{task.id}/runs/{run.id}/trace_text"
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        response = client.get(path)
+    assert response.status_code == 200
+    assert "tool_calls: 1" in response.text
+    assert '### tool call lookup\n\n{"word":"茶"}' in response.text
+    assert "## [1] function result lookup (3 chars)\n\ntea" in response.text
+    assert "final_reply_chars: 10" in response.text

@@ -8,6 +8,7 @@ from .scores import (
     comparable_scores,
     paired_test,
 )
+from .splits import run_in_splits, run_split_filters
 
 __all__ = [
     "BINARY_SCORE_TYPES",
@@ -22,6 +23,8 @@ __all__ = [
     "compare_score",
     "fold_replicates",
     "paired_test",
+    "run_in_splits",
+    "run_split_filters",
     "score_room",
     "score_values",
     "stored_rows",

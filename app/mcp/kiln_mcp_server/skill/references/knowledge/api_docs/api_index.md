@@ -8,7 +8,7 @@ One catalogue per area of the Kiln API. A catalogue lists the endpoints of its a
 | `references/knowledge/api_docs/tasks_api_list.md` | Tasks | 9 | Create and manage tasks within projects. |
 | `references/knowledge/api_docs/prompts_api_list.md` | Prompts | 6 | Create and manage prompts for tasks. |
 | `references/knowledge/api_docs/specs_api_list.md` | Specs | 6 | Create and manage Kiln Specs: AI guided evaluation generation. |
-| `references/knowledge/api_docs/runs_api_list.md` | Runs | 14 | Execute tasks. View and manage the task run datastore. |
+| `references/knowledge/api_docs/runs_api_list.md` | Runs | 15 | Execute tasks. View and manage the task run datastore. |
 | `references/knowledge/api_docs/feedback_api_list.md` | Feedback | 3 | Create and list feedback on task runs. |
 | `references/knowledge/api_docs/memory_api_list.md` | Memory | 6 | The Kiln assistant's durable memory for a project (save, list, get, update, delete, summary). |
 | `references/knowledge/api_docs/run_configs_api_list.md` | Run Configs | 9 | Manage run configurations for tasks and evals. |

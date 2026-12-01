@@ -1087,14 +1087,13 @@ async def test_run_eval_job_with_undrivable_multi_turn_items_400(
 
 
 @pytest.mark.asyncio
-async def test_run_eval_job_drive_only_with_a_v1_judge_400(
+async def test_run_eval_job_drive_only_with_a_v1_judge(
     client, registry, stub_eval_worker, split_eval
 ):
     resp = await client.post(_EVAL_RUN_PATH, json=_eval_params(judge=False))
 
-    assert resp.status_code == 400, resp.text
-    assert "not a V2 judge with an adapter" in resp.text
-    assert registry._jobs == {}
+    assert resp.status_code == 201, resp.text
+    assert registry._jobs[resp.json()["job_id"]].params["judge"] is False
 
 
 @pytest.fixture

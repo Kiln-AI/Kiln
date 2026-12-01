@@ -4,7 +4,7 @@
 
 **Tags:** Runs
 
-List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run.
+List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
 
 ## Request
 
@@ -14,6 +14,12 @@ List short summaries of the task's runs, lighter than List Runs. For multi-turn 
 |-|-|-|-|
 |project_id|string|Yes|The unique identifier of the project.|
 |task_id|string|Yes|The unique identifier of the task within the project.|
+
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|exclude_eval_sets|one of: array of string or null|No||Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out.|
 
 ## Responses
 

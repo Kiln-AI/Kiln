@@ -135,8 +135,6 @@ def _check_eval_job_request(params: EvalJobParams) -> None:
                 + ", ".join(outside),
             )
     if params.judge:
-        # A drive-only job runs no judge, so a V1 judge's item limits do not apply. The
-        # runner refuses a V1 judge for it below, with its own reason.
         require_dataset_run_items_or_400(eval, eval_config.config_type, split)
     try:
         runner = EvalRunner(
@@ -305,9 +303,9 @@ def connect_jobs_api(app: FastAPI) -> None:
         the eval config or the run config does not exist. A 422 means that the
         eval has no such split, or that `item_ids` names an item outside it. A 400
         means that the job cannot run as requested: a V1 judge on items it cannot
-        score, multi-turn items that cannot be driven, or, with a V2 judge, items
-        that the run config's environment tools cannot run, or an environment that the project
-        does not have while the run config lists tools. Problems that need
+        score or multi-turn items that cannot be driven. A drive-only job or a job with a
+        V2 judge also returns 400 for items the run config's environment tools cannot run,
+        or an environment missing from the project when the run config lists tools. Problems that need
         the running server fail item by item, in `GET /api/jobs/{id}/errors`:
         an environment that cannot be reached or refuses a reset, and a run config
         that lists the project's own version of a tool that the environment serves. A
@@ -318,8 +316,8 @@ def connect_jobs_api(app: FastAPI) -> None:
         nothing: read `result.driven_runs` for the task runs, and each task run's
         `usage` for the agent's cost and latency. For a multi-turn item, add the task
         run's `synthetic_user_usage` for the drive's full model cost. Such a job is never
-        deduplicated and cannot be paused, and a 400 also means that its eval config
-        is not a V2 judge."""
+        deduplicated and cannot be paused. Any kind of eval config can be used because
+        its judge is not run."""
         # Entity loads are blocking IO, so run them off the event loop. In the thread,
         # they can read a file that a running job is saving: read it again once.
         try:
