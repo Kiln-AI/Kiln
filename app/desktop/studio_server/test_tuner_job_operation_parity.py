@@ -226,7 +226,7 @@ class Pair:
         assert response["status_code"] == 200, response
         return donor, json.loads(Path(response["body_path"]).read_text())
 
-    async def compare(self, op, args, *, check_requests=True):
+    async def compare(self, op, args, *, check_requests=True, extra_reads=()):
         d_before, c_before = len(self.donor_kiln.calls), len(self.job_kiln.calls)
         donor, candidate = await self.outputs(op, args)
         if op == "ping":
@@ -240,6 +240,8 @@ class Pair:
             self.job_kiln.calls[c_before:],
         )
         if check_requests:
+            for path in extra_reads:
+                c_calls.remove(("GET", path, [], None))
             assert c_calls == d_calls
         else:
             assert [row for row in c_calls if row[0] != "GET"] == [
@@ -756,10 +758,12 @@ async def test_multirow_train_traces_failure_cards_and_archive(pair):
 
     async with pair(PLAN, routes, prepare) as run:
         ref = {"eval_id": "eval", "run_config_id": "parent"}
-        results = await run.compare("get_train_results", ref)
+        # The candidate verifies the saved execution type before treating the transcript as tool-free.
+        config_read = (T + "/run_configs",)
+        results = await run.compare("get_train_results", ref, extra_reads=config_read)
         assert [r["item_id"] for r in results["rows"]] == ["one", "two"]
         assert results["dropped"] == 1
-        cards = await run.compare("get_failure_cards", ref)
+        cards = await run.compare("get_failure_cards", ref, extra_reads=config_read)
         (card,) = cards["cards"]
         assert card["item_id"] == "one" and card["matching_success"]["item_id"] == "two"
         assert card["read_by"] == "batch_plan" and card["failure_kind"] == "config"

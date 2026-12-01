@@ -7,6 +7,10 @@ from typing import Any
 from kiln_ai.datamodel import Project
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.tool_id import (
+    MCP_LOCAL_TOOL_ID_PREFIX,
+    MCP_REMOTE_TOOL_ID_PREFIX,
+)
 from kiln_server.access.eval_access import EvalAccess
 from kiln_server.access.retrieval import RetrievalSources, checked_retrieval_corpus
 from kiln_server.access.roles import ROLES
@@ -15,7 +19,20 @@ from kiln_server.access.withheld import WithheldItems
 from kiln_harness_tuner.gateway import ops
 from kiln_harness_tuner.job_connection import JOB_PROFILES, JobRegistration, JobScope
 from kiln_harness_tuner.kiln import KilnError
-from kiln_harness_tuner.sub_agents import calls_no_tool, read_sub_agent
+from kiln_harness_tuner.sub_agents import _trace_of
+
+
+def _tool_free_turn(row: dict[str, Any]) -> bool:
+    trace = _trace_of(row)
+    if not trace or not all(
+        isinstance(message, dict)
+        and message.get("role") in {"user", "assistant", "developer", "system"}
+        and not message.get("tool_calls")
+        and not message.get("function_call")
+        for message in trace
+    ):
+        return False
+    return any(message["role"] == "assistant" for message in trace)
 
 
 @dataclass
@@ -83,7 +100,7 @@ class JobGateway(ops.Gateway):
         self, run_config_id: str | None, rows: list[dict[str, Any]]
     ) -> None:
         """Old subject traces predate this job's per-hit check, including nested tool calls."""
-        if not rows or all(calls_no_tool(row) for row in rows):
+        if not rows:
             return
         props = None
         if run_config_id:
@@ -96,39 +113,42 @@ class JobGateway(ops.Gateway):
                 None,
             )
             props = (row or {}).get("run_config_properties")
-        if isinstance(props, dict):
+        # Saved Kiln-agent configs can be renamed, but their tool IDs cannot be
+        # edited. A task tool or an external MCP server behind such an ID can be
+        # repointed. Its current target cannot identify the historical target.
+        if isinstance(props, dict) and props.get("type", "kiln_agent") == "kiln_agent":
+            # The direct MCP adapter also records a user/assistant-only trace,
+            # despite running a tool. This inference requires a Kiln-agent config.
+            if all(_tool_free_turn(row) for row in rows):
+                return
             pending = ops._rc_tool_ids(props)
             seen: set[str] = set()
             while pending:
                 tool_id = pending.pop()
-                if tool_id.startswith(ops.RAG_TOOL_PREFIX):
+                if tool_id.startswith(
+                    (
+                        ops.RAG_TOOL_PREFIX,
+                        ops.KILN_TASK_TOOL_PREFIX,
+                        MCP_LOCAL_TOOL_ID_PREFIX,
+                        MCP_REMOTE_TOOL_ID_PREFIX,
+                    )
+                ):
                     break
-                if tool_id in seen:
+                if tool_id in seen or not tool_id.startswith(ops.CODE_TOOL_PREFIX):
                     continue
                 seen.add(tool_id)
+                # A code tool's allowlist is immutable; its references can still
+                # include a mutable task or MCP server, directly or transitively.
+                rid = tool_id.removeprefix(ops.CODE_TOOL_PREFIX)
                 try:
-                    if tool_id.startswith(ops.KILN_TASK_TOOL_PREFIX):
-                        sub = await read_sub_agent(
-                            self.call, self.s.project_id, tool_id, with_task=False
-                        )
-                        if sub is None or not isinstance(
-                            (sub.run_config or {}).get("run_config_properties"), dict
-                        ):
-                            break
-                        pending.extend(ops._rc_tool_ids(sub.properties))
-                    elif tool_id.startswith(ops.CODE_TOOL_PREFIX):
-                        rid = tool_id.removeprefix(ops.CODE_TOOL_PREFIX)
-                        tool = await self.call(
-                            "GET", f"{self.s.project}/code_tools/{rid}"
-                        )
-                        if not isinstance(tool, dict) or not isinstance(
-                            tool.get("tool_allowlist"), list
-                        ):
-                            break
-                        pending.extend(tool["tool_allowlist"])
+                    tool = await self.call("GET", f"{self.s.project}/code_tools/{rid}")
                 except KilnError:
-                    # An unresolved reference leaves the recorded run’s tool access unknown.
                     break
+                if not isinstance(tool, dict) or not isinstance(
+                    tool.get("tool_allowlist"), list
+                ):
+                    break
+                pending.extend(tool["tool_allowlist"])
             else:
                 return
 

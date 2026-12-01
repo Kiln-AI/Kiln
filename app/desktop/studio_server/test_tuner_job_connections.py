@@ -17,6 +17,7 @@ from kiln_mcp_server import build_kiln_mcp_server, mcp_routes
 
 from app.desktop.studio_server.services.tuner_job_actions import ACTION_PREFIX, NATIVE
 from app.desktop.studio_server.services.tuner_job_control import TunerJobControl
+from kiln_harness_tuner.gateway import ops
 from kiln_harness_tuner.gateway.ops import OPS, ROLE_OPS
 from kiln_harness_tuner.gateway.trainset import FILE_NAME, TrainSet
 from kiln_harness_tuner.generality import parent_trace_files, trace_copies
@@ -159,8 +160,8 @@ async def server(tmp_path, monkeypatch, subject_fixture):
             {
                 "id": "parent",
                 "run_config_properties": {
-                    **subject_fixture.get("properties", {}),
                     "type": "kiln_agent",
+                    **subject_fixture.get("properties", {}),
                     "model_name": "fixture",
                     "model_provider_name": "openai",
                     "temperature": 0.4,
@@ -223,7 +224,8 @@ async def server(tmp_path, monkeypatch, subject_fixture):
                     "intermediate_outputs": {
                         "judge_reason": "the judge saw the secret answer from this fixture"
                     },
-                    "task_run_trace": [
+                    "task_run_trace": subject_fixture.get("trace_override")
+                    or [
                         {
                             "role": "tool"
                             if subject_fixture.get("historical")
@@ -806,8 +808,54 @@ async def test_subject_search_checks_hits_before_reranking_and_stored_evidence(
                 "properties": {"task_id": "task", "run_config_id": "missing-config"},
             }
 
-        for missing in ["kiln_task::deleted", "kiln_task::unpinned"]:
-            subject_fixture["properties"] = {"tools_config": {"tools": [missing]}}
+        # The server ID remains the same when the owner repoints a task tool.
+        # Current config resolution succeeds and leads to a tool-free child.
+        child_binding = {"task_id": "child", "run_config_id": "retrieval-config"}
+        backend = subject_fixture["app"]
+
+        @backend.get("/api/projects/project/tool_servers/edited/config")
+        def current_binding():
+            return {"type": "kiln_task", "properties": child_binding}
+
+        @backend.get("/api/projects/project/tasks/child/run_configs")
+        def child_configs():
+            return [
+                {
+                    "id": "retrieval-config",
+                    "run_config_properties": {
+                        "tools_config": {"tools": ["kiln_tool::rag::old"]}
+                    },
+                },
+                {"id": "clean-config", "run_config_properties": {"type": "kiln_agent"}},
+            ]
+
+        @backend.get("/api/projects/project/code_tools/wrapper")
+        def wrapper():
+            return {"id": "wrapper", "tool_allowlist": ["kiln_task::edited"]}
+
+        assert (
+            await client.get("/api/projects/project/tool_servers/edited/config")
+        ).json()["properties"]["run_config_id"] == "retrieval-config"
+        child_binding["run_config_id"] = "clean-config"
+        assert (
+            await client.get("/api/projects/project/tool_servers/edited/config")
+        ).json()["properties"]["run_config_id"] == "clean-config"
+        references = [
+            "kiln_task::deleted",
+            "kiln_task::unpinned",
+            "kiln_task::edited",
+            ops.CODE_TOOL_PREFIX + "wrapper",
+            "mcp::local::server::search",
+        ]
+        histories = [{"tools_config": {"tools": [tool_id]}} for tool_id in references]
+        histories.append(
+            {
+                "type": "mcp",
+                "tool_reference": {"tool_id": "mcp::remote::server::search"},
+            }
+        )
+        for properties in histories:
+            subject_fixture["properties"] = properties
             reply = await tool(
                 client,
                 grant,
@@ -815,8 +863,35 @@ async def test_subject_search_checks_hits_before_reranking_and_stored_evidence(
                 ACTION_PREFIX + "get_train_results",
                 {"eval_id": "eval", "run_config_id": "parent"},
             )
-            assert reply["status_code"] == 403, (missing, reply)
+            assert reply["status_code"] == 403, (properties, reply)
         subject_fixture["historical"] = False
+        direct_mcp = await tool(
+            client,
+            grant,
+            "POST",
+            ACTION_PREFIX + "get_train_results",
+            {"eval_id": "eval", "run_config_id": "parent"},
+        )
+        assert direct_mcp["status_code"] == 403, direct_mcp
+        subject_fixture["properties"] = {
+            "type": "kiln_agent",
+            "tools_config": {"tools": ["kiln_task::edited"]},
+        }
+        subject_fixture["trace_override"] = [
+            {
+                "role": "assistant",
+                "function_call": {"name": "subject_tool", "arguments": "{}"},
+            }
+        ]
+        legacy = await tool(
+            client,
+            grant,
+            "POST",
+            ACTION_PREFIX + "get_train_results",
+            {"eval_id": "eval", "run_config_id": "parent"},
+        )
+        assert legacy["status_code"] == 403, legacy
+        subject_fixture.pop("trace_override")
         reply = await tool(
             client,
             grant,
@@ -929,6 +1004,9 @@ async def test_drive_certifies_only_its_worker_result(
         job = await registry.wait((await request.json())["ids"][0], 1)
         record = job.model_dump(mode="json")
         if origin == "substitution":
+            subject_fixture["properties"] = {
+                "tools_config": {"tools": ["kiln_task::edited"]}
+            }
             record["result"]["driven_runs"][0]["task_run_id"] = "old"
         if origin == "judged_history":
             subject_fixture["historical"] = True
@@ -942,7 +1020,10 @@ async def test_drive_certifies_only_its_worker_result(
         return {
             "id": run_id,
             "eval_source": {"source_type": "eval_input", "source_id": "selected"},
-            "output": {"output": "Fixture answer."},
+            "output": {
+                "output": "Fixture answer.",
+                "source": {"run_config_id": "parent"},
+            },
             "trace": [{"role": "tool", "content": "Fixture retrieval."}],
         }
 
@@ -963,6 +1044,9 @@ async def test_drive_certifies_only_its_worker_result(
             )
         else:
             assert reply["status_code"] == 200 and reply["body"]["id"] == "fresh", reply
+            subject_fixture["properties"] = {
+                "tools_config": {"tools": ["kiln_task::edited"]}
+            }
             cached = await tool(
                 client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
             )
