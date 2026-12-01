@@ -42,7 +42,7 @@ from kiln_ai.eval_grounding.models import (
     result_json_schema,
 )
 from kiln_ai.eval_grounding.prompt import (
-    KilnAnswerStyle,
+    AnswerStyle,
     case_message,
     follow_up_message,
     system_prompt,
@@ -93,7 +93,7 @@ async def ground_case(
     target_tools: list[ToolCallDefinition],
     reset_schema: dict[str, JsonValue] | None,
     thinking_level: str | None = None,
-    answer_style: KilnAnswerStyle = "structured_output",
+    answer_style: AnswerStyle = "structured_output",
     system_prompt_text: str | None = None,
     limits: GroundingLimits = DEFAULT_LIMITS,
     time_limit_s: float = DEFAULT_TIME_LIMIT_S,
@@ -305,7 +305,7 @@ class _GroundingRun:
         return self._invalid_output(follow_up_error or error)
 
     @property
-    def _answer_style(self) -> KilnAnswerStyle:
+    def _answer_style(self) -> AnswerStyle:
         return "submit_result" if self._submit_tool else "structured_output"
 
     def _read_result(self, reply: _Reply) -> tuple[GroundingResult | None, str | None]:

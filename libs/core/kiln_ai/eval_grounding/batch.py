@@ -15,7 +15,7 @@ from kiln_ai.datamodel.datamodel_enums import ModelProviderName
 from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.eval_grounding.agent import ground_case
 from kiln_ai.eval_grounding.models import EvalContext, GroundingCase, GroundingOutcome
-from kiln_ai.eval_grounding.prompt import KilnAnswerStyle
+from kiln_ai.eval_grounding.prompt import AnswerStyle
 from kiln_ai.eval_grounding.session import (
     DEFAULT_LIMITS,
     DEFAULT_TIME_LIMIT_S,
@@ -88,7 +88,7 @@ async def ground_cases(
     model_provider: ModelProviderName,
     target_tools: list[ToolCallDefinition],
     thinking_level: str | None = None,
-    answer_style: KilnAnswerStyle = "structured_output",
+    answer_style: AnswerStyle = "structured_output",
     system_prompt_text: str | None = None,
     limits: GroundingLimits = DEFAULT_LIMITS,
     time_limit_s: float = DEFAULT_TIME_LIMIT_S,

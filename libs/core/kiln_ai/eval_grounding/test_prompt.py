@@ -101,9 +101,7 @@ def test_system_prompt_states_the_limits():
     assert "Limits: 3 resets, 12 tool calls, 5 minutes." in prompt
 
 
-@pytest.mark.parametrize(
-    "answer_style", ["reply_json", "structured_output", "submit_result"]
-)
+@pytest.mark.parametrize("answer_style", ["structured_output", "submit_result"])
 @pytest.mark.parametrize(
     ("mode", "case_fields", "other_fields"),
     [
@@ -226,8 +224,7 @@ def test_neither_prompt_mentions_server_docs():
 
 
 def test_each_answer_style_says_how_to_hand_back_the_result():
-    assert "reply with only this JSON object:\n{" in system_prompt()
-    assert '"args": {}' in system_prompt()
+    assert system_prompt() == system_prompt(answer_style="structured_output")
 
     structured = system_prompt(answer_style="structured_output")
     assert "reply with your result as this JSON object:\n{" in structured
@@ -334,9 +331,7 @@ def test_system_prompt_has_the_reading_simulated_user_evidence_and_setup_rules()
     assert "encodes no meaning" in prompt
 
 
-@pytest.mark.parametrize(
-    "answer_style", ["reply_json", "structured_output", "submit_result"]
-)
+@pytest.mark.parametrize("answer_style", ["structured_output", "submit_result"])
 def test_system_prompt_keeps_cases_whose_named_things_or_situation_are_missing(
     answer_style,
 ):
@@ -359,12 +354,9 @@ def test_system_prompt_keeps_cases_whose_named_things_or_situation_are_missing(
 
 
 def test_follow_up_message_per_answer_style():
-    assert follow_up_message("bad JSON", "reply_json") == (
+    assert follow_up_message("bad JSON", "structured_output") == (
         "Your last reply could not be used: bad JSON\n\n"
         "Reply with only the JSON object your instructions describe, and nothing else."
-    )
-    assert follow_up_message("bad JSON", "structured_output") == follow_up_message(
-        "bad JSON", "reply_json"
     )
     assert follow_up_message("You ended early.", "submit_result") == (
         "You ended early.\n\nCall submit_result with your result now. Your other "

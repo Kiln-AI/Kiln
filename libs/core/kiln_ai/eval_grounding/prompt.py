@@ -16,12 +16,9 @@ from kiln_ai.eval_grounding.session import (
 )
 from kiln_ai.tools.base_tool import ToolCallDefinition
 
-AnswerStyle = Literal["reply_json", "structured_output", "submit_result"]
-"""How the agent hands back its result: as its final reply's text (`claude -p`), in the
-JSON response format Kiln sets, or through the `submit_result` tool."""
-
-KilnAnswerStyle = Literal["structured_output", "submit_result"]
-"""The answer styles a run on a Kiln model can use."""
+AnswerStyle = Literal["structured_output", "submit_result"]
+"""How the agent hands back its result: in the JSON response format Kiln sets, or through
+the `submit_result` tool."""
 
 _SYSTEM_PROMPT_TEMPLATE = """You prepare one eval case so it can run against an OpenEnv server. The case was planned and its simulated user drafted without anyone looking at the server's environment. Your job is to make the case true for that environment, or to drop it.
 
@@ -192,7 +189,6 @@ _SINGLE_TURN_RESULT_SKELETON = """{{
 A grounded case fills input and reference, and leaves drop_reason and drop_detail null. A dropped case fills drop_reason and drop_detail."""
 
 _FINAL_ANSWER: dict[AnswerStyle, str] = {
-    "reply_json": "When you are done, reply with only this JSON object:\n{skeleton}",
     "structured_output": (
         "When you are done, reply with your result as this JSON object:\n{skeleton}\n"
         "In each fact's evidence, args is a string that holds the JSON object of "
@@ -210,7 +206,7 @@ _FINAL_ANSWER: dict[AnswerStyle, str] = {
 def system_prompt(
     limits: GroundingLimits = DEFAULT_LIMITS,
     time_limit_s: float = DEFAULT_TIME_LIMIT_S,
-    answer_style: AnswerStyle = "reply_json",
+    answer_style: AnswerStyle = "structured_output",
     mode: GroundingMode = "multi_turn",
 ) -> str:
     """The grounding agent's instructions for `mode`, with the limits it runs under and
