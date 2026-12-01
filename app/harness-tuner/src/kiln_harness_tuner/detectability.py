@@ -28,7 +28,7 @@ wins than the floor: its Newcombe paired interval for pass/fail says so for
 paired bootstrap for ratings says so for 4 wins at any n from 10 up. That
 is not evidence of an improvement, so the check does NOT count it. It
 reports it beside the floor (`interval_wins`: the server's arithmetic,
-reproduced in `paired_ci_low` and `bootstrap_ci_excludes_zero`).
+from the shared paired statistics).
 
 **Train and val.** The train side is exact: n and the room come from the
 stored rows. The val side is not: setup reads no val result (the gate is
@@ -59,11 +59,12 @@ appendix labels them val-grade. Nothing here is written to memory.
 from __future__ import annotations
 
 import logging
-import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from statistics import NormalDist
 from typing import TYPE_CHECKING, Any
+
+from kiln_server import statistics_lib
+from kiln_server.eval_measure import paired_test, train_facts, val_facts
 
 from kiln_harness_tuner.analysis import (
     BINARY_SCORE_TYPES,
@@ -75,7 +76,6 @@ from kiln_harness_tuner.analysis import (
     UnsupportedScoreTypeError,
     _runs_by_item,
     expand_targets,
-    normalize,
 )
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.schemas import (
@@ -91,15 +91,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The server omits the Wilcoxon p below this many non-zero differences
-# (`statistics_lib.wilcoxon_signed_rank_p`).
-WILCOXON_MIN_NONZERO = 5
-# A normalized score this close to 1.0 is at the best value (the same slack
-# `analysis.reproduction_verdict` uses).
-_BEST_EPS = 1e-9
-# Upper bound on any floor search, so a nonsense alpha cannot loop forever.
-_MAX_FLOOR = 10_000
-
 
 class UnderpoweredEvalsError(SetupError):
     """No active eval score that could drive a promotion can show a
@@ -112,170 +103,11 @@ class UnderpoweredEvalsError(SetupError):
 
 
 def binary_floor(alpha: float = SIGNIFICANCE_ALPHA) -> int:
-    """The fewest discordant pairs, all one way, whose exact two-sided
-    McNemar p is below `alpha`: p = 2 · 0.5^k."""
-    k = 1
-    while 2.0 * 0.5**k >= alpha and k < _MAX_FLOOR:
-        k += 1
-    return k
-
-
-def wilcoxon_all_positive_p(k: int) -> float | None:
-    """The server's two-sided Wilcoxon signed-rank p when all `k` non-zero
-    differences are positive: the normal approximation with a continuity
-    correction and no tie correction. None below `WILCOXON_MIN_NONZERO`,
-    as the server answers. With every difference one way the rank sum is
-    k(k + 1)/2 whatever the magnitudes and ties."""
-    if k < WILCOXON_MIN_NONZERO:
-        return None
-    mu = k * (k + 1) / 4.0
-    sigma = math.sqrt(k * (k + 1) * (2 * k + 1) / 24.0)
-    w_plus = k * (k + 1) / 2.0
-    z = max(0.0, abs(w_plus - mu) - 0.5) / sigma
-    return min(1.0, max(0.0, math.erfc(z / math.sqrt(2.0))))
+    return statistics_lib.significance_floor("mcnemar_paired", alpha)
 
 
 def rating_floor(alpha: float = SIGNIFICANCE_ALPHA) -> int:
-    """The fewest non-zero differences, all positive, whose server Wilcoxon
-    p is below `alpha`."""
-    k = WILCOXON_MIN_NONZERO
-    while k < _MAX_FLOOR:
-        p = wilcoxon_all_positive_p(k)
-        if p is not None and p < alpha:
-            return k
-        k += 1
-    return k
-
-
-def significance_floor(score_type: str, alpha: float = SIGNIFICANCE_ALPHA) -> int:
-    if score_type in BINARY_SCORE_TYPES:
-        return binary_floor(alpha)
-    return rating_floor(alpha)
-
-
-def fewest_wins(
-    score_type: str, n: int, room: int, alpha: float = SIGNIFICANCE_ALPHA
-) -> int | None:
-    """The fewest wins that can make a significant win on `n` paired items
-    of which `room` have room to improve: the floor, when the room reaches
-    it. None when no outcome can be significant."""
-    floor = significance_floor(score_type, alpha)
-    return floor if min(room, n) >= floor else None
-
-
-# ---- the interval route (reported, never counted) ----
-
-
-def _z(alpha: float) -> float:
-    return NormalDist().inv_cdf(1.0 - alpha / 2.0)
-
-
-def _wilson(successes: int, total: int, z: float) -> tuple[float, float]:
-    if total == 0:
-        return (0.0, 0.0)
-    p = successes / total
-    denom = 1 + z**2 / total
-    center = (p + z**2 / (2 * total)) / denom
-    margin = (z / denom) * math.sqrt(p * (1 - p) / total + z**2 / (4 * total**2))
-    return (max(0.0, center - margin), min(1.0, center + margin))
-
-
-def paired_ci_low(n11: int, n10: int, n01: int, n00: int, z: float) -> float | None:
-    """The lower end of the SERVER's Newcombe paired interval on p_b − p_a
-    (A = the baseline, B = the candidate; n01 = the items B fixed), rounded
-    to 4 places as the server serves it. The arithmetic is the server's,
-    copied as it is (`statistics_lib.paired_proportion_diff_ci`), so this
-    answers what the gate reads — including the lower end being built from
-    p_a's lower margin and p_b's upper margin."""
-    n = n11 + n10 + n01 + n00
-    if n == 0:
-        return None
-    succ_a = n11 + n10
-    succ_b = n11 + n01
-    p_a = succ_a / n
-    p_b = succ_b / n
-    delta = p_b - p_a
-    l_a, _u_a = _wilson(succ_a, n, z)
-    _l_b, u_b = _wilson(succ_b, n, z)
-    a_term = n11 * n00 - n10 * n01
-    denom = math.sqrt(
-        max(0.0, float(succ_a) * (n01 + n00) * float(succ_b) * (n10 + n00))
-    )
-    if denom == 0:
-        phi = 0.0
-    elif a_term - n / 2.0 > 0:
-        phi = (a_term - n / 2.0) / denom
-    elif a_term >= 0:
-        phi = 0.0
-    else:
-        phi = a_term / denom
-    phi = max(-1.0, min(1.0, phi))
-    lower_var = (
-        (p_a - l_a) ** 2 - 2 * phi * (p_a - l_a) * (u_b - p_b) + (u_b - p_b) ** 2
-    )
-    return round(max(-1.0, delta - math.sqrt(max(0.0, lower_var))), 4)
-
-
-def bootstrap_ci_excludes_zero(n: int, k: int, alpha: float) -> bool:
-    """Does the server's paired bootstrap interval lie above zero when `k`
-    of `n` differences are positive and the rest zero? Every resample mean
-    is then at least zero, and it is zero only when the draw holds no
-    positive difference, with probability ((n − k)/n)^n. (The server's draw
-    is random, so at that edge it can answer either way.)"""
-    if n <= 0 or k <= 0:
-        return False
-    return ((n - k) / n) ** n < alpha / 2.0
-
-
-def interval_wins(
-    score_type: str, n: int, room: int, alpha: float = SIGNIFICANCE_ALPHA
-) -> int | None:
-    """The fewest wins, all one way, at which the server's interval lies
-    above zero on `n` paired items of which `room` have room. None when no
-    outcome does."""
-    if n <= 0 or room <= 0:
-        return None
-    z = _z(alpha)
-    for k in range(1, min(room, n) + 1):
-        if score_type in BINARY_SCORE_TYPES:
-            low = paired_ci_low(n - room, 0, k, room - k, z)
-            if low is not None and low > 0:
-                return k
-        elif bootstrap_ci_excludes_zero(n, k, alpha):
-            return k
-    return None
-
-
-def interval_best_case(
-    score_type: str, n: int, alpha: float = SIGNIFICANCE_ALPHA
-) -> int | None:
-    """`interval_wins` at the best room up to `n`."""
-    best: int | None = None
-    for room in range(1, n + 1):
-        k = interval_wins(score_type, n, room, alpha)
-        if k is not None and (best is None or k < best):
-            best = k
-        if best == 1:
-            break
-    return best
-
-
-# ---- the rows ----
-
-
-def score_room(values: Iterable[float], spec: ScoreSpec) -> int:
-    """How many of these baseline values are not at the best value. A
-    pass/fail score reads the pass line the statistics read (>= 0.5 is a
-    pass); a rating reads the normalized value."""
-    room = 0
-    for value in values:
-        if spec.type in BINARY_SCORE_TYPES:
-            passed = value >= 0.5
-            best = not passed if spec.direction == "lower_is_better" else passed
-            room += 0 if best else 1
-        elif normalize(value, spec) < 1.0 - _BEST_EPS:
-            room += 1
-    return room
+    return statistics_lib.significance_floor("compare_paired", alpha)
 
 
 def train_row(
@@ -292,21 +124,21 @@ def train_row(
         for run in by_item.values()
         if (v := (run.get("scores") or {}).get(spec.key)) is not None
     ]
-    n = len(values)
-    room = score_room(values, spec)
-    floor = significance_floor(spec.type, alpha)
+    facts = train_facts(
+        values, spec, train_size if train_size is not None else len(values), 1 - alpha
+    )
     return TrainDetectability(
         eval_id=str(eval_def["id"]),
         eval_name=str(eval_def.get("name") or eval_def["id"]),
         score_key=spec.key,
         score_type=spec.type,
         direction=spec.direction,
-        n=n,
-        room=room,
-        unscored=max(train_size - n, 0) if train_size is not None else None,
-        floor=floor,
-        fewest_wins=fewest_wins(spec.type, n, room, alpha),
-        best_case_change=(floor / n) if n >= floor else None,
+        n=facts.n,
+        room=facts.room,
+        unscored=facts.unscored if train_size is not None else None,
+        floor=facts.floor,
+        fewest_wins=facts.fewest_wins,
+        best_case_change=facts.best_case_change,
     )
 
 
@@ -376,30 +208,18 @@ def build_rows(
     estimate at the train share, and the interval route on both sides."""
     out: list[DetectabilityRow] = []
     for train in train_rows:
-        val_n = val_sizes.get(train.eval_id)
-        estimate = (
-            round(val_n * train.room / train.n)
-            if val_n is not None and train.n > 0
-            else None
-        )
+        spec = ScoreSpec(train.score_key, train.score_type, train.direction)
+        val = val_facts(train, spec, val_sizes.get(train.eval_id), 1 - alpha)
         out.append(
             DetectabilityRow(
                 train=train,
-                train_interval_wins=interval_wins(
-                    train.score_type, train.n, train.room, alpha
+                train_interval_wins=statistics_lib.interval_wins(
+                    paired_test(train.score_type), train.n, train.room, 1 - alpha
                 ),
-                val_n=val_n,
-                val_room_estimate=estimate,
-                val_best_case_change=(
-                    train.floor / val_n
-                    if val_n is not None and val_n >= train.floor
-                    else None
-                ),
-                val_interval_best_case=(
-                    interval_best_case(train.score_type, val_n, alpha)
-                    if val_n is not None
-                    else None
-                ),
+                val_n=val.n,
+                val_room_estimate=val.room_estimate,
+                val_best_case_change=val.best_case_change,
+                val_interval_best_case=val.interval_best_case,
                 promotion_driving=True,
             )
         )

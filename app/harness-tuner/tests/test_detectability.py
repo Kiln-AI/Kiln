@@ -9,6 +9,14 @@ from pathlib import Path
 import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_eval, make_run, make_score
+from kiln_server.eval_measure import paired_test, score_room
+from kiln_server.statistics_lib import (
+    fewest_significant_wins,
+    interval_wins,
+    paired_proportion_diff_ci,
+    significance_floor,
+    wilcoxon_signed_rank_p,
+)
 from test_orchestrator import seed_active_eval, seed_baseline
 
 from conftest import make_ctx, make_plan
@@ -18,16 +26,9 @@ from kiln_harness_tuner.detectability import (
     UnderpoweredEvalsError,
     assess,
     binary_floor,
-    bootstrap_ci_excludes_zero,
     build_rows,
     comparable_specs,
-    fewest_wins,
-    interval_wins,
-    paired_ci_low,
     rating_floor,
-    score_room,
-    significance_floor,
-    wilcoxon_all_positive_p,
 )
 from kiln_harness_tuner.orchestrator import orchestrate
 from kiln_harness_tuner.report import render_detectability_appendix
@@ -51,26 +52,32 @@ def test_the_floor_is_computed_from_alpha():
     assert binary_floor(0.1) == 5
     # The server's Wilcoxon: no p below 5 differences; 0.059 at 5, 0.036 at 6
     # (pinned against `kiln_server.statistics_lib.wilcoxon_signed_rank_p`).
-    assert wilcoxon_all_positive_p(4) is None
-    assert wilcoxon_all_positive_p(5) == pytest.approx(0.059058229, abs=1e-8)
-    assert wilcoxon_all_positive_p(6) == pytest.approx(0.036031686, abs=1e-8)
+    assert wilcoxon_signed_rank_p([1.0] * 4) is None
+    assert wilcoxon_signed_rank_p([1.0] * 5) == pytest.approx(0.059058229, abs=1e-8)
+    assert wilcoxon_signed_rank_p([1.0] * 6) == pytest.approx(0.036031686, abs=1e-8)
     assert rating_floor(0.05) == 6
     assert rating_floor(0.01) > binary_floor(0.01)  # the approximation is looser
 
 
 def test_the_default_floor_follows_the_significance_alpha(monkeypatch):
-    assert significance_floor("pass_fail") == binary_floor(analysis.SIGNIFICANCE_ALPHA)
-    assert significance_floor("five_star") == rating_floor(analysis.SIGNIFICANCE_ALPHA)
-    assert fewest_wins("pass_fail", 40, 5, alpha=0.1) == 5
-    assert fewest_wins("pass_fail", 40, 5) is None
+    assert significance_floor(
+        paired_test("pass_fail"), analysis.SIGNIFICANCE_ALPHA
+    ) == binary_floor(analysis.SIGNIFICANCE_ALPHA)
+    assert significance_floor(
+        paired_test("five_star"), analysis.SIGNIFICANCE_ALPHA
+    ) == rating_floor(analysis.SIGNIFICANCE_ALPHA)
+    assert fewest_significant_wins("mcnemar_paired", 40, 5, alpha=0.1) == 5
+    assert fewest_significant_wins(paired_test("pass_fail"), 40, 5, 0.05) is None
 
 
 def test_fewest_wins_needs_the_room_to_reach_the_floor():
-    assert fewest_wins("pass_fail", 30, 5) is None
-    assert fewest_wins("pass_fail", 30, 6) == 6
-    assert fewest_wins("pass_fail", 30, 30) == 6
-    assert fewest_wins("five_star", 5, 5) is None  # n itself below the floor
-    assert fewest_wins("pass_fail", 0, 0) is None
+    assert fewest_significant_wins(paired_test("pass_fail"), 30, 5, 0.05) is None
+    assert fewest_significant_wins(paired_test("pass_fail"), 30, 6, 0.05) == 6
+    assert fewest_significant_wins(paired_test("pass_fail"), 30, 30, 0.05) == 6
+    assert (
+        fewest_significant_wins(paired_test("five_star"), 5, 5, 0.05) is None
+    )  # n itself below the floor
+    assert fewest_significant_wins(paired_test("pass_fail"), 0, 0, 0.05) is None
 
 
 @pytest.mark.parametrize(
@@ -90,21 +97,19 @@ def test_room_is_the_items_not_at_the_best_value(spec, values, room):
 def test_the_interval_route_is_the_servers_arithmetic():
     # Pinned against `kiln_server.statistics_lib.paired_proportion_diff_ci`
     # (n11, n10, n01, n00) -> the served lower end.
-    assert paired_ci_low(5, 0, 3, 2, Z95) == 0.0335
-    assert paired_ci_low(5, 0, 2, 3, Z95) == -0.0493
-    assert paired_ci_low(15, 0, 5, 0, Z95) == 0.0313
-    assert paired_ci_low(15, 0, 4, 1, Z95) == -0.0171
-    assert paired_ci_low(0, 0, 1, 0, Z95) == 1.0
-    assert paired_ci_low(50, 2, 6, 2, Z95) == -0.0415
+    assert paired_proportion_diff_ci(5, 0, 3, 2, Z95)[1] == 0.0335
+    assert paired_proportion_diff_ci(5, 0, 2, 3, Z95)[1] == -0.0493
+    assert paired_proportion_diff_ci(15, 0, 5, 0, Z95)[1] == 0.0313
+    assert paired_proportion_diff_ci(15, 0, 4, 1, Z95)[1] == -0.0171
+    assert paired_proportion_diff_ci(0, 0, 1, 0, Z95)[1] == 1.0
+    assert paired_proportion_diff_ci(50, 2, 6, 2, Z95)[1] == -0.0415
     # So the interval lies above zero on fewer wins than the floor: 3 of 5
     # failures fixed on 10 items, 1 of 1 on one item.
-    assert interval_wins("pass_fail", 10, 5) == 3
-    assert interval_wins("pass_fail", 1, 1) == 1
-    assert fewest_wins("pass_fail", 10, 5) is None
+    assert interval_wins(paired_test("pass_fail"), 10, 5, 0.95) == 3
+    assert interval_wins(paired_test("pass_fail"), 1, 1, 0.95) == 1
+    assert fewest_significant_wins(paired_test("pass_fail"), 10, 5, 0.05) is None
     # A rating's bootstrap: above zero once ((n - k)/n)^n < alpha / 2.
-    assert not bootstrap_ci_excludes_zero(20, 3, 0.05)
-    assert bootstrap_ci_excludes_zero(20, 4, 0.05)
-    assert interval_wins("five_star", 20, 10) == 4
+    assert interval_wins(paired_test("five_star"), 20, 10, 0.95) == 4
 
 
 def test_informational_scores_never_count():
@@ -136,7 +141,7 @@ def _train(
     score_type: str = "pass_fail",
     unscored: int | None = 0,
 ) -> TrainDetectability:
-    floor = significance_floor(score_type)
+    floor = significance_floor(paired_test(score_type), analysis.SIGNIFICANCE_ALPHA)
     return TrainDetectability(
         eval_id=eval_id,
         eval_name=f"Eval {eval_id}",
@@ -147,7 +152,7 @@ def _train(
         room=room,
         unscored=unscored,
         floor=floor,
-        fewest_wins=fewest_wins(score_type, n, room),
+        fewest_wins=fewest_significant_wins(paired_test(score_type), n, room, 0.05),
         best_case_change=floor / n if n >= floor else None,
     )
 

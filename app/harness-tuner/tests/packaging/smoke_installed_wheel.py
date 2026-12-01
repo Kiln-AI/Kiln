@@ -276,7 +276,23 @@ class Tool:
         return str(self.bin / name)
 
 
-def install_tool(uv: str, wheel: Path, tmp: Path, env: dict[str, str]) -> Tool:
+def build_kiln_wheels(uv: str, tmp: Path, env: dict[str, str]) -> list[str]:
+    folder = tmp / "kiln-wheels"
+    for package in ("kiln-ai", "kiln-server", "kiln-mcp-server"):
+        run(
+            f"build {package}",
+            [uv, "build", "--wheel", "--package", package, "--out-dir", str(folder)],
+            env=env,
+            cwd=REPO_ROOT,
+        )
+    return [
+        arg for wheel in sorted(folder.glob("*.whl")) for arg in ("--with", str(wheel))
+    ]
+
+
+def install_tool(
+    uv: str, wheel: Path, tmp: Path, env: dict[str, str], kiln_wheels: list[str]
+) -> Tool:
     tool = Tool(bin=tmp / "bin", python=tmp / "tools" / TOOL_NAME / "bin" / "python")
     install_env = {
         **env,
@@ -284,7 +300,12 @@ def install_tool(uv: str, wheel: Path, tmp: Path, env: dict[str, str]) -> Tool:
         "UV_TOOL_DIR": str(tmp / "tools"),
         "UV_TOOL_BIN_DIR": str(tool.bin),
     }
-    run("install", [uv, "tool", "install", str(wheel)], env=install_env, cwd=tmp)
+    run(
+        "install",
+        [uv, "tool", "install", *kiln_wheels, str(wheel)],
+        env=install_env,
+        cwd=tmp,
+    )
     absent = [
         str(path)
         for path in (tool.python, *(tool.bin / name for name in COMMANDS))
@@ -297,14 +318,19 @@ def install_tool(uv: str, wheel: Path, tmp: Path, env: dict[str, str]) -> Tool:
 
 
 def check_commands(
-    tool: Tool, uvx: str, wheel: Path, tmp: Path, env: dict[str, str]
+    tool: Tool,
+    uvx: str,
+    wheel: Path,
+    tmp: Path,
+    env: dict[str, str],
+    kiln_wheels: list[str],
 ) -> None:
     cwd = tmp / "cwd"
     env = {**env, "HOME": str(tmp / "home")}
     for argv in (
         [tool.command("harness-tuner"), "--help"],
         [tool.command("harness-tuner-install-agents"), "--help"],
-        [uvx, "--from", str(wheel), "harness-tuner", "--help"],
+        [uvx, *kiln_wheels, "--from", str(wheel), "harness-tuner", "--help"],
     ):
         proc = run("--help", argv, env=env, cwd=cwd)
         if "usage:" not in proc.stdout:
@@ -336,6 +362,38 @@ def check_commands(
     if written:
         fail(check, f"it wrote {written}; it writes no instructions file")
     ok("harness-tuner-install-agents --agent-cli claude --dest: skills and MCP config")
+
+
+def check_measurement_and_knowledge(tool: Tool, tmp: Path, env: dict[str, str]) -> None:
+    probe = """
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import kiln_ai, kiln_server, kiln_mcp_server, kiln_harness_tuner
+from kiln_harness_tuner.analysis import ScoreSpec, compare_score
+from kiln_harness_tuner.tie import agreed_stance, knowledge_of
+from kiln_harness_tuner.smells.detectors import DETECTORS
+from kiln_mcp_server.skill_checks.knowledge_schema import default_root
+
+for package in (kiln_ai, kiln_server, kiln_mcp_server, kiln_harness_tuner):
+    assert Path(package.__file__).resolve().is_relative_to(sys.prefix), package
+knowledge = knowledge_of(SimpleNamespace())
+assert knowledge and knowledge.root == default_root()
+assert agreed_stance(knowledge, "remove-or-scope-tools", "remove-or-scope-tools", "tool_config").keep
+assert not agreed_stance(knowledge, "remove-or-scope-tools", "remove-or-scope-tools", "rag").keep
+assert len(DETECTORS) == 12
+row = compare_score(ScoreSpec("correct", "pass_fail", "higher_is_better"), [0] * 6, [1] * 6)
+assert row.significant and row.p_value == 0.03125
+"""
+    run(
+        "installed measurements and knowledge",
+        [str(tool.python), "-I", "-c", probe],
+        env=env,
+        cwd=tmp / "cwd",
+    )
+    ok(
+        "paired comparison, detector registry, and technique stances from the installed Kiln wheels"
+    )
 
 
 def check_tui(tool: Tool, tmp: Path, env: dict[str, str]) -> None:
@@ -598,8 +656,10 @@ def main(argv: list[str] | None = None) -> int:
         (tmp / "cwd").mkdir()
         (tmp / "home").mkdir()
         env = base_env(uv)
-        tool = install_tool(uv, wheel, tmp, env)
-        check_commands(tool, uvx, wheel, tmp, env)
+        kiln_wheels = build_kiln_wheels(uv, tmp, env)
+        tool = install_tool(uv, wheel, tmp, env, kiln_wheels)
+        check_commands(tool, uvx, wheel, tmp, env, kiln_wheels)
+        check_measurement_and_knowledge(tool, tmp, env)
         check_tui(tool, tmp, env)
         for dry in (
             DryRun(

@@ -283,7 +283,7 @@ async def test_stats_rows_carry_the_differing_and_room_counts():
     assert (binary.n_differing, binary.n_room) == (3, 4)
     # t0, t1 and t5 moved; t6 is at the best value on the baseline side.
     assert (rating.n_differing, rating.n_room) == (3, 9)
-    assert kiln.stats_bodies  # the statistics still come from the server
+    assert kiln.stats_bodies == []
 
 
 async def test_room_follows_the_direction_of_a_lower_is_better_score():

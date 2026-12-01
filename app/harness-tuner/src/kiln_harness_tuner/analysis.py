@@ -19,8 +19,8 @@ labels anywhere). Four responsibilities:
   zero-rows case still raises `MeasurementFailed` → named holes in
   `AnalysisBundle.errors`. The bundle ships anyway (no completeness threshold
   in code — the analyzer weighs the holes and the coverage in `successful`);
-- paired statistics: operation keyed off the score type via
-  `POST /api/statistics`, delta sign-normalized to good-direction units by the
+- paired statistics: Kiln compares paired items by score type, with the
+  delta sign-normalized to good-direction units by the
   per-score direction flag (a Kiln server feature — a missing flag is a hard
   error, same no-degradation doctrine as the missing-split row),
   `significant` = p < 0.05 computed in code, flip counts binary-only;
@@ -50,11 +50,19 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Literal, Protocol
+
+from kiln_server.eval_measure import (
+    BINARY_SCORE_TYPES,
+    RATING_SCORE_TYPES,
+    ScoreSpec,
+    compare_score,
+    fold_replicates,
+)
 
 from kiln_harness_tuner.concurrency import first_error_or_done
 from kiln_harness_tuner.kiln import (
@@ -98,9 +106,6 @@ from kiln_harness_tuner.thin_evidence import (
 )
 
 Direction = Literal["higher_is_better", "lower_is_better", "informational"]
-
-BINARY_SCORE_TYPES = frozenset({"pass_fail", "pass_fail_critical"})
-RATING_SCORE_TYPES = frozenset({"five_star"})
 
 # Significance is a data flag computed in code — p < 0.05, not a framing.
 SIGNIFICANCE_ALPHA = 0.05
@@ -163,12 +168,6 @@ class InconclusiveNegativeError(AnalysisError):
     un-reproduce an issue — so this fires only where the missing rows could
     have changed the answer. Distinct from `MeasurementFailed`, which means
     nothing is stored at all."""
-
-
-class StatsResponseError(AnalysisError):
-    """`POST /api/statistics` answered without a recognizable p-value key —
-    a response-contract mismatch, not a legitimately-null p. Failing hard
-    keeps a field rename from silently reading every row as insignificant."""
 
 
 class HeldOutLeakError(AnalysisError):
@@ -277,15 +276,6 @@ class JobHealth:
 # Job-error messages are free text (no kind parsing) and can carry
 # whole tracebacks; the event/health keep the first 500 chars.
 JOB_ERROR_MESSAGE_MAX_CHARS = 500
-
-
-@dataclass(frozen=True)
-class ScoreSpec:
-    """One expanded (score) leg of an (eval, score) measurement pair."""
-
-    key: str  # json key into EvalRun.scores
-    type: str  # five_star | pass_fail | pass_fail_critical | custom
-    direction: Direction
 
 
 # score_json_key moved to schemas.py (CR: the EvalTarget dedup must key
@@ -418,16 +408,21 @@ def _runs_by_item(runs: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if len(records) == 1:
             indexed[item_id] = records[0]
             continue
-        keys = {k for r in records for k in (r.get("scores") or {})}
-        scores: dict[str, Any] = {}
-        for key in keys:
-            values = [
-                float(v)
-                for r in records
-                if (v := (r.get("scores") or {}).get(key)) is not None
-            ]
-            scores[key] = fmean(values) if values else None
-        indexed[item_id] = {**records[-1], "scores": scores, "replicates": len(records)}
+        folded = fold_replicates(
+            (
+                item_id,
+                {
+                    key: float(v) if v is not None else None
+                    for key, v in (r.get("scores") or {}).items()
+                },
+            )
+            for r in records
+        )[item_id]
+        indexed[item_id] = {
+            **records[-1],
+            "scores": folded.scores,
+            "replicates": folded.replicates,
+        }
     return indexed
 
 
@@ -449,14 +444,6 @@ def pairable_item_count(runs: Sequence[dict[str, Any]]) -> int:
     overstates both — and it overstates them exactly in the partial-coverage
     case that `BatchPlanInput.eval_sizes` exists to expose."""
     return len(_runs_by_item(runs))
-
-
-def _optional_float(value: Any) -> float | None:
-    """A JSON number as float, or None for null/absent/non-numeric (bool is
-    not a number here — a stray `true` must not read as 1.0)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def _run_cost(run: dict[str, Any]) -> float:
@@ -1911,157 +1898,23 @@ class Analyzer:
         baseline_job_id: str | None = None,
         candidate_job_id: str | None = None,
     ) -> PerEvalResult:
-        n = len(values_a)
-        if spec.type in BINARY_SCORE_TYPES:
-            # Scores are stored numeric; >= 0.5 is a pass (pass_fail 0/1;
-            # pass_fail_critical's critical values sit below).
-            outcomes_a = [1 if v >= 0.5 else 0 for v in values_a]
-            outcomes_b = [1 if v >= 0.5 else 0 for v in values_b]
-            body: dict[str, Any] = {
-                "operation": "mcnemar_paired",
-                "outcomes_a": outcomes_a,
-                "outcomes_b": outcomes_b,
-            }
-            # Pass rates, as fractions — the absolutes behind the delta.
-            baseline_score = sum(outcomes_a) / n
-            candidate_score = sum(outcomes_b) / n
-            delta_raw = candidate_score - baseline_score
-            # The ceiling on the delta, in good-direction units: a binary
-            # score cannot gain more than the baseline's failures.
-            headroom = (
-                baseline_score
-                if spec.direction == "lower_is_better"
-                else 1.0 - baseline_score
-            )
-            # Flip counts are raw 0→1 / 1→0 transitions, direction-agnostic:
-            # under a lower_is_better binary score a "fail_to_pass" is a
-            # WORSENING — the analyzer reads flips beside the sign-normalized
-            # delta, which carries the direction.
-            fail_to_pass = sum(
-                1 for a, b in zip(outcomes_a, outcomes_b, strict=True) if a < b
-            )
-            pass_to_fail = sum(
-                1 for a, b in zip(outcomes_a, outcomes_b, strict=True) if a > b
-            )
-            n_differing = fail_to_pass + pass_to_fail
-            best = 0 if spec.direction == "lower_is_better" else 1
-            n_room = sum(1 for a in outcomes_a if a != best)
-        elif spec.type in RATING_SCORE_TYPES:
-            body = {
-                "operation": "compare_paired",
-                "values_a": values_a,
-                "values_b": values_b,
-            }
-            baseline_score = sum(values_a) / n
-            candidate_score = sum(values_b) / n
-            delta_raw = candidate_score - baseline_score
-            # Rating scales carry no ceiling the row can state.
-            headroom = None
-            # Flip counts are binary-only — paired delta + significance
-            # carry rating scales.
-            fail_to_pass = None
-            pass_to_fail = None
-            n_differing = sum(
-                1
-                for a, b in zip(values_a, values_b, strict=True)
-                if abs(b - a) > _HEADROOM_EPS
-            )
-            n_room = sum(
-                1 for a in values_a if normalize(a, spec) < 1.0 - _HEADROOM_EPS
-            )
-        else:
-            # Known limitation: custom score types have no
-            # statistics-operation mapping.
+        if spec.type not in BINARY_SCORE_TYPES | RATING_SCORE_TYPES:
             raise UnsupportedScoreTypeError(
                 f"eval {eval_id} score {spec.key} has type {spec.type!r} — no "
                 "statistics operation mapping"
             )
-
-        response = (
-            await self._kiln.call("POST", "/api/statistics", body=body, retries=True)
-            or {}
-        )
-        # Response shapes, read from the server source
-        # (kiln_server/statistics_api.py):
-        #   mcnemar_paired  → "p_exact" (exact two-sided McNemar) + a Newcombe
-        #                     paired CI in "ci_low"/"ci_high"
-        #   compare_paired  → "wilcoxon_p" (None below five non-zero paired
-        #                     differences) + a paired-bootstrap CI in
-        #                     "ci_low"/"ci_high"; "n_pairs_used" == 0 means
-        #                     nothing was comparable and no CI is served
-        # Neither carries "p_value" or any standard error. The code must
-        # not accept "p_value"/"p_exact" for compare_paired: the first
-        # rating-scale score would raise StatsResponseError after the
-        # measurement was paid for. The guard stays:
-        # a missing p key is a contract mismatch and fails hard, never a
-        # silent p=None (which would read every row as insignificant).
-        # The server's own "significant" is read only where the p<.05
-        # rule has no p to work with (the small-n Wilcoxon gap).
-        operation = body["operation"]
-        p_key = "p_exact" if operation == "mcnemar_paired" else "wilcoxon_p"
-        if p_key not in response and response.get("n_pairs_used") != 0:
-            raise StatsResponseError(
-                f"POST /api/statistics ({operation}) returned no {p_key!r} "
-                f"(got keys {sorted(response)}) — response field names need "
-                "verifying against the live API"
-            )
-        p_value = _optional_float(response.get(p_key))
-        ci_low_raw = _optional_float(response.get("ci_low"))
-        ci_high_raw = _optional_float(response.get("ci_high"))
-        if p_value is not None:
-            significant = p_value < SIGNIFICANCE_ALPHA
-        elif (
-            operation == "compare_paired"
-            and ci_low_raw is not None
-            and ci_high_raw is not None
-        ):
-            # The server's own rule when Wilcoxon is omitted: the bootstrap
-            # CI excludes zero.
-            significant = ci_low_raw > 0 or ci_high_raw < 0
-        else:
-            significant = False
-
-        # Sign-normalize to good-direction units: win is always delta > 0.
-        # The absolutes below are deliberately NOT normalized — they are the
-        # stored scores, so on a lower_is_better row they fall while this
-        # delta reads positive (the overview format marks that row `↓`).
-        # The CI flips WITH the delta (and its ends swap), so ci_low > 0
-        # always reads "better beyond doubt" and ci_high < 0 "worse".
-        if spec.direction == "lower_is_better":
-            delta = -delta_raw
-            ci_low, ci_high = (
-                (-ci_high_raw if ci_high_raw is not None else None),
-                (-ci_low_raw if ci_low_raw is not None else None),
-            )
-        else:
-            delta = delta_raw
-            ci_low, ci_high = ci_low_raw, ci_high_raw
+        comparison = await asyncio.to_thread(compare_score, spec, values_a, values_b)
         return PerEvalResult(
+            **asdict(comparison),
             eval_id=eval_id,
-            score_key=spec.key,
-            score_type=spec.type,
-            direction=spec.direction,
             split=split,
             baseline_rc_id=baseline_rc_id,
             compared_to=compared_to,
-            n_items=n,
-            delta=delta,
-            p_value=p_value,
-            significant=significant,
-            ci_low=ci_low,
-            ci_high=ci_high,
-            headroom=headroom,
-            fail_to_pass=fail_to_pass,
-            pass_to_fail=pass_to_fail,
-            n_differing=n_differing,
-            n_room=n_room,
             spend_usd=spend_usd,
             evidence_spend_usd=evidence_spend_usd,
             n_expected=n_expected,
-            coverage=n / n_expected if n_expected else None,
+            coverage=comparison.n_items / n_expected if n_expected else None,
             missing_item_ids=missing_item_ids,
-            baseline_score=baseline_score,
-            candidate_score=candidate_score,
             baseline_job_id=baseline_job_id,
             candidate_job_id=candidate_job_id,
         )

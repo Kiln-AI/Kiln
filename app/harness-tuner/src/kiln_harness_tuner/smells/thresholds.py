@@ -8,7 +8,9 @@ change.
 
 from __future__ import annotations
 
-LONG_PROMPT_CHARS = 200_000
+from kiln_server import smell_checks
+
+LONG_PROMPT_CHARS = smell_checks.LONG_PROMPT_CHARS
 # No published limit for a system prompt. A house default, set by the
 # project owner: about 50,000 tokens.
 LONG_PROMPT_CHARS_SOURCE = (
@@ -16,25 +18,19 @@ LONG_PROMPT_CHARS_SOURCE = (
     " system prompt is known"
 )
 
-LONG_TOOL_DESCRIPTION_CHARS = 4_096
+LONG_TOOL_DESCRIPTION_CHARS = smell_checks.LONG_TOOL_DESCRIPTION_CHARS
 # Claude Code cuts the description of a tool that loads up front at this
 # length (Claude Code documentation, "Connect Claude Code to tools via MCP",
 # read 2026-11-13).
-LONG_TOOL_DESCRIPTION_CHARS_SOURCE = (
-    "Claude Code cuts the description of a tool that loads up front at this"
-    " length (Claude Code documentation, read 2026-11-13)"
-)
+LONG_TOOL_DESCRIPTION_CHARS_SOURCE = smell_checks.LONG_TOOL_DESCRIPTION_CHARS_SOURCE
 
-LONG_SKILL_DESCRIPTION_CHARS = 1_024
+LONG_SKILL_DESCRIPTION_CHARS = smell_checks.LONG_SKILL_DESCRIPTION_CHARS
 # The maximum length of a skill description in the Agent Skills
 # specification (agentskills.io, read 2026-11-13). Every skill description
 # is in the context of every run.
-LONG_SKILL_DESCRIPTION_CHARS_SOURCE = (
-    "the maximum length of a skill description in the Agent Skills"
-    " specification (read 2026-11-13)"
-)
+LONG_SKILL_DESCRIPTION_CHARS_SOURCE = smell_checks.LONG_SKILL_DESCRIPTION_CHARS_SOURCE
 
-MANY_TOOLS = 40
+MANY_TOOLS = smell_checks.MANY_TOOLS
 # A house default, set by the project owner, not a measured optimum. Every
 # attached tool definition is in the context of every call. A skill is not
 # counted.
@@ -42,7 +38,7 @@ MANY_TOOLS_SOURCE = (
     "a default of the tuner, set by the project owner; not a measured optimum"
 )
 
-MANY_SKILLS = 20
+MANY_SKILLS = smell_checks.MANY_SKILLS
 # A default of the tuner, not a measured optimum, from two public numbers.
 # The name and the description of each skill cost about 100 tokens at
 # startup (Agent Skills specification, agentskills.io). Claude Code starts
@@ -57,7 +53,7 @@ MANY_SKILLS_SOURCE = (
     " Claude Code starts to drop skill descriptions (both read 2026-11-25)"
 )
 
-OLD_MODEL_MONTHS = 8
+OLD_MODEL_MONTHS = smell_checks.OLD_MODEL_MONTHS
 # A house default, set by the project owner on 2026-11-13. No published
 # value. A model line usually has a newer release within this time.
 OLD_MODEL_MONTHS_SOURCE = (
@@ -115,12 +111,9 @@ UNUSED_MIN_RUNS_SOURCE = (
     " share of runs that make the call is about 10%"
 )
 
-SMALL_SKILL_BODY_CHARS = 400
+SMALL_SKILL_BODY_CHARS = smell_checks.SMALL_SKILL_BODY_CHARS
 # About 100 tokens, at four characters for each token: the size that the
 # Agent Skills specification gives for the metadata of a skill, which is in
 # the context of every run (agentskills.io, "Progressive disclosure", read
 # 2026-11-25). A body under this size holds less than its metadata can cost.
-SMALL_SKILL_BODY_CHARS_SOURCE = (
-    "about 100 tokens: the size that the Agent Skills specification gives for"
-    " the always-loaded metadata of a skill (read 2026-11-25)"
-)
+SMALL_SKILL_BODY_CHARS_SOURCE = smell_checks.SMALL_SKILL_BODY_CHARS_SOURCE

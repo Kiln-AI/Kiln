@@ -562,7 +562,7 @@ async def test_an_unreadable_knowledge_skill_keeps_only_ids_that_fit_a_tag(
     def unreadable():
         raise KnowledgeError("no references/")
 
-    monkeypatch.setattr("kiln_harness_tuner.smells.run.load", unreadable)
+    monkeypatch.setattr("kiln_harness_tuner.smells.run.installed_knowledge", unreadable)
     ctx = reviewing_ctx()
     ctx.dispatch.queue(
         "baseline_review",

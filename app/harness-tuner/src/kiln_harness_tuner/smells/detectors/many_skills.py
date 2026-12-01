@@ -13,41 +13,19 @@ read, the fact also gives the total length of their descriptions.
 
 from __future__ import annotations
 
-from kiln_harness_tuner.prompt_text import SKILL_MD
+from kiln_server.smell_checks import check_many_skills
+
 from kiln_harness_tuner.schemas import Detection
-from kiln_harness_tuner.smells.detectors.long_skill_description import (
-    skill_description,
-)
+from kiln_harness_tuner.smells.config import findings, skill_texts
 from kiln_harness_tuner.smells.model import Detector, DetectorInputs
-from kiln_harness_tuner.smells.thresholds import MANY_SKILLS, MANY_SKILLS_SOURCE
+from kiln_harness_tuner.smells.thresholds import MANY_SKILLS_SOURCE
 
 
 def detect(inputs: DetectorInputs) -> list[Detection]:
-    skills = set(inputs.texts.skill_ids)
-    if len(skills) <= MANY_SKILLS:
-        return []
-    fact = (
-        f"The run config attaches {len(skills):,} skills. The reference is"
-        f" {MANY_SKILLS:,}."
+    return findings(
+        check_many_skills(set(inputs.texts.skill_ids), skill_texts(inputs)),
+        MANY_SKILLS_SOURCE,
     )
-    texts = inputs.texts.skills
-    if texts is not None and skills <= set(texts):
-        chars = sum(
-            len(skill_description(texts[skill_id].files.get(SKILL_MD, "")) or "")
-            for skill_id in skills
-        )
-        fact += f" Their descriptions have {chars:,} characters in all."
-    return [
-        Detection(
-            smell=DETECTOR.smell,
-            detector=DETECTOR.id,
-            scope="harness",
-            fact=fact,
-            value=len(skills),
-            reference=MANY_SKILLS,
-            reference_source=MANY_SKILLS_SOURCE,
-        )
-    ]
 
 
 DETECTOR = Detector(id="many_skills", smell="too-many-skills", run=detect)

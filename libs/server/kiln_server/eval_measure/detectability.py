@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from kiln_server.eval_measure.scores import (
     BINARY_SCORE_TYPES,
@@ -72,8 +73,22 @@ class ValFacts:
     interval_best_case: int | None
 
 
+class TrainHeadroom(Protocol):
+    @property
+    def n(self) -> int: ...
+
+    @property
+    def room(self) -> int: ...
+
+    @property
+    def floor(self) -> int: ...
+
+
 def val_facts(
-    train: TrainFacts, spec: ScoreSpec, val_size: int | None, confidence: float = 0.95
+    train: TrainHeadroom,
+    spec: ScoreSpec,
+    val_size: int | None,
+    confidence: float = 0.95,
 ) -> ValFacts:
     """Estimate validation headroom from train scores and the validation split size."""
     if val_size is None:

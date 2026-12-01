@@ -158,7 +158,7 @@ def skill_description(skill_md: str) -> str | None:
     return description if isinstance(description, str) else None
 
 
-def _skill_body(skill_md: str) -> str:
+def skill_body(skill_md: str) -> str:
     lines = skill_md.removeprefix("\ufeff").splitlines()
     end = _front_matter_end(lines)
     return "\n".join(lines if end is None else lines[end + 1 :]).strip()
@@ -175,92 +175,145 @@ def whole_months(start: date, end: date) -> int:
     return months - 1 if add_months(start, months) > end else months
 
 
-def run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]:
-    (
-        long_prompt,
-        long_tool,
-        long_skill,
-        many_tools,
-        old_model,
-        many_skills,
-        small_skill,
-    ) = SMELL_CHECKS
+(
+    _LONG_PROMPT,
+    _LONG_TOOL,
+    _LONG_SKILL,
+    _MANY_TOOLS,
+    _OLD_MODEL,
+    _MANY_SKILLS,
+    _SMALL_SKILL,
+) = SMELL_CHECKS
+
+
+def check_long_prompt(prompt: str | None) -> list[SmellDetection]:
     found: list[SmellDetection] = []
-    if inputs.prompt is not None and len(inputs.prompt) > long_prompt.reference:
-        size = len(inputs.prompt)
+    if prompt is not None and len(prompt) > _LONG_PROMPT.reference:
+        size = len(prompt)
         found.append(
-            long_prompt.detection(
-                f"The system prompt has {size:,} characters. The reference is {long_prompt.reference:,}.",
+            _LONG_PROMPT.detection(
+                f"The system prompt has {size:,} characters. The reference is {_LONG_PROMPT.reference:,}.",
                 size,
             )
         )
-    for tool in inputs.tools:
+    return found
+
+
+def check_long_tool_descriptions(tools: Sequence[ToolText]) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    for tool in tools:
         if (
             isinstance(tool.description, str)
-            and len(tool.description) > long_tool.reference
+            and len(tool.description) > _LONG_TOOL.reference
         ):
             name = (tool.name or tool.tool_id or "?")[:64]
             size = len(tool.description)
             found.append(
-                long_tool.detection(
-                    f"The description of the tool `{name}` has {size:,} characters. The reference is {long_tool.reference:,}.",
+                _LONG_TOOL.detection(
+                    f"The description of the tool `{name}` has {size:,} characters. The reference is {_LONG_TOOL.reference:,}.",
                     size,
                 )
             )
-    lengths = {}
-    for skill in inputs.skills:
+    return found
+
+
+def check_long_skill_descriptions(skills: Sequence[SkillText]) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    for skill in skills:
         size = len(skill_description(skill.skill_md) or "")
-        lengths[skill.tool_id] = size
-        if size > long_skill.reference:
+        if size > _LONG_SKILL.reference:
             name = (skill.name or skill.tool_id.removeprefix(SKILL_TOOL_ID_PREFIX))[:64]
             found.append(
-                long_skill.detection(
-                    f"The description of the skill `{name}` has {size:,} characters. The reference is {long_skill.reference:,}.",
+                _LONG_SKILL.detection(
+                    f"The description of the skill `{name}` has {size:,} characters. The reference is {_LONG_SKILL.reference:,}.",
                     size,
                 )
             )
-    attached = set(inputs.tool_ids)
+    return found
+
+
+def check_many_tools(tool_ids: Sequence[str]) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    attached = set(tool_ids)
     skill_ids = {
         tool_id for tool_id in attached if tool_id.startswith(SKILL_TOOL_ID_PREFIX)
     }
     tool_count = len(attached) - len(skill_ids)
-    if tool_count > many_tools.reference:
+    if tool_count > _MANY_TOOLS.reference:
         found.append(
-            many_tools.detection(
-                f"The run config attaches {tool_count:,} tools, not counting skills. The reference is {many_tools.reference:,}.",
+            _MANY_TOOLS.detection(
+                f"The run config attaches {tool_count:,} tools, not counting skills. The reference is {_MANY_TOOLS.reference:,}.",
                 tool_count,
             )
         )
-    model = inputs.model
-    if model and model.release_date and model.release_date < inputs.today:
+    return found
+
+
+def check_old_model(
+    model: ModelRelease | None, today: date | None
+) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    if model and model.release_date and today and model.release_date < today:
         released = model.release_date
-        months = whole_months(released, inputs.today)
-        if months > old_model.reference or (
-            months == old_model.reference
-            and add_months(released, months) < inputs.today
+        months = whole_months(released, today)
+        if months > _OLD_MODEL.reference or (
+            months == _OLD_MODEL.reference and add_months(released, months) < today
         ):
             found.append(
-                old_model.detection(
-                    f"The run config's model, {model.display_name[:80]} ({model.model_name[:80]}), was released on {released}, {months} months before {inputs.today}. The reference is {old_model.reference} months.",
+                _OLD_MODEL.detection(
+                    f"The run config's model, {model.display_name[:80]} ({model.model_name[:80]}), was released on {released}, {months} months before {today}. The reference is {_OLD_MODEL.reference} months.",
                     months,
                 )
             )
-    if len(skill_ids) > many_skills.reference:
-        fact = f"The run config attaches {len(skill_ids):,} skills. The reference is {many_skills.reference:,}."
+    return found
+
+
+def check_many_skills(
+    skill_ids: set[str], skills: Sequence[SkillText]
+) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    if len(skill_ids) > _MANY_SKILLS.reference:
+        fact = f"The run config attaches {len(skill_ids):,} skills. The reference is {_MANY_SKILLS.reference:,}."
+        lengths = {
+            skill.tool_id: len(skill_description(skill.skill_md) or "")
+            for skill in skills
+        }
         if skill_ids <= lengths.keys():
             fact += f" Their descriptions have {sum(lengths[key] for key in skill_ids):,} characters in all."
-        found.append(many_skills.detection(fact, len(skill_ids)))
-    for skill in inputs.skills:
+        found.append(_MANY_SKILLS.detection(fact, len(skill_ids)))
+    return found
+
+
+def check_small_skills(skills: Sequence[SkillText]) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    for skill in skills:
         if set(skill.readable_text_paths) == {"SKILL.md"}:
-            size = len(_skill_body(skill.skill_md))
-            if size < small_skill.reference:
+            size = len(skill_body(skill.skill_md))
+            if size < _SMALL_SKILL.reference:
                 name = (skill.name or skill.tool_id.removeprefix(SKILL_TOOL_ID_PREFIX))[
                     :64
                 ]
                 found.append(
-                    small_skill.detection(
-                        f"The body of the skill `{name}` has {size:,} characters, and the skill has no other file. The reference is {small_skill.reference:,}.",
+                    _SMALL_SKILL.detection(
+                        f"The body of the skill `{name}` has {size:,} characters, and the skill has no other file. The reference is {_SMALL_SKILL.reference:,}.",
                         size,
                     )
                 )
     return found
+
+
+def run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]:
+    skill_ids = {
+        tool_id
+        for tool_id in inputs.tool_ids
+        if tool_id.startswith(SKILL_TOOL_ID_PREFIX)
+    }
+    return [
+        *check_long_prompt(inputs.prompt),
+        *check_long_tool_descriptions(inputs.tools),
+        *check_long_skill_descriptions(inputs.skills),
+        *check_many_tools(inputs.tool_ids),
+        *check_old_model(inputs.model, inputs.today),
+        *check_many_skills(skill_ids, inputs.skills),
+        *check_small_skills(inputs.skills),
+    ]

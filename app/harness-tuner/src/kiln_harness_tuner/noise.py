@@ -67,6 +67,9 @@ from pathlib import Path
 from statistics import fmean, median
 from typing import TYPE_CHECKING, Any
 
+from kiln_server.eval_measure import paired_test, score_room
+from kiln_server.statistics_lib import fewest_significant_wins, mcnemar_exact_p
+
 from kiln_harness_tuner.analysis import (
     BINARY_SCORE_TYPES,
     SIGNIFICANCE_ALPHA,
@@ -74,7 +77,7 @@ from kiln_harness_tuner.analysis import (
     _runs_by_item,
 )
 from kiln_harness_tuner.budget import remaining_run_budget
-from kiln_harness_tuner.detectability import comparable_specs, fewest_wins, score_room
+from kiln_harness_tuner.detectability import comparable_specs
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.kiln_names import agent_provenance, kiln_name
 from kiln_harness_tuner.latency import task_cost_of_eval_run
@@ -114,16 +117,6 @@ def sample_items(item_ids: list[str], n: int) -> list[str]:
     return sorted(item_ids, key=lambda i: hashlib.sha256(i.encode()).hexdigest())[:n]
 
 
-def binomial_two_sided_p(wins: int, losses: int) -> float:
-    """The exact two-sided sign-test p for `wins` against `losses`."""
-    total = wins + losses
-    if total == 0:
-        return 1.0
-    low = min(wins, losses)
-    tail = sum(math.comb(total, i) for i in range(low + 1)) * 0.5**total
-    return min(1.0, 2.0 * tail)
-
-
 def noise_adjusted_wins(
     rate: float, n: int, room: int, alpha: float = SIGNIFICANCE_ALPHA
 ) -> int | None:
@@ -135,7 +128,7 @@ def noise_adjusted_wins(
     even `room` wins cannot."""
     each_way = math.floor(rate * n / 2.0 + 0.5)
     for w in range(1, room + 1):
-        if binomial_two_sided_p(w + each_way, each_way) < alpha:
+        if mcnemar_exact_p(w + each_way, each_way) < alpha:
             return w
     return None
 
@@ -554,7 +547,9 @@ def _warnings(row: NoiseRow, spec: ScoreSpec, n: int) -> list[str]:
     if row.redrive_rate is None or not row.redrive_changed or not row.train_room:
         return []
     label = f"{row.eval_id}/{row.score_key}"
-    best = fewest_wins(spec.type, n, row.train_room)
+    best = fewest_significant_wins(
+        paired_test(spec.type), n, row.train_room, SIGNIFICANCE_ALPHA
+    )
     each_way = math.floor(row.redrive_rate * n / 2.0 + 0.5)
     head = (
         f"{label}: {_pct(row.redrive_rate)} of items change between two runs of"

@@ -18,10 +18,11 @@ from collections.abc import Collection, Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
+from kiln_mcp_server.skill_checks.knowledge_schema import SmellMeta
+
 from kiln_harness_tuner.gateway.trace_files import parse_trace, trace_stats
 from kiln_harness_tuner.kiln import KilnError
-from kiln_harness_tuner.knowledge import load
-from kiln_harness_tuner.knowledge.schema import SmellMeta
+from kiln_harness_tuner.knowledge.runtime import installed_knowledge
 from kiln_harness_tuner.memory_schema import (
     AUDITED_RC_TAG_PREFIX,
     SMELL_TAG_PREFIX,
@@ -579,7 +580,7 @@ def _smells_for_a_reader() -> frozenset[str] | None:
     try:
         return frozenset(
             doc.id
-            for doc in load().by_kind("smells")
+            for doc in installed_knowledge().by_kind("smells")
             if isinstance(doc.meta, SmellMeta) and "agent" in doc.meta.detected_by
         )
     except Exception:  # `_smell_titles` emits the event for the same failure
@@ -779,9 +780,9 @@ def _smell_titles(ctx: Ctx) -> dict[str, str] | None:
     try:
         return {
             doc.id: doc.meta.title if doc.meta is not None else doc.id
-            for doc in load().by_kind("smells")
+            for doc in installed_knowledge().by_kind("smells")
         }
-    except Exception as exc:  # KnowledgeError, or an OSError while reading a document
+    except Exception as exc:
         ctx.log.event("knowledge_unreadable", reason=str(exc))
         return None
 

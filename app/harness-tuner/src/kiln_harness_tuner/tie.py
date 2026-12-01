@@ -4,7 +4,7 @@ A candidate normally becomes the baseline only when val shows that it is
 better. Some changes are a better design and move no eval: a smaller tool
 list, a harness with one group removed. The knowledge system records this for
 each technique, in the section `If it does not move the evals`, which starts
-with one of three phrases (`knowledge.schema.EVAL_STANCES`).
+with one of three phrases (`knowledge_schema.EVAL_STANCES`).
 
 The rule: **knowledge settles a tie, never a loss.** When the gate's evidence
 step chooses no winner, a candidate whose technique says `Keep it.` can be
@@ -34,6 +34,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from kiln_mcp_server.skill_checks.knowledge_load import KnowledgeBase
+from kiln_mcp_server.skill_checks.knowledge_schema import EVAL_STANCES
+
 from kiln_harness_tuner.analysis import (
     _SCORE_DOMAINS,
     BINARY_SCORE_TYPES,
@@ -43,8 +46,7 @@ from kiln_harness_tuner.analysis import (
     row_loss_tolerance,
     row_net_items,
 )
-from kiln_harness_tuner.knowledge.load import KnowledgeBase, KnowledgeError, load
-from kiln_harness_tuner.knowledge.schema import EVAL_STANCES
+from kiln_harness_tuner.knowledge.runtime import installed_knowledge
 from kiln_harness_tuner.schemas import (
     CandidateValTable,
     ExperimentItem,
@@ -151,15 +153,15 @@ def knowledge_of(ctx: Any) -> KnowledgeBase | None:
     if cached is not None:
         return cached or None
     try:
-        base: KnowledgeBase | None = load()
-    except (KnowledgeError, OSError):
+        base: KnowledgeBase | None = installed_knowledge()
+    except (OSError, UnicodeError):
         base = None
     ctx.knowledge_base = base if base is not None else False
     return base
 
 
 # The longest technique id that code keeps: a document id has at most 60
-# characters (`knowledge.schema.MAX_ID_CHARS`).
+# characters (`knowledge_schema.MAX_ID_CHARS`).
 MAX_TECHNIQUE_ID_CHARS = 60
 
 

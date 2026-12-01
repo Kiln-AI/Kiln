@@ -13,6 +13,11 @@ from datetime import date, datetime
 import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_eval, make_run
+from kiln_server.smell_checks import (
+    add_months,
+    skill_description,
+    whole_months,
+)
 from test_orchestrator import seed_baseline
 from trace_detector_cases import FIRING as TRACE_FIRING
 
@@ -33,10 +38,6 @@ from kiln_harness_tuner.smells import (
     run_detectors,
     thresholds,
 )
-from kiln_harness_tuner.smells.detectors.long_skill_description import (
-    skill_description,
-)
-from kiln_harness_tuner.smells.detectors.old_model import add_months, whole_months
 from kiln_harness_tuner.smells.thresholds import (
     LONG_PROMPT_CHARS,
     LONG_SKILL_DESCRIPTION_CHARS,
@@ -291,10 +292,13 @@ def test_every_threshold_has_a_source_comment():
     lines = source.splitlines()
     names = []
     for node in ast.parse(source).body:
-        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Constant):
+        if not isinstance(node, ast.Assign):
             continue
         (target,) = node.targets
-        if isinstance(target, ast.Name) and isinstance(node.value.value, int):
+        if (
+            isinstance(target, ast.Name)
+            and type(getattr(thresholds, target.id, None)) is int
+        ):
             names.append(target.id)
             assert lines[node.end_lineno].lstrip().startswith("#"), target.id
             text = getattr(thresholds, f"{target.id}_SOURCE", "")
@@ -590,7 +594,7 @@ async def test_an_unreadable_knowledge_skill_keeps_every_detection(monkeypatch):
     def unreadable():
         raise KnowledgeError("no references/")
 
-    monkeypatch.setattr("kiln_harness_tuner.smells.run.load", unreadable)
+    monkeypatch.setattr("kiln_harness_tuner.smells.run.installed_knowledge", unreadable)
     ctx = make_ctx()
     ctx.kiln.run_configs = [baseline_row("short", ("mcp::a",))]
     # The OpenAI form of a definition is read too.
@@ -636,7 +640,7 @@ async def test_a_knowledge_read_error_keeps_every_detection(monkeypatch):
     def unreadable():
         raise PermissionError("references/ cannot be read")
 
-    monkeypatch.setattr("kiln_harness_tuner.smells.run.load", unreadable)
+    monkeypatch.setattr("kiln_harness_tuner.smells.run.installed_knowledge", unreadable)
     ctx = make_ctx()
     ctx.kiln.run_configs = [baseline_row("short")]
     odd = Detector("odd", "no-such-smell", lambda _i: [detection("no-such-smell")])

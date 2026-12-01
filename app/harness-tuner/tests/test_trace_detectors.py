@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fake_dispatcher import ok
 from fake_kiln import make_eval, make_run
+from kiln_server.smell_checks import skill_body
 from test_smell_issue_closing import (
     LINEAGE,
     NEW,
@@ -45,7 +46,6 @@ from kiln_harness_tuner.smells import (
     run_detectors,
 )
 from kiln_harness_tuner.smells.detectors.run_near_limit import share_of
-from kiln_harness_tuner.smells.detectors.small_skill import skill_body
 from kiln_harness_tuner.smells.thresholds import (
     KILN_TOOL_STEPS_PER_TURN,
     LARGE_TOOL_RESULT_CHARS,

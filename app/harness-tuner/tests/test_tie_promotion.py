@@ -12,13 +12,14 @@ from pathlib import Path
 import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_run
+from kiln_mcp_server.skill_checks.knowledge_load import load
 from test_orchestrator import decision, seed_active_eval, seed_baseline, seed_issue
 from test_speed_objective import _project, _rc
 
 from conftest import fix_item, make_ctx, make_plan, make_result
 from kiln_harness_tuner import tie, unmeasured
 from kiln_harness_tuner.kiln import KilnAPIError
-from kiln_harness_tuner.knowledge import load
+from kiln_harness_tuner.knowledge import runtime
 from kiln_harness_tuner.orchestrator import (
     GateCandidate,
     _mark_tie_candidates,
@@ -75,7 +76,9 @@ High, in a test.
 
 
 def _knowledge(tmp_path: Path):
-    techniques = tmp_path / "knowledge" / "references" / "techniques"
+    techniques = (
+        tmp_path / "knowledge" / "references" / "improving_agents" / "techniques"
+    )
     techniques.mkdir(parents=True)
     docs = {
         "t-keep": ("Keep it.", "active", "prompt"),
@@ -128,9 +131,23 @@ class TestTheStance:
     def test_no_knowledge_is_no_stance(self):
         assert tie.resolve_stance(None, "t-keep", "prompt").stance is None
 
+    def test_unavailable_installed_skill_cannot_settle_a_tie(
+        self, tmp_path, monkeypatch
+    ):
+        from types import SimpleNamespace
+
+        ctx = SimpleNamespace()
+        monkeypatch.setattr(runtime, "default_root", lambda: tmp_path)
+        assert tie.knowledge_of(ctx) is None
+        assert ctx.knowledge_base is False
+        assert not tie.resolve_stance(
+            tie.knowledge_of(ctx), "remove-or-scope-tools", "tool_config"
+        ).keep
+
     def test_the_real_knowledge_skill_gives_a_stance_to_each_technique(self):
         """The gate and the knowledge check read the phrase the same way."""
         base = load()
+        assert base.by_kind("techniques")
         for doc in base.by_kind("techniques"):
             if doc.meta is None or doc.meta.status != "active":  # type: ignore[attr-defined]
                 continue

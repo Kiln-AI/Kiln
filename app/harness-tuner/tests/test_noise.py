@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fake_dispatcher import ok
+from kiln_server.statistics_lib import mcnemar_exact_p
 from test_orchestrator import seed_active_eval, seed_baseline
 from test_speed_objective import _rc
 
@@ -16,7 +17,6 @@ from conftest import make_ctx, make_plan
 from kiln_harness_tuner.noise import (
     NOISE_NAME_PREFIX,
     archive_eval_config,
-    binomial_two_sided_p,
     noise_adjusted_wins,
     run_noise_check,
 )
@@ -226,13 +226,13 @@ async def test_noise_large_for_the_room_warns_and_never_refuses():
 
 
 def test_the_noise_adjusted_bar():
-    assert binomial_two_sided_p(6, 0) == pytest.approx(0.03125)
+    assert mcnemar_exact_p(6, 0) == pytest.approx(0.03125)
     assert noise_adjusted_wins(0.0, 40, 40) == 6  # no noise: the floor
     # 20% of 40 items change: about 4 each way, so w wins must beat w + 4 vs 4.
     wins = noise_adjusted_wins(0.2, 40, 40)
     assert wins is not None and wins > 6
-    assert binomial_two_sided_p(wins + 4, 4) < 0.05
-    assert binomial_two_sided_p(wins - 1 + 4, 4) >= 0.05
+    assert mcnemar_exact_p(wins + 4, 4) < 0.05
+    assert mcnemar_exact_p(wins - 1 + 4, 4) >= 0.05
     assert noise_adjusted_wins(0.2, 40, wins - 1) is None
 
 

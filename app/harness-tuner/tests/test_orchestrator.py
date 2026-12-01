@@ -2780,18 +2780,12 @@ async def test_code_rule_promotes_a_single_candidate_without_the_agent():
 async def test_code_rule_rejects_on_a_regression_beyond_doubt():
     ctx = make_ctx(gate_agent="auto")
     _auto_scenario(ctx)
-    # The val comparison's CI sits entirely below zero (the fake serves one
-    # stats shape for every call; the train-side rule is not the subject here,
-    # so the analyzer's train verdict is scripted around it).
-    ctx.kiln.stats_responses = [
-        # the contract preflight's two fixture calls come first
-        {**ctx.kiln.mcnemar_response},
-        {**ctx.kiln.compare_paired_response},
-        # train comparison: a clean win
-        {**ctx.kiln.mcnemar_response},
-        # val comparison: proven regression
-        {**ctx.kiln.mcnemar_response, "ci_low": -0.6, "ci_high": -0.1},
-    ]
+    baseline = ("eval_1", "rc_base", "val")
+    candidate = ("eval_1", "rc_cand", "val")
+    ctx.kiln.pending[baseline], ctx.kiln.pending[candidate] = (
+        ctx.kiln.pending[candidate],
+        ctx.kiln.pending[baseline],
+    )
 
     result = await orchestrate(ctx, "", timeout_mins=180)
 
@@ -3070,11 +3064,11 @@ async def test_code_rule_hands_a_nominal_only_val_win_to_the_agent():
     it; the promote agent weighs headline and cost, as its skill says."""
     ctx = make_ctx(gate_agent="auto")
     _auto_scenario(ctx)
-    ctx.kiln.stats_responses = [
-        {**ctx.kiln.mcnemar_response},  # contract preflight
-        {**ctx.kiln.compare_paired_response},
-        {**ctx.kiln.mcnemar_response},  # train: a clean win
-        {**ctx.kiln.mcnemar_response, "p_exact": 0.4, "ci_low": -0.2, "ci_high": 0.7},
+    ctx.kiln.pending[("eval_1", "rc_base", "val")] = [
+        make_run(f"v{i}", accuracy=score) for i, score in enumerate([1, 0, 0, 0])
+    ]
+    ctx.kiln.pending[("eval_1", "rc_cand", "val")] = [
+        make_run(f"v{i}", accuracy=score) for i, score in enumerate([0, 1, 1, 0])
     ]
     ctx.dispatch.queue("promote_best", decision("rc_cand"))
 
@@ -3094,14 +3088,12 @@ async def test_code_rule_rejects_when_the_target_falls_and_a_guard_rises():
     ctx = make_ctx(gate_agent="auto")
     _auto_scenario(ctx)
     kiln = ctx.kiln
-    # The target slips on val: baseline 4/4, candidate 1/4 (CI straddles
-    # zero). Three items differ, so the slip is "no gain", not "unverified".
+    # Two losses and a win give a nominal decline with a CI spanning zero.
     kiln.pending[("eval_1", "rc_base", "val")] = [
-        make_run(f"v{i}", accuracy=1.0) for i in (1, 2, 3, 4)
+        make_run(f"v{i}", accuracy=score) for i, score in enumerate([0, 1, 1, 0])
     ]
     kiln.pending[("eval_1", "rc_cand", "val")] = [
-        *(make_run(f"v{i}", accuracy=0.0) for i in (1, 3, 4)),
-        make_run("v2", accuracy=1.0),
+        make_run(f"v{i}", accuracy=score) for i, score in enumerate([1, 0, 0, 0])
     ]
     # A guard eval on a rating scale that rises a lot.
     kiln.evals["222222"] = make_eval(

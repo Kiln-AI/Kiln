@@ -17,7 +17,6 @@ from kiln_harness_tuner.analysis import (
     MeasurementFailed,
     MissingDefaultEvalConfigError,
     ScoreSpec,
-    StatsResponseError,
     TargetExpansionError,
     UnsupportedScoreTypeError,
     _format_mean,
@@ -179,11 +178,8 @@ async def test_stored_parent_compare_happy_path():
     assert row.baseline_rc_id == "rc_base"
     assert row.n_items == 4
     assert row.delta == pytest.approx(0.25)  # cand 3/4 vs parent 2/4
-    # p comes from the live mcnemar shape's "p_exact"; the fake's own
-    # "significant" field says False — code computes significance.
-    assert row.p_value == 0.03
-    assert row.significant is True
-    # mcnemar's live response has no stderr key — clean None, no error.
+    assert row.p_value == 1.0  # two wins and one loss
+    assert row.significant is False
     assert row.stderr is None
     assert row.fail_to_pass == 2  # i2, i3
     assert row.pass_to_fail == 1  # i4
@@ -205,11 +201,7 @@ async def test_stored_parent_compare_happy_path():
     assert job_body["split"] == "train"
     assert job_body["eval_config_id"] == "ec_1"
     assert all(q == {"split": "train"} for *_, q in kiln.results_queries)
-    # mcnemar for pass_fail, arrays aligned by sorted item id.
-    [stats_body] = kiln.stats_bodies
-    assert stats_body["operation"] == "mcnemar_paired"
-    assert stats_body["outcomes_a"] == [1, 0, 0, 1]
-    assert stats_body["outcomes_b"] == [1, 1, 1, 0]
+    assert kiln.stats_bodies == []
 
 
 async def test_five_star_lower_is_better_sign_flip():
@@ -236,10 +228,8 @@ async def test_five_star_lower_is_better_sign_flip():
     assert row.delta == pytest.approx(2.0)
     assert row.fail_to_pass is None
     assert row.pass_to_fail is None
-    [stats_body] = kiln.stats_bodies
-    assert stats_body["operation"] == "compare_paired"
-    assert stats_body["values_a"] == [4.0, 3.0]
-    assert stats_body["values_b"] == [2.0, 1.0]
+    assert (row.ci_low, row.ci_high) == (2.0, 2.0)
+    assert kiln.stats_bodies == []
 
 
 async def test_custom_score_type_is_hard_error():
@@ -255,214 +245,44 @@ async def test_custom_score_type_is_hard_error():
         await analyzer.run_experiment_analysis(make_item(), "rc_cand", BASELINE, [])
 
 
-async def test_p_value_explicitly_null_is_not_significant():
+@pytest.mark.parametrize(
+    "score_type,before,after,p,interval,significant",
+    [
+        ("pass_fail", [0] * 6, [1] * 6, 0.03125, (1.0, 1.0), True),
+        ("pass_fail", [0], [1], 1.0, (1.0, 1.0), False),
+        (
+            "five_star",
+            [3] * 6,
+            [4] * 6,
+            pytest.approx(0.036031686, abs=1e-8),
+            (1.0, 1.0),
+            True,
+        ),
+        ("five_star", [3, 3], [4, 4], None, (1.0, 1.0), True),
+        ("five_star", [3, 3], [4, 2], None, (-1.0, 1.0), False),
+    ],
+)
+async def test_paired_statistics_from_stored_scores(
+    score_type, before, after, p, interval, significant
+):
     kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval()
-    # A legitimately-null p: the key is present, the value is null.
-    kiln.stats_response = {"p_exact": None}
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", accuracy=0.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", accuracy=1.0)]
+    kiln.evals["eval_1"] = make_eval(scores=[make_score("Score", score_type)])
+    kiln.results[("eval_1", "rc_base", "train")] = [
+        make_run(str(i), score=v) for i, v in enumerate(before)
+    ]
+    kiln.pending[("eval_1", "rc_cand", "train")] = [
+        make_run(str(i), score=v) for i, v in enumerate(after)
+    ]
     analyzer, _ = make_analyzer(kiln)
-
     bundle = await analyzer.run_experiment_analysis(
         make_item(), "rc_cand", BASELINE, []
     )
-
     [row] = bundle.per_eval
-    assert row.p_value is None
-    assert row.significant is False
+    assert row.p_value == p
+    assert (row.ci_low, row.ci_high) == interval
+    assert row.significant is significant
     assert row.stderr is None
-
-
-async def test_stats_response_without_accepted_p_key_is_hard_error():
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval()
-    # Contract mismatch (e.g. a renamed field): no accepted p key at all
-    # must fail hard, not silently read as "not significant". (This guard
-    # catches a live-shape mismatch such as p_value vs p_exact.)
-    kiln.stats_response = {"statistic": 1.2, "significant": True}
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", accuracy=0.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", accuracy=1.0)]
-    analyzer, _ = make_analyzer(kiln)
-
-    with pytest.raises(StatsResponseError, match="p_exact"):
-        await analyzer.run_experiment_analysis(make_item(), "rc_cand", BASELINE, [])
-
-
-async def test_mcnemar_ignores_p_value_key_reads_p_exact_only():
-    # mcnemar_paired's real
-    # response has NO "p_value" — a p_value-only response must fail hard,
-    # proving the code reads "p_exact" for this operation.
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval()  # pass_fail → mcnemar_paired
-    kiln.stats_response = {"p_value": 0.03, "standard_error": 0.1}
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", accuracy=0.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", accuracy=1.0)]
-    analyzer, _ = make_analyzer(kiln)
-
-    with pytest.raises(StatsResponseError, match="mcnemar_paired"):
-        await analyzer.run_experiment_analysis(make_item(), "rc_cand", BASELINE, [])
-
-
-def _five_star_kiln() -> FakeKiln:
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval(
-        scores=[make_score("Tone", "five_star", "higher_is_better")]
-    )
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", tone=3.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", tone=4.0)]
-    return kiln
-
-
-async def test_compare_paired_reads_wilcoxon_p_and_the_bootstrap_ci():
-    # The live compare_paired shape (server source): the p is "wilcoxon_p"
-    # and the CI is a paired bootstrap. The fake serves that shape by
-    # default; this test pins that the code reads it, not "p_value"/"p_exact".
-    kiln = _five_star_kiln()
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    [row] = bundle.per_eval
-    assert row.p_value == pytest.approx(0.0391)
-    assert row.significant is True
-    assert (row.ci_low, row.ci_high) == (pytest.approx(0.125), pytest.approx(0.875))
-    assert row.stderr is None
-
-
-async def test_compare_paired_rejects_the_old_p_value_and_p_exact_keys():
-    # Neither key exists on the live response; accepting them would let the
-    # fake drift back to a shape the live server does not serve.
-    for stats in ({"p_value": 0.6}, {"p_exact": 0.6}):
-        kiln = _five_star_kiln()
-        kiln.stats_response = stats
-        analyzer, _ = make_analyzer(kiln)
-        with pytest.raises(StatsResponseError, match="wilcoxon_p"):
-            await analyzer.run_experiment_analysis(make_item(), "rc_cand", BASELINE, [])
-
-
-async def test_compare_paired_small_n_uses_the_ci_when_wilcoxon_is_omitted():
-    # Below five non-zero paired differences the server omits wilcoxon_p and
-    # judges significance from the bootstrap CI — the normal case at n≈25
-    # where most items tie. Code follows the same rule instead of reading
-    # every such row as insignificant.
-    kiln = _five_star_kiln()
-    kiln.stats_response = {
-        "operation": "compare_paired",
-        "n_pairs_used": 4,
-        "mean_delta": 0.5,
-        "ci_low": 0.25,
-        "ci_high": 0.75,
-        "wilcoxon_p": None,
-        "significant": True,
-    }
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    [row] = bundle.per_eval
-    assert row.p_value is None
-    assert row.significant is True
-    kiln.stats_response["ci_low"] = -0.25  # straddles zero → not significant
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-    assert bundle.per_eval[0].significant is False
-
-
-async def test_compare_paired_with_nothing_comparable_is_a_null_row():
-    # n_pairs_used == 0: the server serves neither a p nor a CI — a null
-    # row, not a contract mismatch.
-    kiln = _five_star_kiln()
-    kiln.stats_response = {
-        "operation": "compare_paired",
-        "n_pairs": 1,
-        "n_pairs_used": 0,
-        "mean_delta": None,
-        "significant": None,
-    }
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    [row] = bundle.per_eval
-    assert (row.p_value, row.ci_low, row.ci_high, row.significant) == (
-        None,
-        None,
-        None,
-        False,
-    )
-
-
-async def test_ci_is_sign_normalized_with_the_delta_on_lower_is_better():
-    # A lower_is_better rating score: the server's CI is on candidate −
-    # baseline in raw units (negative = fewer errors = better); the row
-    # flips it into good-direction units with the ends swapped, so
-    # ci_low > 0 always means "better beyond doubt".
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval(
-        scores=[make_score("Tool Errors", "five_star", "lower_is_better")]
-    )
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", tool_errors=4.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", tool_errors=2.0)]
-    kiln.stats_response = {
-        "operation": "compare_paired",
-        "n_pairs_used": 1,
-        "wilcoxon_p": None,
-        "ci_low": -2.5,
-        "ci_high": -1.5,
-        "significant": True,
-    }
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    [row] = bundle.per_eval
-    assert row.delta == pytest.approx(2.0)
-    assert (row.ci_low, row.ci_high) == (pytest.approx(1.5), pytest.approx(2.5))
-    assert row.significant is True
-
-
-async def test_mcnemar_carries_the_newcombe_ci():
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval()
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", accuracy=0.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", accuracy=1.0)]
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    [row] = bundle.per_eval
-    # The fake's mcnemar shape: ci_low −0.0757, ci_high 0.6503.
-    assert (row.ci_low, row.ci_high) == (
-        pytest.approx(-0.0757),
-        pytest.approx(0.6503),
-    )
-
-
-async def test_insignificant_p_value():
-    kiln = FakeKiln()
-    kiln.evals["eval_1"] = make_eval()
-    kiln.stats_response = {"p_exact": 0.6}
-    kiln.results[("eval_1", "rc_base", "train")] = [make_run("i1", accuracy=0.0)]
-    kiln.pending[("eval_1", "rc_cand", "train")] = [make_run("i1", accuracy=1.0)]
-    analyzer, _ = make_analyzer(kiln)
-
-    bundle = await analyzer.run_experiment_analysis(
-        make_item(), "rc_cand", BASELINE, []
-    )
-
-    assert bundle.per_eval[0].significant is False
+    assert kiln.stats_bodies == []
 
 
 async def test_spend_split_across_rows_sums_to_total():
@@ -1556,7 +1376,7 @@ async def test_parallel_targets_match_sequential_results_and_emit_start_done():
     assert lines[0].startswith("measuring") and lines[1].startswith("measuring")
 
 
-async def test_parallel_hard_error_lets_siblings_finish_then_raises():
+async def test_parallel_hard_error_preserves_a_finished_siblings_progress():
     kiln = FakeKiln()
     # eval_1 has no default config (hard error); eval_2 measures clean.
     kiln.evals["eval_1"] = make_eval(eval_id="eval_1", config_id=None)
@@ -1569,9 +1389,23 @@ async def test_parallel_hard_error_lets_siblings_finish_then_raises():
     )
     lines: list[str] = []
 
+    sibling_done = asyncio.Event()
+    kiln_call = kiln.call
+
+    async def ordered_call(method, path, *args, **kwargs):
+        if path.endswith("/eval_1"):
+            await asyncio.wait_for(sibling_done.wait(), 5)
+        return await kiln_call(method, path, *args, **kwargs)
+
+    def progress(line: str):
+        lines.append(line)
+        if line == "eval_2 done":
+            sibling_done.set()
+
+    kiln.call = ordered_call
     with pytest.raises(MissingDefaultEvalConfigError):
         await analyzer.run_experiment_analysis(
-            item, "rc_cand", BASELINE, [], progress=lines.append
+            item, "rc_cand", BASELINE, [], progress=progress
         )
 
     # The sibling's measurement still landed before the raise (the
