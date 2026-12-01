@@ -3,6 +3,7 @@ import json
 from typing import Any, ClassVar
 from unittest.mock import patch
 
+import litellm
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -40,6 +41,7 @@ from app.desktop.studio_server.eval_builder_api import (
 from app.desktop.studio_server.services.eval_grounding import (
     NoGroundingServerError,
     _case_frame,
+    _model_error_message,
     check_grounded_servers,
     grounding_frames,
     grounding_server,
@@ -300,8 +302,41 @@ class TestGroundCasesRoute:
         assert frames[2] == {
             "type": "grounding_failed",
             "code": "grounding_error",
-            "message": "RuntimeError: provider down",
+            "message": "provider down",
         }
+
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            (
+                litellm.BadRequestError(
+                    'OpenrouterException - {"error": {"code": 400}, "user_id": "u_1"}',
+                    "anthropic/claude-haiku",
+                    "openrouter",
+                ),
+                "The model provider rejected the grounding agent's request.",
+            ),
+            (
+                litellm.AuthenticationError(
+                    'OpenrouterException - {"user_id": "u_1"}',
+                    "openrouter",
+                    "anthropic/claude-haiku",
+                ),
+                "Authentication with the model provider failed. Check your API key.",
+            ),
+        ],
+    )
+    def test_a_provider_error_shows_no_raw_response(
+        self, client, project_task_server, error, message
+    ):
+        _project, _task, server = project_task_server
+        fake = _fake_ground_cases([GroundingCaseError(0, error)], [])
+        with patch(f"{SERVICE}.ground_cases", new=fake):
+            resp = client.post(GROUND_URL, json=_request(server))
+
+        failed = _frames(resp.text)[-2]
+        assert failed["code"] == "grounding_error"
+        assert failed["message"] == message
 
     def test_run_config_without_openenv_tools_is_400(self, client, project_task_server):
         _project, _task, server = project_task_server
@@ -536,6 +571,10 @@ class TestCaseFrame:
         outcome = _grounded(server).model_copy(update={"reference": None})
         with pytest.raises(ValueError, match="missing its reset or reference"):
             _case_frame(CaseGrounded(case_index=0, outcome=outcome), self.CASES)
+
+
+def test_a_cause_that_is_not_an_exception_is_named_by_its_type():
+    assert _model_error_message(KeyboardInterrupt()) == "KeyboardInterrupt"
 
 
 class TestClientAbort:

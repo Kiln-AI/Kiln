@@ -336,10 +336,12 @@ class TestResultJsonSchema:
         ]
         reference = schema["properties"]["reference"]["anyOf"][0]
         assert list(reference["properties"]) == list(GroundedReference.model_fields)
-        assert schema["properties"]["drop_reason"]["enum"] == [
-            *get_args(ModelDropReason),
-            None,
-        ]
+        assert schema["properties"]["drop_reason"] == {
+            "anyOf": [
+                {"type": "string", "enum": list(get_args(ModelDropReason))},
+                {"type": "null"},
+            ]
+        }
 
     def test_single_turn_asks_for_an_input_instead_of_a_user(self):
         schema = result_json_schema(args_as_json_string=True, mode="single_turn")
@@ -357,6 +359,8 @@ class TestResultJsonSchema:
             _as_the_model_answers(_with_encoded_args(_grounded_result())), schema
         )
         jsonschema.validate(DROPPED_RESULT, schema)
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({**DROPPED_RESULT, "drop_reason": "limit"}, schema)
 
     @pytest.mark.parametrize(
         "reference_change",

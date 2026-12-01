@@ -280,9 +280,13 @@ def result_json_schema(
     return _object_schema(
         {
             "status": {"type": "string", "enum": ["grounded", "dropped"]},
+            # anyOf, not a type list with null in the enum: some structured output
+            # backends (Claude through OpenRouter) reject that combination.
             "drop_reason": {
-                "type": ["string", "null"],
-                "enum": [*get_args(ModelDropReason), None],
+                "anyOf": [
+                    {"type": "string", "enum": list(get_args(ModelDropReason))},
+                    {"type": "null"},
+                ]
             },
             "drop_detail": {
                 "type": ["string", "null"],

@@ -7,6 +7,8 @@ import contextlib
 import logging
 from collections.abc import AsyncGenerator, Sequence
 
+import litellm
+from kiln_ai.adapters.errors import format_error_message
 from kiln_ai.adapters.retry_classification import unwrap_kiln_run_error
 from kiln_ai.datamodel.datamodel_enums import TurnMode
 from kiln_ai.datamodel.openenv import OpenEnvServer
@@ -207,10 +209,20 @@ def _failure_frame(
             code="openenv_unreachable",
             message=f"Couldn't use the OpenEnv server at {openenv_server.url}: {cause}",
         )
-    root = unwrap_kiln_run_error(cause)
     return GroundingFailedEvent(
         code="grounding_error"
         if isinstance(error, GroundingCaseError)
         else "internal_error",
-        message=f"{type(root).__name__}: {root}",
+        message=_model_error_message(unwrap_kiln_run_error(cause)),
     )
+
+
+def _model_error_message(error: BaseException) -> str:
+    """What the user sees for a failed batch. Provider errors carry the raw response,
+    request ids and account ids among them, so they get the run page's friendly text;
+    the full error is logged."""
+    if isinstance(error, litellm.BadRequestError):
+        return "The model provider rejected the grounding agent's request."
+    if not isinstance(error, Exception):
+        return type(error).__name__
+    return format_error_message(error)
