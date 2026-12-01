@@ -234,6 +234,10 @@ class State:
     # The run's model catalogue snapshot (`model_catalog.json`).
     catalog: Catalog = field(default_factory=lambda: Catalog.unavailable("no snapshot"))
 
+    archive_traces_dir: Path | None = None
+    hide_judgment: bool = False
+    assigned_items: frozenset[str] | None = None
+
     @property
     def trace_root(self) -> Path | None:
         if self.traces_dir is not None:
@@ -335,9 +339,15 @@ class State:
         """Train item ids: of one eval (its start-up train items, or the
         train items this run created for a new eval), or of all evals."""
         if eval_id is None:
-            return set(self.train.ids) | self.created_train("eval_item")
-        return set(self.train.per_eval.get(eval_id, frozenset())) | self.created_train(
-            "eval_item", eval_id
+            items = set(self.train.ids) | self.created_train("eval_item")
+        else:
+            items = set(
+                self.train.per_eval.get(eval_id, frozenset())
+            ) | self.created_train("eval_item", eval_id)
+        return (
+            items
+            if self.assigned_items is None
+            else items.intersection(self.assigned_items)
         )
 
 
@@ -492,7 +502,13 @@ class Gateway:
 
     def _writer(self) -> TraceWriter | None:
         root = self.s.trace_root
-        return TraceWriter(root) if root is not None else None
+        return (
+            TraceWriter(
+                root, self.s.archive_traces_dir, hide_judgment=self.s.hide_judgment
+            )
+            if root is not None
+            else None
+        )
 
     # ------------------------------------------------------------ the answer cap
 
@@ -959,6 +975,9 @@ class Gateway:
                 scores=scores,
             )
             trace_path, summary = str(path), summary_line(stats)
+        if self.s.hide_judgment:
+            row = {**row, "skipped_reason": None, "skipped_detail": None}
+            scores = {}
         output = row.get("output")
         return m.project(
             m.TrainResultRow,
@@ -1010,7 +1029,11 @@ class Gateway:
         run = await self.call("GET", f"{self.s.base}/runs/{req.id}")
         run = run if isinstance(run, dict) else {}
         item = self._run_train_item({**run, "id": req.id})
-        if item is None or str(run.get("id", req.id)) != req.id:
+        if (
+            item is None
+            or (self.s.assigned_items is not None and item not in self.s.assigned_items)
+            or str(run.get("id", req.id)) != req.id
+        ):
             raise GatewayError(NOT_TRAIN)
         return self._run_view(run, item)
 

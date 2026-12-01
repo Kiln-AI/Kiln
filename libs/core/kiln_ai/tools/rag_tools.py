@@ -1,5 +1,7 @@
+from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from functools import cached_property
-from typing import List, TypedDict
+from typing import List, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -56,6 +58,22 @@ def format_search_results(search_results: List[SearchResult]) -> str:
             )
         )
     return "\n=========\n".join([result.serialize() for result in results])
+
+
+class RagSearchGuard(Protocol):
+    async def require_safe_retrieval(
+        self, project: Project, rag_config: RagConfig
+    ) -> None: ...
+    async def require_retrieved_chunks(
+        self, results: Sequence[SearchResult]
+    ) -> None: ...
+
+
+# Optional request context, inherited by nested task tools and background eval jobs.
+# One guard instance per query keeps concurrent searches' checked corpora separate.
+rag_search_guard: ContextVar[Callable[[], RagSearchGuard] | None] = ContextVar(
+    "rag_search_guard", default=None
+)
 
 
 class RagParams(TypedDict):
@@ -192,6 +210,23 @@ class RagTool(KilnToolInterface):
         return reranked_search_results
 
     async def search(self, query: str) -> List[SearchResult]:
+        factory = rag_search_guard.get()
+        guard = factory() if factory is not None else None
+        if guard is not None:
+            await guard.require_safe_retrieval(self.project, self._rag_config)
+        if guard is None:
+            return await self._search(query, None)
+        try:
+            return await self._search(query, guard)
+        except Exception:
+            # Backend exceptions may quote stored text, including stale hits.
+            raise ValueError(
+                "Search failed while reading the checked corpus."
+            ) from None
+
+    async def _search(
+        self, query: str, guard: RagSearchGuard | None
+    ) -> List[SearchResult]:
         _, embedding_adapter = self.embedding
 
         vector_store_adapter = await self.vector_store()
@@ -217,9 +252,13 @@ class RagTool(KilnToolInterface):
             store_query.query_embedding = query_embedding_result.embeddings[0].vector
 
         search_results = await vector_store_adapter.search(store_query)
+        if guard is not None:
+            await guard.require_retrieved_chunks(search_results)
 
         if self.reranker is not None:
             reranked_search_results = await self.rerank(search_results, query)
+            if guard is not None:
+                await guard.require_retrieved_chunks(reranked_search_results)
             return reranked_search_results
 
         return search_results

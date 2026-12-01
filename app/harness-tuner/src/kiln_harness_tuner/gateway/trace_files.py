@@ -482,8 +482,12 @@ def read_trace_text(text: str) -> tuple[str | None, list[tuple[str, str]]]:
 class TraceWriter:
     """Writes trace files under one root (`traces_dir`)."""
 
-    def __init__(self, root: Path):
+    def __init__(
+        self, root: Path, archive: Path | None = None, *, hide_judgment: bool = False
+    ):
         self.root = root
+        self.hide_judgment = hide_judgment
+        self.archive = TraceWriter(archive) if archive is not None else None
 
     def _inside(self, path: Path) -> Path:
         root = self.root.resolve()
@@ -564,6 +568,23 @@ class TraceWriter:
         scores: dict[str, Any],
     ) -> tuple[Path, dict[str, Any]]:
         """One train eval run's trace, and its statistics."""
+        if self.archive:
+            self.archive.write_result(
+                run_config_id=run_config_id,
+                eval_id=eval_id,
+                eval_config_id=eval_config_id,
+                item_id=item_id,
+                row=row,
+                scores=scores,
+            )
+        if self.hide_judgment:
+            row = {
+                **row,
+                "intermediate_outputs": None,
+                "skipped_reason": None,
+                "skipped_detail": None,
+            }
+            scores = {}
         folder = self.root / safe_name(run_config_id)
         path = folder / safe_name(eval_id) / f"{safe_name(item_id)}.md"
         usage = row.get("task_run_usage")
@@ -626,6 +647,8 @@ class TraceWriter:
         self, *, run: dict[str, Any], item_id: str | None
     ) -> tuple[Path, dict[str, Any]]:
         """One train task run's trace (get_task_run, run_task)."""
+        if self.archive:
+            self.archive.write_task_run(run=run, item_id=item_id)
         folder = self.root / TASK_RUNS
         run_id = str(run.get("id") or "unknown")
         usage = run.get("usage")
@@ -659,6 +682,8 @@ class TraceWriter:
 
     def write_expected(self, item_id: str, reference: Any) -> Path:
         """A train item's full expected output, as JSON."""
+        if self.archive:
+            self.archive.write_expected(item_id, reference)
         path = self._inside(self.root / EXPECTED / f"{safe_name(item_id)}.json")
         write_atomic(
             path,
@@ -677,6 +702,8 @@ class TraceWriter:
         item statistics file under it. Each call reads all of them, so two
         gateway processes that write at once lose no item."""
         folder = self.root / safe_name(run_config_id)
+        if self.archive:
+            self.archive.write_stats(run_config_id)
         items = []
         for path in sorted((folder / STATS).glob("*/*.json")):
             try:

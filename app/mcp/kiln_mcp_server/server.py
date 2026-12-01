@@ -4,7 +4,7 @@ desktop app mounts at `MCP_PATH`."""
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, nullcontext, suppress
 from pathlib import Path
 
 import httpx
@@ -13,6 +13,7 @@ from kiln_ai.utils.config import local_api_base_url
 from kiln_server.access.roles import ROLES
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.server import StreamableHTTPASGIApp
+from starlette.datastructures import Headers
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -22,6 +23,7 @@ from kiln_mcp_server.addresses import transport_security_for
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError, TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps, register_call_kiln_api
+from kiln_mcp_server.job_bindings import JobBindings
 from kiln_mcp_server.skill_tool import register_skill_tool
 from kiln_mcp_server.texts import SERVER_INSTRUCTIONS
 
@@ -42,7 +44,8 @@ class McpEndpoint:
     # write lock. The REST calls a tool makes pass through the middleware.
     _git_sync_no_write_lock = True
 
-    def __init__(self, inner: ASGIApp) -> None:
+    def __init__(self, inner: ASGIApp, bindings: JobBindings | None = None) -> None:
+        self._bindings = bindings
         self._inner = inner
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -56,14 +59,41 @@ class McpEndpoint:
             response = Response(status_code=405, headers={"Allow": "POST"})
             await response(scope, receive, send)
             return
+        if role and scope["path"].endswith("/job"):
+            authorization = Headers(scope=scope).get("authorization", "")
+            lease = (
+                self._bindings.connection(role, authorization)
+                if self._bindings
+                else nullcontext(None)
+            )
+            async with lease as bound:
+                if bound is None:
+                    await JSONResponse(
+                        {"message": "An active job grant is required."}, status_code=403
+                    )(scope, receive, send)
+                    return
+                scope.setdefault("state", {})["kiln_job_api"] = bound
+                await self._inner(scope, receive, send)
+            return
+        elif Headers(scope=scope).get("authorization", "").startswith("Bearer kj_"):
+            await JSONResponse(
+                {"message": "Use the bound job endpoint."}, status_code=403
+            )(scope, receive, send)
+            return
         await self._inner(scope, receive, send)
 
 
 class KilnMcpServer:
-    def __init__(self, mcp: FastMCP, tmp_files: TmpFileStore) -> None:
+    def __init__(
+        self, mcp: FastMCP, tmp_files: TmpFileStore, bindings: JobBindings | None = None
+    ) -> None:
+        self._bindings = bindings
+        self.has_job_bindings = bindings is not None
         self._mcp = mcp
         self._tmp_files = tmp_files
-        self.asgi_app = McpEndpoint(StreamableHTTPASGIApp(mcp.session_manager))
+        self.asgi_app = McpEndpoint(
+            StreamableHTTPASGIApp(mcp.session_manager), bindings
+        )
 
     @asynccontextmanager
     async def run(self) -> AsyncIterator[None]:
@@ -85,7 +115,11 @@ class KilnMcpServer:
         )
         try:
             async with self._mcp.session_manager.run():
-                yield
+                if self._bindings is None:
+                    yield
+                else:
+                    async with self._bindings.run():
+                        yield
         finally:
             sweep.cancel()
             with suppress(asyncio.CancelledError):
@@ -93,9 +127,11 @@ class KilnMcpServer:
 
 
 def mcp_routes(server: KilnMcpServer) -> list[Route]:
+    paths = [MCP_PATH, MCP_ROLE_PATH]
+    if server.has_job_bindings:
+        paths.append(MCP_ROLE_PATH + "/job")
     return [
-        Route(path, endpoint=server.asgi_app, include_in_schema=False)
-        for path in (MCP_PATH, MCP_ROLE_PATH)
+        Route(path, endpoint=server.asgi_app, include_in_schema=False) for path in paths
     ]
 
 
@@ -130,6 +166,7 @@ def build_kiln_mcp_server(
     tmp_root: Path,
     ui_origin: str | None = None,
     api_transport: httpx.AsyncBaseTransport | None = None,
+    job_bindings: JobBindings | None = None,
 ) -> KilnMcpServer:
     """Build a new server for `api_app`, bound to `host` and `port`.
 
@@ -167,4 +204,4 @@ def build_kiln_mcp_server(
 
     # Creates mcp.session_manager; the Starlette app it returns is not used.
     mcp.streamable_http_app()
-    return KilnMcpServer(mcp, tmp_files)
+    return KilnMcpServer(mcp, tmp_files, job_bindings)

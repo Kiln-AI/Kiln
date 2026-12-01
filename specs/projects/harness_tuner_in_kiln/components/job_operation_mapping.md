@@ -1,0 +1,46 @@
+# Job-bound MCP operation mapping
+
+The desktop issuer supplies the project, task, job, run state, grant-specific answer store and scratch paths. The API tool accepts the 18 native methods below only when they appear in the job's grant. A private action uses `POST /api/harness_tuner/actions/<operation>` and the corresponding gateway request model. The job server validates arguments and returns the projected operation result. The ten dispatch-specific sets are defined by `ROLE_OPS` and the install/export grants by `SKILL_INSTALLER_TOOLS`. The default desktop connection and pinned stdio path remain independently selectable.
+
+## Native operations
+
+In these paths, `P` stands for `/api/projects/{assigned_project}` and `T` for `P/tasks/{assigned_task}`. Callers supply no query parameters. The server adds the assigned task when asking Kiln for available tools.
+
+| Operation | Kiln method and path | Job behavior |
+| --- | --- | --- |
+| `ping` | GET /ping | Return the native JSON string `pong`. |
+| `get_task` | GET T | Project the assigned task, requirements and schemas. |
+| `list_run_configs` | GET T/run_configs | Apply the job's candidate or parent ID list before returning rows. |
+| `list_prompts`, `get_prompt_text` | GET T/prompts, GET T/gen_prompt/{id} | Restrict generated prompts to safe, scoped sources. |
+| `create_prompt` | POST T/prompts | Save the typed prompt and provenance to the assigned task. |
+| `list_specs`, `get_spec` | GET T/specs, GET T/specs/{id} | Apply the assigned spec list when present. |
+| `list_code_tools`, `get_code_tool` | GET P/code_tools, GET P/code_tools/{id} | Return published project tool data through the profile's read grant. |
+| `list_skills`, `get_skill`, `get_skill_content` | GET P/skills, GET P/skills/{id}, GET P/skills/{id}/content | Return skill metadata or text through the matching API. |
+| `list_available_tools`, `list_documents` | GET P/available_tools, GET P/documents | Bind the tools to the assigned task and project document metadata to names, kinds and tags. |
+| `list_rag_configs`, `get_rag_config` | GET P/rag_configs, GET P/rag_configs/{id} | Project the project's retrieval stages. |
+| `compute_statistics` | POST /api/statistics | Apply the baseline numeric projection to Kiln's calculation on supplied values. |
+
+## Private actions
+
+| Operations | Reason the job needs an action |
+| --- | --- |
+| `get_run_config` | Select the assigned row from Kiln's run-config list. |
+| `list_models`, `get_model_details`, `list_providers` | Combine Kiln's current availability with the trusted run's catalog and model policy. |
+| `list_evals`, `get_eval`, `get_eval_config` | Add frozen train counts, project the judge and bind a description to its assigned eval and current judge. |
+| `get_train_results`, `get_task_run`, `list_train_items`, `get_train_expected`, `get_failure_cards` | Establish train membership and assigned items. Join or paginate evidence and issue job-specific trace files. Baseline review receives its assigned sample without judgment. |
+| `memory_list`, `memory_get`, `memory_summary` | Limit scopes and exclude protected records before counting or fetching them. Builder and probe read the baseline ID from their input. |
+| `memory_create`, `memory_update`, `record_external_defect` | Protect stored and requested workflow tags, record writes and merge typed defect reports using run evidence. |
+| `get_tool_definition`, `get_kiln_task_tool` | Resolve OpenEnv definitions separately and follow permitted task-tool references to their actual instructions and run config. |
+| `list_rag_parts`, `rag_search` | Combine part catalogs with model policy and index budget, or check the retrieval corpus before calling the role-protected search. |
+| `create_run_config`, `validate_input_transform`, `rename_run_config` | Validate assigned parents, model and tool locks, inheritance and transform behavior. Track newly created configs and validate typed writes. |
+| `create_sub_agent`, `run_task` | Construct the related task, config and tool in order, or drive one assigned train input with the run policy, probe budget and persisted receipt. |
+| `create_code_tool`, `test_code_tool`, `trust_code_tools` | Model-authored Python currently requires an unavailable confined executor. Trust can confirm an existing owner grant. |
+| `archive_code_tool`, `archive_skill` | Check the run's ownership record and owner locks before modifying an artifact. |
+| `create_rag_config`, `index_rag_config`, `archive_rag_config` | Check project corpus, models, index budget, ownership and attachment state. Record the stages as they are created. |
+| `create_spec`, `create_eval`, `add_eval_items` | Enforce eval-build opt-in, let trusted code assign split tags and restrict updates to the issue's own new eval. |
+| `create_eval_config`, `set_current_eval_config`, `test_judge`, `run_train_eval` | Enforce issue-owned eval/judge IDs, model policy and train-only jobs. Model-authored Python judges require a confined executor. |
+| `get_val_summary`, `get_answer_part` | Read only the run's code-assembled promotion table or this grant's retained response page. |
+
+For fresh subject runs issued by a bound job, each RAG search applies the project-wide held-out corpus guard. It checks actual index hits before a reranker sees them and checks the returned chunks before the model sees them. Nested task calls and background workers launched by the request inherit this guard. A stored result that could contain historical subject retrieval has no such guarantee. The job withholds affected historical train rows and task-run evidence when held-out splits are present. A fresh checked drive can be read again by its authorized job using its recorded ID.
+
+The installer contributes two additional actions. Builder can install and export, while probe can install. Each operation holds the scratch directory open while copying regular files and checks names, links and byte limits. Export requires a new destination. Installation preserves bundle validation, provenance and the trusted project write. The candidate dispatch remains opt-in pending full parity and the human-run comparisons.

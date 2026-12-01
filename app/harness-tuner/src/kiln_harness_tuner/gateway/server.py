@@ -51,17 +51,38 @@ def load_policy(run_dir: Path) -> ModelPolicy | None:
 
 def load_state(args: argparse.Namespace) -> gw.State:
     run_dir = Path(args.run_dir)
-    state = gw.State(
+    return load_job_state(
         project_id=args.project_id,
         task_id=args.task_id,
         role=args.role,
-        train=TrainSet.load(run_dir / FILE_NAME),
         run_dir=run_dir,
         project_path=Path(args.project_path) if args.project_path else None,
-        policy=load_policy(run_dir),
-        tool_lock=load_tool_lock(run_dir),
         max_concurrent_evals=getattr(args, "max_concurrent_evals", None) or None,
         traces_dir=Path(args.traces_dir) if getattr(args, "traces_dir", None) else None,
+    )
+
+
+def load_job_state(
+    *,
+    project_id: str,
+    task_id: str,
+    role: str,
+    run_dir: Path,
+    project_path: Path | None,
+    max_concurrent_evals: int | None,
+    traces_dir: Path | None,
+) -> gw.State:
+    state = gw.State(
+        project_id=project_id,
+        task_id=task_id,
+        role=role,
+        run_dir=run_dir,
+        train=TrainSet.load(run_dir / FILE_NAME),
+        project_path=project_path,
+        policy=load_policy(run_dir),
+        tool_lock=load_tool_lock(run_dir),
+        max_concurrent_evals=max_concurrent_evals,
+        traces_dir=traces_dir,
         catalog=load_catalog(run_dir),
     )
     state.load_created()
