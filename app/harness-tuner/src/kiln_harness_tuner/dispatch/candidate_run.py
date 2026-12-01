@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +22,7 @@ from pydantic import BaseModel
 from kiln_harness_tuner.gateway.trace_files import traces_dir
 from kiln_harness_tuner.job_connection import (
     JOB_PROFILES,
+    JobConnectionError,
     JobEvidence,
     JobGrant,
     JobRegistration,
@@ -171,7 +173,16 @@ class CandidateRun:
                 eval_build_enabled=self.eval_build_enabled,
                 scope=JobScope.from_dispatch(job, request),
             )
-            async with bind_job(self.control_socket, reg) as grant:
+            lease = AsyncExitStack()
+            try:
+                grant = await lease.enter_async_context(
+                    bind_job(self.control_socket, reg)
+                )
+            except (JobConnectionError, OSError, ValueError) as exc:
+                raise CandidateUnavailable(
+                    f"Kiln could not bind the {job} job. Check the local server and its job control socket."
+                ) from exc
+            try:
                 answers = grant.saved_files_dir.resolve()
                 protected = (
                     self.control_socket.parent.resolve(),
@@ -187,6 +198,15 @@ class CandidateRun:
                         "Kiln returned a saved-answer directory that overlaps a protected path."
                     )
                 yield CandidateSession(job, private, cwd, scratch, host, grant)
+            finally:
+                cancelled = isinstance(sys.exc_info()[1], asyncio.CancelledError)
+                try:
+                    await lease.aclose()
+                except (JobConnectionError, OSError, ValueError) as exc:
+                    if not cancelled:
+                        raise CandidateUnavailable(
+                            f"Kiln did not confirm revocation of the {job} job. Check the local server before retrying."
+                        ) from exc
 
 
 async def verify_candidate(

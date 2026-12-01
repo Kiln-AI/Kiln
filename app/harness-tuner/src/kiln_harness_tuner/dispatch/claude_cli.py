@@ -1184,6 +1184,9 @@ class ClaudeCliDispatcher:
                 f"Use kiln_skill with path {procedure(agent)} and follow the procedure "
                 "and its references. Use only your job's call_kiln_api connection. "
                 f"Granted operations: {', '.join(self._job.grant.actions)}."
+                f" Native API routes by operation (method, path): {json.dumps(self._job.grant.native_routes)}."
+                " For other granted operations use the scoped action path documented in the procedure."
+                f" Unavailable actions: {', '.join(self._job.grant.unavailable_actions) or 'none'}."
             )
         elif self._job is not None:
             if agent not in self._offline_procedures:

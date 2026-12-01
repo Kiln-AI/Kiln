@@ -45,7 +45,11 @@ def grants(monkeypatch, tmp_path):
             endpoint="/mcp/tuner_review/job",
             token="kj_" + "X" * 32 + str(len(issued)),
             saved_files_dir=folder,
-            actions=["get_eval"],
+            actions=["get_eval", "get_task"],
+            native_routes={
+                "get_task": ("GET", "/api/projects/424242100000/tasks/424242100001")
+            },
+            unavailable_actions=["create_code_tool"],
         )
         issued.append((reg, grant))
         yield grant
@@ -77,6 +81,8 @@ async def test_resume_uses_same_bound_job_and_new_attempt_gets_new_scratch(
                 procedure("describe_eval") in stdin_text
                 and "424242100002" in stdin_text
             )
+            assert "/api/projects/424242100000/tasks/424242100001" in stdin_text
+            assert "Unavailable actions: create_code_tool" in stdin_text
             assert "kiln-harness-tuner-knowledge" not in stdin_text
             grant.evidence.skill_result(procedure("describe_eval"), True)
             final = "invalid"
@@ -271,3 +277,64 @@ async def test_missing_referenced_document_blocks_preflight(
     with pytest.raises(CandidateUnavailable, match=r"references/missing\.md"):
         await candidate_run.verify_candidate(session, eval_build_enabled=False)
     assert procedure("eval_build") not in read
+
+
+@pytest.mark.parametrize("failure", ["bind", "close"])
+@pytest.mark.parametrize(
+    "problem", [candidate_run.JobConnectionError, ConnectionResetError, TimeoutError]
+)
+async def test_lease_failure_names_stage_and_cleans_scratch(
+    candidate, tmp_path, monkeypatch, failure, problem
+):
+    scratch = []
+    answers = tmp_path.parent / (tmp_path.name + "-answers")
+    answers.mkdir()
+
+    @asynccontextmanager
+    async def bind(_socket, reg):
+        scratch.append(reg.scratch_dir)
+        if failure == "bind":
+            raise problem("fixture failure")
+        yield JobGrant(
+            profile="tuner_review",
+            endpoint="/mcp/tuner_review/job",
+            token="fixture",
+            saved_files_dir=answers,
+            actions=["ping"],
+        )
+        raise problem("fixture failure")
+
+    monkeypatch.setattr(candidate_run, "bind_job", bind)
+    with pytest.raises(
+        CandidateUnavailable,
+        match="could not bind" if failure == "bind" else "did not confirm revocation",
+    ):
+        async with candidate.session(tmp_path, "preflight", None):
+            assert failure == "close"
+    assert not scratch[0].exists()
+
+
+async def test_cancellation_survives_failed_revocation(
+    candidate, tmp_path, monkeypatch
+):
+    import asyncio
+
+    answers = tmp_path.parent / (tmp_path.name + "-answers")
+    answers.mkdir()
+
+    @asynccontextmanager
+    async def bind(_socket, reg):
+        yield JobGrant(
+            profile="tuner_review",
+            endpoint="/mcp/tuner_review/job",
+            token="fixture",
+            saved_files_dir=answers,
+            actions=["ping"],
+        )
+        raise ConnectionResetError("fixture close")
+
+    monkeypatch.setattr(candidate_run, "bind_job", bind)
+    with pytest.raises(asyncio.CancelledError):
+        async with candidate.session(tmp_path, "preflight", None) as job:
+            raise asyncio.CancelledError()
+    assert not job.scratch.exists()

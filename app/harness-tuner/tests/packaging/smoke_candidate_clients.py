@@ -248,8 +248,8 @@ class Handler(BaseHTTPRequestHandler):
             for t in tools
         )
         call = trial.tool_call() if tools else None
-        if call is None:
-            # A terminal model error ends the CLI without asking a real model to complete.
+        final = self.final_message() if tools and call is None else None
+        if call is None and final is None:
             self.reply(
                 {
                     "error": {
@@ -260,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
                 400,
             )
             return
-        namespace, name, args = call
+        namespace, name, args = call or (None, "", {})
         key = f"call_{trial.step}"
         trial.step += 1
         self.send_response(200)
@@ -284,30 +284,48 @@ class Handler(BaseHTTPRequestHandler):
                     "usage": {"input_tokens": 1, "output_tokens": 1},
                 },
             )
-            anthropic(
-                "content_block_start",
-                index=0,
-                content_block={
-                    "type": "tool_use",
-                    "id": key,
-                    "name": name,
-                    "input": {},
-                },
-            )
-            anthropic(
-                "content_block_delta",
-                index=0,
-                delta={"type": "input_json_delta", "partial_json": json.dumps(args)},
-            )
+            if final is None:
+                anthropic(
+                    "content_block_start",
+                    index=0,
+                    content_block={
+                        "type": "tool_use",
+                        "id": key,
+                        "name": name,
+                        "input": {},
+                    },
+                )
+                anthropic(
+                    "content_block_delta",
+                    index=0,
+                    delta={
+                        "type": "input_json_delta",
+                        "partial_json": json.dumps(args),
+                    },
+                )
+            else:
+                anthropic(
+                    "content_block_start",
+                    index=0,
+                    content_block={"type": "text", "text": ""},
+                )
+                anthropic(
+                    "content_block_delta",
+                    index=0,
+                    delta={"type": "text_delta", "text": final},
+                )
             anthropic("content_block_stop", index=0)
             anthropic(
                 "message_delta",
-                delta={"stop_reason": "tool_use", "stop_sequence": None},
+                delta={
+                    "stop_reason": "tool_use" if final is None else "end_turn",
+                    "stop_sequence": None,
+                },
                 usage={"output_tokens": 1},
             )
             anthropic("message_stop")
         elif trial.kind == "opencode":
-            for delta, stop in [
+            chunks = [
                 (
                     {
                         "role": "assistant",
@@ -326,7 +344,10 @@ class Handler(BaseHTTPRequestHandler):
                     None,
                 ),
                 ({}, "tool_calls"),
-            ]:
+            ]
+            if final is not None:
+                chunks = [({"role": "assistant", "content": final}, None), ({}, "stop")]
+            for delta, stop in chunks:
                 self.event(
                     None,
                     {
@@ -360,20 +381,44 @@ class Handler(BaseHTTPRequestHandler):
                 "name": name,
                 "arguments": json.dumps(args),
             }
+            if final is not None:
+                item = {
+                    "type": "message",
+                    "id": "message_" + key,
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {"type": "output_text", "text": final, "annotations": []}
+                    ],
+                }
             if namespace:
                 item["namespace"] = namespace
             responses("response.created", response=response)
-            responses(
-                "response.output_item.added",
-                output_index=0,
-                item={**item, "arguments": ""},
-            )
-            responses(
-                "response.function_call_arguments.delta",
-                output_index=0,
-                item_id=item["id"],
-                delta=item["arguments"],
-            )
+            if final is None:
+                responses(
+                    "response.output_item.added",
+                    output_index=0,
+                    item={**item, "arguments": ""},
+                )
+                responses(
+                    "response.function_call_arguments.delta",
+                    output_index=0,
+                    item_id=item["id"],
+                    delta=item["arguments"],
+                )
+            else:
+                responses(
+                    "response.output_item.added",
+                    output_index=0,
+                    item={**item, "content": []},
+                )
+                responses(
+                    "response.output_text.delta",
+                    output_index=0,
+                    content_index=0,
+                    item_id=item["id"],
+                    delta=final,
+                )
             responses("response.output_item.done", output_index=0, item=item)
             responses(
                 "response.completed",
@@ -385,6 +430,50 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
         self.wfile.flush()
+
+    def final_message(self) -> str | None:
+        return None
+
+
+def configure_model(
+    kind: str, host: str, root: Path, argv: list[str], env: dict[str, str]
+) -> None:
+    if kind == "claude":
+        env.update(
+            {
+                "ANTHROPIC_BASE_URL": host,
+                "ANTHROPIC_API_KEY": "fixture",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "CLAUDE_CONFIG_DIR": str(root / "claude"),
+            }
+        )
+    elif kind == "codex":
+        env["OPENAI_API_KEY"] = "fixture"
+        provider = {
+            "name": "Fixture",
+            "base_url": host,
+            "wire_api": "responses",
+            "request_max_retries": 0,
+            "stream_max_retries": 0,
+        }
+        argv[-3:-3] = [
+            "-c",
+            'model_provider="fixture"',
+            "-c",
+            "model_providers.fixture=" + toml_value(provider),
+        ]
+    else:
+        config = root / "opencode.json"
+        contents = json.loads(config.read_text())
+        contents["provider"] = {
+            "fixture": {
+                "npm": "@ai-sdk/openai-compatible",
+                "name": "Fixture",
+                "options": {"baseURL": host, "apiKey": "fixture"},
+                "models": {"test": {"name": "Fixture"}},
+            }
+        }
+        config.write_text(json.dumps(contents))
 
 
 def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
@@ -455,42 +544,7 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
             "XDG_CONFIG_HOME": str(root / "config"),
         }
     )
-    if kind == "claude":
-        env.update(
-            {
-                "ANTHROPIC_BASE_URL": host,
-                "ANTHROPIC_API_KEY": "fixture",
-                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-                "CLAUDE_CONFIG_DIR": str(root / "claude"),
-            }
-        )
-    elif kind == "codex":
-        env["OPENAI_API_KEY"] = "fixture"
-        provider = {
-            "name": "Fixture",
-            "base_url": host,
-            "wire_api": "responses",
-            "request_max_retries": 0,
-            "stream_max_retries": 0,
-        }
-        argv[-3:-3] = [
-            "-c",
-            'model_provider="fixture"',
-            "-c",
-            "model_providers.fixture=" + toml_value(provider),
-        ]
-    else:
-        config = root / "opencode.json"
-        contents = json.loads(config.read_text())
-        contents["provider"] = {
-            "fixture": {
-                "npm": "@ai-sdk/openai-compatible",
-                "name": "Fixture",
-                "options": {"baseURL": host, "apiKey": "fixture"},
-                "models": {"test": {"name": "Fixture"}},
-            }
-        }
-        config.write_text(json.dumps(contents))
+    configure_model(kind, host, root, argv, env)
     assert TOKEN not in " ".join(argv) and TOKEN not in env.values()
     finished = subprocess.run(
         argv,

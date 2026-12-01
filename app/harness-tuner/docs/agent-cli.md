@@ -659,6 +659,16 @@ reviews. A line marked `SKIP` names a missing executable.
 uv run --package kiln-harness-tuner python app/harness-tuner/tests/packaging/smoke_candidate_clients.py claude codex opencode
 ```
 
+The desktop integration test boots a real local server with a temporary
+project. Each installed client uses a deterministic loopback model, reads its
+role through the actual Kiln tool, fetches the assigned task and submits a
+request outside its grant. The test checks the server's receipts and reuses
+each revoked bearer to verify that Kiln refuses it.
+
+```
+KILN_TEST_INSTALLED_JOB_CLIS=1 uv run python -m pytest -q app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py
+```
+
 For each real comparison, choose the same signed-in CLI, explicit model,
 effort, guidance, model policy, time limit and budget on both runs.
 Use a fresh demo copy for each invocation. Start both from the same Kiln
