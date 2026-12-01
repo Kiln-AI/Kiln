@@ -7,9 +7,11 @@ import secrets
 import traceback
 import uuid
 from collections.abc import Hashable
+from contextvars import copy_context
 from datetime import datetime
 from typing import Any
 
+from kiln_ai.tools.retrieval_guard import RagSearchGuardFactory, rag_search_guard
 from pydantic import BaseModel
 
 from . import error_log
@@ -99,6 +101,7 @@ class JobRegistry:
         self._completion_events: dict[str, asyncio.Event] = {}
         # Dedupe key per job (JobWorker.dedupe_key), for jobs whose worker defines one.
         self._dedupe_keys: dict[str, Hashable] = {}
+        self._retrieval_guards: dict[str, RagSearchGuardFactory] = {}
         self._running_count = 0
         self.events = JobEventBus(snapshot_provider=self._snapshot)
 
@@ -179,12 +182,13 @@ class JobRegistry:
     ) -> JobRecord:
         worker = self.worker_for(type_name)
         validated = self._validate_params(worker, params)
+        guard = rag_search_guard.get()
         dedupe_key = worker.dedupe_key(validated)
         properties = await self._describe(worker, validated)
         # No await from here to the insertion below, so two concurrent creates
         # cannot both miss each other's job.
         if dedupe_key is not None:
-            existing = self._unfinished_job_with_key(type_name, dedupe_key)
+            existing = self._unfinished_job_with_key(type_name, dedupe_key, guard)
             if existing is not None:
                 return existing
         job_id = self._fresh_job_id()
@@ -199,6 +203,8 @@ class JobRegistry:
             supports_pause=worker.pausable(validated),
         )
         self._jobs[job_id] = job
+        if guard is not None:
+            self._retrieval_guards[job_id] = guard
         if dedupe_key is not None:
             self._dedupe_keys[job_id] = dedupe_key
         self._pending_ids.append(job_id)
@@ -206,8 +212,24 @@ class JobRegistry:
         self._dispatch_pending()
         return job
 
+    def result_under_guard(
+        self, job_id: str, guard: RagSearchGuardFactory
+    ) -> JobRecord | None:
+        """Only a worker return sets result. Reconciliation against disk does not."""
+        job = self._jobs.get(job_id)
+        if (
+            guard is not None
+            and self._retrieval_guards.get(job_id) is guard
+            and job is not None
+            and job.status == BackgroundJobStatus.SUCCEEDED
+            and job.run_id
+            and job.result is not None
+        ):
+            return job
+        return None
+
     def _unfinished_job_with_key(
-        self, type_name: str, dedupe_key: Hashable
+        self, type_name: str, dedupe_key: Hashable, guard: RagSearchGuardFactory | None
     ) -> JobRecord | None:
         """An unfinished (pending, running or paused) job of this type with this key."""
         for job_id, key in self._dedupe_keys.items():
@@ -216,6 +238,7 @@ class JobRegistry:
                 job is not None
                 and job.type == type_name
                 and key == dedupe_key
+                and self._retrieval_guards.get(job_id) is guard
                 and not job.status.is_terminal
             ):
                 return job
@@ -293,7 +316,12 @@ class JobRegistry:
         self._touch(job)
         self._running_count += 1
         self._emit(job)
-        task = asyncio.create_task(self._supervise(job.id, worker, run_id))
+        # The task releasing a slot or resuming a job need not be its creator.
+        context = copy_context()
+        context.run(rag_search_guard.set, self._retrieval_guards.get(job.id))
+        task = asyncio.create_task(
+            self._supervise(job.id, worker, run_id), context=context
+        )
         self._tasks[job.id] = task
 
     async def _supervise(self, job_id: str, worker: JobWorker, run_id: str) -> None:
@@ -487,6 +515,7 @@ class JobRegistry:
         self._remove_pending(job_id)
         self._completion_events.pop(job_id, None)
         self._dedupe_keys.pop(job_id, None)
+        self._retrieval_guards.pop(job_id, None)
         if job.run_id is not None:
             error_log.delete_errors(job.run_id)
         self.events.publish_deleted(job_id, job.type, job.project_id)
@@ -551,7 +580,11 @@ class JobRegistry:
             return False
         params = worker.params_model.model_validate(job.params)
         try:
-            derived = await worker.compute_state(params)
+            token = rag_search_guard.set(self._retrieval_guards.get(job.id))
+            try:
+                derived = await worker.compute_state(params)
+            finally:
+                rag_search_guard.reset(token)
         except Exception:
             # compute_state may touch on-disk entities (project/task/eval) that
             # could be deleted or transiently unavailable. A failure here must

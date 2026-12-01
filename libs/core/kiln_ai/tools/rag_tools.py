@@ -1,7 +1,5 @@
-from collections.abc import Callable, Sequence
-from contextvars import ContextVar
 from functools import cached_property
-from typing import List, Protocol, TypedDict
+from typing import List, TypedDict
 
 from pydantic import BaseModel
 
@@ -29,6 +27,7 @@ from kiln_ai.tools.base_tool import (
     ToolCallDefinition,
     ToolCallResult,
 )
+from kiln_ai.tools.retrieval_guard import RagSearchGuard, rag_search_guard
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.rag_utils import (
     convert_search_results_to_rerank_input,
@@ -58,22 +57,6 @@ def format_search_results(search_results: List[SearchResult]) -> str:
             )
         )
     return "\n=========\n".join([result.serialize() for result in results])
-
-
-class RagSearchGuard(Protocol):
-    async def require_safe_retrieval(
-        self, project: Project, rag_config: RagConfig
-    ) -> None: ...
-    async def require_retrieved_chunks(
-        self, results: Sequence[SearchResult]
-    ) -> None: ...
-
-
-# Optional request context, inherited by nested task tools and background eval jobs.
-# One guard instance per query keeps concurrent searches' checked corpora separate.
-rag_search_guard: ContextVar[Callable[[], RagSearchGuard] | None] = ContextVar(
-    "rag_search_guard", default=None
-)
 
 
 class RagParams(TypedDict):

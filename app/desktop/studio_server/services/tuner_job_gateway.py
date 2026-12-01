@@ -14,7 +14,8 @@ from kiln_server.access.withheld import WithheldItems
 
 from kiln_harness_tuner.gateway import ops
 from kiln_harness_tuner.job_connection import JOB_PROFILES, JobRegistration, JobScope
-from kiln_harness_tuner.sub_agents import calls_no_tool
+from kiln_harness_tuner.kiln import KilnError
+from kiln_harness_tuner.sub_agents import calls_no_tool, read_sub_agent
 
 
 @dataclass
@@ -98,16 +99,36 @@ class JobGateway(ops.Gateway):
         if isinstance(props, dict):
             pending = ops._rc_tool_ids(props)
             seen: set[str] = set()
-            children: dict[str, list[str]] = {}
             while pending:
                 tool_id = pending.pop()
                 if tool_id.startswith(ops.RAG_TOOL_PREFIX):
                     break
-                if tool_id not in seen and tool_id.startswith(
-                    (ops.KILN_TASK_TOOL_PREFIX, ops.CODE_TOOL_PREFIX)
-                ):
-                    seen.add(tool_id)
-                    pending.extend(await self._tools_of(tool_id, children))
+                if tool_id in seen:
+                    continue
+                seen.add(tool_id)
+                try:
+                    if tool_id.startswith(ops.KILN_TASK_TOOL_PREFIX):
+                        sub = await read_sub_agent(
+                            self.call, self.s.project_id, tool_id, with_task=False
+                        )
+                        if sub is None or not isinstance(
+                            (sub.run_config or {}).get("run_config_properties"), dict
+                        ):
+                            break
+                        pending.extend(ops._rc_tool_ids(sub.properties))
+                    elif tool_id.startswith(ops.CODE_TOOL_PREFIX):
+                        rid = tool_id.removeprefix(ops.CODE_TOOL_PREFIX)
+                        tool = await self.call(
+                            "GET", f"{self.s.project}/code_tools/{rid}"
+                        )
+                        if not isinstance(tool, dict) or not isinstance(
+                            tool.get("tool_allowlist"), list
+                        ):
+                            break
+                        pending.extend(tool["tool_allowlist"])
+                except KilnError:
+                    # An unresolved reference leaves the recorded run’s tool access unknown.
+                    break
             else:
                 return
 

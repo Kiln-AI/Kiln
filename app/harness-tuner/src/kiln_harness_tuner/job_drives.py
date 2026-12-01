@@ -124,6 +124,21 @@ def eval_of_item(
     return min(found) if found else None
 
 
+def judged_drive_row(response: Any, item_id: str) -> dict[str, Any] | None:
+    """The stored score/trace a judged drive would reuse for this item."""
+    from kiln_harness_tuner.analysis import flatten_result_row
+
+    rows = response.get("results") if isinstance(response, dict) else response
+    for raw in rows or []:
+        row = flatten_result_row(raw)
+        if (
+            isinstance(row, dict)
+            and str(row.get("eval_input_id") or row.get("dataset_id")) == item_id
+        ):
+            return row
+    return None
+
+
 def run_from_result_row(row: Mapping[str, Any]) -> dict[str, Any]:
     """A stored eval-run row (flat) in the shape `POST …/run` returns a
     task run: `usage`, `output.output`, `trace`."""
@@ -450,8 +465,6 @@ class EvalJobDriver:
     async def _judged_run(
         self, eval_id: str, config_id: str, rc_id: str, split: str, item_id: str
     ) -> EvalJobDrive:
-        from kiln_harness_tuner.analysis import flatten_result_row
-
         try:
             response = await self._call(
                 "GET",
@@ -461,13 +474,8 @@ class EvalJobDriver:
             )
         except KilnError as exc:
             return EvalJobDrive(run=None, error=error_text(exc), judged=True)
-        rows = response.get("results") if isinstance(response, dict) else response
-        for raw in rows or []:
-            row = flatten_result_row(raw)
-            if not isinstance(row, dict):
-                continue
-            if str(row.get("eval_input_id") or row.get("dataset_id")) != item_id:
-                continue
+        row = judged_drive_row(response, item_id)
+        if row is not None:
             return EvalJobDrive(
                 run=run_from_result_row(row),
                 judged=True,

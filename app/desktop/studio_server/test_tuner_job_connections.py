@@ -114,6 +114,7 @@ async def server(tmp_path, monkeypatch, subject_fixture):
         ),
     )
     kiln = FastAPI()
+    subject_fixture["app"] = kiln
     calls = []
 
     @kiln.get("/ping")
@@ -123,7 +124,12 @@ async def server(tmp_path, monkeypatch, subject_fixture):
     @kiln.get("/api/projects/project/tasks/task")
     def task(request: Request):
         calls.append(request.headers.get("X-Kiln-Role"))
-        return {"id": "task", "name": "Assigned task", "extra_secret": "hidden"}
+        return {
+            "id": "task",
+            "name": "Assigned task",
+            "extra_secret": "hidden",
+            "turn_mode": subject_fixture.get("turn_mode"),
+        }
 
     @kiln.get("/api/projects/project/tasks/task/evals/eval")
     def evaluation():
@@ -790,7 +796,174 @@ async def test_subject_search_checks_hits_before_reranking_and_stored_evidence(
             {"eval_id": "eval", "run_config_id": "parent"},
         )
         assert historical["status_code"] == 403, historical
+
+        @subject_fixture["app"].get(
+            "/api/projects/project/tool_servers/unpinned/config"
+        )
+        def task_reference():
+            return {
+                "type": "kiln_task",
+                "properties": {"task_id": "task", "run_config_id": "missing-config"},
+            }
+
+        for missing in ["kiln_task::deleted", "kiln_task::unpinned"]:
+            subject_fixture["properties"] = {"tools_config": {"tools": [missing]}}
+            reply = await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "get_train_results",
+                {"eval_id": "eval", "run_config_id": "parent"},
+            )
+            assert reply["status_code"] == 403, (missing, reply)
+        subject_fixture["historical"] = False
+        reply = await tool(
+            client,
+            grant,
+            "POST",
+            ACTION_PREFIX + "get_train_results",
+            {"eval_id": "eval", "run_config_id": "parent"},
+        )
+        assert reply["status_code"] == 200, reply
         assert not list(grant.saved_files_dir.rglob("result-selected*"))
     # An ordinary subject search retains the default execution behavior.
     hit.chunk_text = "A stale fixture fragment"
     assert (await subject.search("query"))[0].chunk_text == hit.chunk_text
+
+
+@pytest.mark.parametrize("origin", ["worker", "substitution", "judged_history"])
+async def test_drive_certifies_only_its_worker_result(
+    tmp_path, server, subject_fixture, monkeypatch, origin
+):
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+    from kiln_server.access.withheld import WithheldItems
+
+    from app.desktop.studio_server.jobs.registry import JobRegistry
+    from app.desktop.studio_server.jobs.workers.eval import (
+        DrivenTaskRun,
+        EvalJobParams,
+        EvalJobResult,
+        EvalJobWorker,
+    )
+
+    client, socket, _ = server
+    reg = registration(tmp_path, "probe")
+    reg.scope.items.append("selected")
+    reg.scope.samples["eval"] = ["selected"]
+    TrainSet(
+        eval_inputs=frozenset({"selected"}), per_eval={"eval": frozenset({"selected"})}
+    ).write(reg.run_dir / FILE_NAME)
+    task = Task.from_id_and_parent_path("task", reg.project_path / "project.kiln")
+    path = task.path.parent / "eval_inputs" / "selected" / "eval_input.kiln"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "id": "selected",
+                "data": {
+                    "type": "single_turn",
+                    "user_message": {"text": "Train item."},
+                },
+            }
+        )
+    )
+    (reg.run_dir / "gateway_created.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "checked_drive:old",
+                "kind": "checked_drive",
+                "split": "meta",
+                "eval_id": "item",
+            }
+        )
+        + "\n"
+    )
+    registry = JobRegistry()
+    seen = []
+
+    class FixtureWorker(EvalJobWorker):
+        async def describe(self, params):
+            return None
+
+        async def compute_state(self, params):
+            return None
+
+        async def run(self, params, ctx):
+            seen.append(rag_search_guard.get())
+            return EvalJobResult(
+                total=1,
+                success=1,
+                error=0,
+                driven_runs=[
+                    DrivenTaskRun(
+                        item_source="eval_input",
+                        item_id="selected",
+                        task_run_id="fresh",
+                    )
+                ],
+            )
+
+    registry.register_type(FixtureWorker)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.tuner_job_drives.job_registry", registry
+    )
+    monkeypatch.setattr(
+        WithheldItems,
+        "for_task",
+        classmethod(lambda cls, task, splits: SimpleNamespace(inputs=[True], runs=[])),
+    )
+    subject_fixture["turn_mode"] = "multiturn"
+    backend = subject_fixture["app"]
+
+    @backend.post("/api/jobs/evals/run")
+    async def start(params: EvalJobParams):
+        if origin == "judged_history" and params.judge is False:
+            from fastapi import HTTPException
+
+            raise HTTPException(400, "V2 judge required")
+        job = await registry.create("eval", params, project_id="project")
+        return {"job_id": job.id}
+
+    @backend.post("/api/jobs/wait")
+    async def wait(request: Request):
+        job = await registry.wait((await request.json())["ids"][0], 1)
+        record = job.model_dump(mode="json")
+        if origin == "substitution":
+            record["result"]["driven_runs"][0]["task_run_id"] = "old"
+        if origin == "judged_history":
+            subject_fixture["historical"] = True
+            subject_fixture["properties"] = {
+                "tools_config": {"tools": ["kiln_tool::rag::old"]}
+            }
+        return [record]
+
+    @backend.get("/api/projects/project/tasks/task/runs/{run_id}")
+    def record(run_id: str):
+        return {
+            "id": run_id,
+            "eval_source": {"source_type": "eval_input", "source_id": "selected"},
+            "output": {"output": "Fixture answer."},
+            "trace": [{"role": "tool", "content": "Fixture retrieval."}],
+        }
+
+    async with bind_job(socket, reg) as grant:
+        reply = await tool(
+            client,
+            grant,
+            "POST",
+            ACTION_PREFIX + "run_task",
+            {"run_config_id": "parent", "item_id": "selected"},
+        )
+        assert seen and seen[0] is not None, reply
+        if origin != "worker":
+            assert reply["status_code"] == 403, reply
+            assert (
+                "checked_drive_v2:old"
+                not in (reg.run_dir / "gateway_created.jsonl").read_text()
+            )
+        else:
+            assert reply["status_code"] == 200 and reply["body"]["id"] == "fresh", reply
+            cached = await tool(
+                client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
+            )
+            assert cached["status_code"] == 200, cached

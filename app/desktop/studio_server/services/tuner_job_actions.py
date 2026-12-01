@@ -2,15 +2,20 @@
 
 import asyncio
 import re
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from kiln_ai.datamodel import Project
 from kiln_ai.memory.memory_store import MemoryStore
-from kiln_ai.tools.rag_tools import rag_search_guard
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from pydantic import ValidationError
 
 from app.desktop.studio_server.services.tuner_job_bundles import run_bundle_action
+from app.desktop.studio_server.services.tuner_job_drives import (
+    CheckedDrive,
+    DriveExecution,
+)
 from app.desktop.studio_server.services.tuner_job_gateway import (
     JobEvalAccess,
     JobGateway,
@@ -18,6 +23,7 @@ from app.desktop.studio_server.services.tuner_job_gateway import (
 from kiln_harness_tuner.gateway import models, ops
 from kiln_harness_tuner.gateway.hook import SKILL_INSTALLER_TOOLS
 from kiln_harness_tuner.job_connection import JobRegistration
+from kiln_harness_tuner.job_drives import error_text, judged_drive_row
 from kiln_harness_tuner.kiln import KilnAPIError, KilnClient
 
 ACTION_PREFIX = "/api/harness_tuner/actions/"
@@ -90,6 +96,8 @@ class JobActions:
     ) -> None:
         self.revoked = False
         self.registration = registration
+        self.retrieval_guard = partial(JobEvalAccess, registration)
+        self.drive: DriveExecution | None = None
         self.client = client
         self.gateway = JobGateway(self._trusted_call, state, registration.scope)
         self.native_gateway = ops.Gateway(profile_client.call, state)
@@ -132,6 +140,7 @@ class JobActions:
             and path.split("/")[3] != self.registration.project_id
         ):
             raise ops.GatewayError("This project is outside the job assignment.")
+        reservation = None
         if (
             self.registration.job == "probe"
             and method == "POST"
@@ -145,8 +154,9 @@ class JobActions:
             )
             if scope.max_drives is None or count >= scope.max_drives:
                 raise ops.GatewayError("This probe has exhausted its drive budget.")
+            reservation = f"probe_drive:{scope.item_key}:{count}"
             state.record(
-                f"probe_drive:{scope.item_key}:{count}",
+                reservation,
                 "probe_drive",
                 "meta",
                 scope.item_key or "",
@@ -154,19 +164,44 @@ class JobActions:
             # A lost response may follow a successful paid drive. Never issue a
             # second POST on the strength of the same reservation.
             options["retries"] = False
-        result = await self.client.call(method, path, query_params, body, **options)
+        try:
+            result = await self.client.call(method, path, query_params, body, **options)
+        except KilnAPIError as exc:
+            # The API validates judge compatibility before creating a job. The driver's
+            # supported fallback still has its one drive; an ambiguous reply remains charged.
+            if (
+                reservation
+                and path == "/api/jobs/evals/run"
+                and body.get("judge") is False
+                and exc.status_code == 400
+                and "V2 judge" in error_text(exc)
+            ):
+                self.gateway.s.record(reservation, "probe_drive_refused", "meta")
+            raise
+        if self.drive is not None and method == "POST":
+            self.drive.observe(self.gateway.s, self.retrieval_guard, path, body, result)
+        if self.drive is not None and method == "GET" and path.endswith("/results"):
+            # A judged drive can reuse an old score and its task-run trace.
+            row = judged_drive_row(result, self.drive.request.item_id)
+            if row is not None:
+                await self.gateway.require_historical_evidence(
+                    self.drive.request.run_config_id, [row]
+                )
         if (
             method == "GET"
             and path.startswith(self.gateway.s.base + "/runs/")
             and isinstance(result, dict)
         ):
+            if str(result.get("id")) != path.rsplit("/", 1)[-1]:
+                raise ops.GatewayError(
+                    "The task run does not match the requested trace."
+                )
             output = result.get("output")
             source = output.get("source") if isinstance(output, dict) else None
             source = source if isinstance(source, dict) else {}
-            receipt = self.gateway.s.created.get(
-                "checked_drive:" + str(result.get("id"))
-            )
-            if receipt is None and source.get("type") != "human":
+            if not CheckedDrive.read(self.gateway.s, result) and (
+                source.get("type") != "human" or result.get("trace")
+            ):
                 await self.gateway.require_historical_evidence(
                     source.get("run_config_id"), [result]
                 )
@@ -310,7 +345,7 @@ class JobActions:
         async with self.lock:
             if self.revoked:
                 raise ops.GatewayError("This job has ended.")
-            token = rag_search_guard.set(lambda: JobEvalAccess(self.registration))
+            token = rag_search_guard.set(self.retrieval_guard)
             try:
                 return await self._call(method, path, body)
             finally:
@@ -441,7 +476,12 @@ class JobActions:
             if op.startswith("memory_") or op == "rag_search"
             else self.gateway
         )
-        result = await getattr(gateway, op)(model)
+        if isinstance(model, models.RunTaskRequest):
+            self.drive = DriveExecution(model)
+        try:
+            result = await getattr(gateway, op)(model)
+        finally:
+            self.drive = None
         values = (
             [row.model_dump(mode="json") for row in result]
             if isinstance(result, list)
@@ -464,12 +504,6 @@ class JobActions:
                     f"job_judge:{created_id}", "judge_owner", "meta", args["eval_id"]
                 )
             elif op == "run_task":
-                state.record(
-                    f"checked_drive:{created_id}",
-                    "checked_drive",
-                    "meta",
-                    scope.item_key or "",
-                )
                 state.record(
                     f"job_drive:{created_id}",
                     "drive_owner",
