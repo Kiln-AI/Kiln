@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kiln_server.custom_errors import connect_custom_errors
-from kiln_server.utils.agent_checks import MCP_POLICY_KEY
+from kiln_server.utils.agent_checks import CHAT, TUNER_BUILD, TUNER_PLAN, route_roles
 from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
 from pydantic import BaseModel
 
@@ -191,6 +191,6 @@ def test_the_providers_list_marks_connected_ones(client):
 def test_each_route_is_open_to_agents_and_not_mcp_blocked(app, path):
     operation = app.openapi()["paths"][path]["get"]
     assert operation["x-agent-policy"] == ALLOW_AGENT["x-agent-policy"]
-    assert MCP_POLICY_KEY not in operation
+    assert route_roles(operation) == CHAT | TUNER_BUILD | TUNER_PLAN
     assert operation["tags"] == ["Providers & Models"]
     assert operation["summary"] and operation["description"]

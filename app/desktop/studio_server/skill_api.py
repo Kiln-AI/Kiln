@@ -21,11 +21,16 @@ from kiln_server.custom_errors import not_found_error
 from kiln_server.document_api import OpenFileResponse
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    NO_MCP,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    TUNER_TRAIN,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 from pydantic import BaseModel, Field
 
@@ -153,7 +158,9 @@ def _bundle_folder(project_id: str, skill_id: str) -> Iterator[Directory]:
 
 def connect_skill_api(app: FastAPI):
     @app.get(
-        "/api/projects/{project_id}/skills", tags=["Skills"], openapi_extra=ALLOW_AGENT
+        "/api/projects/{project_id}/skills",
+        tags=["Skills"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_skills(
         project_id: Annotated[
@@ -167,7 +174,7 @@ def connect_skill_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/skills/{skill_id}",
         tags=["Skills"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_skill(
         project_id: Annotated[
@@ -184,7 +191,7 @@ def connect_skill_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/skills/{skill_id}/content",
         tags=["Skills"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_skill_content(
         project_id: Annotated[
@@ -211,7 +218,9 @@ def connect_skill_api(app: FastAPI):
         return SkillContentResponse(skill_md=skill_md, body=body)
 
     @app.post(
-        "/api/projects/{project_id}/skills", tags=["Skills"], openapi_extra=ALLOW_AGENT
+        "/api/projects/{project_id}/skills",
+        tags=["Skills"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_skill(
         project_id: Annotated[
@@ -241,7 +250,7 @@ def connect_skill_api(app: FastAPI):
         "/api/projects/{project_id}/skills/from_folder",
         summary="Create Skill From Folder",
         tags=["Skills"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def create_skill_from_folder(
         project_id: Annotated[
@@ -299,7 +308,7 @@ def connect_skill_api(app: FastAPI):
         "/api/projects/{project_id}/skills/{skill_id}/files",
         summary="List Skill Files",
         tags=["Skills"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def list_project_skill_files(
         project_id: Annotated[
@@ -325,7 +334,7 @@ def connect_skill_api(app: FastAPI):
         "/api/projects/{project_id}/skills/{skill_id}/files/{path:path}",
         summary="Get Skill File",
         tags=["Skills"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
         response_class=PlainTextResponse,
     )
     async def get_skill_file(
@@ -358,8 +367,12 @@ def connect_skill_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/skills/{skill_id}",
         tags=["Skills"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit skill? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit skill? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            TUNER_BUILD,
         ),
     )
     async def update_skill(
@@ -392,7 +405,7 @@ def connect_skill_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/skills/{skill_id}/open_enclosing_folder",
         tags=["Skills"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def open_skill_enclosing_folder(
         project_id: Annotated[

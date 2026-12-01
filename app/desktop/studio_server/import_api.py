@@ -4,7 +4,7 @@ from tkinter import filedialog
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
-from kiln_server.utils.agent_checks.policy import DENY_AGENT, with_mcp_deny
+from kiln_server.utils.agent_checks import DENY_AGENT, NO_MCP, roles
 from pydantic import BaseModel
 
 
@@ -16,7 +16,7 @@ def connect_import_api(app: FastAPI, tk_root: tk.Tk | None = None):
     @app.get(
         "/api/select_kiln_file",
         tags=["Settings & Utilities"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def select_kiln_file(
         title: Annotated[

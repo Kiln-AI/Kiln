@@ -474,3 +474,22 @@ def test_by_id_lookup_skips_a_sibling_deleted_mid_scan(
         Memory, "load_from_file", classmethod(load_after_sibling_deleted)
     )
     assert [m.id for m in store.get_memories([target.id])] == [target.id]
+
+
+def test_excluded_tag_hides_records_before_paging_and_counts(store, project):
+    for index, tags in enumerate(([], ["visible"], ["visible", "also_visible"])):
+        add(project, f"Visible {index}", "project", index, tags=tags)
+    pages = [store.list_memories(limit=1, offset=i) for i in range(3)]
+    summary = store.memory_summary()
+    hidden = add(project, "Hidden", "project", 5, tags=["val", "visible"])
+    add(project, "Hidden scope", "other", 6, tags=["val"])
+
+    for i, page in enumerate(pages):
+        assert store.list_memories(limit=1, offset=i, exclude_tags={"val"}) == page
+    assert store.memory_summary(exclude_tags={"val"}) == summary
+    assert store.get_memories([hidden.id], exclude_tags={"val"}) == []
+    with pytest.raises(MemoryNotFoundError):
+        store.update_memory(hidden.id, overview="Changed", exclude_tags={"val"})
+    with pytest.raises(MemoryNotFoundError):
+        store.delete_memory(hidden.id, exclude_tags={"val"})
+    assert store.get_memories([hidden.id])[0].overview == "Hidden"

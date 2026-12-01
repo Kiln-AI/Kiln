@@ -4952,6 +4952,9 @@ export interface paths {
          *     503 means that a project file was not readable, for example while another
          *     job wrote it. Send the request again.
          *
+         *     A caller that cannot read a split's results can still start a job on that split.
+         *     The user can see the result of a test split in the Kiln app, in the compare view.
+         *
          *     With `judge` false the job drives every selected item again and judges
          *     nothing: read `result.driven_runs` for the task runs, and each task run's
          *     `usage` for the agent's cost and latency. For a multi-turn item, add the task
@@ -5131,6 +5134,26 @@ export interface paths {
          * @description Cancel a background job.
          */
         post: operations["cancel_job_api_jobs__id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get MCP Connection Info
+         * @description List MCP connection paths and the folders where each role saves API responses.
+         */
+        get: operations["get_mcp_info_api_mcp_info_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10826,6 +10849,26 @@ export interface components {
             core_requirement: string;
             /** Malicious Examples */
             malicious_examples: string;
+        };
+        /** McpInfo */
+        McpInfo: {
+            /** Default Role */
+            default_role: string;
+            /** Default Url Path */
+            default_url_path: string;
+            /** Roles */
+            roles: components["schemas"]["McpRoleInfo"][];
+        };
+        /** McpRoleInfo */
+        McpRoleInfo: {
+            /** Role */
+            role: string;
+            /** Url Path */
+            url_path: string;
+            /** Saved Files Folder */
+            saved_files_folder: string;
+            /** Saved Files Folder Real */
+            saved_files_folder_real: string;
         };
         /**
          * McpRunConfigProperties
@@ -25880,6 +25923,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mcp_info_api_mcp_info_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpInfo"];
                 };
             };
         };

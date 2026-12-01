@@ -91,16 +91,22 @@ from kiln_ai.utils.mime_type import guess_mime_type
 from kiln_ai.utils.name_generator import generate_memorable_name
 from pydantic import BaseModel, Field, PositiveInt, model_validator
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import dangling_reference_error, not_found_error
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    NO_MCP,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    EvalData,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 
 logger = logging.getLogger(__name__)
@@ -1000,7 +1006,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/documents/bulk",
         summary="Bulk Create Documents",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_documents_bulk(
         project_id: Annotated[
@@ -1108,7 +1114,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/documents",
         summary="List Documents",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_documents(
         project_id: Annotated[
@@ -1139,7 +1145,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/extractions",
         summary="List Extractions for Extractor Config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extractions_for_extractor_config(
         project_id: Annotated[
@@ -1185,7 +1191,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/documents/tags",
         summary="List Document Tags",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_document_tags(
         project_id: Annotated[
@@ -1205,7 +1211,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/documents/tag_counts",
         summary="Get Document Tag Counts",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_document_tag_counts(
         project_id: Annotated[
@@ -1227,7 +1233,7 @@ def connect_document_api(app: FastAPI):
         "/api/projects/{project_id}/documents/{document_id}",
         summary="Get Document",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_document(
         project_id: Annotated[
@@ -1247,8 +1253,11 @@ def connect_document_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/documents/{document_id}",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit document? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit document? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def patch_document(
@@ -1284,7 +1293,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/documents/edit_tags",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def edit_tags(
         project_id: Annotated[
@@ -1354,7 +1363,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_extractor_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_extractor_config(
         project_id: Annotated[
@@ -1394,7 +1403,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/extractor_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extractor_configs(
         project_id: Annotated[
@@ -1408,7 +1417,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extractor_config(
         project_id: Annotated[
@@ -1434,8 +1443,11 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/run_extractor_config",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Run document extractor? This processes all documents and may take significant time."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run document extractor? This processes all documents and may take significant time."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock
@@ -1510,7 +1522,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/documents/{document_id}/extractions",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extractions(
         project_id: Annotated[
@@ -1548,7 +1560,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/documents/{document_id}/extractions/{extraction_id}",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extraction(
         project_id: Annotated[
@@ -1589,7 +1601,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/documents/{document_id}/download",
         tags=["Documents"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def download_document_file(
         project_id: Annotated[
@@ -1618,7 +1630,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/documents/{document_id}/download_extraction/{extraction_id}",
         tags=["Documents"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def download_extraction(
         project_id: Annotated[
@@ -1659,7 +1671,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/documents/{document_id}/open_enclosing_folder",
         tags=["Documents"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def open_document_enclosing_folder(
         project_id: Annotated[
@@ -1688,7 +1700,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/documents/delete",
         tags=["Documents"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_documents(
         project_id: Annotated[
@@ -1712,7 +1724,7 @@ def connect_document_api(app: FastAPI):
     @app.delete(
         "/api/projects/{project_id}/documents/{document_id}",
         tags=["Documents"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_document(
         project_id: Annotated[
@@ -1735,7 +1747,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/progress",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_extraction_progress(
         project_id: Annotated[
@@ -1776,8 +1788,11 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/documents/{document_id}/extract",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Run document extraction? This processes the document and may take time."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run document extraction? This processes the document and may take time."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock
@@ -1839,7 +1854,7 @@ def connect_document_api(app: FastAPI):
     @app.delete(
         "/api/projects/{project_id}/documents/{document_id}/extractions/{extraction_id}",
         tags=["Documents"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_extraction(
         project_id: Annotated[
@@ -1910,8 +1925,11 @@ def connect_document_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit extractor config? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit extractor config? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def patch_extractor_config(
@@ -1949,7 +1967,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_chunker_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_chunker_config(
         project_id: Annotated[
@@ -1994,7 +2012,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/chunker_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_chunker_configs(
         project_id: Annotated[
@@ -2008,7 +2026,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_embedding_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_embedding_config(
         project_id: Annotated[
@@ -2047,7 +2065,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/embedding_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_embedding_configs(
         project_id: Annotated[
@@ -2061,7 +2079,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_reranker_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_reranker_config(
         project_id: Annotated[
@@ -2095,7 +2113,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/reranker_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_reranker_configs(
         project_id: Annotated[
@@ -2109,7 +2127,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/embedding_configs/{embedding_config_id}",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_embedding_config(
         project_id: Annotated[
@@ -2134,7 +2152,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_vector_store_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_vector_store_config(
         project_id: Annotated[
@@ -2165,7 +2183,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/vector_store_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_vector_store_configs(
         project_id: Annotated[
@@ -2179,8 +2197,11 @@ def connect_document_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/rag_configs/{rag_config_id}",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit RAG config? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit RAG config? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_rag_config(
@@ -2207,7 +2228,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/rag_configs/create_rag_config",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_rag_config(
         project_id: Annotated[
@@ -2296,7 +2317,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/rag_configs",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_rag_configs(
         project_id: Annotated[
@@ -2378,7 +2399,7 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/rag_configs/{rag_config_id}",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_rag_config(
         project_id: Annotated[
@@ -2456,8 +2477,11 @@ def connect_document_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/rag_configs/{rag_config_id}/run",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Run RAG config indexing? This re-indexes documents and may take time."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run RAG config indexing? This re-indexes documents and may take time."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock
@@ -2495,7 +2519,7 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/rag_configs/progress",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_rag_config_progress(
         project_id: Annotated[
@@ -2531,9 +2555,12 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/rag_configs/{rag_config_id}/search",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(
+            ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN, eval_data=EvalData.RAG
+        ),
     )
     async def search_rag_config(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2560,6 +2587,8 @@ def connect_document_api(app: FastAPI):
         if not request.query.strip():
             return RagSearchResponse(results=[])
 
+        await access.require_safe_retrieval(project, rag_config)
+
         # we do a tool call to have the exact same behavior as during a live LLM tool call
         rag_tool = tool_from_id(
             f"{RAG_TOOL_ID_PREFIX}{rag_config_id}",
@@ -2577,18 +2606,20 @@ def connect_document_api(app: FastAPI):
 
         try:
             search_results = await rag_tool.search(query=request.query)
-            return RagSearchResponse(results=search_results)
         except Exception as e:
             logger.error(f"Search failed: {e}")
             raise HTTPException(
                 status_code=500,
-                detail=f"Search failed: {e!s}",
+                detail=access.search_failure_detail(e),
             )
+
+        await access.require_retrieved_chunks(search_results)
+        return RagSearchResponse(results=search_results)
 
     @app.get(
         "/api/projects/{project_id}/check_library_state",
         tags=["Documents"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def check_library_state(
         project_id: Annotated[
@@ -2603,8 +2634,11 @@ def connect_document_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/documents/{document_id}/ephemeral_split",
         tags=["Documents"],
-        openapi_extra=agent_policy_require_approval(
-            "Run ephemeral document split? This triggers backend processing."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run ephemeral document split? This triggers backend processing."
+            ),
+            CHAT,
         ),
     )
     async def ephemeral_split_document(

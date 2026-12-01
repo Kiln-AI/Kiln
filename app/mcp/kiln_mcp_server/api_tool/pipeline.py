@@ -16,11 +16,12 @@ from kiln_ai.tools.built_in_tools import (
     KilnApiResponseError,
     prepare_api_request,
 )
+from kiln_server.access.guard import ROLE_HEADER
 from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
 
 from kiln_mcp_server.api_tool import messages
-from kiln_mcp_server.api_tool.policy import ApiCall
+from kiln_mcp_server.api_tool.policy import scope_for_request
 from kiln_mcp_server.api_tool.progress import ProgressSender, run_with_progress
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError
 
@@ -111,23 +112,10 @@ async def run_api_call(
 
     params = coerce_query_params(query_params)
 
-    scope = deps.policy.scope_for_request(request)
-    decision = deps.policy.check(
-        ApiCall(
-            method=method,
-            url_path=url_path,
-            route=route,
-            path_params=match.path_params,
-            query_params=params,
-            body=prepared.body_str,
-        ),
-        scope,
+    scope = scope_for_request(request)
+    tool = KilnApiCallTool(
+        deps.api_base_url, deps.transport, headers={ROLE_HEADER: scope.role}
     )
-    if not decision.allowed:
-        logger.debug("call_kiln_api refused by policy: %s %s", method, url_path)
-        return _error(decision.message or messages.blocked_endpoint(method, route.path))
-
-    tool = KilnApiCallTool(deps.api_base_url, deps.transport)
     try:
         response = await run_with_progress(
             tool.call(
@@ -159,7 +147,7 @@ async def run_api_call(
         return _error(messages.unexpected_error(e))
 
     return await asyncio.to_thread(
-        _shape_result, deps, response, method, body_limit, save_to_tmpfile
+        _shape_result, deps, response, method, body_limit, save_to_tmpfile, scope.role
     )
 
 
@@ -169,12 +157,13 @@ def _shape_result(
     method: str,
     body_limit: int,
     save_to_tmpfile: bool,
+    role: str,
 ) -> CallToolResult:
     is_2xx = 200 <= response.status_code < 300
     # The agent needs an API error in full, so a non-2xx is never saved or cut.
     if is_2xx and save_to_tmpfile:
         try:
-            saved = deps.tmp_files.save(response.body_text, response.body_is_json)
+            saved = deps.tmp_files.save(response.body_text, response.body_is_json, role)
         except (TmpFileError, OSError) as e:
             return _error(messages.save_failed(str(e), method, response.status_code))
         return _text_result(

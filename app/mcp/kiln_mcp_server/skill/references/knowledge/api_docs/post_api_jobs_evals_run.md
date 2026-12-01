@@ -28,6 +28,9 @@ that lists the project's own version of a tool that the environment serves. A
 503 means that a project file was not readable, for example while another
 job wrote it. Send the request again.
 
+A caller that cannot read a split's results can still start a job on that split.
+The user can see the result of a test split in the Kiln app, in the compare view.
+
 With `judge` false the job drives every selected item again and judges
 nothing: read `result.driven_runs` for the task runs, and each task run's
 `usage` for the agent's cost and latency. For a multi-turn item, add the task

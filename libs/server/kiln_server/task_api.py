@@ -13,10 +13,13 @@ from pydantic import BaseModel, Field
 
 from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_ALL,
     agent_policy_require_approval,
+    roles,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,7 +79,7 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks",
         summary="Create Task",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_task(
         project_id: Annotated[
@@ -115,8 +118,11 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}",
         summary="Update Task",
         tags=["Tasks"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit task? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit task? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_task(
@@ -175,7 +181,7 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}",
         summary="Delete Task",
         tags=["Tasks"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_task(
         project_id: Annotated[
@@ -210,7 +216,7 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks",
         summary="List Tasks",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_tasks(
         project_id: Annotated[
@@ -225,7 +231,7 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}",
         summary="Get Task",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_task(
         project_id: Annotated[
@@ -243,7 +249,7 @@ def connect_task_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/rating_options",
         summary="Get Rating Options",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_rating_options(
         project_id: Annotated[
@@ -332,7 +338,7 @@ def connect_task_api(app: FastAPI):
         "/api/task_summaries",
         summary="Task Summaries (agent-tuned)",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def task_summaries() -> TaskSummariesResponse:
         """Return a workspace-wide list of projects and their tasks, with truncated

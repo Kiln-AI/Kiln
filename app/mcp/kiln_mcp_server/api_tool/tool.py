@@ -9,7 +9,6 @@ from mcp.types import CallToolResult
 from pydantic import Field
 
 from kiln_mcp_server.api_tool.pipeline import QueryValue, run_api_call
-from kiln_mcp_server.api_tool.policy import ConnectionPolicy
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
 from kiln_mcp_server.texts import CALL_KILN_API_DESCRIPTION
@@ -32,7 +31,6 @@ class ApiToolDeps:
 
     api_base_url: str
     route_index: RouteIndex
-    policy: ConnectionPolicy
     tmp_files: TmpFileStore
     transport: httpx.AsyncBaseTransport | None = None
     progress_interval: float = 2.0

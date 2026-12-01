@@ -38,9 +38,11 @@ from kiln_ai.utils.open_ai_types import (
 from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     agent_policy_require_approval,
+    roles,
 )
 from openai.types.chat import (
     ChatCompletionSystemMessageParam,
@@ -596,7 +598,9 @@ def connect_data_gen_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/generate_categories",
         summary="Generate Categories",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Generate categories using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate categories using LLM?"), CHAT
+        ),
     )
     async def generate_categories(
         project_id: Annotated[
@@ -650,7 +654,9 @@ def connect_data_gen_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/generate_inputs",
         summary="Generate Inputs",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Generate inputs using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate inputs using LLM?"), CHAT
+        ),
     )
     async def generate_samples(
         project_id: Annotated[
@@ -704,7 +710,7 @@ def connect_data_gen_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/save_sample",
         summary="Save Sample",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def save_sample(
         project_id: Annotated[
@@ -730,7 +736,9 @@ def connect_data_gen_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/generate_sample",
         summary="Generate Sample",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Generate a sample using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate a sample using LLM?"), CHAT
+        ),
     )
     async def generate_sample(
         project_id: Annotated[
@@ -806,8 +814,8 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/generate_inputs_batch",
         summary="Generate Inputs Batch",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval(
-            "Generate a batch of inputs using LLM?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate a batch of inputs using LLM?"), CHAT
         ),
     )
     async def start_generate_inputs_batch(
@@ -852,7 +860,7 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/generate_inputs_batch/{job_id}",
         summary="Generate Inputs Batch Status",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def generate_inputs_batch_status(
         project_id: Annotated[
@@ -883,8 +891,9 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/generate_outputs_batch",
         summary="Generate Outputs Batch",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval(
-            "Generate a batch of outputs using LLM?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate a batch of outputs using LLM?"),
+            CHAT,
         ),
     )
     async def start_generate_outputs_batch(
@@ -930,7 +939,7 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/generate_outputs_batch/{job_id}",
         summary="Generate Outputs Batch Status",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def generate_outputs_batch_status(
         project_id: Annotated[
@@ -958,7 +967,9 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/generate_qna",
         summary="Generate Q&A Pairs",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Generate Q&A pairs using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate Q&A pairs using LLM?"), CHAT
+        ),
     )
     async def generate_qna_pairs(
         project_id: Annotated[
@@ -1016,7 +1027,7 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/save_qna_pair",
         summary="Save Q&A Pair",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def save_qna_pair(
         project_id: Annotated[
@@ -1099,7 +1110,7 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
         summary="Get Task Data Guide",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_data_gen_guide(
         project_id: Annotated[
@@ -1119,7 +1130,7 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
         summary="Save Task Data Guide",
         tags=["Synthetic Data"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def save_data_gen_guide(
         project_id: Annotated[
@@ -1163,7 +1174,9 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
         summary="Delete Task Data Guide",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Delete saved Data Guide?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Delete saved Data Guide?"), CHAT
+        ),
     )
     async def delete_data_gen_guide(
         project_id: Annotated[
@@ -1184,8 +1197,8 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide_preview",
         summary="Preview Task Data Guide",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval(
-            "Generate preview samples using LLM?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate preview samples using LLM?"), CHAT
         ),
     )
     async def preview_data_gen_guide(
@@ -1211,7 +1224,9 @@ The topic path for this sample is:
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide_refine",
         summary="Refine Task Data Guide",
         tags=["Synthetic Data"],
-        openapi_extra=agent_policy_require_approval("Refine guidance using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Refine guidance using LLM?"), CHAT
+        ),
     )
     async def refine_data_gen_guide(
         project_id: Annotated[

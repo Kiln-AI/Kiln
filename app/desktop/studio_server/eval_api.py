@@ -92,6 +92,7 @@ from kiln_ai.utils.open_ai_types import (
     serialize_trace,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
@@ -99,11 +100,18 @@ from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.statistics_lib import percentile
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    NO_MCP,
+    TUNER_ALL,
+    TUNER_BUILD,
+    TUNER_TRAIN,
+    TUNER_VAL,
+    EvalData,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 from kiln_server.utils.spec_utils import (
     eval_pass_fail_output_score,
@@ -2053,7 +2061,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/create_evaluator",
         summary="Create Evaluator",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_evaluator(
         project_id: Annotated[
@@ -2123,7 +2131,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs",
         summary="List Run Configs",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_run_configs(
         project_id: Annotated[
@@ -2142,7 +2150,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Get Eval",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_eval(
         project_id: Annotated[
@@ -2161,7 +2169,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Delete Eval",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_eval(
         project_id: Annotated[
@@ -2181,8 +2189,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Update Eval",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit eval? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit eval? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_eval(
@@ -2236,7 +2247,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals",
         summary="List Evals",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_evals(
         project_id: Annotated[
@@ -2269,7 +2280,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_default_judge_types",
         summary="Get Default Judge Types",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_default_judge_types(
         project_id: Annotated[
@@ -2296,9 +2307,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
         summary="List Eval Inputs",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEMS),
     )
     async def get_eval_inputs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2335,6 +2347,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             eval_inputs = [
                 eval_input for eval_input in eval_inputs if filter(eval_input)
             ]
+        access.require_items(task, eval_inputs)
         return EvalInputsResponse(
             eval_inputs=eval_inputs, load_error_count=len(load_errors)
         )
@@ -2343,9 +2356,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Get Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEM),
     )
     async def get_eval_input(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2358,13 +2372,15 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ],
     ) -> EvalInput:
         """Get one eval input item."""
-        return eval_input_from_id(project_id, task_id, eval_input_id)
+        eval_input = eval_input_from_id(project_id, task_id, eval_input_id)
+        access.require_item(lambda: task_from_id(project_id, task_id), eval_input)
+        return eval_input
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
         summary="Create Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_eval_input(
         project_id: Annotated[
@@ -2413,11 +2429,16 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Update Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit eval inputs? Tags decide which slice an item falls into, and reference data is the ground truth an item is scored against, so both change what an eval reports. Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit eval inputs? Tags decide which slice an item falls into, and reference data is the ground truth an item is scored against, so both change what an eval reports. Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            eval_data=EvalData.ITEM,
         ),
     )
     async def update_eval_input(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2441,6 +2462,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         impossible and silently look like a successful no-op.
         """
         eval_input = eval_input_from_id(project_id, task_id, eval_input_id)
+        access.require_item(lambda: task_from_id(project_id, task_id), eval_input)
         provided = request.model_fields_set
 
         if "tags" in provided:
@@ -2463,7 +2485,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Delete Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_eval_input(
         project_id: Annotated[
@@ -2500,7 +2522,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs",
         summary="List Eval Configs",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_configs(
         project_id: Annotated[
@@ -2520,7 +2542,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}",
         summary="Get Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_eval_config(
         project_id: Annotated[
@@ -2543,7 +2565,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs",
         summary="Create Run Config",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def create_task_run_config(
         project_id: Annotated[
@@ -2632,8 +2654,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}",
         summary="Update Run Config",
         tags=["Run Configs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit run config? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit run config? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            TUNER_BUILD,
         ),
     )
     async def update_run_config(
@@ -2677,7 +2703,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_eval_config",
         summary="Create Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_eval_config(
         project_id: Annotated[
@@ -2751,7 +2777,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_llm_judge_config",
         summary="Create LLM Judge Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_llm_judge_config(
         project_id: Annotated[
@@ -2805,7 +2831,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/default_llm_judge_prompt",
         summary="Get Default LLM Judge Prompt",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_default_llm_judge_prompt(
         project_id: Annotated[
@@ -2834,7 +2860,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/test_v2_eval",
         summary="Test V2 Eval Config",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def test_v2_eval(
         project_id: Annotated[
@@ -2881,7 +2907,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/test_v2_eval_draft",
         summary="Test V2 Eval Config Draft",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def test_v2_eval_draft(
         project_id: Annotated[
@@ -2924,10 +2950,15 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_comparison",
         summary="Run Run Config Comparison",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval("Run eval comparison?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run eval comparison?"),
+            CHAT,
+            eval_data=EvalData.NUMBERS,
+        ),
     )
     @no_write_lock
     async def run_eval_config(
+        access: EvalAccessDep,
         request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2952,6 +2983,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = False,
     ) -> StreamingResponse:
         """Run a specific eval config against one or more run configs and stream progress via SSE. Executes model runs and scores them."""
+        access.require_numbers("test")
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
 
         # Load the list of run configs to use. Two options:
@@ -3004,7 +3036,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/set_current_eval_config/{eval_config_id}",
         summary="Set Default Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def set_default_eval_config(
         project_id: Annotated[
@@ -3054,8 +3086,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/run_calibration",
         summary="Run Calibration",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval(
-            "Run eval calibration? This runs LLM calls across all eval configs and uses AI credits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run eval calibration? This runs LLM calls across all eval configs and uses AI credits."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock
@@ -3099,9 +3134,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results",
         summary="Get Eval Run Results",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ROWS),
     )
     async def get_eval_run_results(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3126,6 +3162,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ],
     ) -> EvalRunResult:
         """Results for one run config, scoped to one of the eval's splits."""
+        access.require_rows(split)
         task = task_from_id(project_id, task_id)
         eval = eval_from_id(project_id, task_id, eval_id)
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
@@ -3153,9 +3190,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/eval_run/{eval_run_id}/judge_trace",
         summary="Get Eval Run Judge Trace",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.ITEM),
     )
     async def get_eval_run_judge_trace(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3179,6 +3217,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_run = EvalRun.from_id_and_parent_path(eval_run_id, eval_config.path)
         if eval_run is None:
             raise not_found_error("Eval run", eval_run_id, "run config's eval results")
+        access.require_item(lambda: task_from_id(project_id, task_id), eval_run)
         return eval_run.judge_trace
 
     # Overview of the eval progress
@@ -3186,7 +3225,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/progress",
         summary="Get Eval Progress",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_progress(
         project_id: Annotated[
@@ -3250,9 +3289,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/score_summary",
         summary="Get Run Config Score Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_eval_config_score_summary(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3271,6 +3311,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> EvalResultSummary:
         """Get one judge's mean scores on the selected split, for every run config of
         the task."""
+        access.require_numbers(split)
         task = task_from_id(project_id, task_id)
         eval = eval_from_id(project_id, task_id, eval_id)
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
@@ -3289,9 +3330,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary",
         summary="Get Eval Results Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_eval_results_summary(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3308,6 +3350,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> EvalResultsSummaryResponse:
         """Get scores on the selected split of every eval of the task, for every run config, in
         one table."""
+        access.require_numbers(split)
         task = task_from_id(project_id, task_id)
         task_run_configs = get_all_run_configs(project_id, task_id)
 
@@ -3382,7 +3425,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs_score_summary",
         summary="Get Eval Config Comparison Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_configs_score_summary(
         project_id: Annotated[
@@ -3539,9 +3582,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability",
         summary="Get Run Config Eval Detectability",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.NUMBERS),
     )
     async def get_run_config_eval_detectability(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description="The project ID.")],
         task_id: Annotated[str, Path(description="The task ID.")],
         run_config_id: Annotated[str, Path(description="The baseline run config ID.")],
@@ -3562,6 +3606,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         `interval_wins` gives the separate threshold for the interval to exclude zero.
         Validation room is an estimate based on the train fraction.
         """
+        access.require_numbers("train")
 
         def read() -> EvalDetectability:
             task = task_from_id(project_id, task_id)
@@ -3599,9 +3644,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
         summary="Get Paired Comparison Of Two Run Configs",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_paired_comparison(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description="The project ID.")],
         task_id: Annotated[str, Path(description="The task ID.")],
         eval_id: Annotated[str, Path(description="The eval ID.")],
@@ -3624,6 +3670,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         counts. This read runs no jobs. Use the eval job endpoint first to score an
         unmeasured split.
         """
+        access.require_numbers(split)
 
         def read() -> PairedComparison:
             task = task_from_id(project_id, task_id)
@@ -3642,9 +3689,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores",
         summary="Get Run Config Eval Scores",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_run_config_eval_scores(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3663,6 +3711,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = "test",
     ) -> RunConfigEvalScoresSummary:
         """Get one run config's scores on every eval of the task."""
+        access.require_numbers(split)
 
         def read() -> RunConfigEvalScoresSummary:
             task = task_from_id(project_id, task_id)
@@ -3676,9 +3725,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/eval_scores",
         summary="List Eval Scores For All Run Configs",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_all_run_configs_eval_scores(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3694,6 +3744,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = "test",
     ) -> Dict[str, RunConfigEvalScoresSummary]:
         """Eval scores for every run config of the task, keyed by run config id. Each value matches the per-run-config eval_scores endpoint."""
+        access.require_numbers(split)
 
         def read() -> Dict[str, RunConfigEvalScoresSummary]:
             task = task_from_id(project_id, task_id)
@@ -3710,7 +3761,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/add_code_trust",
         summary="Add code trust for a project",
         tags=["Evals"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def add_code_trust_endpoint(
         project_id: Annotated[
@@ -3727,7 +3778,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/add_code_trust",
         summary="Check code trust for a project",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def check_add_code_trust_endpoint(
         project_id: Annotated[

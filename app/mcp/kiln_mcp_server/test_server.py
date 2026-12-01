@@ -1,9 +1,11 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from kiln_server.access import ROLES
 from starlette.testclient import TestClient
 
 from kiln_mcp_server import skill_files
@@ -276,7 +278,8 @@ def test_run_removes_the_temp_files_of_earlier_runs(api_app, tmp_path):
     root.mkdir(mode=0o700)
     (root / "kiln_api_old.json").write_text("{}")
     with TestClient(host_app(server), base_url="http://localhost:8757"):
-        assert list(root.iterdir()) == []
+        assert {p.name for p in root.iterdir()} == ROLES.keys()
+        assert all(p.is_dir() and not list(p.iterdir()) for p in root.iterdir())
 
 
 async def test_the_sweep_purges_expired_files_every_interval():
@@ -288,3 +291,40 @@ async def test_the_sweep_purges_expired_files_every_interval():
         await sweep
     assert store.purge_expired.call_count >= 2
     store.purge_all.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "url,role", [("/mcp", "chat"), *((f"/mcp/{name}", name) for name in ROLES)]
+)
+def test_connection_path_binds_loopback_header_and_saved_file(mcp_client, url, role):
+    response = mcp_client.post(
+        url,
+        headers={**MCP_HEADERS, "X-Kiln-Role": "untrusted"},
+        json=jsonrpc(
+            "tools/call",
+            {
+                "name": "call_kiln_api",
+                "arguments": {
+                    "method": "GET",
+                    "url_path": "/api/connection_role",
+                    "headers": {"X-Kiln-Role": "untrusted"},
+                    "save_to_tmpfile": True,
+                },
+            },
+        ),
+    )
+    assert response.status_code == 200
+    result = sse_message(response.text)["result"]
+    assert not result["isError"]
+    saved = json.loads(result["content"][0]["text"])
+    path = Path(saved["body_path"])
+    assert path.parent.name == role
+    assert json.loads(path.read_text()) == role
+
+
+def test_unknown_role_is_rejected_before_mcp(mcp_client):
+    response = mcp_client.post(
+        "/mcp/unknown", headers=MCP_HEADERS, content=b"invalid MCP body"
+    )
+    assert response.status_code == 404
+    assert response.json() == {"message": "Unknown MCP role."}

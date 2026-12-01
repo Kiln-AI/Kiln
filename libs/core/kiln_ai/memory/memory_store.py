@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import Counter
+from collections.abc import Callable, Collection
 from datetime import datetime
 from typing import Any
 
@@ -122,7 +123,7 @@ class MemoryStore:
         self.parent = parent
         self.memory_model = memory_model
 
-    def _all(self) -> list[Memory]:
+    def _all(self, exclude_tags: Collection[str] = ()) -> list[Memory]:
         # One unreadable file (corrupt JSON, a row over a length cap, a file from a
         # newer Kiln) must not break listing for the whole project. Skip it and log it.
         memories, errors = self.memory_model.all_children_of_parent_path_with_errors(
@@ -132,7 +133,14 @@ class MemoryStore:
             logger.warning(
                 "Skipping unreadable memory file %s: %s", error.path, error.message
             )
-        return memories
+        return self._visible(memories, exclude_tags)
+
+    @staticmethod
+    def _visible(memories: list[Memory], exclude_tags: Collection[str]) -> list[Memory]:
+        if not exclude_tags:
+            return memories
+        hidden = frozenset(exclude_tags)
+        return [memory for memory in memories if hidden.isdisjoint(memory.tags)]
 
     def _find(self, ids: set[str]) -> dict[str, Memory]:
         # The base-class id lookups raise on the first sibling they cannot load, so
@@ -172,8 +180,17 @@ class MemoryStore:
         memory.save_to_file()
         return memory
 
-    def get_memories(self, ids: list[str]) -> list[Memory]:
-        return list(self._find(set(ids)).values())
+    def get_memories(
+        self, ids: list[str], *, exclude_tags: Collection[str] = ()
+    ) -> list[Memory]:
+        records = list(self._find(set(ids)).values())
+        return self._visible(records, exclude_tags)
+
+    def _require_memory(self, memory_id: str, exclude_tags: Collection[str]) -> Memory:
+        records = self.get_memories([memory_id], exclude_tags=exclude_tags)
+        if not records:
+            raise MemoryNotFoundError(memory_id)
+        return records[0]
 
     def update_memory(
         self,
@@ -183,10 +200,13 @@ class MemoryStore:
         content: Any = _UNSET,
         tags: Any = _UNSET,
         scope: Any = _UNSET,
+        exclude_tags: Collection[str] = (),
+        before_update: Callable[[Memory], None] | None = None,
     ) -> Memory:
-        memory = self._find({memory_id}).get(memory_id)
-        if memory is None:
-            raise MemoryNotFoundError(memory_id)
+        """Edit a visible record. An optional validator sees the stored record before any fields change."""
+        memory = self._require_memory(memory_id, exclude_tags)
+        if before_update is not None:
+            before_update(memory)
         if overview is not _UNSET:
             memory.overview = overview
         if content is not _UNSET:
@@ -206,10 +226,10 @@ class MemoryStore:
             raise MemoryNotFoundError(memory_id)
         return memory
 
-    def delete_memory(self, memory_id: str) -> None:
-        memory = self._find({memory_id}).get(memory_id)
-        if memory is None:
-            raise MemoryNotFoundError(memory_id)
+    def delete_memory(
+        self, memory_id: str, *, exclude_tags: Collection[str] = ()
+    ) -> None:
+        memory = self._require_memory(memory_id, exclude_tags)
         try:
             memory.delete()
         except FileNotFoundError:
@@ -224,6 +244,7 @@ class MemoryStore:
         content_match: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        exclude_tags: Collection[str] = (),
     ) -> MemoryListResult:
         # Negative values would silently become Python's negative-index slicing,
         # returning a surprising page and a wrong remaining count.
@@ -232,7 +253,7 @@ class MemoryStore:
         if offset < 0:
             raise ValueError("offset cannot be negative")
 
-        memories = self._all()
+        memories = self._all(exclude_tags)
 
         if scope is not None:
             memories = [m for m in memories if m.scope == scope]
@@ -291,8 +312,10 @@ class MemoryStore:
             if matches(m.overview) or (m.content is not None and matches(m.content))
         ]
 
-    def memory_summary(self, scope: str | None = None) -> MemorySummary:
-        memories = self._all()
+    def memory_summary(
+        self, scope: str | None = None, *, exclude_tags: Collection[str] = ()
+    ) -> MemorySummary:
+        memories = self._all(exclude_tags)
         if scope is not None:
             memories = [m for m in memories if m.scope == scope]
 

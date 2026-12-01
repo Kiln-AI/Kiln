@@ -21,14 +21,6 @@ def wrong_method(method: str, path: str, path_methods: Iterable[str]) -> str:
     )
 
 
-def blocked_endpoint(method: str, template: str) -> str:
-    return (
-        f"The endpoint {method} {template} is not available to agents over MCP. "
-        "Do not retry it and do not look for another way to call it. If the user "
-        "needs this, ask them to do it in the Kiln app."
-    )
-
-
 def body_too_long(length: int, body_limit: int) -> str:
     return (
         f"Body too long. Length {length} on limit {body_limit}. Either narrow your "

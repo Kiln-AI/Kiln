@@ -5,7 +5,7 @@ from fastapi import FastAPI, Path
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, roles
 
 from app.desktop.studio_server.api_models.smell_check_models import SmellCheckResponse
 from app.desktop.studio_server.eval_api import task_run_config_from_id
@@ -22,7 +22,7 @@ def connect_smell_check_api(app: FastAPI, *, model_info: ModelInfoService) -> No
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check",
         summary="Check Run Config For Smells",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_smell_check(
         project_id: Annotated[

@@ -17,9 +17,12 @@ from kiln_ai.datamodel.tool_id import build_openenv_tool_id
 from kiln_ai.openenv.session_manager import OpenEnvError, shared_session_manager
 from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
@@ -114,8 +117,11 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers",
         summary="Create OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to create an OpenEnv server? Evals run in it will send their data to its URL."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to create an OpenEnv server? Evals run in it will send their data to its URL."
+            ),
+            CHAT,
         ),
     )
     async def create_openenv_server(
@@ -143,7 +149,7 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers",
         summary="List OpenEnv Servers",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def list_openenv_servers(
         project_id: Annotated[
@@ -165,7 +171,7 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Get OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_openenv_server(
         project_id: Annotated[
@@ -184,8 +190,11 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Update OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to update an OpenEnv server? Changing its URL changes where evals run in it send their data."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to update an OpenEnv server? Changing its URL changes where evals run in it send their data."
+            ),
+            CHAT,
         ),
     )
     async def update_openenv_server(
@@ -211,8 +220,9 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Delete OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to delete an OpenEnv server?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Allow agent to delete an OpenEnv server?"),
+            CHAT,
         ),
     )
     async def delete_openenv_server(
@@ -255,7 +265,7 @@ def connect_openenv_server_api(app: FastAPI):
         summary="List OpenEnv Server Tools",
         description="The tools the OpenEnv server's environment serves, read fresh from the running server at url.",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def list_openenv_server_tools(
         project_id: Annotated[

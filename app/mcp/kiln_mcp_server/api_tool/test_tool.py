@@ -6,7 +6,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import CallToolResult, TextContent
 
-from kiln_mcp_server.api_tool.policy import ConnectionPolicy
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
 from kiln_mcp_server.api_tool.tool import (
@@ -24,7 +23,6 @@ def mcp(api_app, tmp_path) -> FastMCP:
         ApiToolDeps(
             api_base_url="http://kiln.test",
             route_index=RouteIndex.from_app(api_app),
-            policy=ConnectionPolicy(),
             tmp_files=TmpFileStore(tmp_path / "kiln_mcp"),
             transport=httpx.ASGITransport(app=api_app),
             progress_interval=0.02,

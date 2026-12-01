@@ -75,10 +75,16 @@ from kiln_ai.utils.async_job_runner import (
 )
 from kiln_ai.utils.git_sync_protocols import SaveContext, default_save_context
 from kiln_ai.utils.slow_operation import log_if_slow
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import agent_policy_require_approval
+from kiln_server.utils.agent_checks import (
+    CHAT,
+    EvalData,
+    agent_policy_require_approval,
+    roles,
+)
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing_extensions import Self
 
@@ -1262,9 +1268,12 @@ def connect_eval_builder_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/multi_turn_pipeline",
         tags=["Eval Builder"],
         summary="Run Multi-Turn Pipeline",
-        openapi_extra=agent_policy_require_approval(
-            "Drive multi-turn synthetic-user conversations and judge each? "
-            "Invokes the target model, SU driver, and judge (cost)."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Drive multi-turn synthetic-user conversations and judge each? "
+                "Invokes the target model, SU driver, and judge (cost)."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # streaming route: lock would buffer the SSE and break cancel-on-disconnect
@@ -1335,9 +1344,12 @@ def connect_eval_builder_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/single_turn_pipeline",
         tags=["Eval Builder"],
         summary="Run Single-Turn Review Pipeline",
-        openapi_extra=agent_policy_require_approval(
-            "Run the task once per generated input and judge each result? "
-            "Invokes the target model (tools live) and the judge (cost)."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run the task once per generated input and judge each result? "
+                "Invokes the target model (tools live) and the judge (cost)."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # streaming route: lock would buffer the SSE and break cancel-on-disconnect
@@ -1405,13 +1417,18 @@ def connect_eval_builder_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/judge_traces",
         tags=["Eval Builder"],
         summary="Judge Saved Eval-Builder Results",
-        openapi_extra=agent_policy_require_approval(
-            "Re-judge saved eval-builder results with a judge prompt? "
-            "Invokes the judge model per result (cost)."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Re-judge saved eval-builder results with a judge prompt? "
+                "Invokes the judge model per result (cost)."
+            ),
+            CHAT,
+            eval_data=EvalData.BULK,
         ),
     )
     @no_write_lock  # streaming route: lock would buffer the SSE and break cancel-on-disconnect
     async def judge_traces(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -1451,6 +1468,7 @@ def connect_eval_builder_api(app: FastAPI):
         leaf_run_ids; no drive or turn frames appear on this stream. Claims
         are built afterwards, per opened trace, via build_claims.
         """
+        access.require_no_withheld_items("the judge trace stream")
         # Same fail-fast posture as multi_turn_pipeline: the judge runs on the
         # user's keys, but the review that follows builds claims through the
         # remote claim builder — surface a missing copilot key before the
@@ -1471,8 +1489,8 @@ def connect_eval_builder_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/build_claims",
         tags=["Eval Builder"],
-        openapi_extra=agent_policy_require_approval(
-            "Build claim/evidence for a trace?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Build claim/evidence for a trace?"), CHAT
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the remote call
@@ -1507,9 +1525,12 @@ def connect_eval_builder_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/preflight_model",
         tags=["Eval Builder"],
         summary="Preflight a Model Lane",
-        openapi_extra=agent_policy_require_approval(
-            "Send a one-word test completion to verify a model config works? "
-            "(negligible cost)"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Send a one-word test completion to verify a model config works? "
+                "(negligible cost)"
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the model call
@@ -1571,8 +1592,11 @@ def connect_eval_builder_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/author_judge",
         tags=["Eval Builder"],
-        openapi_extra=agent_policy_require_approval(
-            "Author a judge prompt tailored to the spec?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Author a judge prompt tailored to the spec?"
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the remote call
@@ -1612,8 +1636,11 @@ def connect_eval_builder_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/refine_judge",
         tags=["Eval Builder"],
-        openapi_extra=agent_policy_require_approval(
-            "Refine the judge prompt from the reviewer's grades?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Refine the judge prompt from the reviewer's grades?"
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the remote call
