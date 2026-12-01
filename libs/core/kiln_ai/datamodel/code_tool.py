@@ -35,9 +35,10 @@ _FUNCTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # beside its code_tool.kiln. Fixed so authored tests can `from tool import run`.
 TOOL_CODE_FILENAME = "tool.py"
 
-# Max UTF-8 size of a code tool's source. The source is parsed and compiled on
-# every load and every call, at roughly 0.4s per MB, so keep this bounded.
-MAX_CODE_TOOL_BYTES = 1024 * 1024
+# Max UTF-8 size of a code tool's source. Validation parses and compiles the
+# source on each uncached load, and the sandbox child compiles it on each call,
+# at roughly 0.3-0.6s per MB, so keep this bounded.
+MAX_CODE_TOOL_BYTES = 2 * 1024 * 1024
 
 
 class CodeTool(KilnParentedModel):
@@ -168,13 +169,20 @@ class CodeTool(KilnParentedModel):
                 f"{MAX_CODE_TOOL_BYTES // (1024 * 1024)}MB."
             )
 
-        # Parse once and compile the tree: same SyntaxErrors as compiling the
-        # string, without parsing a large source twice.
+        # Compile the string, not the AST: on Python 3.11, compiling a tree hits
+        # the recursion limit on far shallower code (e.g. long elif chains).
         try:
+            compile(self.code, "<code_tool>", "exec")
             tree = ast.parse(self.code, "<code_tool>")
-            compile(tree, "<code_tool>", "exec")
         except SyntaxError as e:
             raise ValueError(f"Code has a syntax error: {e}") from e
+        except (RecursionError, MemoryError) as e:
+            # Deeply nested or very long expressions exhaust the parser or the
+            # compiler. Report them as invalid code, not as an internal error.
+            raise ValueError(
+                "Code is too deeply nested or too complex to compile. "
+                "Split long expressions or deeply nested blocks."
+            ) from e
 
         has_run_fn = any(
             isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
