@@ -35,6 +35,10 @@ _FUNCTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # beside its code_tool.kiln. Fixed so authored tests can `from tool import run`.
 TOOL_CODE_FILENAME = "tool.py"
 
+# Max UTF-8 size of a code tool's source. The source is parsed and compiled on
+# every load and every call, at roughly 0.4s per MB, so keep this bounded.
+MAX_CODE_TOOL_BYTES = 1024 * 1024
+
 
 class CodeTool(KilnParentedModel):
     """A user-authored Python function that runs as a tool inside the agent harness.
@@ -158,17 +162,20 @@ class CodeTool(KilnParentedModel):
     @model_validator(mode="after")
     def validate_code(self) -> Self:
         code_bytes = self.code.encode("utf-8")
-        if len(code_bytes) > 64 * 1024:
+        if len(code_bytes) > MAX_CODE_TOOL_BYTES:
             raise ValueError(
-                f"Code is too large ({len(code_bytes)} bytes). Maximum size is 64KB."
+                f"Code is too large ({len(code_bytes)} bytes). Maximum size is "
+                f"{MAX_CODE_TOOL_BYTES // (1024 * 1024)}MB."
             )
 
+        # Parse once and compile the tree: same SyntaxErrors as compiling the
+        # string, without parsing a large source twice.
         try:
-            compile(self.code, "<code_tool>", "exec")
+            tree = ast.parse(self.code, "<code_tool>")
+            compile(tree, "<code_tool>", "exec")
         except SyntaxError as e:
             raise ValueError(f"Code has a syntax error: {e}") from e
 
-        tree = ast.parse(self.code)
         has_run_fn = any(
             isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and node.name == "run"

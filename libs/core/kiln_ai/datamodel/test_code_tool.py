@@ -7,7 +7,11 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from kiln_ai.datamodel.code_tool import TOOL_CODE_FILENAME, CodeTool
+from kiln_ai.datamodel.code_tool import (
+    MAX_CODE_TOOL_BYTES,
+    TOOL_CODE_FILENAME,
+    CodeTool,
+)
 from kiln_ai.datamodel.project import Project
 
 VALID_SCHEMA = {
@@ -64,9 +68,34 @@ class TestCodeValidation:
             _make_code_tool(code="def run(\n")
 
     def test_code_size_cap(self):
-        big_code = "def run():\n    pass\n" + "# " + "x" * (64 * 1024)
+        prefix = "def run():\n    pass\n# "
+        big_code = prefix + "x" * (MAX_CODE_TOOL_BYTES - len(prefix) + 1)
+        assert len(big_code.encode("utf-8")) == MAX_CODE_TOOL_BYTES + 1
+        with pytest.raises(ValidationError, match=r"too large.*Maximum size is 1MB"):
+            _make_code_tool(code=big_code)
+
+    def test_code_at_size_cap_accepted(self):
+        prefix = "def run():\n    pass\n# "
+        code = prefix + "x" * (MAX_CODE_TOOL_BYTES - len(prefix))
+        assert len(code.encode("utf-8")) == MAX_CODE_TOOL_BYTES
+        assert _make_code_tool(code=code).code == code
+
+    def test_code_above_old_64kb_cap_accepted(self):
+        code = "def run():\n    pass\n# " + "x" * (64 * 1024)
+        assert _make_code_tool(code=code).code == code
+
+    def test_code_size_cap_counts_utf8_bytes(self):
+        # 3-byte chars: under the cap in characters, over it in bytes.
+        prefix = "def run():\n    pass\n# "
+        big_code = prefix + "\u20ac" * (MAX_CODE_TOOL_BYTES // 3 + 1)
+        assert len(big_code) < MAX_CODE_TOOL_BYTES
         with pytest.raises(ValidationError, match="too large"):
             _make_code_tool(code=big_code)
+
+    def test_compile_time_error_rejected(self):
+        # Parses as valid syntax but fails at compile (symbol table) time.
+        with pytest.raises(ValidationError, match="syntax error"):
+            _make_code_tool(code="def run():\n    pass\nreturn 1\n")
 
     def test_empty_code_rejected(self):
         with pytest.raises(ValidationError, match="module-level 'run' function"):
