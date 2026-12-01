@@ -580,16 +580,25 @@ export async function load_plan_openenv_context(
 // What the drive is about to spend, shown on the button that spends it. The
 // multi-turn arm bills per TURN (every case is a whole conversation), so it
 // states the multiplication rather than the case count alone; the single-turn
-// arm runs the task once per input and counts those.
+// arm runs the task once per input and counts those. A build on an OpenEnv
+// server also runs the grounding agent on every case first, on the user's keys,
+// and that can cost more than the run itself.
 export function drive_cost_warning(args: {
   is_multi_turn: boolean
   count: number
   turns_per_case: number
+  grounded: boolean
 }): string {
+  const grounding = args.grounded
+    ? " Before that, an agent checks each case against your OpenEnv server's data, which takes many model calls per case."
+    : ""
   if (!args.is_multi_turn) {
-    return `This will run your task on ${args.count} item${
+    const items = `This will run your task on ${args.count} item${
       args.count === 1 ? "" : "s"
-    } and may use considerable credits.`
+    }`
+    return args.grounded
+      ? `${items}.${grounding} This may use considerable credits.`
+      : `${items} and may use considerable credits.`
   }
   // Spelled out rather than "N x M": the multiplication told the reader the
   // arithmetic but not what was being multiplied. "Up to", because the turn
@@ -598,7 +607,7 @@ export function drive_cost_warning(args: {
     args.count === 1 ? "" : "s"
   } of up to ${args.turns_per_case} turn${
     args.turns_per_case === 1 ? "" : "s"
-  } each. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.`
+  } each.${grounding} Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.`
 }
 
 // ── The preparing-review gate ────────────────────────────────────────────

@@ -907,6 +907,7 @@ describe("drive_cost_warning", () => {
         is_multi_turn: true,
         count: 40,
         turns_per_case: 5,
+        grounded: false,
       }),
     ).toBe(
       "This will run 40 conversations of up to 5 turns each. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.",
@@ -919,6 +920,7 @@ describe("drive_cost_warning", () => {
         is_multi_turn: false,
         count: 40,
         turns_per_case: 5,
+        grounded: false,
       }),
     ).toBe(
       "This will run your task on 40 items and may use considerable credits.",
@@ -932,6 +934,7 @@ describe("drive_cost_warning", () => {
         is_multi_turn: false,
         count: 1,
         turns_per_case: 5,
+        grounded: false,
       }),
     ).toBe(
       "This will run your task on 1 item and may use considerable credits.",
@@ -945,26 +948,64 @@ describe("drive_cost_warning", () => {
       is_multi_turn: false,
       count: 12,
       turns_per_case: 5,
+      grounded: false,
     })
     const b = drive_cost_warning({
       is_multi_turn: false,
       count: 12,
       turns_per_case: 9,
+      grounded: false,
     })
     expect(a).toBe(b)
   })
 
   it("restates a changed turns_per_case", () => {
     expect(
-      drive_cost_warning({ is_multi_turn: true, count: 7, turns_per_case: 3 }),
+      drive_cost_warning({
+        is_multi_turn: true,
+        count: 7,
+        turns_per_case: 3,
+        grounded: false,
+      }),
     ).toBe(
       "This will run 7 conversations of up to 3 turns each. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.",
     )
   })
 
+  it("adds the grounding agent's calls on an OpenEnv build, multi-turn", () => {
+    expect(
+      drive_cost_warning({
+        is_multi_turn: true,
+        count: 8,
+        turns_per_case: 5,
+        grounded: true,
+      }),
+    ).toBe(
+      "This will run 8 conversations of up to 5 turns each. Before that, an agent checks each case against your OpenEnv server's data, which takes many model calls per case. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.",
+    )
+  })
+
+  it("adds the grounding agent's calls on an OpenEnv build, single-turn", () => {
+    expect(
+      drive_cost_warning({
+        is_multi_turn: false,
+        count: 8,
+        turns_per_case: 5,
+        grounded: true,
+      }),
+    ).toBe(
+      "This will run your task on 8 items. Before that, an agent checks each case against your OpenEnv server's data, which takes many model calls per case. This may use considerable credits.",
+    )
+  })
+
   it("says one conversation of one turn, not 1 conversations of 1 turns", () => {
     expect(
-      drive_cost_warning({ is_multi_turn: true, count: 1, turns_per_case: 1 }),
+      drive_cost_warning({
+        is_multi_turn: true,
+        count: 1,
+        turns_per_case: 1,
+        grounded: false,
+      }),
     ).toBe(
       "This will run 1 conversation of up to 1 turn each. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.",
     )

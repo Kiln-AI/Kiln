@@ -1189,6 +1189,7 @@
     is_multi_turn,
     count: planned_total,
     turns_per_case: staged_drive_turns_per_case,
+    grounded: build_openenv_server_id !== null,
   })
   // Which loading stage Step 4 is in — drives the progress screen only.
   // The interactive plan-approval view is DERIVED (show_plan_approval below),
