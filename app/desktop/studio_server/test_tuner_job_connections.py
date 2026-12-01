@@ -120,7 +120,7 @@ async def server(tmp_path, monkeypatch, subject_fixture):
 
     @kiln.get("/ping")
     def ping():
-        return "pong"
+        return subject_fixture.get("ping", "pong")
 
     @kiln.get("/api/projects/project/tasks/task")
     def task(request: Request):
@@ -351,6 +351,67 @@ async def test_job_grants_revocation_and_saved_results(tmp_path, server, job):
     assert await rpc(client, grant.endpoint, grant.token, "tools/list") == 403
 
 
+async def test_tool_evidence_counts_each_received_call_once(
+    tmp_path, server, subject_fixture
+):
+    client, socket, _ = server
+    reg = registration(tmp_path, "preflight")
+    async with bind_job(socket, reg) as grant:
+
+        async def call(name, args):
+            return await rpc(
+                client,
+                grant.endpoint,
+                grant.token,
+                "tools/call",
+                {"name": name, "arguments": args},
+            )
+
+        # Discovery and a request rejected before authentication are outside the lease.
+        assert (await rpc(client, grant.endpoint, grant.token, "tools/list"))["tools"]
+        assert not (
+            await rpc(client, "/mcp", "", "tools/call", {"name": "kiln_skill"})
+        )["isError"]
+        assert (
+            await rpc(
+                client, grant.endpoint, "invalid", "tools/call", {"name": "absent"}
+            )
+            == 403
+        )
+        skill, missing_skill, unknown, schema, ping, forbidden = await asyncio.gather(
+            call("kiln_skill", {}),
+            call("kiln_skill", {"path": "missing-procedure"}),
+            call("unknown-tool", {}),
+            call("call_kiln_api", {"method": "GET"}),
+            tool(client, grant, "GET", "/ping"),
+            tool(client, grant, "GET", "/api/projects/other/tasks/task"),
+        )
+        assert not skill["isError"] and missing_skill["isError"]
+        assert unknown["isError"] and schema["isError"]
+        assert ping["body"] == "pong" and forbidden["status_code"] == 403
+        too_long = await call(
+            "call_kiln_api", {"method": "GET", "url_path": "/ping", "body_limit": 1}
+        )
+        assert too_long["isError"]
+        # Check the complete operation body even if the caller saves its answer.
+        for body in (
+            {"error": "fixture refusal"},
+            {"ok": False},
+            {"error": None},
+            {"error": "partial", "items": []},
+        ):
+            subject_fixture["ping"] = body
+            saved = await tool(client, grant, "GET", "/ping", save_to_tmpfile=True)
+            assert saved["status_code"] == 200
+            assert json.loads(Path(saved["body_path"]).read_text()) == body
+
+    assert grant.evidence.call_observer_version == 1
+    assert grant.evidence.total_calls == 11
+    assert grant.evidence.failed_calls == 7
+    assert grant.evidence.skill_reads == ["SKILL.md"]
+    assert grant.evidence.api_calls == [{"method": "GET", "url_path": "/ping"}]
+
+
 @pytest.mark.parametrize("job", ["probe", "create_experiment_rc"])
 async def test_skill_bundle_inside_job_scratch(tmp_path, server, job):
     client, socket, _ = server
@@ -400,6 +461,8 @@ async def test_skill_bundle_inside_job_scratch(tmp_path, server, job):
                 )
             )["body"]["ok"]
             assert not (reg.project_path / "outside").exists()
+    assert grant.evidence.failed_calls == (2 if job == "probe" else 3)
+    assert grant.evidence.total_calls == (3 if job == "probe" else 5)
 
 
 async def test_baseline_gets_selected_private_evidence_and_checker_keeps_original(

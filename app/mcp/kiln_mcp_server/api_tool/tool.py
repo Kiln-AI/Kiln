@@ -12,7 +12,7 @@ from pydantic import Field
 from kiln_mcp_server.api_tool.pipeline import QueryValue, run_api_call
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
-from kiln_mcp_server.job_audit import JobAudit
+from kiln_mcp_server.job_audit import JobAudit, current_job_call, operation_refused
 from kiln_mcp_server.texts import CALL_KILN_API_DESCRIPTION
 
 CALL_KILN_API_TOOL_NAME = "call_kiln_api"
@@ -79,10 +79,7 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             if request is not None
             else None
         )
-        audit = bound.audit if bound else None
         if bound is not None and jq_filter:
-            if audit:
-                audit.api_result(method, url_path, False)
             return CallToolResult(
                 content=[
                     TextContent(
@@ -92,15 +89,17 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
                 ],
                 isError=True,
             )
-        success = False
+        call = current_job_call.get()
 
         def observe(response: KilnApiResponse) -> None:
-            nonlocal success
-            success = 200 <= response.status_code < 300 and not (
-                isinstance(response.body, dict) and response.body.get("ok") is False
-            )
+            if (
+                call is not None
+                and 200 <= response.status_code < 300
+                and not operation_refused(response.body)
+            ):
+                call.api_route = (method, url_path)
 
-        result = await run_api_call(
+        return await run_api_call(
             bound if bound is not None else deps,
             request,
             ctx.report_progress,
@@ -111,8 +110,5 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             jq_filter=jq_filter,
             body_limit=body_limit,
             save_to_tmpfile=save_to_tmpfile,
-            observe_response=observe if audit else None,
+            observe_response=observe if call is not None else None,
         )
-        if audit:
-            audit.api_result(method, url_path, success and not result.isError)
-        return result

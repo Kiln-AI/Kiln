@@ -178,11 +178,17 @@ class JobRegistration(BaseModel):
 class JobEvidence(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
+    # Older receivers counted only calls that reached a typed tool handler.
+    call_observer_version: int | None = None
     skill_reads: list[str] = []
     api_calls: list[dict[str, str]] = []
     failed_calls: int = 0
     total_calls: int = 0
     truncated: bool = False
+
+    def tool_failure(self) -> None:
+        self.total_calls += 1
+        self.failed_calls += 1
 
     def skill_result(self, path: str, success: bool) -> None:
         self.total_calls += 1

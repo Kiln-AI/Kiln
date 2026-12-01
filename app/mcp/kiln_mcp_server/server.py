@@ -23,6 +23,7 @@ from kiln_mcp_server.addresses import transport_security_for
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError, TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps, register_call_kiln_api
+from kiln_mcp_server.job_audit import observe_job_calls
 from kiln_mcp_server.job_bindings import JobBindings
 from kiln_mcp_server.skill_tool import register_skill_tool
 from kiln_mcp_server.texts import SERVER_INSTRUCTIONS
@@ -200,6 +201,8 @@ def build_kiln_mcp_server(
 
     register_skill_tool(mcp, bound_host=host, bound_port=port, ui_origin=ui_origin)
     register_call_kiln_api(mcp, api_deps)
+    if job_bindings is not None:
+        observe_job_calls(mcp)
     skill_files.get_index()
 
     # Creates mcp.session_manager; the Starlette app it returns is not used.

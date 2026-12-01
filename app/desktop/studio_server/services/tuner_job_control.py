@@ -242,7 +242,7 @@ class TunerJobControl:
                             for key, items in train.per_eval.items()
                         },
                     )
-                evidence = JobEvidence()
+                evidence = JobEvidence(call_observer_version=1)
                 deps = ApiToolDeps(
                     audit=evidence,
                     api_base_url=self.api_url,
