@@ -10,12 +10,12 @@ Two goals: (1) audit and remove dead/non-salient docs links from the create flow
 
 ## AUDIT: Docs links
 
-All three docs.kiln.app URLs used in the eval flow were verified via WebFetch and return **404 Page Not Found**:
+All three docs.kiln.tech URLs used in the eval flow were verified via WebFetch and return **404 Page Not Found**:
 
 | File | URL | Status | Decision |
 |---|---|---|---|
-| `[eval_id]/+page.svelte:624-629` | `https://docs.kiln.app/docs/evaluations` | 404 | REMOVE |
-| `[eval_id]/+page.svelte:625-627` | `https://docs.kiln.app/docs/evaluations/evaluate-appropriate-tool-use` | 404 | REMOVE |
+| `[eval_id]/+page.svelte:624-629` | `https://docs.kiln.tech/docs/evaluations` | 404 | REMOVE |
+| `[eval_id]/+page.svelte:625-627` | `https://docs.kiln.tech/docs/evaluations/evaluate-appropriate-tool-use` | 404 | REMOVE |
 | `[eval_id]/+page.svelte:636-637` | `sub_subtitle="Read the Docs"` + `sub_subtitle_link={docs_link(evaluator)}` | Dead links | REMOVE `docs_link()` function, `sub_subtitle`, and `sub_subtitle_link` props |
 | `create_eval_config/+page.svelte` | (already removed in Phase 2) | N/A | No action |
 | `create_eval_config/[eval_config_type]/+page.svelte` | (already removed in Phase 3) | N/A | No action |

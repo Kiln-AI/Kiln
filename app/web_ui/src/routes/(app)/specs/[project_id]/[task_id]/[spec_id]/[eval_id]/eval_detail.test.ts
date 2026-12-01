@@ -264,13 +264,13 @@ describe("eval detail page — docs link removal (Phase 9)", () => {
     expect(appPage?.getAttribute("data-sub-subtitle-link")).toBeNull()
   })
 
-  it("does not contain any docs.kiln.app URLs", async () => {
+  it("does not contain any Kiln docs URLs", async () => {
     const { container } = render(EvalDetailPage)
     await tick()
     await new Promise((r) => setTimeout(r, 0))
     await tick()
 
-    expect(container.innerHTML).not.toContain("docs.kiln.app")
+    expect(container.innerHTML).not.toContain("docs.kiln.")
   })
 })
 

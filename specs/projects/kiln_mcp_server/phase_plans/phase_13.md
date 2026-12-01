@@ -143,10 +143,10 @@ Read against the rules of skill_and_content: C11 (a port, not a redesign: harnes
 
 ### 4. Section D: the help-URL check (open from phase 7)
 
-Phase 7 could not request the public help URLs: this environment's proxy refuses `docs.kiln.app` (`CONNECT tunnel failed, response 403`, checked again for this plan). It needs no judgement, only network access, so a person or an agent on another network can do it. The 37 distinct `docs.kiln.app` URLs are the 34 `online_url` values of `skill/references/docs/**` plus `https://docs.kiln.app/`, `https://docs.kiln.app/developers/kiln-datamodel` and `https://docs.kiln.app/developers/python-library-quickstart` (from batch 1, in `skill/references/modes/learn_about_kiln.md` and `K/app_help.md`). From the repository root:
+Phase 7 could not request the public help URLs: this environment's proxy refuses `docs.kiln.tech` (`CONNECT tunnel failed, response 403`, checked again for this plan). It needs no judgement, only network access, so a person or an agent on another network can do it. The 37 distinct `docs.kiln.tech` URLs are the 34 `online_url` values of `skill/references/docs/**` plus `https://docs.kiln.tech/`, `https://docs.kiln.tech/developers/kiln-datamodel` and `https://docs.kiln.tech/developers/python-library-quickstart` (from batch 1, in `skill/references/modes/learn_about_kiln.md` and `K/app_help.md`). From the repository root:
 
 ```
-grep -rhoE "https://docs\.kiln\.app[^ )\"'>\`]*" app/mcp/kiln_mcp_server/skill --include=*.md \
+grep -rhoE "https://docs\.kiln\.tech[^ )\"'>\`]*" app/mcp/kiln_mcp_server/skill --include=*.md \
   | sort -u | while read -r u; do curl -s -o /dev/null -L -w "%{http_code} $u\n" "$u"; done
 ```
 
