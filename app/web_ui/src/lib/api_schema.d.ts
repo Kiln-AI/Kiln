@@ -10858,6 +10858,7 @@ export interface components {
             default_url_path: string;
             /** Roles */
             roles: components["schemas"]["McpRoleInfo"][];
+            tuner_jobs?: components["schemas"]["TunerJobInfo"] | null;
         };
         /** McpRoleInfo */
         McpRoleInfo: {
@@ -15732,6 +15733,16 @@ export interface components {
             name: string;
             /** Arguments */
             arguments: string;
+        };
+        /** TunerJobInfo */
+        TunerJobInfo: {
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Control Socket */
+            control_socket: string;
         };
         /**
          * TurnMode

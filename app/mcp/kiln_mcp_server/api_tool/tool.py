@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 import httpx
+from kiln_ai.tools.built_in_tools import KilnApiResponse
 from mcp.server.fastmcp import Context, FastMCP
-from mcp.types import CallToolResult
+from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 from kiln_mcp_server.api_tool.pipeline import QueryValue, run_api_call
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
+from kiln_mcp_server.job_audit import JobAudit
 from kiln_mcp_server.texts import CALL_KILN_API_DESCRIPTION
 
 CALL_KILN_API_TOOL_NAME = "call_kiln_api"
@@ -34,6 +36,7 @@ class ApiToolDeps:
     tmp_files: TmpFileStore
     transport: httpx.AsyncBaseTransport | None = None
     progress_interval: float = 2.0
+    audit: JobAudit | None = None
 
 
 def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
@@ -70,9 +73,36 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             bool, Field(description=SAVE_TO_TMPFILE_DESCRIPTION)
         ] = False,
     ) -> CallToolResult:
-        return await run_api_call(
-            deps,
-            ctx.request_context.request,
+        request = ctx.request_context.request
+        bound = (
+            getattr(request.state, "kiln_job_api", None)
+            if request is not None
+            else None
+        )
+        audit = bound.audit if bound else None
+        if bound is not None and jq_filter:
+            if audit:
+                audit.api_result(method, url_path, False)
+            return CallToolResult(
+                content=[
+                    TextContent(
+                        type="text",
+                        text="Job calls return their scoped response directly. Filter a saved response inside the job sandbox.",
+                    )
+                ],
+                isError=True,
+            )
+        success = False
+
+        def observe(response: KilnApiResponse) -> None:
+            nonlocal success
+            success = 200 <= response.status_code < 300 and not (
+                isinstance(response.body, dict) and response.body.get("ok") is False
+            )
+
+        result = await run_api_call(
+            bound if bound is not None else deps,
+            request,
             ctx.report_progress,
             method=method,
             url_path=url_path,
@@ -81,4 +111,8 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             jq_filter=jq_filter,
             body_limit=body_limit,
             save_to_tmpfile=save_to_tmpfile,
+            observe_response=observe if audit else None,
         )
+        if audit:
+            audit.api_result(method, url_path, success and not result.isError)
+        return result

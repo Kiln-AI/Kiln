@@ -3,7 +3,7 @@
 import asyncio
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import AliasChoices, Field
 
@@ -58,6 +58,7 @@ def register_skill_tool(
         ),
     )
     async def kiln_skill(
+        ctx: Context,
         path: Annotated[
             str | None,
             Field(
@@ -66,8 +67,19 @@ def register_skill_tool(
             ),
         ] = None,
     ) -> CallToolResult:
+        request = ctx.request_context.request
+        job = (
+            getattr(request.state, "kiln_job_api", None)
+            if request is not None
+            else None
+        )
+        audit = job.audit if job else None
         try:
             text = await asyncio.to_thread(read_skill, path, origin, index)
         except SkillPathError as e:
+            if audit:
+                audit.skill_result(path or "SKILL.md", False)
             return _text_result(e.message, is_error=True)
+        if audit:
+            audit.skill_result(path or "SKILL.md", True)
         return _text_result(text, is_error=False)

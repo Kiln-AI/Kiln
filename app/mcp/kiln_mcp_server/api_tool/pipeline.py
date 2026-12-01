@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -89,6 +89,7 @@ async def run_api_call(
     jq_filter: str | None,
     body_limit: int,
     save_to_tmpfile: bool,
+    observe_response: Callable[[KilnApiResponse], None] | None = None,
 ) -> CallToolResult:
     """Run one call. Every refusal and failure is returned as an error result
     with a text for the agent; a non-2xx API answer is returned as data."""
@@ -146,6 +147,8 @@ async def run_api_call(
         logger.exception("call_kiln_api failed: %s %s", method, url_path)
         return _error(messages.unexpected_error(e))
 
+    if observe_response is not None:
+        observe_response(response)
     return await asyncio.to_thread(
         _shape_result, deps, response, method, body_limit, save_to_tmpfile, scope.role
     )

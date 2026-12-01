@@ -204,7 +204,13 @@ def make_app(
     connect_dev_tools(app)
     connect_chat_api(app)
     connect_jobs_api(app)
-    connect_kiln_mcp_server(app, host=bound_host, port=bound_port, ui_origin=ui_origin)
+    connect_kiln_mcp_server(
+        app,
+        host=bound_host,
+        port=bound_port,
+        ui_origin=ui_origin,
+        enable_tuner_jobs=config.enable_tuner_job_connections,
+    )
     # Important: webhost must be last, it handles all other URLs
     connect_webhost(app)
     return app

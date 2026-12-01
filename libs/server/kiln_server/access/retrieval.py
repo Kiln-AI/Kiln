@@ -5,12 +5,12 @@ import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import regex
 from kiln_ai.adapters.chunkers.helpers import clean_up_text
 from kiln_ai.datamodel import Project, TaskRun
 from kiln_ai.datamodel.eval import EvalInput, SingleTurnEvalInputData
-from kiln_ai.datamodel.rag import RagConfig
 
 from kiln_server.access.withheld import WithheldItems
 
@@ -62,7 +62,19 @@ def _input_parts(item: TaskRun | EvalInput) -> frozenset[str] | None:
     return frozenset(part for v in _values(parsed) if (part := _input_needle(v)))
 
 
-def _extractions(project: Project, config: RagConfig) -> Iterator[tuple[str, Path]]:
+class RetrievalSources(Protocol):
+    """Source selection on either a saved or a proposed retrieval configuration."""
+
+    @property
+    def extractor_config_id(self) -> str | None: ...
+
+    @property
+    def tags(self) -> list[str] | None: ...
+
+
+def _extractions(
+    project: Project, config: RetrievalSources
+) -> Iterator[tuple[str, Path]]:
     for document in project.documents(readonly=True):
         if config.tags and not set(config.tags).intersection(document.tags):
             continue
@@ -106,7 +118,7 @@ class CheckedCorpus:
 
 
 def checked_retrieval_corpus(
-    project: Project, config: RagConfig, splits: Collection[str]
+    project: Project, config: RetrievalSources, splits: Collection[str]
 ) -> CheckedCorpus | None:
     """Return the checked extracts, or None if the project has no held-out inputs."""
     if project.path is None or not project.path.is_file():
