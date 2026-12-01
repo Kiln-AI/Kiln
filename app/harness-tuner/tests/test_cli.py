@@ -2072,3 +2072,39 @@ class TestSigterm:
         rc = main(["--project-path", "x", "--project-id", "p", "--task-id", "t"])
         assert rc == 129 and seen == ["finally"]
         assert "harness-tuner: interrupted (SIGHUP)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["claude -p", "codex exec", "opencode run"])
+def test_candidate_start_skips_gateway_and_local_skills(
+    monkeypatch, state_dir, command
+):
+    async def discover(target, concurrency, eval_building):
+        return kiln_harness_tuner.cli.CandidateRun(
+            Path("/unused.sock"), target, concurrency, eval_building
+        )
+
+    async def run(ctx, *_):
+        assert ctx.dispatch._candidate_run is not None
+        return "done"
+
+    def forbidden(*args, **kwargs):
+        pytest.fail(
+            "Kiln MCP started the baseline adapter or installed local agent files."
+        )
+
+    monkeypatch.setattr(kiln_harness_tuner.cli.CandidateRun, "discover", discover)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "check_agent_cli", forbidden)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "install_for_run", forbidden)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "render_run_configs", forbidden)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", run)
+    monkeypatch.setattr(
+        kiln_harness_tuner.cli.shutil, "which", lambda name: "/fixture/" + name
+    )
+    assert main([*ARGS, "--agent-connection", "kiln-mcp", "--agent-cli", command]) == 0
+    assert not list((state_dir / "runs").rglob("mcp_config*.json"))
+    assert (
+        json.loads(
+            next((state_dir / "runs").rglob("agent_connection.json")).read_text()
+        )["connection"]
+        == "kiln-mcp"
+    )

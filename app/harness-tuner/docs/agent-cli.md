@@ -640,3 +640,61 @@ What else differs:
   workspace twice: as `--dir <workspace>`, as Codex gets `-C`, and as
   `PWD`. With the `PWD` of the folder that `harness-tuner` was started in
   and no `--dir`, a session finds none of the tuner's skills.
+
+## Compare the gateway and Kiln MCP
+
+The default connection is `gateway`. Select `--agent-connection kiln-mcp` for a
+comparison run against a local Kiln server with the candidate implementation.
+Start that server with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from
+the Kiln repository. It advertises the protocol version and a private control
+socket at `GET /api/mcp/info`. The tuner and server must run under the same
+local user. Startup checks the role files and tools before the model preflight.
+
+For a no-spend test of your installed clients, run this from the Kiln checkout.
+It runs a temporary loopback MCP server and a model fixture. It checks an
+allowed and a refused API request, file reads, scratch writes and offline
+reviews. A line marked `SKIP` names a missing executable.
+
+```
+uv run --package kiln-harness-tuner python app/harness-tuner/tests/packaging/smoke_candidate_clients.py claude codex opencode
+```
+
+For each real comparison, choose the same signed-in CLI, explicit model,
+effort, guidance, model policy, time limit and budget on both runs.
+Use a fresh demo copy for each invocation. Start both from the same Kiln
+commit and packaged demo. Use each CLI's actual model name. For example,
+these commands start the Claude pair. Repeat with `codex exec -m MODEL` and
+`opencode run -m PROVIDER/MODEL`.
+
+```
+uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agent-connection gateway
+uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agent-connection kiln-mcp
+```
+
+The candidate accepts the executable, model and effort from the CLI command.
+Its configuration controls the sandbox and MCP servers. Use a built-in
+provider or an available local login. Custom CLI plugins, remote configuration
+providers and project settings are outside the comparison. Codex uses an
+isolated configuration directory with the operator's file-based login when
+available. OpenCode imports local API or OAuth sign-in data for the selected
+provider into the temporary job directory. The selected model must work with
+that client's available sign-in; an authentication or configuration failure
+stops the candidate run.
+
+Each agent session gets a fresh directory and grant. Repair and resume rounds
+keep both. The builder and probe can edit their own scratch. Other connected
+jobs can read their own saved answers. The preflight, every tool-using job and
+the two offline reviews use the canonical procedures. Trusted preflight reads
+the two offline procedures and includes their text in the review prompts.
+Offline Codex 0.162.1 advertises `request_user_input` but refuses it in
+noninteractive default mode.
+
+Record the CLI and server versions, exact run commands, starting configuration
+and demo copy IDs. Collect `agent_connection.json`, `steps/`,
+`wave_log.jsonl`, the CLI transcripts and the final report for both arms.
+Candidate `job_evidence/` records the server's tool receipts, including
+successful skill paths and API routes, the failed call count and the CLI token
+count. A null token count needs transcript evidence or a repeat. Check
+client-side refusals in the transcripts too. Record zero counts explicitly,
+note roles that did not run, and compare the artifacts and promotion decisions.
+The fixture tests and the six human-run demo results are separate evidence.

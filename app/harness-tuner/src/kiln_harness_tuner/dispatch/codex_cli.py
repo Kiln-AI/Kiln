@@ -63,6 +63,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
+from kiln_harness_tuner.dispatch.candidate_run import (
+    JOB_TOOLS,
+    CandidateSession,
+)
 from kiln_harness_tuner.dispatch.claude_cli import (
     CLI_CHECK_ROLE,
     NO_TOOL_ROLES,
@@ -576,6 +580,86 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
                 "-",
             ]
         return [self._codex_bin, "exec", *options, "-C", str(workspace), "-"]
+
+    def _candidate_env(self, job: CandidateSession) -> dict[str, str]:
+        env = super()._candidate_env(job)
+        return {**env, "CODEX_HOME": str(job.private_dir / "codex")}
+
+    def _candidate_argv(
+        self, job: CandidateSession, session_id: str, resume: str | None
+    ) -> list[str]:
+        profile = permission_profile(
+            job.cwd, writable=False, install_paths=self._install_paths
+        )
+        home = job.private_dir / "codex"
+        home.mkdir(exist_ok=True)
+        self._codex_sessions_dir = home / "sessions"
+        login = (
+            Path(self._child_env.get("CODEX_HOME") or Path.home() / ".codex")
+            / "auth.json"
+        )
+        auth_link = home / "auth.json"
+        if login.is_file() and not auth_link.exists():
+            auth_link.symlink_to(login)
+        fs = profile["filesystem"]
+        fs[str(home)] = "deny"
+        config = {
+            f"permissions.{PROFILE}": profile,
+            "default_permissions": PROFILE,
+            "approval_policy": "never",
+            "web_search": "disabled",
+            "model_reasoning_effort": self._effort_for(job.job),
+            "shell_environment_policy.inherit": "none",
+            "shell_environment_policy.set": {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(job.cwd),
+            },
+            "project_doc_max_bytes": 0,
+        }
+        if job.grant:
+            fs[str(job.grant.saved_files_dir.resolve())] = "read"
+            if job.job in {"create_experiment_rc", "probe"}:
+                fs[str(job.scratch)] = "write"
+            server = {
+                "url": job.endpoint,
+                "http_headers": {"Authorization": "Bearer " + job.grant.token},
+                "enabled_tools": list(JOB_TOOLS),
+                "required": True,
+                "default_tools_approval_mode": "approve",
+                "tool_timeout_sec": MCP_TOOL_TIMEOUT_SECS,
+            }
+            config_path = home / "config.toml"
+            fd = os.open(config_path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as config_file:
+                config_file.write("mcp_servers.kiln = " + toml_value(server) + "\n")
+        options = [
+            "--json",
+            "--strict-config",
+            "--skip-git-repo-check",
+            "--enable",
+            "skip_host_skill_discovery",
+        ]
+        disabled = [
+            *DISABLED_FEATURES,
+            "shell_snapshot",
+            "hooks",
+            "code_mode_host",
+            "skill_search",
+            "multi_agent_v2",
+            "view_image",
+            "goals",
+        ]
+        if not job.grant:
+            disabled += ["shell_tool", "unified_exec"]
+        for feature in disabled:
+            options += ["--disable", feature]
+        for key, value in config.items():
+            options += ["-c", f"{key}={toml_value(value)}"]
+        if model := self._model_for(job.job):
+            options += ["-m", model]
+        if resume:
+            return [self._codex_bin, "exec", "resume", *options, resume, "-"]
+        return [self._codex_bin, "exec", *options, "-C", str(job.cwd), "-"]
 
     def _cli_check_argv(self, folder: Path, label: str) -> list[str]:
         # Codex reads no Claude Code settings file.

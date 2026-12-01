@@ -744,7 +744,7 @@ async def _run_loop(
     ctx.log.event(
         "phase_start",
         name="preflight",
-        label="Preflight: verifying the Kiln Harness Tuner gateway MCP lane…",
+        label="Preflight: verifying the tuner agent’s Kiln connection…",
     )
     try:
         preflight_usage = await ctx.dispatch.preflight()

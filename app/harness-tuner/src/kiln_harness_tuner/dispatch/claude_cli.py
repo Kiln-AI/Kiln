@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import json
 import logging
 import os
@@ -52,6 +53,15 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from kiln_harness_tuner.dispatch.candidate_run import (
+    JOB_TOOLS,
+    OFFLINE_JOBS,
+    CandidateRun,
+    CandidateSession,
+    CandidateUnavailable,
+    procedure,
+    verify_candidate,
+)
 from kiln_harness_tuner.dispatch.run_fence import (
     refresh_run_dir_denials,
     write_settings,
@@ -194,7 +204,7 @@ for _role in NO_EXPECTED_ROLES:
 # Roles that run with no MCP server and every built-in tool disallowed: the
 # session can read its input and answer, nothing else. It has no Kiln lane
 # and no gateway operations.
-NO_TOOL_ROLES = frozenset({"integrity_review", "generality_review"})
+NO_TOOL_ROLES = OFFLINE_JOBS
 
 # The start-up check of the agent CLI: one short prompt with no
 # tools, before the run directory exists. It runs under the no-tool argv and
@@ -405,6 +415,7 @@ class SubprocessRunner(Protocol):
         stdin_text: str,
         timeout_secs: float,
         cwd: str,
+        session_env: dict[str, str] | None = None,
     ) -> SubprocessResult: ...
 
 
@@ -506,6 +517,7 @@ class AsyncioSubprocessRunner:
         stdin_text: str,
         timeout_secs: float,
         cwd: str,
+        session_env: dict[str, str] | None = None,
     ) -> SubprocessResult:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -518,7 +530,7 @@ class AsyncioSubprocessRunner:
             # and OpenCode takes its project folder from `PWD`, not from the
             # process's working directory: with the tuner's `PWD` it does not
             # see the session folder's `.agents/skills` and `AGENTS.md`.
-            env={**self._env, "PWD": cwd},
+            env={**(self._env if session_env is None else session_env), "PWD": cwd},
             # Its own session ⇒ its own process group, so a kill reaches the
             # MCP servers and Bash children too (`_kill_and_reap`).
             start_new_session=True,
@@ -554,6 +566,10 @@ class _AgentEnvelope(BaseModel):
     status: Literal["ok", "failed_expected"]
     data: Any | None = None
     detail: str | None = None
+
+
+class CandidatePing(BaseModel):
+    ping: str
 
 
 class PreflightData(BaseModel):
@@ -618,6 +634,7 @@ def _project_slug(path: str) -> str:
 # uses inside tool-result strings).
 _REDACTED = "[REDACTED]"
 _SECRET_TEXT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bkj_[A-Za-z0-9_-]{20,}"),
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"sk-or-v1-[A-Fa-f0-9]{8,}"),
     re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}"),
@@ -913,11 +930,16 @@ class ClaudeCliDispatcher:
         max_concurrent: int | None = None,
         max_turns: int | None = None,
         readonly_settings_path: Path | None = None,
+        candidate_run: CandidateRun | None = None,
     ):
         self._target = target
+        self._candidate_run = candidate_run
+        self._job: CandidateSession | None = None
+        self._offline_procedures: dict[str, str] = {}
         # The folder `install_for_run` installed this CLI's skills and
         # instructions into.
         self._agents_dir = agents_dir
+        self._child_env, _ = child_env()
         self._runner = runner or AsyncioSubprocessRunner()
         self._claude_bin = claude_bin
         # The operator's own options from `--agent-cli`, on every session.
@@ -967,6 +989,120 @@ class ClaudeCliDispatcher:
         # cli.py forwards the gateway's memory lines from it
         # (`kiln_harness_tuner.memory_feed`). None = no hook.
         self.on_session_end: Callable[[str, str], None] | None = None
+
+    def _bound_dispatcher(self, session: CandidateSession) -> ClaudeCliDispatcher:
+        # Concurrent jobs share the run's semaphore and keep independent session state.
+        bound = copy.copy(self)
+        bound._job = session
+        bound._agents_dir = session.cwd
+        bound._timed_out_sessions = {}
+        bound._session_cost = {}
+        return bound
+
+    def _candidate_argv(
+        self, job: CandidateSession, session_id: str, resume: str | None
+    ) -> list[str]:
+        builtins: list[str] = []
+        allow: list[str] = []
+        deny: list[str] = []
+        argv = [
+            self._claude_bin,
+            "-p",
+            "--output-format",
+            "json",
+            "--strict-mcp-config",
+            "--restricted",
+            "--no-chrome",
+            "--disable-slash-commands",
+            "--setting-sources",
+            "",
+            "--permission-mode",
+            "dontAsk",
+        ]
+        if job.grant:
+            src = job.grant.saved_files_dir.resolve()
+            for directory in (src, job.scratch):
+                if glob_literal(directory) != str(directory):
+                    raise CandidateUnavailable(
+                        "Claude Code cannot scope a file permission to this path."
+                    )
+                argv += ["--add-dir", str(directory)]
+                allow.append(f"Read(/{directory}/**)")
+            builtins.append("Read")
+            if job.job in {"create_experiment_rc", "probe"}:
+                builtins += ["Write", "Edit"]
+                allow += [f"{t}(/{job.scratch}/**)" for t in ("Write", "Edit")]
+                deny += [
+                    f"{t}(/{d}/**)" for d in (src, job.cwd) for t in ("Write", "Edit")
+                ]
+            allow += [f"mcp__kiln__{name}" for name in JOB_TOOLS]
+            spec = {
+                "type": "http",
+                "url": job.endpoint,
+                "headers": {"Authorization": "Bearer " + job.grant.token},
+            }
+            config = job.private_dir / "mcp.json"
+            write_settings(config, {"mcpServers": {"kiln": spec}})
+            argv += ["--mcp-config", str(config)]
+        settings = job.private_dir / "settings.json"
+        access = user_model_access_settings(self._child_env)
+        # Only model routing and credentials from the settings environment apply to a job.
+        access_env = access.pop("env", {})
+        model_env = (
+            "ANTHROPIC_",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_USE_VERTEX",
+            "CLAUDE_CODE_USE_FOUNDRY",
+            "AWS_",
+            "GOOGLE_",
+            "CLOUD_ML_",
+        )
+        if isinstance(access_env, dict):
+            access["env"] = {
+                k: v for k, v in access_env.items() if k.startswith(model_env)
+            }
+        write_settings(
+            settings,
+            {
+                **access,
+                "claudeMdExcludes": claude_md_excludes(job.cwd),
+                "disableAllHooks": True,
+                "enabledPlugins": {},
+                "permissions": {"allow": allow, "deny": deny},
+            },
+        )
+        argv += [
+            "--tools",
+            ",".join(builtins),
+            "--settings",
+            str(settings),
+            "--effort",
+            self._effort_for(job.job),
+        ]
+        if model := self._model_for(job.job):
+            argv += ["--model", model]
+        if self._max_turns is not None:
+            argv += ["--max-turns", str(self._max_turns)]
+        return argv + (["--resume", resume] if resume else ["--session-id", session_id])
+
+    def _candidate_env(self, job: CandidateSession) -> dict[str, str]:
+        inherited = self._child_env
+        # External config, proxies, diagnostics and plugin switches can change the
+        # client's tools or publish its request headers. Only preserve login necessities.
+        passed = {
+            "PATH",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "TERM",
+            "USER",
+            "LOGNAME",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+        }
+        env = {k: v for k, v in inherited.items() if k in passed}
+        return env
 
     # ---- the protocol surface: one line each into the shared plumbing ----
 
@@ -1043,7 +1179,20 @@ class ClaudeCliDispatcher:
         output_model: type[M],
         scratch_dir: Path | None = None,
     ) -> str:
-        template = (self._templates_dir / f"{agent}.md").read_text()
+        if self._job is not None and self._job.grant is not None:
+            template = (
+                f"Use kiln_skill with path {procedure(agent)} and follow the procedure "
+                "and its references. Use only your job's call_kiln_api connection. "
+                f"Granted operations: {', '.join(self._job.grant.actions)}."
+            )
+        elif self._job is not None:
+            if agent not in self._offline_procedures:
+                raise CandidateUnavailable(
+                    "Offline procedure missing from this run's Kiln preflight."
+                )
+            template = self._offline_procedures[agent]
+        else:
+            template = (self._templates_dir / f"{agent}.md").read_text()
         # Scratch-dir + tool guidance ride the shared render,
         # not each template — one place, every role.
         scratch_block = (
@@ -1063,19 +1212,32 @@ class ClaudeCliDispatcher:
         # project tree is read-denied to every agent (it holds
         # the eval inputs and results of every split), so the path is no
         # affordance — only an invitation to a read the fence refuses.
+        target_instruction = (
+            "The Kiln project/task this run operates on — use these ids for every"
+            " gateway operation; never guess:"
+        )
+        access_instruction = (
+            "Reach the project through your gateway operations only: its files"
+            " are not readable in this session, and every answer holds train"
+            " records only. Avoid writing files unless there's a good reason —"
+            " prefer the gateway operations directly."
+        )
+        if self._job is not None:
+            target_instruction = "The assigned Kiln project and task:"
+            access_instruction = (
+                "Read files only from paths returned for this job."
+                if self._job.grant
+                else "Review only the supplied input. You have no tools."
+            )
         return (
             f"{template.rstrip()}\n\n"
             "## Target\n"
-            "The Kiln project/task this run operates on — use these ids for every"
-            " gateway operation; never guess:\n"
+            f"{target_instruction}\n"
             "```json\n"
             f"{self._target.model_dump_json(indent=2, exclude=_PROMPT_EXCLUDED)}\n"
             "```\n"
             f"{scratch_block}"
-            "Reach the project through your gateway operations only: its files"
-            " are not readable in this session, and every answer holds train"
-            " records only. Avoid writing files unless there's a good reason —"
-            " prefer the gateway operations directly.\n\n"
+            f"{access_instruction}\n\n"
             "## Input\n"
             f"```json\n{req.model_dump_json(indent=2)}\n```\n\n"
             "## Output requirements\n"
@@ -1257,6 +1419,43 @@ class ClaudeCliDispatcher:
         dispatch that calls the gateway's `ping` operation. Any
         failure — tool missing, call failed, parse failed — is fatal
         (PreflightError) with the operator's fix list. Costs pennies."""
+        if self._candidate_run is not None:
+            if self._run_dir is None:
+                raise PreflightError(
+                    "Kiln MCP requires a run directory.\nfix: start the job through harness-tuner."
+                )
+            async with self._candidate_run.session(
+                self._run_dir, "preflight", None
+            ) as session:
+                self._offline_procedures = await verify_candidate(
+                    session, eval_build_enabled=self._candidate_run.eval_build_enabled
+                )
+            async with self._candidate_run.session(
+                self._run_dir, "preflight", None
+            ) as session:
+                bound = self._bound_dispatcher(session)
+                result = await bound._dispatch(
+                    "preflight",
+                    "preflight-loop",
+                    f"Read {procedure('preflight')} with kiln_skill. Follow its GET /ping procedure. "
+                    'Return one fenced json object {"status":"ok","data":{"ping":<response body>},'
+                    '"detail":null}.',
+                    CandidatePing,
+                )
+            session.record(self._run_dir, "preflight-loop", result.status, result.usage)
+            evidence = session.grant.evidence if session.grant else None
+            if (
+                result.status != "ok"
+                or result.data is None
+                or result.data.ping != "pong"
+                or evidence is None
+                or procedure("preflight") not in evidence.skill_reads
+                or {"method": "GET", "url_path": "/ping"} not in evidence.api_calls
+            ):
+                raise PreflightError(
+                    "The selected agent CLI failed its bound Kiln MCP preflight.\nfix: check the CLI login and the job settings in docs/agent-cli.md."
+                )
+            return result.usage
         prompt = (
             "Call the `ping` tool (the Kiln Harness Tuner gateway's connectivity check"
             ' — it returns {"ok": true} when the Kiln server answers).\n\n'
@@ -1313,17 +1512,47 @@ class ClaudeCliDispatcher:
         content_budget: int | None = None,
     ) -> AgentResult[M]:
         label = _dispatch_label(agent, req)
-        # A read-only role gets no scratch: it may write nothing.
-        scratch_dir = (
-            None
-            if agent in READ_ONLY_ROLES and self._readonly_settings_path is not None
-            else self._make_scratch_dir(label)
-        )
-        prompt = self._render_prompt(agent, req, output_model, scratch_dir)
         started = datetime.now()
-        result = await self._dispatch(
-            agent, label, prompt, output_model, content_budget=content_budget
-        )
+        if self._candidate_run is not None:
+            if self._run_dir is None:
+                raise CandidateUnavailable("Kiln MCP requires a run directory.")
+            async with self._candidate_run.session(
+                self._run_dir, agent, req
+            ) as session:
+                bound = self._bound_dispatcher(session)
+                scratch = (
+                    session.scratch
+                    if agent in {"create_experiment_rc", "probe"}
+                    else None
+                )
+                prompt = bound._render_prompt(agent, req, output_model, scratch)
+                result = await bound._dispatch(
+                    agent, label, prompt, output_model, content_budget=content_budget
+                )
+            if (
+                session.grant
+                and result.status == "ok"
+                and procedure(agent) not in session.grant.evidence.skill_reads
+            ):
+                result = self._failed_infra(
+                    output_model,
+                    ErrorInfo(
+                        error_class="parse_failure",
+                        detail=f"The CLI did not read {procedure(agent)} through kiln_skill.",
+                    ),
+                    result.usage,
+                )
+            session.record(self._run_dir, label, result.status, result.usage)
+        else:
+            scratch_dir = (
+                None
+                if agent in READ_ONLY_ROLES and self._readonly_settings_path is not None
+                else self._make_scratch_dir(label)
+            )
+            prompt = self._render_prompt(agent, req, output_model, scratch_dir)
+            result = await self._dispatch(
+                agent, label, prompt, output_model, content_budget=content_budget
+            )
         self._persist_step(agent, label, req, result, started)
         self._session_ended(agent, label)
         return result
@@ -1577,12 +1806,29 @@ class ClaudeCliDispatcher:
         )
         try:
             async with limiter:
-                proc = await self._runner.run(
-                    self._argv(agent, resume, session_id=session_hint, label=label),
-                    stdin_text=prompt,
-                    timeout_secs=timeout_secs,
-                    cwd=str(self._cwd(label)),
-                )
+                if self._job is not None:
+                    argv = self._candidate_argv(self._job, session_hint, resume)
+                    proc = await self._runner.run(
+                        argv,
+                        stdin_text=prompt,
+                        timeout_secs=timeout_secs,
+                        cwd=str(self._job.cwd),
+                        session_env=self._candidate_env(self._job),
+                    )
+                    if self._job.grant:
+                        secret = self._job.grant.token
+                        proc = SubprocessResult(
+                            returncode=proc.returncode,
+                            stdout=proc.stdout.replace(secret, _REDACTED),
+                            stderr=proc.stderr.replace(secret, _REDACTED),
+                        )
+                else:
+                    proc = await self._runner.run(
+                        self._argv(agent, resume, session_id=session_hint, label=label),
+                        stdin_text=prompt,
+                        timeout_secs=timeout_secs,
+                        cwd=str(self._cwd(label)),
+                    )
         except DispatchTimeoutError as exc:
             # No proc came back, so no `total_cost_usd`: the run's most
             # expensive session shape would book $0 and leave no

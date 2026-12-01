@@ -45,6 +45,7 @@ from kiln_harness_tuner.dispatch.agent_cli import (
     claude_effort_problem,
     parse_agent_cli,
 )
+from kiln_harness_tuner.dispatch.candidate_run import CandidateRun, CandidateUnavailable
 from kiln_harness_tuner.dispatch.claude_cli import (
     AGENT_MODEL,
     AGENT_MODEL_DEFAULTS,
@@ -379,6 +380,12 @@ def build_parser() -> _Parser:
         f" knob (default {DEFAULT_MAX_CONCURRENT_EVALS}; 0 = unlimited)",
     )
     parser.add_argument(
+        "--agent-connection",
+        choices=("gateway", "kiln-mcp"),
+        default="gateway",
+        help="use the gateway baseline or a local Kiln server's role-bound MCP job connections",
+    )
+    parser.add_argument(
         "--agent-cli",
         default=DEFAULT_AGENT_CLI,
         metavar="COMMAND",
@@ -636,7 +643,11 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
     # stops at once, not after every question and every Kiln check. `_run`
     # checks the same again, on the answers that the start gives.
     try:
-        parse_agent_cli(args.agent_cli)
+        command = parse_agent_cli(args.agent_cli)
+        if args.agent_connection == "kiln-mcp" and command.options:
+            raise ValueError(
+                "Kiln MCP accepts only model and effort options from the agent CLI command."
+            )
     except ValueError as exc:
         parser.error(f"--agent-cli: {exc}")
     try:
@@ -1294,8 +1305,9 @@ def build_ctx(
     agents_dir: Path,
     run_id: str,
     run_dir: Path,
-    mcp_config_path: Path,
-    settings_path: Path,
+    mcp_config_path: Path | None,
+    settings_path: Path | None,
+    candidate_run: CandidateRun | None = None,
     models: dict[str, str] | None = None,
     efforts: dict[str, str] | None = None,
     max_concurrent_agents: int | None = DEFAULT_MAX_CONCURRENT_AGENTS,
@@ -1336,7 +1348,10 @@ def build_ctx(
             efforts=efforts,
             max_concurrent=max_concurrent_agents or None,
             max_turns=max_turns,
-            readonly_settings_path=settings_path.parent / "settings.readonly.json",
+            readonly_settings_path=settings_path.parent / "settings.readonly.json"
+            if settings_path
+            else None,
+            candidate_run=candidate_run,
         ),
         kiln=kiln,
         memory=MemoryWriter(kiln, project_id=target.project_id, task_id=target.task_id),
@@ -1569,20 +1584,33 @@ async def _run(
     root = state_home()
     check_no_overlap(StatePaths(root), project_root)
     state = prepare_state(root)
-    # The skills and the instructions, where this agent CLI reads them
-    # (`install_agents.py`). Before the CLI check, which is a session.
-    try:
-        agents_dir = install_for_run(agent_cli.kind, state.agents, package_version())
-    except InstallError as exc:
-        raise SystemExit(f"{PROG}: {exc}") from exc
     target = target_from_args(args)
     models = parse_role_overrides(args.agent_model, "--agent-model")
     efforts = parse_role_overrides(args.agent_effort, "--agent-effort")
     check_role_efforts(agent_cli, efforts)
-    # Before the run lock and the run directory: a CLI that cannot answer
-    # leaves nothing behind.
-    await check_agent_cli(agent_cli, target, agents_dir, models, efforts)
-    _RUN_PROGRESS.cli_checked = True
+    candidate = None
+    if args.agent_connection == "kiln-mcp":
+        if agent_cli.options:
+            raise PreflightError(
+                "Kiln MCP accepts only model and effort options in --agent-cli.\nfix: remove other options from --agent-cli."
+            )
+        if shutil.which(agent_cli.bin) is None:
+            raise PreflightError(
+                f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install this CLI or give its full executable path."
+            )
+        candidate = await CandidateRun.discover(
+            target, args.max_concurrent_evals or None, args.experimental_eval_building
+        )
+        agents_dir = state.agents
+    else:
+        try:
+            agents_dir = install_for_run(
+                agent_cli.kind, state.agents, package_version()
+            )
+        except InstallError as exc:
+            raise SystemExit(f"{PROG}: {exc}") from exc
+        await check_agent_cli(agent_cli, target, agents_dir, models, efforts)
+        _RUN_PROGRESS.cli_checked = True
     policy = load_model_policy(args.model_policy)
     restrictions = Restrictions.from_args(args)
     lock = _acquire_run_lock(state.runs, target.task_id, target.project_id)
@@ -1646,14 +1674,22 @@ async def _run(
             _source_text(catalog.models_dev),
             len(catalog.models),
         )
-        mcp_config_path, settings_path = render_run_configs(
-            run_dir,
-            target,
-            state=state,
-            agents_dir=agents_dir,
-            model_policy=policy_copy,
-            max_concurrent_evals=args.max_concurrent_evals,
-            agent_cli_kind=agent_cli.kind,
+        if candidate is None:
+            mcp_config_path, settings_path = render_run_configs(
+                run_dir,
+                target,
+                state=state,
+                agents_dir=agents_dir,
+                model_policy=policy_copy,
+                max_concurrent_evals=args.max_concurrent_evals,
+                agent_cli_kind=agent_cli.kind,
+            )
+        else:
+            mcp_config_path = settings_path = None
+        (run_dir / "agent_connection.json").write_text(
+            json.dumps({"connection": args.agent_connection, "client": agent_cli.kind})
+            + "\n",
+            encoding="utf-8",
         )
         # Crash debris from a dead run's skill install (the janitor reasoning:
         # the run lock guarantees no live install is racing this).
@@ -1668,6 +1704,7 @@ async def _run(
                 agents_dir=agents_dir,
                 run_id=run_id,
                 run_dir=run_dir,
+                candidate_run=candidate,
                 mcp_config_path=mcp_config_path,
                 settings_path=settings_path,
                 models=models,
@@ -1815,6 +1852,7 @@ ERROR_TITLES: tuple[tuple[type[BaseException], str], ...] = (
     (KilnAPIError, "Kiln returned an error"),
     (StateHomeError, "The tuner's state folder can't be used"),
     (RunLockError, "Another run is already using this task"),
+    (CandidateUnavailable, "The selected Kiln MCP job connection is unavailable"),
     (PreflightError, "The tuner's agents couldn't start"),
     (ConfigRenderError, "A start-up option needs fixing"),
     (EvalSplitAuditError, "Some evals have no train or val split"),
@@ -1841,6 +1879,7 @@ SHOWN_ERRORS: tuple[type[BaseException], ...] = (
     SetupError,  # setup precondition / split audit / description
     AnalysisError,
     KilnError,
+    CandidateUnavailable,
     PreflightError,
     ConfigRenderError,
     RunLockError,

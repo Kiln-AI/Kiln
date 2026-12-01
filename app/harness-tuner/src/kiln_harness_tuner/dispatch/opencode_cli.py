@@ -61,6 +61,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
+from kiln_harness_tuner.dispatch.candidate_run import (
+    JOB_TOOLS,
+    CandidateSession,
+    CandidateUnavailable,
+)
 from kiln_harness_tuner.dispatch.claude_cli import (
     CLI_CHECK_ROLE,
     NO_TOOL_ROLES,
@@ -76,7 +81,7 @@ from kiln_harness_tuner.dispatch.codex_cli import (
     mcp_tool_names,
     stage_workspace,
 )
-from kiln_harness_tuner.dispatch.run_fence import denied_trace_reads
+from kiln_harness_tuner.dispatch.run_fence import denied_trace_reads, write_settings
 from kiln_harness_tuner.gateway.ops import GATEWAY_SERVER, TRACE_READER_ROLES
 from kiln_harness_tuner.gateway.trace_files import traces_dir
 from kiln_harness_tuner.schemas import TargetBlock, Usage
@@ -532,6 +537,103 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             argv += ["--session", resume_session_id]
         return argv
 
+    def _candidate_env(self, job: CandidateSession) -> dict[str, str]:
+        env = super()._candidate_env(job)
+        return {
+            **env,
+            "HOME": str(job.private_dir / "home"),
+            "XDG_DATA_HOME": str(job.private_dir / "data"),
+            "XDG_CONFIG_HOME": str(job.private_dir / "config"),
+            "XDG_CACHE_HOME": str(job.private_dir / "cache"),
+            "XDG_STATE_HOME": str(job.private_dir / "state"),
+            "OPENCODE_CONFIG": str(job.private_dir / "opencode.json"),
+            "OPENCODE_DISABLE_EXTERNAL_SKILLS": "true",
+            "OPENCODE_DISABLE_CLAUDE_CODE": "true",
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "true",
+            "OPENCODE_DISABLE_AUTOUPDATE": "true",
+            "OPENCODE_DISABLE_MODELS_FETCH": "true",
+            "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
+        }
+
+    def _candidate_argv(
+        self, job: CandidateSession, session_id: str, resume: str | None
+    ) -> list[str]:
+        store = (
+            Path(self._child_env.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+            / "opencode"
+            / "auth.json"
+        )
+        login = job.private_dir / "data" / "opencode" / "auth.json"
+        if store.is_file() and not login.exists():
+            # OpenCode's wellknown records load arbitrary remote configuration.
+            # Only the selected provider's local API/OAuth sign-in may enter a job.
+            data = json.loads(store.read_text(encoding="utf-8"))
+            model = self._model_for(job.job)
+            provider = model.partition("/")[0] if model else None
+            usable = {
+                name: value
+                for name, value in data.items()
+                if isinstance(value, dict)
+                and value.get("type") in {"api", "oauth"}
+                and (provider is None or name == provider)
+            }
+            login.parent.mkdir(parents=True, exist_ok=True)
+            write_settings(login, usable)
+        permission: dict[str, Any] = {"*": "deny"}
+        servers = {}
+        if job.grant:
+            dirs = [job.grant.saved_files_dir.resolve(), job.scratch]
+            if any(any(ch in str(d) for ch in "*?[]") for d in dirs):
+                raise CandidateUnavailable(
+                    "OpenCode cannot scope a file permission to this path."
+                )
+            readable = [p for d in dirs for p in path_patterns(d, None)]
+            permission["read"] = {"*": "deny", **dict.fromkeys(readable, "allow")}
+            permission["external_directory"] = permission["read"]
+            if job.job in {"create_experiment_rc", "probe"}:
+                permission["edit"] = {
+                    "*": "deny",
+                    **dict.fromkeys(path_patterns(job.scratch, None), "allow"),
+                }
+            permission.update({f"kiln_{tool}": "allow" for tool in JOB_TOOLS})
+            servers["kiln"] = {
+                "type": "remote",
+                "url": job.endpoint,
+                "enabled": True,
+                "oauth": False,
+                "headers": {"Authorization": "Bearer " + job.grant.token},
+                "timeout": MCP_TIMEOUT_MS,
+            }
+        agent: dict[str, Any] = {"mode": "primary", "permission": permission}
+        if self._max_turns is not None:
+            agent["steps"] = self._max_turns
+        config = {
+            "mcp": servers,
+            "share": "disabled",
+            "autoupdate": False,
+            "permission": permission,
+            "agent": {"kiln_job": agent},
+        }
+        write_settings(job.private_dir / "opencode.json", config)
+        argv = [
+            self._opencode_bin,
+            "run",
+            "--pure",
+            "--format",
+            "json",
+            "--agent",
+            "kiln_job",
+            "--dir",
+            str(job.cwd),
+            "--variant",
+            self._effort_for(job.job),
+        ]
+        if model := self._model_for(job.job):
+            argv += ["-m", model]
+        if resume:
+            argv += ["--session", resume]
+        return argv
+
     def _cli_check_argv(self, folder: Path, label: str) -> list[str]:
         # OpenCode reads no Claude Code settings file.
         return self._argv(CLI_CHECK_ROLE, label=label)
@@ -557,18 +659,29 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
         Its stdout goes straight to a file. Through a pipe, OpenCode exits
         before the pipe drains, and an export longer than the pipe buffer
         (64 KiB) is cut off there."""
-        dest = self._session_root() / "opencode" / f"export-{session_id}.json"
+        parent = (
+            self._job.private_dir if self._job else self._session_root() / "opencode"
+        )
+        dest = parent / f"export-{session_id}.json"
         part = dest.with_name(dest.name + ".part")
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             with part.open("w") as out:
+                argv = [self._opencode_bin, "export", session_id]
+                env = child_env()[0]
+                cwd = None
+                if self._job:
+                    argv += ["--pure"]
+                    env = self._candidate_env(self._job)
+                    cwd = str(self._job.cwd)
                 proc = subprocess.run(
-                    [self._opencode_bin, "export", session_id],
+                    argv,
                     stdout=out,
                     stderr=subprocess.PIPE,
                     text=True,
                     timeout=EXPORT_TIMEOUT_SECS,
-                    env=child_env()[0],
+                    env=env,
+                    cwd=cwd,
                     check=False,
                 )
         except (OSError, subprocess.TimeoutExpired) as exc:
