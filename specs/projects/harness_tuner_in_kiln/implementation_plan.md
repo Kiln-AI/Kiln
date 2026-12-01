@@ -4,7 +4,7 @@ status: draft
 
 # Implementation plan
 
-The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. The human-run demo comparison is still open. See the [phase 1 trial](phase_1_trial.md) for the baseline. The two release points both run the tuner through its existing gateway.
+The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. Phase 1b is complete. The human-run phase 1 demo comparison is still open. See the [phase 1 trial](phase_1_trial.md) for the baseline. The two release points both run the tuner through its existing gateway.
 
 | Phase | Deliverable | Acceptance |
 |---|---|---|
@@ -17,7 +17,7 @@ The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import ha
 | 6. Proof | Exercise the integrated tuner with its gateway and Kiln chat through its own MCP server. | Compare with phase 1 by workflow and recorded decisions. Present the evidence and any differences for owner review before merging phases 4–6. |
 | 7. Launcher | Trial the supported packaging options and publish the selected launcher after acceptance. | From the installed release, start the gateway, hooks and installer and finish a real demo. The owner handles publication and retirement of the old repository. |
 
-Phase 2 has one completed server change. Kiln's existing `mcnemar_paired` API now handles large sets of discordant pairs. Tests cover an exactly balanced set, a 1,300-pair comparison through HTTP and the original small-sample values. The other measurement and skill API work is open.
+Two phase 2 changes are complete. Kiln’s `mcnemar_paired` API handles large sets of discordant pairs. All four score-summary routes accept `split=train|val|test` and default to test. Scores and coverage use the selected split. A missing split omits the eval from a task-wide summary, while the single-judge route reports the missing split. The other measurement and skill API work is open.
 
 **Release A** follows phases 1–3. The moved tuner runs with its original skills. The API and role work can proceed alongside the move, with phase 2's aggregate routes available when phase 3 ships.
 

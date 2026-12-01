@@ -69,7 +69,7 @@ from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
     UpdateRunConfigRequest,
-    _cached_test_split,
+    _cached_split,
     _split_judge_trace,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
@@ -6789,7 +6789,7 @@ class TestEvalResultsSummaryRealEvals:
     Every other case in this block builds its evals with `_build_mock_eval` *and* patches
     `resolve_split`, so both halves of "eval -> its test split -> its items" are stubbed
     and only the aggregation arithmetic is real. That leaves the read the endpoint is
-    built on untested: `_cached_test_split` asks for `eval.splits["test"]`, which on a
+    built on untested: `_cached_split` asks for `eval.splits["test"]`, which on a
     pre-existing project is populated only because `Eval.migrate_legacy_split_fields` ran
     at load. Hand-setting `.splits` on a `Mock` manufactures that postcondition, so if the
     migration stopped running — or ran after `validate_splits` — this endpoint would
@@ -6942,12 +6942,12 @@ class TestCachedTestSplit:
         with patch_resolve_split_by_ref(
             {("task_run", "tag::shared"): {"ds1"}}
         ) as mock_resolve:
-            first = _cached_test_split(
+            first = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_test_split(
+            second = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6962,12 +6962,12 @@ class TestCachedTestSplit:
         name whichever eval reached the filter first, quietly breaking that check."""
         cache = {}
         with patch_resolve_split_by_ref({("task_run", "tag::shared"): {"ds1"}}):
-            _cached_test_split(
+            _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_test_split(
+            second = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6983,12 +6983,12 @@ class TestCachedTestSplit:
                 ("eval_input", "tag::shared"): {"ei1"},
             }
         ) as mock_resolve:
-            task_run_backed = _cached_test_split(
+            task_run_backed = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            input_backed = _cached_test_split(
+            input_backed = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", EvalInputSplit(filter_id="tag::shared")),
                 cache,
@@ -7000,9 +7000,7 @@ class TestCachedTestSplit:
 
     def test_none_when_the_eval_has_no_test_split(self):
         with patch_resolve_split_by_ref({}) as mock_resolve:
-            assert (
-                _cached_test_split(Mock(spec=Task), self._eval("e", None), {}) is None
-            )
+            assert _cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
 
         mock_resolve.assert_not_called()
 
@@ -9921,3 +9919,86 @@ def test_eval_configs_score_summary_reads_no_large_fields(
     assert cache_off["dataset_size"] == 2
     assert fetch() == cache_off
     large_field_restores.assert_not_called()
+
+
+def test_score_summaries_scope_scores_and_coverage_to_one_split(
+    client,
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    mock_v2_eval,
+    data_source,
+):
+    _two_run_configs_with_scores(mock_task, mock_eval, mock_eval_config, data_source)
+    items = sorted(mock_task.runs(), key=lambda item: item.input)
+    for split, item in zip(("train", "val", "test"), items, strict=True):
+        item.tags = [split]
+        item.save_to_file()
+        mock_eval.splits[split] = TaskRunSplit(filter_id=f"tag::{split}")
+    mock_eval.save_to_file()
+    EvalRun(
+        task_run_config_id="rc_a",
+        scores={"score1": 4.0, "overall_rating": 4.0},
+        input=items[2].input,
+        output="out",
+        dataset_id=items[2].id,
+        parent=mock_eval_config,
+    ).save_to_file()
+    TaskRun(
+        input="waiting for a score",
+        output=TaskOutput(output="out"),
+        input_source=data_source,
+        tags=["val"],
+        parent=mock_task,
+    ).save_to_file()
+
+    base = "/api/projects/project1/tasks/task1"
+    paths = (
+        f"{base}/evals/eval1/eval_config/eval_config1/score_summary",
+        f"{base}/eval_results_summary",
+        f"{base}/run_configs/rc_a/eval_scores",
+        f"{base}/run_configs/eval_scores",
+    )
+    for split, mean, size in (("train", 2, 1), ("val", 3, 2), ("test", 4, 1)):
+        responses = [client.get(path, params={"split": split}) for path in paths]
+        assert all(response.status_code == 200 for response in responses)
+        judge, table, single, batch = (response.json() for response in responses)
+        assert judge["results"]["rc_a"]["score1"]["mean_score"] == mean
+        assert judge["dataset_size"] == size
+        assert table["evals_by_id"]["eval1"]["dataset_size"] == size
+        assert (
+            table["scores_by_run_config_by_eval"]["rc_a"]["eval1"]["mean_scores"][
+                "score1"
+            ]
+            == mean
+        )
+        assert batch["rc_a"] == single
+        by_eval = {row["eval_id"]: row for row in single["eval_results"]}
+        assert by_eval["eval1"]["dataset_size"] == size
+        assert (
+            by_eval["eval1"]["eval_config_result"]["results"]["score1"]["mean_score"]
+            == mean
+        )
+        # The sibling eval has only a test split.
+        assert ("eval_v2" in table["evals_by_id"]) == (split == "test")
+        assert ("eval_v2" in by_eval) == (split == "test")
+        if split == "test":
+            for path, response in zip(paths, responses, strict=True):
+                assert client.get(path).json() == response.json()
+    for path in paths:
+        assert client.get(path, params={"split": "unknown"}).status_code == 422
+
+
+def test_judge_score_summary_distinguishes_missing_and_empty_split(
+    client, mock_task_from_id, mock_eval, mock_eval_config
+):
+    path = "/api/projects/project1/tasks/task1/evals/eval1/eval_config/eval_config1/score_summary"
+    missing = client.get(path, params={"split": "val"})
+    assert missing.status_code == 422
+    assert missing.json()["message"] == "Eval 'eval1' has no 'val' split."
+    mock_eval.splits["val"] = TaskRunSplit(filter_id="tag::no_items")
+    mock_eval.save_to_file()
+    empty = client.get(path, params={"split": "val"})
+    assert empty.status_code == 400
+    assert "val split is empty" in empty.json()["message"]

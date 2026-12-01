@@ -1348,7 +1348,7 @@ class _EvalScoreTally:
 
 
 def run_config_eval_scores(
-    task: Task, run_config_ids: List[str]
+    task: Task, run_config_ids: List[str], split: EvalSplitName = "test"
 ) -> Dict[str, RunConfigEvalScoresSummary]:
     """Each run config's scores on every non-archived eval of the task, keyed by run config id.
 
@@ -1382,12 +1382,10 @@ def run_config_eval_scores(
         associated_spec = eval_id_to_spec.get(eval.id) if eval.id else None
         spec_id = associated_spec.id if associated_spec else None
 
-        # None is unreachable for an eval that loaded (Eval validates a test split);
-        # skipping keeps one corrupt file from emptying the whole table.
-        test_split = resolve_split(task, eval, "test")
-        if test_split is None:
+        resolved = resolve_split(task, eval, split)
+        if resolved is None:
             continue
-        dataset_size = len(test_split)
+        dataset_size = len(resolved)
 
         eval_config = summary_eval_config(eval)
         if eval_config is None:
@@ -1407,7 +1405,7 @@ def run_config_eval_scores(
             continue
 
         # Keyed on (source, id) so an EvalInput's score can't be credited to a TaskRun.
-        split_items = test_split.item_keys()
+        split_items = resolved.item_keys()
         tallies = {
             run_config_id: _EvalScoreTally(remaining_items=set(split_items))
             for run_config_id in run_config_ids
@@ -1591,10 +1589,13 @@ def split_size(split: ResolvedSplit | None) -> int:
     return len(split) if split is not None else 0
 
 
-def _cached_test_split(
-    task: Task, eval: Eval, cache: Dict[Tuple[ItemSource, str], ResolvedSplit]
+def _cached_split(
+    task: Task,
+    eval: Eval,
+    cache: Dict[Tuple[ItemSource, str], ResolvedSplit],
+    split: EvalSplitName = "test",
 ) -> ResolvedSplit | None:
-    """The eval's test split, reusing an equivalent resolution from `cache`.
+    """The requested eval split, reusing an equivalent resolution from `cache`.
 
     Two evals resolve to the same items exactly when their splits name the same filter
     over the same store, so that pair is the cache key. A hit is re-stamped with this
@@ -1606,18 +1607,20 @@ def _cached_test_split(
     same (source, filter_id) selects different items in a different task. Build the cache
     inside a single request, for the task that request loaded.
     """
-    split_ref = eval.splits.get("test")
+    split_ref = eval.splits.get(split)
     if split_ref is None:
         return None
     key = (split_ref.source, split_ref.filter_id)
     cached = cache.get(key)
     if cached is None:
-        resolved = resolve_split(task, eval, "test")
+        resolved = resolve_split(task, eval, split)
         if resolved is None:
             return None
         cache[key] = resolved
         return resolved
-    return cached if cached.eval_id == eval.id else replace(cached, eval_id=eval.id)
+    if cached.eval_id == eval.id and cached.name == split:
+        return cached
+    return replace(cached, eval_id=eval.id, name=split)
 
 
 def require_golden_set_or_422(eval: Eval) -> DatasetFilterId:
@@ -3255,22 +3258,26 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_config_id: Annotated[
             str, Path(description="The unique identifier of the eval configuration.")
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(description="Which dataset split to summarize. Defaults to test."),
+        ] = "test",
     ) -> EvalResultSummary:
-        """Get one judge's mean scores on the eval's test split, for every run config of
+        """Get one judge's mean scores on the selected split, for every run config of
         the task."""
         task = task_from_id(project_id, task_id)
         eval = eval_from_id(project_id, task_id, eval_id)
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
         task_run_configs = get_all_run_configs(project_id, task_id)
 
-        test_split = resolved_split_or_422(task, eval, "test")
-        if len(test_split) == 0:
+        resolved = resolved_split_or_422(task, eval, split)
+        if len(resolved) == 0:
             raise HTTPException(
                 status_code=400,
-                detail="This eval's test split is empty. Add items matching the test split's filter — dataset runs, or eval inputs, depending on which backs the split.",
+                detail=f"This eval's {split} split is empty. Add items matching the {split} split's filter — dataset runs, or eval inputs, depending on which backs the split.",
             )
 
-        return compute_score_summary(eval, eval_config, task_run_configs, test_split)
+        return compute_score_summary(eval, eval_config, task_run_configs, resolved)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary",
@@ -3286,8 +3293,14 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             str,
             Path(description="The unique identifier of the task within the project."),
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> EvalResultsSummaryResponse:
-        """Get the test-split scores of every eval of the task, for every run config, in
+        """Get scores on the selected split of every eval of the task, for every run config, in
         one table."""
         task = task_from_id(project_id, task_id)
         task_run_configs = get_all_run_configs(project_id, task_id)
@@ -3298,7 +3311,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         }
 
         # Resolving a split walks a whole store off disk, and sibling evals routinely
-        # share a test filter, so cache it. Keyed on (source, filter_id) rather than the
+        # share a dataset filter, so cache it. Keyed on (source, filter_id) rather than the
         # filter id alone: the `tag::` grammar is shared across both stores, so
         # "tag::golden" over task.runs() and over task.eval_inputs() are different item
         # sets behind the same string.
@@ -3307,17 +3320,14 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
 
         for eval in task.evals(readonly=True):
-            test_split = _cached_test_split(task, eval, split_cache)
-            if test_split is None:
-                # Unreachable for an eval that loaded: Eval validates that it has a test
-                # split. Skipping rather than 4xx-ing keeps one corrupt file from
-                # emptying the whole task's results table.
+            resolved = _cached_split(task, eval, split_cache, split)
+            if resolved is None:
                 continue
 
             evals_out[eval.id] = EvalResultsSummaryEvalInfo(
                 name=eval.name,
                 default_judge_config_id=eval.current_config_id,
-                dataset_size=len(test_split),
+                dataset_size=len(resolved),
                 output_score_keys=[s.json_key() for s in eval.output_scores],
             )
 
@@ -3330,14 +3340,14 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     default_config = eval_config
                     break
 
-            if default_config is None or len(test_split) == 0:
+            if default_config is None or len(resolved) == 0:
                 continue
 
             summary = compute_score_summary(
                 eval,
                 default_config,
                 task_run_configs,
-                test_split,
+                resolved,
             )
 
             for rc_id, scores_dict in summary.results.items():
@@ -3536,6 +3546,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         run_config_id: Annotated[
             str, Path(description="The unique identifier of the run configuration.")
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> RunConfigEvalScoresSummary:
         """Get one run config's scores on every eval of the task."""
 
@@ -3543,7 +3559,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             task = task_from_id(project_id, task_id)
             # Called for its 404 when the run config doesn't exist.
             task_run_config_from_id(project_id, task_id, run_config_id)
-            return run_config_eval_scores(task, [run_config_id])[run_config_id]
+            return run_config_eval_scores(task, [run_config_id], split)[run_config_id]
 
         return await to_thread_retrying_torn_read(read)
 
@@ -3561,6 +3577,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             str,
             Path(description="The unique identifier of the task within the project."),
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> Dict[str, RunConfigEvalScoresSummary]:
         """Eval scores for every run config of the task, keyed by run config id. Each value matches the per-run-config eval_scores endpoint."""
 
@@ -3571,7 +3593,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 for run_config in get_all_run_configs(project_id, task_id)
                 if run_config.id is not None
             ]
-            return run_config_eval_scores(task, run_config_ids)
+            return run_config_eval_scores(task, run_config_ids, split)
 
         return await to_thread_retrying_torn_read(read)
 

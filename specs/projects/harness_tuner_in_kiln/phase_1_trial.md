@@ -8,6 +8,12 @@ Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `d410c12b99
 
 On macOS with Python 3.13.7, the tuner suite passed 5,221 tests with 3 skips. All 1,070 wheel resources matched the corresponding upstream Git blobs. The installed CLI and gateway smoke test passed with default and overridden state locations. The knowledge, lint, formatting and change-specific conventions checks passed. The direct tuner type check reported 122 diagnostics. The human-run demo remains open.
 
+## Workspace type checking
+
+Phase 1b removed the package-wide exclusion in commit `21bf0db0e`. Kiln’s type checker includes the tuner CLI, dispatchers, gateway, TUI and test support. The local tuner check passed with warnings treated as errors. Only the packaged agent resources retain a tuner-specific exclusion, for templates whose imports exist inside Kiln’s code-tool sandbox. The workspace still reports three warnings in the existing core eval code.
+
+The full tuner suite passed 5,221 tests with 3 skips. Its installed wheel passed the packaging and gateway smoke test. The installer’s notice for renamed skills now uses the same output helper as its other messages.
+
 ## Baseline through tuner PR #75
 
 The comparison through tuner PR #75 used Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `b74027eae70e9b13135d2558b5fc0b6709f71a7e`. It includes the eight tuner PRs through #75 and Kiln's sub-agent usage rollup in #2077.

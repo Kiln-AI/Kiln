@@ -16,6 +16,12 @@ Get one run config's scores on every eval of the task.
 |task_id|string|Yes|The unique identifier of the task within the project.|
 |run_config_id|string|Yes|The unique identifier of the run configuration.|
 
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|split|string|No|test|Which dataset split to summarize. Defaults to test. Evals without this split are omitted. One of: train, val, test|
+
 ## Responses
 
 ### 200 OK
@@ -65,6 +71,13 @@ Eval results for a specific run config.
 ### MeanUsage
 
 Average token usage across eval runs.
+
+Averages each scored task run's `usage`, which includes the run's sub-agents
+only where its tool messages carry `usage`: a Kiln task tool's message, a code
+tool's message for the sub-agents its code called, and the error message of a
+failed sub-agent call. Task runs saved before tool messages carried it leave
+out their sub-agents' spend, so a run config evaluated then and one evaluated
+since are not comparable on cost.
 
 |Field|Type|Required|Description|
 |-|-|-|-|

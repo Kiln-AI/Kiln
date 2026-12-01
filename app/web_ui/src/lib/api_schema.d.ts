@@ -2940,7 +2940,7 @@ export interface paths {
         };
         /**
          * Get Run Config Score Summary
-         * @description Get one judge's mean scores on the eval's test split, for every run config of
+         * @description Get one judge's mean scores on the selected split, for every run config of
          *     the task.
          */
         get: operations["get_eval_config_score_summary_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__score_summary_get"];
@@ -2961,7 +2961,7 @@ export interface paths {
         };
         /**
          * Get Eval Results Summary
-         * @description Get the test-split scores of every eval of the task, for every run config, in
+         * @description Get scores on the selected split of every eval of the task, for every run config, in
          *     one table.
          */
         get: operations["get_eval_results_summary_api_projects__project_id__tasks__task_id__eval_results_summary_get"];
@@ -21638,7 +21638,10 @@ export interface operations {
     };
     get_eval_config_score_summary_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__score_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -21676,7 +21679,10 @@ export interface operations {
     };
     get_eval_results_summary_api_projects__project_id__tasks__task_id__eval_results_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -21746,7 +21752,10 @@ export interface operations {
     };
     get_run_config_eval_scores_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_scores_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -21782,7 +21791,10 @@ export interface operations {
     };
     get_all_run_configs_eval_scores_api_projects__project_id__tasks__task_id__run_configs_eval_scores_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
