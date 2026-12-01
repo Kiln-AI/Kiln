@@ -224,6 +224,41 @@ describe("multiturn_plan_guidance on an OpenEnv build", () => {
     expect(openenv).toContain("never specific records, names or IDs")
   })
 
+  it("rules out cases that need a tool to fail, on both arms", () => {
+    // The server answers from its data, so a planned outage or timeout can't
+    // be produced and the case is dropped at grounding. A tool rejecting a
+    // bad call is still fair game.
+    const rule = "Don't plan cases that depend on a tool breaking"
+    expect(openenv).toContain(rule)
+    expect(openenv).toContain(
+      "A tool can still reject a call its own rules don't allow",
+    )
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).toContain(rule)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(rule)
+  })
+
+  it("lets a scenario name its starting state, on both arms", () => {
+    const exception = "apart from the starting state a scenario is for"
+    expect(openenv).toContain(exception)
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).toContain(exception)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(exception)
+  })
+
+  it("tells multi-turn scenarios not to script a rescue", () => {
+    // A user who asks the agent to check again hands it a second try, so a
+    // tempting case can't fail.
+    const rule = "the user doesn't rescue the agent"
+    expect(openenv).toContain(rule)
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).not.toContain(rule)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(rule)
+  })
+
   it("keeps everything else the same as the default", () => {
     const plain = multiturn_plan_guidance("be helpful")
     const strip = (text: string) =>

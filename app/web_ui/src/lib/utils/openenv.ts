@@ -199,16 +199,22 @@ export function openenv_misfit_note(
 /** A run config Run All left out because it doesn't fit the eval's OpenEnv server. */
 export type SkippedRunConfig = { id: string; name: string; reason: string }
 
-/** The run eval stream's skipped run configs, one reason per line. */
+/**
+ * The run eval stream's skipped run configs, as one sentence naming them. The
+ * only reason a run config is skipped is that it uses another OpenEnv
+ * server's tools (openenv_misfit in libs/core), so the sentence says it once
+ * rather than repeating each config's reason.
+ */
 export function skipped_run_configs_message(
   skipped_run_configs: SkippedRunConfig[],
 ): string {
   const count = skipped_run_configs.length
-  const heading = `Skipped ${count} run config${count === 1 ? "" : "s"} that can't run this eval's cases.`
-  return [
-    heading,
-    ...skipped_run_configs.map((skipped) => skipped.reason),
-  ].join("\n")
+  const names = skipped_run_configs.map((skipped) => `"${skipped.name}"`)
+  const listed =
+    names.length <= 2
+      ? names.join(" and ")
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+  return `Skipped ${listed}: ${count === 1 ? "it uses" : "they use"} tools from another OpenEnv server.`
 }
 
 /**

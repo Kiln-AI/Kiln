@@ -155,8 +155,29 @@ export function judge_thinking_level_refused(
   return !Object.values(details.available_thinking_levels ?? {}).includes(level)
 }
 
+// The judge's starting thinking level when its model offers it. A judge that
+// reasons more grades more reliably, and the models' own defaults are often
+// medium, which tends to give bare verdicts.
+export const JUDGE_PREFERRED_THINKING_LEVEL = "high"
+
+// The level a lane starts on: `preferred` when the model offers it, else the
+// model's default. Null when the model has no levels or no default.
+export function starting_thinking_level(
+  details: {
+    available_thinking_levels?: Record<string, string> | null
+    default_thinking_level?: string | null
+  } | null,
+  preferred: string | null = null,
+): string | null {
+  if (details === null) return null
+  const offered = Object.values(details.available_thinking_levels ?? {})
+  if (preferred !== null && offered.includes(preferred)) return preferred
+  return details.default_thinking_level ?? null
+}
+
 // The level the judge dropdown shows, prefilled like the run page's: a blank
-// level takes the model's default, and so does one the model doesn't offer.
+// level takes the starting level (see starting_thinking_level), and so does
+// one the model doesn't offer.
 // `keep_blank` holds a blank the user already committed for this same model:
 // the committed level is part of the grounded cases' cache key, so turning a
 // committed blank into the default would ground every case again.
@@ -167,9 +188,10 @@ export function prefilled_judge_thinking_level(
     default_thinking_level?: string | null
   } | null,
   keep_blank: boolean,
+  preferred: string | null = null,
 ): string | null {
   if (details === null) return level
-  const fallback = details.default_thinking_level ?? null
+  const fallback = starting_thinking_level(details, preferred)
   if (judge_thinking_level_refused(level, details)) return fallback
   if (level === null && !keep_blank) return fallback
   return level
@@ -341,44 +363,13 @@ export function dominant_failure_message(messages: string[]): string | null {
   return best
 }
 
-// The centred stop screen has room for a few wrapped lines of diagnosis (its
-// column fits roughly 40 characters a line); the full text stays in the
-// console/log. A provider message can run to hundreds of characters, which
-// would push the screen's actions below the fold.
-export const STOP_SCREEN_ERROR_EXCERPT_CHARS = 160
-
-// A short excerpt of the diagnosis, cut to fit the stop screen: the message's
-// first non-blank line without the trailing period the surrounding sentence
-// supplies, shortened to the bound above. A shortened excerpt ends in an
-// ellipsis, which stands in for the text that was dropped.
-function error_excerpt(message: string): string {
-  // Some messages arrive with their newlines still escaped as the two
-  // characters backslash-n. The renderer turns those into real newlines before
-  // it splits into lines, so unescaping here is what keeps the excerpt to one
-  // rendered line instead of quoting the whole message as if it were one.
-  const normalized = message.replace(/\\n/g, "\n")
-  // The first line that has content, not simply the first: a message that opens
-  // with a blank line would otherwise excerpt to nothing and drop the diagnosis
-  // from the screen. The line is trimmed on its own, so an indented one is
-  // quoted without its indent.
-  const first_line = (normalized.split("\n").find((l) => l.trim() !== "") ?? "")
-    .trim()
-    .replace(/[.\s]+$/, "")
-  // Cut by code points, not UTF-16 units: an emoji or other non-BMP character
-  // sliced in half leaves a lone surrogate that renders as a broken glyph.
-  const code_points = Array.from(first_line)
-  return code_points.length > STOP_SCREEN_ERROR_EXCERPT_CHARS
-    ? `${code_points.slice(0, STOP_SCREEN_ERROR_EXCERPT_CHARS).join("")}…`
-    : first_line
-}
-
 // The stop banner's message. Rendered via Warning's markdown+trusted mode
 // so the all-failed variant can carry the run-page deeplink in-message —
 // markdown links open in a new tab by component design, so the wizard tab
-// (and the plan behind it) survive the detour. The recovery sentence is
-// its own PARAGRAPH (blank markdown line): raw error text can be long
-// (full provider messages ride through unfiltered), and the action must
-// never drown in the diagnosis.
+// (and the plan behind it) survive the detour. It never quotes the provider's
+// error: that text is third-party content, shown in full in an Output behind
+// the screen's Error Details link (drive_stop_error_details). The recovery
+// sentence is its own PARAGRAPH (blank markdown line).
 export function drive_stop_banner(
   stop: DriveStop,
   run_config_name: string | null,
@@ -405,7 +396,7 @@ export function drive_stop_banner(
             run_config_model ? `, ${run_config_model}` : ""
           })`
         : ""
-      return `Could not create your eval data. Your run config failed a test call: ${f.message}${clause}.\n\nYou can [test your run config](/run), then start again.`
+      return `Could not create your eval data. Your run config failed a test call${clause}.\n\nYou can [test your run config](/run), then start again.`
     }
     const subject =
       f.lane === "synthetic-user driver"
@@ -417,7 +408,7 @@ export function drive_stop_banner(
     const requirement = f.provider
       ? `Creating your eval data requires your ${f.provider} API key. `
       : ""
-    return `Could not create your eval data. ${subject} failed a test call: ${f.message}${model_clause}.\n\n${requirement}You can [check your model providers](/settings/providers), then try again.`
+    return `Could not create your eval data. ${subject} failed a test call${model_clause}.\n\n${requirement}You can [check your model providers](/settings/providers), then try again.`
   }
   if (stop.aborted_error) {
     // A config-scoped failure aborted the batch mid-drive: the run config
@@ -432,29 +423,25 @@ export function drive_stop_banner(
       stop.survivors > 0
         ? `${stop.survivors} of ${total} completed before the stop. Continue with those, or [test your run config](/run) and run the batch again.`
         : `You can [test your run config](/run), then run the batch again.`
-    return `The run was stopped: ${stop.aborted_error}${abort_config}.\n\n${recovery}`
+    return `The run was stopped by an error${abort_config}.\n\n${recovery}`
   }
   if (stop.survivors === 0) {
     // Every case failed identically — a capability boundary of the run
     // config, not bad luck. Point at the one place it can be verified.
-    return `All ${total} failed: ${
-      stop.dominant_error ?? "no error details"
-    }${config_clause}.\n\nYou can [test your run config](/run), then run the batch again.`
+    return `All ${total} failed${config_clause}.\n\nYou can [test your run config](/run), then run the batch again.`
   }
-  // The partial stop. It asks the question the screen exists to answer in the
-  // first paragraph, and puts the diagnosis in the second: what was already
-  // tried, and a bounded excerpt of the error behind most of the failures.
-  // The excerpt ends the sentence with a period unless it already closes
-  // itself: its own question or exclamation mark, or an ellipsis, whether the
-  // provider's own or the one marking where the text was cut. The two
-  // paragraphs are one newline apart:
-  // a blank markdown line renders a spacer, which would double the gap the
-  // stop screen's own layout already puts between them.
-  const excerpt = stop.dominant_error ? error_excerpt(stop.dominant_error) : ""
-  const common_clause = excerpt
-    ? ` Most common error: ${excerpt}${/[!?…]$/.test(excerpt) ? "" : "."}`
-    : ""
-  return `${stop.failed} of ${total} failed. Continue with only ${stop.survivors}, or run this batch again?\nEach failure was retried.${common_clause}`
+  // The partial stop. It asks the question the screen exists to answer; what
+  // failed, and whether it was retried, is in Error Details.
+  return `${stop.failed} of ${total} failed. Continue with only ${stop.survivors}, or run this batch again?`
+}
+
+// The provider's error behind a stop, for the Error Details dialog, or null
+// when there is none. The same precedence as drive_stop_banner: the preflight
+// check's error, then the abort's, then the error behind most failures.
+export function drive_stop_error_details(stop: DriveStop): string | null {
+  if (stop.preflight) return stop.preflight.message || null
+  if (stop.aborted_error) return stop.aborted_error
+  return stop.dominant_error || null
 }
 
 // A stop that left usable work behind: some cases failed, the batch was never
@@ -656,4 +643,75 @@ export function stop_primary_action(stop: DriveStop): "continue" | "rerun" {
     return "rerun"
   }
   return stop.survivors / total >= STOP_CONTINUE_LEADS_AT ? "continue" : "rerun"
+}
+
+// One failed case, as the Error Details dialog groups it. `stage` is where it
+// failed: the conversation (drive), the single-turn run, the judge, or writing
+// the input. `case_number` is 1-based, or null when the failure isn't tied to
+// a planned case.
+export type CaseFailure = {
+  stage: "drive" | "run" | "judge" | "inputs"
+  message: string
+  error_type: string | null
+  case_number: number | null
+}
+
+// One distinct error within a stage, with the cases that hit it.
+export type FailureError = {
+  message: string
+  case_numbers: number[]
+}
+
+// The failures at one stage, as one expandable row in Error Details.
+export type FailureGroup = {
+  title: string
+  badge: string
+  errors: FailureError[]
+}
+
+const STAGE_TITLES: Record<CaseFailure["stage"], string> = {
+  drive: "Conversation Errors",
+  run: "Run Errors",
+  judge: "Judge Errors",
+  inputs: "Input Errors",
+}
+
+function sorted_case_numbers(failures: CaseFailure[]): number[] {
+  return failures
+    .map((f) => f.case_number)
+    .filter((n): n is number => n !== null)
+    .sort((a, b) => a - b)
+}
+
+// Groups by `key`, most common first; ties keep the order first seen.
+function group_by<T>(items: T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const k = key(item)
+    const list = groups.get(k)
+    if (list) list.push(item)
+    else groups.set(k, [item])
+  }
+  return [...groups.values()]
+    .map((list, order) => ({ list, order }))
+    .sort((a, b) => b.list.length - a.list.length || a.order - b.order)
+    .map(({ list }) => list)
+}
+
+// The failures behind a stop, one group per stage, most common first. Within a
+// stage, errors of the same type (or, untyped, the same message) are listed
+// once, showing the first message. The badge counts the stage's failures; the
+// batch size is on the stop screen.
+export function group_case_failures(failures: CaseFailure[]): FailureGroup[] {
+  return group_by(failures, (f) => f.stage).map((stage_failures) => ({
+    title: STAGE_TITLES[stage_failures[0].stage],
+    badge: `${stage_failures.length} ${stage_failures.length === 1 ? "failure" : "failures"}`,
+    errors: group_by(
+      stage_failures,
+      (f) => f.error_type ?? `message:${f.message}`,
+    ).map((list) => ({
+      message: list[0].message,
+      case_numbers: sorted_case_numbers(list),
+    })),
+  }))
 }

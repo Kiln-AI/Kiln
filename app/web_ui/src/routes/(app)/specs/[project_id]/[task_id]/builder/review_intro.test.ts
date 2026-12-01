@@ -42,25 +42,25 @@ describe("Step 5 entry screen", () => {
     )
   })
 
-  it("with drops, shows the warning, and drops_action picks the buttons", () => {
+  it("with drops, links the count to the Dropped Cases dialog, and drops_action picks the buttons", () => {
     const normalized = normalize(intro_source)
     expect(normalized).toContain(
-      '<Warning warning_color="warning" warning_message={drops_warning} />',
+      "on:click={on_dropped_click} >{dropped_count} of {planned_count} dropped</button",
     )
     expect(normalized).toContain(
-      "action_buttons={buttons(drops_warning, drops_action, kept_count)}",
+      "action_buttons={buttons(dropped_count, drops_action, kept_count)}",
     )
     // Few drops: Continue leads.
     expect(normalized).toContain(
       '{ label: "Continue", onClick: on_start, is_primary: true }, { ...refine, is_primary: false },',
     )
-    // Over 15%: Refine Plan leads, and Continue says how many it keeps.
+    // Over 25%: Refine Plan leads, and Continue says how many it keeps.
     expect(normalized).toContain(
       "{ ...refine, is_primary: true }, { label: `Continue with ${kept}`, onClick: on_start, is_primary: false, },",
     )
     // Half or more never reaches this screen: the refine screen replaces it.
     expect(normalize(page_source)).toContain(
-      '{#if drops_warning && review_drops_action === "refine_only"} <DropsRefineScreen',
+      '{#if review_has_drops && review_drops_action === "refine_only"} <DropsRefineScreen',
     )
   })
 
@@ -75,7 +75,7 @@ describe("Step 5 entry screen", () => {
     // surface. If this inverts, the reviewer never reaches the claims.
     const normalized = normalize(page_source)
     expect(normalized).toContain(
-      "{:else if !review_intro_dismissed || drops_warning} <ReviewIntro",
+      "{:else if !review_intro_dismissed || review_has_drops} <ReviewIntro",
     )
     expect(normalized).toContain("on_start={start_review}")
   })

@@ -115,7 +115,7 @@ def test_system_prompt_names_the_tools_and_every_result_field(
     answer_style, mode, case_fields, other_fields
 ):
     prompt = system_prompt(answer_style=answer_style, mode=mode)
-    assert "Limits: 10 resets, 40 tool calls, 15 minutes." in prompt
+    assert "Limits: 5 resets, 40 tool calls, 15 minutes." in prompt
     for tool in (START_EPISODE_TOOL, READ_STATE_TOOL):
         assert f"{tool}(" in prompt
     for field in GroundingResult.model_fields:
@@ -256,6 +256,47 @@ def test_system_prompt_keeps_the_reference_to_environment_facts():
     assert "Don't soften, mask or sanitize it to fit the specification" in prompt
     for removed in ("must_not_happen", '"allowed"'):
         assert removed not in prompt
+
+
+def test_system_prompt_stops_exploring_once_a_starting_state_fits():
+    prompt = system_prompt()
+    assert "Once a starting state has what the scenario needs, use it" in prompt
+    assert "don't look through other starting states for a better fit" in prompt
+    assert "Resets are few" in prompt
+
+
+def test_system_prompt_starts_with_the_starting_state_the_plan_named():
+    # The planner spreads scenarios across starting states and names one per
+    # scenario; treating it as a mere hint let cases pile onto the default.
+    prompt = system_prompt()
+    assert "If the scenario names a starting state, start with that one" in prompt
+    assert "Switch only if it can't hold what the scenario needs" in prompt
+    assert "only a hint" not in prompt
+
+
+@pytest.mark.parametrize("mode", ["multi_turn", "single_turn"])
+def test_the_planned_starting_state_name_is_removed_from_what_the_user_says(mode):
+    prompt = system_prompt(mode=mode)
+    assert (
+        "the name of the starting state the scenario was planned for, unless this user would call it that"
+        in prompt
+    )
+
+
+def test_simulated_user_loses_requests_to_check_or_try_again():
+    assert "or asking it to check or try again" in system_prompt()
+
+
+@pytest.mark.parametrize("mode", ["multi_turn", "single_turn"])
+def test_expected_outcome_leads_with_facts_only_and_no_rules(mode):
+    # The judge reads expected_outcome beside the specification, so a rule
+    # restated there reads as a second, possibly different, specification.
+    prompt = system_prompt(mode=mode)
+    assert "- expected_outcome: the judge reads this, so it holds facts only." in prompt
+    assert "Never restate the specification or a rule from it here" in prompt
+    assert "describe the end state and what was written" in prompt
+    assert 'not "The agent should check for an existing refund first' in prompt
+    assert "the correct answer the agent should be able to give" not in prompt
 
 
 def test_system_prompt_has_the_reading_simulated_user_evidence_and_setup_rules():

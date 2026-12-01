@@ -493,16 +493,15 @@ describe("Generation Settings dialog", () => {
         'info_description="Stands in for a real user in each test conversation. Your agent replies to it."',
       ),
     ).toBe(true)
-    expect(contains('label="Synthetic User Model"')).toBe(true)
+    expect(contains('<SettingsHeader title="Synthetic User"')).toBe(true)
     expect(
       contains(
-        'model_info_description="Writes the input for each dataset item. Your run config then produces the output that the judge scores."',
+        'subtitle="Writes the input for each dataset item. Your run config then produces the output that the judge scores."',
       ),
     ).toBe(true)
-    // The lane writes the input half of each dataset item; the output comes
-    // from the run config the eval is about, so the label says which of the
-    // two this model is.
-    expect(contains('model_label="Input Generation Model"')).toBe(true)
+    // The section title says which lane the short "Model" label belongs to.
+    expect(contains('<SettingsHeader title="Input Generation"')).toBe(true)
+    expect(contains('model_label="Model"')).toBe(true)
   })
 
   it("gives the input generator the same control synthetic data generation uses", () => {
@@ -598,7 +597,7 @@ describe("Generation Settings dialog", () => {
   })
 
   it("names the judge lane once and explains it per arm", () => {
-    expect(contains('label="Judge Model"')).toBe(true)
+    expect(contains('<SettingsHeader title="Judge"')).toBe(true)
     expect(contains(`"Grades each conversation against your eval."`)).toBe(true)
     expect(contains(`"Grades each result against your eval."`)).toBe(true)
   })
@@ -1230,10 +1229,10 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   const drive = function_body("async function on_drive_multi_turn() {")
   const resolve_cases = function_body("async function cases_for_plan(")
 
-  it("asks for a tool-calling Environment Setup Model on an OpenEnv build, apart from the judge", () => {
+  it("asks for a tool-calling Eval Planning model on an OpenEnv build, apart from the judge", () => {
     const d = normalize(drive_settings_dialog)
     expect(d).toContain(
-      '{#if build_openenv_server_id !== null} <AvailableModelsDropdown label="Environment Setup Model"',
+      '{#if build_openenv_server_id !== null} <SettingsHeader title="Eval Planning"',
     )
     expect(d).toContain("requires_tool_support: true,")
     expect(d).not.toContain(
@@ -1367,18 +1366,16 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "dropped_notice_drops(cached_grounded_cases, driven_prompts_json)",
       )
       expect(
+        contains("$: review_has_drops = (notice_drops?.length ?? 0) > 0"),
+      ).toBe(true)
+      expect(
         contains(
-          "dropped_notice(notice_drops.length, driven_plan_size, planned_noun)",
+          "{:else if !review_intro_dismissed || review_has_drops} <ReviewIntro",
         ),
       ).toBe(true)
       expect(
         contains(
-          "{:else if !review_intro_dismissed || drops_warning} <ReviewIntro",
-        ),
-      ).toBe(true)
-      expect(
-        contains(
-          "{drops_warning} drops_action={review_drops_action} kept_count={trace_claims.length} on_start={start_review}",
+          "dropped_count={notice_drops?.length ?? 0} planned_count={driven_plan_size} on_dropped_click={() => show_dropped_cases( notice_drops?.length ?? 0, driven_plan_size, )}",
         ),
       ).toBe(true)
     })
@@ -1470,7 +1467,9 @@ describe("grounding a build's cases in its OpenEnv server", () => {
 
     it("asks for no input generation model when it grounds its inputs", () => {
       expect(
-        contains("{:else if !grounds_single_turn} <RunConfigComponent"),
+        contains(
+          '{:else if !grounds_single_turn} <SettingsHeader title="Input Generation"',
+        ),
       ).toBe(true)
       expect(
         contains(
@@ -1560,5 +1559,35 @@ describe("a task with a JSON input schema on an OpenEnv build", () => {
     expect(
       normalize(function_body("async function on_drive_single_turn() {")),
     ).not.toContain("task?.input_json_schema")
+  })
+})
+
+describe("Generation Settings summary", () => {
+  it("opens on a summary of the lanes, with Customize in the value column", () => {
+    const d = normalize(drive_settings_dialog)
+    expect(d).toContain(
+      '...drive_settings_summary, { name: "", value: "", use_custom_slot: true },',
+    )
+    expect(d).toContain("on:click={() => (drive_settings_customizing = true)}")
+    expect(d).toContain("class:hidden={!drive_settings_customizing}")
+    expect(contains('name: "Eval Planning Model"')).toBe(true)
+    expect(
+      contains(
+        "value: `Max ${staged_turns_per_case} turns, ${lane_summary(su_model_combined)}`",
+      ),
+    ).toBe(true)
+  })
+
+  it("starts each visit on the summary, and shows the form on a refused submit", () => {
+    expect(
+      contains(
+        "staged_turns_per_case = turns_per_case drive_settings_customizing = false",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "drive_settings_customizing = true drive_settings_error = new KilnError(",
+      ),
+    ).toBe(true)
   })
 })

@@ -60,7 +60,16 @@
     load_model_info()
   })
 
-  $: default_run_config_id = current_task.default_run_config_id ?? null
+  // The default this dropdown just saved, for this task. Some pages pass their
+  // own copy of the task (the dataset run page does, for a multi-turn
+  // conversation), and the store reload after the save never reaches that
+  // copy, so without this the "(Default)" label and the link would show the
+  // old default until the page reloads.
+  let saved_default: { task_id: string; run_config_id: string } | null = null
+  $: default_run_config_id =
+    saved_default && saved_default.task_id === current_task.id
+      ? saved_default.run_config_id
+      : current_task.default_run_config_id ?? null
 
   $: if (project_id && current_task.id) {
     load_task_run_configs(project_id, current_task.id)
@@ -373,6 +382,10 @@
         current_task.id,
         selected_run_config_id,
       )
+      saved_default = {
+        task_id: current_task.id,
+        run_config_id: selected_run_config_id,
+      }
     } catch (e) {
       set_default_error = createKilnError(e)
     } finally {

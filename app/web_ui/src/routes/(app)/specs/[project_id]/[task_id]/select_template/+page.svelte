@@ -37,10 +37,11 @@
     run_configs_by_task_composite_id,
   } from "$lib/stores/run_configs_store"
   import { get } from "svelte/store"
-  import GenerationSettingsTrigger from "../../../../generate/[project_id]/[task_id]/data_guide_setup/generation_settings_trigger.svelte"
   import {
     pick_entry_run_config,
     run_config_world_name,
+    entry_config_line,
+    entry_config_title,
   } from "./entry_run_config"
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
 
@@ -185,6 +186,22 @@
     if (request === entry_world_request) entry_world_name = name
   }
 
+  $: entry_line = entry_run_config
+    ? entry_config_line(
+        entry_run_config,
+        task?.default_run_config_id,
+        entry_world_name !== null,
+      )
+    : ""
+  $: entry_title = entry_run_config
+    ? entry_config_title(entry_run_config, entry_world_name)
+    : ""
+
+  // Whether the dialog's Continue starts the builder. Only when Write My Eval
+  // opened it (the task has no saved run config to go ahead with). Opened
+  // from the config line, Continue only changes the config.
+  let dialog_starts_builder = false
+
   // The same for the dialog, following the tools as they're picked there.
   let dialog_tools: string[] = []
   let dialog_world_name: string | null = null
@@ -236,6 +253,7 @@
   // config shown here, and Write My Eval goes ahead with it later.
   function change_run_config() {
     if (entry_run_config?.id) target_run_config_id = entry_run_config.id
+    dialog_starts_builder = false
     run_config_error = null
     run_config_dialog?.show()
   }
@@ -257,14 +275,6 @@
   // The offer is showing, as opposed to the picker behind it. Named once so
   // the page title and the body can never describe different screens.
   $: show_offer = $kilnCopilotConnected !== true && !chose_manual
-
-  // "or use templates" moves down the page rather than navigating: the
-  // description the user may have typed stays put.
-  function scroll_to_templates() {
-    document
-      .getElementById("llm_judge_templates")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
 
   function connect_kiln_pro() {
     goto("/specs/pro_auth")
@@ -298,6 +308,7 @@
       goto_builder(null)
       return
     }
+    dialog_starts_builder = true
     run_config_dialog?.show()
   }
 
@@ -319,14 +330,17 @@
       if (!run_config_id) {
         throw new Error("The saved run config has no id.")
       }
-      // Opened from the summary before a description was typed: keep the
-      // choice for Write My Eval rather than starting the builder.
-      if (!text) {
+      // Opened from the config line: keep the choice for Write My Eval
+      // rather than starting the builder.
+      if (!dialog_starts_builder || !text) {
         const key = get_task_composite_id(project_id, task_id)
         entry_run_config =
           (get(run_configs_by_task_composite_id)[key] ?? []).find(
             (rc) => rc.id === run_config_id,
           ) ?? entry_run_config
+        // The dialog can set a new task default; read it back so the line
+        // says "Default" for the right config.
+        task = (await load_task(project_id, task_id)) ?? task
         run_config_dialog?.close()
         return
       }
@@ -398,25 +412,9 @@
               height="medium"
               bind:value={description}
             />
-            <!-- The primary and its quiet alternative read as one action
-                 group: someone who already knows the template they want
-                 jumps to the list below instead of describing anything. -->
+            <!-- The primary and the run config it uses read as one action
+                 group. -->
             <div class="flex flex-col items-end gap-1">
-              {#if entry_run_config}
-                <!-- The summary pulls the next row up 16px for a form's 24px
-                     gap; this column's gap is 4px, so the wrapper gives that
-                     back plus the gap the Data Guide form leaves. -->
-                <div class="pb-6 w-64">
-                  <GenerationSettingsTrigger
-                    label="Run Config"
-                    model_name={entry_run_config.name}
-                    provider={entry_world_name
-                      ? `OpenEnv Server: ${entry_world_name}`
-                      : ""}
-                    open={change_run_config}
-                  />
-                </div>
-              {/if}
               <button
                 class="btn btn-primary min-w-64"
                 disabled={!description.trim()}
@@ -424,13 +422,19 @@
               >
                 Write My Eval
               </button>
-              <button
-                type="button"
-                class="link underline text-sm text-gray-500"
-                on:click={scroll_to_templates}
-              >
-                or use templates
-              </button>
+              {#if entry_run_config}
+                <!-- The run config Write My Eval uses, in the quiet link style
+                     under the primary; it opens the dialog to change it. Long
+                     names truncate, with the full line in the title. -->
+                <button
+                  type="button"
+                  class="link underline text-sm text-gray-500 truncate max-w-full"
+                  title={entry_title}
+                  on:click={change_run_config}
+                >
+                  {entry_line}
+                </button>
+              {/if}
             </div>
           </div>
         {:else}
@@ -455,7 +459,7 @@
         </div>
         {#if $kilnCopilotConnected === true}
           <!-- The same list the Pro-off arm opens on, third here so the
-               assistant leads. Its id is what "or use templates" scrolls to. -->
+               assistant leads. -->
           <div id="llm_judge_templates" class="flex flex-col gap-4">
             <SettingsHeader title="LLM Judge Templates" />
             <OptionList
@@ -476,20 +480,10 @@
   <Dialog
     bind:this={run_config_dialog}
     title="Choose Run Config"
-    subtitle="Choose how your task will be run for generating examples in the eval builder."
+    subtitle="Eval builder will use this run config when generating examples."
   >
-    <!-- Above the form: an outlined Warning brings its own bottom margin,
-         which inside the form would add to the form's row gap. -->
-    {#if task && dialog_world_name}
-      <Warning
-        warning_color="success"
-        warning_icon="info"
-        outline={true}
-        warning_message="Your eval runs in the {dialog_world_name} OpenEnv server, which this run config's tools use."
-      />
-    {/if}
     <FormContainer
-      submit_label={description.trim() ? "Continue" : "Use This Run Config"}
+      submit_label="Continue"
       bind:submitting={run_config_submitting}
       error={run_config_error}
       on:submit={continue_with_description}
@@ -517,6 +511,15 @@
           hide_prompt_selector={true}
           show_tools_selector_in_advanced={true}
         />
+        <!-- Last, under the tools it is derived from, so it follows the
+             config being picked. -->
+        {#if dialog_world_name}
+          <Warning
+            warning_color="gray"
+            warning_icon="info"
+            warning_message={`This eval will use the "${dialog_world_name}" OpenEnv server, as this run config uses that environment.`}
+          />
+        {/if}
       {/if}
     </FormContainer>
   </Dialog>

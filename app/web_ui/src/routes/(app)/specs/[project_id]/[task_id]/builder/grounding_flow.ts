@@ -280,13 +280,13 @@ export function dropped_notice_drops(
 // What a grounded batch's items are called in the drops messages.
 export type PlannedNoun = "conversation" | "input"
 
-// Which way the review start screen leans after drops. Up to 15% dropped,
+// Which way the review start screen leans after drops. Up to 25% dropped,
 // Continue leads. Above that, Refine Plan leads and Continue says how many it
 // keeps. At half or more, too little is left to make a useful eval, so Refine
 // Plan is the only way on.
 export type DropsAction = "continue_first" | "refine_first" | "refine_only"
 
-const REFINE_FIRST_SHARE = 0.15
+const REFINE_FIRST_SHARE = 0.25
 const REFINE_ONLY_SHARE = 0.5
 
 export function drops_action(dropped: number, planned: number): DropsAction {
@@ -295,22 +295,6 @@ export function drops_action(dropped: number, planned: number): DropsAction {
   if (share >= REFINE_ONLY_SHARE) return "refine_only"
   if (share > REFINE_FIRST_SHARE) return "refine_first"
   return "continue_first"
-}
-
-// The review start screen's warning, when some planned items dropped and the
-// rest were driven, few enough to continue with (drops_action isn't
-// refine_only). planned is the plan's size.
-export function dropped_notice(
-  dropped: number,
-  planned: number,
-  noun: PlannedNoun,
-): string {
-  const one = dropped === 1
-  return `${dropped} of ${planned} planned ${noun}s ${
-    one ? "was" : "were"
-  } dropped when Kiln checked ${
-    one ? "it" : "them"
-  } against your OpenEnv server. Continue with the ones that fit, or refine the plan and generate again.`
 }
 
 // The refine screen's one sentence: none of the plan fit, or too little of it

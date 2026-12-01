@@ -110,9 +110,9 @@ class GroundedReference(BaseModel):
     )
     facts: list[Fact]
     expected_outcome: str = Field(
-        description="One short paragraph of facts: the correct answer the agent should be "
-        "able to give and any change the environment should show at the end. Says nothing "
-        "about how to apply the specification; the judge has that."
+        description="One short paragraph of facts: the answer the environment's data "
+        "supports and any change the environment should show at the end. States no rule "
+        "from the specification; the judge has that."
     )
 
 
@@ -271,9 +271,9 @@ def result_json_schema(
             },
             "expected_outcome": {
                 "type": "string",
-                "description": "One short paragraph of facts: the correct answer the "
-                "agent should be able to give and any change the environment should "
-                "show at the end.",
+                "description": "One short paragraph of facts: the answer the "
+                "environment's data supports and any change the environment should "
+                "show at the end. No rule from the specification.",
             },
         }
     )

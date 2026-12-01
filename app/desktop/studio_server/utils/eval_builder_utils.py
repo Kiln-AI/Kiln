@@ -186,10 +186,16 @@ def build_judge_prompt_template(
             f"{{{{ reference_data.{JUDGE_GUIDANCE_REFERENCE_KEY} }}}}\n"
             "</judge_guidance>"
         )
+        # pretty_json is a Kiln filter. A build without it (an older app
+        # judging an eval saved by this one) falls back to Jinja's tojson,
+        # which escapes some characters but still renders the state.
         parts.append(
             "{% if openenv_episode and openenv_episode.final_state %}"
-            "<final_state>\n{{ openenv_episode.final_state | pretty_json }}\n"
-            "</final_state>{% endif %}"
+            "<final_state>\n"
+            "{% if 'pretty_json' is filter %}"
+            "{{ openenv_episode.final_state | pretty_json }}"
+            "{% else %}{{ openenv_episode.final_state | tojson(indent=2) }}{% endif %}"
+            "\n</final_state>{% endif %}"
         )
     if multi_turn:
         parts.append(AGENT_TEXT_JUDGE_INSTRUCTIONS)

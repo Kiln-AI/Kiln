@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { get } from "svelte/store"
+import { environment_preset_store } from "$lib/stores/environment_preset_store"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, cleanup, fireEvent } from "@testing-library/svelte"
 import { tick } from "svelte"
@@ -44,6 +46,7 @@ const ACME: OpenEnvServer = {
 beforeEach(() => {
   vi.useFakeTimers()
   lookup.mockReset()
+  environment_preset_store.set({ selected_preset_by_key: {} })
 })
 
 afterEach(() => {
@@ -245,5 +248,48 @@ describe("EnvironmentPresetField", () => {
     await expect(reset_kwargs).rejects.toThrow(
       RUN_OPTIONS_CHANGED_WHILE_SENDING,
     )
+  })
+
+  it("starts on the preset last chosen for this task and server", async () => {
+    environment_preset_store.set({
+      selected_preset_by_key: { "t1::openenv_1": "Acme Manager" },
+    })
+    lookup.mockResolvedValue({ openenv_server: ACME, error: null })
+    const { container, component } = render_field([OPENENV_TOOL])
+    await settle()
+    expect(JSON.parse(field_props(container)?.value ?? "")).toBe("Acme Manager")
+    expect(await component.get_openenv_reset_kwargs()).toEqual({
+      company: "acme",
+      role: "manager",
+    })
+  })
+
+  it("falls back to the first preset when the remembered one is gone", async () => {
+    environment_preset_store.set({
+      selected_preset_by_key: { "t1::openenv_1": "Removed Preset" },
+    })
+    lookup.mockResolvedValue({ openenv_server: ACME, error: null })
+    const { container } = render_field([OPENENV_TOOL])
+    await settle()
+    expect(JSON.parse(field_props(container)?.value ?? "")).toBe("Acme Tech")
+  })
+
+  it("ignores a preset remembered for another task", async () => {
+    environment_preset_store.set({
+      selected_preset_by_key: { "t2::openenv_1": "Acme Manager" },
+    })
+    lookup.mockResolvedValue({ openenv_server: ACME, error: null })
+    const { container } = render_field([OPENENV_TOOL])
+    await settle()
+    expect(JSON.parse(field_props(container)?.value ?? "")).toBe("Acme Tech")
+  })
+
+  it("remembers the shown preset for this task and server", async () => {
+    lookup.mockResolvedValue({ openenv_server: ACME, error: null })
+    render_field([OPENENV_TOOL])
+    await settle()
+    expect(get(environment_preset_store).selected_preset_by_key).toEqual({
+      "t1::openenv_1": "Acme Tech",
+    })
   })
 })

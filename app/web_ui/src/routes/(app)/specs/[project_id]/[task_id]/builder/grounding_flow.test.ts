@@ -8,7 +8,6 @@ import {
 } from "./builder_draft"
 import {
   apply_grounding_frame,
-  dropped_notice,
   dropped_notice_drops,
   drops_refine_text,
   drops_action,
@@ -516,13 +515,13 @@ describe("dropped_notice_drops", () => {
 })
 
 describe("drops_action", () => {
-  it("leads with Continue up to 15% dropped", () => {
+  it("leads with Continue up to 25% dropped", () => {
     expect(drops_action(0, 20)).toBe("continue_first")
-    expect(drops_action(3, 20)).toBe("continue_first")
+    expect(drops_action(5, 20)).toBe("continue_first")
   })
 
-  it("leads with Refine Plan above 15%", () => {
-    expect(drops_action(4, 20)).toBe("refine_first")
+  it("leads with Refine Plan above 25%", () => {
+    expect(drops_action(6, 20)).toBe("refine_first")
     expect(drops_action(9, 20)).toBe("refine_first")
   })
 
@@ -533,26 +532,6 @@ describe("drops_action", () => {
 
   it("treats an empty plan as nothing left to continue with", () => {
     expect(drops_action(0, 0)).toBe("refine_only")
-  })
-})
-
-describe("dropped_notice", () => {
-  it("counts several drops against the plan", () => {
-    expect(dropped_notice(2, 20, "conversation")).toBe(
-      "2 of 20 planned conversations were dropped when Kiln checked them against your OpenEnv server. Continue with the ones that fit, or refine the plan and generate again.",
-    )
-  })
-
-  it("reads in the singular for one drop", () => {
-    expect(dropped_notice(1, 20, "conversation")).toBe(
-      "1 of 20 planned conversations was dropped when Kiln checked it against your OpenEnv server. Continue with the ones that fit, or refine the plan and generate again.",
-    )
-  })
-
-  it("names inputs on a single-turn build", () => {
-    expect(dropped_notice(1, 10, "input")).toBe(
-      "1 of 10 planned inputs was dropped when Kiln checked it against your OpenEnv server. Continue with the ones that fit, or refine the plan and generate again.",
-    )
   })
 })
 

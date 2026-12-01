@@ -3448,6 +3448,26 @@ class TestGroundedJudge:
         )
         assert '"title": "<urgent> R&D for José"' in rendered
 
+    def test_final_state_renders_without_the_pretty_json_filter(self):
+        # An older build that judges an eval saved by this one has no
+        # pretty_json filter; the template falls back to tojson rather than
+        # failing to compile.
+        from jinja2 import StrictUndefined
+        from jinja2.sandbox import SandboxedEnvironment
+
+        template = build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=True
+        )
+        env = SandboxedEnvironment(undefined=StrictUndefined)
+        env.filters["format_trace"] = _template_env.filters["format_trace"]
+        assert "pretty_json" not in env.filters
+        rendered = env.from_string(template).render(
+            reference_data={"judge_guidance": GUIDANCE},
+            openenv_episode=_ended_episode(0).model_dump(),
+            trace=[{"role": "user", "content": "hi"}],
+        )
+        assert '"closed": [\n    7\n  ]' in rendered
+
     def test_grounded_transient_config_requires_the_guidance(
         self, in_memory_task, judge_config
     ):

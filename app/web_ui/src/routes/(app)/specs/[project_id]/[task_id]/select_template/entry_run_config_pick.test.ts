@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { TaskRunConfig } from "$lib/types"
-import { pick_entry_run_config } from "./entry_run_config"
+import {
+  entry_config_line,
+  entry_config_title,
+  pick_entry_run_config,
+} from "./entry_run_config"
 
 function rc(id: string, created_at: string): TaskRunConfig {
   return { id, name: `Config ${id}`, created_at } as TaskRunConfig
@@ -26,5 +30,30 @@ describe("pick_entry_run_config", () => {
 
   it("is null when the task has no saved configs", () => {
     expect(pick_entry_run_config([], "old")).toBeNull()
+  })
+})
+
+describe("entry_config_line", () => {
+  it("says Default for the task default, plus OpenEnv when it has one", () => {
+    expect(entry_config_line(MID, "mid", true)).toBe(
+      "Config: Default + OpenEnv",
+    )
+    expect(entry_config_line(MID, "mid", false)).toBe("Config: Default")
+  })
+
+  it("uses the name for any other config", () => {
+    expect(entry_config_line(OLD, "mid", true)).toBe(
+      "Config: Config old + OpenEnv",
+    )
+    expect(entry_config_line(OLD, null, false)).toBe("Config: Config old")
+  })
+})
+
+describe("entry_config_title", () => {
+  it("gives the full names for the hover title", () => {
+    expect(entry_config_title(OLD, "Library Loans Sandbox")).toBe(
+      "Config: Config old, OpenEnv: Library Loans Sandbox",
+    )
+    expect(entry_config_title(OLD, null)).toBe("Config: Config old")
   })
 })

@@ -1,6 +1,7 @@
 """ground_cases, with ground_case stubbed so the tests control when and how each case ends."""
 
 import asyncio
+import inspect
 import json
 from typing import Any
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from kiln_ai.adapters.errors import KilnRunError
 from kiln_ai.datamodel.datamodel_enums import ModelProviderName
 from kiln_ai.datamodel.openenv import OpenEnvReset
 from kiln_ai.eval_grounding.batch import (
+    GROUNDING_CONCURRENCY,
     CaseGrounded,
     GroundingCaseError,
     GroundingFinished,
@@ -373,3 +375,11 @@ async def test_a_misbehaving_model_drops_only_its_case(
     assert isinstance(finished, GroundingFinished)
     assert (finished.grounded, finished.dropped) == (1, 1)
     await server_is_free()
+
+
+def test_grounds_ten_cases_at_once_by_default():
+    # Grounding matches the builder's drive stage (10 at a time), which uses
+    # the same OpenEnv server and model keys.
+    assert GROUNDING_CONCURRENCY == 10
+    default = inspect.signature(ground_cases).parameters["concurrency"].default
+    assert default == GROUNDING_CONCURRENCY

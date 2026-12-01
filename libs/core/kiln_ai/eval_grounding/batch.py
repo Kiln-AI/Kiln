@@ -22,7 +22,6 @@ from kiln_ai.eval_grounding.session import (
     GroundingLimits,
 )
 from kiln_ai.openenv.session_manager import OpenEnvSessionManager
-from kiln_ai.synthetic_user.runner import CONCURRENCY
 from kiln_ai.tools.base_tool import ToolCallDefinition
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
@@ -30,6 +29,12 @@ from kiln_ai.utils.async_job_runner import (
     RetryableError,
 )
 from kiln_ai.utils.usage import Usage
+
+# How many cases ground at once. Matches the builder's drive stage, which runs
+# against the same OpenEnv server on the same model keys. Each case is a long
+# chain of model calls, so a higher number mostly shortens the batch; it does
+# not make any one case faster.
+GROUNDING_CONCURRENCY = 10
 
 CASE_MAX_RETRIES = 2
 """Extra attempts a case gets after a transient provider or environment failure. Each
@@ -87,7 +92,7 @@ async def ground_cases(
     system_prompt_text: str | None = None,
     limits: GroundingLimits = DEFAULT_LIMITS,
     time_limit_s: float = DEFAULT_TIME_LIMIT_S,
-    concurrency: int = CONCURRENCY,
+    concurrency: int = GROUNDING_CONCURRENCY,
     max_retries: int = CASE_MAX_RETRIES,
     retry_delay_s: float = CASE_RETRY_DELAY_S,
 ) -> AsyncGenerator[GroundingProgress, None]:

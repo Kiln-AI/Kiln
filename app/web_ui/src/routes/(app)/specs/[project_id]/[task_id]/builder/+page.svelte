@@ -15,6 +15,8 @@
   import FormElement from "$lib/utils/form_element.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
+  import SeeAllDialog from "$lib/ui/see_all_dialog.svelte"
+  import ErrorDetailsDialog from "./error_details_dialog.svelte"
   import AvailableModelsDropdown from "$lib/ui/run_config_component/available_models_dropdown.svelte"
   import RunConfigComponent from "$lib/ui/run_config_component/run_config_component.svelte"
   import { build_suggested_models } from "$lib/ui/run_config_component/suggested_models"
@@ -66,7 +68,6 @@
   // Grounding a multi-turn build's cases in its OpenEnv server: the request,
   // the stream's frames, and what the save and the review read from them.
   import {
-    dropped_notice,
     dropped_notice_drops,
     drops_action,
     type PlannedNoun,
@@ -189,6 +190,9 @@
     drive_cost_warning,
     drive_lanes_unchanged,
     drive_stop_banner,
+    drive_stop_error_details,
+    group_case_failures,
+    type CaseFailure,
     driven_data_confirm,
     first_preflight_failure,
     load_plan_openenv_context,
@@ -201,6 +205,8 @@
     stale_case_caches,
     pick_target_run_config,
     prefilled_judge_thinking_level,
+    starting_thinking_level,
+    JUDGE_PREFERRED_THINKING_LEVEL,
     restore_turns_per_case,
     stop_primary_action,
     MAX_TURNS_PER_CASE,
@@ -254,6 +260,8 @@
   // The house stepper + label tooltip, for the Generation Settings turns row.
   import IncrementUi from "$lib/ui/increment_ui.svelte"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
+  import PropertyList from "$lib/ui/property_list.svelte"
+  import SettingsHeader from "$lib/ui/settings_header.svelte"
   import type {
     Task,
     ModelProviderName,
@@ -1232,6 +1240,7 @@
     judged_case_count = 0
     pipeline_failed_count = 0
     case_failure_messages = []
+    case_failures = []
     minting_done = 0
     minting_total = 0
   }
@@ -1246,6 +1255,40 @@
   let grounding_total = 0
   let grounding_checked = 0
   let grounding_dropped = 0
+  // The provider's errors behind a dataset stop. The stop message never
+  // quotes them; they show in full, in an Output, behind the Error Details
+  // link. A stop with per-case failures lists them grouped by stage and
+  // error; a preflight or abort stop has one error, shown on its own.
+  $: drive_stop_details = drive_stop
+    ? drive_stop_error_details(drive_stop)
+    : null
+  $: drive_stop_groups =
+    drive_stop && !drive_stop.preflight && !drive_stop.aborted_error
+      ? group_case_failures(case_failures)
+      : []
+  $: has_drive_stop_details =
+    drive_stop_groups.length > 0 || drive_stop_details !== null
+  let drive_stop_details_dialog: SeeAllDialog | null = null
+  let error_details_dialog: ErrorDetailsDialog | null = null
+  function show_drive_stop_details() {
+    if (drive_stop_groups.length > 0) {
+      error_details_dialog?.show(drive_stop_groups)
+    } else if (drive_stop_details) {
+      drive_stop_details_dialog?.show("Error Details", drive_stop_details)
+    }
+  }
+
+  // Explains the "N dropped" count on the grounding progress line.
+  let dropped_cases_dialog: Dialog | null = null
+  // Counts the Dropped Cases dialog shows, set as it opens: live grounding
+  // progress, or the saved drops on the review start screen.
+  let dropped_dialog_dropped = 0
+  let dropped_dialog_planned = 0
+  function show_dropped_cases(dropped: number, planned: number) {
+    dropped_dialog_dropped = dropped
+    dropped_dialog_planned = planned
+    dropped_cases_dialog?.show()
+  }
   // Set when grounding dropped every planned case, so nothing was driven:
   // Step 4 shows them with their reasons in place of the plan.
   let grounding_all_dropped: GroundingDrop[] | null = null
@@ -1316,6 +1359,9 @@
   // Per-case failure messages from the last drive's case_failed frames —
   // aggregated into the stop banner's "most common" diagnosis.
   let case_failure_messages: string[] = []
+  // The same failures with their stage, error type and case, for Error
+  // Details. Reassigned rather than pushed, so the dialog's groups update.
+  let case_failures: CaseFailure[] = []
   // The run config the drive ran with — named in the stop banner so a
   // config-class failure is diagnosable without leaving the wizard. The
   // model rides along for the abort banner (the model IS the usual culprit).
@@ -1640,7 +1686,7 @@
   // The dropdown starts on the judge model's default level, and a level the
   // newly picked model doesn't offer falls back to it. A committed blank is
   // kept only while grounding still runs on the judge (an OpenEnv build with
-  // no Environment Setup Model yet), where the judge's level is part of the
+  // no Eval Planning Model yet), where the judge's level is part of the
   // grounded cases' cache key (see prefilled_judge_thinking_level).
   $: staged_judge_thinking_level = prefilled_judge_thinking_level(
     staged_judge_thinking_level,
@@ -1651,8 +1697,45 @@
       judge_model !== null &&
       judge_model_combined ===
         `${judge_model.model_provider}/${judge_model.model_name}`,
+    JUDGE_PREFERRED_THINKING_LEVEL,
   )
   let drive_settings_submitting = false
+  // The Generation Settings dialog opens on a summary of its lanes; Customize
+  // shows the form. A lane that can't be filled opens straight into the form.
+  let drive_settings_customizing = false
+  function lane_summary(combined: string | null | undefined): string {
+    if (!combined) return "Not set"
+    const provider = combined.split("/")[0]
+    const id = combined.split("/").slice(1).join("/")
+    const details = available_model_details(id, provider, $available_models)
+    return `${details?.name ?? id} (${provider_name_from_id(provider)})`
+  }
+  $: drive_settings_summary = [
+    ...(is_multi_turn
+      ? [
+          {
+            name: "Synthetic Users",
+            value: `Max ${staged_turns_per_case} turns, ${lane_summary(su_model_combined)}`,
+          },
+        ]
+      : !grounds_single_turn
+        ? [
+            {
+              name: "Input Generation Model",
+              value: lane_summary(input_gen_model_combined),
+            },
+          ]
+        : []),
+    ...(build_openenv_server_id !== null
+      ? [
+          {
+            name: "Eval Planning Model",
+            value: lane_summary(grounding_model_combined),
+          },
+        ]
+      : []),
+    { name: "Judge Model", value: lane_summary(judge_model_combined) },
+  ]
   // Typed as KilnError so the dialog's FormContainer renders it in its own
   // centered error slot, like every other form in the app.
   let drive_settings_error: KilnError | null = null
@@ -1817,18 +1900,30 @@
       }
     }
     if (judge_was_null && judge_model !== null) {
-      judge_thinking_level =
+      judge_thinking_level = starting_thinking_level(
         available_model_details(
           judge_model.model_name,
           judge_model.model_provider,
           models,
-        )?.default_thinking_level ?? null
+        ),
+        JUDGE_PREFERRED_THINKING_LEVEL,
+      )
     }
     // Starts on the judge model, which is what grounding ran on before it
     // had a lane of its own.
     if (grounding_needed && grounding_lane_model === null) {
       grounding_lane_model = judge_model
-      grounding_thinking_level = judge_thinking_level
+      // The model's own default, not the judge's raised level: grounding
+      // makes many calls per case, and a higher level slows every one.
+      grounding_thinking_level = judge_model
+        ? starting_thinking_level(
+            available_model_details(
+              judge_model.model_name,
+              judge_model.model_provider,
+              models,
+            ),
+          )
+        : null
     }
   }
 
@@ -1838,6 +1933,7 @@
     // gone the next time it opens. Unlike the lanes it waits on nothing, so it
     // is seeded up front rather than after the await below.
     staged_turns_per_case = turns_per_case
+    drive_settings_customizing = false
     // Await the pre-population pass (usually already in flight from the plan
     // surface, so this resolves at once) so the reseed below reads resolved
     // lanes. On failure the dialog still opens on whatever is committed.
@@ -1858,16 +1954,18 @@
       ? `${judge_model.model_provider}/${judge_model.model_name}`
       : judge_model_combined
     staged_judge_thinking_level = judge_thinking_level
-    // With none committed, the Environment Setup Model starts on the judge, which is
+    // With none committed, the Eval Planning Model starts on the judge, which is
     // what grounding ran on before it had a lane. Seeded here rather than in
     // fill_null_lanes, which can run before the build's server is known.
     const grounding_seed = grounding_lane_model ?? judge_model
     grounding_model_combined = grounding_seed
       ? `${grounding_seed.model_provider}/${grounding_seed.model_name}`
       : grounding_model_combined
+    // With no lane committed, blank: the prefill then gives the model's own
+    // default rather than the judge's raised level.
     staged_grounding_thinking_level = grounding_lane_model
       ? grounding_thinking_level
-      : judge_thinking_level
+      : null
     // The input lane holds more than a model, and its component stays mounted
     // between opens, so reseed the whole lane: a visit abandoned by Esc or
     // Cancel must not leave its tool and sampling edits on the next one. With
@@ -2045,13 +2143,14 @@
       !judge_model_id ||
       !judge_provider_id
     ) {
+      drive_settings_customizing = true
       drive_settings_error = new KilnError(
         is_multi_turn
           ? build_openenv_server_id !== null
-            ? "Select a model to play the user, an environment setup model and a judge model to continue."
+            ? "Select a model to play the user, an eval planning model and a judge model to continue."
             : "Select a model to play the user and a judge model to continue."
           : grounds_single_turn
-            ? "Select an environment setup model and a judge model to continue."
+            ? "Select an eval planning model and a judge model to continue."
             : "Select an input generation model and a judge model to continue.",
       )
       return
@@ -2662,9 +2761,7 @@
       ? dropped_notice_drops(cached_grounded_cases, driven_prompts_json)
       : null
   $: planned_noun = (is_multi_turn ? "conversation" : "input") as PlannedNoun
-  $: drops_warning = notice_drops
-    ? dropped_notice(notice_drops.length, driven_plan_size, planned_noun)
-    : null
+  $: review_has_drops = (notice_drops?.length ?? 0) > 0
   $: review_drops_action = drops_action(
     notice_drops?.length ?? 0,
     driven_plan_size,
@@ -2817,7 +2914,7 @@
       const openenv_server_id = await ensure_openenv_server(
         drive_config.tool_ids,
       )
-      // Drafts from before the Environment Setup Model lane ground on the judge, as
+      // Drafts from before the Eval Planning Model lane ground on the judge, as
       // they did then.
       const grounding_model: GroundingModel = {
         ...(grounding_lane_model ?? chosen_judge_model),
@@ -3131,6 +3228,16 @@
           // Keep the message: the stop banner aggregates these into the
           // dominant-error diagnosis.
           case_failure_messages.push(event.message)
+          const failed_slot = drive_plan.slot_of_stream_index[event.case_index]
+          case_failures = [
+            ...case_failures,
+            {
+              stage: event.stage,
+              message: event.message,
+              error_type: event.error_type ?? null,
+              case_number: failed_slot === undefined ? null : failed_slot + 1,
+            },
+          ]
           posthog.capture("eval_v2_pipeline_case_failed", {
             stage: event.stage,
             code: event.code,
@@ -3339,7 +3446,18 @@
             typeof r.input === "string" ? r.input : JSON.stringify(r.input),
           )
         for (const r of data.results) {
-          if (r.error) case_failure_messages.push(r.error)
+          if (r.error) {
+            case_failure_messages.push(r.error)
+            case_failures = [
+              ...case_failures,
+              {
+                stage: "inputs",
+                message: r.error,
+                error_type: null,
+                case_number: null,
+              },
+            ]
+          }
         }
         if (inputs.length === 0) {
           throw new KilnError("No eval data could be written. Try again.")
@@ -3409,7 +3527,7 @@
       const openenv_server_id = await ensure_openenv_server(
         drive_config.tool_ids,
       )
-      // Drafts from before the Environment Setup Model lane ground on the judge, as
+      // Drafts from before the Eval Planning Model lane ground on the judge, as
       // they did then.
       const grounding_model: GroundingModel = {
         ...(grounding_lane_model ?? chosen_judge_model),
@@ -3720,6 +3838,16 @@
           // Keep the message: the stop banner aggregates these into the
           // dominant-error diagnosis.
           case_failure_messages.push(event.message)
+          const failed_slot = drive_plan.slot_of_stream_index[event.case_index]
+          case_failures = [
+            ...case_failures,
+            {
+              stage: event.stage,
+              message: event.message,
+              error_type: event.error_type ?? null,
+              case_number: failed_slot === undefined ? null : failed_slot + 1,
+            },
+          ]
           posthog.capture("eval_v2_pipeline_case_failed", {
             stage: event.stage,
             code: event.code,
@@ -5281,8 +5409,8 @@
             ? `Creating ${planned_total} dataset items.`
             : generation_phase === "grounding_cases"
               ? is_multi_turn
-                ? "Kiln's agent looks inside the OpenEnv server to fit each case to real data and write what the judge should check."
-                : "Kiln's agent looks inside the OpenEnv server to fit each input to real data and write what the judge should check."
+                ? "Aligning the cases to data in your environment."
+                : "Aligning the inputs to data in your environment."
               : is_multi_turn
                 ? `Setting up ${planned_total} simulated users from the approved plan.`
                 : `Writing ${planned_total} inputs from the approved plan.`
@@ -5293,10 +5421,13 @@
   // there would set the wrong expectation. Both arms share the rule:
   // minting_inputs is single-turn only, and generating_cases runs on
   // multi-turn and on single-turn builds with an OpenEnv server.
+  // Grounding has a bar, but it moves only when a whole case finishes, which
+  // can take minutes, so it gets the line too.
   $: generate_animation_warning =
     generation_phase === "planning" ||
     generation_phase === "authoring_judge" ||
-    generation_phase === "generating_cases"
+    generation_phase === "generating_cases" ||
+    generation_phase === "grounding_cases"
       ? "This may take a while"
       : null
 
@@ -5578,6 +5709,8 @@
                   noun="cases ready"
                   failed={grounding_dropped}
                   failed_label="dropped"
+                  on_failed_click={() =>
+                    show_dropped_cases(grounding_dropped, grounding_total)}
                 />
               {/if}
             {:else}
@@ -5599,6 +5732,8 @@
                   noun="inputs ready"
                   failed={grounding_dropped}
                   failed_label="dropped"
+                  on_failed_click={() =>
+                    show_dropped_cases(grounding_dropped, grounding_total)}
                 />
               {/if}
             {/if}
@@ -5734,7 +5869,7 @@
                    provider text and a recovery deeplink, and its way out runs
                    through the plan (Refine Plan, testing the run config), so
                    those stay a banner above the plan below. -->
-              <div class="flex justify-center mt-[10vh]">
+              <div class="flex flex-col items-center mt-[10vh]">
                 <Intro
                   title="Errors During Dataset Creation"
                   description_markdown={drive_stop_banner(
@@ -5748,6 +5883,15 @@
                     <ExclaimCircleIcon />
                   </div>
                 </Intro>
+                {#if has_drive_stop_details}
+                  <button
+                    type="button"
+                    class="link underline text-sm text-gray-500 mt-4"
+                    on:click={show_drive_stop_details}
+                  >
+                    Error Details
+                  </button>
+                {/if}
               </div>
             {:else}
               {#if drive_stop}
@@ -5770,6 +5914,15 @@
                       drive_run_config_model,
                     )}
                   />
+                  {#if has_drive_stop_details}
+                    <button
+                      type="button"
+                      class="link underline text-sm text-gray-500 mt-2"
+                      on:click={show_drive_stop_details}
+                    >
+                      Error Details
+                    </button>
+                  {/if}
                 </div>
               {/if}
               <!-- Plan approval: the run starts only after the user approves
@@ -6044,17 +6197,23 @@
             <!-- Keyed per round: a new round replaces the subset and resets
                  every grade, so the review component restarts on the new
                  selection instead of pointing at a stale index. -->
-            {#if drops_warning && review_drops_action === "refine_only"}
+            {#if review_has_drops && review_drops_action === "refine_only"}
               <DropsRefineScreen
                 dropped={notice_drops?.length ?? 0}
                 planned={driven_plan_size}
                 noun={planned_noun}
                 on_refine_plan={refine_plan_from_notice}
               />
-            {:else if !review_intro_dismissed || drops_warning}
+            {:else if !review_intro_dismissed || review_has_drops}
               <ReviewIntro
                 {judged_noun}
-                {drops_warning}
+                dropped_count={notice_drops?.length ?? 0}
+                planned_count={driven_plan_size}
+                on_dropped_click={() =>
+                  show_dropped_cases(
+                    notice_drops?.length ?? 0,
+                    driven_plan_size,
+                  )}
                 drops_action={review_drops_action}
                 kept_count={trace_claims.length}
                 on_start={start_review}
@@ -6198,6 +6357,29 @@
   on_saved={on_multi_turn_guide_saved}
 />
 
+<SeeAllDialog bind:this={drive_stop_details_dialog} />
+<ErrorDetailsDialog bind:this={error_details_dialog} />
+
+<Dialog
+  bind:this={dropped_cases_dialog}
+  title="Dropped Cases"
+  action_buttons={[{ label: "OK", isPrimary: true, action: () => true }]}
+>
+  <div class="flex flex-col gap-4 text-sm">
+    <p>
+      The plan had {dropped_dialog_planned} total {is_multi_turn
+        ? "cases"
+        : "inputs"}. On deeper analysis, it was impossible to satisfy {dropped_dialog_dropped}
+      of them: they required data that doesn't exist, or tested something that didn't
+      hold true.
+    </p>
+    <p>
+      This isn't a critical issue unless a large percentage of cases are
+      unsatisfiable.
+    </p>
+  </div>
+</Dialog>
+
 <Dialog bind:this={drive_settings_dialog} title="Generation Settings">
   <FormContainer
     submit_label={`Generate Dataset (${planned_total} items)`}
@@ -6206,121 +6388,155 @@
     on:submit={submit_drive_settings}
     keyboard_submit={false}
   >
-    {#if is_multi_turn}
-      <AvailableModelsDropdown
-        label="Synthetic User Model"
-        description="Multi-turn agents are evaluated with synthetic users, who act as the user across turns."
-        info_description="Stands in for a real user in each test conversation. Your agent replies to it."
-        bind:model={su_model_combined}
-        bind:model_name={su_model_id}
-        bind:provider_name={su_provider_id}
-        settings={{
-          suggested_mode: "synthetic_user",
-        }}
-      />
-      <!-- Conversation length, in the synthetic data dialog's stepper-row
-           shape: label left, its tooltip pinned to the right of the label,
-           the stepper on the row's right. Inside the multi-turn branch by
-           construction — a single-turn run has no conversation to length.
-           The stepper's bounds are the drive route's own, so the dialog can
-           only compose a request the route accepts, and the cost warning
-           below restates the spend as it moves. -->
-      <div class="flex flex-row items-center gap-4">
-        <div class="flex flex-row items-center grow font-medium text-sm">
-          <span>Max turns per conversation</span>
-          <span class="grow"></span>
-          <div class="text-gray-500">
-            <InfoTooltip
-              tooltip_text="One turn is one exchange: the user sends a message and your agent replies. A conversation stops early once the simulated user has what it came for, so this is a ceiling rather than a target. A higher ceiling tests deeper behavior and costs more."
-            />
-          </div>
-        </div>
-        <IncrementUi
-          bind:value={staged_turns_per_case}
-          min={MIN_TURNS_PER_CASE}
-          max={MAX_TURNS_PER_CASE}
-        />
-      </div>
-    {:else if !grounds_single_turn}
-      <RunConfigComponent
-        bind:this={input_gen_config_component}
-        {project_id}
-        model_label="Input Generation Model"
-        model_info_description="Writes the input for each dataset item. Your run config then produces the output that the judge scores."
-        bind:model={input_gen_model_combined}
-        initial_run_config_properties={input_gen_run_config}
-        requires_structured_output={true}
-        hide_prompt_selector={true}
-        show_tools_selector_in_advanced={true}
-        show_name_field={false}
-        model_dropdown_settings={{
-          requires_data_gen: true,
-          suggested_mode: "data_gen",
-        }}
-      />
+    <!-- Opens on a summary of the lanes; Customize swaps in the form. The form
+         is hidden rather than unmounted, because the input lane's run config
+         component holds its own state and the submit reads it. -->
+    {#if !drive_settings_customizing}
+      <!-- Customize sits in the value column, in an unlabeled last row, so it
+           reads as editing the values above it. -->
+      <PropertyList
+        properties={[
+          ...drive_settings_summary,
+          { name: "", value: "", use_custom_slot: true },
+        ]}
+      >
+        <svelte:fragment slot="custom_value">
+          <button
+            type="button"
+            class="btn btn-sm mt-2"
+            on:click={() => (drive_settings_customizing = true)}
+          >
+            Customize
+          </button>
+        </svelte:fragment>
+      </PropertyList>
     {/if}
-    <!-- On a build with an OpenEnv server, the model that fits each case to
-         the server's data works through the server's tools, so the lane asks
-         for tool support. -->
-    {#if build_openenv_server_id !== null}
+    <div class="flex flex-col gap-6" class:hidden={!drive_settings_customizing}>
+      {#if is_multi_turn}
+        <SettingsHeader
+          title="Synthetic User"
+          subtitle="Multi-turn agents are evaluated with synthetic users, who act as the user across turns."
+        />
+        <AvailableModelsDropdown
+          label="Model"
+          info_description="Stands in for a real user in each test conversation. Your agent replies to it."
+          bind:model={su_model_combined}
+          bind:model_name={su_model_id}
+          bind:provider_name={su_provider_id}
+          settings={{
+            suggested_mode: "synthetic_user",
+          }}
+        />
+        <!-- Conversation length, in the synthetic data dialog's stepper-row
+             shape: label left, its tooltip pinned to the right of the label,
+             the stepper on the row's right. The stepper's bounds are the
+             drive route's own, so the dialog can only compose a request the
+             route accepts, and the cost warning below restates the spend as
+             it moves. -->
+        <div class="flex flex-row items-center gap-4">
+          <div class="flex flex-row items-center grow font-medium text-sm">
+            <span>Max turns per conversation</span>
+            <span class="grow"></span>
+            <div class="text-gray-500">
+              <InfoTooltip
+                tooltip_text="One turn is one exchange: the user sends a message and your agent replies. A conversation stops early once the simulated user has what it came for, so this is a ceiling rather than a target. A higher ceiling tests deeper behavior and costs more."
+              />
+            </div>
+          </div>
+          <IncrementUi
+            bind:value={staged_turns_per_case}
+            min={MIN_TURNS_PER_CASE}
+            max={MAX_TURNS_PER_CASE}
+          />
+        </div>
+      {:else if !grounds_single_turn}
+        <SettingsHeader
+          title="Input Generation"
+          subtitle="Writes the input for each dataset item. Your run config then produces the output that the judge scores."
+        />
+        <RunConfigComponent
+          bind:this={input_gen_config_component}
+          {project_id}
+          model_label="Model"
+          bind:model={input_gen_model_combined}
+          initial_run_config_properties={input_gen_run_config}
+          requires_structured_output={true}
+          hide_prompt_selector={true}
+          show_tools_selector_in_advanced={true}
+          show_name_field={false}
+          model_dropdown_settings={{
+            requires_data_gen: true,
+            suggested_mode: "data_gen",
+          }}
+        />
+      {/if}
+      <!-- On a build with an OpenEnv server, the model that fits each case to
+           the server's data works through the server's tools, so the lane
+           asks for tool support. -->
+      {#if build_openenv_server_id !== null}
+        <SettingsHeader
+          title="Eval Planning"
+          subtitle={is_multi_turn
+            ? "Fits each planned conversation to real data in your OpenEnv server, and notes what the judge should check."
+            : "Writes each input from real data in your OpenEnv server, and notes what the judge should check."}
+        />
+        <AvailableModelsDropdown
+          label="Model"
+          info_description="Works inside your OpenEnv server through its tools before anything runs, so it needs tool calling."
+          bind:model={grounding_model_combined}
+          bind:model_name={grounding_model_id}
+          bind:provider_name={grounding_provider_id}
+          settings={{
+            requires_tool_support: true,
+            suggested_mode: "evals",
+          }}
+        />
+        {#if grounding_thinking_levels && Object.keys(grounding_thinking_levels).length > 0}
+          <FormElement
+            id="grounding_thinking_level"
+            label="Thinking Level"
+            inputType="fancy_select"
+            bind:value={staged_grounding_thinking_level}
+            fancy_select_options={grounding_thinking_level_options}
+            info_description={THINKING_LEVEL_INFO_DESCRIPTION}
+            optional={true}
+          />
+        {/if}
+      {/if}
+      <SettingsHeader
+        title="Judge"
+        subtitle={is_multi_turn
+          ? "Grades each conversation against your eval."
+          : "Grades each result against your eval."}
+      />
       <AvailableModelsDropdown
-        label="Environment Setup Model"
-        description={is_multi_turn
-          ? "Fits each planned conversation to real data in your OpenEnv server, and notes what the judge should check."
-          : "Writes each input from real data in your OpenEnv server, and notes what the judge should check."}
-        info_description="Works inside your OpenEnv server through its tools before anything runs, so it needs tool calling."
-        bind:model={grounding_model_combined}
-        bind:model_name={grounding_model_id}
-        bind:provider_name={grounding_provider_id}
+        label="Model"
+        bind:model={judge_model_combined}
+        bind:model_name={judge_model_id}
+        bind:provider_name={judge_provider_id}
         settings={{
-          requires_tool_support: true,
+          requires_structured_output: true,
           suggested_mode: "evals",
         }}
       />
-      {#if grounding_thinking_levels && Object.keys(grounding_thinking_levels).length > 0}
+      {#if judge_thinking_levels && Object.keys(judge_thinking_levels).length > 0}
         <FormElement
-          id="grounding_thinking_level"
-          label="Environment Setup Model Thinking Level"
+          id="judge_thinking_level"
+          label="Thinking Level"
           inputType="fancy_select"
-          bind:value={staged_grounding_thinking_level}
-          fancy_select_options={grounding_thinking_level_options}
+          bind:value={staged_judge_thinking_level}
+          fancy_select_options={judge_thinking_level_options}
           info_description={THINKING_LEVEL_INFO_DESCRIPTION}
           optional={true}
         />
       {/if}
-    {/if}
-    <AvailableModelsDropdown
-      label="Judge Model"
-      description={is_multi_turn
-        ? "Grades each conversation against your eval."
-        : "Grades each result against your eval."}
-      bind:model={judge_model_combined}
-      bind:model_name={judge_model_id}
-      bind:provider_name={judge_provider_id}
-      settings={{
-        requires_structured_output: true,
-        suggested_mode: "evals",
-      }}
-    />
-    {#if judge_thinking_levels && Object.keys(judge_thinking_levels).length > 0}
-      <FormElement
-        id="judge_thinking_level"
-        label="Judge Thinking Level"
-        inputType="fancy_select"
-        bind:value={staged_judge_thinking_level}
-        fancy_select_options={judge_thinking_level_options}
-        info_description={THINKING_LEVEL_INFO_DESCRIPTION}
-        optional={true}
-      />
-    {/if}
+    </div>
     <!-- What the run costs, last child of the form so it sits directly above
          the submit row (run_eval's placement). Multi-turn gets a red mark
          rather than the usual amber one: every case there is a whole
          conversation billed per turn on both sides, so the same item count
          costs many times what it does single-turn, and this sits directly
-         above the button that commits the spend. The form's gap spaces it
-         like every lane above it, and the default indent keeps its text on
-         the lanes' label line. -->
+         above the button that commits the spend. -->
     <Warning
       warning_color={is_multi_turn ? "error" : "warning"}
       warning_message={drive_cost_message}

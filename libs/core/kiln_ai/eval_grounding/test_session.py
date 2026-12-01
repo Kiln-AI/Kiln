@@ -126,7 +126,7 @@ class TestEpisodes:
         result = await call(session, "start_episode", reset_kwargs={"fixture_id": "a"})
         assert json.loads(result.output) == {
             "reset_metadata": {"fixture_id": "a", "frozen_time": None},
-            "resets_left": 9,
+            "resets_left": 4,
             "tool_calls_left": 40,
         }
         assert session.last_reset is not None

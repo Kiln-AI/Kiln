@@ -25,12 +25,13 @@ RESET_ARGUMENTS_FRAMING = """## The system the agent works on
 
 The agent's tools act on an OpenEnv server: a stand-in for the real system, with its own data. Each conversation or input in this batch runs in its own fresh copy of that system, called an environment. An environment is started from a set of reset arguments, and some of those arguments choose what the environment starts with: which data is loaded, who the session acts as, and so on.
 
-After you plan, Kiln picks the reset arguments for each scenario and finds what the scenario needs in that environment. You don't pick them, and you can't see the data. What follows tells you what the starting states are like, so your scenarios are plausible for this system and cover the situations it can be in.
+After you plan, Kiln starts an environment for each scenario and finds what the scenario needs there. You can't see the data. What follows tells you what the starting states are like, so your scenarios are plausible for this system and cover the situations it can be in.
 
 How to use it:
-- Write scenarios that could happen in at least one of the starting states below.
-- Spread the batch across them, rather than writing every scenario for the richest one.
-- Use it for the kinds of things that exist and the situations they can be in. Don't name specific items, IDs, people or values from it, even when it mentions them.
+- When an argument below lists the starting states to choose from (which data loads, for example), end each scenario with the one it's for, as "Starting state: <value>", using a listed value. If no argument lists them, leave this out.
+- Spread the batch evenly across the starting states that make sense for the specification, rather than writing every scenario for the richest one.
+- Write each scenario so it could happen in the starting state you named.
+- Use the rest for the kinds of things that exist and the situations they can be in. Apart from the starting state, don't name specific items, IDs, people or values from it, even when it mentions them.
 - If a scenario needs something none of the starting states could have, change the scenario."""
 """The planner's framing for the reset arguments that follow it. The prototype command and the
 Eval Builder send the same words."""

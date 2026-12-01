@@ -273,3 +273,15 @@ def test_non_string_values_render_as_json():
 )
 def test_no_arguments_gives_no_brief(schema):
     assert reset_arguments_brief(schema) is None
+
+
+def test_framing_asks_for_a_named_and_evenly_spread_starting_state():
+    # Each scenario names its starting state so grounding can start there,
+    # and the batch spreads evenly instead of piling onto the richest one.
+    assert '"Starting state: <value>"' in RESET_ARGUMENTS_FRAMING
+    assert "If no argument lists them, leave this out." in RESET_ARGUMENTS_FRAMING
+    assert "Spread the batch evenly" in RESET_ARGUMENTS_FRAMING
+    assert "Apart from the starting state, don't name specific items" in (
+        RESET_ARGUMENTS_FRAMING
+    )
+    assert "You don't pick them" not in RESET_ARGUMENTS_FRAMING

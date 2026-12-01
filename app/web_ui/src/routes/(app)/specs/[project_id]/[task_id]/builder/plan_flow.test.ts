@@ -6,12 +6,17 @@ import {
   drive_cost_warning,
   drive_lanes_unchanged,
   drive_stop_banner,
+  drive_stop_error_details,
+  group_case_failures,
+  type CaseFailure,
   driven_data_confirm,
   first_preflight_failure,
   is_claims_resolved,
   is_partial_stop,
   judge_thinking_level_refused,
   prefilled_judge_thinking_level,
+  starting_thinking_level,
+  JUDGE_PREFERRED_THINKING_LEVEL,
   load_plan_openenv_context,
   missing_slot_indices,
   new_plan_confirm,
@@ -25,7 +30,6 @@ import {
   stop_primary_action,
   MAX_TURNS_PER_CASE,
   MIN_TURNS_PER_CASE,
-  STOP_SCREEN_ERROR_EXCERPT_CHARS,
   type DriveStop,
 } from "./plan_flow"
 import type { ClaimsBuildState } from "./claim_evidence"
@@ -64,29 +68,42 @@ describe("drive_stop_banner", () => {
   it("partial failure: the question first, then what was already tried", () => {
     const msg = drive_stop_banner(partial, "Polite Hawk")
     expect(msg).toBe(
-      "2 of 40 failed. Continue with only 38, or run this batch again?\nEach failure was retried. Most common error: RateLimitError from OpenRouter.",
+      "2 of 40 failed. Continue with only 38, or run this batch again?",
     )
   })
 
-  it("partial failure: a dominant error ending in a period gets one period, not two", () => {
-    const msg = drive_stop_banner(
-      { ...partial, dominant_error: "Request timed out." },
-      "Polite Hawk",
-    )
-    expect(msg.endsWith("Most common error: Request timed out.")).toBe(true)
+  it("never quotes the provider's error in any variant", () => {
+    // Third-party text goes in an Output behind Error Details, not in the
+    // sentence the screen shows.
+    const variants: DriveStop[] = [
+      partial,
+      { survivors: 0, failed: 40, dominant_error: "RateLimitError x" },
+      {
+        survivors: 12,
+        failed: 28,
+        dominant_error: null,
+        aborted_error: "RateLimitError x",
+      },
+      {
+        survivors: 0,
+        failed: 0,
+        dominant_error: null,
+        preflight: {
+          lane: "judge",
+          message: "RateLimitError x",
+          model: "m",
+          provider: "P",
+        },
+      },
+    ]
+    for (const stop of variants) {
+      expect(drive_stop_banner(stop, "Polite Hawk")).not.toContain(
+        "RateLimitError",
+      )
+    }
   })
 
-  it("partial failure without a dominant error omits that clause", () => {
-    const msg = drive_stop_banner(
-      { ...partial, dominant_error: null },
-      "Polite Hawk",
-    )
-    expect(msg).toBe(
-      "2 of 40 failed. Continue with only 38, or run this batch again?\nEach failure was retried.",
-    )
-  })
-
-  it("all-failed: error color content — dominant error, run config name, and the /run deeplink", () => {
+  it("all-failed: run config name and the /run deeplink", () => {
     const msg = drive_stop_banner(
       {
         survivors: 0,
@@ -96,7 +113,7 @@ describe("drive_stop_banner", () => {
       "Polite Hawk",
     )
     expect(msg).toBe(
-      "All 40 failed: NotFoundError: model gpt_5_5 is unavailable (run config: Polite Hawk).\n\nYou can [test your run config](/run), then run the batch again.",
+      "All 40 failed (run config: Polite Hawk).\n\nYou can [test your run config](/run), then run the batch again.",
     )
   })
 
@@ -109,7 +126,7 @@ describe("drive_stop_banner", () => {
     expect(msg).toContain("[test your run config](/run)")
   })
 
-  it("abort with survivors: diagnosis with name+model, continue-or-test recovery", () => {
+  it("abort with survivors: name+model, continue-or-test recovery", () => {
     const msg = drive_stop_banner(
       {
         survivors: 12,
@@ -121,7 +138,7 @@ describe("drive_stop_banner", () => {
       "gpt_5_5",
     )
     expect(msg).toBe(
-      "The run was stopped: AuthenticationError: invalid api key (run config: Polite Hawk, gpt_5_5).\n\n12 of 40 completed before the stop. Continue with those, or [test your run config](/run) and run the batch again.",
+      "The run was stopped by an error (run config: Polite Hawk, gpt_5_5).\n\n12 of 40 completed before the stop. Continue with those, or [test your run config](/run) and run the batch again.",
     )
   })
 
@@ -137,7 +154,7 @@ describe("drive_stop_banner", () => {
       "gpt_5_5",
     )
     expect(msg).toBe(
-      "The run was stopped: NotFoundError: model gpt_5_5 is deprecated (run config: Polite Hawk, gpt_5_5).\n\nYou can [test your run config](/run), then run the batch again.",
+      "The run was stopped by an error (run config: Polite Hawk, gpt_5_5).\n\nYou can [test your run config](/run), then run the batch again.",
     )
   })
 
@@ -146,7 +163,53 @@ describe("drive_stop_banner", () => {
       { survivors: 0, failed: 3, dominant_error: "x", aborted_error: "boom" },
       null,
     )
-    expect(msg).toMatch(/^The run was stopped: boom\./)
+    expect(msg).toMatch(/^The run was stopped by an error\./)
+  })
+})
+
+describe("drive_stop_error_details", () => {
+  const preflight = {
+    lane: "judge" as const,
+    message: "preflight error",
+    model: null,
+    provider: null,
+  }
+
+  it("is the preflight error first, then the abort, then the common error", () => {
+    expect(
+      drive_stop_error_details({
+        survivors: 0,
+        failed: 0,
+        dominant_error: "common",
+        aborted_error: "abort",
+        preflight,
+      }),
+    ).toBe("preflight error")
+    expect(
+      drive_stop_error_details({
+        survivors: 0,
+        failed: 3,
+        dominant_error: "common",
+        aborted_error: "abort",
+      }),
+    ).toBe("abort")
+    expect(
+      drive_stop_error_details({
+        survivors: 2,
+        failed: 3,
+        dominant_error: "common",
+      }),
+    ).toBe("common")
+  })
+
+  it("is null when the stop carries no error text", () => {
+    expect(
+      drive_stop_error_details({
+        survivors: 2,
+        failed: 3,
+        dominant_error: null,
+      }),
+    ).toBeNull()
   })
 })
 
@@ -304,7 +367,7 @@ describe("drive_stop_banner — preflight stop", () => {
     expect(banner).toContain(
       "Could not create your eval data. Your run config failed a test call",
     )
-    expect(banner).toContain("AuthenticationError: invalid api key")
+    expect(banner).not.toContain("AuthenticationError")
     expect(banner).toContain("(run config: Polite Hawk, gpt_5_5)")
     expect(banner).toContain(
       "You can [test your run config](/run), then start again.",
@@ -330,12 +393,10 @@ describe("drive_stop_banner — preflight stop", () => {
       "Polite Hawk",
       "gpt_5_5",
     )
-    // Kiln-chosen lanes stay generic: neither the raw error nor the model
-    // renders — the house generic, unadorned.
-    // Kiln-chosen lanes show the raw error (the SDG precedent) plus the
-    // requirement fact and the providers deeplink.
+    // Kiln-chosen lanes name the model, the requirement fact and the
+    // providers deeplink. The raw error is behind Error Details.
     expect(banner).toContain(
-      "The judge model failed a test call: NotFoundError: model retired (gpt_4o via openrouter).",
+      "The judge model failed a test call (gpt_4o via openrouter).",
     )
     expect(banner).toContain(
       "Creating your eval data requires your OpenRouter API key.",
@@ -366,7 +427,7 @@ describe("drive_stop_banner — preflight stop", () => {
     expect(banner).toContain("Could not create your eval data.")
     expect(banner).not.toContain("12 of")
     expect(banner).not.toContain("old error")
-    expect(banner).toContain("BudgetExceededError")
+    expect(banner).not.toContain("BudgetExceededError")
   })
 
   it("input-generator lane names its role, model, and key requirement", () => {
@@ -385,7 +446,7 @@ describe("drive_stop_banner — preflight stop", () => {
       "Polite Hawk",
     )
     expect(banner).toContain(
-      "The input generation model failed a test call: NotFoundError: model retired (gpt_5_4_mini via openrouter).",
+      "The input generation model failed a test call (gpt_5_4_mini via openrouter).",
     )
     expect(banner).toContain(
       "Creating your eval data requires your OpenRouter API key.",
@@ -420,7 +481,7 @@ describe("drive_stop_banner — counts, not nouns", () => {
       { survivors: 0, failed: 40, dominant_error: "boom" },
       "Polite Hawk",
     )
-    expect(all_failed).toContain("All 40 failed: boom")
+    expect(all_failed).toContain("All 40 failed")
     const aborted = drive_stop_banner(
       {
         survivors: 12,
@@ -434,113 +495,6 @@ describe("drive_stop_banner — counts, not nouns", () => {
     expect(aborted).toContain("12 of 40 completed before the stop.")
     expect(aborted).not.toContain("conversation")
     expect(aborted).not.toContain("test run")
-  })
-})
-
-// The stop screen is a 300px column with its actions below the text, so the
-// provider error it quotes has to be a short bounded excerpt: a raw message
-// runs to hundreds of characters and pushes the actions off the screen.
-describe("the partial stop's error excerpt", () => {
-  const partial: DriveStop = {
-    survivors: 38,
-    failed: 2,
-    dominant_error: "RateLimitError from OpenRouter",
-  }
-  const banner_of = (dominant_error: string): string =>
-    drive_stop_banner({ ...partial, dominant_error }, null)
-  // The clause the excerpt is quoted in, so each case reads as the sentence the
-  // screen shows. It throws rather than returning "" when the clause is
-  // missing: an absent clause is its own outcome, asserted on the whole banner.
-  const excerpt_of = (dominant_error: string): string => {
-    const msg = banner_of(dominant_error)
-    const at = msg.indexOf("Most common error: ")
-    if (at === -1) {
-      throw new Error(`banner carries no error clause: ${msg}`)
-    }
-    return msg.slice(at)
-  }
-
-  it("trims the message and ends it with a single period, no gap", () => {
-    expect(excerpt_of("   RateLimitError from OpenRouter")).toBe(
-      "Most common error: RateLimitError from OpenRouter.",
-    )
-  })
-
-  it("collapses several trailing periods to one", () => {
-    expect(excerpt_of("Request timed out..")).toBe(
-      "Most common error: Request timed out.",
-    )
-  })
-
-  it("quotes only the first line of a multi-line message", () => {
-    expect(
-      excerpt_of(
-        "RateLimitError from OpenRouter\nRetry after 30s\nrequest id 7",
-      ),
-    ).toBe("Most common error: RateLimitError from OpenRouter.")
-  })
-
-  it("skips a blank first line and quotes the first line with content", () => {
-    expect(
-      excerpt_of("\n   \nRateLimitError from OpenRouter\nRetry after 30s"),
-    ).toBe("Most common error: RateLimitError from OpenRouter.")
-  })
-
-  it("splits on escaped newlines the way the renderer does", () => {
-    expect(excerpt_of("RateLimitError from OpenRouter\\nRetry after 30s")).toBe(
-      "Most common error: RateLimitError from OpenRouter.",
-    )
-  })
-
-  it("cuts a long message at the bound and ends it with an ellipsis", () => {
-    const excerpt = excerpt_of("x".repeat(400))
-    expect(excerpt).toBe(`Most common error: ${"x".repeat(160)}…`)
-    expect(excerpt.endsWith(".")).toBe(false)
-  })
-
-  it("bounds the excerpt at 160 characters", () => {
-    // Pinned so the number in the case above stays honest: changing the bound
-    // has to be a deliberate edit here, not a silently passing suite.
-    expect(STOP_SCREEN_ERROR_EXCERPT_CHARS).toBe(160)
-  })
-
-  it("keeps a message that is exactly at the bound whole", () => {
-    const at_bound = "x".repeat(160)
-    expect(excerpt_of(at_bound)).toBe(`Most common error: ${at_bound}.`)
-  })
-
-  it("never cuts a surrogate pair in half", () => {
-    // 201 UTF-16 units but only 101 code points, and the odd leading character
-    // puts every pair on an odd offset: cutting by UTF-16 units would both
-    // shorten a message that fits and leave half a character on screen.
-    const astral = `x${"\u{1F642}".repeat(100)}`
-    expect(astral.length).toBe(201)
-    const excerpt = excerpt_of(astral)
-    expect(excerpt).toBe(`Most common error: ${astral}.`)
-    // The u flag is what makes this a well-formedness check: without it the
-    // class matches the code units inside a perfectly good pair as well.
-    expect([...excerpt].every((ch) => !/[\uD800-\uDFFF]/u.test(ch))).toBe(true)
-  })
-
-  it("adds no period after a message that asks a question", () => {
-    expect(excerpt_of("Connection reset?")).toBe(
-      "Most common error: Connection reset?",
-    )
-  })
-
-  it("keeps a provider's own ellipsis and adds no period after it", () => {
-    expect(excerpt_of("Request timed out…")).toBe(
-      "Most common error: Request timed out…",
-    )
-  })
-
-  it("drops the clause when the message is nothing but punctuation", () => {
-    // Stripping the trailing periods leaves nothing to quote, and half a
-    // sentence reads as a bug on the screen.
-    expect(banner_of("...").endsWith("Each failure was retried.")).toBe(true)
-    expect(banner_of(" . . . ").endsWith("Each failure was retried.")).toBe(
-      true,
-    )
   })
 })
 
@@ -1379,5 +1333,94 @@ describe("prefilled_judge_thinking_level", () => {
   it("changes nothing while the model's details are unknown", () => {
     expect(prefilled_judge_thinking_level("xhigh", null, false)).toBe("xhigh")
     expect(prefilled_judge_thinking_level(null, null, false)).toBeNull()
+  })
+})
+
+describe("starting_thinking_level", () => {
+  const details = {
+    available_thinking_levels: { Medium: "medium", High: "high" },
+    default_thinking_level: "medium",
+  }
+
+  it("takes the preferred level when the model offers it", () => {
+    expect(starting_thinking_level(details, "high")).toBe("high")
+  })
+
+  it("falls back to the model's default when the preferred level isn't offered", () => {
+    expect(starting_thinking_level(details, "xhigh")).toBe("medium")
+    expect(starting_thinking_level(details)).toBe("medium")
+  })
+
+  it("is null with no model details or no default", () => {
+    expect(starting_thinking_level(null, "high")).toBeNull()
+    expect(
+      starting_thinking_level({ available_thinking_levels: null }, "high"),
+    ).toBeNull()
+  })
+
+  it("starts the judge at high", () => {
+    expect(JUDGE_PREFERRED_THINKING_LEVEL).toBe("high")
+    expect(prefilled_judge_thinking_level(null, details, false, "high")).toBe(
+      "high",
+    )
+  })
+})
+
+describe("group_case_failures", () => {
+  const judge_ctx: CaseFailure = {
+    stage: "judge",
+    message: "ContextWindowExceededError: prompt is too long",
+    error_type: "ContextWindowExceededError",
+    case_number: 7,
+  }
+  const drive_rate: CaseFailure = {
+    stage: "drive",
+    message: "RateLimitError: slow down",
+    error_type: "RateLimitError",
+    case_number: 2,
+  }
+
+  it("groups by stage, most common first, counting each stage's failures", () => {
+    const groups = group_case_failures([
+      drive_rate,
+      judge_ctx,
+      { ...judge_ctx, case_number: 3 },
+    ])
+    expect(groups.map((g) => [g.title, g.badge])).toEqual([
+      ["Judge Errors", "2 failures"],
+      ["Conversation Errors", "1 failure"],
+    ])
+    expect(groups[0].errors).toEqual([
+      { message: judge_ctx.message, case_numbers: [3, 7] },
+    ])
+  })
+
+  it("lists each distinct error within a stage, most common first", () => {
+    const [judge] = group_case_failures([
+      judge_ctx,
+      { ...drive_rate, stage: "judge", case_number: 4 },
+      { ...drive_rate, stage: "judge", case_number: 1 },
+    ])
+    expect(judge.badge).toBe("3 failures")
+    expect(judge.errors).toEqual([
+      { message: drive_rate.message, case_numbers: [1, 4] },
+      { message: judge_ctx.message, case_numbers: [7] },
+    ])
+  })
+
+  it("keeps untyped errors apart by message", () => {
+    const [group] = group_case_failures([
+      { ...judge_ctx, error_type: null, message: "a" },
+      { ...judge_ctx, error_type: null, message: "b" },
+    ])
+    expect(group.errors.map((e) => e.message)).toEqual(["a", "b"])
+  })
+
+  it("handles input-writing failures with no case number", () => {
+    const [inputs] = group_case_failures([
+      { stage: "inputs", message: "x", error_type: null, case_number: null },
+    ])
+    expect(inputs.title).toBe("Input Errors")
+    expect(inputs.errors).toEqual([{ message: "x", case_numbers: [] }])
   })
 })

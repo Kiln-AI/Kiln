@@ -364,20 +364,20 @@ describe("openenv_misfit_note", () => {
 })
 
 describe("skipped_run_configs_message", () => {
-  it("counts the skipped run configs and gives each reason a line", () => {
-    expect(
-      skipped_run_configs_message([
-        { id: "a", name: "A", reason: "Reason A." },
-        { id: "b", name: "B", reason: "Reason B." },
-      ]),
-    ).toBe(
-      "Skipped 2 run configs that can't run this eval's cases.\nReason A.\nReason B.",
+  const skipped = (name: string) => ({ id: name, name, reason: "unused" })
+
+  it("names the skipped run configs once, with the one reason", () => {
+    expect(skipped_run_configs_message([skipped("A")])).toBe(
+      'Skipped "A": it uses tools from another OpenEnv server.',
+    )
+    expect(skipped_run_configs_message([skipped("A"), skipped("B")])).toBe(
+      'Skipped "A" and "B": they use tools from another OpenEnv server.',
     )
     expect(
-      skipped_run_configs_message([
-        { id: "a", name: "A", reason: "Reason A." },
-      ]),
-    ).toBe("Skipped 1 run config that can't run this eval's cases.\nReason A.")
+      skipped_run_configs_message([skipped("A"), skipped("B"), skipped("C")]),
+    ).toBe(
+      'Skipped "A", "B" and "C": they use tools from another OpenEnv server.',
+    )
   })
 })
 

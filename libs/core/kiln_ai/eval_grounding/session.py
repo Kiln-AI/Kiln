@@ -72,8 +72,10 @@ class GroundingLimits:
 
     max_tool_calls: int = 40
     """Server tool and read_state calls per case. A valid start_episode is counted by max_resets instead; one whose reset_kwargs is not an object counts here."""
-    max_resets: int = 10
-    """start_episode calls per case, rejected ones included."""
+    max_resets: int = 5
+    """start_episode calls per case, rejected ones included. Kept low: the tool-call
+    budget is for reading the environment, so a case picks its starting state from
+    what it reads rather than by trying resets, and every reset slows the case."""
     calls_after_limit: int = 5
     """Calls refused with LIMIT_MESSAGE once a limit is passed, before the session gives up."""
 

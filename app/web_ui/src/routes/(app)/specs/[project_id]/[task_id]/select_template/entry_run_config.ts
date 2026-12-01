@@ -20,6 +20,31 @@ export function pick_entry_run_config(
   )
 }
 
+// The short line under Write My Eval: "Default" for the task's default run
+// config, else its name, plus "+ OpenEnv" when its tools start an OpenEnv
+// server. The full names go in the hover title (entry_config_title).
+export function entry_config_line(
+  run_config: TaskRunConfig,
+  default_run_config_id: string | null | undefined,
+  has_openenv: boolean,
+): string {
+  const name =
+    run_config.id && run_config.id === default_run_config_id
+      ? "Default"
+      : run_config.name
+  return `Config: ${name}` + (has_openenv ? " + OpenEnv" : "")
+}
+
+export function entry_config_title(
+  run_config: TaskRunConfig,
+  openenv_server_name: string | null,
+): string {
+  return (
+    `Config: ${run_config.name}` +
+    (openenv_server_name ? `, OpenEnv: ${openenv_server_name}` : "")
+  )
+}
+
 // The name of the OpenEnv server a run with these tools starts on, or null
 // when the tools reach none. The tools decide the server, so the entry page
 // shows it rather than asking for it. A lookup that fails also gives null:
