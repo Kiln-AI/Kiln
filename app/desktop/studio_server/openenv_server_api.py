@@ -17,6 +17,7 @@ from kiln_ai.datamodel.tool_id import ToolId, build_openenv_tool_id
 from kiln_ai.openenv.reset_schema_brief import reset_arguments_brief
 from kiln_ai.openenv.session_manager import OpenEnvError, shared_session_manager
 from kiln_ai.tools.openenv_reach import OpenEnvReachError, single_openenv_server_id
+from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import no_write_lock
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
@@ -192,7 +193,9 @@ def _openenv_server_from_id(project_id: str, openenv_server_id: str) -> OpenEnvS
         openenv_server_id, project.path
     )
     if openenv_server is None:
-        raise HTTPException(status_code=404, detail="OpenEnv server not found")
+        raise not_found_error(
+            "OpenEnv server", openenv_server_id, "project's OpenEnv servers"
+        )
     return openenv_server
 
 
@@ -261,15 +264,19 @@ def connect_openenv_server_api(app: FastAPI):
         ],
         request: OpenEnvServerCreateRequest,
     ) -> OpenEnvServerResponse:
+        """Add an OpenEnv server to the project: a running environment whose tools
+        agents can use."""
         project = project_from_id(project_id)
+        # Dicts, so a bad option fails validation here under named_reset_kwargs.
+        named_reset_kwargs: list[Any] = [
+            option.model_dump() for option in request.named_reset_kwargs
+        ]
         try:
             openenv_server = OpenEnvServer(
                 name=request.name,
                 description=request.description,
                 url=request.url,
-                named_reset_kwargs=[
-                    option.model_dump() for option in request.named_reset_kwargs
-                ],
+                named_reset_kwargs=named_reset_kwargs,
                 parent=project,
             )
         except PydanticValidationError as e:
@@ -289,6 +296,7 @@ def connect_openenv_server_api(app: FastAPI):
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> list[OpenEnvServerResponse]:
+        """List the project's OpenEnv servers."""
         project = project_from_id(project_id)
         openenv_servers = project.openenv_servers(readonly=True)
         openenv_servers.sort(
@@ -313,6 +321,7 @@ def connect_openenv_server_api(app: FastAPI):
             str, Path(description="The unique identifier of the OpenEnv server.")
         ],
     ) -> OpenEnvServerResponse:
+        """Get one OpenEnv server."""
         return _openenv_server_response(
             _openenv_server_from_id(project_id, openenv_server_id)
         )
@@ -451,7 +460,7 @@ def connect_openenv_server_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_schema",
         summary="Get OpenEnv Server Reset Schema",
-        description="The JSON schema the OpenEnv server publishes for its reset arguments, read fresh from the running server at url. Null when it publishes none.",
+        description="The JSON schema the OpenEnv server publishes for its reset arguments. Read fresh from the running server at url; null when it publishes none.",
         tags=["OpenEnv Servers"],
         openapi_extra=ALLOW_AGENT,
     )
@@ -474,7 +483,7 @@ def connect_openenv_server_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_arguments_brief",
         summary="Get OpenEnv Server Reset Arguments Brief",
-        description="The OpenEnv server's reset arguments as guidance for planning eval cases: each argument with its description and allowed values, read fresh from the running server's reset schema. Null when it publishes none.",
+        description="The OpenEnv server's reset arguments as guidance for planning eval cases. Lists each argument with its description and allowed values, read fresh from the running server's reset schema; null when it publishes none.",
         tags=["OpenEnv Servers"],
         openapi_extra=ALLOW_AGENT,
     )
@@ -499,7 +508,7 @@ def connect_openenv_server_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/version",
         summary="Get Environment Version",
-        description="The name@version the environment's OpenEnv server reports, read fresh from the running server at url.",
+        description="The name@version the environment's OpenEnv server reports. Read fresh from the running server at url.",
         tags=["OpenEnv Servers"],
         openapi_extra=ALLOW_AGENT,
     )
@@ -523,7 +532,7 @@ def connect_openenv_server_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/run_openenv_server",
         summary="Get Run Environment",
-        description="The environment a run with these tools would use, found from tool ids alone without contacting any server. Returns an error instead when the tools reach more than one environment.",
+        description="The environment a run with these tools would use, found from tool ids alone. Contacts no server, and returns an error when the tools reach more than one environment.",
         tags=["OpenEnv Servers"],
         openapi_extra=ALLOW_AGENT,
     )

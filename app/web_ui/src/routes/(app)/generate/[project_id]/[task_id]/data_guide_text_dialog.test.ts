@@ -5,7 +5,7 @@ import { render, cleanup, fireEvent, waitFor } from "@testing-library/svelte"
 const mock_put = vi.fn()
 
 vi.mock("$lib/api_client", () => ({
-  client: { PUT: (...args: unknown[]) => mock_put(...args) },
+  client: { POST: (...args: unknown[]) => mock_put(...args) },
 }))
 
 // Form fields register their validators from onMount.
