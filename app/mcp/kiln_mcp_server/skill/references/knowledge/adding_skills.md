@@ -22,6 +22,9 @@ Always load the endpoint doc before calling:
 ```
 
 Key endpoint docs:
+- `references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md` — create a skill with its references and assets
+- `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md` — list the files of a skill and their sizes
+- `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md` — read one file as text
 - `references/knowledge/api_docs/post_api_projects_project_id_skills.md` — create skill (name, description, body required)
 - `references/knowledge/api_docs/get_api_projects_project_id_skills.md` — list skills in a project
 - `references/knowledge/api_docs/patch_api_projects_project_id_skills_skill_id.md` — archive/unarchive (is_archived only; **no body edit**)
@@ -69,11 +72,11 @@ Walk the user through this before POSTing. The agent should print it back and co
 
 ## Editing limitation
 
-Skills **cannot be edited** after creation (body or description). To change one, create a new skill from its content (`GET /api/projects/{project_id}/skills/{skill_id}/content`, edit, then `POST`), or the user clones it in the app; the original stays intact so historical eval scores remain valid. Only archiving (`is_archived`) is API-writable post-creation.
+Skills are immutable. To change a body-only skill, read its content and create a new skill. For a skill with references or assets, list the old files, read them, edit a copy and create the new version from its folder. The new version may keep the name. Historical run configs keep the old skill ID. Only the archived flag can be edited.
 
 ## Workflow: create + wire
 
-1. **Create via API** — POST to `/api/projects/{project_id}/skills` with name, description, body. The API writes `skill.kiln` + `SKILL.md` + empty `references/`/`assets/`. **`references/*` files have NO API.**
+1. **Create via API** — POST to `/api/projects/{project_id}/skills` with name, description, body. For reference or asset files, write a folder on the machine that runs Kiln and use the create-from-folder endpoint. Any client connected to Kiln over MCP can send its absolute `folder_path` and optional `provenance`. The response gives the `tool_id` to attach.
 2. **Attach it to a run config** — a skill reaches the agent as a tool: its tool ID is in `GET /api/projects/{project_id}/available_tools` (the "Skills" set; the ID is `kiln_tool::skill::<skill_id>`). A run config cannot be edited (`PATCH .../run_configs/{rcid}` changes the name, starred and prompt name only), so create a new run config whose `tools_config.tools` lists the skill's tool ID, copying the rest of the parent (`references/knowledge/model_create_configs.md`). The user can also add a skill on the Run screen → Advanced → Skills (`http://localhost:8757/run?run_config_id={rcid}`).
 3. **Report back** — after creation confirm: skill ID, name, and the deep-link to the skill detail page (`http://localhost:8757/skills/{project_id}/{sid}`).
 

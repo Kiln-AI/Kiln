@@ -4,6 +4,7 @@ from typing_extensions import TypedDict
 
 from kiln_ai.utils.validation import (
     NonEmptyString,
+    skill_name_errors,
     skill_name_validator,
     string_not_empty,
     tool_name_validator,
@@ -601,6 +602,14 @@ class TestSkillNameValidator:
     def test_invalid_names(self, invalid_name, expected_error):
         with pytest.raises(ValueError, match=expected_error):
             skill_name_validator(invalid_name)
+
+    def test_reports_all_name_errors_in_validator_order(self):
+        assert skill_name_errors("1--bad-") == [
+            "Skill name must not start or end with a hyphen",
+            "Skill name must not contain consecutive hyphens",
+            "Skill name must start with a lowercase letter",
+        ]
+        assert skill_name_errors("valid-name") == []
 
     def test_exactly_64_characters_succeeds(self):
         assert skill_name_validator("a" * 64) == "a" * 64

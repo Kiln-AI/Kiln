@@ -1,8 +1,11 @@
 ---
 title: Skills
 description: Skill bundles that a run config attaches as tools - a new skill, a new version of an inherited skill, or a skill attached or dropped on a new run config.
-reviewed: 2026-11-13
+reviewed: 2026-12-02
 api_docs:
+  - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md
+  - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md
+  - references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_content.md
@@ -37,14 +40,19 @@ skills too.
   and
   `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_content.md`
   for the `SKILL.md` of one skill.
-- **A new skill** is a bundle that you write and install with the
-  `install_skill_bundle` tool of Kiln Harness Tuner's skill installer. The
-  skill installer is not a Kiln endpoint. The result gives the `tool_id`
-  to attach.
-- **A new version of an inherited skill**: export it with
-  `export_skill_bundle`, change the copy, and install it under a new name,
-  with the old skill's id in `derived_from_ids`. On the new run config,
-  attach the new version and drop the old one.
+- **Read the files of one skill.** List their paths with
+  `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md`.
+  Read each file as text with
+  `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md`.
+- **Create a skill.** Write a folder on the machine that runs Kiln. Pass its
+  absolute path as `folder_path` and any `provenance` to
+  `references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md`.
+  Any client connected to Kiln over MCP can use this call, including for a skill with reference files.
+  Use the returned `tool_id` to attach the skill.
+- **Create a new version.** Read the old files, edit a copy in a new folder,
+  and create it with the old skill ID in `provenance.derived_from_ids`. A new
+  version commonly keeps the name so prompts can still refer to it. Attach its
+  tool ID in place of the old one on the new run config.
 - **Attach or drop** a skill: create a new run config with
   `references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_run_configs.md`,
   with the changed `tools_config.tools`.
@@ -53,17 +61,16 @@ skills too.
 
 Rules of the object:
 
-- **A skill is immutable after install.** A change is a new version with a
-  new name. Each name can be installed once.
-- **The install is atomic.** A refused bundle writes nothing, and the
-  refusal lists every problem at once.
+- **Skills are immutable.** Each change creates a new version with its own ID.
+- A refused folder creates no skill. For a folder with a regular `SKILL.md`,
+  the response lists the validation problems together.
 
 ## Limits
 
 - A name has at most 64 characters, lower case with `-`. The description has
   1 to 1,024 characters.
-- At most 512 KB for one file, and 2 MB for one bundle. Text files only in
-  `references/`.
+- At most 4 MiB per file and 25 MiB per folder. Use UTF-8 text in `SKILL.md`,
+  `references/` and `assets/`. Use ordinary files and folders without links.
 - No value from a train item goes into a skill (the leak rules of
   `references/knowledge/train_val_test.md`). Code compares each new
   version with the version that it replaces, and searches it for copies of

@@ -508,21 +508,7 @@ class KilnBaseModel(BaseModel):
             # From the open descriptor, so the identity describes the bytes read below.
             identity = FileIdentity.from_stat(os.fstat(file.fileno()))
             parsed_json = json.loads(file.read())
-        m = cls._validate_file_data(parsed_json, path, parent)
-        if not isinstance(m, cls):
-            raise ValueError(f"Loaded model is not of type {cls.__name__}")
-        if m.v > m.max_schema_version():
-            raise ValueError(
-                f"Cannot load from file because the schema version is higher than the current version. Upgrade kiln to the latest version. "
-                f"Class: {m.__class__.__name__}, id: {getattr(m, 'id', None)}, path: {path}, "
-                f"version: {m.v}, max version: {m.max_schema_version()}"
-            )
-        if parsed_json["model_type"] != cls.type_name():
-            raise ValueError(
-                f"Cannot load from file because the model type is incorrect. Expected {cls.type_name()}, got {parsed_json['model_type']}. "
-                f"Class: {m.__class__.__name__}, id: {getattr(m, 'id', None)}, path: {path}, "
-                f"version: {m.v}, max version: {m.max_schema_version()}"
-            )
+        m = cls.from_file_data(parsed_json, path, parent)
 
         if readonly:
             m.mark_as_readonly()
@@ -541,6 +527,32 @@ class KilnBaseModel(BaseModel):
                         ),
                     )
                 cache.set_model(path, m, identity, detached)
+
+        return m
+
+    @classmethod
+    def from_file_data(
+        cls: Type[T],
+        parsed_json: Any,
+        path: Path,
+        parent: "KilnBaseModel | None" = None,
+    ) -> T:
+        """Load already-read JSON with the type, version and context of a saved record."""
+        m = cls._validate_file_data(parsed_json, path, parent)
+        if not isinstance(m, cls):
+            raise ValueError(f"Loaded model is not of type {cls.__name__}")
+        if m.v > m.max_schema_version():
+            raise ValueError(
+                f"Cannot load from file because the schema version is higher than the current version. Upgrade kiln to the latest version. "
+                f"Class: {m.__class__.__name__}, id: {getattr(m, 'id', None)}, path: {path}, "
+                f"version: {m.v}, max version: {m.max_schema_version()}"
+            )
+        if parsed_json["model_type"] != cls.type_name():
+            raise ValueError(
+                f"Cannot load from file because the model type is incorrect. Expected {cls.type_name()}, got {parsed_json['model_type']}. "
+                f"Class: {m.__class__.__name__}, id: {getattr(m, 'id', None)}, path: {path}, "
+                f"version: {m.v}, max version: {m.max_schema_version()}"
+            )
 
         return m
 

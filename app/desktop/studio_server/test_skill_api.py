@@ -505,3 +505,102 @@ class TestAvailableToolsSkillIntegration:
         assert skill_set is not None
         assert len(skill_set["tools"]) == 1
         assert skill_set["tools"][0]["name"] == "active-skill"
+
+
+def test_folder_routes_on_desktop_app(tmp_path, test_project, monkeypatch):
+    from app.desktop.desktop_server import make_app
+
+    monkeypatch.setattr(
+        "kiln_server.project_api.project_from_id_core",
+        lambda project_id: test_project if project_id == test_project.id else None,
+    )
+    monkeypatch.setenv("KILN_SKIP_REMOTE_MODEL_LIST", "true")
+    client = TestClient(make_app())
+    base = f"/api/projects/{test_project.id}/skills"
+    root = tmp_path / "source"
+    root.mkdir()
+    manifest = root / "SKILL.md"
+    manifest.write_text("---\nname: same-name\ndescription: Example.\n---\n\nBody.\n")
+    resources = {
+        "references/nested/notes": "héllo\r\n次\n",
+        "assets/image.txt": "sketch\n",
+    }
+    for relative, content in resources.items():
+        target = root / relative
+        target.parent.mkdir(parents=True)
+        target.write_bytes(content.encode())
+    request = {"folder_path": str(root)}
+    assert (
+        client.post(
+            "/api/projects/unknown/skills/from_folder", json=request
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(base + "/from_folder", json={"folder_path": ""}).status_code == 422
+    )
+    assert (
+        client.post(
+            base + "/from_folder",
+            json={
+                **request,
+                "provenance": {"origin": "agent", "derived_from_ids": ["unknown"]},
+            },
+        ).status_code
+        == 400
+    )
+    first = client.post(base + "/from_folder", json=request)
+    assert first.status_code == 200, first.text
+    previous = first.json()["id"]
+    # A damaged sibling does not prevent inspecting or deriving from another skill.
+    corrupt = test_project.path.parent / "skills" / "damaged" / "skill.kiln"
+    corrupt.parent.mkdir()
+    corrupt.write_text("{")
+
+    second = client.post(
+        base + "/from_folder",
+        json={
+            **request,
+            "provenance": {"origin": "agent", "derived_from_ids": [previous]},
+        },
+    )
+    assert second.status_code == 200, second.text
+    result = second.json()
+    assert result["id"] != previous
+    assert result["tool_id"] == f"kiln_tool::skill::{result['id']}"
+    assert result["name"] == "same-name"
+    assert result["created_by"]
+    files = f"{base}/{result['id']}/files"
+    loaded = Skill.from_id_and_parent_path(result["id"], test_project.path)
+    assert loaded is not None and loaded.provenance is not None
+    assert loaded.provenance.derived_from_ids == [previous]
+    assert loaded.description == "Example." and loaded.body() == "Body.\n"
+    assert client.get(files).json() == {
+        "files": [
+            {"path": name, "size_bytes": len(content.encode())}
+            for name, content in {
+                "SKILL.md": loaded.skill_md_raw(),
+                **resources,
+            }.items()
+        ]
+    }
+    for name, content in {"SKILL.md": loaded.skill_md_raw(), **resources}.items():
+        read = client.get(f"{files}/{name}")
+        assert read.headers["content-type"] == "text/plain; charset=utf-8"
+        assert read.content == content.encode()
+    assert client.get(files + "/assets/missing").status_code == 404
+    assert client.get(base + "/missing/files").status_code == 404
+    assert client.get(base + "/missing/files/SKILL.md").status_code == 404
+    for path in (
+        "skill.kiln",
+        "references/%2e%2e/skill.kiln",
+        "%2fSKILL.md",
+        "assets%5Cx",
+        "",
+    ):
+        assert client.get(files + "/" + path).status_code == 422, path
+    manifest.write_text("---\nname: 1--bad\ndescription: 3\n---\nBody.")
+    rejected = client.post(base + "/from_folder", json=request)
+    assert rejected.status_code == 422
+    assert len(rejected.json()["message"].splitlines()) == 3
+    assert len(list(test_project.path.parent.glob("skills/*/skill.kiln"))) == 3

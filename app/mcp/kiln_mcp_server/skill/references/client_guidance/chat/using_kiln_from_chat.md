@@ -146,10 +146,9 @@ Their rules apply to you as written. Read them this way:
   `— REJECTED AT VAL`: read it, and never write it
   (`references/knowledge/memory.md`).
 - A Kiln Harness Tuner tool that Kiln does not have (the screening): tell
-  the user it needs Kiln Harness Tuner. For the skill installer or the
-  skill-authoring guide, create the skill with
-  `references/knowledge/adding_skills.md`, which writes the `SKILL.md`
-  body only, with no `references/` files.
+  the user it needs Kiln Harness Tuner. For the skill installer, create the skill from
+  a folder as described in `references/knowledge/adding_skills.md`. For
+  the skill-authoring guide, use the authoring advice in the same file.
 - "The stop rules and the confirmation on val", in "A clear measurement
   outranks a document" of `references/improving_agents/index.md`: judge a
   result with

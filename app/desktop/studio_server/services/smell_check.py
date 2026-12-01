@@ -1,12 +1,12 @@
+import os
 import stat
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
+from io import TextIOWrapper
 from pathlib import Path
-from typing import TypeVar
 
 from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
-from kiln_ai.datamodel.basemodel import KilnParentedModel
 from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.external_tool_server import ExternalToolServer, ToolServerType
 from kiln_ai.datamodel.rag import RagConfig
@@ -37,6 +37,14 @@ from app.desktop.studio_server.api_models.smell_check_models import (
     SmellCheckResponse,
 )
 from app.desktop.studio_server.services.model_info.service import ModelInfoService
+from app.desktop.studio_server.services.project_files import (
+    Directory,
+    is_link,
+    is_regular_file,
+    open_directory,
+    open_regular_file,
+)
+from app.desktop.studio_server.services.project_records import project_records_by_id
 
 TEXT_ASSET_MAX_BYTES = 256 * 1024
 
@@ -59,81 +67,52 @@ def _prompt_text(task: Task, config: TaskRunConfig) -> str | None:
     return "\n".join(part for part in parts if part)
 
 
-def _resource_files(folder: Path) -> Iterator[Path]:
-    # An absent resource directory is valid. Once present, every entry must
-    # be a real file or directory so an incomplete listing cannot imply a small skill.
+def _resource_files(root: Directory, group: str) -> Iterator[str]:
     try:
-        mode = folder.lstat().st_mode
+        root.stat(group)
     except FileNotFoundError:
         return
-    if not stat.S_ISDIR(mode):
-        raise ValueError(f"Invalid resource directory: {folder}")
-    pending = [folder]
+    pending = [[group]]
     while pending:
-        for path in pending.pop().iterdir():
-            mode = path.lstat().st_mode
-            if stat.S_ISDIR(mode):
-                pending.append(path)
-            elif stat.S_ISREG(mode):
-                yield path
-            else:
-                raise ValueError(f"Invalid skill resource: {path}")
-
-
-def _skill_text(tool_id: str, skill: Skill) -> SkillText:
-    md = skill.skill_md_path()
-    if not stat.S_ISREG(md.lstat().st_mode):
-        raise ValueError(f"Invalid skill instructions: {md}")
-    raw = skill.skill_md_raw()
-    paths = [SKILL_MD_FILENAME]
-    for folder in (skill.references_dir(), skill.assets_dir()):
-        for path in _resource_files(folder):
-            if folder.name == "assets" and path.stat().st_size > TEXT_ASSET_MAX_BYTES:
-                continue
-            try:
-                # References have no size limit. Only their names are needed
-                # for this check, but invalid UTF-8 makes the bundle unreadable.
-                with path.open(encoding="utf-8") as stream:
-                    while stream.read(64 * 1024):
-                        pass
-            except UnicodeDecodeError:
-                if folder.name == "assets":
+        parts = pending.pop()
+        with open_directory(root, parts) as folder:
+            for name in os.listdir(folder.location):
+                info = folder.stat(name)
+                relative = [*parts, name]
+                if stat.S_ISDIR(info.st_mode) and not is_link(info):
+                    pending.append(relative)
                     continue
-                raise
-            paths.append(path.relative_to(md.parent).as_posix())
+                if not is_regular_file(info):
+                    raise ValueError(f"Invalid skill resource: {'/'.join(relative)}")
+                if group == "assets" and info.st_size > TEXT_ASSET_MAX_BYTES:
+                    continue
+                try:
+                    with open_regular_file(folder, name, name) as stream:
+                        if (
+                            group == "assets"
+                            and os.fstat(stream.fileno()).st_size > TEXT_ASSET_MAX_BYTES
+                        ):
+                            continue
+                        with TextIOWrapper(stream, encoding="utf-8") as text:
+                            while text.read(64 * 1024):
+                                pass
+                except UnicodeDecodeError:
+                    if group == "assets":
+                        continue
+                    raise
+                yield "/".join(relative)
+
+
+def _skill_text(tool_id: str, skill: Skill, folder: Directory) -> SkillText:
+    with open_regular_file(folder, SKILL_MD_FILENAME, SKILL_MD_FILENAME) as stream:
+        with TextIOWrapper(stream, encoding="utf-8") as text:
+            raw = text.read()
+    paths = [
+        SKILL_MD_FILENAME,
+        *_resource_files(folder, "references"),
+        *_resource_files(folder, "assets"),
+    ]
     return SkillText(tool_id, skill.name, raw, paths)
-
-
-Record = TypeVar("Record", bound=KilnParentedModel)
-
-
-def _attached_records(
-    record_type: type[Record], prefix: str, ids: set[str], project_path: Path | None
-) -> Iterator[tuple[str, Record]]:
-    if project_path is None or not any(tool_id.startswith(prefix) for tool_id in ids):
-        return
-    root = project_path.parent / record_type.relationship_name()
-    try:
-        if not stat.S_ISDIR(root.lstat().st_mode):
-            return
-        directories = list(root.iterdir())
-    except OSError:
-        return
-    # Stored IDs, not folder names, identify records. Load siblings independently:
-    # invalid JSON, a missing model_type or an unreadable file affects only its ID.
-    for directory in directories:
-        try:
-            if not stat.S_ISDIR(directory.lstat().st_mode):
-                continue
-            record = directory / record_type.base_filename()
-            if not stat.S_ISREG(record.lstat().st_mode):
-                continue
-            model = record_type.load_from_file(record, readonly=True)
-        except (KeyError, OSError, ValueError):
-            continue
-        tool_id = f"{prefix}{model.id}"
-        if model.id and tool_id in ids:
-            yield tool_id, model
 
 
 def _read_tools(
@@ -142,17 +121,17 @@ def _read_tools(
     # Initialize in attachment order. IDs requiring live discovery stay unread.
     tools: dict[str, ToolText | KilnToolInterface | None] = dict.fromkeys(ids)
     attached = set(ids)
-    for tool_id, code in _attached_records(
+    for tool_id, code, _ in project_records_by_id(
         CodeTool, CODE_TOOL_ID_PREFIX, attached, project_path
     ):
         tools[tool_id] = ToolText(
             tool_id, code.tool_function_name, code.tool_description
         )
-    for tool_id, rag in _attached_records(
+    for tool_id, rag, _ in project_records_by_id(
         RagConfig, RAG_TOOL_ID_PREFIX, attached, project_path
     ):
         tools[tool_id] = ToolText(tool_id, rag.tool_name, rag.tool_description)
-    for tool_id, server in _attached_records(
+    for tool_id, server, _ in project_records_by_id(
         ExternalToolServer, KILN_TASK_TOOL_ID_PREFIX, attached, project_path
     ):
         if server.type == ToolServerType.kiln_task:
@@ -196,11 +175,11 @@ def read_config_inputs(
         tool_id for tool_id in tool_ids if tool_id.startswith(SKILL_TOOL_ID_PREFIX)
     ]
     by_id = {}
-    for tool_id, skill in _attached_records(
+    for tool_id, skill, folder in project_records_by_id(
         Skill, SKILL_TOOL_ID_PREFIX, set(skill_ids), project_path
     ):
         try:
-            by_id[tool_id] = _skill_text(tool_id, skill)
+            by_id[tool_id] = _skill_text(tool_id, skill, folder)
         except (OSError, ValueError):
             continue
     skills = [by_id[tool_id] for tool_id in skill_ids if tool_id in by_id]

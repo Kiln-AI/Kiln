@@ -3825,6 +3825,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/skills/from_folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Skill From Folder
+         * @description Create a skill from a folder on the machine that runs Kiln, with its reference and asset files.
+         *
+         *     Supply an absolute folder path. Its root holds a SKILL.md with name and
+         *     description in YAML front matter and a nonblank body. Optional references/
+         *     and assets/ folders can contain nested UTF-8 text files. Each file can
+         *     be up to 4 MiB and the folder up to 25 MiB. Symlinks are refused.
+         *     The tool_id in the response attaches this version to a run configuration.
+         */
+        post: operations["create_skill_from_folder_api_projects__project_id__skills_from_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/{skill_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skill Files
+         * @description List the files of a skill, with the size of each.
+         */
+        get: operations["list_project_skill_files_api_projects__project_id__skills__skill_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/{skill_id}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Skill File
+         * @description Get one file of a skill as plain text.
+         */
+        get: operations["get_skill_file_api_projects__project_id__skills__skill_id__files__path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/skills/{skill_id}/open_enclosing_folder": {
         parameters: {
             query?: never;
@@ -13782,6 +13848,72 @@ export interface components {
             /** @description Provenance: why this skill exists and what it was derived from. */
             provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
         };
+        /** SkillFileEntry */
+        SkillFileEntry: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** SkillFileList */
+        SkillFileList: {
+            /**
+             * Files
+             * @description Files with their relative paths and sizes in bytes.
+             */
+            files: components["schemas"]["SkillFileEntry"][];
+        };
+        /** SkillFromFolderRequest */
+        SkillFromFolderRequest: {
+            /**
+             * Folder Path
+             * @description Absolute path to the skill folder on the machine that runs Kiln.
+             */
+            folder_path: string;
+            /** @description Why this skill exists and what it was derived from. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+        };
+        /** SkillFromFolderResponse */
+        SkillFromFolderResponse: {
+            /**
+             * Id
+             * @description The unique identifier of the skill.
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description The human-readable name of the skill.
+             */
+            name: string;
+            /**
+             * Description
+             * @description What the skill does.
+             */
+            description: string;
+            /**
+             * Is Archived
+             * @description Whether the skill is archived.
+             * @default false
+             */
+            is_archived: boolean;
+            /**
+             * Created By
+             * @description The user who created the skill.
+             */
+            created_by?: string | null;
+            /**
+             * Created At
+             * @description When the skill was created.
+             */
+            created_at?: string | null;
+            /** @description Why this skill exists and what it was derived from, if recorded. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+            /**
+             * Tool Id
+             * @description The skill tool ID to attach to a run configuration.
+             */
+            tool_id: string;
+        };
         /**
          * SkillResponse
          * @description A skill with its metadata.
@@ -23653,6 +23785,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillContentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_skill_from_folder_api_projects__project_id__skills_from_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillFromFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFromFolderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_skill_files_api_projects__project_id__skills__skill_id__files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the skill. */
+                skill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFileList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_skill_file_api_projects__project_id__skills__skill_id__files__path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the skill. */
+                skill_id: string;
+                /** @description SKILL.md or a relative file path under references/ or assets/. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description Validation Error */

@@ -1,11 +1,21 @@
+import asyncio
 import logging
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime
 from typing import Annotated, List
 
 from fastapi import FastAPI, HTTPException, Path
-from kiln_ai.datamodel.provenance import KilnArtifactProvenance
+from fastapi.responses import PlainTextResponse
+from kiln_ai.datamodel.project import Project
+from kiln_ai.datamodel.provenance import (
+    KilnArtifactProvenance,
+    validate_derived_from_ids,
+)
 from kiln_ai.datamodel.skill import Skill
+from kiln_ai.datamodel.tool_id import build_skill_tool_id
 from kiln_ai.utils.filesystem import open_folder
+from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_ai.utils.validation import SkillNameString
 from kiln_server.custom_errors import not_found_error
 from kiln_server.document_api import OpenFileResponse
@@ -18,6 +28,18 @@ from kiln_server.utils.agent_checks.policy import (
     with_mcp_deny,
 )
 from pydantic import BaseModel, Field
+
+from app.desktop.studio_server.services.project_files import Directory, UnsafeFile
+from app.desktop.studio_server.services.project_records import project_records_by_id
+from app.desktop.studio_server.services.skill_bundle import (
+    SkillBundleInvalid,
+    SkillBundleWriteError,
+    SkillFileEntry,
+    list_skill_files,
+    read_skill_bundle,
+    read_skill_file,
+    write_skill_bundle,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +91,29 @@ class SkillResponse(BaseModel):
     )
 
 
+class SkillFromFolderRequest(BaseModel):
+    folder_path: str = Field(
+        min_length=1,
+        max_length=4096,
+        description="Absolute path to the skill folder on the machine that runs Kiln.",
+    )
+    provenance: KilnArtifactProvenance | None = Field(
+        default=None, description="Why this skill exists and what it was derived from."
+    )
+
+
+class SkillFromFolderResponse(SkillResponse):
+    tool_id: str = Field(
+        description="The skill tool ID to attach to a run configuration."
+    )
+
+
+class SkillFileList(BaseModel):
+    files: list[SkillFileEntry] = Field(
+        description="Files with their relative paths and sizes in bytes."
+    )
+
+
 class SkillContentResponse(BaseModel):
     """The full content of a skill including its markdown body."""
 
@@ -94,6 +139,16 @@ def _get_skill(project_id: str, skill_id: str) -> Skill:
     if skill is None:
         raise not_found_error("Skill", skill_id, "project's skills")
     return skill
+
+
+@contextmanager
+def _bundle_folder(project_id: str, skill_id: str) -> Iterator[Directory]:
+    project = project_from_id(project_id)
+    with closing(project_records_by_id(Skill, "", {skill_id}, project.path)) as records:
+        for _, _, folder in records:
+            yield folder
+            return
+    raise not_found_error("Skill", skill_id, "project's skills")
 
 
 def connect_skill_api(app: FastAPI):
@@ -181,6 +236,124 @@ def connect_skill_api(app: FastAPI):
         skill.save_to_file()
         skill.save_skill_md(skill_data.body)
         return skill_to_response(skill)
+
+    @app.post(
+        "/api/projects/{project_id}/skills/from_folder",
+        summary="Create Skill From Folder",
+        tags=["Skills"],
+        openapi_extra=ALLOW_AGENT,
+    )
+    async def create_skill_from_folder(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        request: SkillFromFolderRequest,
+    ) -> SkillFromFolderResponse:
+        """Create a skill from a folder on the machine that runs Kiln, with its reference and asset files.
+
+        Supply an absolute folder path. Its root holds a SKILL.md with name and
+        description in YAML front matter and a nonblank body. Optional references/
+        and assets/ folders can contain nested UTF-8 text files. Each file can
+        be up to 4 MiB and the folder up to 25 MiB. Symlinks are refused.
+        The tool_id in the response attaches this version to a run configuration.
+        """
+
+        def load_project() -> Project:
+            project = project_from_id(project_id)
+            if request.provenance and request.provenance.derived_from_ids:
+                ids = {
+                    parent for parent in request.provenance.derived_from_ids if parent
+                }
+                parents = {
+                    key
+                    for key, _, _ in project_records_by_id(Skill, "", ids, project.path)
+                }
+                try:
+                    validate_derived_from_ids(
+                        request.provenance, None, parents.__contains__
+                    )
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+            return project
+
+        project = await to_thread_retrying_torn_read(load_project)
+        try:
+            bundle = await asyncio.to_thread(read_skill_bundle, request.folder_path)
+            skill = await asyncio.to_thread(
+                write_skill_bundle, project, bundle, request.provenance
+            )
+        except SkillBundleInvalid as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except SkillBundleWriteError as exc:
+            raise HTTPException(
+                500, f"The skill was not created: {exc}. Nothing was written."
+            ) from exc
+        if skill.id is None:
+            raise RuntimeError("Created skill has no ID")
+        return SkillFromFolderResponse(
+            **skill_to_response(skill).model_dump(),
+            tool_id=build_skill_tool_id(skill.id),
+        )
+
+    @app.get(
+        "/api/projects/{project_id}/skills/{skill_id}/files",
+        summary="List Skill Files",
+        tags=["Skills"],
+        openapi_extra=ALLOW_AGENT,
+    )
+    async def list_project_skill_files(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        skill_id: Annotated[
+            str, Path(description="The unique identifier of the skill.")
+        ],
+    ) -> SkillFileList:
+        """List the files of a skill, with the size of each."""
+
+        def read() -> list[SkillFileEntry]:
+            with _bundle_folder(project_id, skill_id) as folder:
+                return list_skill_files(folder)
+
+        try:
+            files = await to_thread_retrying_torn_read(read)
+        except (UnsafeFile, SkillBundleInvalid) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return SkillFileList(files=files)
+
+    @app.get(
+        "/api/projects/{project_id}/skills/{skill_id}/files/{path:path}",
+        summary="Get Skill File",
+        tags=["Skills"],
+        openapi_extra=ALLOW_AGENT,
+        response_class=PlainTextResponse,
+    )
+    async def get_skill_file(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        skill_id: Annotated[
+            str, Path(description="The unique identifier of the skill.")
+        ],
+        path: Annotated[
+            str,
+            Path(
+                description="SKILL.md or a relative file path under references/ or assets/."
+            ),
+        ],
+    ) -> str:
+        """Get one file of a skill as plain text."""
+
+        def read() -> str:
+            with _bundle_folder(project_id, skill_id) as folder:
+                return read_skill_file(folder, path)
+
+        try:
+            return await to_thread_retrying_torn_read(read)
+        except FileNotFoundError as exc:
+            raise not_found_error("Skill file", path, "skill's files") from exc
+        except SkillBundleInvalid as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.patch(
         "/api/projects/{project_id}/skills/{skill_id}",
