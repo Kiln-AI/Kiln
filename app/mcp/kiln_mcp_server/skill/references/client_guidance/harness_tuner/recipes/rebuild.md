@@ -10,16 +10,16 @@ description: Handle train labels, copied text, growth and dangling references.
 `get_failure_cards` gives one card for each train item a run config
 fails on an eval: the input, the output, what was expected, a matching
 success and, when a reader left one, a note on the step that lost it
-(`references/client_guidance/harness_tuner/api_calls.md`, "Failure cards"). Call it with the item's
+(`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards"). Call it with the item's
 `target_items` as `item_ids` to see what the arm is built to fix.
 `get_train_expected` returns a train item's expected output (the eval
 input's `reference`, what a code eval compares against) and its tags. Read
 it beside `get_train_results` to see what a failing item should have
 produced — that is how you find the rule the model misses.
-`get_train_results` gives each row's `trace_path`: `Grep` the run config's
-trace folder for `TOOL_ERROR` or a tool name, and `Read` the failing trace
-around the hit. For a speed or cost lever, read the run config's
-`_stats.md` first: turns, tool calls by tool, tokens and the largest tool
+Read each issued `trace_path` in pages or line ranges. Look for `TOOL_ERROR`
+or the relevant tool name and inspect the surrounding call and result.
+For a speed or cost lever, read the returned `stats_path` when supplied
+for turns, calls by tool, tokens and the largest tool
 results per item. Write the RULE
 into the prompt, a skill, a code tool or an input transform's template,
 never the value: no train item's

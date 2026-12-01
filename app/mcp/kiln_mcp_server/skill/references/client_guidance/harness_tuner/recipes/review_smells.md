@@ -28,7 +28,7 @@ you return.
   and a detector, and states a number, the reference it was compared with,
   and the source of the reference.
 - `samples`: for each active eval, the train items whose stored baseline
-  traces to read first. Code chose them by the order of the train set, not
+  traces assigned to this review. Code chose them by the order of the train set, not
   by whether an item passed. A sample can be empty, because a new baseline
   can have only part of its rows.
 - `known_smells`: the id of each smell document. Use only these ids. When
@@ -46,9 +46,8 @@ you return.
 
 ## Procedure
 
-1. **Read the entry file.** Read `references/improving_agents/index.md` of the
-   `references/improving_agents/index.md` skill. It lists each smell, with a
-   one-line description and who can find it.
+1. Read the smell index in `references/improving_agents/index.md` for the
+   one-line description of each smell and who can find it.
 2. **Read the baseline.** `get_run_config` with `baseline.rc_id`, then
    `get_prompt_text` for its prompt. For each attached skill, `get_skill`
    and `get_skill_content`. For each attached tool, `get_tool_definition`
@@ -57,17 +56,17 @@ you return.
    structured output mode and the other settings.
 3. **Read the sampled traces to see how the agent runs.** For each sample,
    call `get_train_results` with its `eval_id`, `run_config_id` =
-   `baseline.rc_id` and `item_ids` = its items. Read each trace file
-   (`trace_path`) with `Grep` and `Read`, and the run config's `_stats.md`
-   (`stats_path`). Look at which tools the agent calls, in what order, how
-   large each result is, and what it reads. You can read more train traces
-   when a smell needs more evidence. Do not judge whether an answer is
-   right, and do not use a score to choose what to read.
-4. **Check each code detection.** For each entry in `detections`, look at
-   the thing it names (the prompt, the tool, the skill). A detection with
-   `scope: train` comes from the counts of the baseline's stored train
-   runs. When it names a train item and its eval, read that trace
-   (`get_train_results` with that eval and that item). When it names tools
+   `baseline.rc_id` and `item_ids` = the item IDs supplied for that eval. Skip
+   an empty sample. Read the returned
+   `trace_path` files in ranges, and `stats_path` if supplied. Check which
+   tools the agent calls, in what order, how large each result is and what
+   it reads. Follow `next_offset` for further pages of the same sample.
+   Keep the supplied order. Do not judge correctness or choose items by score.
+4. **Check each code detection.** Inspect the named prompt, tool or skill.
+   A detection with `scope: train` uses counts from stored baseline runs.
+   Read the named trace only if the eval and item belong to the supplied
+   sample. If confirmation requires an unassigned trace or one the job
+   cannot read, return `holds: null` and name the missing evidence. For tools
    or skills that no run uses, check what each one is for, and read sample
    traces of each eval. Return one
    `DetectionCheck`: `holds: true` when the fact is true and the smell

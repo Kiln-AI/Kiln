@@ -33,7 +33,7 @@ harness" below before you choose target items.
 
 **Start from the failure cards. Never plan from a score alone.** Call
 `get_failure_cards` on the baseline for each eval you plan against
-(`references/client_guidance/harness_tuner/api_calls.md`, "Failure cards"). A card gives, for one
+(`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards"). A card gives, for one
 failing train item: the input, the output, what was expected, a matching
 success (an item of the same kind that the baseline passes), and, when a
 reader left a note, the step that lost the item (`lost_at`) and the kind
@@ -59,16 +59,15 @@ has read. Use the cards this way:
 For the items you plan an arm on, and for each group of `unread` items
 that you plan on, read the trace. Each card has a `trace_path`, and
 `get_train_results` on the baseline gives each train row's scores and a
-`trace_path`; the trace itself
-is a file in the run's trace folder (`references/client_guidance/harness_tuner/api_calls.md`, "Traces are
-files"). `Grep` the run config's folder for `TOOL_ERROR`, a tool name or a
-phrase from the expected output, with line numbers, then `Read` the
-failing trace from a few lines above the hit. Name the decision point you
+`trace_path`. Read the issued trace in pages or line ranges
+(`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
+"Traces are files"). Look for `TOOL_ERROR`, a tool name or a phrase from the
+expected output. Read the lines around the event. Name the decision point you
 saw in the trace in your hypothesis. For each failing item whose trace you
 read, return a note in `failure_notes` (Returning the plan): the next
-planner then gets it on the card and does not read the trace again. For a speed or cost arm, read the run
-config's `_stats.md` first (turns, tool calls and tokens per item; the
-largest tool results), then the traces it points to.
+planner then gets it on the card and does not read the trace again. For a speed or cost arm, use the returned `stats_path` first,
+when supplied, for turns, tool calls,
+tokens per item and the largest tool results. Read the relevant issued trace paths.
 
 **The generality check on every arm.** Before the train
 measurement, a reviewer reads what a build added to its parent's prompt, to
@@ -135,14 +134,12 @@ project-scope `lesson` someone wrote on purpose.
 Then read **the baseline run-config itself** (`get_run_config` with
 `baseline.rc_id`, or `list_run_configs`; its prompt text with
 `get_prompt_text`): its prompt, tools, and skills drive cost, technique, and
-cohesion judgments — a candidate branches from this config. **All of it is
-in the action space**: an arm may rewrite, split, merge, scrub or detach an
-attached skill (as a new version), re-describe (as a code-tool clone or a
-wrapper), wrap, consolidate or drop a tool, change the parameters or the model — not only add text around what
-is there. When the failure traces to an inherited skill or tool, the
-candidate changes THAT, not the prompt (the knowledge skill's playbooks
-on long instructions and on the choice of a tool, and the technique for a
-rewrite of an inherited skill).
+cohesion judgments — a candidate branches from this config.
+Use the builder’s available operations when selecting the lever. An arm can rewrite, split, merge, scrub or detach an attached
+skill, attach an eligible existing tool, drop a tool, or change permitted
+parameters or models. When the evidence points to an inherited skill or
+tool, address that surface. If its replacement requires authoring or
+testing a Python wrapper or clone, record the deferral and missing capability.
 
 **Only config failures become fix arms.** Before you pick a lever, read the
 failure class the analyst named for the failing items (in the
@@ -170,26 +167,27 @@ input with different expected outputs, or an expected output that the
 instructions forbid. Then name the conflict, and still run the arm for the
 rule that most of the expected outputs follow.
 
-**Name the failure class before the lever**. Read `references/client_guidance/harness_tuner/batch_plan.md` of
-the optimization index (`references/improving_agents/index.md`) before this step: it lists the
-smells and the playbooks, grouped by kind, and says how to use them. For
+**Name the failure class before the lever**. Use the smell and playbook listings in
+`references/improving_agents/index.md`. For
 every issue you consider, read the decision point (before / with / after
 which tool call) and the failure pattern that the analyst wrote in the
 content of its experiment memories, take the failure to the playbook whose
 situation fits, and start from the first step whose condition holds. The
 playbooks are a source of ideas, not every option: when none fits this
-agent, plan your own idea (`references/client_guidance/harness_tuner/batch_plan.md`, step 5). The decision
-point names the surface to change: before or with a call, that tool's
-description (a new one is a code-tool clone or a wrapper); after a call,
-the tool's response, with a rule about the reply in the tool's description;
-when a skill is chosen, the skill's description. Prefer a tool's own text
-to a prompt line for a rule about that tool. This is a very strong
-preference: text in a tool moves with the tool, so a later change of the
-tool set needs no prompt change and later experiments stay clean. When the
-failure is mechanical (wrong case, id form, pagination, floods, unusable
-errors, a rule about one tool that sits in the prompt and that the model
-breaks), the first arm is a wrapper or a skill restructure, not a prompt
-line. Your input's `max_concurrent_agents` and `lever_costs` are the
+agent, propose a trace-backed idea following
+`references/client_guidance/harness_tuner/batch_plan.md`. The decision
+point tells you where the model needs the rule. For decisions before or
+during a call, inspect the tool description. After a call, inspect the
+tool response and what the description says to do with it. For skill
+selection, inspect the skill description. Prefer keeping a tool-specific
+rule with the tool so it follows later tool-set changes. For mechanical
+failures such as casing, ID format, pagination, oversized results or
+unusable errors, first look for an existing trusted tool that fixes the
+mechanism, or a skill restructure that fixes the observed decision. A new
+Python wrapper or code-tool clone requires creation and testing, which
+the candidate builder cannot perform. When no permitted tool or skill
+addresses the failure, record the deferral and its reason in `rejected_summary`.
+Your input's `max_concurrent_agents` and `lever_costs` are the
 capacity and cost signals (Step 3).
 
 `lever_attempts` (issue id → technique → arms ever opened on that pair,

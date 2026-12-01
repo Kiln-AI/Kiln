@@ -53,9 +53,10 @@ the tool definitions are not repeated in each trace: the trace keeps a
 one-line `## [0] system (moved out: …)` marker, and the text is in the
 `_system` file, once.
 
-To find a failure: `Grep` for `TOOL_ERROR` (or a tool name, or text from
-an expected output you are allowed to read) within the train trace paths issued to your job, with line numbers, then
-`Read` the trace from a few lines above the hit. For a cost or speed
+To find a failure, read the train trace paths issued to the job in pages or
+line ranges. Look for `TOOL_ERROR`, a relevant tool name or text from an
+expected output the role may read. Inspect the surrounding lines for the
+call and result. For a cost or speed
 question, use the returned `stats_path` when supplied. It lists per item the turns, the tool
 calls, the tool errors, the tokens and the cost, and per tool the calls,
 errors and result sizes. Where the job has access to the JSON stats, they include for each item the largest count

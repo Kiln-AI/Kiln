@@ -166,10 +166,10 @@ before building.**
    others, ship it and say so in `build_notes` with the counts.
    **Count from the trace file**. `run_task` answers with a
    `trace_summary` (turns, tool calls, tool errors) and a `trace_path`; the
-   trace is a file, not part of the answer (`references/client_guidance/harness_tuner/api_calls.md`, "Traces
-   are files"). `Grep` it for the tool's name or the skill's file to count
-   the calls and reads, and `Read` the lines around a hit to see the
-   arguments and the result.
+   full trace is in the returned file
+   (`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
+   "Traces are files"). Read it in ranges, counting the tool calls or skill
+   reads that match its name. Inspect the surrounding arguments and results.
    A **`sub_agent` arm** creates the sub-agent with ONE call,
    `create_sub_agent`, then attaches its `tool_id` on the new run config.
    The knowledge lever `references/levers/sub_agent.md` gives the steps, the rules of

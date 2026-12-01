@@ -161,7 +161,7 @@ Per experiment item:
   little rather than the failing ones. A stopped arm is listed in your
   next input's `residual_misses`: its rc, the items still failing and the
   guards it broke, per eval. Read those traces (`get_train_results` with
-  `item_ids` on that rc, then `Grep` and `Read` the trace files it names)
+  `item_ids` on that rc, then read the returned trace paths in ranges)
   and plan a different build for them; never
   resubmit the same rc. Named `target_items` replace this rule for that
   arm and keep their stricter one (every named item must flip).

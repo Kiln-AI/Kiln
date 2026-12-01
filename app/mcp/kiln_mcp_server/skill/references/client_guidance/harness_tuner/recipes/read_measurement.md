@@ -207,20 +207,19 @@ Report the figure as given. Never patch it with a hand-computed estimate
 Start from the failure cards when the numbers need explaining:
 `get_failure_cards(eval_id=…, run_config_id=…)` gives one card for each
 train item the run config fails: the input, the output, what was expected
-and a matching success (`references/client_guidance/harness_tuner/api_calls.md`, "Failure cards").
+and a matching success (`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards").
 Call it on the candidate, and on the parent when you compare the two. A
 card is short, so then read the actual failing traces:
 `get_train_results(eval_id=…, run_config_id=…)` — the job connection reads the
 eval's current (default) config, the one your bundle was measured with, and
 split train. Its rows carry `scores`, cost, latency, an `output_preview`
-and a `trace_summary` per item, and `trace_path`: the trace is a file, not
-part of the answer (`references/client_guidance/harness_tuner/api_calls.md`, "Traces are files").
-Pair across run-configs by `item_id`. Then `Grep` the run config's trace
-folder for the failure — `TOOL_ERROR`, a tool name, a phrase of the
-expected output — with line numbers, and `Read` the trace from a few lines
-above the hit. Call it once per run config you compare: the files of both
-arms are then on disk. For a latency or cost question, start from the run
-config's `_stats.md` (turns, tool calls, tokens per item; per-turn tokens
-in `_stats.json` when the trace stored them). Train split only, ever. For
+and a `trace_summary` per item, and `trace_path` for the full trace
+(`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
+"Traces are files"). Request the assigned rows for each run config and pair
+them by `item_id`. Read the returned paths in pages or line ranges to locate
+`TOOL_ERROR`, a tool name or an expected-output phrase, then inspect the
+preceding call and result. For latency or cost, read the supplied `stats_path`
+for turns, tool calls and tokens per item. Use per-turn usage when the issued
+evidence contains it. Train split only, ever. For
 an item's expected output — what it should have produced —
 `get_train_expected(item_ids=[…])` returns its `reference` and its tags.

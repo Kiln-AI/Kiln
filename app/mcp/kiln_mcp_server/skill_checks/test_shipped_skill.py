@@ -146,6 +146,20 @@ def test_tuner_component_ids_and_decision_inputs_survive_the_transfer():
                 assert section.text.strip().startswith(old_phrase + "."), path
 
 
+def test_tuner_recipe_section_references_point_to_the_named_heading():
+    index = get_index()
+    for key in index.files:
+        if not key.startswith("references/client_guidance/harness_tuner/recipes/"):
+            continue
+        body = read_file(key, index)
+        for target, section in re.findall(
+            r'`(references/[\w./-]+\.md)`,\s*"([^"]+)"', body
+        ):
+            headings = re.findall(r"^#{1,6} (.+)$", read_file(target, index), re.M)
+            section = " ".join(section.split())
+            assert any(h.startswith(section) for h in headings), (key, target, section)
+
+
 def test_tuner_content_manifest_covers_reference_assets_and_resolves_targets():
     inventory = (
         REPO_ROOT

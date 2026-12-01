@@ -11,9 +11,9 @@ Operation names here identify entries in the job grant. Use the assigned method 
 
 | Operation | Fields | Answer |
 |---|---|---|
-| `ping` | — | `{ok}` — the Kiln server answers (preflight only) |
+| `ping` | — | the response body is the string `pong` (preflight only) |
 | `get_task` | — | name, description, instruction, thinking_instruction, requirements, input/output JSON schemas, `turn_mode` (`single_turn` or `multiturn`) |
-| `list_run_configs` | — | every run config: id, name, description, model, provider, thinking level, prompt id, tools, properties, and the frozen prompt it runs with (`prompt`) |
+| `list_run_configs` | — | run configs visible to this job: id, name, description, model, provider, thinking level, prompt id, tools, properties, and the frozen prompt it runs with (`prompt`) |
 | `get_run_config` | `id` | one run config |
 | `list_prompts` | — | the task's saved prompts, with their text |
 | `get_prompt_text` | `id` | the prompt text a prompt id renders (e.g. `simple_prompt_builder`, `id::…`) |

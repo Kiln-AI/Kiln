@@ -44,8 +44,9 @@ you do not build the arm. Your output is `ProbeResult`:
    mode switched, a parameter set). Name it `PROBE <item id>: <what>` so
    nobody forks or measures it. Stamp provenance like a build would
    (`derived_from_ids`, notes = the question). Never edit the parent.
-   For a disposable skill, use the scoped bundle action and the same
-   `PROBE …` prefix. A probe can attach an eligible existing tool. If the
+   Give a disposable skill a unique lowercase slug such as `probe-invoice-routing-7`
+   for the scoped bundle installer. Reserve the `PROBE <item id>: …` format
+   for the run config. A probe can attach an eligible existing tool. If the
    question depends on a new Python tool, return `unclear` with the missing
    capability.
 3. Pick up to `max_drives` items from `train_inputs` in your input — code
@@ -66,11 +67,12 @@ you do not build the arm. Your output is `ProbeResult`:
    yourself (speed is measured by the loop's measurement engine, paired
    with the baseline). Read the trace: `run_task` answers with a
    `trace_summary` (turns, tool calls, tool errors) and a `trace_path`, and
-   the trace is that file, not part of the answer
-   (`references/client_guidance/harness_tuner/api_calls.md`, "Traces are files"). `Grep` the file for the tool's
-   name (`### tool call <name>`), a skill file's name or `TOOL_ERROR` to
-   count, and `Read` the lines around a hit for the arguments, the tool
-   result and the final output. When the question is about a parameter or
+   the full trace is in the returned file
+   (`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
+   "Traces are files"). Read it in ranges and count the tool name
+   (`### tool call <name>`), skill filename or `TOOL_ERROR`. Read the
+   lines around each occurrence for the arguments, result and final output.
+   When the question is about a parameter or
    a mode, drive the PARENT on the same items too and compare.
 5. Answer. Two of three drives with a tool call is `yes`; zero of three is
    `no`; one of three is `unclear` unless the question was "ever". Put the

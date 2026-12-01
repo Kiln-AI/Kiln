@@ -32,7 +32,7 @@ skill_bundle/
 Do NOT write a `skill.kiln` — the installer mints the id and writes the
 sidecar itself. Caps: 512 KB per file, 2 MB per bundle. No symlinks.
 
-Create the bundle under the assigned scratch directory with your client’s file-writing tool. In clients with Write, it can create missing parent directories even when shell writes are denied.
+Create the bundle under the assigned scratch directory with your client’s file-writing tool. Create parent directories in scratch as needed.
 
 ## 2. Progressive disclosure — the shape of a good skill
 
@@ -176,11 +176,9 @@ file per section, and the lookup tool dropped on the same run config.
   `tool_id` (`kiln_tool::skill::<id>`) into the new run config's
   `tools_config.tools`, then sanity-smoke as usual. For a skill with
   reference files, a smoke turn that reads one reference file proves the
-  resource lane end-to-end. To see the read, `Grep` the smoke's trace file
-  (`run_task`'s `trace_path`) for the reference file's name. A flat skill
-  has no reference file: a smoke turn that loads the skill
-  (a call to the subject’s skill tool by name) is the proof. `Grep` the trace for the skill's
-  name.
+  resource lane end-to-end. Read the `trace_path` returned by `run_task`
+  in ranges and verify the subject requested the reference by name. For a
+  flat skill, verify that the subject called its skill tool by name.
 - Rejection: `{"ok": false, "errors": [...]}` lists **every** problem at
   once and **nothing was written** — fix the bundle in scratch and call
   again. No cleanup needed, no half-created skill exists.
@@ -194,8 +192,7 @@ file per section, and the lookup tool dropped on the same run config.
 
 ## 6. Prohibitions
 
-- Never write into `skills/` (or anywhere in the project tree) with file
-  tools or Bash — denied, and the denial is the design.
+- Write the bundle only inside the job’s assigned scratch directory.
 - Never modify another experiment's skill, and never re-use a skill name.
 - The installer writes `skill.kiln`'s description from your frontmatter —
   they cannot diverge, so don't try to manage the sidecar yourself.
