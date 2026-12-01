@@ -94,7 +94,7 @@ Per the docs and the `GET /api/finetune_providers` endpoint, the providers Kiln 
 - **Fireworks AI** — wide open-weight catalog spanning multiple families and sizes (loaded live from Fireworks). Auto-deployed serverless; new models appear automatically as Fireworks releases them.
 - **Together AI** — open-weight base models across multiple families and sizes. Auto-deployed serverless.
 - **Vertex AI (Google Gemini)** — Google Gemini base models. **Not auto-deployed.** Kiln generates the training format; the user runs the job themselves following Google's Vertex tune documentation, then uses the resulting model.
-- **Self-hosted (Unsloth / Axolotl)** — export the dataset as JSONL and tune locally / on Colab. Not deployed by Kiln; the user runs the model themselves (Ollama is one path).
+- **Self-hosted (Unsloth / Axolotl)** — the user downloads JSONL in the app and tunes locally or on Colab. Open `http://localhost:8757/fine_tune/{project_id}/{task_id}/create_finetune`, select a format under Download Dataset, then use Download JSONL. Not deployed by Kiln; the user runs the model themselves (Ollama is one path).
 
 **Never quote specific base-model versions from this file** — model rosters change frequently and version names date quickly. Always call `GET /api/finetune_providers` to surface the live list of currently-supported base models per connected provider.
 
@@ -217,7 +217,7 @@ Load the relevant endpoint doc **before** each API call.
 | GET finetune status | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_finetunes_finetune_id.md` |
 | GET list finetunes | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_finetunes.md` |
 | PATCH update finetune | `references/knowledge/api_docs/patch_api_projects_project_id_tasks_task_id_finetunes_finetune_id.md` |
-| GET download dataset JSONL (self-hosted training) | `references/knowledge/api_docs/get_api_download_dataset_jsonl.md` |
+| Dataset JSONL for self-hosted training. A default role-aware connection withholds this bulk copy; the user downloads it in the app (`references/knowledge/train_val_test.md`) | `references/knowledge/api_docs/get_api_download_dataset_jsonl.md` |
 
 ## See also
 

@@ -1,0 +1,24 @@
+---
+name: baseline_review
+description: Check configuration, train traces and unresolved owner decisions for the assigned baseline.
+---
+
+# Review the baseline design
+
+Read `references/knowledge/train_val_test.md` and `references/improving_agents/index.md`. Use baseline.rc_id, samples, detections, earlier_issues, known_smells and known_owner_questions. Inspect the baseline prompt, settings, skills and tool definitions. Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md` for the stored config. Trusted setup supplies the seven configuration checks. The smell-check endpoint is chat-only. To interpret the supplied response, read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_smell_check.md`. Examine detections, checked, unread_tools and unread_skills. An unread resource supplies no evidence of absence.
+
+Use the supplied train trace samples in their assigned order to see which tools and skills the harness actually used. The other five checks depend on trace evidence. A missing sample may leave a detector blind. Check each measurement and reference against the named smell's confirmation procedure. This job does not judge answer correctness, read expected outputs, select traces by score or read the baseline-tagged memory. A trace carrying labels requires the trusted baseline-review projection.
+
+Return BaselineReviewResult. Give each detection one detection_checks entry with holds true, false or null and a reason. Give each earlier issue one issue_checks entry with shows true, false or null. Each finding names a known smell ID, evidence, locations and confidence. Put an unmatched design issue in notes. For a decision that only the owner can settle, give two to four options with effects, unless the supplied questions already cover it. Cite at most twelve locations per finding. Return a separate finding for a confirmed code detection only when there is additional evidence. An earlier issue can close only after you inspect its location and establish it is gone. If it persists, also return a current finding. Rank at most five owner questions. Include the conflicting passages, their locations and the index of the conservative default. Trusted code writes and closes issues and queues owner questions. Review makes no writes.
+
+Read `references/client_guidance/harness_tuner/api_calls.md` before making a job call.
+
+## Example call
+
+Read the assigned sample for this baseline. Use its trace without ranking items by score.
+
+```json
+{"method": "POST", "url_path": "/api/harness_tuner/actions/get_train_results", "body": {"eval_id": "eval_example", "run_config_id": "baseline_example", "item_ids": ["sample_example"]}}
+```
+
+Read only the assigned trace paths. A null path marks missing trace evidence. Response body fields: `rows[].item_id`, `rows[].trace_path`, `next_offset`.

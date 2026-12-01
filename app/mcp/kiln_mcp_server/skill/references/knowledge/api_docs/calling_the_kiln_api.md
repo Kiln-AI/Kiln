@@ -2,15 +2,17 @@
 
 These rules apply if you have the `call_kiln_api` tool. If you do not, you need not read them.
 
+The catalog describes the public Kiln API. A candidate Harness Tuner job also reads the private operations described by its assigned procedure. A job may call only the operations in its grant.
+
 `call_kiln_api` takes `method`, `url_path`, and optionally `body`, `query_params`, `jq_filter`, `body_limit` and `save_to_tmpfile`.
 
 **Making a call:**
 
-- **`method` and `url_path` are the two things you look up.** Take them from the catalogue row exactly as printed, substituting ids inline: `call_kiln_api(method="GET", url_path="/api/projects/{project_id}/tasks/{task_id}/runs")`.
-- **Query arguments go in `query_params`**, never as `?key=value` in `url_path`: `call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"page_size": "50"})`. App links in your reply still use `?` normally.
+- **`method` and `url_path` are the two things you look up.** Take them from the catalogue row exactly as printed, substituting ids inline: `call_kiln_api(method="GET", url_path="/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"exclude_eval_sets": ["val", "test"]})`.
+- **Query arguments go in `query_params`**, never as `?key=value` in `url_path`: `call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"limit": 50, "exclude_eval_sets": ["val", "test"]})`. App links in your reply still use `?` normally.
 - **`body` is the request body**, a dict shaped by the endpoint doc. Do not guess a body from an endpoint's name.
 - **`jq_filter` is raw jq** applied to the response — see below.
-- **A non-2xx answer is data.** A result with a `status_code` of 400 or more is the API's own error. Read the body and act on it; it is not a failure of the tool.
+- **A non-2xx answer is data.** A result with a `status_code` of 400 or more is the API's own error. Read the body and act on it; it is not a failure of the tool. A 403 that names the role or begins `Refused:` is final for that request. Follow its alternative and `references/knowledge/train_val_test.md`. Do not retry the same call or seek the withheld data through another route.
 - **An event stream that ends does not mean the work succeeded.** A streaming endpoint returns when its stream ends. Then read the status of the job or the resource, and its errors.
 
 **Finding the endpoint:**

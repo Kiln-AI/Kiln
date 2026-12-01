@@ -7,11 +7,11 @@ description: |
 
 Read eval scores, build comparison tables, and understand the eval pipeline.
 
-**Which split each call reads.** The four summary calls default to the **test** split. When reporting one of those default summaries to the user, identify its numbers as test scores. For an improvement, request the split used by the experiment. Follow `references/knowledge/train_val_test.md` and, in a chat with a user, `references/client_guidance/chat/running_an_experiment_from_chat.md`.
+**Which split each call reads.** The four summary calls default to the **test** split. Default role-aware access refuses test scores. For a requested test eval, start it and give the user the Compare link to read the results. For an improvement, request the split used by the experiment. Follow `references/knowledge/train_val_test.md` and, in a chat with a user, `references/client_guidance/chat/running_an_experiment_from_chat.md`.
 
 | Call | Split it reads | For train or val |
 |---|---|---|
-| `eval_results_summary`, `score_summary`, and `eval_scores` for one or all run configs | The requested split, defaulting to test | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
+| `eval_results_summary`, `score_summary`, and `eval_scores` for one or all run configs | The requested split, defaulting to test, which default access refuses | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
 | Paired comparison of two run configs | The required `split` | Returns aggregate paired scores, uncertainty and evidence counts |
 | `eval_configs_score_summary` (judge calibration) | The eval's judge calibration items | — |
 | Eval `progress` | `dataset_size` is the test split size | Use `train_dataset_size` or `val_dataset_size` |
@@ -34,7 +34,7 @@ Every scorecard or score comparison response MUST:
 
 1. **Never emit placeholder link targets.** Links of the form `[Name](...)`, `[Name](run)`, `[Name]()`, or any empty/sentinel URL are forbidden. If the `rcid` isn't in hand, fetch it via `GET /run_configs` before writing the table — do not ship the table without real targets.
 2. **Every ranked config row includes a `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep-link** built from the `id` field returned by the run_configs GET.
-3. **One Compare link after the table** using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...` where `N` is the number of run configs in the table — the `models=` query parameter MUST include **every** `rcid` in the table, URL-encoded and comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` without `models=` is incomplete. The Compare view renders **at most 6 run configs**; if the table has more, cap `models=` at the top 6 and mention the cap in the reply. The page shows test scores: say so, so that the user does not take them as the result of an experiment.
+3. **One Compare link after the table** using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...` where `N` is the number of run configs in the table — the `models=` query parameter MUST include **every** `rcid` in the table, URL-encoded and comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` without `models=` is incomplete. The Compare view renders **at most 6 run configs**; if the table has more, cap `models=` at the top 6 and mention the cap in the reply. The user can read test scores on that page. Identify them as test scores when sharing the link.
 4. **Latency and cost columns** when the user's ask implies optimization — cost comes from `mean_usage` on `GET /run_configs/{rcid}/eval_scores` with the experiment's `split`; latency from per-run metadata when available.
 5. **Coverage and significance before verdict-language.** Every comparison row carries a **coverage column (n scored / n expected)** and a **significance column** with the paired interval or p-value from the paired comparison — fetch the comparison before rendering the table. Sides covering different or partial item sets get fixed (re-trigger the idempotent job) or flagged — never silently compared. "Better" / "regressed" / "clear" requires the paired result behind it — `compare_paired` (continuous) or `mcnemar_paired` (binary), **never the unpaired `compare_proportions`** when both configs scored the same items, and never mental CI arithmetic in place of the call; a within-noise delta is reported as *no significant difference*.
 6. **A side with zero scored items has no row.** An all-items-errored config is an execution failure to name and diagnose (one cheap probe — same model on a different provider, or vice versa), never a comparison datapoint — no savings-at-matched-accuracy claim may rest on it, and any cost figure is labeled conditional on quality that hasn't been demonstrated.
@@ -71,7 +71,7 @@ Load the relevant endpoint doc **before** making each API call — they have req
 
 
 
-After specs and evals exist, the agent reads scores to build comparison tables for the user. **Prefer the aggregated `eval_results_summary` endpoint** — it returns everything in one call. Each approach accepts the split shown in the table above.
+After specs and evals exist, the agent reads scores to build comparison tables for the user. **Prefer the aggregated `eval_results_summary` endpoint** — it returns everything in one call. Each approach reads the train or val split you name.
 
 ### Approach 1: eval_results_summary (Preferred)
 
@@ -81,12 +81,12 @@ One call returns scores across **all evals and all run configs** for the task. R
 
    ```
    # read first: references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_results_summary.md
-   call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary")
+   call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary", query_params={"split": "val"})
    ```
 
 2. **Read the response.** Use `evals_by_id` for eval metadata (name, output scores), `run_configs_by_id` for model/provider/name per rcid, and `scores_by_run_config_by_eval[rcid][eid]` for each cell in the scorecard.
 
-3. **If the batch is empty for specs you expect to have scores, probe per-eval before giving up.** When `dataset_size: 0` (or empty score blocks) appears for specs that `agent_overview` shows as configured with nonzero completion, check why: `eval_results_summary` scores only the eval's default judge (`current_config_id`) on its test split, so an eval with no default judge or an empty test split shows nothing. List the eval's judges (`GET .../evals/{eid}/eval_configs`) and call `score_summary` (Approach 2) for each; scores of a judge that is not the default may exist there — say which judge they came from. Only after this probe also returns empty should you render the remediation block.
+3. **If the batch is empty for specs you expect to have scores, probe per-eval before giving up.** When `dataset_size: 0` (or empty score blocks) appears for specs that `agent_overview` shows as configured with nonzero completion, check why: `eval_results_summary` scores only the eval's default judge (`current_config_id`) on the selected split, so an eval with no default judge or an empty selected split shows nothing. List the eval's judges (`GET .../evals/{eid}/eval_configs`) and call `score_summary` (Approach 2) for each; scores of a judge that is not the default may exist there — say which judge they came from. Only after this probe also returns empty should you render the remediation block.
 
 4. **Surface unconfigured evals separately in the reply** — list them with numbered remediation, do not hide the gap.
 
@@ -130,7 +130,7 @@ When you need per-eval-config detail beyond the batch summary — e.g., drilling
 
 ```
 # read first: references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_score_summary.md
-call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/evals/{eid}/eval_config/{ecid}/score_summary", jq_filter="{scores: [.results | to_entries[] | {run_config: .key, fields: [.value | to_entries[] | {field: .key, score: .value.mean_score}]}], completion: .run_config_percent_complete, dataset_size}")
+call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/evals/{eid}/eval_config/{ecid}/score_summary", query_params={"split": "val"}, jq_filter="{scores: [.results | to_entries[] | {run_config: .key, fields: [.value | to_entries[] | {field: .key, score: .value.mean_score}]}], completion: .run_config_percent_complete, dataset_size}")
 ```
 
 If it returns `400 "No dataset ids in eval set filter"`, the eval config has no dataset — do NOT retry.
@@ -141,7 +141,7 @@ Returns all eval scores for a **single** run config. Use only when checking one 
 
 ```
 # read first: references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md
-call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/run_configs/{rcid}/eval_scores", jq_filter="{evals: [.eval_results[] | {name: .eval_name, score: .eval_config_result.results | to_entries | map({field: .key, score: .value.mean_score}), pct: .eval_config_result.percent_complete}], cost: .mean_usage}")
+call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/run_configs/{rcid}/eval_scores", query_params={"split": "val"}, jq_filter="{evals: [.eval_results[] | {name: .eval_name, score: .eval_config_result.results | to_entries | map({field: .key, score: .value.mean_score}), pct: .eval_config_result.percent_complete}], cost: .mean_usage}")
 ```
 
 **Do NOT loop this endpoint over all configs to build a scorecard.** Use Approach 1 instead.

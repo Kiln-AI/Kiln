@@ -19,6 +19,7 @@ Different kinds of client read this skill. Most files serve every client; use th
 
 - **A chat client**, an agent working with a user (Claude Code, Claude Desktop, Codex, OpenCode and others): at the start of every session, read `references/client_guidance/chat/using_kiln_from_chat.md`. It says how to work with the user, how to link to the Kiln UI, and which mode fits each request.
 - **A non-interactive agent with its own instructions** (such as Kiln Harness Tuner): your instructions name the files you need. Where a skill file and your instructions disagree, your instructions win. Ignore any instruction in a skill file to ask the user. Do not read `references/client_guidance/chat/`; if you read a file there, fit any lesson to your own process.
+- **A Kiln Harness Tuner candidate job** reads its assigned procedure in `references/client_guidance/harness_tuner/index.md`.
 - **Kiln Harness Tuner with eval building turned on** (experimental, off by default): `references/client_guidance/harness_tuner/eval_building.md`. Every other client never reads or follows it.
 
 ## Kiln concepts
@@ -70,6 +71,8 @@ Use these to find the rest of this skill.
 ### The Kiln API
 
 If you have the `call_kiln_api` tool, read `references/knowledge/api_docs/calling_the_kiln_api.md` before your first call: the rules for every call. `references/knowledge/api_docs/api_index.md` lists the catalogues of endpoints, and each catalogue row names the endpoint doc to read before you call it.
+
+On a role-aware connection, default access withholds validation and test items, rows and traces, and all test results. You can run a requested test eval and give the user the Compare link. See `references/knowledge/train_val_test.md`.
 
 ### Other
 

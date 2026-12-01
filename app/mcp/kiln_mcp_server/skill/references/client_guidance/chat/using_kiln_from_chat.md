@@ -118,6 +118,8 @@ Two errors mean the user must connect something first:
 - **Kiln Pro is not connected, or its key is not valid.** Tell the user which function needs Kiln Pro, ask them to sign in at `http://localhost:8757/settings/providers/kiln_pro`, then try again.
 - **No provider is connected for the model** (the model info endpoints show the status `not_connected`). Name the provider and ask the user to connect it at `http://localhost:8757/settings/providers`, or offer a model whose status is `ready`.
 
+A stored-example prompt may contain repaired or highly rated examples selected from the task's dataset. A generated prompt does not establish that its examples belong to train. When their split is unknown, use a prompt without stored examples for tuning. See `references/knowledge/train_val_test.md`.
+
 ## How to read the shared documents
 
 The knowledge of `references/improving_agents/index.md` and

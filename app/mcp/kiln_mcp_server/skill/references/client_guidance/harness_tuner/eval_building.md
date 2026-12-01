@@ -16,10 +16,10 @@ Eval building is **experimental, off by default, and not recommended**. An eval 
 
 ## Where the rules live
 
-Kiln Harness Tuner's own instructions hold the rules of this mode, and they win where this file disagrees with them (`SKILL.md`, "Who reads this skill"):
+When the candidate dispatcher assigns a gated job, the planner reads `references/client_guidance/harness_tuner/batch_plan.md` and the eval builder reads `references/client_guidance/harness_tuner/eval_build.md`. The gateway baseline uses its installed instructions:
 
 - its batch-plan role and batch-selection skill: when to plan an `eval_only` item or a fix with `needs_eval: true`;
-- its eval-build role (`agents/eval_build.md`): how to build the eval. Kiln Harness Tuner has no eval-build skill, on purpose.
+- its eval-build role (`agents/eval_build.md`): how to build the eval. The dispatcher supplies the structured contract and enforces the opt-in gate.
 
 This file holds the rules that the shared Kiln documents point to, so that they have one home.
 

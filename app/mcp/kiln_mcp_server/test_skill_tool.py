@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -192,3 +194,44 @@ def test_description_is_100_to_150_words_and_front_loaded():
     assert 100 <= len(SKILL_TOOL_DESCRIPTION.split()) <= 150
     trigger_rule = "that is a request to call this tool."
     assert SKILL_TOOL_DESCRIPTION.index(trigger_rule) + len(trigger_rule) <= 500
+
+
+async def test_shipped_tuner_procedures_and_their_references_are_readable():
+    from kiln_mcp_server.skill_files import get_index
+
+    server = make_mcp(get_index())
+    base = "references/client_guidance/harness_tuner/"
+    expected = {
+        "preflight": "/ping",
+        "describe_eval": "EvalDescription",
+        "baseline_review": "BaselineReviewResult",
+        "batch_plan": "BatchPlan",
+        "create_experiment_rc": "RcBuildResult",
+        "probe": "ProbeResult",
+        "analyze_experiment_results": "ExperimentResult",
+        "promote_best": "PromotionDecision",
+        "report_writer": "ReportMarkdown",
+        "eval_build": "--experimental-eval-building",
+        "generality_review": "GeneralityReviewResult",
+        "integrity_review": "IntegrityReviewResult",
+    }
+    async with create_connected_server_and_client_session(server._mcp_server) as client:
+
+        async def read(path):
+            response = await client.call_tool(SKILL_TOOL_NAME, {"path": path})
+            assert not response.isError, path
+            content = response.content[0]
+            assert isinstance(content, TextContent)
+            return content.text
+
+        assert base + "index.md" in await read("SKILL.md")
+        listing = await read(base + "index.md")
+        references = set()
+        for job, contract in expected.items():
+            path = f"{base}{job}.md"
+            assert path in listing
+            procedure = await read(path)
+            assert contract in procedure
+            references.update(re.findall(r"references/[\w./-]+\.md", procedure))
+        for path in sorted(references):
+            assert (await read(path)).strip()

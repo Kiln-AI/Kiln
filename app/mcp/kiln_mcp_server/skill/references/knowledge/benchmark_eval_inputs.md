@@ -68,7 +68,7 @@ The `run_comparison` / `run_calibration` endpoints behind the app's Run button a
 
 ## Reading scores: use score_summary, not the batch summary
 
-`score_summary` and `eval_results_summary` read the test split, for a report of where the benchmark stands; an experiment reads train and val with the results call (`references/knowledge/train_val_test.md`).
+Set the `split` query parameter on `score_summary` and `eval_results_summary` to train or val. Default access refuses the implicit test split. Give the user the Compare link for test scores. Read per-item results on train (`references/knowledge/train_val_test.md`).
 
 - `GET .../evals/{eid}/eval_config/{ecid}/score_summary` **fully supports benchmark evals** — scores are keyed by run config and mean per score key, completion measured against the EvalInput count.
 - `GET .../eval_results_summary` (the batch scorecard endpoint) includes EvalInput-backed evals (`dataset_size` counts matching EvalInputs). If it returns empty `evals_by_id` on a benchmark task you are on an older server — fall back to looping `score_summary` over the benchmark evals' default configs.
