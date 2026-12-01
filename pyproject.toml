@@ -64,7 +64,7 @@ exclude = [
 "app/harness-tuner/**" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ty.src]
-exclude = ["app/harness-tuner/**", ".worktrees", "**/test_*.py", "app/desktop/build/**", "app/web_ui/**", "**/.venv", "**/kiln_ai_server_client/**"]
+exclude = ["app/harness-tuner/src/kiln_harness_tuner/agent_files/**", ".worktrees", "**/test_*.py", "app/desktop/build/**", "app/web_ui/**", "**/.venv", "**/kiln_ai_server_client/**"]
 
 [tool.ty.environment]
 extra-paths = ["./libs/core/typings"]

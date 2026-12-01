@@ -842,7 +842,7 @@ class MemoryWriter:
             memory_id, record_view = stored.get(key, (None, None))
             keeps = record_view is not None and not record_view.lifted
             count = len(arms)
-            if keeps and record_view.failures > count:
+            if record_view is not None and keeps and record_view.failures > count:
                 # The arms' records are gone: the dropped record has the count.
                 count, arms = record_view.failures, list(record_view.arms)
             won = wins.get(key, 0)
@@ -1158,6 +1158,7 @@ class MemoryWriter:
                 experiment_suffix(ExperimentState.RUNNING),
             )
         else:
+            assert work.eval_id is not None
             opening = FixOpening(
                 hypothesis=work.hypothesis,
                 predicted_effect=work.predicted_effect,

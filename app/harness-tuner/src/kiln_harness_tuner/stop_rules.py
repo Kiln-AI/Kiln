@@ -797,7 +797,7 @@ def _not_better(rule: StopRule, ev: Evidence) -> Stop | None:
         method="paired_drive",
         split="train",
         planned=ev.timing_planned or None,
-        metric=metric,  # type: ignore[arg-type]
+        metric=metric,
     )
     from kiln_harness_tuner.latency import MIN_PAIRS
 
@@ -823,7 +823,7 @@ def _not_better(rule: StopRule, ev: Evidence) -> Stop | None:
             cand,
             method="paired_drive",
             split="train",
-            metric=metric,  # type: ignore[arg-type]
+            metric=metric,
         )
         if clearly_slower(vs):
             return Stop(rule, vs.n_items, slower_than_parent_verdict(vs))

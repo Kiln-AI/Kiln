@@ -331,7 +331,7 @@ class EvalJobDriver:
         return self._config_ids[eval_id]
 
     @contextlib.asynccontextmanager
-    async def _held_slot(self):  # type: ignore[no-untyped-def]
+    async def _held_slot(self):
         if self._slot is None:
             yield
             return

@@ -367,14 +367,15 @@ class FakeKiln:
         self.job_behaviors: dict[tuple[str, str, str], list[str]] = {}
         self.job_errors: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
         self.job_error_behaviors: dict[tuple[str, str, str], list[str]] = {}
-        self.job_progress: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+        self.job_progress: dict[
+            str | tuple[str, str, str], dict[str, Any] | list[dict[str, Any]]
+        ] = {}
         # Per-wait queue of JobError objects stamped onto a "fail" behavior's
         # record (`{"error": "<summary>", "detail": …}` — the job-LEVEL
         # failure summary, distinct from the per-item error log above).
         self.job_record_errors: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
         self.job_error_fetches: list[str] = []
         self.job_cancels: list[str] = []  # POST /api/jobs/{id}/cancel, in order
-        self.job_progress: dict[str, dict[str, Any]] = {}  # GET /api/jobs/{id}
         self.results_behaviors: dict[tuple[str, str, str], list[str]] = {}
         # `stats_response` overrides BOTH operations when a test sets it;
         # left None, the route serves the real per-operation shape below.
@@ -449,11 +450,11 @@ class FakeKiln:
         # ---- memory store ----
         self.memories: dict[str, dict[str, Any]] = {}
         self.memory_posts: list[dict[str, Any]] = []
-        self.memory_patches: list[tuple[str, dict[str, Any]]] = []
+        self.memory_patches: list[tuple[str, dict[str, Any] | None]] = []
         self.memory_deletes: list[str] = []
         # per-memory-id queues of "http500" behaviors consumed on PATCH/DELETE
         self.memory_patch_behaviors: dict[str, list[str]] = {}
-        self.memory_patch_retries: list[bool] = []
+        self.memory_patch_retries: list[bool | None] = []
         self.memory_delete_behaviors: dict[str, list[str]] = {}
         # POSTs have no id to key on yet, so their queues are keyed by a TAG
         # in the posted body — scoping a failure to the record under test
@@ -679,7 +680,7 @@ class FakeKiln:
         body: Any | None = None,
         *,
         timeout_secs: float | None = None,
-        retries: bool = True,
+        retries: bool | None = True,
     ) -> Any:
         self.calls.append((method, url_path, query_params, body))
         if self.tool_servers or self.sub_tasks:
@@ -700,13 +701,16 @@ class FakeKiln:
                 "components": {"schemas": {"EvalJobParams": {"properties": properties}}}
             }
         if url_path == "/api/jobs/evals/run":
+            assert isinstance(body, dict)
             return self._create_job(body)
         if url_path == "/api/jobs/wait":
             self.wait_requests.append(
                 {"body": body, "timeout_secs": timeout_secs, "retries": retries}
             )
+            assert isinstance(body, dict)
             return await self._wait_job(body)
         if url_path == "/api/statistics":
+            assert isinstance(body, dict)
             self.stats_bodies.append(body)
             if self.stats_responses:
                 return self.stats_responses.pop(0)
@@ -722,10 +726,12 @@ class FakeKiln:
             # lines; `job_progress` scripts it per job id.
             if match["jid"] not in self._jobs:
                 raise KilnAPIError(method, url_path, 404, {"detail": "no such job"})
+            progress = self.job_progress.get(match["jid"], {})
+            assert isinstance(progress, dict)
             return {
                 "id": match["jid"],
                 "status": "running",
-                "progress": dict(self.job_progress.get(match["jid"], {})),
+                "progress": dict(progress),
             }
 
         match = _JOB_CANCEL_PATH.match(url_path)
@@ -756,7 +762,7 @@ class FakeKiln:
                 self._rc_key(match["rcid"], match["ecid"]),
                 (query_params or {}).get("split", "test"),
             )
-            self.results_queries.append((*key, query_params))
+            self.results_queries.append((key[0], key[1], key[2], query_params))
             queue = self.results_behaviors.get(key)
             if queue and queue.pop(0) == "http500":
                 raise KilnAPIError(method, url_path, 500, {"detail": "flaky results"})
@@ -957,6 +963,7 @@ class FakeKiln:
                         lost_reply = True
                 self._reject_multiline_overview(method, url_path, body)
                 self._reject_over_cap_writes(method, url_path, body)
+                assert isinstance(body, dict)
                 self.memory_posts.append(body)
                 memory_id = self.add_memory(
                     overview=body["overview"],
@@ -1139,7 +1146,7 @@ class FakeKiln:
                     self.results[key] = [*self.results.get(key, []), *fresh]
                 record = {"status": "succeeded", "progress": {"error": 0}}
         progress_queue = self.job_progress.get(key)
-        if progress_queue:
+        if isinstance(progress_queue, list) and progress_queue:
             record["progress"] = progress_queue.pop(0)
         return [{"id": body["ids"][0], **record}]
 

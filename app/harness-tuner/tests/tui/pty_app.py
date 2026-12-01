@@ -13,18 +13,24 @@ the app before it reports.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import os
 import sys
 import time
 import warnings
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from rich.console import Console
 
 from kiln_harness_tuner import cli
 from kiln_harness_tuner.logbook import configure_run_logging
 from kiln_harness_tuner.onboarding import OnboardingStopped, StartReport
 from kiln_harness_tuner.onboarding.flow import START, START_QUESTION
-from kiln_harness_tuner.onboarding.terminal import EXIT_ACTION
+from kiln_harness_tuner.onboarding.terminal import EXIT_ACTION, Terminal
 from kiln_harness_tuner.status import RunStatusTracker
 from kiln_harness_tuner.tui.entry import run_app
 from kiln_harness_tuner.wave_log import FanoutLog
@@ -39,9 +45,18 @@ RERUN = (
 STRAY = ("STRAY-FD1", "STRAY-FD2", "STRAY-PRINT", "STRAY-STDERR", "STRAY-WARN")
 
 
-def fake_prepare_start(args, _argv, *, report, terminal, **_kwargs):
+def fake_prepare_start(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+    *,
+    report: Callable[[StartReport], None] | None = None,
+    terminal: Terminal | None = None,
+    **_kwargs: Any,
+) -> argparse.Namespace:
+    assert report is not None
     if BEHAVIOR == "ask":
         menu = [START, EXIT_ACTION]
+        assert terminal is not None
         if terminal.act(START_QUESTION, menu) is EXIT_ACTION:
             raise OnboardingStopped(1)
     report(
@@ -57,7 +72,13 @@ def fake_prepare_start(args, _argv, *, report, terminal, **_kwargs):
     return args
 
 
-async def fake_run(args, *, display=None, ask_owner=None):
+async def fake_run(
+    args: argparse.Namespace,
+    *,
+    display: cli.DisplayFactory | None = None,
+    ask_owner: cli.OwnerAsker | None = None,
+) -> str:
+    assert display is not None
     run_dir = WORK / "run"
     cli._RUN_PROGRESS.cli_checked = True
     cli._RUN_PROGRESS.run_dir = run_dir
@@ -69,7 +90,7 @@ async def fake_run(args, *, display=None, ask_owner=None):
         guidance="",
         clock=time.monotonic,
     )
-    log = FanoutLog(tracker, display(tracker, None))
+    log = FanoutLog(tracker, display(tracker, Console()))
     try:
         log.event(
             "run_start",
@@ -103,22 +124,24 @@ async def fake_run(args, *, display=None, ask_owner=None):
 def main() -> int:
     global WORK, BEHAVIOR
     WORK, BEHAVIOR = Path(sys.argv[1]), sys.argv[2]
-    cli.prepare_start = fake_prepare_start
-    cli._run = fake_run
-    argv = ["--project-path", str(WORK), "--project-id", "424242975950"]
-    argv += ["--task-id", "424242783061"]
-    if BEHAVIOR == "ask":
-        return cli.main(argv)
-    parser = cli.build_parser()
-    args = parser.parse_args(argv)
-    cli.validate_args(parser, args)
-    return run_app(
-        args,
-        argv,
-        parser,
-        "app",
-        finish=lambda body: cli._finish(body, kiln_host=args.kiln_host),
-    )
+    with (
+        patch.object(cli, "prepare_start", fake_prepare_start),
+        patch.object(cli, "_run", fake_run),
+    ):
+        argv = ["--project-path", str(WORK), "--project-id", "424242975950"]
+        argv += ["--task-id", "424242783061"]
+        if BEHAVIOR == "ask":
+            return cli.main(argv)
+        parser = cli.build_parser()
+        args = parser.parse_args(argv)
+        cli.validate_args(parser, args)
+        return run_app(
+            args,
+            argv,
+            parser,
+            "app",
+            finish=lambda body: cli._finish(body, kiln_host=args.kiln_host),
+        )
 
 
 if __name__ == "__main__":

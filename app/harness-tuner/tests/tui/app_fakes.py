@@ -7,11 +7,12 @@ import argparse
 import asyncio
 import threading
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from pathlib import Path
 from queue import SimpleQueue
 from typing import Any
 
+from textual.app import App
 from textual.pilot import Pilot
 
 from kiln_harness_tuner.onboarding import OnboardingStopped
@@ -43,7 +44,7 @@ async def until(pilot: Pilot[Any], condition: Callable[[], bool], timeout=5.0) -
         await pilot.pause(0.02)
 
 
-def prompt_part(app: TunerApp) -> Any:
+def prompt_part(app: App[Any]) -> Any:
     """The prompt that has the focus now, or None: keys reach a prompt only
     once it has the focus."""
     node = app.focused
@@ -174,7 +175,7 @@ class HeadlessTakeover:
 
     def __init__(
         self,
-        script: Callable[[Pilot[Any]], Awaitable[None]] | None = None,
+        script: Callable[[Pilot[Any]], Coroutine[Any, Any, None]] | None = None,
         *,
         stray: Path | None = None,
     ):

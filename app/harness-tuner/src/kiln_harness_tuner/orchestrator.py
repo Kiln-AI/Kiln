@@ -1880,7 +1880,7 @@ async def _run_promotion_gate(
         ctx.log.event(
             "promotion_blocked",
             winner_rc_id=decision.winner_rc_id,
-            reasons=[str(winner_table.tie.gain_unverified)],  # type: ignore[union-attr]
+            reasons=[str(winner_table.tie.gain_unverified)],
         )
         return None
     if winner_table is not None and winner_table.unverified is not None:
@@ -4511,7 +4511,7 @@ def _landed_issue_ids(winner: GateCandidate) -> list[str]:
     assert isinstance(item, ExperimentItem)
     work = item.work
     result = winner.outcome.result
-    outcomes = (result and result.per_ingredient_outcomes) or []
+    outcomes = (result.per_ingredient_outcomes or []) if result is not None else []
     if isinstance(work, FixWork):
         declared = {row.issue_memory_id: row.landed for row in outcomes}
         if declared.get(work.issue_memory_id, True):
@@ -4695,7 +4695,7 @@ def _rejection_reason(
     table = next((t for t in tables if t.rc_id == candidate.rc_id), None)
     if table is not None and table.unverified is not None:
         return ValRejection(ValRejectionKind.UNVERIFIED)
-    if table is not None and _tie_only(table) and not table.tie.not_worse:  # type: ignore[union-attr]
+    if table is not None and _tie_only(table) and not table.tie.not_worse:
         # The gain test could not judge it, and the tie test did not keep it
         # (or did not run): "unverified", as for any candidate this thin.
         return ValRejection(ValRejectionKind.UNVERIFIED)

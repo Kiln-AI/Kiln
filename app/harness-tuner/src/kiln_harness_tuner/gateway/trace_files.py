@@ -141,7 +141,8 @@ def _calls(message: dict[str, Any]) -> list[tuple[str, str, str]]:
     for call in message.get("tool_calls") or []:
         if not isinstance(call, dict):
             continue
-        fn = call.get("function") if isinstance(call.get("function"), dict) else {}
+        fn = call.get("function")
+        fn = fn if isinstance(fn, dict) else {}
         args = fn.get("arguments", "")
         out.append(
             (
@@ -342,9 +343,8 @@ def _messages_text(messages: list[dict[str, Any]], system_path: Path | None) -> 
             continue
         if role == "assistant":
             turn += 1
-            usage = (
-                message.get("usage") if isinstance(message.get("usage"), dict) else {}
-            )
+            usage = message.get("usage")
+            usage = usage if isinstance(usage, dict) else {}
             bits = [f"turn {turn}"]
             bits += [
                 f"{k}={_value(_number(usage.get(k)))}"
@@ -628,8 +628,10 @@ class TraceWriter:
         """One train task run's trace (get_task_run, run_task)."""
         folder = self.root / TASK_RUNS
         run_id = str(run.get("id") or "unknown")
-        usage = run.get("usage") if isinstance(run.get("usage"), dict) else {}
-        out = run.get("output") if isinstance(run.get("output"), dict) else {}
+        usage = run.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        out = run.get("output")
+        out = out if isinstance(out, dict) else {}
         output = out.get("output") if isinstance(out, dict) else None
         return self._write(
             folder,

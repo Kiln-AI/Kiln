@@ -806,7 +806,7 @@ async def read_sub_agent_usage(
             # Kiln's own figure for the call: it holds the nested calls.
             unread -= 1
             add(sub_call.usage)
-        elif saved is not None:
+        elif isinstance(sub_run, Mapping) and saved is not None:
             unread -= 1
             add(saved)
             if not cost_measured(sub_run, NO_REACH):

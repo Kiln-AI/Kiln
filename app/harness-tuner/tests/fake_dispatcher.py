@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from kiln_harness_tuner.schemas import (
     AgentResult,
     BaselineReviewResult,
+    ErrorClass,
     ErrorInfo,
     EvalDescription,
     GeneralityReviewResult,
@@ -40,7 +41,9 @@ def expected(detail: str, data=None) -> AgentResult:
     return AgentResult(status="failed_expected", data=data, detail=detail)
 
 
-def infra(error_class: str = "provider_error", detail: str = "boom") -> AgentResult:
+def infra(
+    error_class: ErrorClass = "provider_error", detail: str = "boom"
+) -> AgentResult:
     return AgentResult(
         status="failed_infra",
         data=None,
@@ -50,6 +53,7 @@ def infra(error_class: str = "provider_error", detail: str = "boom") -> AgentRes
 
 class FakeDispatcher:
     def __init__(self) -> None:
+        self.on_session_end: Callable[[str, str], None] | None = None
         self.queues: dict[str, list] = defaultdict(list)
         self.calls: list[tuple[str, BaseModel]] = []
         self.preflight_calls = 0

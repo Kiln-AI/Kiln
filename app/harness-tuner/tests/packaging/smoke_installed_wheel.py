@@ -239,7 +239,7 @@ def check_wheel(wheel: Path, version: str) -> bytes:
 def which(name: str) -> str:
     path = shutil.which(name)
     if path is None:
-        fail("tools", f"`{name}` is not on PATH")
+        return fail("tools", f"`{name}` is not on PATH")
     return path
 
 
@@ -578,7 +578,7 @@ def dry_preflight(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument(
         "--dist", type=Path, required=True, help="the folder `uv build` wrote"
     )

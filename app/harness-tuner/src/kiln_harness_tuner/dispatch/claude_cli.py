@@ -711,7 +711,9 @@ _OPENER_RE = re.compile(r"^[ \t]*```json[ \t]*$", re.MULTILINE)
 
 def _extract_envelope(
     result_text: str, output_model: type[M]
-) -> tuple[tuple[str, M | None, str | None] | None, str | None]:
+) -> tuple[
+    tuple[Literal["ok", "failed_expected"], M | None, str | None] | None, str | None
+]:
     """Validate the agent's FINAL fenced ```json block (the contract — never an
     earlier draft: a superseded but schema-valid draft must not silently win
     over a broken final answer; that failure belongs to the repair retry).
@@ -1448,22 +1450,23 @@ class ClaudeCliDispatcher:
                 if isinstance(outcome, ErrorInfo):
                     return self._failed_infra(output_model, outcome, usage)
                 parsed, parse_error, _ = outcome
-            if parsed is None:
-                return self._failed_infra(
-                    output_model,
-                    ErrorInfo(
-                        error_class="parse_failure",
-                        detail=parse_error or "unparseable agent output",
-                    ),
-                    usage,
-                )
+        if parsed is None:
+            return self._failed_infra(
+                output_model,
+                ErrorInfo(
+                    error_class="parse_failure",
+                    detail=parse_error or "unparseable agent output",
+                ),
+                usage,
+            )
 
         status, data, detail = parsed
         if content_budget is not None and data is not None and session_id:
             data, usage = await self._shorten(
                 agent, label, output_model, usage, session_id, data, content_budget
             )
-        return AgentResult[output_model](
+        # Pydantic specializes the envelope with the concrete response model at runtime.
+        return AgentResult[output_model](  # ty: ignore[invalid-type-form]
             status=status, data=data, detail=detail, usage=usage
         )
 
@@ -1474,9 +1477,9 @@ class ClaudeCliDispatcher:
         output_model: type[M],
         usage: Usage,
         session_id: str,
-        data: M | None,
+        data: M,
         budget: int,
-    ) -> tuple[M | None, Usage]:
+    ) -> tuple[M, Usage]:
         """Ask the session to bring `memory_content` within `budget`, up to
         `SHORTEN_TURNS` times. Only the new `memory_content` is taken from a
         reply: the verdict stays as the session first gave it. A turn that
@@ -1539,7 +1542,11 @@ class ClaudeCliDispatcher:
         timeout_secs: float | None = None,
     ) -> tuple[
         ErrorInfo
-        | tuple[tuple[str, M | None, str | None] | None, str | None, str | None],
+        | tuple[
+            tuple[Literal["ok", "failed_expected"], M | None, str | None] | None,
+            str | None,
+            str | None,
+        ],
         Usage,
     ]:
         """One subprocess round: returns either an infra ErrorInfo or
@@ -1823,6 +1830,7 @@ class ClaudeCliDispatcher:
     def _failed_infra(
         output_model: type[M], error: ErrorInfo, usage: Usage
     ) -> AgentResult[M]:
-        return AgentResult[output_model](
+        # Pydantic specializes the envelope with the concrete response model at runtime.
+        return AgentResult[output_model](  # ty: ignore[invalid-type-form]
             status="failed_infra", data=None, error=error, usage=usage
         )

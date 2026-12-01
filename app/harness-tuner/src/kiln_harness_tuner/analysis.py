@@ -237,7 +237,7 @@ class KilnApi(Protocol):
         body: Any | None = None,
         *,
         timeout_secs: float | None = None,
-        retries: bool = True,
+        retries: bool | None = True,
     ) -> Any: ...
 
 
@@ -679,7 +679,7 @@ def row_net_items(row: PerEvalResult) -> float | None:
         return None
     spec = ScoreSpec(
         key=row.score_key,
-        type=row.score_type,  # type: ignore[arg-type]
+        type=row.score_type,
         direction=row.direction or "higher_is_better",  # type: ignore[arg-type]
     )
     change = normalize(row.candidate_score, spec) - normalize(row.baseline_score, spec)

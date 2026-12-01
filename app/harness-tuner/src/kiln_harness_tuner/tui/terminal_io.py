@@ -90,7 +90,9 @@ class TTYDriver(LinuxDriver):
     def on(cls, tty: TTYFile) -> type[TTYDriver]:
         """This driver class, drawing on `tty`. Textual makes the driver
         itself, from the class."""
-        return type(cls.__name__, (cls,), {"tty": tty})
+        driver = type(cls.__name__, (cls,), {"tty": tty})
+        assert issubclass(driver, TTYDriver)
+        return driver
 
     def __init__(
         self,

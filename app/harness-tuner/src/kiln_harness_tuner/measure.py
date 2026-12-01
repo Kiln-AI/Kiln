@@ -247,7 +247,7 @@ def stored_rows_on_disk(
     read once per run (`Ctx.eval_run_index`): a stored row does not change."""
     from kiln_harness_tuner.quarantine import task_dirs
 
-    index: dict[str, Any] = getattr(ctx, "eval_run_index", None)
+    index: dict[str, Any] | None = getattr(ctx, "eval_run_index", None)
     if index is None:
         index = {}
     rows: list[tuple[str, str, dict[str, Any]]] = []
@@ -1124,11 +1124,11 @@ async def _measure(
             assert s.budget is not None
             if s.spend + projected > s.budget.usd + 1e-9:
                 cap(s)
-            elif getattr(ctx, "budget_usd", None) is not None:
+            elif (run_budget := getattr(ctx, "budget_usd", None)) is not None:
                 # the run as a whole: the booked spend, the other candidates'
                 # holds and this chunk stay inside --budget-usd
                 left = (
-                    ctx.budget_usd
+                    run_budget
                     - booked_spend(ctx)
                     - held_budget(ctx, excluding=s.hold_key)
                 )

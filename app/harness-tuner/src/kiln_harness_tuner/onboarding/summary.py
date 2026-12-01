@@ -168,7 +168,10 @@ def summary_lines(
     return [
         *lines,
         ("Improve", objective_text(answers.objective)),
-        ("Models", models_text(answers, baseline and baseline.model_text)),
+        (
+            "Models",
+            models_text(answers, baseline.model_text if baseline is not None else None),
+        ),
         *stated,
         ("Guidance", guidance_text(answers.guidance)),
         ("Agents", agents_text(answers.agent_cli)),

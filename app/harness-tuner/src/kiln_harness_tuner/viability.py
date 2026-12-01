@@ -179,7 +179,7 @@ def _screen_result(
         hard_n=(block.failing + block.guards) if block else 0,
         hard_lost=block.broke if block else 0,
         hard_fixed=block.fixed if block else 0,
-        verdict=verdict,  # type: ignore[arg-type]
+        verdict=verdict,
         reason=(
             m.stop_line
             if m.status == "stopped"

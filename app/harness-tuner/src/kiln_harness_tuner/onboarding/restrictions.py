@@ -192,17 +192,18 @@ def ask_restrictions(
     while True:
         try:
             if stage == 0:
+                choices: list[Option[str]] = [
+                    Option(NONE, "No restrictions"),
+                    Option(
+                        SET,
+                        "Set restrictions…",
+                        description="Providers, the origin of the models,"
+                        " zero data retention, tools that must not change.",
+                    ),
+                ]
                 choice = terminal.pick(
                     RESTRICTIONS_QUESTION,
-                    [
-                        Option(NONE, "No restrictions"),
-                        Option(
-                            SET,
-                            "Set restrictions…",
-                            description="Providers, the origin of the models,"
-                            " zero data retention, tools that must not change.",
-                        ),
-                    ],
+                    choices,
                     hint=RESTRICTIONS_HINT,
                     default=SET if current else NONE,
                     back=back,

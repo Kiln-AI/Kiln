@@ -8,6 +8,7 @@ protocol.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
 from kiln_harness_tuner.schemas import (
@@ -40,6 +41,8 @@ from kiln_harness_tuner.schemas import (
 
 @runtime_checkable
 class AgentDispatcher(Protocol):
+    on_session_end: Callable[[str, str], None] | None
+
     async def preflight(self) -> Usage:
         """Once per run, before any paid work: prove the agents' tool lane
         (the loop gateway's `ping` operation through its MCP server).

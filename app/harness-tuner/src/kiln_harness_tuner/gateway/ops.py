@@ -437,7 +437,8 @@ def _output_text(run: dict[str, Any]) -> str | None:
 def _rag_part(value: Any) -> m.RagPart | None:
     if not isinstance(value, dict):
         return None
-    props = value.get("properties") if isinstance(value.get("properties"), dict) else {}
+    props = value.get("properties")
+    props = props if isinstance(props, dict) else {}
     return m.project(m.RagPart, value, properties=props)
 
 
@@ -558,7 +559,7 @@ class Gateway:
                 self.call,
                 self.s.project_id,
                 self.s.task_id,
-                slot=(lambda: semaphore) if semaphore is not None else None,  # type: ignore[arg-type,return-value]
+                slot=(lambda: semaphore) if semaphore is not None else None,
             )
         return self._job_driver
 
@@ -657,7 +658,8 @@ class Gateway:
             "GET", f"{self.s.base}/evals/{req.eval_id}/eval_config/{req.eval_config_id}"
         )
         row = row if isinstance(row, dict) else {}
-        props = row.get("properties") if isinstance(row.get("properties"), dict) else {}
+        props = row.get("properties")
+        props = props if isinstance(props, dict) else {}
         return m.project(m.EvalConfigView, row, properties=dict(props))
 
     async def list_specs(self, req: m.NoArgs) -> list[m.SpecView]:
@@ -803,7 +805,8 @@ class Gateway:
         }
         kinds: dict[str, int] = {}
         for i in failures:
-            kind = noted[i].kind if noted[i] is not None else failure_cards.UNREAD
+            note = noted[i]
+            kind = note.kind if note is not None else failure_cards.UNREAD
             kinds[kind] = kinds.get(kind, 0) + 1
         if req.item_ids:
             asked = list(dict.fromkeys(req.item_ids))
@@ -911,7 +914,10 @@ class Gateway:
             matching_success=success,
             trace_path=view.trace_path,
             trace_summary=view.trace_summary,
-            **shown,
+            input=shown["input"],
+            output=shown["output"],
+            expected=shown["expected"],
+            judge_reason=shown["judge_reason"],
         )
 
     async def _row_reach(
@@ -933,13 +939,11 @@ class Gateway:
         writer: TraceWriter | None,
         reach: SubAgentReach,
     ) -> m.TrainResultRow:
-        usage = (
-            row.get("task_run_usage")
-            if isinstance(row.get("task_run_usage"), dict)
-            else {}
-        )
+        usage = row.get("task_run_usage")
+        usage = usage if isinstance(usage, dict) else {}
         timed, costed = latency_measured(row, reach), cost_measured(row, reach)
-        raw_scores = row.get("scores") if isinstance(row.get("scores"), dict) else {}
+        raw_scores = row.get("scores")
+        raw_scores = raw_scores if isinstance(raw_scores, dict) else {}
         scores = {
             str(k): (float(v) if isinstance(v, (int, float)) else None)
             for k, v in raw_scores.items()
@@ -1011,7 +1015,8 @@ class Gateway:
         return self._run_view(run, item)
 
     def _run_view(self, run: dict[str, Any], item: str | None) -> m.TaskRunView:
-        out = run.get("output") if isinstance(run.get("output"), dict) else {}
+        out = run.get("output")
+        out = out if isinstance(out, dict) else {}
         props = (
             (out.get("source") or {}).get("properties")
             if isinstance(out.get("source"), dict)
@@ -3100,7 +3105,8 @@ class Gateway:
             },
         )
         row = row if isinstance(row, dict) else {}
-        scores = row.get("scores") if isinstance(row.get("scores"), dict) else {}
+        scores = row.get("scores")
+        scores = scores if isinstance(scores, dict) else {}
         return m.JudgeTest(
             scores={
                 str(k): (float(v) if isinstance(v, (int, float)) else None)

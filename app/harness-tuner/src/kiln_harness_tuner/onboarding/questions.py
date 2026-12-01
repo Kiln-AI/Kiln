@@ -172,7 +172,9 @@ def _optional(parse: Callable[[str], T]) -> Callable[[str], T | None]:
 
 def number_text(value: float) -> str:
     """A number as it would be typed: `50` or `12.5`, never `50.0`."""
-    return str(int(value)) if value.is_integer() else repr(value)
+    return (
+        str(int(value)) if isinstance(value, int) or value.is_integer() else repr(value)
+    )
 
 
 def budget_text(budget: float | None) -> str:

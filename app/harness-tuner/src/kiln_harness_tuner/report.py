@@ -15,7 +15,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kiln_harness_tuner.items import LOOP_DISPATCH_BACKOFFS, call_with_retries
 from kiln_harness_tuner.memory_schema import (
@@ -1433,7 +1433,7 @@ def render_owner_questions_appendix(status: RunStatus) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _cost_cells(c: object) -> str:
+def _cost_cells(c: dict[str, Any] | None) -> str:
     if not isinstance(c, dict) or c.get("median_ratio") is None:
         return " — | — | — |"
     return (

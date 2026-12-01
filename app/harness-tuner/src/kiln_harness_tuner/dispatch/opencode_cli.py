@@ -57,6 +57,7 @@ import logging
 import os
 import subprocess
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -110,7 +111,9 @@ def path_patterns(path: Path, worktree: Path | None) -> list[str]:
     return [f"{relative}/**", f"{path.as_posix()}/**"]
 
 
-def tool_output_patterns(worktree: Path | None, environ: dict[str, str]) -> list[str]:
+def tool_output_patterns(
+    worktree: Path | None, environ: Mapping[str, str]
+) -> list[str]:
     """The rule patterns for the files OpenCode writes when it truncates a
     tool's output (`<XDG data>/opencode/tool-output/tool_<id>`): the
     truncated answer names one, and the agent reads the rest from it.

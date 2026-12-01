@@ -112,13 +112,18 @@ class FakeClock:
         return self._values[0]
 
 
+class RecordingCtx(Ctx):
+    sleeps: list[float]
+    analyzer_sleeps: list[float]
+
+
 def make_ctx(
     kiln: FakeKiln | None = None,
     dispatcher: FakeDispatcher | None = None,
     clock: FakeClock | None = None,
     gate_agent: str = "always",
     eval_building: bool = False,
-) -> Ctx:
+) -> RecordingCtx:
     """`gate_agent` defaults to "always" here (production: "auto") so the
     many tests that pin the promote AGENT's mechanics keep scripting it; the
     code-rule path has its own tests under `gate_agent="auto"`.
@@ -138,7 +143,7 @@ def make_ctx(
     async def record_analyzer_sleep(secs: float) -> None:
         analyzer_sleeps.append(secs)
 
-    ctx = Ctx(
+    ctx = RecordingCtx(
         dispatch=dispatcher if dispatcher is not None else FakeDispatcher(),
         kiln=kiln,
         memory=MemoryWriter(kiln, project_id="p1", task_id="t1", now=lambda: FIXED_NOW),

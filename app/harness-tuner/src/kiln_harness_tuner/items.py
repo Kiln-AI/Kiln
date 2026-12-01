@@ -2752,7 +2752,7 @@ async def _label_spreads(
             evals.append((eval_id, ctx.analyzer.default_eval_config_id(eval_def)))
         rows: list[LabelSpread] = []
         for rc, role in ((rc_id, "candidate"), (parent_rc_id, "parent")):
-            found = await run_config_spreads(ctx, rc, role, evals)  # type: ignore[arg-type]
+            found = await run_config_spreads(ctx, rc, role, evals)
             if role == "candidate":
                 log_spreads(ctx, rc, "candidate", found, load_setup(ctx).note)
             rows += found

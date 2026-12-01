@@ -34,6 +34,9 @@ class SpendTotal(Protocol):
     @property
     def total(self) -> float: ...
 
+    @property
+    def agent_tokens(self) -> int: ...
+
 
 @dataclass
 class RunProgress:

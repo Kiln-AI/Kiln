@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from kiln_harness_tuner.gateway.trace_files import parse_trace, trace_stats
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.knowledge import load
+from kiln_harness_tuner.knowledge.schema import SmellMeta
 from kiln_harness_tuner.memory_schema import (
     AUDITED_RC_TAG_PREFIX,
     SMELL_TAG_PREFIX,
@@ -579,7 +580,7 @@ def _smells_for_a_reader() -> frozenset[str] | None:
         return frozenset(
             doc.id
             for doc in load().by_kind("smells")
-            if doc.meta is not None and "agent" in doc.meta.detected_by
+            if isinstance(doc.meta, SmellMeta) and "agent" in doc.meta.detected_by
         )
     except Exception:  # `_smell_titles` emits the event for the same failure
         return None

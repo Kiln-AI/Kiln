@@ -333,7 +333,7 @@ class MultiPicker(PromptPart[PickMany]):
         # The filter has the focus, so Tab would move the focus: this takes
         # it first. Space is the filter's own (`MarkInput`); this names it
         # in the footer.
-        Binding("space", "toggle", "Mark"),
+        Binding("space", "toggle_mark", "Mark"),
         Binding("tab", "facet(1)", "Next provider", priority=True),
         Binding("shift+tab", "facet(-1)", "Previous provider", priority=True),
         Binding("escape", "clear_filter", "Clear filter"),
@@ -451,7 +451,7 @@ class MultiPicker(PromptPart[PickMany]):
         self.facet = (self.facet + step) % len(self.facets)
         self._show()
 
-    def action_toggle(self) -> None:
+    def action_toggle_mark(self) -> None:
         self._toggle(self.query_one(OptionList).highlighted_option)
 
     def _toggle(self, row: Row | None) -> None:
@@ -483,7 +483,7 @@ class MultiPicker(PromptPart[PickMany]):
     @on(MarkInput.Mark)
     def _mark(self, event: MarkInput.Mark) -> None:
         event.stop()
-        self.action_toggle()
+        self.action_toggle_mark()
 
     @on(OptionList.OptionSelected)
     def _clicked(self, event: OptionList.OptionSelected) -> None:

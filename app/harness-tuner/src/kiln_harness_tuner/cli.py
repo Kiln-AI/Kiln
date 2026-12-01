@@ -200,10 +200,11 @@ def make_dispatcher(
     effort. `agents_dir` is the folder `install_for_run` installed that CLI's
     skills and instructions into."""
     cls, bin_kw = DISPATCHERS[agent_cli.kind]
+    executable: dict[str, Any] = {bin_kw: agent_cli.bin}
     return cls(
         target,
         agents_dir,
-        **{bin_kw: agent_cli.bin},
+        **executable,
         cli_options=agent_cli.options,
         default_model=agent_cli.model,
         default_effort=agent_cli.effort,
@@ -272,7 +273,7 @@ class _Parser(argparse.ArgumentParser):
                 self.option_dests[option] = info
         return action
 
-    def parse_known_args(  # type: ignore[override]
+    def parse_known_args(
         self, args: Sequence[str] | None = None, namespace: Any = None
     ) -> tuple[argparse.Namespace, list[str]]:
         given = sys.argv[1:] if args is None else list(args)
@@ -1278,7 +1279,9 @@ def render_run_configs(
             # `Bash` deny removes the tool (and `claude_cli` does not allow
             # it). The sandbox `denyRead` is one more layer.
             per_role["permissions"]["deny"] += ["Bash", *map(read_rule, denied)]
-            per_role["sandbox"]["filesystem"]["denyRead"] += map(str, denied)
+            per_role["sandbox"]["filesystem"]["denyRead"] += [
+                str(path) for path in denied
+            ]
         write_settings(run_dir / f"settings.{role}.json", per_role)
     return mcp_config_path, settings_path
 

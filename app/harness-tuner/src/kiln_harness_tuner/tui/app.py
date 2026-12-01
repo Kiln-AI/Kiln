@@ -254,7 +254,10 @@ class TunerApp(App[None]):
         """The run asks the owner, before wave 1, and waits for a limited
         time (`owner_questions.settle_owner_questions`). The dialog opens
         over the run screen and over an open panel."""
-        self.push_screen(OwnerQuestionsDialog(ask), ask.resolve)
+        self.push_screen(
+            OwnerQuestionsDialog(ask),
+            lambda replies: ask.resolve(replies) if replies is not None else None,
+        )
 
     def _owner_ask_closed(self, ask: OwnerAsk) -> None:
         """The run waits no more for `ask`: it has its answers, the time is

@@ -106,7 +106,9 @@ def _plain_pattern(names: tuple[str, ...]) -> re.Pattern[str]:
     """One pattern for every plain-word name in `names` (see the module
     docstring for the three forms). The matched name is the one group that
     is set."""
-    alt = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    alt = "|".join(
+        re.escape(n) for n in sorted(names, key=lambda name: len(name), reverse=True)
+    )
     bounded = rf"(?<!{_NAME_CHAR})({alt})(?!{_NAME_CHAR})"
     return re.compile(
         rf"`({alt})`"

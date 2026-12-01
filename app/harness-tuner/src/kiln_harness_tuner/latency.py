@@ -249,12 +249,7 @@ def compare_latencies(
     dropped = dict(dropped or {})
     incomplete = planned is not None and n < paired_floor(planned)
     better, _worse = BETTER_WORSE[metric]
-    extra = {
-        "metric": metric,
-        "planned_items": planned,
-        "dropped_items": {k: v[:200] for k, v in sorted(dropped.items())[:60]},
-        "incomplete": incomplete,
-    }
+    dropped_items = {k: v[:200] for k, v in sorted(dropped.items())[:60]}
     if n == 0:
         return LatencyComparison(
             method=method,
@@ -267,7 +262,10 @@ def compare_latencies(
                 if incomplete and planned
                 else "no item carries a latency on both sides"
             ),
-            **extra,
+            metric=metric,
+            planned_items=planned,
+            dropped_items=dropped_items,
+            incomplete=incomplete,
         )
     base = [a for a, _b in pairs]
     cand = [b for _a, b in pairs]
@@ -320,7 +318,10 @@ def compare_latencies(
         clearly_faster=clearly_faster,
         p90_regressed=p90_regressed,
         note=note,
-        **extra,
+        metric=metric,
+        planned_items=planned,
+        dropped_items=dropped_items,
+        incomplete=incomplete,
     )
 
 

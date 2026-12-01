@@ -28,6 +28,8 @@ from textual.widgets.option_list import Option
 from kiln_harness_tuner.tui.model import words
 from kiln_harness_tuner.tui.model.fold import RunModel
 from kiln_harness_tuner.tui.model.state import (
+    DetailField,
+    DetailLine,
     DetailLink,
     DetailsView,
     ItemKey,
@@ -168,33 +170,40 @@ class BulletRow(Horizontal):
 
 # The body's rows, as the panel builds them: what each row is and what it
 # says. The same shape as before updates the rows in place.
-Row = tuple[str, str, object]
+Row = DetailField | DetailLine | str
 
 
 def body_rows(view: DetailsView) -> list[Row]:
-    rows: list[Row] = [("field", field.label, field.lines) for field in view.fields]
+    rows: list[Row] = list(view.fields)
     for section in view.sections:
-        rows.append(("title", section.title, section.title))
-        for line in section.lines:
-            rows.append(("bullet" if line.bullet else "line", "", line.line))
+        rows.append(section.title)
+        rows.extend(section.lines)
     return rows
 
 
-def row_widget(kind: str, label: str, value: object) -> Widget:
-    if kind == "field":
-        assert isinstance(value, Sequence)
-        return FieldRow(label, value)
-    if kind == "title":
-        return Static(Content.styled(label, "bold"), classes="detail-title")
-    assert isinstance(value, tuple)
-    if kind == "bullet":
-        return BulletRow(value)
-    return LineView(value, classes="detail-line")
+def row_shape(row: Row) -> tuple[str, str]:
+    if isinstance(row, DetailField):
+        return "field", row.label
+    if isinstance(row, str):
+        return "title", row
+    return ("bullet" if row.bullet else "line"), ""
 
 
-def show_row(widget: Widget, value: object) -> None:
-    if isinstance(widget, (FieldRow, BulletRow, LineView)):
-        widget.show(value)
+def row_widget(row: Row) -> Widget:
+    if isinstance(row, DetailField):
+        return FieldRow(row.label, row.lines)
+    if isinstance(row, str):
+        return Static(Content.styled(row, "bold"), classes="detail-title")
+    if row.bullet:
+        return BulletRow(row.line)
+    return LineView(row.line, classes="detail-line")
+
+
+def show_row(widget: Widget, row: Row) -> None:
+    if isinstance(row, DetailField) and isinstance(widget, FieldRow):
+        widget.show(row.lines)
+    elif isinstance(row, DetailLine) and isinstance(widget, (BulletRow, LineView)):
+        widget.show(row.line)
 
 
 def links_content(found: Sequence[DetailLink]) -> Content:
@@ -276,16 +285,16 @@ class DetailsPanel(RunModal):
         """The rows in place while their shape holds. A new shape mounts them
         again, at the same scroll position."""
         rows = body_rows(view)
-        shape = [(kind, label) for kind, label, _value in rows]
+        shape = [row_shape(row) for row in rows]
         shown = list(self.body.children)
         if shape == self._shape and len(shown) == len(rows):
-            for widget, (_kind, _label, value) in zip(shown, rows, strict=True):
-                show_row(widget, value)
+            for widget, row in zip(shown, rows, strict=True):
+                show_row(widget, row)
             return
         self._shape = shape
         scrolled = self.body.scroll_y
         self.body.remove_children()
-        self.body.mount(*(row_widget(*row) for row in rows))
+        self.body.mount(*(row_widget(row) for row in rows))
         if scrolled:
             self.body.call_after_refresh(self.body.scroll_to, y=scrolled, animate=False)
 

@@ -125,7 +125,7 @@ def eval_estimate(
     complete = True
     for s in KNOWN_STRATA:
         values = [r.d for r in rows if r.stratum == s and r.d is not None]
-        mean, v, sampled = _stratum(values, known_pop[s])  # type: ignore[arg-type]
+        mean, v, sampled = _stratum(values, known_pop[s])
         w = known_pop[s] / n_known
         net += w * mean
         var += w * w * v

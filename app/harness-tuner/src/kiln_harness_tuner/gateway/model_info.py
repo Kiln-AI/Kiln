@@ -246,7 +246,7 @@ def list_models(
 ) -> m.ModelList:
     kept: list[tuple[CatalogModel, list[tuple[CatalogEntry, Status]]]] = []
     for row in _merged(catalog, offered):
-        entries = [
+        entries: list[tuple[CatalogEntry, Status]] = [
             (e, s)
             for e in row.entries
             if _keeps(e, s := status(offered, policy, e.provider, row.model), req)

@@ -93,7 +93,7 @@ def _graded(role: str, item_id: str, rows: Sequence[Judged]) -> list[GradedItem]
                 item_id=item_id,
                 role=role,  # type: ignore[arg-type]
                 eval_id=row.eval_id,
-                result=result,  # type: ignore[arg-type]
+                result=result,
             )
         )
     if not out:

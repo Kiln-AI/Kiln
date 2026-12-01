@@ -11,12 +11,13 @@ test moves with `at(minutes)`.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from kiln_harness_tuner.schemas import (
     CandidateValTable,
     DetectabilityReport,
     DetectabilityRow,
+    ErrorClass,
     ErrorInfo,
     EvalOnlyItem,
     EvalTarget,
@@ -412,13 +413,23 @@ class Run:
     def outcome(
         self,
         item_id: str,
-        status: str = "completed",
+        status: Literal[
+            "completed",
+            "skipped_not_reproduced",
+            "failed_infra",
+            "dead_end",
+            "abandoned",
+            "not_landed",
+            "capped",
+        ] = "completed",
         *,
         rc_id: str | None = None,
         successful: bool | None = None,
         stop_kind: str | None = None,
-        measurement_status: str = "stopped",
-        error_class: str | None = None,
+        measurement_status: Literal[
+            "completed", "stopped", "capped", "failed"
+        ] = "stopped",
+        error_class: ErrorClass | None = None,
         findings: str = "",
         unverified_reason: str | None = None,
     ) -> Run:

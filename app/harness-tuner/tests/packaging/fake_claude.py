@@ -26,6 +26,7 @@ from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.types import TextContent
 
 # The word `dispatch.claude_cli.CLI_CHECK_WORD` asks for. Not imported: the
 # fake must not depend on the code it stands in front of.
@@ -72,7 +73,7 @@ async def ping_gateway(config_path: str) -> tuple[list[str], str]:
         await session.initialize()
         tools = await session.list_tools()
         reply = await session.call_tool("ping", {})
-    text = "".join(part.text for part in reply.content if part.type == "text")
+    text = "".join(part.text for part in reply.content if isinstance(part, TextContent))
     return [tool.name for tool in tools.tools], text
 
 
