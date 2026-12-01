@@ -66,7 +66,7 @@
     title="Skills"
     subtitle="Reusable instructions for your agents, loaded into context only when needed."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/skills"
+    sub_subtitle_link="https://docs.kiln.app/docs/skills"
     breadcrumbs={[
       {
         label: "Optimize",
@@ -112,7 +112,7 @@
             },
             {
               label: "Docs & Guide",
-              href: "https://docs.kiln.tech/docs/skills",
+              href: "https://docs.kiln.app/docs/skills",
               is_primary: false,
               new_tab: true,
             },

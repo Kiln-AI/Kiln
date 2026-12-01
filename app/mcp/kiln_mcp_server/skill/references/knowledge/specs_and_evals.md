@@ -139,7 +139,7 @@ The Eval Builder creates all of these automatically. `POST .../specs` creates th
 
 **Prefer pass/fail output.** Default the eval output type to `pass_fail` — a binary signal is clear and actionable. When a user asks to "score" or "rate" a graded quality (e.g. "how good are the explanations"), don't reach for a `five_star`/numeric scale; decompose the concern into specific binary checks, one `pass_fail` eval each. Reserve `pass_fail_critical` for must-not-fail safety concerns.
 
-**Many small evals beat one big eval.** Creating many focused evals (each taking <10 minutes) catches more regressions than one holistic eval. Different team members spot different issues — the more evals, the more coverage. See [Many Small Evals Beat One Big Eval, Every Time](https://kiln.tech/blog/you_need_many_small_evals_for_ai_products).
+**Many small evals beat one big eval.** Creating many focused evals (each taking <10 minutes) catches more regressions than one holistic eval. Different team members spot different issues — the more evals, the more coverage. See [Many Small Evals Beat One Big Eval, Every Time](https://kiln.app/blog/you_need_many_small_evals_for_ai_products).
 
 **Overlapping test data is fine.** The same input can be evaluated by multiple evals — Eval A checks one dimension, Eval B checks another, against the same example. Each eval scores independently. Overlapping *definitions* are not fine — if two evals measure the same thing, consolidate them.
 

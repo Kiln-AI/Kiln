@@ -168,7 +168,7 @@ The components depend on each other in this order; the implementation plan follo
 ## 8. Follow-ups outside this spec
 
 - Docs pages in the separate docs repo (the feature page, and "which MCP is which"), and their final URLs. When the feature page is live, the Connect page gets its "Read the Docs" link.
-- Publishing `agent_install.md` at `https://kiln.tech/agent_install.md`, then the URL switch in this repo.
+- Publishing `agent_install.md` at `https://kiln.app/agent_install.md`, then the URL switch in this repo.
 - The hosted Kiln Assistant: the `POST` data-guide route and the three model info routes change the agent-policy annotation files in this repo. The hosted service picks them up when it next updates its Kiln version. Nothing is done there in this project.
 - The web UI's own models.dev price fetch could use the model info endpoints.
 - A refresh of the copied help articles (8 public pages have no copy yet). It needs the docs repo.

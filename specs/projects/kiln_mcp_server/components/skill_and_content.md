@@ -244,7 +244,7 @@ skill/
 | Levers, techniques, playbooks, smells | the knowledge schema, unknown keys refused | kept |
 | Technique sub-files | none | — |
 
-`online_url_for`: `references/docs/<p>.md` → `https://docs.kiln.tech/docs/<p>`; `references/docs/<folder>/README.md` → `https://docs.kiln.tech/docs/<folder>`.
+`online_url_for`: `references/docs/<p>.md` → `https://docs.kiln.app/docs/<p>`; `references/docs/<folder>/README.md` → `https://docs.kiln.app/docs/<folder>`.
 
 ### 4.3 What `SKILL.md` must contain
 

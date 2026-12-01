@@ -108,7 +108,7 @@
     title="Search Tools (RAG)"
     subtitle="Enable tasks to search documents for knowledge."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/documents-and-search-rag#building-a-search-tool"
+    sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
     no_y_padding={!!(all_rag_configs && all_rag_configs.length == 0)}
     breadcrumbs={[
       {

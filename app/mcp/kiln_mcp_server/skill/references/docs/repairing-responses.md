@@ -1,7 +1,7 @@
 ---
 description: '"Teach the model, you will" - ML Yoda'
 icon: hammer
-online_url: https://docs.kiln.tech/docs/repairing-responses
+online_url: https://docs.kiln.app/docs/repairing-responses
 ---
 
 # Repairing Responses
@@ -31,7 +31,7 @@ Currently this data is used in [repair prompts](references/docs/prompts.md#promp
 
 In the future we plan to use it in other places, like evaluations, so collecting it now will help you in the future.
 
-You can also use this data for your own evaluation processes via our [python library](https://docs.kiln.tech/developers/python-library-quickstart). For example, clustering repair feedback to identify recurring issues.
+You can also use this data for your own evaluation processes via our [python library](https://docs.kiln.app/developers/python-library-quickstart). For example, clustering repair feedback to identify recurring issues.
 
 ### Why can't I just manually correct errors?
 
