@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from kiln_mcp_server.job_audit import operation_refused
 from mcp import types
 from mcp.server.fastmcp import FastMCP
 
@@ -65,11 +66,8 @@ def _baseline_failure(result: types.CallToolResult) -> bool:
                 payload = json.loads(block.text)
             except ValueError:
                 continue
-            if isinstance(payload, dict):
-                if (
-                    set(payload) == {"error"} and isinstance(payload["error"], str)
-                ) or payload.get("ok") is False:
-                    return True
+            if operation_refused(payload):
+                return True
     return False
 
 
@@ -170,7 +168,12 @@ def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:
         )
     result = {}
     for job, records in sorted(sessions.items()):
-        token_counts = [r["tokens"] if r.get("trial_id") else None for r in records]
+        tokens: int | None = 0
+        for record in records:
+            if not record.get("trial_id") or record["tokens"] is None:
+                tokens = None
+                break
+            tokens += record["tokens"]
         failed: int | None
         if any(r["status"] == "started" for r in records):
             failed = None
@@ -199,7 +202,7 @@ def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:
         result[job] = {
             "sessions": len(records),
             "failed_calls": failed,
-            "tokens": sum(token_counts) if None not in token_counts else None,
+            "tokens": tokens,
         }
     return result
 
