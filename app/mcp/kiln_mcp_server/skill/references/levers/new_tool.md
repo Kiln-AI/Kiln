@@ -77,7 +77,7 @@ Rules of the object:
 
 ## Limits
 
-- The code has at most 1 MB. The parameter names of `run(...)` match
+- The code has at most 2 MB. The parameter names of `run(...)` match
   `parameters_schema`.
 - `timeout_seconds` is shared by all nested calls of one call. Nested calls
   go at most 10 deep.

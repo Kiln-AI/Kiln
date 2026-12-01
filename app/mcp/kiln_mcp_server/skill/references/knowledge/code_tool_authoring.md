@@ -145,7 +145,7 @@ check the field.
 
 ## Contract
 
-- `code` (≤1MB) defines module-level `run(...)` (sync or async); its
+- `code` (≤2MB) defines module-level `run(...)` (sync or async); its
   parameter names must match `parameters_schema` (JSON Schema, root
   `type: object`) — the schema is what the subject model fills in.
 - Return `str` (passthrough) or JSON-serializable dict/list/number/bool/None
