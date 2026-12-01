@@ -46,7 +46,9 @@ def test_committed_docs_match_the_block_list():
     blocked: set[str] = set()
     for route in make_app().routes:
         if isinstance(route, APIRoute) and route.include_in_schema:
-            names = {endpoint_doc_name(method, route.path) for method in route.methods}
+            names = {
+                endpoint_doc_name(method, route.path_format) for method in route.methods
+            }
             (blocked if is_mcp_denied(route.openapi_extra) else allowed).update(names)
 
     committed = {

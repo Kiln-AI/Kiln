@@ -166,7 +166,19 @@ fi
 
 # Harness Tuner uses a separate pytest root and POSIX terminal fixtures.
 if [[ "${OS:-}" != Windows_NT ]] && { [ "$staged_only" = false ] || [[ "$changed_files" == *"app/harness-tuner/"* ]]; }; then
-    start_check "harness tuner tests" bash -c 'cd app/harness-tuner && python3 -m pytest -q -m "not slow"'
+    harness_tuner_tests() {
+        cd app/harness-tuner || return 1
+        # Non-interactive shells ignore SIGINT in background jobs. Restore the
+        # normal Python handler so the CLI cancellation test sees a terminal signal.
+        python3 -c '
+import signal
+import pytest
+
+signal.signal(signal.SIGINT, signal.default_int_handler)
+raise SystemExit(pytest.main(["-q", "-m", "not slow"]))
+'
+    }
+    start_check "harness tuner tests" harness_tuner_tests
 fi
 
 # Python tests

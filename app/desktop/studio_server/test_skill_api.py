@@ -571,7 +571,12 @@ def test_folder_routes_on_desktop_app(tmp_path, test_project, monkeypatch):
     assert result["name"] == "same-name"
     assert result["created_by"]
     files = f"{base}/{result['id']}/files"
-    loaded = Skill.from_id_and_parent_path(result["id"], test_project.path)
+    loaded = Skill.load_from_file(
+        test_project.path.parent
+        / "skills"
+        / f"{result['id']} - same-name"
+        / "skill.kiln"
+    )
     assert loaded is not None and loaded.provenance is not None
     assert loaded.provenance.derived_from_ids == [previous]
     assert loaded.description == "Example." and loaded.body() == "Body.\n"
