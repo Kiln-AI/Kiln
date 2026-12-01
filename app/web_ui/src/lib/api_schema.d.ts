@@ -376,6 +376,29 @@ export interface paths {
         patch: operations["update_run_api_projects__project_id__tasks__task_id__runs__run_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Trace As Text
+         * @description Get one run's trace as readable plain text, with the system prompt at the top.
+         *
+         *     The text includes the stored messages. Tool definitions are available from the tool
+         *     routes using the tool IDs from the run config.
+         */
+        get: operations["get_run_trace_text_api_projects__project_id__tasks__task_id__runs__run_id__trace_text_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain": {
         parameters: {
             query?: never;
@@ -406,7 +429,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run.
+         * @description List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
          */
         get: operations["get_runs_api_projects__project_id__tasks__task_id__runs_get"];
         put?: never;
@@ -430,7 +453,7 @@ export interface paths {
         };
         /**
          * List Run Summaries
-         * @description List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run.
+         * @description List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
          */
         get: operations["get_runs_summary_api_projects__project_id__tasks__task_id__runs_summaries_get"];
         put?: never;
@@ -4854,9 +4877,9 @@ export interface paths {
          *     the eval config or the run config does not exist. A 422 means that the
          *     eval has no such split, or that `item_ids` names an item outside it. A 400
          *     means that the job cannot run as requested: a V1 judge on items it cannot
-         *     score, multi-turn items that cannot be driven, or, with a V2 judge, items
-         *     that the run config's environment tools cannot run, or an environment that the project
-         *     does not have while the run config lists tools. Problems that need
+         *     score or multi-turn items that cannot be driven. A drive-only job or a job with a
+         *     V2 judge also returns 400 for items the run config's environment tools cannot run,
+         *     or an environment missing from the project when the run config lists tools. Problems that need
          *     the running server fail item by item, in `GET /api/jobs/{id}/errors`:
          *     an environment that cannot be reached or refuses a reset, and a run config
          *     that lists the project's own version of a tool that the environment serves. A
@@ -4867,8 +4890,8 @@ export interface paths {
          *     nothing: read `result.driven_runs` for the task runs, and each task run's
          *     `usage` for the agent's cost and latency. For a multi-turn item, add the task
          *     run's `synthetic_user_usage` for the drive's full model cost. Such a job is never
-         *     deduplicated and cannot be paused, and a 400 also means that its eval config
-         *     is not a V2 judge.
+         *     deduplicated and cannot be paused. Any kind of eval config can be used because
+         *     its judge is not run.
          */
         post: operations["run_eval_job_api_jobs_evals_run_post"];
         delete?: never;
@@ -8242,7 +8265,7 @@ export interface components {
             item_ids?: string[] | null;
             /**
              * Judge
-             * @description Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later judged job on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Needs a V2 eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.
+             * @description Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later V2 judge on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Accepts any kind of eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.
              * @default true
              */
             judge: boolean;
@@ -16903,6 +16926,42 @@ export interface operations {
             };
         };
     };
+    get_run_trace_text_api_projects__project_id__tasks__task_id__runs__run_id__trace_text_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The unique identifier of the task run. */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_run_chain_api_projects__project_id__tasks__task_id__runs__run_id__chain_get: {
         parameters: {
             query?: never;
@@ -16946,6 +17005,8 @@ export interface operations {
                 limit?: number | null;
                 /** @description Only return the runs with these IDs. Repeat the parameter for each ID. IDs of intermediate runs, or IDs that match no run, are ignored. When omitted, runs are not filtered by ID. */
                 run_ids?: string[] | null;
+                /** @description Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out. */
+                exclude_eval_sets?: ("train" | "val" | "test")[] | null;
             };
             header?: never;
             path: {
@@ -17018,7 +17079,10 @@ export interface operations {
     };
     get_runs_summary_api_projects__project_id__tasks__task_id__runs_summaries_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out. */
+                exclude_eval_sets?: ("train" | "val" | "test")[] | null;
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */

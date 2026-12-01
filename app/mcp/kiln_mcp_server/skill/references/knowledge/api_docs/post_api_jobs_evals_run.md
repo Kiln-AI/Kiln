@@ -19,9 +19,9 @@ when the run config lists that environment's tools. A 404 means that the eval,
 the eval config or the run config does not exist. A 422 means that the
 eval has no such split, or that `item_ids` names an item outside it. A 400
 means that the job cannot run as requested: a V1 judge on items it cannot
-score, multi-turn items that cannot be driven, or, with a V2 judge, items
-that the run config's environment tools cannot run, or an environment that the project
-does not have while the run config lists tools. Problems that need
+score or multi-turn items that cannot be driven. A drive-only job or a job with a
+V2 judge also returns 400 for items the run config's environment tools cannot run,
+or an environment missing from the project when the run config lists tools. Problems that need
 the running server fail item by item, in `GET /api/jobs/{id}/errors`:
 an environment that cannot be reached or refuses a reset, and a run config
 that lists the project's own version of a tool that the environment serves. A
@@ -32,8 +32,8 @@ With `judge` false the job drives every selected item again and judges
 nothing: read `result.driven_runs` for the task runs, and each task run's
 `usage` for the agent's cost and latency. For a multi-turn item, add the task
 run's `synthetic_user_usage` for the drive's full model cost. Such a job is never
-deduplicated and cannot be paused, and a 400 also means that its eval config
-is not a V2 judge.
+deduplicated and cannot be paused. Any kind of eval config can be used because
+its judge is not run.
 
 ## Request
 
@@ -51,7 +51,7 @@ is not a V2 judge.
 |concurrency|one of: integer or null|No|Max dataset items evaluated in parallel by the runner, from 1 to 100. Leave null to use the runner's default (25).|
 |split|string|Yes|Which of the eval's dataset splits to run: train, val, or test. Required, so a caller never runs the test split by omission. Fails with 422 if the eval has no such split. One of: train, val, test|
 |item_ids|one of: array of string or null|No|Restrict the job to these items of the split (EvalInput ids for an EvalInput-backed split, TaskRun ids for a TaskRun-backed one). Fails with 422 if an id is not in the split when the job is created. Progress and completion are measured over the subset. Leave null to run the whole split. Lets a caller trial a run config on a few named items before paying for the full split: the rows it stores are reused by a later full run, which skips scored items.|
-|judge|boolean|No|Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later judged job on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Needs a V2 eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.|
+|judge|boolean|No|Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later V2 judge on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Accepts any kind of eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.|
 
 ## Responses
 

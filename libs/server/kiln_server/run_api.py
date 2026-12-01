@@ -9,6 +9,7 @@ from pathlib import Path as PathLibPath
 from typing import Annotated, Any, Dict
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, UploadFile
+from fastapi.responses import PlainTextResponse
 from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_task
 from kiln_ai.adapters.errors import ErrorWithTrace
 from kiln_ai.adapters.ml_model_list import ModelProviderName
@@ -16,6 +17,7 @@ from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.datamodel import Task, TaskOutputRating, TaskOutputRatingType, TaskRun
 from kiln_ai.datamodel.basemodel import ID_TYPE
 from kiln_ai.datamodel.datamodel_enums import StructuredInputType, TurnMode
+from kiln_ai.datamodel.eval import EvalSplitName
 from kiln_ai.datamodel.lazy_fields import preview_text
 from kiln_ai.datamodel.task import RunConfigProperties
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType, TaskOutput
@@ -29,7 +31,9 @@ from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from pydantic import BaseModel, ConfigDict, Field
 
 from kiln_server.custom_errors import not_found_error
+from kiln_server.eval_measure.splits import run_in_splits, run_split_filters
 from kiln_server.task_api import task_from_id
+from kiln_server.trace_text import task_run_trace_text
 from kiln_server.utils.agent_checks.policy import (
     ALLOW_AGENT,
     DENY_AGENT,
@@ -448,6 +452,25 @@ def missing_run_input_text(task: Task) -> str:
     )
 
 
+ExcludedEvalSets = Annotated[
+    list[EvalSplitName] | None,
+    Query(
+        description="Eval splits whose runs are left out of the list: train, val or test. "
+        "Repeat the key to name more than one. A run that is in a named split of any eval "
+        "of the task is not returned. When omitted, no run is left out."
+    ),
+]
+
+
+def _runs_outside_eval_sets(
+    task: Task, exclude_eval_sets: list[EvalSplitName] | None
+) -> list[TaskRun]:
+    if not exclude_eval_sets:
+        return task.runs(readonly=True)
+    filters = run_split_filters(task.evals(readonly=True), set(exclude_eval_sets))
+    return [run for run in task.runs(readonly=True) if not run_in_splits(run, filters)]
+
+
 def connect_run_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
@@ -469,6 +492,34 @@ def connect_run_api(app: FastAPI):
     ) -> TaskRun:
         """Get one run (dataset item): input, output, ratings, tags and trace."""
         return run_from_id(project_id, task_id, run_id)
+
+    @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text",
+        summary="Get Run Trace As Text",
+        tags=["Runs"],
+        openapi_extra=ALLOW_AGENT,
+        response_class=PlainTextResponse,
+    )
+    async def get_run_trace_text(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        task_id: Annotated[
+            str,
+            Path(description="The unique identifier of the task within the project."),
+        ],
+        run_id: Annotated[
+            str, Path(description="The unique identifier of the task run.")
+        ],
+    ) -> str:
+        """Get one run's trace as readable plain text, with the system prompt at the top.
+
+        The text includes the stored messages. Tool definitions are available from the tool
+        routes using the tool IDs from the run config.
+        """
+        return await to_thread_retrying_torn_read(
+            lambda: task_run_trace_text(run_from_id(project_id, task_id, run_id))
+        )
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain",
@@ -576,7 +627,9 @@ def connect_run_api(app: FastAPI):
             "For multi-turn tasks, only leaf TaskRuns (those that are not the "
             "parent of another run via parent_task_run_id) are returned. "
             "Intermediate runs in a chain are filtered out. For single-turn "
-            "tasks this is equivalent to listing every run."
+            "tasks this is equivalent to listing every run. "
+            "With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval "
+            "of the task is left out. The answer does not say how many runs were left out."
         ),
         tags=["Runs"],
         openapi_extra=ALLOW_AGENT,
@@ -602,16 +655,20 @@ def connect_run_api(app: FastAPI):
                 description="Only return the runs with these IDs. Repeat the parameter for each ID. IDs of intermediate runs, or IDs that match no run, are ignored. When omitted, runs are not filtered by ID.",
             ),
         ] = None,
+        exclude_eval_sets: ExcludedEvalSets = None,
     ) -> list[TaskRun]:
-        task = task_from_id(project_id, task_id)
-        runs = list(task.runs(readonly=True))
-        if run_ids is not None:
-            wanted_ids = set(run_ids)
-            runs = [run for run in runs if run.id in wanted_ids]
-        runs.sort(key=lambda r: r.created_at, reverse=True)
-        if limit is not None:
-            runs = runs[:limit]
-        return runs
+        def read() -> list[TaskRun]:
+            task = task_from_id(project_id, task_id)
+            runs = _runs_outside_eval_sets(task, exclude_eval_sets)
+            if run_ids is not None:
+                wanted_ids = set(run_ids)
+                runs = [run for run in runs if run.id in wanted_ids]
+            runs = sorted(runs, key=lambda r: r.created_at, reverse=True)
+            if limit is not None:
+                runs = runs[:limit]
+            return runs
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/runs",
@@ -664,7 +721,9 @@ def connect_run_api(app: FastAPI):
             "List short summaries of the task's runs, lighter than List Runs. "
             "For multi-turn tasks, only leaf TaskRuns (those that are not the "
             "parent of another run via parent_task_run_id) are summarized. "
-            "For single-turn tasks this is equivalent to summarizing every run."
+            "For single-turn tasks this is equivalent to summarizing every run. "
+            "With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval "
+            "of the task is left out. The answer does not say how many runs were left out."
         ),
         tags=["Runs"],
         openapi_extra=ALLOW_AGENT,
@@ -677,11 +736,12 @@ def connect_run_api(app: FastAPI):
             str,
             Path(description="The unique identifier of the task within the project."),
         ],
+        exclude_eval_sets: ExcludedEvalSets = None,
     ) -> list[RunSummary]:
         # A first, uncached read of a large task's runs takes seconds. Off the event
         # loop, it doesn't hold up every other request the page makes meanwhile.
         return await to_thread_retrying_torn_read(
-            lambda: summarize_runs(task_from_id(project_id, task_id))
+            lambda: summarize_runs(task_from_id(project_id, task_id), exclude_eval_sets)
         )
 
     @app.post(
@@ -1040,9 +1100,14 @@ def connect_run_api(app: FastAPI):
         )
 
 
-def summarize_runs(task: Task) -> list[RunSummary]:
+def summarize_runs(
+    task: Task, exclude_eval_sets: list[EvalSplitName] | None = None
+) -> list[RunSummary]:
     """A summary of each of the task's dataset runs. Leaf runs only, as task.runs() returns them."""
-    return [RunSummary.from_run(run) for run in task.runs(readonly=True)]
+    return [
+        RunSummary.from_run(run)
+        for run in _runs_outside_eval_sets(task, exclude_eval_sets)
+    ]
 
 
 def count_run_tags(task: Task) -> dict[str, int]:

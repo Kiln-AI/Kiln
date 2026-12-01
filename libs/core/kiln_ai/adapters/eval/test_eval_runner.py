@@ -11,7 +11,7 @@ import litellm
 import pytest
 
 from kiln_ai.adapters.errors import KilnRunError
-from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge
+from kiln_ai.adapters.eval.base_eval import BaseEval, TaskRunGenerator
 from kiln_ai.adapters.eval.conftest import SkippingStubV2Eval, StubV2Eval
 from kiln_ai.adapters.eval.eval_runner import (
     DEFAULT_EVAL_CONCURRENCY,
@@ -194,7 +194,7 @@ def generating(generator: TraceGenerator, evaluator_factory=StubV2Eval):
     exercises two adapters rather than sharing one.
     """
     with (
-        patch.object(BaseV2EvalBridge, "run_task", new=generator),
+        patch.object(TaskRunGenerator, "run_task", new=generator),
         patch(
             "kiln_ai.adapters.eval.registry.v2_eval_adapter_from_config",
             side_effect=lambda config, *args, **kwargs: evaluator_factory(config),
@@ -6037,13 +6037,80 @@ class TestDriveOnly:
         assert len(eval_traces(mock_task)) == 4
         assert len(mock_v2_eval_config.runs(readonly=True)) == 2
 
-    def test_refuses_a_legacy_judge(
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("legacy", [True, False])
+    async def test_drives_train_items_without_constructing_a_judge(
+        self,
+        mock_task,
+        mock_v2_eval,
+        mock_v2_eval_config,
+        mock_run_config,
+        mock_eval_inputs,
+        legacy,
+    ):
+        mock_v2_eval.splits["train"] = EvalInputSplit(filter_id="tag::math")
+        mock_v2_eval.save_to_file()
+        config = mock_v2_eval_config
+        if legacy:
+            config = EvalConfig(
+                name="legacy",
+                parent=mock_v2_eval,
+                model_name="gpt-4",
+                model_provider="openai",
+                properties={"eval_steps": ["step"]},
+            )
+            config.save_to_file()
+        runner = build_task_run_eval_runner(
+            [config],
+            [mock_run_config],
+            split_name="train",
+            item_ids={"ei_1"},
+            judge=False,
+        )
+        with (
+            patch.object(TaskRunGenerator, "run_task", new=TraceGenerator(mock_task)),
+            patch(
+                "kiln_ai.adapters.eval.registry.v2_eval_adapter_from_config",
+                side_effect=AssertionError,
+            ) as v2,
+            patch(
+                "kiln_ai.adapters.eval.eval_runner.legacy_eval_adapter_from_type",
+                side_effect=AssertionError,
+            ) as v1,
+        ):
+            async for _ in runner.run():
+                pass
+        v1.assert_not_called()
+        v2.assert_not_called()
+        [driven] = runner.driven_runs
+        assert driven.item_id == "ei_1"
+        assert trace_for(mock_task, driven.task_run_id).eval_source == EvalItemSource(
+            source_type="eval_input", source_id="ei_1"
+        )
+        assert config.runs(readonly=True) == []
+
+    @pytest.mark.asyncio
+    async def test_drives_dataset_run_with_legacy_config(
         self, mock_eval_config, mock_run_config, mock_task, data_source
     ):
-        with pytest.raises(ValueError, match="not a V2 judge with an adapter"):
-            build_task_run_eval_runner(
-                [mock_eval_config], [mock_run_config], judge=False
-            )
+        item = TaskRun(
+            parent=mock_task,
+            input="prompt",
+            output=TaskOutput(output="reference", source=data_source),
+        )
+        item.save_to_file()
+        runner = build_task_run_eval_runner(
+            [mock_eval_config], [mock_run_config], judge=False
+        )
+        with patch.object(TaskRunGenerator, "run_task", new=TraceGenerator(mock_task)):
+            async for _ in runner.run():
+                pass
+        [driven] = runner.driven_runs
+        assert driven.item_id == item.id
+        assert trace_for(mock_task, driven.task_run_id).eval_source == EvalItemSource(
+            source_type="task_run", source_id=str(item.id)
+        )
+        assert mock_eval_config.runs(readonly=True) == []
 
     def test_refuses_two_eval_configs(
         self, mock_v2_eval, mock_v2_eval_config, mock_run_config

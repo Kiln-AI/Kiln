@@ -29,7 +29,12 @@ from kiln_ai.datamodel.eval import (
 from kiln_ai.datamodel.json_schema import validate_schema_with_value_error
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.spec_properties import SpecType
-from kiln_ai.datamodel.task import RunConfigProperties, TaskOutputRatingType, TaskRun
+from kiln_ai.datamodel.task import (
+    RunConfigProperties,
+    Task,
+    TaskOutputRatingType,
+    TaskRun,
+)
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 
 DEFAULT_SYSTEM_PROMPT = "You are an evaluator."
@@ -676,34 +681,18 @@ def model_and_provider_from_config(
     return model_name, ModelProviderName(provider)
 
 
-class BaseEval:
-    """
-    Base class for all evals/evaluators.
-
-    Should be subclassed, and the run_eval method implemented.
-    """
+class TaskRunGenerator:
+    """Generate a single-turn task output from an eval item and a run config."""
 
     def __init__(
         self,
-        eval_config: EvalConfig,
+        target_task: Task,
         run_config: RunConfigProperties | None,
         skills: SkillsDict | None = None,
-    ):
-        self.eval_config = eval_config
-        eval = eval_config.parent_eval()
-        if not eval:
-            raise ValueError("Eval config must have a parent eval")
-        self.eval = eval
-        task = self.eval.parent_task()
-        if not task:
-            raise ValueError("Eval must have a parent task")
-        self.target_task = task
-        self.score_schema = BaseEval.build_score_schema(eval, allow_float_scores=True)
+    ) -> None:
+        self.target_task = target_task
         self.run_config = run_config
         self.skills = skills
-
-    def model_and_provider(self) -> tuple[str, ModelProviderName]:
-        return model_and_provider_from_config(self.eval_config)
 
     async def run_task(
         self, eval_job_item: TaskRun | EvalInput, run_config_id: str | None = None
@@ -742,6 +731,34 @@ class BaseEval:
             parsed_input = json.loads(raw_input)
 
         return await run_adapter.invoke(parsed_input)
+
+
+class BaseEval(TaskRunGenerator):
+    """
+    Base class for all evals/evaluators.
+
+    Should be subclassed, and the run_eval method implemented.
+    """
+
+    def __init__(
+        self,
+        eval_config: EvalConfig,
+        run_config: RunConfigProperties | None,
+        skills: SkillsDict | None = None,
+    ):
+        self.eval_config = eval_config
+        eval = eval_config.parent_eval()
+        if not eval:
+            raise ValueError("Eval config must have a parent eval")
+        self.eval = eval
+        task = self.eval.parent_task()
+        if not task:
+            raise ValueError("Eval must have a parent task")
+        super().__init__(task, run_config, skills)
+        self.score_schema = BaseEval.build_score_schema(eval, allow_float_scores=True)
+
+    def model_and_provider(self) -> tuple[str, ModelProviderName]:
+        return model_and_provider_from_config(self.eval_config)
 
     async def run_task_and_eval(
         self, eval_job_item: TaskRun

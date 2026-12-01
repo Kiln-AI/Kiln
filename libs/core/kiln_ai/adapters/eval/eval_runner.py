@@ -19,7 +19,7 @@ from kiln_ai.adapters.chat.chat_formatter import (
     chat_strategy_for_run,
     is_two_message_cot_strategy,
 )
-from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge
+from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge, TaskRunGenerator
 from kiln_ai.adapters.eval.registry import legacy_eval_adapter_from_type
 from kiln_ai.adapters.eval.trace_index import (
     TraceIndex,
@@ -470,20 +470,12 @@ def _check_drive_only(
     eval_configs: List[EvalConfig],
 ) -> None:
     """Raise unless a runner with these settings can drive without judging."""
-    from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
-
     if eval_run_type != "task_run_eval":
         raise ValueError("Only a task_run_eval can drive without judging")
     if len(eval_configs) != 1:
         raise ValueError(
             "A drive-only run drives each item once per run config, so it takes "
             "exactly one eval config"
-        )
-    if not has_v2_eval_adapter(eval_configs[0]):
-        raise ValueError(
-            f"Eval config '{eval_configs[0].name}' is not a V2 judge with an adapter, "
-            "so it cannot drive items without judging them: the legacy path generates "
-            "and judges in one call. Use a V2 eval config of the same eval."
         )
 
 
@@ -536,11 +528,9 @@ class EvalRunner:
 
         `judge=False` drives each selected item once per run config and judges nothing
         (task_run_eval mode only). Every item is driven again, scored or not, and the
-        new trace replaces the item's earlier one in the trace index, so a later judged
-        run reuses it instead of driving again (for an item in an environment, while its reset
-        and the environment's version are unchanged, as for any trace). The drive uses the eval config only to
-        reach its generation path, so it takes exactly one, and a judge with a V2
-        adapter: the legacy path generates and judges in one call.
+        new trace replaces the item's earlier one in the trace index, so a later V2
+        judge reuses it instead of driving again (for an item in an environment, while its reset
+        and the environment's version are unchanged, as for any trace). A drive takes one eval config of any kind and runs no judge.
 
         Runners given the same `trace_index_registry` reuse each other's eval traces and
         must run on the same event loop. None shares traces only within this runner."""
@@ -654,11 +644,13 @@ class EvalRunner:
 
     def _collect_tasks_and_seed_trace_index(self) -> List[EvalJob]:
         jobs = self.collect_tasks()
-        # Only a v2 task_run_eval job looks a trace up.
         if (
             jobs
             and self.eval_run_type == "task_run_eval"
-            and any(c.config_type == EvalConfigType.v2 for c in self.eval_configs)
+            and (
+                not self.judge
+                or any(c.config_type == EvalConfigType.v2 for c in self.eval_configs)
+            )
         ):
             self._seed_trace_index()
         return jobs
@@ -856,8 +848,7 @@ class EvalRunner:
 
         It shares its rules with `_run_v2_job` (`_skip_before_openenv_lane`,
         `_openenv_tool_mismatch`, `_resolves_openenv`), and it applies them only where the
-        runner does: V2 judges that have an adapter. A legacy judge never reaches the
-        environment lane.
+        runner does: drive-only runs and judged runs with a V2 adapter.
 
         It needs no running server, so it does not check the problems that do: an
         environment that cannot be reached or refuses a reset, and a run config that
@@ -873,7 +864,9 @@ class EvalRunner:
             return
         from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
 
-        if not any(has_v2_eval_adapter(config) for config in self.eval_configs):
+        if self.judge and not any(
+            has_v2_eval_adapter(config) for config in self.eval_configs
+        ):
             return
 
         run_configs = self.run_configs or []
@@ -993,7 +986,7 @@ class EvalRunner:
 
     async def run_job(self, job: EvalJob) -> bool:
         try:
-            if job.eval_config.config_type == EvalConfigType.v2:
+            if not self.judge or job.eval_config.config_type == EvalConfigType.v2:
                 return await self._run_v2_job(job)
             else:
                 return await self._run_legacy_job(job)
@@ -1087,21 +1080,24 @@ class EvalRunner:
     async def _run_v2_job(self, job: EvalJob) -> bool:
         from kiln_ai.adapters.eval.registry import v2_eval_adapter_from_config
 
-        try:
-            rc_props = (
-                job.task_run_config.run_config_properties
-                if job.task_run_config
-                else None
-            )
-            evaluator = v2_eval_adapter_from_config(
-                job.eval_config, rc_props, self._skills
-            )
-        except NotImplementedError:
-            return await self._persist_skip(
-                job,
-                SkippedReason.type_not_available,
-                "V2 eval type not yet implemented",
-            )
+        rc_props = (
+            job.task_run_config.run_config_properties if job.task_run_config else None
+        )
+        evaluator = None
+        if self.judge:
+            try:
+                evaluator = v2_eval_adapter_from_config(
+                    job.eval_config, rc_props, self._skills
+                )
+            except NotImplementedError:
+                return await self._persist_skip(
+                    job,
+                    SkippedReason.type_not_available,
+                    "V2 eval type not yet implemented",
+                )
+            generator = evaluator
+        else:
+            generator = TaskRunGenerator(self.task, rc_props, self._skills)
 
         is_multi_turn_input = (
             isinstance(job.item, EvalInput)
@@ -1148,7 +1144,7 @@ class EvalRunner:
                     )
                 else:
                     generation = self._single_turn_generation(
-                        job, evaluator, openenv_tag=openenv_tag
+                        job, generator, openenv_tag=openenv_tag
                     )
                 return await self._run_v2_job_in_openenv(
                     job, evaluator, target, openenv_reset, generation
@@ -1172,7 +1168,7 @@ class EvalRunner:
             )
             return await self._judge_trace(job, evaluator, trace)
 
-        trace = await self._resolve_trace(job, evaluator)
+        trace = await self._resolve_trace(job, generator)
         return await self._judge_trace(job, evaluator, trace)
 
     async def _trace(
@@ -1189,11 +1185,11 @@ class EvalRunner:
         return trace
 
     async def _judge_trace(
-        self, job: EvalJob, evaluator: BaseV2EvalBridge, trace: TaskRun
+        self, job: EvalJob, evaluator: BaseV2EvalBridge | None, trace: TaskRun
     ) -> bool:
         """Score the trace and persist the score, or for a drive-only run record the
         drive and stop: the trace is already saved, and nothing is judged."""
-        if not self.judge:
+        if evaluator is None:
             assert job.task_run_config is not None
             self.driven_runs.append(
                 DrivenRun(
@@ -1211,7 +1207,7 @@ class EvalRunner:
     async def _run_v2_job_in_openenv(
         self,
         job: EvalJob,
-        evaluator: BaseV2EvalBridge,
+        evaluator: BaseV2EvalBridge | None,
         target: _OpenEnvTarget,
         openenv_reset: OpenEnvReset,
         generation: _Generation,
@@ -1334,7 +1330,7 @@ class EvalRunner:
     def _single_turn_generation(
         self,
         job: EvalJob,
-        evaluator: BaseV2EvalBridge,
+        generator: TaskRunGenerator,
         openenv_tag: str | None = None,
     ) -> _Generation:
         if job.task_run_config is None:
@@ -1342,7 +1338,7 @@ class EvalRunner:
         key = trace_key(item_key(job.item), job.task_run_config.id, openenv_tag)
         return _Generation(
             key=key,
-            generate=lambda: self._generate_trace(job, evaluator, key),
+            generate=lambda: self._generate_trace(job, generator, key),
         )
 
     async def _generate_and_save(self, generation: _Generation) -> TaskRun:
@@ -1355,20 +1351,20 @@ class EvalRunner:
         return run
 
     async def _resolve_trace(
-        self, job: EvalJob, evaluator: BaseV2EvalBridge
+        self, job: EvalJob, generator: TaskRunGenerator
     ) -> TaskRun:
         """The TaskRun this job scores, generating it only if the task has none."""
         golden = _calibration_item(job)
         if golden is not None:
             return golden
 
-        generation = self._single_turn_generation(job, evaluator)
+        generation = self._single_turn_generation(job, generator)
         return await self._trace(
             generation.key, lambda: self._generate_and_save(generation)
         )
 
     async def _generate_trace(
-        self, job: EvalJob, evaluator: BaseV2EvalBridge, key: TraceKey
+        self, job: EvalJob, generator: TaskRunGenerator, key: TraceKey
     ) -> TaskRun:
         """Run the task for this job's item, stamped for the key but not yet saved.
 
@@ -1377,7 +1373,7 @@ class EvalRunner:
         found again, and the eval regenerates it on every future run.
         """
         source_type, source_id, run_config_id, _ = key
-        trace = await evaluator.run_task(job.item, run_config_id=run_config_id)
+        trace = await generator.run_task(job.item, run_config_id=run_config_id)
         if trace.id is None:
             # `run_task` builds its adapter with allow_saving=False, and every adapter
             # clears the id of a run it did not persist (base_adapter.py:346). The caller
