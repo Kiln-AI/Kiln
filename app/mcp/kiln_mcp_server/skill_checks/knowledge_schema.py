@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 COMPONENT_ROOTS: dict[str, str] = {
     "levers": "references/levers",
@@ -32,6 +32,8 @@ INDEX_BLOCKS: dict[str, tuple[str, ...]] = {
         "playbooks-failure",
         "playbooks-eval",
         "playbooks-design",
+    ),
+    "references/improving_agents/technique_index.md": (
         "techniques",
         "techniques-dormant",
     ),
@@ -184,6 +186,14 @@ class PlaybookMeta(CommonMeta):
 
 class SmellMeta(CommonMeta):
     applies_to: AppliesTo
+    detected_by: list[Literal["code", "agent"]] = Field(default=["agent"], min_length=1)
+    detectors: list[str] = []
+
+    @model_validator(mode="after")
+    def _code_detection_has_ids(self) -> "SmellMeta":
+        if ("code" in self.detected_by) != bool(self.detectors):
+            raise ValueError("a code-detected smell must list its detector IDs")
+        return self
 
 
 META_MODELS: dict[str, type[CommonMeta]] = {

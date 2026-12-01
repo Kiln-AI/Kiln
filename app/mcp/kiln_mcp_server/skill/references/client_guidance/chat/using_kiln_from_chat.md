@@ -131,11 +131,16 @@ Their rules apply to you as written. Read them this way:
   the model policy, `measurement_prices`): ask the user. For
   `train_detectability`, read the baseline's stored train measurements with
   `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_detectability.md`.
-  For `train_noise`, `probe_results` and `lever_attempts`, follow the
+  For `train_noise`, `train_repeats`, `probe_results` and `lever_attempts`, follow the
   document's rule for an absent input.
 - "Code checks", "code refuses", "the code detection in your input":
   Kiln Harness Tuner's code does this for its agents. Check it yourself,
   with the same rule and threshold.
+- Kiln Harness Tuner supplies `label_spreads` and failure cards. In a chat,
+  compare observed and expected labels and read the corresponding train
+  traces when available. For a suspected external defect, report the
+  affected items, the failing tool or source, and the repeated evidence to
+  the user. A missing usage or latency measurement stays unknown.
 - An output field (`open_questions`, `rejected_summary`, `rationale`):
   tell the user.
 - A record line that Kiln Harness Tuner writes, such as

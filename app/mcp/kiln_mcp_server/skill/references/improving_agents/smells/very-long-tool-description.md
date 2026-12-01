@@ -4,6 +4,10 @@ description: The description of an attached tool is longer than the reference le
 reviewed: 2026-11-13
 applies_to:
   - tools
+detected_by:
+  - code
+detectors:
+  - long_tool_description
 ---
 
 # Very long tool description

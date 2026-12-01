@@ -1,4 +1,4 @@
-"""The generated blocks of the two knowledge index files.
+"""The generated blocks of the knowledge index files.
 
 A block is the text between two markers in an index file:
 
