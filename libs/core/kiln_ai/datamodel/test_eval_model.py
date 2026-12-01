@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from kiln_ai.datamodel.basemodel import KilnParentModel, ReadOnlyMutationError
+from kiln_ai.datamodel.code_validation import MAX_CODE_SOURCE_BYTES
 from kiln_ai.datamodel.datamodel_enums import EvalStatus, Priority
 from kiln_ai.datamodel.eval import (
     LEGACY_TRACE_FIELDS,
@@ -3618,6 +3619,11 @@ class TestV2TemplateValidation:
         assert cfg.properties.value_expression == "final_message"  # type: ignore[union-attr]
 
 
+_SCORE_SIZE_PREFIX = (
+    "def score(output, trace, reference_data, task_input):\n    pass\n# "
+)
+
+
 class TestCodeEvalPropertiesValidation:
     VALID_CODE = "def score(output, trace, reference_data, task_input):\n    return {'accuracy': 1.0}\n"
 
@@ -3647,15 +3653,65 @@ class TestCodeEvalPropertiesValidation:
         with pytest.raises(ValidationError, match="module-level 'score' function"):
             CodeEvalProperties(code="def not_score(output):\n    return {}\n")
 
-    def test_code_too_large(self):
-        big_code = (
-            "def score(output, trace, reference_data, task_input):\n    return {'x': 1.0}\n"
-            + ("# padding\n" * 10000)
-        )
-        if len(big_code.encode("utf-8")) <= 64 * 1024:
-            big_code = big_code + " " * (64 * 1024 + 1)
+    @pytest.mark.parametrize(
+        ("filler", "count", "expected_bytes"),
+        [
+            # 1-byte chars, exactly at the cap.
+            (
+                "x",
+                MAX_CODE_SOURCE_BYTES - len(_SCORE_SIZE_PREFIX),
+                MAX_CODE_SOURCE_BYTES,
+            ),
+            # Well above the old 64KB cap.
+            ("x", 64 * 1024 + 1, len(_SCORE_SIZE_PREFIX) + 64 * 1024 + 1),
+        ],
+    )
+    def test_code_within_size_cap_accepted(self, filler, count, expected_bytes):
+        code = _SCORE_SIZE_PREFIX + filler * count
+        assert len(code.encode("utf-8")) == expected_bytes
+        assert CodeEvalProperties(code=code).code == code
+
+    @pytest.mark.parametrize(
+        ("filler", "count", "chars_within_cap"),
+        [
+            # 1-byte chars, one byte over the cap.
+            ("x", MAX_CODE_SOURCE_BYTES - len(_SCORE_SIZE_PREFIX) + 1, False),
+            # 3-byte chars: under the cap in characters, over it in bytes.
+            (
+                "\u20ac",
+                (MAX_CODE_SOURCE_BYTES - len(_SCORE_SIZE_PREFIX)) // 3 + 1,
+                True,
+            ),
+        ],
+    )
+    def test_code_over_size_cap_rejected(self, filler, count, chars_within_cap):
+        code = _SCORE_SIZE_PREFIX + filler * count
+        assert (len(code) <= MAX_CODE_SOURCE_BYTES) == chars_within_cap
+        assert len(code.encode("utf-8")) > MAX_CODE_SOURCE_BYTES
+        with pytest.raises(ValidationError, match=r"too large.*Maximum size is 2MB"):
+            CodeEvalProperties(code=code)
+
+    def test_size_cap_checked_before_compile(self):
+        # Oversize code with a syntax error reports the size, not the syntax.
+        code = "def score(\n# " + "x" * MAX_CODE_SOURCE_BYTES
         with pytest.raises(ValidationError, match="too large"):
-            CodeEvalProperties(code=big_code)
+            CodeEvalProperties(code=code)
+
+    def test_compile_time_error_rejected(self):
+        # Parses as valid syntax but fails at compile (symbol table) time.
+        with pytest.raises(ValidationError, match="syntax error"):
+            CodeEvalProperties(code=self.VALID_CODE + "return 1\n")
+
+    @pytest.mark.parametrize("error", [RecursionError, MemoryError])
+    def test_compiler_exhaustion_rejected_as_validation_error(self, error):
+        # The parser/compiler raises these on very deep or very long code; they
+        # must surface as a validation error (HTTP 400), not an internal error.
+        def exhausted(*args, **kwargs):
+            raise error()
+
+        with patch("kiln_ai.datamodel.code_validation.compile", exhausted, create=True):
+            with pytest.raises(ValidationError, match="too deeply nested"):
+                CodeEvalProperties(code=self.VALID_CODE)
 
     def test_nested_score_function_rejected(self):
         code = "def wrapper():\n    def score(output, trace, reference_data, task_input):\n        return {}\n"
@@ -5567,6 +5623,15 @@ class TestCodeEvalFileStorage:
         )
 
         with pytest.raises(ValidationError, match="module-level 'score' function"):
+            EvalConfig.load_from_file(config.path)
+
+    def test_oversize_scorer_py_fails_load(self, tmp_path):
+        config = _saved_code_eval_config(tmp_path)
+        (config.path.parent / SCORER_CODE_FILENAME).write_text(
+            _SCORE_SIZE_PREFIX + "x" * MAX_CODE_SOURCE_BYTES, encoding="utf-8"
+        )
+
+        with pytest.raises(ValidationError, match="too large"):
             EvalConfig.load_from_file(config.path)
 
     def test_save_is_idempotent(self, tmp_path):

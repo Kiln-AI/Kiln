@@ -33,6 +33,10 @@ from kiln_ai.datamodel.code_file_storage import (
     read_code_from_sibling_file,
     write_code_to_sibling_file,
 )
+from kiln_ai.datamodel.code_validation import (
+    defines_module_level_function,
+    parse_user_code,
+)
 from kiln_ai.datamodel.datamodel_enums import (
     EvalStatus,
     Priority,
@@ -390,32 +394,13 @@ class CodeEvalProperties(BaseModel):
 
     @model_validator(mode="after")
     def validate_code(self) -> Self:
-        code_bytes = self.code.encode("utf-8")
-        if len(code_bytes) > 64 * 1024:
-            raise ValueError(
-                f"Code is too large ({len(code_bytes)} bytes). Maximum size is 64KB."
-            )
-
-        try:
-            compile(self.code, "<code_eval>", "exec")
-        except SyntaxError as e:
-            raise ValueError(f"Code has a syntax error: {e}") from e
-
-        import ast
-
-        tree = ast.parse(self.code)
+        tree = parse_user_code(self.code, "<code_eval>")
         # Both sync and async score functions are accepted here.
         # Async coroutines are transparently awaited in sandbox_worker.execute_scorer_bridged.
-        has_score_fn = any(
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == "score"
-            for node in ast.iter_child_nodes(tree)
-        )
-        if not has_score_fn:
+        if not defines_module_level_function(tree, "score"):
             raise ValueError(
                 "Code must define a module-level 'score' function (def score(...))."
             )
-
         return self
 
 
