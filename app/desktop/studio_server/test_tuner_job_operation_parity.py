@@ -5,6 +5,7 @@ FastMCP tool and the candidate's issued connection, private routes and audit.
 No provider, embedding or model-authored Python executes.
 """
 
+import inspect
 import json
 import os
 from contextlib import asynccontextmanager
@@ -20,16 +21,20 @@ from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.datamodel_enums import TaskOutputRatingType
 from kiln_ai.datamodel.eval import (
     Eval,
+    EvalConfig,
     EvalInput,
     EvalInputSplit,
     EvalOutputScore,
+    ExactMatchProperties,
     SingleTurnEvalInputData,
     UserMessage,
 )
 from kiln_mcp_server import build_kiln_mcp_server, mcp_routes
+from kiln_server.spec_api import SpecCreationRequest
 from mcp.server.fastmcp import FastMCP
 from mcp.types import TextContent
 
+from app.desktop.studio_server import eval_api
 from app.desktop.studio_server.services.tuner_job_actions import ACTION_PREFIX, NATIVE
 from app.desktop.studio_server.services.tuner_job_control import TunerJobControl
 from app.desktop.studio_server.test_tuner_job_connections import registration, tool
@@ -61,7 +66,8 @@ PROPS = {
     "structured_output_mode": "json_schema",
 }
 RC = {"id": "parent", "run_config_properties": PROPS}
-JUDGE = {"id": "judge", "properties": {"type": "exact_match"}}
+EXACT_MATCH = {"type": "exact_match", "expected_value": "apple"}
+JUDGE = {"id": "judge", "properties": EXACT_MATCH}
 EVALUATION = {
     "id": "eval",
     "current_config_id": "judge",
@@ -153,7 +159,7 @@ class KilnFixture:
         self.routes = routes
         self.calls = []
 
-    def respond(self, request):
+    async def respond(self, request):
         key = (request.method, request.url.path)
         query = list(request.url.params.multi_items())
         body = json.loads(request.content) if request.content else None
@@ -162,6 +168,8 @@ class KilnFixture:
         result = self.routes[key]
         if callable(result):
             result = result(query, body)
+        if inspect.isawaitable(result):
+            result = await result
         return httpx.Response(200, json=result)
 
 
@@ -417,14 +425,48 @@ async def test_eval_lifecycle_uses_only_issued_judge_and_train_items(pair, monke
     monkeypatch.setattr(ops, "secrets", SimpleNamespace(token_hex=lambda n: "ab" * n))
 
     def routes():
+        evaluation = Eval(
+            id="new-eval",
+            parent=Task(name="Fixture", instruction="Classify fruit."),
+            name="Accuracy",
+            output_scores=[
+                EvalOutputScore(name="correct", type=TaskOutputRatingType.pass_fail)
+            ],
+            splits={"test": EvalInputSplit(filter_id="tag::test")},
+        )
+
+        def create_spec(query, body):
+            request = SpecCreationRequest.model_validate(body)
+            return {"id": "new-spec", **request.model_dump(mode="json")}
+
+        def create_judge(query, body):
+            request = eval_api.CreateEvalConfigRequest.model_validate(body)
+            assert request.name is not None
+            config = EvalConfig(
+                id="new-judge",
+                name=request.name,
+                parent=evaluation,
+                config_type=request.type,
+                properties=request.properties,
+            )
+            return config.model_dump(mode="json")
+
+        async def score(query, body):
+            request = eval_api.TestV2EvalRequest.model_validate(body)
+            assert isinstance(request.properties, ExactMatchProperties)
+            result = await eval_api.run_v2_eval_test(
+                "project", evaluation, request.properties, request.eval_input, HOST
+            )
+            return result.model_dump(mode="json")
+
         return {
-            ("POST", T + "/specs"): created("new-spec"),
+            ("POST", T + "/specs"): create_spec,
             ("POST", T + "/create_evaluator"): created("new-eval"),
             ("PATCH", T + "/evals/new-eval"): created("new-eval"),
             ("POST", T + "/runs"): lambda query, body: {"id": body["input"]},
-            ("POST", T + "/evals/new-eval/create_eval_config"): created("new-judge"),
+            ("POST", T + "/evals/new-eval/create_eval_config"): create_judge,
             ("POST", T + "/evals/new-eval/set_current_eval_config/new-judge"): {},
-            ("POST", T + "/evals/new-eval/test_v2_eval"): {"scores": {"correct": 1}},
+            ("POST", T + "/evals/new-eval/test_v2_eval"): score,
             ("GET", T + "/evals/new-eval"): {
                 "id": "new-eval",
                 "current_config_id": "new-judge",
@@ -441,7 +483,10 @@ async def test_eval_lifecycle_uses_only_issued_judge_and_train_items(pair, monke
             {
                 "name": "Accuracy",
                 "definition": "Match the label.",
-                "properties": {"type": "exact_match"},
+                "properties": {
+                    "spec_type": "desired_behaviour",
+                    "desired_behaviour_description": "Match the fruit label.",
+                },
             },
         )
         evaluation = await run.compare(
@@ -468,16 +513,18 @@ async def test_eval_lifecycle_uses_only_issued_judge_and_train_items(pair, monke
                 **ref,
                 "name": "Exact",
                 "type": "v2",
-                "properties": {"type": "exact_match"},
+                "properties": EXACT_MATCH,
             },
         )
         await run.compare(
             "set_current_eval_config", {**ref, "eval_config_id": config["id"]}
         )
-        await run.compare(
-            "test_judge",
-            {**ref, "properties": {"type": "exact_match"}, "final_message": "apple"},
-        )
+        for answer, expected_score in [("apple", 1.0), ("pear", 0.0)]:
+            scored = await run.compare(
+                "test_judge",
+                {**ref, "properties": EXACT_MATCH, "final_message": answer},
+            )
+            assert scored["scores"] == {"correct": expected_score}
         await run.compare("run_train_eval", {**ref, "run_config_id": "parent"})
         post = next(
             body
