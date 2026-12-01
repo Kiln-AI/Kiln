@@ -3117,6 +3117,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Run Config For Smells
+         * @description Check a run configuration for seven configuration-based smells.
+         *
+         *     Reports measured facts with the threshold and its source. Missing inputs
+         *     can leave a check silent. Reads configuration, tool definitions, skill text
+         *     and model release metadata. Tools that require live discovery are listed under
+         *     `unread_tools`. The check opens no tool sessions and requires no eval runs or traces.
+         */
+        get: operations["get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/validate_input_transform_template": {
         parameters: {
             query?: never;
@@ -13807,6 +13832,80 @@ export interface components {
              */
             is_archived?: boolean | null;
         };
+        /** SmellCheckLimit */
+        SmellCheckLimit: {
+            /** Detector */
+            detector: string;
+            /** Smell */
+            smell: string;
+            /** Reference */
+            reference: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "characters" | "tools" | "skills" | "months";
+            /** Reference Source */
+            reference_source: string;
+        };
+        /** SmellCheckModel */
+        SmellCheckModel: {
+            /** Model Name */
+            model_name: string;
+            /** Model Provider Name */
+            model_provider_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Release Date */
+            release_date: string | null;
+            /** Release Date Estimated */
+            release_date_estimated: boolean;
+        };
+        /** SmellCheckResponse */
+        SmellCheckResponse: {
+            /**
+             * Detections
+             * @description Configuration measurements outside the reference limits, in check and attachment order.
+             */
+            detections: components["schemas"]["SmellDetection"][];
+            /**
+             * Checked
+             * @description All supported checks and their limits, including checks with unavailable inputs.
+             */
+            checked: components["schemas"]["SmellCheckLimit"][];
+            /**
+             * Unread Tools
+             * @description Attached tool IDs whose definitions could not be read.
+             */
+            unread_tools: string[];
+            /**
+             * Unread Skills
+             * @description Attached skill tool IDs whose text could not be read.
+             */
+            unread_skills: string[];
+            /** @description Selected model and its catalogue release date, when available. */
+            model: components["schemas"]["SmellCheckModel"] | null;
+        };
+        /** SmellDetection */
+        SmellDetection: {
+            /** Smell */
+            smell: string;
+            /** Detector */
+            detector: string;
+            /**
+             * Scope
+             * @constant
+             */
+            scope: "harness";
+            /** Fact */
+            fact: string;
+            /** Value */
+            value: number;
+            /** Reference */
+            reference: number;
+            /** Reference Source */
+            reference_source: string;
+        };
         /**
          * Spec
          * @description A spec for a task.
@@ -22134,6 +22233,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeTrustResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The run configuration to inspect. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmellCheckResponse"];
                 };
             };
             /** @description Validation Error */

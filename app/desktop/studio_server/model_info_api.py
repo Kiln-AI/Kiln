@@ -29,7 +29,7 @@ def connect_model_info_api(
     *,
     available_models: AvailableModelsFn,
     models_dev: ModelsDevSource,
-) -> None:
+) -> ModelInfoService:
     service = ModelInfoService(available_models=available_models, models_dev=models_dev)
 
     @app.get(
@@ -212,3 +212,5 @@ def connect_model_info_api(
         run on it, and Kiln's notes on data retention, rate limits and gotchas.
         Connected providers with models come first."""
         return await service.list_providers()
+
+    return service

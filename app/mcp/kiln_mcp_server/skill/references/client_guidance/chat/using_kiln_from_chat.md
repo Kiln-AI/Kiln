@@ -134,8 +134,12 @@ Their rules apply to you as written. Read them this way:
   For `train_noise`, `probe_results` and `lever_attempts`, follow the
   document's rule for an absent input.
 - "Code checks", "code refuses", "the code detection in your input":
-  Kiln Harness Tuner's code does this for its agents. Check it yourself,
-  with the same rule and threshold.
+  For the seven configuration checks, call
+  `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_smell_check.md`.
+  Read the measured value and its reference in each detection. Check
+  `unread_tools` and `unread_skills` for missing evidence. Tools that require
+  a live connection count toward the tool total and appear in `unread_tools`.
+  For other checks, use the rule and threshold in the shared document.
 - An output field (`open_questions`, `rejected_summary`, `rationale`):
   tell the user.
 - A record line that Kiln Harness Tuner writes, such as

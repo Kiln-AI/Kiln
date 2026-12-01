@@ -303,13 +303,22 @@ def task_run_config_from_id(
     project_id: str, task_id: str, run_config_id: str
 ) -> TaskRunConfig:
     task = task_from_id(project_id, task_id)
-    for run_config in task.run_configs():
-        if run_config.id == run_config_id:
-            return run_config
-
-    # special case for finetune run configs, it's inside the finetune model
-    if run_config_id.startswith("finetune_run_config::"):
-        finetune = finetune_from_finetune_run_config_id(run_config_id)
+    if not run_config_id.startswith("finetune_run_config::"):
+        for run_config in task.run_configs():
+            if run_config.id == run_config_id:
+                return run_config
+    else:
+        parts = run_config_id.split("::")
+        if len(parts) != 4 or parts[1:3] != [project_id, task_id] or not parts[3]:
+            raise not_found_error(
+                "Task run config", run_config_id, "task's run configs"
+            )
+        try:
+            finetune = finetune_from_finetune_run_config_id(run_config_id)
+        except ValueError as exc:
+            raise not_found_error(
+                "Task run config", run_config_id, "task's run configs"
+            ) from exc
         if finetune.run_config is not None:
             return TaskRunConfig(
                 id=finetune_run_config_id(project_id, task_id, str(finetune.id)),
