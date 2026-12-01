@@ -795,6 +795,7 @@ ENV_BACKED_BOOL_PROPERTIES = [
     ("autosave_runs", "KILN_AUTOSAVE_RUNS"),
     ("disable_model_cache", "KILN_DISABLE_MODEL_CACHE"),
     ("enable_demo_tools", "ENABLE_DEMO_TOOLS"),
+    ("enable_tuner_job_connections", "KILN_ENABLE_TUNER_JOB_CONNECTIONS"),
     ("skip_models_dev", "KILN_SKIP_MODELS_DEV"),
 ]
 
