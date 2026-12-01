@@ -432,6 +432,30 @@ def test_verdict_overview_drops_only_a_technique_after_the_label():
     )
 
 
+def test_verdict_overview_drops_a_technique_with_no_colon_after_it():
+    """An analyzer row that kept `(technique)` with no colon after it has the
+    opening's shape. With no suffix it read UNKNOWN, so the gate refused to
+    stamp the arm's val result."""
+    row = "EXP 1201-w1-4 (prompt) decision ladder — decision_correct: +3.6pp"
+    assert verdict_overview(row) == (
+        "EXP 1201-w1-4: decision ladder — decision_correct: +3.6pp"
+    )
+    assert experiment_state(verdict_overview(row)) is ExperimentState.VERDICT
+    assert verdict_overview("EXP 0722-w1-2: (prompt) retry — +8pp") == (
+        "EXP 0722-w1-2: retry — +8pp"
+    )
+
+
+def test_verdict_overview_keeps_a_tag_in_a_parenthesis():
+    """An analyzer row that put its tag, not a technique, in a parenthesis
+    after the label: the parenthesis goes, and the words stay."""
+    row = "EXP 1201-w3-3 (one mixed-post example) — decision_correct: +0.4pp"
+    assert verdict_overview(row) == (
+        "EXP 1201-w3-3: one mixed-post example — decision_correct: +0.4pp"
+    )
+    assert experiment_state(verdict_overview(row)) is ExperimentState.VERDICT
+
+
 def test_a_fix_opening_bounds_every_planner_value():
     """Each value is one line and bounded on render, so the
     opening always fits whole and parses back."""

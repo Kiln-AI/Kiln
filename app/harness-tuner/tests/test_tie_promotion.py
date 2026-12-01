@@ -16,7 +16,8 @@ from test_orchestrator import decision, seed_active_eval, seed_baseline, seed_is
 from test_speed_objective import _project, _rc
 
 from conftest import fix_item, make_ctx, make_plan, make_result
-from kiln_harness_tuner import tie
+from kiln_harness_tuner import tie, unmeasured
+from kiln_harness_tuner.kiln import KilnAPIError
 from kiln_harness_tuner.knowledge import load
 from kiln_harness_tuner.orchestrator import (
     GateCandidate,
@@ -1104,6 +1105,95 @@ async def test_a_decision_with_a_winner_is_left_alone():
     )
     assert await _settle_tie(ctx, [], [table], "rc_base", winner) is winner
     assert not _events(ctx, "tie_check")
+
+
+# ---- a candidate whose new tool a run's usage leaves out ----
+
+RAG_TOOL = "kiln_tool::rag::424242700001"
+
+
+def _rag_rc(rc_id: str, *tools: str) -> dict:
+    rc = _rc(rc_id)
+    rc["run_config_properties"]["tools_config"] = {"tools": list(tools)}
+    return rc
+
+
+def _keep_table() -> CandidateValTable:
+    table = _table(_row())
+    table.tie = TieCheck(technique_id="t-keep", stance="keep")
+    return table
+
+
+def _no_winner() -> PromotionDecision:
+    return PromotionDecision(
+        winner_rc_id=None, winner_experiment_memory_id=None, rationale="no winner"
+    )
+
+
+def _metrics(reasons: list[str]) -> list[str]:
+    return [r.split(":")[0] for r in reasons]
+
+
+class TestAToolThatTheUsageLeavesOut:
+    def test_rag_gives_a_reason_for_cost_and_for_latency(self):
+        reasons = tie.unmeasured_reasons([unmeasured.RAG])
+        assert _metrics(reasons) == ["cost", "latency"]
+        assert all("adds or replaces a RAG tool" in r for r in reasons)
+
+    def test_one_reason_for_each_metric_and_none_with_no_lever(self):
+        assert tie.unmeasured_reasons([]) == []
+        reasons = tie.unmeasured_reasons([unmeasured.RAG, unmeasured.SUB_AGENT])
+        assert _metrics(reasons) == ["cost", "latency"]
+        (latency,) = tie.unmeasured_reasons([unmeasured.SUB_AGENT])
+        assert latency.startswith("latency: latency not measured")
+
+
+async def test_a_keep_candidate_that_adds_a_rag_tool_is_not_a_tie():
+    """The paired pass would read a cost and a latency that leave out each
+    search, so "not worse" would rest on numbers that are too low. The tie
+    is refused before that pass: no drive is paid for."""
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [_rag_rc("rc_base"), _rag_rc("rc_cand", RAG_TOOL)]
+    decision = _no_winner()
+    assert await _settle_tie(ctx, [], [_keep_table()], "rc_base", decision) is decision
+    (check,) = _events(ctx, "tie_check")
+    assert check["not_worse"] is False
+    assert _metrics(check["reasons"]) == ["cost", "latency"]
+    assert all("RAG" in r for r in check["reasons"])
+    assert ctx.kiln.run_posts == []
+
+
+async def test_a_rag_tool_that_the_baseline_has_too_is_not_a_reason():
+    """Both sides then leave out the same searches: the comparison is as
+    fair as any other, and the tie test goes on to it."""
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [
+        _rag_rc("rc_base", RAG_TOOL),
+        _rag_rc("rc_cand", RAG_TOOL),
+    ]
+    await _settle_tie(ctx, [], [_keep_table()], "rc_base", _no_winner())
+    (check,) = _events(ctx, "tie_check")
+    assert not any("not measured" in r for r in check["reasons"])
+
+
+async def test_a_tie_is_refused_when_the_run_configs_cannot_be_read():
+    ctx = make_ctx()
+    real = ctx.kiln.call
+
+    async def call(method, url_path, *args, **kwargs):
+        if url_path.endswith("/run_configs"):
+            raise KilnAPIError(method, url_path, 503, {"detail": "down"})
+        return await real(method, url_path, *args, **kwargs)
+
+    ctx.kiln.call = call
+    decision = _no_winner()
+    assert await _settle_tie(ctx, [], [_keep_table()], "rc_base", decision) is decision
+    (check,) = _events(ctx, "tie_check")
+    assert check["not_worse"] is False
+    assert check["reasons"][0].startswith(
+        "cost and latency: the run configs could not be read"
+    )
+    assert ctx.kiln.run_posts == []
 
 
 # ---- what a finished run shows ----

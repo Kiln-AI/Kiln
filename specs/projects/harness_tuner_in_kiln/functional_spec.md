@@ -8,7 +8,7 @@ Read the [project overview](project_overview.md) first. This document says what 
 
 ## 1. What changes
 
-Harness Tuner (HT) moves into Kiln. Its loop agents continue to use the typed gateway and its trusted loop code continues to orchestrate experiments. Kiln's MCP server serves chat and other API clients. The two paths use a shared skill corpus and compatible measurements. The standalone reference for behavior and content is HT `c90b1ae4`. The Kiln reference is `bb66014ae`.
+Harness Tuner (HT) moves into Kiln. Its loop agents continue to use the typed gateway and its trusted loop code continues to orchestrate experiments. Kiln's MCP server serves chat and other API clients. The two paths use a shared skill corpus and compatible measurements. The standalone reference for behavior and content is HT `b74027ea`. The Kiln reference is `350342a88`.
 
 A gateway role describes an HT job and its operations. An API role in section 5 describes a caller's access to Kiln routes and eval data. Only clients of Kiln's MCP server select these API roles via MCP URLs. The two permission maps are tested independently.
 

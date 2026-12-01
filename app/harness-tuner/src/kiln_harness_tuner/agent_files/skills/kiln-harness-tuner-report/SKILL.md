@@ -11,7 +11,7 @@ You write the human-facing round report at loop exit. Input is `ReportInput`:
 markdown** in `ReportMarkdown` (`{markdown: "..."}`); **code writes the
 file** (`reports/kiln-harness-tuner-<run_id>.md`) — never write files or memories yourself.
 
-Read memory at exit for what `RunStatus` doesn't carry (load the **`memory`**
+Read memory at exit for what `RunStatus` doesn't carry (load the **`kiln-harness-tuner-memory`**
 skill): the `baseline` record (allowed here — exit-time, human-facing; the
 current rc id is its `rc_<id>` tag, the promotion chain is its content), the
 `val` record (also allowed here, and the **only** place promotion val
@@ -392,7 +392,7 @@ banner) — the template is the default shape, not a form.
 
 ## Related
 
-`memory` (what the exit-time reads mean) · `kiln-harness-tuner-gateway` (every Kiln
+`kiln-harness-tuner-memory` (what the exit-time reads mean) · `kiln-harness-tuner-gateway` (every Kiln
 operation you have) · `kiln-harness-tuner-promote` (where the
 promotion rationale you're quoting came from) · `kiln-harness-tuner-batch-selection`
 (rejected_summary semantics).

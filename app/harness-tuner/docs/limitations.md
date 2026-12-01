@@ -32,6 +32,13 @@ starts its MCP servers with that interpreter. A cache clean (`uv cache clean`)
 during the run removes them, and the run's later sessions then fail. A
 `uv tool install` has no such window.
 
+**An upgrade during a live run is not supported.** A run installs its agents
+folder once, at its start (`install_agents.install_for_run`). But each
+dispatch reads its role template from the installed package on disk. After
+an upgrade, the templates can name a skill that the run's agents folder does
+not hold, for example a skill that has a new name. Restart the run after you
+upgrade the package.
+
 **The time limit is not a hard stop.** The clock is checked at wave
 boundaries only, and a wave already running is never killed for it. The
 budget stops the run at a wave boundary too; inside a wave, the engine caps
@@ -268,7 +275,33 @@ UNVERIFIED (logged, not stopped), so an ignored thinking parameter on such
 a provider is paid for. Output tokens also move for other reasons (a new
 level changes the answer's length), so a real no-op whose answers happen to
 lengthen by a quarter passes. A model switch no drive records is
-unverified the same way.
+unverified the same way. A new sub-agent is judged on one signal: a call of
+its tool in a drive's trace. A sub-agent that the agent calls on few
+requests can have no call in the first drives, and the arm then ends as
+"lever not applied".
+
+**The latency of a sub-agent's calls is never measured, and their cost
+only on a Kiln that records it.** A sub-agent is a Kiln task that the agent
+calls as a tool. The latency of a run is the time of its own model calls,
+so a run config that calls a sub-agent has no latency number: it cannot win
+under `--objective speed`. When your baseline calls a sub-agent, its numbers
+are a lower bound, so a candidate that drops the sub-agent and still beats
+them wins; a candidate that keeps one cannot. Under `--objective speed`,
+an arm that adds a sub-agent ends before any spend, as a RAG arm does. The
+cost of such a run is measured only when Kiln writes the sub-agent's usage
+in the run that calls it (Kiln-AI/Kiln#2077, merged on 2026-11-30: a
+Kiln server from before it does not). The loop tests
+each run for that, and it never adds the numbers itself. On a Kiln that
+does not, the cost is not measured either: the run config cannot win under
+`--objective cost`, and the spend of the run, the budget and a spending cap
+leave the sub-agent's calls out. A failed sub-agent call, and a code tool
+whose allowlist holds a sub-agent, count as sub-agent calls for both
+numbers. A failed call that spent nothing withholds the cost too: code
+cannot tell it from an earlier Kiln. A "Keep it." arm that adds a
+sub-agent or a RAG tool is never promoted on a tie: its latency, and for
+RAG its cost too, is not measured. Each
+experiment's record, and the report's `## Sub-agents (code-computed)`
+section, say what was measured.
 
 **The input transform lever is for single-turn tasks, and its check reads
 one message.** The lever changes the Jinja template that renders the task
@@ -299,7 +332,10 @@ reads only the prompt: a paraphrase placed in a skill or a tool description
 is not reviewed. The shape checks read length and top-level JSON keys
 only. A "write action" is a tool call whose method is POST, PUT, PATCH or
 DELETE or whose action or name contains a write verb; a tool that writes
-under another name is not seen. The flags go to the promotion agent, whose
+under another name is not seen. A write that a sub-agent makes is in no
+trace the gate reads, so for a new sub-agent the check reads the names of
+its tools instead: a name cannot prove that a tool writes, or that it does
+not, and the code of a code tool is not read. The flags go to the promotion agent, whose
 answer is judged only for having an `Integrity:` line.
 
 ## Containment
@@ -457,7 +493,11 @@ is the gateway's code, not the hook's.
 
 **The model policy covers the subject's run configs, not the judges.** Eval
 configs keep whatever model they have. And the baseline chain is measured
-whatever its model; only arms are refused.
+whatever its model; only arms are refused. The policy also covers the
+sub-agents that a run config attaches, and their own sub-agents. Under
+`--models keep`, a new sub-agent can run only on the baseline's model, or
+on the model of a sub-agent that the baseline attaches; the task itself
+keeps the baseline's model.
 
 **Write containment has one sanctioned hole, and two roles hold it.** File
 writes are denied outside the run's scratch tree, and the skill-installer MCP
@@ -475,10 +515,11 @@ for real.
 
 **The Kiln API reference can go stale silently.** Loop agents do not use
 it: they reach Kiln through the gateway's typed operations, and the contract
-pre-flight checks the response shapes the loop reads. The `kiln-api` skill
-serves interactive sessions. It records the spec version and hash it was
-generated from, which tells you *afterwards* which document it was cut from.
-Nothing notices when the server moves past it.
+pre-flight checks the response shapes the loop reads. The
+`kiln-harness-tuner-api` skill serves interactive sessions. It records the
+spec version and hash it was generated from, which tells you *afterwards*
+which document it was cut from. Nothing notices when the server moves past
+it.
 
 ## Not built
 
@@ -489,6 +530,13 @@ Nothing notices when the server moves past it.
 - **No credential management.** The loop uses each CLI's own sign-in. It does
   not take an API key, and it withholds secret-looking environment variables
   from every session unless `KILN_HARNESS_TUNER_CHILD_ENV_KEEP` names them.
+- **No tuning of a sub-agent on its own evals.** The loop can create a
+  sub-agent and attach it. It measures the sub-agent on the evals of your
+  task only. It creates no eval for a sub-agent, it does not change a
+  sub-agent in place, and a sub-agent that it creates cannot have a
+  sub-agent of its own. A sub-agent that is not promoted stays in your
+  project as a task: the loop deletes no task. It archives a sub-agent
+  tool only when no run config attaches it.
 - **No outer loop.** Pulling production traces in, mining them for issues and
   triggering a run is a practice, not code here.
 - **No curator pass over the issue store.** Duplicates are handled at
@@ -513,9 +561,10 @@ Nothing notices when the server moves past it.
 
 This repository quotes no measured cost figure. [costs.md](costs.md) is the
 method for estimating a run before starting it.
-[`experiment-costing`](../src/kiln_harness_tuner/agent_files/skills/experiment-costing/SKILL.md) is the
-skill behind it. It covers the six spend lanes and the formulas, and its first rule is the one that
-matters most here — never scale a cost across models by a list-price ratio.
+[`kiln-harness-tuner-experiment-costing`](../src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-experiment-costing/SKILL.md)
+is the skill behind it. It covers the six spend lanes and the formulas, and
+its first rule is the one that matters most here — never scale a cost across
+models by a list-price ratio.
 
 Two shapes of the bill are worth knowing in advance anyway, without numbers.
 The agent side and the provider side are reported in different units: the

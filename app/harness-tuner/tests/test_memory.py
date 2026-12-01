@@ -3035,6 +3035,21 @@ async def test_a_verdict_overview_drops_a_technique_after_the_label():
     assert experiment_state(overview) is ExperimentState.VERDICT
 
 
+async def test_a_verdict_with_no_colon_after_the_technique_is_stampable():
+    """The analyzer kept `(technique)` and wrote no colon after it. The
+    record must still read as a verdict, so the gate can stamp it."""
+    kiln = FakeKiln()
+    writer = make_writer(kiln)
+    mem_id = open_running(kiln)
+    res = make_verdict_result("body").model_copy(
+        update={"memory_overview": "EXP 0722-w1-2 (prompt) x — +18%, n=34, p=.04"}
+    )
+    await writer.record_verdict(mem_id, res)
+    overview = kiln.memories[mem_id]["overview"]
+    assert overview == "EXP 0722-w1-2: x — +18%, n=34, p=.04"
+    assert experiment_state(overview) is ExperimentState.VERDICT
+
+
 async def test_an_over_cap_append_keeps_the_lines_code_reads():
     """The append clamp drops the oldest OTHER lines, never the opening or
     the `rc:` line — and the residual lines land as lines."""

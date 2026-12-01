@@ -101,6 +101,22 @@ that name. When they fail on the missing skill or tool, say so in
 `next:` line can ask for the same lever built again with the names and the
 attachments in agreement.
 
+**Sub-agents and the cost of a request.** `measurement_notes` in your
+input is set when a run config of the comparison calls or attaches a
+sub-agent (a `kiln_task::` tool), and when the arm adds or replaces a RAG
+tool: Kiln counts no search in a run's usage. Each note names what is
+**not measured**, and why. The latency of a request that calls a sub-agent is
+never measured: the latency of a run is the time of its own model calls.
+Its cost is measured only when the Kiln server writes the sub-agent's
+usage in the run. Code leaves an unmeasured `latency` or `cost` empty on
+the rows and on the bundle, and a train result row of such a run has a
+`usage_note`. Do not compute the missing number from other fields, and do
+not report a saving on a number that is not measured. Say in `findings`
+what was not measured. The `measurement:` line of the record says in how
+many drives the sub-agent was called, which of latency and cost was
+measured, and the usage of the sub-agent's calls. `bundle cost` (below)
+holds a sub-agent's calls only when the server writes them in the run.
+
 **Repeats.** `train_repeats` in your input is set when the planner had
 this run measure the arm's run config, its parent or the baseline again on
 the same evals (a `repeat` item). Each row is one run config measured a
@@ -538,14 +554,14 @@ promotion pass together with the planner's `promotion_candidate` intent.
   (dedup at ingestion — list existing `issue` memories first), `lesson` /
   `dead_end` at the moment of learning, and `record_external_defect` for a
   defect outside the harness. All train-derived. Load the
-  **`memory`** skill for conventions.
+  **`kiln-harness-tuner-memory`** skill for conventions.
 - **If a discovery memory write fails, disclose it**: record the failure
   and the intended content in `findings` — the run record must carry the
   finding even when the API write didn't.
 
 ## Related
 
-`memory` (tags, write discipline) · `kiln-harness-tuner-gateway` (operation detail — fields,
+`kiln-harness-tuner-memory` (tags, write discipline) · `kiln-harness-tuner-gateway` (operation detail — fields,
 body fields, response shapes for every Kiln endpoint) · `kiln-harness-tuner-experiment-build` +
 `references/merging.md` (what was built; merge attribution) ·
 `kiln-harness-tuner-batch-selection` (who reads your record next wave).

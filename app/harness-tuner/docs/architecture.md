@@ -455,7 +455,9 @@ The full path:
    Each finding is a `generality:` line on the experiment record, carried past
    the verdict. A review that cannot run is logged, written on the record, and
    does not stop the item; so does skill or code-tool text that cannot be
-   read (the rest is then reviewed alone).
+   read (the rest is then reviewed alone). The text of an attached
+   sub-agent is checked in the same way as a code tool's files, by this
+   check and by the judge-copy check (section 20.3).
    **The judge-copy check**
    ([`judge_copy.py`](../src/kiln_harness_tuner/judge_copy.py)) runs at the same
    point, on every build, merges included. It uses the matcher of the
@@ -1259,7 +1261,8 @@ successful on train.
    too. (b) A median output length on val more than
    2× the baseline's either way, or changed top-level JSON keys, and (c) a
    kind of write action in the candidate's val traces the baseline's never
-   show are `integrity_flags`: a flagged winner goes to the promotion agent
+   show, and (e) a tool with a write name behind a sub-agent that the
+   baseline does not attach (section 20.7), are `integrity_flags`: a flagged winner goes to the promotion agent
    even under the code rule, and is promoted only when the rationale answers
    the flags in an `Integrity:` line. (d) A candidate whose prompt text
    or input transform
@@ -1551,6 +1554,9 @@ way.
   each class with its expected count and its given count. Train only. It
   is folded from the `label_spread` events
   (`RunStatus.label_spreads_by_rc`), and the fallback report has it too.
+  "## Sub-agents (code-computed)" (`render_sub_agents_appendix`) is there when the run
+  created a sub-agent. It is folded from the `sub_agents` event
+  (`RunStatus.sub_agents`; section 20.6).
 - **The transcripts.** The dispatcher copies every agent session's
   transcript into `traces/` (Claude's and Codex's session files, OpenCode's
   `opencode export`), through a redactor that blanks known credential
@@ -1627,8 +1633,9 @@ reads a list: it takes the last `"type": "result"` event.
    get an explicit allow
    rule, `Read(//<run dir>/scratch/traces/**)`, in their own settings file.
    The scratch tree is not denied, so the fence alone would let the read
-   through; the explicit rule is there so that auto mode does not refuse it
-   either. A Read rule also covers Grep and Glob: Claude Code applies Read
+   through; the explicit rule is there so that auto mode, when the
+   `--agent-cli` options turn it on with `--permission-mode`, does not refuse
+   it either. A Read rule also covers Grep and Glob: Claude Code applies Read
    rules to every built-in tool that reads files, and a `Grep(…)` or
    `Glob(…)` path rule never matches. No other role gets the rule, and
    nothing else is opened. Codex gives the same roles the folder as a
@@ -1709,7 +1716,8 @@ reads a list: it takes the last `"type": "result"` event.
      items are never readable back. There is no operation that changes
      settings or providers, and no operation for deletes, split edits or
      held-out items. The model operations read the run's model catalogue
-     snapshot (section 17.1).
+     snapshot (section 17.1). `create_sub_agent` makes a second task in
+     the project, with its run config and its tool (section 20.1).
    - **No tool that reaches Kiln's own state.** Kiln's memory tools
      (`kiln_tool::memory::<operation>`) read and write the memory store
      that holds the `baseline` and `val` records. A Kiln API tool
@@ -1873,6 +1881,26 @@ reads a list: it takes the last `"type": "result"` event.
 What each of these is worth, and what happens when an agent CLI has none of
 them, is [agent-cli.md](agent-cli.md) section 6.
 
+**The user's own Claude Code setup.** Every session runs with
+`--setting-sources project`, so the user's own Claude Code settings, skills
+and plugins do not load ([agent-cli.md](agent-cli.md) section 7). For that,
+the settings files have two more properties and one file mode:
+
+- `claudeMdExcludes`: the `CLAUDE.md` files and `.claude/rules` of every
+  folder above the agents folder, and those of the user's Claude Code
+  folder (`claude_cli.claude_md_excludes`). Claude Code loads them as
+  project memory under `--setting-sources project` too. Each glob character
+  in a folder name is written in a bracket class, for example `[(]`.
+- For a Claude run only: the user's model-access settings, copied from
+  their Claude Code `settings.json` (`claude_cli.USER_MODEL_ACCESS_KEYS`:
+  `env`, the credential helpers, `modelOverrides` and the sign-in method).
+  These keep the session's access to its model. A key the run sets itself
+  wins. Codex and OpenCode do not read these files, so nothing is copied
+  for them.
+- Each settings file is written with mode 0600, so only its owner can read
+  it (`run_fence.write_settings`), because the copied `env` can hold a key.
+  The read fence's rewrite before each session keeps the mode.
+
 ## 13. Layout
 
 ```
@@ -1896,6 +1924,8 @@ src/kiln_harness_tuner/
                     the mode Kiln refuses, the signal that it reached the call
   rag_lever.py      the RAG lever: the document check, the index budget,
                     the model rule, the lever check, the run-end archive
+  sub_agents.py     sub-agents (`kiln_task::` tools): the reader, the
+                    calls in a trace, the cost guard, what a run created
   integrity.py      the reward-hacking code checks at the promotion gate
   orchestrator.py   the wave loop, the promotion gate, the tripwire, the
                     janitor, the budget
@@ -2104,7 +2134,8 @@ no verdict. The spread (p75 − p25) is reported beside both arms.
 `POST …/tasks/{t}/run`. That endpoint runs one input once: it starts no
 OpenEnv episode and no simulated user. So `EvalJobDriver.needed` sends a
 drive through an eval job when the task's `turn_mode` is `multiturn`, when
-a run config of the drive lists an OpenEnv tool (`kiln_tool::openenv::…`), or
+a run config of the drive lists an OpenEnv tool (`kiln_tool::openenv::…`),
+or attaches a sub-agent that lists one (section 20.1), or
 when an input has an `openenv_reset`. The route covers the three drive paths:
 `timed_drives` (the baseline timing, the timing chunks, the val gate's
 pass), the code probes (`probes.drive_set`), and the gateway's `run_task`.
@@ -2453,17 +2484,21 @@ and fewer than 2 paired items carry token counts. A model or provider
 switch is not applied when a drive records another model or provider than
 the run config names (in `output.source`, the usage or a trace message),
 and unverified when no drive records one. An output mode that differs from
-the parent's has its own signal (below, "The output mode"). The input
-transform is not checked here, because this check does not know the
-arm's technique: the item path checks it (section 4). Not applied
+the parent's has its own signal (below, "The output mode"). A new
+sub-agent is applied when a drive's trace shows a call of its tool, and not
+applied when three or more drives have a trace and none calls it (section
+20.5). The input transform is not checked here, because this check does
+not know the arm's technique: the item path checks it (section 4). Not
+applied
 stops the candidate
 as `lever not applied: …` (event `lever_not_applied`) before anything more
 is paid for it; unverified is logged (`lever_unverified`) and shown on the
 candidate's line, and the candidate goes on. The same check runs on an
 arm's timing drives. Every result is recorded in task memory with the
 `screen` tag (`SCREEN DEAD END: …` as a `dead_end`, `SCREEN
-SURVIVOR: …` as a `lesson`; the content shape is in the memory skill). At
-run start `load_prior_screening` reads them back: the planner gets them as
+SURVIVOR: …` as a `lesson`; the content shape is in the
+`kiln-harness-tuner-memory` skill). At run start `load_prior_screening`
+reads them back: the planner gets them as
 `prior_screening_results` (marked `prior_run`, with run id and date;
 latency from another window is orientation only), and `screened_rcs` is
 restored for each survivor screened on every eval the task still has whose
@@ -2679,9 +2714,10 @@ choice.
 
 It is enforced at every place a run config comes into being or is used:
 
-- **the gateway**, on `create_run_config` and `run_task`: the config's
-  (provider, model) pair must pass; a non-`kiln_agent` config is refused.
-  `create_run_config` also holds the rules of the input transform: the
+- **the gateway**, on `create_run_config`, `create_sub_agent` and
+  `run_task`: the config's (provider, model) pair must pass, and so must
+  the pair of each sub-agent that it attaches (section 20.2); a
+  non-`kiln_agent` config is refused. `create_run_config` also holds the rules of the input transform: the
   value is null or a Jinja template that Kiln compiles, and a new template
   is refused on a multi-turn task. A new template is also rendered on
   every train input, with the engine of the installed `kiln-ai` library,
@@ -3273,11 +3309,21 @@ search, are in no cost figure and not in `--budget-usd`. The latency of a
 run is the time of its model calls, so it leaves out the time of a search.
 So under `--objective speed` or `cost`, an arm that adds or replaces a RAG
 tool ends before its measurement, a dead end with the reason "cost and
-latency not measured" (`rag_lever.NOT_MEASURED`, event `rag`, status
-`not_measured`). It cannot win on cost or speed. An arm that keeps its
-parent's RAG tools is measured: the searches are left out of both arms.
-The sub-agent lever has a guard of the same kind; the two are to be joined
-in one rule.
+latency not measured" (`rag_lever.NOT_MEASURED`, events `not_measured` and
+`rag`, status `not_measured`). It cannot win on cost or speed. Under
+`--objective quality` it is measured, and its rows and its bundle carry no
+cost and no latency, with the same line on the record. An arm that keeps
+its parent's RAG tools is measured: the searches are left out of both
+arms.
+
+This is one rule with the sub-agent lever (`unmeasured.py`): a lever whose
+work a run's usage leaves out ends an arm that adds or replaces it before
+any spend, when the objective decides on a metric it leaves out, and the
+wording is "<metrics> not measured: <why>" for both. A sub-agent leaves out
+the latency always, and the cost only on a run that does not hold the
+sub-agent's spend, so it ends an arm under speed only (section 20.4). What
+stays separate: the per-run cost test of a sub-agent, and the lower bound
+of a baseline that calls one.
 
 **A broken search.** None of the lever's dead ends is about a search that
 fails: a search call that returns an error is still a call, so the lever
@@ -3294,3 +3340,285 @@ task attaches (`PATCH …/rag_configs/{id}`, `is_archived`), and writes one
 `rag_configs` event for the report. A config that a run config attaches is
 never archived. Nothing is deleted: Kiln has no delete for a RAG config, a
 part or an index.
+
+## 20. Sub-agents
+
+A sub-agent is another Kiln task in the subject task's project. A tool
+server of the type `kiln_task` pins that task and one of its run configs,
+and a run config of the subject task attaches it as the tool
+`kiln_task::<tool_server_id>`. Each call is one new run of the sub-agent's
+task: one turn, with no state from an earlier call. The module
+[`sub_agents.py`](../src/kiln_harness_tuner/sub_agents.py) is the one
+reader of this structure, for the gateway and for the loop's code. The
+lever document is `levers/sub_agent.md` of the knowledge skill, and the
+decisions are in
+[specs/projects/subagents](https://github.com/Kiln-AI/kiln-harness-tuner/blob/b74027eae70e9b13135d2558b5fc0b6709f71a7e/specs/projects/subagents/project_overview.md).
+
+### 20.1 The operation
+
+`create_sub_agent` (the build agent only) makes three records with three
+calls, in this order: a new single-turn task (`POST …/tasks`), one run
+config on it (`POST …/tasks/<id>/run_configs`), and the Kiln task tool
+(`POST …/kiln_task_tool`). Every check runs before the first call. The
+gateway stays bound to the subject task: no other operation writes to the
+new task, and no operation reads its runs or its evals.
+
+- **The registry.** Each record goes in `gateway_created.jsonl` when it
+  exists, with the kinds `sub_agent_task`, `sub_agent_run_config` and
+  `sub_agent_tool`. The key carries the kind as a prefix, so it is never
+  taken for the id of a train record. A create that fails after the task
+  exists names what it left in its error.
+- **No change in place.** The tool pins its run config. A new prompt,
+  model or schema is a new sub-agent. No operation edits or deletes one,
+  because the baseline or another experiment can attach it.
+- **One level.** The run config of a created sub-agent cannot attach a
+  `kiln_task::` tool, `kiln_tool::call_kiln_api` or a `kiln_tool::memory::`
+  tool.
+- **OpenEnv tools.** A sub-agent can attach one. In an eval job, a
+  sub-agent's world calls run in the episode of the item: it reads the
+  scenario that the item reset, and its writes are in the final state
+  that a code eval reads (a live probe on Kiln API 1.2.0: 3 items,
+  concurrency 1; not tested above that). So the route of a drive reads
+  the tools of each attached sub-agent: `EvalJobDriver.needed` answers
+  yes when a run config, or a sub-agent that it attaches, lists an OpenEnv
+  tool. Such a run config is then driven as an eval job on every item,
+  like one that lists the tool itself. The same probe saw the run
+  endpoint attempt a reset with no arguments, which the world refused.
+  The route does not read a code tool's allowlist: a code tool whose
+  allowlist names an OpenEnv tool, on the subject or on a sub-agent, does
+  not force the eval-job route.
+- **Attaching.** `create_run_config` checks each `kiln_task::` id that a
+  run config of the subject attaches: it names a Kiln task tool, the tool
+  does not call the subject task, and its pinned run config exists.
+- **No evals.** A sub-agent has no eval and no dataset of its own. The
+  loop measures it on the subject's evals only.
+
+### 20.2 The model policy
+
+A sub-agent's input is the task's data, so its model is held to the model
+policy (section 17) at each place the subject's is: in the gateway, when a
+sub-agent is created and when a run config that attaches one is created or
+driven; in `policy_refusal`, before a run config is measured and at the
+gate. The check follows a sub-agent of a sub-agent, three levels down
+(`sub_agents.read_sub_agent_tree`, `orchestrator.rc_sub_agent_pairs`). A
+sub-agent that cannot be read refuses the run config: at the gate and in
+the measurement guard it is a refusal, never an error that ends the run.
+The baseline chain stays exempt. Under `--models keep`, the pinned policy
+holds the baseline's pair as an exception, and the pair of each sub-agent
+that the baseline attaches as a `sub_agent_exception`: a pair that only a
+sub-agent may use (`ModelPolicy.refusal(…, sub_agent=True)`). So a new
+sub-agent runs on one of those pairs, and the subject cannot move to its
+sub-agent's model.
+
+### 20.3 The integrity checks
+
+`prompt_text.rc_texts` reads each attached sub-agent as a bundle of files,
+like a code tool: `description` (the tool name, the tool description and
+the parameters, which the subject model reads), `prompt` (what the
+sub-agent's model is told), `output schema`, and the files of the skills
+and code tools that its run config attaches. So the exact-match pre-check,
+the generality review (`sub_agent_changes`), the judge-copy check and the
+baseline audit cover a sub-agent's text with no code of their own. A
+sub-agent is diffed against the one sub-agent it replaces; else its text
+is new in full. A prompt that Kiln builds from the sub-agent task's stored
+runs (few-shot, repairs) is never rendered: the sub-agents' text is then
+"not read", and the record says so.
+
+### 20.4 Cost and latency
+
+The tuner reads the cost and the latency of a request from the `usage` of
+a task run: `usage.cost` and `usage.total_llm_latency_ms`. It never adds a
+sub-agent's usage to a run's usage itself.
+
+**Latency.** `total_llm_latency_ms` is the time of the run's own model
+calls, not the wall-clock time of the request. The time of a sub-agent is
+never in it, on any Kiln, and Kiln stores no wall-clock time of a run. So
+the latency of a run that calls a sub-agent is never measured
+(`sub_agents.latency_measured`).
+
+**Cost.** Before Kiln-AI/Kiln#2077, the `usage` of a run sums its own
+model calls only. The sub-agent's run is a task run of the sub-agent's
+task, with its own `usage`, and Kiln saves it only when it saves the
+parent's run: the run endpoint does, an eval job does not. With that Kiln
+change, a run's `usage` holds the tokens and the cost of each sub-agent
+call, in an eval job too, and each sub-agent tool message of the trace
+(the message with `kiln_task_tool_data`) has a `usage` key. That key is
+how a reader tells the two cases, by the Kiln change's own statement. So
+the cost of a run that calls a sub-agent is measured when EVERY tool
+message that answers such a call has the key (`sub_agents.cost_measured`;
+a failed call and a code tool's call count, below), and not measured
+otherwise. The test is per run, with no version check. Kiln-AI/Kiln#2077
+was merged on 2026-11-30 (merge commit `350342a88`), and the test was
+checked against the merged code. A server from before that change still
+gives "not measured".
+
+**The guard.** A candidate must not win on a number that leaves its
+sub-agent out. A metric that is not measured is withheld, in code:
+
+- **Before any spend** (`unmeasured`, the rule that the RAG lever shares,
+  section 19). Under `--objective speed`, an arm that adds or replaces a
+  sub-agent ends as a dead end before a drive: "latency not measured: the
+  latency of a run leaves out a sub-agent's time, so an arm that adds or
+  replaces a sub-agent cannot win on speed". "Adds" includes a new code
+  tool whose allowlist reaches a sub-agent. Under `--objective cost` the
+  arm is measured: the cost of a run can hold the sub-agent's spend, and
+  the per-run test below decides.
+- **Timing drives** (`latency.timed_drives`, which the measurement engine,
+  the gate's paired pass and the baseline timing all use). A run config
+  with a drive that calls a sub-agent has no latency in the result, on any
+  item, and each item has the reason (`sub_agents.LATENCY_NOT_MEASURED`).
+  It has no cost either when the run of one such drive does not hold the
+  sub-agent's usage. One drive is enough: the items that call no sub-agent
+  are not a fair sample of the requests. A drive with no trace, of a run
+  config that attaches a sub-agent, is withheld too: it cannot show that
+  it called none. A candidate's comparison of a withheld metric has no
+  pair, so it is `incomplete` and gives no verdict.
+- **The reference is a lower bound.** The withheld values are kept
+  (`DrivePass.lower_latencies`, `.lower_costs`) and used for the
+  REFERENCE side only (`DrivePass.reference_latencies`): a baseline that
+  calls a sub-agent is cheaper and faster on paper than it is, so a
+  candidate that beats its numbers beats it. A candidate that drops the
+  baseline's sub-agent can therefore win on speed or cost. The measured
+  line says that the baseline's numbers are a lower bound.
+- **The measurement engine.** The values of a withheld candidate are
+  cleared for every chunk, and `Evidence.unmeasured` holds the reason for
+  each metric. Under `speed` the `not_better` rule stops a candidate with
+  no latency, and under `cost` one with no cost, before a judge is paid
+  for. A parent whose values are withheld only ends the check against the
+  parent.
+- **The analysis table.** The passive latency of stored eval runs is left
+  off the rows when a run of the candidate may have called a sub-agent,
+  and the passive cost when one does not hold the usage of each such call
+  (`Analyzer`). The run config is the one that the eval run names
+  (`task_run_config_id`).
+  The baseline's runs give a lower bound, as above.
+- **The agents.** A train result row whose run calls a sub-agent has no
+  latency, no cost unless the run holds the sub-agent's usage, and a
+  `usage_note`. The analyzer's input names what was not measured
+  (`measurement_notes`), and so does the experiment's record.
+- **The report.** The `## Sub-agents (code-computed)` section states the two rules.
+
+So a run config that calls a sub-agent can never win under `--objective
+speed`. Under `--objective cost` it can win only on a Kiln that writes the
+sub-agent's usage in the run (Kiln-AI/Kiln#2077 and later).
+
+**Promotion on a tie** (`tie.unmeasured_reasons`, section 9). Its "not
+worse" test needs a cost and a latency on val that hold all the work of the
+candidate. Before the paired pass, code reads the run configs of the
+baseline and the candidate. A candidate that adds or replaces a sub-agent
+(its latency is left out) or a RAG tool (its cost and latency leave out
+each search) is refused, and no drive is paid for. A candidate that keeps
+the baseline's RAG tool is not refused: both sides leave out the same
+searches. When the run configs cannot be read, the tie is refused. So a
+"Keep it." arm that adds a sub-agent or a RAG tool is never promoted on a
+tie. It is promoted only when it wins.
+
+**The owner's tool lock** (section 17). A run config that drops a locked
+tool is refused, so a locked tool cannot move out of the subject. A new
+sub-agent cannot call one either: `create_sub_agent` refuses a run config
+that attaches a locked tool or a code tool whose allowlist names one, and
+`create_run_config` and the loop's lock check
+(`orchestrator.tool_lock_refusal`) refuse a run config that attaches a new
+`kiln_task::` tool whose sub-agent does, three levels down
+(`sub_agents.sub_agent_lock_refusal`). A sub-agent that the baseline
+attached at the start is not new.
+
+**For information.** `read_sub_agent_usage` gives the usage of the
+sub-agent calls of one run: the tokens and the cost from the tool message
+when Kiln wrote them there, else from the sub-agent's saved run, and the
+latency from the saved run. It is shown on the measured line of an
+experiment ("N of M drives call a sub-agent: latency not measured, cost
+includes the sub-agent (the sub-agent's calls: median $X per request)")
+and in the answer of the gateway's `run_task` (`sub_agent_usage`). It is
+in no comparison and in no spend figure.
+
+**Timing drives for a sub-agent arm.** An arm that adds, drops or replaces
+a sub-agent gets timing drives under every objective
+(`items._changes_sub_agents`): the lever check reads their traces before a
+judge is paid for (section 20.5), and they give the information above.
+
+**Spend.** The ledger books what Kiln reports for each run. On a Kiln
+that does not write the sub-agent's usage in the run, the spend of a run
+with sub-agents is above what the ledger shows, and a spending cap does
+not count the difference.
+
+**A failed call, and a call through a code tool.** Neither leaves a tool
+message with `kiln_task_tool_data`. A failed call leaves an error message;
+a code tool's code that calls a sub-agent leaves the code tool's message.
+With Kiln-AI/Kiln#2077, each of these has a `usage` key when the
+sub-agent spent, and the run's `usage` holds that spend. On an earlier
+Kiln neither has the key, and the spend is not in the run. So the guard
+reads the run config's tools first (`sub_agents.read_sub_agent_reach`):
+the name of each attached `kiln_task::` tool, and the name of each
+attached code tool whose allowlist reaches one. A run that calls one of
+these names, or that has a tool message with a `usage` key, has no
+latency. Its cost is measured only when each tool message that answers
+such a call has a `usage` key. A failed call that spent nothing has no
+key either, so its cost is withheld too: code cannot tell it from an
+earlier Kiln. A tool that cannot be read withholds both. A run whose trace
+shows no tool call needs no read. A sub-agent error that ends the run
+(an error that Kiln retries) fails the run, and a failed drive has no
+number.
+
+### 20.5 The lever check
+
+The evidence of each drive holds the calls of each sub-agent tool in its
+trace (`levers.lever_evidence`). For a `kiln_task::` tool that the
+candidate attaches and its parent does not, `lever_verdict` gives:
+applied, with "called in N of M drives" on the measured line and a
+`lever_applied` event, when a drive calls it (a failed call counts: the
+model delegated); not applied when
+`MIN_SUB_AGENT_DRIVES` (3) or more drives have a trace and none calls it;
+unverified below that. Not applied ends the arm `dead_end` before it is
+judged, as for a thinking level. The proof of a call is the tool message
+of the parent's trace, not a saved run of the sub-agent: a drive through
+an eval job saves none. A failed call is known by the tool name that the
+model called (section 20.4).
+
+### 20.6 The end of a run
+
+`close_sub_agents` runs before the report. It reads the registry, lists
+which run configs of the subject task attach each created tool, and
+archives the tool of each sub-agent that no run config attaches
+(`POST …/tool_servers/<id>/archive`). A tool that a run config attaches is
+kept, promoted or not, so each measured run config still runs. No task is
+deleted. One `sub_agents` event carries the records, and the report's
+`## Sub-agents (code-computed)` section, rendered by code, shows each one with its tool
+id, its task, its run config, its model, the run configs that attach it,
+and its state against the final baseline.
+
+### 20.7 The write-tool flag
+
+The gate's integrity check (c) reads the tool calls of the candidate's own
+val traces (section 9). A write that a sub-agent makes is in the
+sub-agent's trace, which an eval job does not save. So a candidate could
+move a write tool into a sub-agent, and (c) would find nothing new.
+
+Check (e) closes that for what a name can show
+(`orchestrator.sub_agent_write_flags`, `integrity.sub_agent_write_findings`).
+For each sub-agent that the candidate attaches and the baseline does not,
+code reads the tools of the run config that the sub-agent's tool pins, and
+flags each one whose function name names a write. The match is the
+write-verb match of (c), so the two cannot disagree on a name. It is a
+flag, like (c): it goes on the candidate's `integrity_flags`, to the
+`integrity` line of the log and to the promotion agent, and a flagged
+winner is promoted only when the rationale answers it.
+
+The names it reads, three levels down:
+
+| Tool of the sub-agent | Name |
+|---|---|
+| An MCP tool, an OpenEnv tool, a built-in tool | The last part of its tool id. |
+| A code tool | Its `tool_function_name`, from the record on disk, and the names of the tools on its allowlist. |
+| A sub-agent of the sub-agent | Its tool name, and the names of the tools of its run config. |
+| A skill, a RAG search tool | None. They write nothing. |
+
+A code tool or a sub-agent that cannot be read gives an `unread:` flag,
+never a silent pass. A sub-agent that the baseline attaches is not new,
+and gets no flag.
+
+The limit that stays: a name match cannot prove that a tool writes, or
+that it does not. Check (c) also reads the `method` or `action` argument
+of a call, which a tool list does not have. The code of a code tool is not
+read, only its name and its allowlist. And a tool that writes under a
+neutral name is not seen, as for (c).

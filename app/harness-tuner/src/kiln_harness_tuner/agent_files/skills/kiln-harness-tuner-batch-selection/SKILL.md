@@ -29,9 +29,10 @@ the ideas that code dropped — see Step 1). You return a `BatchPlan` per
 the injected schema. You never execute
 experiments — the orchestrator dispatches builders/analyzers from your plan.
 
-Load the **`memory`** skill for the memory API, tags, and read conventions.
-Load the **`experiment-costing`** skill before Step 2: it has the spend lanes
-and the formulas you weigh each candidate's cost with.
+Load the **`kiln-harness-tuner-memory`** skill for the memory API, tags, and
+read conventions. Load the **`kiln-harness-tuner-experiment-costing`** skill
+before Step 2: it has the spend lanes and the formulas you weigh each
+candidate's cost with.
 
 **Kiln is reached through your gateway operations only.** Your session's
 Kiln tools are the typed operations named
@@ -624,7 +625,7 @@ more, emit valid JSON, produce output) is a `check` probe that no agent
 runs; only "did the output change in the named way" needs the agent.
 
 - **Fix experiments** — issue × technique (`prompt | skill | tool_config |
-  new_tool | params | output_mode | input_transform | rag | …`), with `needs_eval: true` when the
+  new_tool | sub_agent | params | output_mode | input_transform | rag | …`), with `needs_eval: true` when the
   issue has no eval yet and `eval_building` is `true` (otherwise the issue is not a candidate —
   Hard rules; a `smell`, `baseline_audit` or `baseline_judge_copy` issue is
   planned with `needs_eval: false` and an active eval that the change
@@ -959,8 +960,8 @@ more headroom can be impossible by construction on a near-ceiling baseline.
   tokens and time — so the analysis, not the build, is the floor under a
   cheap arm. A cheap second arm costs a fraction of an
   expensive one and none of the wall clock. For actual prices, measure on THIS
-  task (`experiment-costing`): a figure from another task is not an estimate
-  for this one.
+  task (`kiln-harness-tuner-experiment-costing`): a figure from another task
+  is not an estimate for this one.
 
 ## Step 4 — Assemble the batch
 
@@ -1169,13 +1170,12 @@ Per experiment item:
 - **FixWork** carries `hypothesis` + `predicted_effect` (required discipline:
   a result you didn't predict is exploration, not an experiment).
   **`technique` is the lever's short name** (`prompt`, `skill`,
-  `tool_config`, `new_tool`, `params`, `output_mode`, `input_transform`,
-  or a name of a few words): at most
+  `tool_config`, `new_tool`, `sub_agent`, `params`, `output_mode`,
+  `input_transform`, or a name of a few words): at most
   60 characters, one line. It is the id of a lever document of the
   `kiln-harness-tuner-knowledge` skill where one exists (`prompt`, `skill`,
-  `tool_config`, `new_tool`, `params`, `output_mode`, `input_transform`,
-  `model`, `rag`), it is the
-  key of
+  `tool_config`, `new_tool`, `sub_agent`, `params`, `output_mode`,
+  `input_transform`, `model`, `rag`), it is the key of
   `lever_attempts`, and the experiment record's label carries it. Put what
   the build does in the `hypothesis` (the record keeps its first 900
   characters) and in `cohesion_notes`. When the arm applies a technique of
@@ -1449,9 +1449,9 @@ its cost. The run then goes straight to the report.
   the chain ratchets when each wave re-emits and appends — compress instead
   of accreting: keep live deferral
   counts and still-pending conditionals, drop entries that resolved or
-  stopped mattering. (A memory-write-failure disclosure — `memory` skill —
-  is exempt: it rides outside this budget, once, summarized, and is never
-  re-carried by later waves.)
+  stopped mattering. (A memory-write-failure disclosure —
+  `kiln-harness-tuner-memory` skill — is exempt: it rides outside this
+  budget, once, summarized, and is never re-carried by later waves.)
 - **`failure_notes`** — optional. One note for each failing baseline item
   whose trace you read this wave: `{eval_id, item_id, kind, lost_at,
   pattern}`. A note is about the baseline's trace. `kind` is the failure class: `config`, `eval_data`, `judge`,
@@ -1491,11 +1491,11 @@ its cost. The run then goes straight to the report.
 
 ## Related
 
-`memory` (API + tags — load always) · `kiln-harness-tuner-gateway` (every Kiln operation you have, read
-instead of discovered) ·
-`kiln-harness-tuner-knowledge` (**what to try for each smell, failure and
-goal — read its `references/planner.md` before Step 1, before weighing
-economics**) · `kiln-harness-tuner-experiment-build`
-(what builders do with your items) · `kiln-harness-tuner-experiment-analysis` (how verdicts
-you read were written) · `experiment-costing` (cost formulas — load before
-Step 2).
+`kiln-harness-tuner-memory` (API + tags — load always) ·
+`kiln-harness-tuner-gateway` (every Kiln operation you have, read instead of
+discovered) · `kiln-harness-tuner-knowledge` (**what to try for each smell,
+failure and goal — read its `references/planner.md` before Step 1, before
+weighing economics**) · `kiln-harness-tuner-experiment-build` (what builders
+do with your items) · `kiln-harness-tuner-experiment-analysis` (how verdicts
+you read were written) · `kiln-harness-tuner-experiment-costing` (cost
+formulas — load before Step 2).

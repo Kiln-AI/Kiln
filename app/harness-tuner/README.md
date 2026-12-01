@@ -1,5 +1,5 @@
 <p align="center">
-    <a href="https://kiln.tech">
+    <a href="https://kiln.app">
         <picture>
             <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/d813a09e-3dc7-4423-aa6b-bcb8c19a2c5e">
             <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/13cd1e73-8b58-4c95-870f-e8fc7235fe09">
@@ -33,7 +33,7 @@ Most optimizers tune the prompt. Harness Tuner tunes everything around the model
 - **Tools.** The biggest win we see. Your tools probably wrap APIs written for code, not for agents. It rewrites them for the agent: smaller responses, better descriptions, no repeated calls. When a script should do the job, it writes a new code tool.
 - **Prompts and skills.** It cuts contradictions, adds the requirements nobody wrote down, and moves long instructions into skills that load only when needed.
 - **Model and settings.** It tunes thinking level, temperature and the rest. It keeps your model by default. Allow other models at start-up, or optimize for speed or cost, and it also searches models and providers.
-- **RAG, fine-tunes and sub-agents.** It attaches, swaps or drops the ones in your project.
+- **RAG, fine-tunes and sub-agents.** It attaches, swaps or drops the ones in your project. It can also build a new sub-agent: a second agent that yours calls for one part of the work.
 
 It tries different methods, not just different words: one big prompt or skills, RAG or a skill, many small tools or one general one.
 
@@ -70,7 +70,7 @@ uv tool install harness-tuner
 harness-tuner
 ```
 
-It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.tech](https://kiln.tech)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
+It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.app](https://kiln.app)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
 
 It works in waves until the budget or the clock runs out, wraps up, then writes a report and prints where it is. Details: [docs/your-own-task.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/your-own-task.md).
 
@@ -90,7 +90,7 @@ Harness Tuner is free and open source, but it needs LLM API calls. See [docs/cos
 
 Tuning an agent takes more than a loop. [Kiln](https://github.com/Kiln-AI/Kiln) and [Seahaven](https://github.com/Kiln-AI/Seahaven) have the rest:
 
-- **[Evals](https://kiln.tech/features/evals)** that say what good looks like, as many as your product needs.
+- **[Evals](https://kiln.app/features/evals)** that say what good looks like, as many as your product needs.
 - **Synthetic users** that hold multi-turn conversations, the same for every candidate.
 - **[Synthetic worlds](https://github.com/Kiln-AI/Seahaven)** for agents that change data. Every run gets a fresh copy of the world, and evals grade what the agent actually did, not what it said it did.
 
@@ -172,7 +172,7 @@ Run the tuner again and pick the new model at start-up (or allow any model). It 
 
 Harness Tuner runs on [Kiln](https://github.com/Kiln-AI/Kiln), our free app. Kiln provides:
 
-- **Evals:** creating and running them ([Kiln evals](https://kiln.tech/features/evals)).
+- **Evals:** creating and running them ([Kiln evals](https://kiln.app/features/evals)).
 - **Experiment tracking:** the provenance of every experiment: what it changed, and which experiments it came from.
 - **Views of the results:** a Compare view to compare experiments on evals, cost and speed, and an Experiment Graph view to see how the tuning progressed.
 - **Harness history:** every experiment's harness is kept, for future experiments and comparisons.

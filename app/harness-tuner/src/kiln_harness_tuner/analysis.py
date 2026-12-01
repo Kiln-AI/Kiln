@@ -76,9 +76,18 @@ from kiln_harness_tuner.schemas import (
     EvalTarget,
     ExperimentItem,
     FixWork,
+    LatencyComparison,
     PerEvalResult,
     TrialResult,
     score_json_key,
+)
+from kiln_harness_tuner.sub_agents import (
+    NO_REACH,
+    SubAgentReach,
+    calls_no_tool,
+    cost_measured,
+    latency_measured,
+    rc_reach,
 )
 from kiln_harness_tuner.thin_evidence import (
     TargetEvidence,
@@ -1131,6 +1140,8 @@ class Analyzer:
         self._job_semaphore = (
             asyncio.Semaphore(max_concurrent_jobs) if max_concurrent_jobs else None
         )
+        # rc id -> the tools by which its runs can call a sub-agent.
+        self._reaches: dict[str, SubAgentReach] = {}
         # Mutable on purpose: cli.py builds the Analyzer before the fan-out
         # log exists and re-points this once it does (`eval_job_errors` must
         # reach the wave log).
@@ -1737,6 +1748,19 @@ class Analyzer:
 
     # ---- paired statistics ----
 
+    async def _reach_of(self, run: Mapping[str, Any]) -> SubAgentReach:
+        """The sub-agent reach of the run config that a stored eval run ran
+        (`task_run_config_id`, which Kiln writes on every eval run of a task
+        run config). A row with no id is read by its trace alone."""
+        rc_id = run.get("task_run_config_id")
+        if not rc_id or calls_no_tool(run):
+            return NO_REACH
+        if str(rc_id) not in self._reaches:
+            self._reaches[str(rc_id)] = await rc_reach(
+                self._kiln.call, self.project_id, self.task_id, str(rc_id)
+            )
+        return self._reaches[str(rc_id)]
+
     async def compare_rows(
         self,
         *,
@@ -1818,11 +1842,27 @@ class Analyzer:
         # Per-item latency of the same two sides, read off the
         # same records — passive (the sides may be hours apart), so it is
         # information on every row and never a speed verdict by itself.
-        latency = compare_eval_runs(baseline_runs, candidate_runs, split)
+        latency: LatencyComparison | None = compare_eval_runs(
+            baseline_runs, candidate_runs, split
+        )
         # The per-request cost of the task call on the same
         # records. With no per-request ceiling, this and `latency` are how an
         # arm's cost and speed stay visible without timing drives.
-        cost = compare_eval_run_costs(baseline_runs, candidate_runs, split)
+        cost: LatencyComparison | None = compare_eval_run_costs(
+            baseline_runs, candidate_runs, split
+        )
+        # A stored run that calls a sub-agent carries the latency of its own
+        # model calls only, and its cost holds the sub-agent's only when
+        # Kiln wrote that usage in the run (`kiln_harness_tuner.sub_agents`).
+        # A candidate's such number would show a delegating arm as cheap and
+        # fast, so the rows carry none. A baseline's is a lower bound: a
+        # comparison with it can only understate a gain, so it stays.
+        reaches = [await self._reach_of(run) for run in candidate_runs]
+        runs = list(zip(candidate_runs, reaches, strict=True))
+        if not all(latency_measured(run, reach) for run, reach in runs):
+            latency = None
+        if not all(cost_measured(run, reach) for run, reach in runs):
+            cost = None
         rows = []
         for spec, values_a, values_b in paired:
             rows.append(

@@ -12,7 +12,7 @@ Words used here:
 - **The workspace** is Kiln's uv workspace: one root `pyproject.toml`, one `uv.lock`, and member folders. **A frozen build** is the desktop app that PyInstaller makes from `app/desktop/desktop.py`.
 - **Not verified** marks a statement that nobody has run or read in code. Section 8 lists them.
 - **Paths.** A path that starts with `src/`, `tests/`, `docs/` or `examples/` is in HT's tree, and under HT's folder after the move. A short module path such as `cli.py:165` or `dispatch/claude_cli.py:196` is under `src/kiln_harness_tuner/`. `desktop.py`, `desktop_main.py`, `build_desktop_app.sh` and `linux_installer.sh` are in `app/desktop/`. A workflow file is in Kiln's `.github/workflows/`. Every other path is in the Kiln repository, unless the text says it is HT's.
-- The import baseline is Kiln `bb66014ae` and HT `c90b1ae4`. Source line references, file counts and lint totals from the earlier `d6a9534` study are historical. Re-enumerate the pinned tree, including test and package resources, and repeat the checks in 1.1 before moving it.
+- The original import used Kiln `bb66014ae` and HT `c90b1ae4`. The [phase 1 trial](../phase_1_trial.md) records the refreshed comparison pair and checks. Source line references, file counts and lint totals from the earlier `d6a9534` study are historical. Re-enumerate the pinned tree, including test and package resources, and repeat the checks in 1.1 before moving it.
 
 ## 1. Phase 1: the move, step by step
 

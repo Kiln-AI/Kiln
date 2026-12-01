@@ -8,7 +8,7 @@ This document gives the detail for phase 2 of the project "Harness Tuner in Kiln
 
 ## 0. Words, marks and scope
 
-- **HT** is Kiln Harness Tuner. Behavioral parity is measured at `c90b1ae4`. Original line-number references in this component are from `d6a9534`; use symbol names against the import revision. `HT:` means the tuner package and `HT-tests:` its tests.
+- **HT** is Kiln Harness Tuner. Behavioral parity is measured at `b74027ea`. Original line-number references in this component are from `d6a9534`; use symbol names against the import revision. `HT:` means the tuner package and `HT-tests:` its tests.
 - Paths with no prefix are in the Kiln repository. Line numbers are those of the current code. Section 16 lists what was not verified.
 - **A split** is one of an eval's item sets: `train`, `val` or `test`. **A run config** is a saved harness of a task. **A judge config** is an eval config.
 - **A replicate** is one of several stored result records of one item, for one run config and one judge config. **Room** is the number of items that are not at the best value of a score. **The floor** is the fewest changed items, all one way, that a paired test can call significant.

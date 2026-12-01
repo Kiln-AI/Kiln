@@ -77,4 +77,4 @@ Rules of the object:
   screening rounds and how to read a screening line.
 - The `kiln-harness-tuner-experiment-build` skill: how a params arm is
   built and smoked.
-- The `kiln-task-setup` skill: the fields of `run_config_properties`.
+- The `kiln-harness-tuner-task-setup` skill: the fields of `run_config_properties`.

@@ -1,9 +1,9 @@
 ---
-name: experiment-costing
+name: kiln-harness-tuner-experiment-costing
 description: Estimate the full cost of any Kiln experiment BEFORE running or proposing it — drives, synthetic-user, judging, third-party MCP/infra, provider quotas, and the replicate that gives the result an error bar. Load before any run_comparison / eval sweep / corpus expansion / candidate-config round / suite redesign, and when "how much will this cost", "budget this", "cost breakdown", "price this experiment".
 ---
 
-# experiment-costing
+# kiln-harness-tuner-experiment-costing
 
 Never run — or propose — model-spend work without a pre-run cost estimate that
 covers ALL six lanes below.
@@ -261,4 +261,4 @@ cap on the same rc goes on from them.
 ## Related
 
 `kiln-harness-tuner-batch-selection` (the planner that prices a wave with this) ·
-`kiln-api` (the endpoints behind every measurement above).
+`kiln-harness-tuner-api` (the endpoints behind every measurement above).

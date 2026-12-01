@@ -108,7 +108,7 @@ def test_say_hands_each_text_to_on_say_and_busy_names_its_check():
     [
         (f"\n{SUMMARY_HEADING}\n  Improve      Quality", "summary"),
         (f"\n{RERUN_HEADING}\n  harness-tuner\n", "rerun"),
-        ("Opening https://kiln.tech/download", None),
+        ("Opening https://kiln.app/download", None),
     ],
 )
 def test_said_kind_reads_the_first_line(text, kind):
@@ -195,7 +195,7 @@ def test_the_plain_terminal_marks_and_rewinds_nothing():
         lambda t: t.act("What next?", [RETRY]),
         lambda t: t.text("Budget?"),
         lambda t: t.block("Title", ["body"]),
-        lambda t: t.open_url("https://kiln.tech/download"),
+        lambda t: t.open_url("https://kiln.app/download"),
     ],
     ids=["pick", "act", "text", "block", "open_url"],
 )
@@ -240,13 +240,13 @@ def test_open_url_says_whether_the_page_opened(opened):
         return opened
 
     term, queue = terminal(opener=opener)
-    term.open_url("https://kiln.tech/download")
-    assert tried == ["https://kiln.tech/download"]
-    assert requests(queue) == [bridge.Opened("https://kiln.tech/download", opened)]
+    term.open_url("https://kiln.app/download")
+    assert tried == ["https://kiln.app/download"]
+    assert requests(queue) == [bridge.Opened("https://kiln.app/download", opened)]
 
 
 def test_opened_text_is_the_guided_starts_own():
-    url = "https://kiln.tech/download"
+    url = "https://kiln.app/download"
     assert opened_text(url, True) == f"Opening {url}"
     assert opened_text(url, False) == f"Open this link in your browser: {url}"
 

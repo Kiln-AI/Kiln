@@ -4,7 +4,7 @@ status: draft
 
 # Architecture: Harness Tuner in Kiln
 
-The [functional spec](functional_spec.md) separates the tuner's execution path from Kiln's public MCP endpoint. Kiln `bb66014ae` and HT `c90b1ae4` are the comparison pair. Older file/line numbers and diagnostic counts in the implementation notes are historical measurements. Recalculate them from the imported SHA.
+The [functional spec](functional_spec.md) separates the tuner's execution path from Kiln's public MCP endpoint. Kiln `350342a88` and HT `b74027ea` are the comparison pair. Older file/line numbers and diagnostic counts in the implementation notes are historical measurements. Recalculate them from the imported SHA.
 
 ## 1. Runtime and content
 

@@ -278,6 +278,17 @@ def test_a_dropped_eval_build_is_a_warning_line():
     assert last.text.startswith("dropped w1-2: it builds a new eval for issue issue_2")
 
 
+def test_a_dropped_item_id_is_a_warning_line_and_a_resolved_one_is_not():
+    run = Run().standard_start()
+    before = len(run.model.log)
+    run.emit("item_ids", wave=1, item_id="w1-1", action="resolved", planned_id="1")
+    assert len(run.model.log) == before
+    line = "w1-1: dropped '123456' from target_items: it is not a train item id"
+    run.emit("item_ids", wave=1, item_id="w1-1", action="dropped", line=line)
+    (last,) = run.model.log[-1:]
+    assert (last.glyph, last.text) == ("!", line)
+
+
 def test_a_defect_guard_action_is_a_warning_line():
     # A fix arm that code changed or dropped because of a defect outside
     # the harness: the arm gets no card, only this line.

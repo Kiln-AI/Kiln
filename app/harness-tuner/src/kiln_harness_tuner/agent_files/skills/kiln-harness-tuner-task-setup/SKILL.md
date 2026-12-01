@@ -1,9 +1,9 @@
 ---
-name: kiln-task-setup
+name: kiln-harness-tuner-task-setup
 description: Create and wire a Kiln task end-to-end via the local studio_server REST API — single-turn or multi-turn, versioned prompt, run config with tools (built-in / MCP / skill / code tool), project-level skill with progressive-discovery knowledge files, and turn-by-turn conversation driving. Use when "create a Kiln task", "port an assistant/prompt into Kiln", "set up a run config with tools", "attach a skill", "drive a multi-turn conversation via API".
 ---
 
-# kiln-task-setup
+# kiln-harness-tuner-task-setup
 
 How to build a Kiln task over the API: task → prompt → run config → tools → (optionally) conversations. Every endpoint and payload below was verified against a running studio_server while building a task this way.
 
@@ -57,4 +57,4 @@ How to build a Kiln task over the API: task → prompt → run config → tools 
 
 ## Related
 
-`kiln-api` (every endpoint above, documented) · `kiln-harness-tuner-experiment-build` (the build discipline that loads this skill).
+`kiln-harness-tuner-api` (every endpoint above, documented) · `kiln-harness-tuner-experiment-build` (the build discipline that loads this skill).

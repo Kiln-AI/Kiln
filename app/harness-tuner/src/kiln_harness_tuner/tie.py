@@ -15,7 +15,9 @@ This module holds the pure parts:
 
 - the technique that a build names, and its phrase (`resolve_stance`);
 - the "not worse" test on quality (`quality_reasons`) and on a paired cost
-  or latency comparison (`metric_reasons`);
+  or latency comparison (`metric_reasons`), and the refusal of a candidate
+  whose new tool makes a run's usage leave out a metric
+  (`unmeasured_reasons`);
 - the train-side rule that lets such an arm reach the gate (`train_verdict`,
   `keep_arm_rules`), and its text for the analyzer (`tie_rule_text`);
 - the choice among several candidates that pass (`pick_winner`).
@@ -51,6 +53,7 @@ from kiln_harness_tuner.schemas import (
     StopRule,
     score_json_key,
 )
+from kiln_harness_tuner.unmeasured import Unmeasured
 
 # How many promotions on a tie one run makes. Each "not worse" test can miss
 # a small loss, and a chain of ties could add such losses with no eval
@@ -315,6 +318,24 @@ def clearly_worse(comparison: LatencyComparison) -> bool:
         and comparison.sign_test_p < WORSE_ALPHA
         and (comparison.median_ratio or 0.0) > 1.0
     )
+
+
+def unmeasured_reasons(levers: Iterable[Unmeasured]) -> list[str]:
+    """Why the tie test refuses a candidate that adds or replaces, against
+    the baseline, a tool whose work a run's usage leaves out
+    (`kiln_harness_tuner.unmeasured`). One reason for each metric that such
+    a lever leaves out. The paired comparison is then not read: its numbers
+    are too low on that metric, and "not worse" on a number that is too low
+    proves nothing."""
+    reasons: dict[str, str] = {}
+    for lever in levers:
+        for metric in lever.metrics:
+            reasons.setdefault(
+                metric,
+                f"{metric}: {lever.line}, so the candidate, which adds or"
+                f" replaces {lever.what}, cannot show that it is not worse",
+            )
+    return list(reasons.values())
 
 
 def metric_reasons(name: str, comparison: LatencyComparison | None) -> list[str]:

@@ -2,7 +2,17 @@
 
 The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` into Kiln at `bb66014ae1ac67b4b6b6f8c623e0ea2141325eb4`. The skill corpus still ships from the tuner package at this stage. Phase 4 will reconcile it with Kiln's canonical skill tree.
 
-## Results on macOS with Python 3.13.7
+## Refreshed baseline on December 2, 2026
+
+The current comparison is Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `b74027eae70e9b13135d2558b5fc0b6709f71a7e`. It includes the eight tuner PRs through #75 and Kiln's sub-agent usage rollup in #2077.
+
+- The tuner suite passed 5,219 tests with 3 skips on macOS and Python 3.13.7. Kiln's 30 sub-agent usage tests passed.
+- All 62 gateway operations match in name, description and request schema. All ten ordered role allowlists match. All 428 agent files, 11 role templates, 631 demo resources and five example files have the standalone revision’s content.
+- The built wheel and sdist passed the installed-package smoke test. All five commands installed. The real gateway completed preflight through a simulated Claude and Kiln in both state-directory configurations.
+- A direct type check of the tuner source and supporting Python files, excluding test modules and packaged agent resources, reported 122 diagnostics. The human-run baseline remains open.
+- The conventions gate on the refresh also reports inherited `env-access` in `dispatch/claude_cli.py:291,355`, `dispatch/codex_cli.py:230` and `dispatch/opencode_cli.py:183` under `src/kiln_harness_tuner/`. These lines discover user configuration and skills. Moving environment reads to the dispatch configuration boundary is separate from copying the upstream behavior.
+
+## Initial import on macOS with Python 3.13.7
 
 | Check | Result |
 |---|---|

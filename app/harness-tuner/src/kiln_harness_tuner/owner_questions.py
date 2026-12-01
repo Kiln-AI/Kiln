@@ -112,7 +112,8 @@ OwnerAsker = Callable[[Sequence[OwnerQuestion], float], Awaitable[OwnerReplies]]
 
 def owner_record_overview(decision: OwnerDecision) -> str:
     """`OPEN: <question>` with no answer, then `<question> → <answer>`. The
-    memory skill's rule for a constraint: an answer strips the prefix."""
+    `kiln-harness-tuner-memory` skill's rule for a constraint: an answer strips
+    the prefix."""
     question = canonical_question(decision.question.question)
     if decision.status == "open":
         return f"{OPEN_UNKNOWN_PREFIX}{question}"

@@ -186,7 +186,7 @@ print('\n'.join(metadata('kiln-ai').get_all('Project-URL')))"
 ```
 
 ```
-Homepage, https://kiln.tech
+Homepage, https://kiln.app
 Repository, https://github.com/Kiln-AI/kiln
 Documentation, https://kiln-ai.github.io/Kiln/kiln_core_docs/kiln_ai.html
 Issues, https://github.com/Kiln-AI/kiln/issues
@@ -244,7 +244,7 @@ answers:
 ```
 ╭─ ✗ Kiln isn't running at http://localhost:8757 ────────────────────────────────╮
 │ The tuner works through the Kiln app, so Kiln has to be open on this computer. │
-│   1. Install Kiln if you don't have it: https://kiln.tech/download ↗           │
+│   1. Install Kiln if you don't have it: https://kiln.app/download ↗            │
 │   2. Open the Kiln app and wait for its window to appear.                      │
 │ Kiln on another port? Exit and pass --kiln-host http://localhost:<port>.       │
 ╰────────────────────────────────────────────────────────────────────────────────╯
@@ -286,7 +286,7 @@ is missing:
 ╭─ ✗ Kiln 1.0.3 is too old for the tuner ─────────────────────────────────────────────────╮
 │ The tuner needs the memory API and run-config provenance, which this Kiln doesn't have. │
 │   1. Update Kiln: in the app, open Settings → Check for update,                         │
-│      or download the latest version from https://kiln.tech/download ↗.                  │
+│      or download the latest version from https://kiln.app/download ↗.                   │
 │   2. Quit and reopen Kiln so the update takes effect.                                   │
 ╰─────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -325,7 +325,7 @@ stderr is not a terminal, it reads:
 ```
 harness-tuner: error: Kiln isn't running at http://localhost:8757
   The tuner works through the Kiln app, so Kiln has to be open on this computer.
-    1. Install Kiln if you don't have it: https://kiln.tech/download
+    1. Install Kiln if you don't have it: https://kiln.app/download
     2. Open the Kiln app and wait for its window to appear.
   Kiln on another port? Exit and pass --kiln-host http://localhost:<port>.
   Nothing was spent and no run folder was created.

@@ -6,7 +6,7 @@ status: draft
 
 Bring Harness Tuner, its tests and its optimization knowledge into the Kiln repository. Ship the tuner with Kiln. Its agents continue to use the tuner's typed MCP gateway. A chat client continues to use Kiln's MCP server. Both should learn from one maintained collection of skills, even though their tools and jobs differ.
 
-The implementation baseline is Kiln `bb66014ae` and Harness Tuner `c90b1ae4`. Record the exact revisions used for the move. If upstream advances, reconcile the intervening changes before importing. This project supersedes the proposed gateway switch in the earlier switchover design.
+The implementation baseline is Kiln `350342a88` and Harness Tuner `b74027ea`. Record the exact revisions used for the move. If upstream advances, reconcile the intervening changes before importing. This project supersedes the proposed gateway switch in the earlier switchover design.
 
 ## What moves
 

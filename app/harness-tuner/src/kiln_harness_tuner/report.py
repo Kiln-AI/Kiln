@@ -44,6 +44,7 @@ from kiln_harness_tuner.schemas import (
     ReportPaths,
     RunStatus,
     ScreenResult,
+    SubAgentRecord,
     spend_lane_labels,
 )
 from kiln_harness_tuner.snapshots import snapshot_memory
@@ -920,7 +921,7 @@ def render_rag_appendix(status: RunStatus) -> str:
 
 
 MISSING_EVALS_APPENDIX_HEADING = "## Issues with no eval (code-computed)"
-KILN_EVALS_DOCS_URL = "https://docs.kiln.tech/docs/evaluations"
+KILN_EVALS_DOCS_URL = "https://docs.kiln.app/docs/evaluations"
 # A bound on the report-time issue read on either path: a Kiln server that
 # hangs must not hold the report back.
 ISSUE_READ_TIMEOUT_SECS = 60.0
@@ -1161,6 +1162,70 @@ def render_fix_elsewhere_appendix(status: RunStatus) -> str:
 
 
 SMELLS_APPENDIX_HEADING = "## Design review"
+SUB_AGENTS_APPENDIX_HEADING = "## Sub-agents (code-computed)"
+
+
+def render_sub_agents_appendix(status: RunStatus) -> str:
+    """The `## Sub-agents (code-computed)` section: each sub-agent this run
+    created, with its tool, its task, the run config that the tool pins, its model, the
+    run configs of the subject task that attach it, and its state against
+    the final baseline. Empty string when the run created none."""
+    if not status.sub_agents:
+        return ""
+    final = status.baseline_history[-1] if status.baseline_history else None
+
+    def state(record: SubAgentRecord) -> str:
+        if record.tool_id is None:
+            return "not complete: the create stopped before the tool existed"
+        if final is not None and final in record.attached_by:
+            return f"in the final baseline `{_md(final)}`"
+        if record.archived:
+            return "archived: no run config attaches it"
+        if record.attached_by:
+            return "not in the final baseline"
+        return "not attached"
+
+    def code(value: str | None) -> str:
+        return f"`{_md(value)}`" if value else "—"
+
+    lines = [
+        SUB_AGENTS_APPENDIX_HEADING,
+        "",
+        "The sub-agents that this run created. Code renders this section. A"
+        " sub-agent is a Kiln task in the same project, which the subject"
+        " task calls through a `kiln_task::` tool. The tool pins one run"
+        " config of that task. The run archives a tool that no run config"
+        " attaches, and it deletes no task: a sub-agent that is not in the"
+        " final baseline stays in the project, for you to keep or remove in"
+        " the Kiln app.",
+        "",
+        "| tool | tool id | task | run config | model | attached by | state |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for record in status.sub_agents:
+        model = (
+            f"{record.model_provider_name}/{record.model_name}"
+            if record.model_provider_name and record.model_name
+            else None
+        )
+        attached = ", ".join(code(rc) for rc in record.attached_by) or "—"
+        lines.append(
+            f"| {_md(record.tool_name or '—')} | {code(record.tool_id)}"
+            f" | {code(record.task_id)} | {code(record.run_config_id)}"
+            f" | {_md(model or '—')} | {attached} | {state(record)} |"
+        )
+    lines += [
+        "",
+        "The latency of a run never includes the time of a sub-agent. So the"
+        " loop does not measure the latency of a run config whose drives call"
+        " a sub-agent, and such a run config cannot win on speed. Its cost is"
+        " measured only when Kiln writes the sub-agent's usage in the run that"
+        " calls it. With a Kiln that does not, its cost is not measured"
+        " either: it cannot win on cost, and the spend above leaves the"
+        " sub-agents' calls out. Each experiment's record says which of the"
+        " two was measured.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _number(value: float | None) -> str:
@@ -1645,6 +1710,9 @@ class ReportWriter:
         smells = render_smells_appendix(status)
         if smells:
             markdown = markdown.rstrip("\n") + "\n\n" + smells
+        sub_agents = render_sub_agents_appendix(status)
+        if sub_agents:
+            markdown = markdown.rstrip("\n") + "\n\n" + sub_agents
         owner = render_owner_questions_appendix(status)
         if owner:
             markdown = markdown.rstrip("\n") + "\n\n" + owner

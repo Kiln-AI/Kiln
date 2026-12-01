@@ -11,8 +11,8 @@ Agents do their own discovery writes (`lesson`/`dead_end`/new `issue`)
 through their gateway operations (`memory_create`, `memory_update`) — never
 through this module.
 
-API surface per `agent_files/skills/memory/SKILL.md`, response shapes VERIFIED
-against the live server:
+API surface per `agent_files/skills/kiln-harness-tuner-memory/SKILL.md`,
+response shapes VERIFIED against the live server:
 `POST/GET/PATCH /api/projects/{pid}/memories` (+ `/by_ids`), scopes
 `"project"` / `"task::<task_id>"`. The list route returns
 `{"listings": [...], "matched", "remaining", "remaining_tag_counts"}` where

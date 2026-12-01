@@ -111,5 +111,5 @@ Rules of the object:
 - The `kiln-harness-tuner-gateway` skill: the fields of each operation.
 - The `kiln-harness-tuner-experiment-build` skill: the build discipline,
   provenance, and what text you may add.
-- The `kiln-api` skill, `post_api_validate_input_transform_template.md`:
+- The `kiln-harness-tuner-api` skill, `post_api_validate_input_transform_template.md`:
   Kiln's compile check.

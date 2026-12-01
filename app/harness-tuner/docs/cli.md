@@ -166,8 +166,9 @@ harness-tuner-install-agents --agent-cli all --dest .
 The loop's agents follow skills. The package keeps one copy of each, in
 `kiln_harness_tuner/agent_files/skills/`. This command copies them into a
 folder of your own, in the layout that one agent CLI reads, for interactive
-sessions. The `kiln-api`, `kiln-task-setup` and `memory` skills are useful in
-any project that works with Kiln.
+sessions. The `kiln-harness-tuner-api`, `kiln-harness-tuner-task-setup` and
+`kiln-harness-tuner-memory` skills are useful in any project that works with
+Kiln.
 
 This command is only for that copy. A run does not call it. Before its first
 session, `harness-tuner` installs the skills and the loop agents'
@@ -189,6 +190,15 @@ run start, and replaces it when its files differ from the package's
 
 - A skill of the same name in the folder is replaced. Other skills there are
   left alone.
+- Four skills had names without the prefix `kiln-harness-tuner-` before:
+  `memory`, `kiln-api`, `kiln-task-setup` and `experiment-costing`. The
+  command does not delete a skill folder of one of these names, because it
+  can be your own skill. It prints one line that names each such folder. If
+  an earlier install wrote it, remove it. The line looks in `.claude/skills`
+  and in `.agents/skills`, whatever `--agent-cli` is: OpenCode reads both,
+  and an earlier install can have used the other one. It marks a folder
+  `(earlier install)` when its `SKILL.md` has the old name and the
+  description of the tuner's skill: that folder is probably a copy.
 - `.mcp.json` and `.claude/settings.json` are merged into what is there.
   Other servers and settings are kept. A file there that is not a JSON object
   stops the command, with exit 1. The command reads both files first, so

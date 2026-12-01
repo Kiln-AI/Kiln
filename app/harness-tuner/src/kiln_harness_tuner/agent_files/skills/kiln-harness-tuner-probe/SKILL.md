@@ -98,7 +98,7 @@ going looking.
   input. Do not write memory: code records your answer as a `probe`-tagged
   lesson. Discovery writes (`lesson`/`dead_end`) only for a platform fact
   you proved on the way (a Kiln refusal of a config), and only after
-  listing the existing ones (`memory` skill).
+  listing the existing ones (`kiln-harness-tuner-memory` skill).
 - Stay under `max_drives`. If one drive already proves the answer (a Kiln
   422 on the config, a tool called on the first drive when the question is
   "ever"), stop and say so.
@@ -111,4 +111,4 @@ going looking.
 `kiln-harness-tuner-batch-selection` (plans probes and reads their answers) ·
 `kiln-harness-tuner-experiment-build` (the full build, with the same provenance rules) ·
 `kiln-harness-tuner-code-tool-authoring` (when a throwaway tool is the thing to probe) ·
-`memory` (discovery-write conventions).
+`kiln-harness-tuner-memory` (discovery-write conventions).

@@ -24,7 +24,8 @@ The tool id forms:
 - `kiln_tool::code::<code_tool_id>`: a code tool of the project.
 - `mcp::local::<server_id>::<tool_name>` and
   `mcp::remote::<server_id>::<tool_name>`: a tool of a connected MCP server.
-- `kiln_task::<tool_server_id>`: another Kiln task, called as a tool.
+- `kiln_task::<tool_server_id>`: another Kiln task, called as a tool (a
+  sub-agent). The model policy holds for the model that it runs on.
 - `kiln_tool::rag::<rag_config_id>`: the search tool of a RAG config.
 - Built-in tools, with the `kiln_tool::` prefix.
 
@@ -55,9 +56,10 @@ Rules of the object:
 
 ## Limits
 
-- The tuner attaches only what exists. It cannot connect an MCP server
-  or create a Kiln task tool. A new RAG config is the lever
-  [rag](rag.md); this lever attaches or drops one that exists.
+- This lever attaches or drops only what exists. It cannot connect an MCP
+  server. Two other levers create what this one can attach: a Kiln task
+  tool with the task it calls is the lever [sub_agent](sub_agent.md), and a
+  RAG config is the lever [rag](rag.md).
 - The documents of a RAG config are checked for the inputs of eval items:
   the gateway refuses a config whose documents hold one, under this lever
   too.
@@ -79,7 +81,7 @@ Rules of the object:
 
 ## See also
 
-- The `kiln-task-setup` skill: the run-config payload and the tool id
+- The `kiln-harness-tuner-task-setup` skill: the run-config payload and the tool id
   forms.
 - The `kiln-harness-tuner-experiment-build` skill: the build discipline,
   and the rebuild after a dangling reference.

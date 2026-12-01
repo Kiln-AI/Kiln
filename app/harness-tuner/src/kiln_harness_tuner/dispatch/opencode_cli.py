@@ -19,7 +19,8 @@ dispatcher writes for it (`OPENCODE_CONFIG`):
   rule and has the longer pattern, so it applies;
 - `edit` is allowed in the workspace except its `.agents/` (the link to the
   shared skills), and denied for the val readers;
-- `skill` is allowed, so the skills load as they do under Claude Code;
+- `skill` is allowed for the run's own skills, by name, and denied for every
+  other skill (`skill_permission`);
 - the role's MCP tools are allowed by name.
 
 This is a tool-level allow list, not an OS one: it is as strong as
@@ -31,6 +32,18 @@ there is none), so each rule is written in that form and in the absolute form.
 in its workspace. As for Codex (`codex_cli.stage_workspace`), each workspace
 holds `.agents/skills`, a link to the agents folder's skills, and a copy of
 the agents folder's `AGENTS.md`.
+
+OpenCode also finds the user's own skills (`~/.claude/skills`,
+`~/.agents/skills`, `~/.config/opencode/skills`), and `--pure` does not stop
+that. `OPENCODE_DISABLE_EXTERNAL_SKILLS` is not used: it also hides the
+workspace's `.agents/skills`. The `skill` rule denies every skill but the
+run's own: OpenCode leaves a denied skill out of the session's skill list
+and refuses to load it.
+
+The rule is by name, so it cannot tell two skills of the same name apart.
+OpenCode keeps one skill per name, and with opencode 1.19.3 the copy it keeps
+changes from start to start. So a user skill with the name of a run skill
+(`user_skill_clashes`) stops the run at its start-up check.
 
 **What it does not have.** A session id cannot be chosen before the spawn,
 so a session killed at its wall-clock cap is not resumed; the ladder re-runs
@@ -53,9 +66,11 @@ from kiln_harness_tuner.dispatch.claude_cli import (
     READ_ONLY_ROLES,
     ClaudeCliDispatcher,
     CliRound,
+    PreflightError,
     child_env,
 )
 from kiln_harness_tuner.dispatch.codex_cli import (
+    SKILL_FILE,
     SKILLS_LINK,
     mcp_tool_names,
     stage_workspace,
@@ -106,6 +121,150 @@ def tool_output_patterns(worktree: Path | None, environ: dict[str, str]) -> list
     data = environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     folder = Path(data) / "opencode" / "tool-output"
     return [p.removesuffix("/**") + "/tool_*" for p in path_patterns(folder, worktree)]
+
+
+def run_skill_names(skills_dir: Path) -> list[str]:
+    """The names of the run's own skills: each folder of `skills_dir` that
+    holds a `SKILL.md`, by the `name` in its front matter, else by the
+    folder's name."""
+    if not skills_dir.is_dir():
+        return []
+    names: list[str] = []
+    for folder in sorted(skills_dir.iterdir()):
+        skill_file = folder / SKILL_FILE
+        if not skill_file.is_file():
+            continue
+        name = _front_matter_name(skill_file) or folder.name
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def _front_matter_name(skill_file: Path) -> str | None:
+    """The `name:` of a SKILL.md's front matter, or None."""
+    try:
+        lines = skill_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not lines or lines[0].strip() != "---":
+        return None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        key, colon, value = line.partition(":")
+        if colon and key.strip() == "name":
+            return value.strip().strip("\"'") or None
+    return None
+
+
+# The folders OpenCode reads skills from, other than the workspace: each is
+# (folder, the sub-folders that hold skills). `~/.claude` and `~/.agents`
+# are read in the home folder and in every folder above the workspace, to its
+# worktree. OpenCode's config folders are `$XDG_CONFIG_HOME/opencode`,
+# `~/.opencode`, each `.opencode` above the workspace and
+# `$OPENCODE_CONFIG_DIR`.
+_EXTERNAL_SKILL_FOLDERS = ((".claude", ("skills",)), (".agents", ("skills",)))
+_CONFIG_SKILL_FOLDERS = ("skill", "skills")
+# How deep the clash check looks for a SKILL.md under a skills folder.
+_SKILL_SCAN_DEPTH = 6
+
+
+def _truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true")
+
+
+def user_skill_folders(
+    start: Path, environ: dict[str, str] | None = None
+) -> list[Path]:
+    """The skills folders OpenCode reads for a session that runs under
+    `start`, other than the run's own. `start` is the agents folder: every
+    session's workspace is in the same state folder, so the folders above it
+    are the same."""
+    source = os.environ if environ is None else environ
+    home = Path(source["HOME"]) if source.get("HOME") else Path.home()
+    start = start.absolute()
+    worktree = _worktree(start)
+    above = [
+        p
+        for p in start.parents
+        if worktree is None or p == worktree or p.is_relative_to(worktree)
+    ]
+    folders: list[Path] = []
+    if not _truthy(source.get("OPENCODE_DISABLE_EXTERNAL_SKILLS")):
+        for name, subs in _EXTERNAL_SKILL_FOLDERS:
+            if name == ".claude" and _truthy(
+                source.get("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS")
+            ):
+                continue
+            for base in (home, *above):
+                folders += [base / name / sub for sub in subs]
+    config = source.get("XDG_CONFIG_HOME") or str(home / ".config")
+    config_dirs = [Path(config) / "opencode", home / ".opencode"]
+    config_dirs += [p / ".opencode" for p in above]
+    if source.get("OPENCODE_CONFIG_DIR"):
+        config_dirs.append(Path(source["OPENCODE_CONFIG_DIR"]))
+    for base in config_dirs:
+        folders += [base / sub for sub in _CONFIG_SKILL_FOLDERS]
+    return list(dict.fromkeys(folders))
+
+
+def user_skill_clashes(
+    skills_dir: Path, start: Path, environ: dict[str, str] | None = None
+) -> list[tuple[str, Path]]:
+    """The user skills OpenCode would find that have the name of one of the
+    run's skills, as (name, SKILL.md). A file that resolves into the run's
+    own skills folder is not a clash."""
+    names = set(run_skill_names(skills_dir))
+    own = skills_dir.resolve()
+    clashes: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for root in user_skill_folders(start, environ):
+        try:
+            if not root.is_dir():
+                continue
+        except OSError:
+            continue
+        for folder, subfolders, files in os.walk(root, followlinks=True):
+            depth = len(Path(folder).relative_to(root).parts)
+            subfolders[:] = sorted(subfolders) if depth < _SKILL_SCAN_DEPTH else []
+            if SKILL_FILE not in files:
+                continue
+            path = Path(folder) / SKILL_FILE
+            try:
+                real = path.resolve()
+            except (OSError, RuntimeError):
+                continue
+            if real.is_relative_to(own) or real in seen:
+                continue
+            seen.add(real)
+            name = _front_matter_name(path) or Path(folder).name
+            if name in names:
+                clashes.append((name, path))
+    return clashes
+
+
+def skill_clash_problem(clashes: list[tuple[str, Path]]) -> str | None:
+    """The start-up message for `clashes`, or None when there is none."""
+    if not clashes:
+        return None
+    lines = "\n".join(f"  {name}: {path}" for name, path in clashes)
+    return (
+        "OpenCode would find a skill of yours with the name of one of the"
+        " run's skills, and it keeps only one skill per name, not always the"
+        f" run's:\n{lines}\n"
+        "A skill listed above is probably a copy that"
+        " `harness-tuner-install-agents --dest` wrote. You can remove that"
+        " copy.\n"
+        "fix: rename or move each skill listed above, then start the run"
+        " again."
+    )
+
+
+def skill_permission(skills_dir: Path) -> dict[str, str]:
+    """The `skill` rule: every skill denied, the run's own allowed by name.
+    OpenCode applies the last rule that matches, so the names come after
+    `*`."""
+    return {"*": "deny", **dict.fromkeys(run_skill_names(skills_dir), "allow")}
 
 
 def opencode_config(
@@ -160,7 +319,8 @@ def opencode_config(
             **dict.fromkeys(ws + skills + extra, "allow"),
             **dict.fromkeys(denied, "deny"),
         }
-        permission["skill"] = "allow"
+        # The run's own skills only: not the user's (`skill_permission`).
+        permission["skill"] = skill_permission(skills_dir)
         permission.update(dict.fromkeys(mcp_tools, "allow"))
     config: dict[str, Any] = {
         "$schema": "https://opencode.ai/config.json",
@@ -368,6 +528,20 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
         if resume_session_id:
             argv += ["--session", resume_session_id]
         return argv
+
+    def _cli_check_argv(self, folder: Path, label: str) -> list[str]:
+        # OpenCode reads no Claude Code settings file.
+        return self._argv(CLI_CHECK_ROLE, label=label)
+
+    async def check_cli(self, command: str) -> Usage:
+        """The start-up check, after one more: no user skill has the name of
+        a run skill (`user_skill_clashes`). Raises PreflightError."""
+        problem = skill_clash_problem(
+            user_skill_clashes(self._skills_dir, self._agents_dir)
+        )
+        if problem is not None:
+            raise PreflightError(f"--agent-cli {command!r}: {problem}")
+        return await super().check_cli(command)
 
     # ---- what it printed ----
 

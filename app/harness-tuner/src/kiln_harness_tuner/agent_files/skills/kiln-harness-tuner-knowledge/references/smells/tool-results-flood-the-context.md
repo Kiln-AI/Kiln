@@ -70,5 +70,9 @@ a rule does not change what the tool returns.
   narrower query.
 - [Roll-up tool](../techniques/roll-up-tool.md), when the agent makes one
   call for each item: one call for the list, with an error for each item.
+- [Cheap reader for a large source](../techniques/cheap-reader-for-a-large-source.md),
+  when code cannot select the part that the agent uses, because to find
+  it takes reading and judgment: a sub-agent on a cheap model reads the
+  result and returns the lines.
 - [Fit the tool layer to the agent](../playbooks/fit-the-tool-layer-to-the-agent.md),
   when other smells of the tools are present too.

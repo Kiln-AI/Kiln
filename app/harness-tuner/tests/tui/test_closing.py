@@ -48,7 +48,7 @@ def test_a_start_that_was_not_guided_has_no_rerun_command():
 def test_a_start_with_no_report_keeps_the_last_summary_and_rerun_it_said():
     closing = ClosingBlock()
     changed = SUMMARY.replace("Forum Moderation", "Support Triage")
-    for text in (SUMMARY, RERUN, "Opening https://kiln.tech/download", changed):
+    for text in (SUMMARY, RERUN, "Opening https://kiln.app/download", changed):
         closing.said(text)
     # Exit at "Start tuning?" after a changed answer: the last of each.
     assert closing.start_lines() == [changed, RERUN]

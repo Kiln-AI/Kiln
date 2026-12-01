@@ -8,7 +8,7 @@ trailing slash.
 
 from __future__ import annotations
 
-KILN_DOWNLOAD_URL = "https://kiln.tech/download"
+KILN_DOWNLOAD_URL = "https://kiln.app/download"
 
 
 def check_for_update(host: str) -> str:

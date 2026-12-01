@@ -6,6 +6,7 @@ Every model, provider and tool id here is invented."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -565,6 +566,58 @@ class TestTheGatewayEnforcesTheToolLock:
             _run(gateway, "archive_skill", id="424242000005")
         assert kiln.calls == []
 
+    def test_a_sub_agent_that_calls_a_locked_tool_is_refused(self, tmp_path):
+        """A sub-agent is a wrapper too: the subject would reach the locked
+        tool through it. The create is refused before its first write."""
+        gateway, kiln = _locked_gateway(tmp_path)
+        props = {**_props(LOCKED), "structured_output_mode": "json_schema"}
+        with pytest.raises(gw.GatewayError, match="a sub-agent may not call"):
+            _run(
+                gateway,
+                "create_sub_agent",
+                name="searcher",
+                tool_name="search_for_me",
+                tool_description="Search for the answer.",
+                instruction="Search, then answer.",
+                run_config_properties=props,
+            )
+        assert kiln.calls == []
+
+    def test_a_new_sub_agent_that_wraps_a_locked_tool_is_not_attached(self, tmp_path):
+        """The parent keeps the locked tool. A new `kiln_task::` tool whose
+        sub-agent calls it, through a code tool here, is refused. One that
+        the baseline attached at the start is not new."""
+        project = gateway_project()
+        server = "424242000020"
+        routes = {
+            ("GET", f"/api/projects/{project}/tool_servers/{server}/config"): {
+                "id": server,
+                "type": "kiln_task",
+                "properties": {"task_id": "424242000021", "run_config_id": "rc_s"},
+            },
+            ("GET", f"/api/projects/{project}/tasks/424242000021/run_configs"): [
+                {"id": "rc_s", "run_config_properties": _props(WRAPPER)}
+            ],
+            ("GET", f"/api/projects/{project}/code_tools/424242000002"): {
+                "id": "424242000002",
+                "tool_allowlist": [LOCKED],
+            },
+        }
+        tool = f"kiln_task::{server}"
+        gateway, _kiln = _locked_gateway(tmp_path, routes)
+        with pytest.raises(gw.GatewayError, match=f"sub-agent tool {tool}"):
+            _run(
+                gateway,
+                "create_run_config",
+                name="n",
+                run_config_properties=_props(LOCKED, tool),
+            )
+        from kiln_harness_tuner.sub_agents import sub_agent_lock_refusal
+
+        old = ToolLock((LOCKED,), frozenset({tool}))
+        refused = sub_agent_lock_refusal(gateway.call, project, old, [LOCKED, tool])
+        assert asyncio.run(refused) is None
+
     def test_an_unreadable_lock_refuses_every_run_config(self, tmp_path):
         (tmp_path / RESTRICTIONS_FILE).write_text("{bad")
         gateway, kiln = _locked_gateway(tmp_path, lock=load_tool_lock(tmp_path))
@@ -686,6 +739,18 @@ async def test_a_run_config_that_breaks_the_lock_is_never_measured(tmp_path):
     assert await policy_refusal(ctx, "rc_fine") is None
     assert await policy_refusal(ctx, "rc_base") is None
     assert "not found" in (await tool_lock_refusal(ctx, "rc_nowhere") or "")
+
+
+async def test_a_run_config_whose_new_sub_agent_calls_a_locked_tool_is_refused(
+    tmp_path,
+):
+    ctx = _ctx(tmp_path, policy=None)
+    ctx.restrictions = Restrictions(locked_tools=(BASE_TOOL,))
+    await lock_baseline_tools(ctx, "rc_base")
+    ctx.kiln.add_sub_agent("424242000030", "424242000031", "rc_s", tools=[BASE_TOOL])
+    _add_rc(ctx, "rc_sub", BASE_TOOL, "kiln_task::424242000030")
+    refusal = await policy_refusal(ctx, "rc_sub") or ""
+    assert "a sub-agent may not call" in refusal
 
 
 async def test_the_planner_reads_the_restrictions(tmp_path):

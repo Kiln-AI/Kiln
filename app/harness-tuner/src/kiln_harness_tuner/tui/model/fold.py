@@ -614,6 +614,13 @@ class RunModel:
         if text:
             self._say(s, "warn", text)
 
+    def _on_item_ids(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        # A planned item id that is not a train id, dropped from a fix arm.
+        # A resolved id has no line.
+        text = _text(f.get("line"))
+        if text:
+            self._say(s, "warn", text)
+
     def _on_baseline_found(self, s: Stamped, f: Mapping[str, Any]) -> None:
         rc = _text(f.get("rc_id"))
         if not rc:

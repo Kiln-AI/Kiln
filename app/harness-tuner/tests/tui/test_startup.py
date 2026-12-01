@@ -707,8 +707,8 @@ async def asking_after(ask, started: threading.Event):
 @pytest.mark.parametrize(
     "opened,said",
     [
-        (True, "Opening https://kiln.tech/download ↗"),
-        (False, "Open this link in your browser: https://kiln.tech/download ↗"),
+        (True, "Opening https://kiln.app/download ↗"),
+        (False, "Open this link in your browser: https://kiln.app/download ↗"),
     ],
 )
 async def test_open_url_says_whether_it_opened_the_page(monkeypatch, opened, said):
@@ -719,7 +719,7 @@ async def test_open_url_says_whether_it_opened_the_page(monkeypatch, opened, sai
         return opened
 
     def open_page(terminal):
-        terminal.open_url("https://kiln.tech/download")
+        terminal.open_url("https://kiln.app/download")
         return terminal.act("What next?", ACTIONS)
 
     clicked = []
@@ -730,8 +730,8 @@ async def test_open_url_says_whether_it_opened_the_page(monkeypatch, opened, sai
         line = pilot.app.screen.query_one(StepLineView)
         await pilot.click(line, offset=(len(said) - 5, 0))
         await until(pilot, lambda: clicked)
-    assert tried == ["https://kiln.tech/download"]
-    assert clicked == ["https://kiln.tech/download"]
+    assert tried == ["https://kiln.app/download"]
+    assert clicked == ["https://kiln.app/download"]
 
 
 async def test_the_title_bar_names_the_task_once_it_is_chosen():

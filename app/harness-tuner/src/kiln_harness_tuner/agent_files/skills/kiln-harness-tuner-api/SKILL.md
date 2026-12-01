@@ -1,5 +1,5 @@
 ---
-name: kiln-api
+name: kiln-harness-tuner-api
 description: |
   Complete reference for the Kiln REST API — all 265 endpoints the `call_kiln_api` tool can reach, across 25 catalogs: Agent, Code Tools, Copilot, Documents, Eval Builder, Evals, Feedback, Fine-tuning, Git Sync, Jobs, Memory, Multiturn SDG, Projects, Prompt Optimization, Prompts, Providers & Models, Run Configs, Runs, Settings & Utilities, Skills, Specs, Statistics, Synthetic Data, Tasks, Tools & MCP. Load this skill before any Kiln API call — route by intent to a catalog, then read the endpoint's reference file for its exact parameters, body fields and response shape. Use it instead of discovering endpoints at run time.
 metadata:
@@ -9,7 +9,7 @@ metadata:
   spec_sha256: "0d712d5a67c4ab935af609ececa6efa5aa560858559f2e6f568d130efb89d742"
 ---
 
-# kiln-api
+# kiln-harness-tuner-api
 
 Every endpoint of the Kiln API, generated from the server's own OpenAPI
 document: 265 endpoints in 25 catalogs under

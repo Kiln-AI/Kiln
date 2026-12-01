@@ -27,7 +27,7 @@ chain in content; and
 That listing returns overviews only and this record's overview is generic by
 design, so hydrate its id with `memory_get(ids=[…])` to reach the
 numbers. The gate's current tables are also in your input, and
-`get_val_summary` returns them. Load the **`memory`** skill for API conventions.
+`get_val_summary` returns them. Load the **`kiln-harness-tuner-memory`** skill for API conventions.
 
 **Kiln is reached through your gateway operations only.** Your session's
 Kiln tools are the typed operations named
@@ -199,7 +199,9 @@ names an eval — already made the table ineligible; it cannot win. Any other
 flag is a sign to weigh, not a verdict: the median output length on val
 moved more than 2× either way, the JSON output's top-level keys changed, or
 a kind of write action (a tool call whose method or action writes) appears
-that the baseline never took, or — a flag starting `review:` — a read-only
+that the baseline never took, or a new sub-agent can call a tool whose name
+names a write (a write by a sub-agent is in no val trace, so this flag
+comes from the sub-agent's tool list, not from what it did), or — a flag starting `review:` — a read-only
 reviewer found a candidate instruction that paraphrases a judge's criterion
 or games how an eval scores (a reviewer that failed is flagged
 too, and then you read the candidate's changed instructions yourself), or
@@ -289,7 +291,7 @@ merge minus the culprit" is a future wave's fresh experiment, noted in
 
 ## Related
 
-`memory` (the `baseline` + `val` record rows, and issue tag conventions) ·
+`kiln-harness-tuner-memory` (the `baseline` + `val` record rows, and issue tag conventions) ·
 `kiln-harness-tuner-gateway` (every Kiln operation your role has) ·
 `kiln-harness-tuner-batch-selection`
 (how pooled wins re-enter planning) · `kiln-harness-tuner-experiment-analysis` (the

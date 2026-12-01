@@ -1719,7 +1719,9 @@ def test_main_wires_dispatcher_with_rendered_configs(monkeypatch, state_dir):
     agents = _agents_dir(StatePaths(state_dir))
     assert dispatch._cwd("w1-1") == agents
     assert (agents / "CLAUDE.md").is_file()
-    assert (agents / ".claude" / "skills" / "memory" / "SKILL.md").is_file()
+    assert (
+        agents / ".claude" / "skills" / "kiln-harness-tuner-memory" / "SKILL.md"
+    ).is_file()
     assert seen["ctx"].quarantine_root == state_dir / "runs" / ".quarantine" / (
         "424242748186-424242613304"
     )
@@ -1736,7 +1738,9 @@ def test_a_codex_run_installs_the_codex_layout(monkeypatch, state_dir):
     assert main([*ARGS, "--agent-cli", "codex exec"]) == 0
     agents = _agents_dir(StatePaths(state_dir), "codex")
     assert (agents / "AGENTS.md").is_file()
-    assert (agents / ".agents" / "skills" / "memory" / "SKILL.md").is_file()
+    assert (
+        agents / ".agents" / "skills" / "kiln-harness-tuner-memory" / "SKILL.md"
+    ).is_file()
     assert not (state_dir / "agents" / "claude").exists()
     workspace = seen["ctx"].dispatch._cwd("w1-1")
     assert (workspace / ".agents" / "skills").resolve() == agents / ".agents" / (

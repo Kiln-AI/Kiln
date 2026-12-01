@@ -75,4 +75,4 @@ Rules of the object:
 - The `kiln-harness-tuner-experiment-build` skill, and its
   `references/skill-authoring.md`: the bundle layout, the `SKILL.md`
   contract, the clone and rewrite procedure, and the install.
-- The `kiln-task-setup` skill: the skill payloads, and the tool id forms.
+- The `kiln-harness-tuner-task-setup` skill: the skill payloads, and the tool id forms.

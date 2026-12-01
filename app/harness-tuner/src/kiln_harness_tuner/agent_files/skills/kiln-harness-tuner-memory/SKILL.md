@@ -1,5 +1,5 @@
 ---
-name: memory
+name: kiln-harness-tuner-memory
 description: |
   Read and write the project's durable memory — knowledge that must outlive this session — via the Kiln memory API. Load in ANY session that works on a Kiln project (optimization loops, trace analysis, assistant chat): check memory before re-deriving what a past session already learned, and record findings the moment you learn them. Single source of truth for the tag vocabulary, scopes, and write discipline; all other skills defer to this one on memory conventions.
 metadata:
@@ -16,16 +16,16 @@ The discipline (Anthropic memory-tool shape): **check memory first, record as yo
 
 **In a Kiln Harness Tuner agent session** there is no generic Kiln REST tool: use the gateway's memory operations — `memory_list`, `memory_get`, `memory_summary`, `memory_create`, `memory_update` (the `kiln-harness-tuner-gateway` skill) — which apply the scopes and conventions below for you; the endpoint table is for other sessions. Elsewhere, no dedicated memory tool or server exists: call the endpoints with the generic Kiln REST tool you drive Kiln with (`call_kiln_api` or this session's equivalent) — that's what makes these conventions portable between Claude Code and the Kiln assistant. Records live in the Kiln project's `assistant_memory/` folder (human-readable `.kiln` files, concurrent-append safe) — reach them through the API only; in a Kiln Harness Tuner session the project tree is not readable. `{project_id}` = the Kiln project's id.
 
-Each row links to that endpoint's full reference — parameters, body fields, response shape — in the generated `kiln-api` skill. One `Read`, no catalog hop. Those links are **Claude-Code-side**: they resolve against this repo's `.claude/skills/` layout, which the Kiln assistant does not have. The endpoints and conventions in the table are the portable part; drop or repoint the links if this file is ever promoted into a Kiln skill tree.
+Each row links to that endpoint's full reference — parameters, body fields, response shape — in the generated `kiln-harness-tuner-api` skill. One `Read`, no catalog hop. Those links are **Claude-Code-side**: they resolve against this repo's `.claude/skills/` layout, which the Kiln assistant does not have. The endpoints and conventions in the table are the portable part; drop or repoint the links if this file is ever promoted into a Kiln skill tree.
 
 | Operation | Call |
 |---|---|
-| save | [`POST /api/projects/{project_id}/memories`](../kiln-api/references/api_docs/post_api_projects_project_id_memories.md) — body: `overview` (req, ≤280), `scope` (req — no default), `content?` (≤4000), `tags?` |
-| list | [`GET /api/projects/{project_id}/memories?scope=…&tags=…&tags=…&content_match=<regex>&limit=50&offset=0`](../kiln-api/references/api_docs/get_api_projects_project_id_memories.md) — repeat `tags` = AND; newest-first; truncation nudge includes tag counts |
-| summary | [`GET /api/projects/{project_id}/memories/summary?scope=…`](../kiln-api/references/api_docs/get_api_projects_project_id_memories_summary.md) — omit scope for all scopes; counts + tag cardinalities + newest, no content |
-| get | [`GET /api/projects/{project_id}/memories/by_ids?ids=…&ids=…`](../kiln-api/references/api_docs/get_api_projects_project_id_memories_by_ids.md) — full records; unknown ids omitted |
-| update | [`PATCH /api/projects/{project_id}/memories/{memory_id}`](../kiln-api/references/api_docs/patch_api_projects_project_id_memories_memory_id.md) — partial: omitted fields untouched; explicit null clears `content`; last-writer-wins |
-| delete | [`DELETE /api/projects/{project_id}/memories/{memory_id}`](../kiln-api/references/api_docs/delete_api_projects_project_id_memories_memory_id.md) — hard delete, confirmed junk only |
+| save | [`POST /api/projects/{project_id}/memories`](../kiln-harness-tuner-api/references/api_docs/post_api_projects_project_id_memories.md) — body: `overview` (req, ≤280), `scope` (req — no default), `content?` (≤4000), `tags?` |
+| list | [`GET /api/projects/{project_id}/memories?scope=…&tags=…&tags=…&content_match=<regex>&limit=50&offset=0`](../kiln-harness-tuner-api/references/api_docs/get_api_projects_project_id_memories.md) — repeat `tags` = AND; newest-first; truncation nudge includes tag counts |
+| summary | [`GET /api/projects/{project_id}/memories/summary?scope=…`](../kiln-harness-tuner-api/references/api_docs/get_api_projects_project_id_memories_summary.md) — omit scope for all scopes; counts + tag cardinalities + newest, no content |
+| get | [`GET /api/projects/{project_id}/memories/by_ids?ids=…&ids=…`](../kiln-harness-tuner-api/references/api_docs/get_api_projects_project_id_memories_by_ids.md) — full records; unknown ids omitted |
+| update | [`PATCH /api/projects/{project_id}/memories/{memory_id}`](../kiln-harness-tuner-api/references/api_docs/patch_api_projects_project_id_memories_memory_id.md) — partial: omitted fields untouched; explicit null clears `content`; last-writer-wins |
+| delete | [`DELETE /api/projects/{project_id}/memories/{memory_id}`](../kiln-harness-tuner-api/references/api_docs/delete_api_projects_project_id_memories_memory_id.md) — hard delete, confirmed junk only |
 
 **Scopes** (explicit on every call, no defaults): `"project"` = project-wide knowledge (constraints, lessons); `"task::<task_id>"` = work on that task (issues, experiments, hypotheses, dead ends). Scope is an opaque exact-match string — a convention, not a reference. ⚠️ **A list or search with no `scope` returns every scope**, so an agent on one task can read another task's experiments and lessons. Inside Kiln Harness Tuner sessions the gateway refuses any memory list, search or write that does not name `project` or the run's own `task::<id>`; outside Kiln Harness Tuner, pass the scope yourself, every time.
 

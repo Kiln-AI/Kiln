@@ -42,7 +42,7 @@ def test_plain_terminal_prints_plain_lines(capsys):
         lambda t: t.act("What next?", ACTIONS),
         lambda t: t.text("Budget?"),
         lambda t: t.block("Title", ["body"]),
-        lambda t: t.open_url("https://kiln.tech"),
+        lambda t: t.open_url("https://kiln.app"),
     ],
     ids=["pick", "act", "text", "block", "open_url"],
 )

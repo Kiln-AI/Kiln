@@ -257,4 +257,4 @@ branches reachable, zero side effects — then create, wire
 
 `kiln-harness-tuner-experiment-build` (the build discipline this slots into — provenance,
 smoke, one-crack) · `kiln-harness-tuner-gateway` (every operation above) ·
-`kiln-task-setup` (rc composition + known bugs).
+`kiln-harness-tuner-task-setup` (rc composition + known bugs).

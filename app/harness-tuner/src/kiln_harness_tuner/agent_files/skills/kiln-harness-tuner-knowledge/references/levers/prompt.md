@@ -61,6 +61,6 @@ Rules of the object:
 
 - The `kiln-harness-tuner-experiment-build` skill: the build discipline,
   provenance, and what text you may add.
-- The `kiln-task-setup` skill: the prompt and run-config payloads, and the
+- The `kiln-harness-tuner-task-setup` skill: the prompt and run-config payloads, and the
   known platform bugs.
 - The `kiln-harness-tuner-gateway` skill: the fields of each operation.

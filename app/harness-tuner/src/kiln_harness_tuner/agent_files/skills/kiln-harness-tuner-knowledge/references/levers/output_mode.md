@@ -110,4 +110,4 @@ Rules of the object:
 - The `kiln-harness-tuner-batch-selection` skill: screening rounds and
   `check` probes.
 - The `kiln-harness-tuner-experiment-build` skill: how the arm is built.
-- The `kiln-task-setup` skill: the fields of `run_config_properties`.
+- The `kiln-harness-tuner-task-setup` skill: the fields of `run_config_properties`.

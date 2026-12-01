@@ -25,7 +25,8 @@ it also adds the `kiln_api_mcp` server (the `call_kiln_api` tool) from
 `.claude/settings.json`, both merged into what is there. It writes no
 instructions file: the loop agents' instructions describe the loop, and are
 no use in another project. Loop sessions never read either MCP file: each
-gets its own MCP config per run.
+gets its own MCP config per run. It deletes no skill under an old name
+(`FORMER_SKILL_NAMES`): it names each one, so that the user can remove it.
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from kiln_harness_tuner import __version__
 from kiln_harness_tuner.cli_output import write_line
 
@@ -56,6 +59,22 @@ SOURCE_INSTRUCTIONS = "AGENTS.md"
 # from the package and be swapped out under a live run. Every walk over
 # agent files leaves them out.
 NOT_AGENT_FILES = frozenset({"__pycache__", ".DS_Store"})
+# The former names of four skills, before they got the `kiln-harness-tuner-`
+# prefix: former name → name now. `--dest` leaves a skill folder of a former
+# name in place, because it can be the user's own skill of that name, and
+# names it so that the user can remove a copy that an earlier install wrote.
+FORMER_SKILL_NAMES = {
+    "experiment-costing": "kiln-harness-tuner-experiment-costing",
+    "kiln-api": "kiln-harness-tuner-api",
+    "kiln-task-setup": "kiln-harness-tuner-task-setup",
+    "memory": "kiln-harness-tuner-memory",
+}
+# How many characters of a skill's description `is_earlier_copy` compares,
+# after it joins the lines. A copy from an earlier version of the package can
+# differ later in the text.
+_DESCRIPTION_START = 40
+# The mark of a folder that `is_earlier_copy` finds, in the `--dest` note.
+_EARLIER_COPY = "(earlier install)"
 # What a rename onto a folder gives when another run has just placed it.
 _TAKEN = frozenset({errno.ENOTEMPTY, errno.EEXIST})
 
@@ -294,6 +313,86 @@ def install_into(agent_cli: str, dest: Path) -> list[Path]:
     return written
 
 
+def _front_matter(skill_file: Path) -> dict:
+    """The front matter of a SKILL.md, or an empty dict when the file has
+    none, cannot be read or does not parse."""
+    try:
+        lines = skill_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    if not lines or lines[0].strip() != "---":
+        return {}
+    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), 0)
+    try:
+        meta = yaml.safe_load("\n".join(lines[1:end])) if end else None
+    except yaml.YAMLError:
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _description_start(meta: dict) -> str:
+    description = meta.get("description")
+    if not isinstance(description, str):
+        return ""
+    return " ".join(description.split())[:_DESCRIPTION_START]
+
+
+def is_earlier_copy(folder: Path) -> bool:
+    """True when the skill in `folder`, of a former name, is probably a copy
+    that an earlier install wrote: its front matter has the former name, and
+    its description starts with the same words as the description of the
+    package's renamed skill."""
+    meta = _front_matter(folder / "SKILL.md")
+    new = FORMER_SKILL_NAMES.get(folder.name)
+    if new is None or meta.get("name") != folder.name:
+        return False
+    try:
+        packaged = _front_matter(source_dir() / "skills" / new / "SKILL.md")
+    except InstallError:
+        return False
+    start = _description_start(meta)
+    return bool(start) and start == _description_start(packaged)
+
+
+def former_skill_copies(dest: Path) -> list[Path]:
+    """The skill folders under `dest` that have the former name of one of the
+    package's skills, in each distinct skills folder of `AGENT_CLIS`, whatever
+    the agent CLI of the install. OpenCode also reads `.claude/skills`, and an
+    earlier install can have used another layout. They are not changed."""
+    found: list[Path] = []
+    for layout in dict.fromkeys(layout.skills for layout in AGENT_CLIS.values()):
+        skills = dest / layout
+        found += [
+            skills / name
+            for name in sorted(FORMER_SKILL_NAMES)
+            if (skills / name / "SKILL.md").is_file()
+        ]
+    return found
+
+
+def former_skills_line(copies: list[Path]) -> str:
+    """The note that names the skill folders of former names. It marks each
+    folder that `is_earlier_copy` finds."""
+    marked = [is_earlier_copy(path) for path in copies]
+    listed = ", ".join(
+        f"{path} {_EARLIER_COPY}" if mark else str(path)
+        for path, mark in zip(copies, marked, strict=True)
+    )
+    line = (
+        "note: these skill folders have the old name of a skill that this"
+        f" command now installs with the prefix kiln-harness-tuner-: {listed}."
+        " This command does not change them. If an earlier install wrote"
+        " them, remove them."
+    )
+    if any(marked):
+        line += (
+            f" A folder marked {_EARLIER_COPY} has the name and the description"
+            " of the tuner's skill: it is probably a copy from an earlier"
+            " install."
+        )
+    return line
+
+
 def agent_cli_name(text: str) -> str:
     """An `--agent-cli` value as the name of the agent CLI it installs for.
 
@@ -359,6 +458,9 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    former = former_skill_copies(dest)
+    if former:
+        print(former_skills_line(former))
     return 0
 
 

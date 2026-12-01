@@ -44,13 +44,13 @@ NOT_RUNNING = (
     (
         "The tuner works through the Kiln app, so Kiln has to be open on this"
         " computer.",
-        "  1. Install Kiln if you don't have it: https://kiln.tech/download",
+        "  1. Install Kiln if you don't have it: https://kiln.app/download",
         "  2. Open the Kiln app and wait for its window to appear.",
         "Kiln on another port? Exit and pass --kiln-host http://localhost:<port>.",
     ),
 )
 KILN_CHECK_PATHS = ("/ping", "/openapi.json")
-DOWNLOAD = "https://kiln.tech/download"
+DOWNLOAD = "https://kiln.app/download"
 
 
 def make_kiln(ping: object = "pong", api: object = None) -> RouteKiln:
@@ -264,7 +264,7 @@ async def test_too_old_kiln_names_each_missing_api_and_the_version():
         "The tuner needs the memory API and run-config provenance, which this"
         " Kiln doesn't have.",
         "  1. Update Kiln: in the app, open Settings → Check for update,",
-        "     or download the latest version from https://kiln.tech/download.",
+        "     or download the latest version from https://kiln.app/download.",
         "  2. Quit and reopen Kiln so the update takes effect.",
     )
     assert [(a.key, a.label, a.url) for a in result.problem.menu()] == [
@@ -309,7 +309,7 @@ def test_too_old_not_guided_fails_with_the_title_and_the_body():
         "Kiln 1.0.3 is too old for the tuner\n"
         "  The tuner needs the eval-job API, which this Kiln doesn't have.\n"
         "    1. Update Kiln: in the app, open Settings → Check for update,\n"
-        "       or download the latest version from https://kiln.tech/download.\n"
+        "       or download the latest version from https://kiln.app/download.\n"
         "    2. Quit and reopen Kiln so the update takes effect.\n"
         "  Open Kiln's update page: http://localhost:8757/settings/check_for_update"
     )

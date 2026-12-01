@@ -69,6 +69,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from kiln_harness_tuner import unmeasured
 from kiln_harness_tuner.integrity import QUOTE_NGRAM, _trace, _words, strings_in
 from kiln_harness_tuner.levers import LeverVerdict
 from kiln_harness_tuner.model_policy import ModelPolicy
@@ -86,11 +87,9 @@ LEVER = "rag"
 # the time of its model calls, so it leaves out the search. Such an arm
 # would win on numbers that are too low. An arm that keeps its parent's
 # RAG tools is measured: the left-out searches are in both arms.
-NOT_MEASURED = (
-    "cost and latency not measured: Kiln does not count the embedding call,"
-    " the reranker call or the time of a RAG search in a run's usage, so an"
-    " arm that adds or replaces a RAG tool cannot win on cost or speed"
-)
+# The rule and its wording are shared with the sub-agent lever
+# (`kiln_harness_tuner.unmeasured`).
+NOT_MEASURED = unmeasured.RAG.end_reason
 RAG_TOOL_PREFIX = "kiln_tool::rag::"
 # The kinds of the records `create_rag_config` writes in the run's registry
 # (`gateway_created.jsonl`). The registry id is "<kind>:<record id>".
