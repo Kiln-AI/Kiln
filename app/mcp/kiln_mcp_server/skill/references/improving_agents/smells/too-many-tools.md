@@ -1,9 +1,13 @@
 ---
 title: Too many tools
 description: The run config attaches more than 40 tools, and every tool definition is in the context of every call. A code detector counts them.
-reviewed: 2026-11-13
+reviewed: 2026-11-25
 applies_to:
   - tools
+detected_by:
+  - code
+detectors:
+  - many_tools
 ---
 
 # Too many tools
@@ -21,7 +25,8 @@ is a property of the design, whether an eval passes or fails.
 In the harness:
 
 - the code detection in your input gives the number of attached tools and
-  the reference it was compared with. Skills are not counted.
+  the reference it was compared with. Skills are not counted: see
+  [too many skills](references/improving_agents/smells/too-many-skills.md).
 
 In how the agent runs:
 
@@ -54,8 +59,9 @@ call, and its effect is hard to see.
   them.
 - [Remove or scope tools](references/improving_agents/techniques/remove-or-scope-tools.md), when
   the traces show tools that this task does not use.
-- [Consolidate
-  tools](references/improving_agents/techniques/consolidate-tools.md), when
-  the tools that remain are still many and each is needed for part of the
-  work: a few general wrappers by job, in an experiment that makes this
-  change alone.
+- [Consolidate tools](references/improving_agents/techniques/consolidate-tools.md), when the tools
+  that remain are still many and each is needed for part of the work: a
+  few general wrappers by job, in an experiment that makes this change alone.
+- [Specialist sub-agent with its own tools](references/improving_agents/techniques/specialist-sub-agent-with-its-own-tools.md),
+  last, when one group of the remaining tools serves one sub-job with a
+  clear input and a short result: the group moves to a sub-agent.

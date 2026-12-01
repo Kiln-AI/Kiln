@@ -25,8 +25,9 @@ from the skill root, `app/mcp/kiln_mcp_server/skill/`:
 | Playbook | `references/improving_agents/playbooks/` | How to solve one problem or reach one goal: an ordered list of things to try. |
 | Smell | `references/improving_agents/smells/` | An issue in the design of the agent: how to recognise and confirm it, and links to its remedies. |
 
-The file name without `.md` is the id. The two index files,
-`references/levers/index.md` and `references/improving_agents/index.md`, hold
+The file name without `.md` is the id. The index files `references/levers/index.md`,
+`references/improving_agents/index.md` and
+`references/improving_agents/technique_index.md` hold
 generated blocks. Code writes those blocks. A person or an agent never edits
 them. The text around the blocks is hand-written.
 
@@ -184,7 +185,7 @@ decide the rank.
 
 A dormant technique can end with no links to it from other documents.
 `build` lists it in the block `techniques-dormant` of
-`references/improving_agents/index.md`, so it stays reachable from
+`references/improving_agents/technique_index.md`, so it stays reachable from
 `SKILL.md`, and it is not suggested. Each other rule still applies: a
 playbook that loses its last step, or a smell that loses its last remedy,
 fails the check.
@@ -200,7 +201,9 @@ a duplicate for a short time, in
 its repository. A fix made there is ported here by hand. A fix made first in
 Kiln's copy is not ported back.
 
-The port was last brought up to date with Kiln Harness Tuner at commit
+The levers, techniques, playbooks and smells were last reconciled with
+Kiln Harness Tuner at commit `d410c12b99aabf77db0294cab74c6ca76fce58f7`.
+The role entry files and other shared skills were last ported at
 `b49f1594620862876d1e515cdda2f2deff018e95`.
 
 1. Diff that folder of Kiln Harness Tuner from the recorded commit to its

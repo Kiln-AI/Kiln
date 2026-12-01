@@ -84,4 +84,4 @@ The `run_comparison` / `run_calibration` endpoints behind the app's Run button a
 
 ## See also
 
-When and why, in the knowledge: `references/improving_agents/playbooks/dealing-with-a-noisy-eval.md`, `references/improving_agents/playbooks/dealing-with-train-wins-rejected-at-val.md`, `references/improving_agents/playbooks/spending-the-budget.md`.
+When and why, in the knowledge: `references/improving_agents/playbooks/a-few-items-carry-the-signal.md`, `references/improving_agents/playbooks/an-eval-too-small-for-the-effect.md`, `references/improving_agents/playbooks/fix-breaks-passing-items.md`, `references/improving_agents/playbooks/dealing-with-a-noisy-eval.md`, `references/improving_agents/playbooks/dealing-with-train-wins-rejected-at-val.md`, `references/improving_agents/playbooks/spending-the-budget.md`.

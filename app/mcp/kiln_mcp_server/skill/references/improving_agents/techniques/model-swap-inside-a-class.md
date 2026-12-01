@@ -1,7 +1,7 @@
 ---
 title: Model swap inside a class
 description: Lock one model of the class the task needs, tune the harness on it, then scan the class again for a model that is better, cheaper or faster with that harness.
-reviewed: 2026-11-13
+reviewed: 2026-11-25
 status: active
 levers:
   - model
@@ -80,8 +80,9 @@ of candidates in code, and an experiment.
    code, on the same items, then commit the best survivor as an experiment,
    measured on every eval. This is an exception to Kiln Harness Tuner's
    lean-target default: a model swap changes every item, so every eval is
-   its target. Set a thinking level from the new model's own list, and the
-   output mode to the new model's default (the lever gives the step).
+   its target. Set a thinking level from the new model's own list. Kiln Harness Tuner
+   sets the output mode of the new model and provider (the lever gives
+   the step).
 5. **After a swap, measure again what the harness gained.** Each promoted
    change was measured with the old model. With the new model, a change
    can help less, help more, or hurt. Check the evals that each change
@@ -99,11 +100,12 @@ Code checks that the swap reached the call: a drive that another model or
 provider served gives the verdict `lever not applied`. A smoke on two or
 three train items shows that the new model calls the tools and returns the
 output form that the task needs. The capability flags of
-`references/knowledge/api_docs/get_api_model_info_model_details.md` are
-Kiln's data, and one drive shows what the model does on the task. Invalid
-output just after the swap points first to a wrong output mode, not to a
-weaker model: check that the mode is the new model's default before you
-record the model as refuted.
+`references/knowledge/api_docs/get_api_model_info_model_details.md` are Kiln's data, and one drive shows what the model
+does on the task. Invalid output just after the swap points first to a
+wrong output mode, not to a weaker model: check the mode against the
+lever's step before you record the model as refuted. Kiln Harness Tuner sets the mode
+of the new model and provider when the swap names none, and checks that
+it reached the call.
 
 ## Budget
 

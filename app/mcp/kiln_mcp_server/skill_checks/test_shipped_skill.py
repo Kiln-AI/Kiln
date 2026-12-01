@@ -105,23 +105,43 @@ def test_the_generated_blocks_are_current():
             assert read_block(text, block) == rendered[(index, block)], (index, block)
 
 
-# The knowledge set of Kiln Harness Tuner at the commit that the
-# `knowledge-maintenance` skill records: files per component root, sub-files
-# included.
-IMPORTED_FILES = {"levers": 7, "techniques": 30, "smells": 15, "playbooks": 22}
-
-
-def test_the_knowledge_was_imported_whole():
-    tree = get_index().files
-    counts = {
-        kind: sum(
-            1
-            for key in tree
-            if key.startswith(folder + "/") and key not in INDEX_BLOCKS
-        )
-        for kind, folder in COMPONENT_ROOTS.items()
-    }
-    assert all(counts[kind] >= IMPORTED_FILES[kind] for kind in IMPORTED_FILES), counts
+def test_tuner_component_ids_and_decision_inputs_survive_the_transfer():
+    source = (
+        REPO_ROOT
+        / "app/harness-tuner/src/kiln_harness_tuner/agent_files/skills"
+        / "kiln-harness-tuner-knowledge/references"
+    )
+    knowledge = load(default_root())
+    for kind in COMPONENT_ROOTS:
+        components = sorted((source / kind).glob("*.md"))
+        assert components, kind
+        for path in components:
+            doc = knowledge.get(kind, path.stem)
+            assert doc is not None and doc.meta is not None, path
+            original = read_front_matter(path.read_text())
+            fields = doc.meta.model_dump()
+            for key in (
+                "title",
+                "status",
+                "levers",
+                "cost",
+                "kind",
+                "applies_to",
+                "detected_by",
+                "detectors",
+            ):
+                if key in original.data:
+                    assert fields[key] == original.data[key], (path, key)
+            if kind == "techniques":
+                heading = "If it does not move the evals"
+                section = doc.section(heading)
+                assert section is not None
+                old_phrase = (
+                    original.body.split(f"## {heading}\n", 1)[1]
+                    .strip()
+                    .split(".", 1)[0]
+                )
+                assert section.text.strip().startswith(old_phrase + "."), path
 
 
 def test_a_document_of_each_type_exists():
@@ -776,6 +796,8 @@ _T = "references/improving_agents/techniques/"
 _KNOWLEDGE = load(default_root())
 
 PROMPT_DOCUMENTS = (
+    f"{_T}make-conflicting-texts-agree.md",
+    f"{_S}conflicting-requirements.md",
     f"{_L}prompt.md",
     f"{_T}add-the-missing-requirement.md",
     f"{_T}one-general-rule-per-edit.md",
@@ -791,6 +813,8 @@ PROMPT_DOCUMENTS = (
     f"{_P}change-the-surface-not-the-words.md",
 )
 SKILL_DOCUMENTS = (
+    f"{_S}skill-never-opened.md",
+    f"{_S}too-many-skills.md",
     f"{_L}skill.md",
     f"{_T}long-prompt-into-a-skill.md",
     f"{_T}document-into-a-skill.md",
@@ -804,6 +828,12 @@ SKILL_DOCUMENTS = (
     f"{_P}skill-is-not-read.md",
 )
 RAG_DOCUMENTS = (
+    f"{_L}rag.md",
+    f"{_T}rag-or-a-skill-for-a-knowledge-source.md",
+    f"{_T}test-that-rag-helps-first.md",
+    f"{_T}add-a-reranker.md",
+    f"{_T}size-the-retrieved-context-in-tokens.md",
+    f"{_T}tune-the-search-type-and-the-chunker.md",
     f"{_P}answers-not-grounded.md",
     f"{_T}attach-the-knowledge-source.md",
     f"{_T}answer-only-from-the-source.md",
@@ -874,6 +904,9 @@ OVERLAP_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (  # 2 measuring and judging a change
         (
+            f"{_P}a-few-items-carry-the-signal.md",
+            f"{_P}an-eval-too-small-for-the-effect.md",
+            f"{_P}fix-breaks-passing-items.md",
             f"{_P}dealing-with-a-noisy-eval.md",
             f"{_P}dealing-with-train-wins-rejected-at-val.md",
             f"{_P}spending-the-budget.md",
@@ -953,8 +986,32 @@ OVERLAP_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         (f"{_T}model-swap-inside-a-class.md", f"{_L}model.md"),
         (f"{_K}fine_tuning.md",),
     ),
+    (
+        (
+            f"{_L}sub_agent.md",
+            f"{_T}fixed-return-form-for-a-sub-agent.md",
+            f"{_T}deep-work-in-a-stronger-sub-agent.md",
+        ),
+        (f"{_K}subagents.md",),
+    ),
+    (
+        (
+            f"{_L}input_transform.md",
+            f"{_P}the-task-input-misleads-the-model.md",
+            f"{_S}input-with-fields-the-task-does-not-need.md",
+            f"{_S}very-long-input-field.md",
+            f"{_T}keep-only-the-fields-the-task-needs.md",
+            f"{_T}add-computed-input-features.md",
+            f"{_T}cut-long-input-text.md",
+            f"{_T}remove-a-misleading-input-field.md",
+        ),
+        (f"{_K}model_create_configs.md",),
+    ),
     (  # 15 a classifier on a decision model
-        (f"{_T}decision-model-for-a-classifier.md",),
+        (
+            f"{_T}decision-model-for-a-classifier.md",
+            f"{_P}classifier-collapses-to-one-class.md",
+        ),
         (f"{_K}typesafe_jev.md",),
     ),
 )

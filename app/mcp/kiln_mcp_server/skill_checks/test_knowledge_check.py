@@ -31,6 +31,7 @@ PLAYBOOKS = "references/improving_agents/playbooks"
 SMELLS = "references/improving_agents/smells"
 LEVERS_INDEX = "references/levers/index.md"
 IMPROVING_INDEX = "references/improving_agents/index.md"
+TECHNIQUE_INDEX = "references/improving_agents/technique_index.md"
 API_DOC = "references/knowledge/api_docs/post_api_prompts.md"
 
 SKILL_MD = f"""\
@@ -41,7 +42,7 @@ description: Work with Kiln.
 
 # Kiln
 
-Levers: `{LEVERS_INDEX}`. Ideas: `{IMPROVING_INDEX}`.
+Levers: `{LEVERS_INDEX}`. Ideas: `{IMPROVING_INDEX}`. Techniques: `{TECHNIQUE_INDEX}`.
 """
 
 LEVER = f"""\
@@ -226,7 +227,7 @@ class Tree:
 
 
 def build_tree(parent: Path) -> Tree:
-    """A small valid skill in `parent`: the two index files, the lever
+    """A small valid skill in `parent`: the index files, the lever
     `prompt` with one endpoint doc, the technique `t-one`, the playbook
     `p-one` and the smell `s-one`."""
     tree = Tree(parent / "skill")
@@ -813,11 +814,17 @@ def test_a_smell_with_no_remedy_is_reported(tree):
     assert "at least one" in problem.message
 
 
-@pytest.mark.parametrize("key", ["detected_by", "detectors"])
-def test_a_smell_detector_key_is_bad_front_matter(tree, key):
-    tree.edit(
-        f"{SMELLS}/s-one.md", "applies_to: all\n", f"applies_to: all\n{key}: []\n"
-    )
+@pytest.mark.parametrize(
+    "fields",
+    [
+        "detected_by: []",
+        "detected_by: [unknown]",
+        "detected_by: [code]",
+        "detected_by: [agent]\ndetectors: [unused_tool]",
+    ],
+)
+def test_smell_detector_metadata_must_match_its_source(tree, fields):
+    tree.edit(f"{SMELLS}/s-one.md", "applies_to: all", f"applies_to: all\n{fields}")
     _only(tree, "front-matter")
 
 
@@ -868,7 +875,7 @@ def test_index_is_reported(tree):
         f"{TECHNIQUES}/t-one.md", "which edits the prompt", "which changes the prompt"
     )
     [problem] = _only(tree, "index", rebuild=False)
-    assert problem.path == IMPROVING_INDEX
+    assert problem.path == TECHNIQUE_INDEX
     assert "skill_checks build" in problem.message
 
 
@@ -935,6 +942,7 @@ def test_document_kinds(tree):
     assert kinds == {
         LEVERS_INDEX: "index",
         IMPROVING_INDEX: "index",
+        TECHNIQUE_INDEX: "index",
         f"{LEVERS}/prompt.md": "levers",
         f"{TECHNIQUES}/t-one.md": "techniques",
         f"{TECHNIQUES}/t-one/recipe.md": "subfile",
@@ -949,8 +957,8 @@ def test_document_kinds(tree):
 def test_a_dormant_technique_has_its_own_block(tree):
     tree.write(f"{TECHNIQUES}/t-asleep.md", DORMANT)
     blocks = render_blocks(load(tree.root))
-    active = blocks[(IMPROVING_INDEX, "techniques")]
-    dormant = blocks[(IMPROVING_INDEX, "techniques-dormant")]
+    active = blocks[(TECHNIQUE_INDEX, "techniques")]
+    dormant = blocks[(TECHNIQUE_INDEX, "techniques-dormant")]
     assert "t-asleep" not in active and "t-one" in active
     assert dormant == (
         "\n| Technique | Description |\n|---|---|\n"
@@ -968,7 +976,7 @@ def test_render_blocks_is_stable(tree):
         " test tree, for a failure that the traces show. |\n"
     )
     assert first[(IMPROVING_INDEX, "playbooks-goal")] == "\nNone yet.\n"
-    assert first[(IMPROVING_INDEX, "techniques")] == (
+    assert first[(TECHNIQUE_INDEX, "techniques")] == (
         "\n| Technique | Levers | Applies to | Cost | Description |\n"
         "|---|---|---|---|---|\n"
         f"| `{TECHNIQUES}/t-one.md` | prompt | all | low | A technique of the test"
@@ -988,16 +996,16 @@ def test_render_blocks_is_stable(tree):
 
 def test_rows_are_sorted_by_id(tree):
     tree.write(f"{TECHNIQUES}/a-first.md", TECHNIQUE)
-    block = render_blocks(load(tree.root))[(IMPROVING_INDEX, "techniques")]
+    block = render_blocks(load(tree.root))[(TECHNIQUE_INDEX, "techniques")]
     assert block.index("a-first") < block.index("t-one")
 
 
 def test_build_rewrites_only_between_the_markers(tree):
-    before = tree.read(IMPROVING_INDEX)
+    before = tree.read(TECHNIQUE_INDEX)
     tree.write(f"{TECHNIQUES}/t-two.md", TECHNIQUE.replace("One technique", "Two"))
     changed = write_blocks(load(tree.root))
-    after = tree.read(IMPROVING_INDEX)
-    assert changed == [tree.root / IMPROVING_INDEX]
+    after = tree.read(TECHNIQUE_INDEX)
+    assert changed == [tree.root / TECHNIQUE_INDEX]
     before_block = read_block(before, "techniques")
     after_block = read_block(after, "techniques")
     assert before_block is not None and after_block is not None
