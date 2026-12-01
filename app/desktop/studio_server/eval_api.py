@@ -120,7 +120,12 @@ from pydantic import (
     field_validator,
 )
 
+from app.desktop.studio_server.api_models.eval_measurement_models import (
+    EvalDetectability,
+    PairedComparison,
+)
 from app.desktop.studio_server.code_tool_api import ToolCallLogEntryResponse
+from app.desktop.studio_server.services import eval_measurement
 from app.desktop.studio_server.services.code_trust import not_trusted_message
 
 from .correlation_calculator import (
@@ -1356,16 +1361,8 @@ def run_config_eval_scores(
     evals and run configs holds thousands of eval runs, so a pass per run config
     multiplies that read by the number of run configs.
     """
-    # Status lives on the eval, falling back to its spec for evals created before that.
-    eval_id_to_spec: Dict[str, Spec] = {
-        spec.eval_id: spec for spec in task.specs() if spec.eval_id and spec.id
-    }
-    evals = [
-        eval
-        for eval in task.evals()
-        if eval.resolved_status(eval_id_to_spec.get(eval.id) if eval.id else None)
-        != EvalStatus.archived
-    ]
+    eval_id_to_spec = eval_measurement.specs_by_eval_id(task)
+    evals = eval_measurement.unarchived_evals(task, eval_id_to_spec)
 
     run_config_ids = list(dict.fromkeys(run_config_ids))
     # The usage reported is the evaluated task's, which lives on the scored TaskRun
@@ -3528,6 +3525,109 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             partially_rated_count=partially_rated_count,
             not_rated_count=not_rated_count,
         )
+
+    @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability",
+        summary="Get Run Config Eval Detectability",
+        tags=["Run Configs"],
+        openapi_extra=ALLOW_AGENT,
+    )
+    async def get_run_config_eval_detectability(
+        project_id: Annotated[str, Path(description="The project ID.")],
+        task_id: Annotated[str, Path(description="The task ID.")],
+        run_config_id: Annotated[str, Path(description="The baseline run config ID.")],
+        eval_ids: Annotated[
+            list[str] | None,
+            Query(
+                description="Repeat for each eval to include. Defaults to unarchived evals."
+            ),
+        ] = None,
+    ) -> EvalDetectability:
+        """Report what each eval score can show for this run config, from its stored train rows.
+
+        Returns measured facts and validation estimates at 95% confidence. Only the size
+        of the validation split contributes. Validation and test scores are never used.
+        The caller decides whether to proceed with an evaluation. On train, `room` counts
+        scored items that could improve. `fewest_wins` counts one-way changes needed to
+        pass the paired test, or is null if the baseline leaves too little room.
+        `interval_wins` gives the separate threshold for the interval to exclude zero.
+        Validation room is an estimate based on the train fraction.
+        """
+
+        def read() -> EvalDetectability:
+            task = task_from_id(project_id, task_id)
+            task_run_config_from_id(project_id, task_id, run_config_id)
+            if eval_ids is None:
+                evals = eval_measurement.unarchived_evals(
+                    task, eval_measurement.specs_by_eval_id(task)
+                )
+            else:
+                evals = [
+                    eval_from_id(project_id, task_id, eval_id)
+                    for eval_id in dict.fromkeys(eval_ids)
+                ]
+            rows = []
+            cache: dict[tuple[ItemSource, str], ResolvedSplit] = {}
+            for eval, config in eval_measurement.select_evals(evals):
+                train = _cached_split(task, eval, cache, "train")
+                if train is None:
+                    continue
+                val = _cached_split(task, eval, cache, "val")
+                rows.extend(
+                    eval_measurement.eval_detectability(
+                        eval,
+                        config,
+                        run_config_id,
+                        train,
+                        len(val) if val is not None else None,
+                    )
+                )
+            return EvalDetectability(rows=rows)
+
+        return await to_thread_retrying_torn_read(read)
+
+    @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
+        summary="Get Paired Comparison Of Two Run Configs",
+        tags=["Evals"],
+        openapi_extra=ALLOW_AGENT,
+    )
+    async def get_paired_comparison(
+        project_id: Annotated[str, Path(description="The project ID.")],
+        task_id: Annotated[str, Path(description="The task ID.")],
+        eval_id: Annotated[str, Path(description="The eval ID.")],
+        eval_config_id: Annotated[str, Path(description="The judge config ID.")],
+        run_config_id: Annotated[str, Path(description="The candidate run config ID.")],
+        baseline_run_config_id: Annotated[
+            str,
+            Query(description="The run config against which to compare the candidate."),
+        ],
+        split: Annotated[
+            EvalSplitName,
+            Query(description="The eval split containing the paired items."),
+        ],
+    ) -> PairedComparison:
+        """Compare a candidate run config with a baseline on one split of an eval, from stored results.
+
+        Returns aggregate scores and counts without item IDs or individual results.
+        Each item counts once, with repeated scores averaged before pairing. Positive
+        deltas favor the candidate. A score with no matched items has null evidence
+        counts. This read runs no jobs. Use the eval job endpoint first to score an
+        unmeasured split.
+        """
+
+        def read() -> PairedComparison:
+            task = task_from_id(project_id, task_id)
+            eval = eval_from_id(project_id, task_id, eval_id)
+            config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
+            task_run_config_from_id(project_id, task_id, run_config_id)
+            task_run_config_from_id(project_id, task_id, baseline_run_config_id)
+            resolved = resolved_split_or_422(task, eval, split)
+            return eval_measurement.paired_comparison(
+                eval, config, baseline_run_config_id, run_config_id, resolved
+            )
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores",

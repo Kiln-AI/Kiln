@@ -7,17 +7,16 @@ description: |
 
 Read eval scores, build comparison tables, and understand the eval pipeline.
 
-**Which split each call reads.** Most score calls of this file read an eval's **test** split, and take no `split` argument. They answer "how did my evals go?": report their numbers to the user as test scores. They never decide an improvement: to measure, compare or keep a run config, read train (and val, by metrics only) with the results call, as `references/knowledge/train_val_test.md` says, and, in a chat with a user, follow `references/client_guidance/chat/running_an_experiment_from_chat.md`.
+**Which split each call reads.** The four summary calls default to the **test** split. When reporting one of those default summaries to the user, identify its numbers as test scores. For an improvement, request the split used by the experiment. Follow `references/knowledge/train_val_test.md` and, in a chat with a user, `references/client_guidance/chat/running_an_experiment_from_chat.md`.
 
 | Call | Split it reads | For train or val |
 |---|---|---|
-| `eval_results_summary` (Approach 1) | test | the results call, with `split`, for each eval |
-| `score_summary` of one eval config (Approach 2) | test | the results call, with `split` |
-| `eval_scores` of one run config (Approach 3), with `mean_usage` | test | the results call, with `split`; its rows carry each item's usage |
-| `eval_configs_score_summary` (judge calibration) | the eval's judge calibration items, not a split of the run configs | — |
-| eval `progress` | `dataset_size` is the test split | `train_dataset_size`, `val_dataset_size` |
-| The results call (the paired recipe) | the `split` you give; it is required | `query_params={"split": "train"}`; on val, summary numbers only |
-| The Compare page and the spec pages | test | none; read train and val with the results call |
+| `eval_results_summary`, `score_summary`, and `eval_scores` for one or all run configs | The requested split, defaulting to test | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
+| Paired comparison of two run configs | The required `split` | Returns aggregate paired scores, uncertainty and evidence counts |
+| `eval_configs_score_summary` (judge calibration) | The eval's judge calibration items | — |
+| Eval `progress` | `dataset_size` is the test split size | Use `train_dataset_size` or `val_dataset_size` |
+| Per-item results | The required `split` | Inspect train items. Use aggregate calls on val |
+| The Compare page and spec pages | Test | Read train and val with the summary calls |
 
 **When the eval itself looks wrong** — the playbook for each problem, before you change the eval or the judge:
 
@@ -36,13 +35,10 @@ Every scorecard or score comparison response MUST:
 1. **Never emit placeholder link targets.** Links of the form `[Name](...)`, `[Name](run)`, `[Name]()`, or any empty/sentinel URL are forbidden. If the `rcid` isn't in hand, fetch it via `GET /run_configs` before writing the table — do not ship the table without real targets.
 2. **Every ranked config row includes a `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep-link** built from the `id` field returned by the run_configs GET.
 3. **One Compare link after the table** using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...` where `N` is the number of run configs in the table — the `models=` query parameter MUST include **every** `rcid` in the table, URL-encoded and comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` without `models=` is incomplete. The Compare view renders **at most 6 run configs**; if the table has more, cap `models=` at the top 6 and mention the cap in the reply. The page shows test scores: say so, so that the user does not take them as the result of an experiment.
-4. **Latency and cost columns** when the user's ask implies optimization — cost comes from `mean_usage` on `GET /run_configs/{rcid}/eval_scores` (test split), or for the split you measure, from each row's `task_run_usage` in the results call; latency from per-run metadata when available.
-5. **Coverage and significance before verdict-language.** Every comparison row carries a **coverage column (n scored / n expected)** and a **significance column (paired CI or p-value from `POST /api/statistics`)** — the table cannot be rendered until the stats call has run, so run it *before* composing the reply, not after the user pushes back. Sides covering different or partial item sets get fixed (re-trigger the idempotent job) or flagged — never silently compared. "Better" / "regressed" / "clear" requires the paired result behind it — `compare_paired` (continuous) or `mcnemar_paired` (binary), **never the unpaired `compare_proportions`** when both configs scored the same items, and never mental CI arithmetic in place of the call; a within-noise delta is reported as *no significant difference*.
+4. **Latency and cost columns** when the user's ask implies optimization — cost comes from `mean_usage` on `GET /run_configs/{rcid}/eval_scores` with the experiment's `split`; latency from per-run metadata when available.
+5. **Coverage and significance before verdict-language.** Every comparison row carries a **coverage column (n scored / n expected)** and a **significance column** with the paired interval or p-value from the paired comparison — fetch the comparison before rendering the table. Sides covering different or partial item sets get fixed (re-trigger the idempotent job) or flagged — never silently compared. "Better" / "regressed" / "clear" requires the paired result behind it — `compare_paired` (continuous) or `mcnemar_paired` (binary), **never the unpaired `compare_proportions`** when both configs scored the same items, and never mental CI arithmetic in place of the call; a within-noise delta is reported as *no significant difference*.
 6. **A side with zero scored items has no row.** An all-items-errored config is an execution failure to name and diagnose (one cheap probe — same model on a different provider, or vice versa), never a comparison datapoint — no savings-at-matched-accuracy claim may rest on it, and any cost figure is labeled conditional on quality that hasn't been demonstrated.
-**Paired-test recipe (three calls, existing endpoints — don't fall back to unpaired because pairing "looks hard"):** the comparison of an experiment on train (in a chat with a user, as `references/client_guidance/chat/running_an_experiment_from_chat.md` uses it). On val, read summary numbers only, as `references/knowledge/train_val_test.md` says.
-1. For **each** config: `GET .../evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results` — this endpoint **requires a `split` query param** (omitting it is a 422): `query_params={"split": "train"}`. Use `jq_filter: "[.results[] | {d: .dataset_id, s: .scores}] | sort_by(.d)"` — ~70 compact rows per side.
-2. Join the two lists on `dataset_id` (drop items present on only one side — and report the drop as a coverage flag), map each item's score to 0/1 for the dimension under test.
-3. `POST /api/statistics` with `{"operation": "mcnemar_paired", "outcomes_a": [...], "outcomes_b": [...]}` (same order both arrays). For continuous metrics use `compare_paired` with `values_a`/`values_b` the same way.
+**Paired comparison for stored eval scores.** Call `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_paired_comparison.md` with the candidate in the path, the baseline in `baseline_run_config_id`, and the experiment's `split`. Each score reports the count of matched items, the change and its uncertainty. Check both sides' coverage against the split size. For a per-item metric computed separately on train, send the matched values to `POST /api/statistics`.
 
 ## Pre-Check rule (summary)
 
@@ -75,7 +71,7 @@ Load the relevant endpoint doc **before** making each API call — they have req
 
 
 
-After specs and evals exist, the agent reads scores to build comparison tables for the user. **Prefer the aggregated `eval_results_summary` endpoint** — it returns everything in one call. The three approaches below read the test split (the table at the top).
+After specs and evals exist, the agent reads scores to build comparison tables for the user. **Prefer the aggregated `eval_results_summary` endpoint** — it returns everything in one call. Each approach accepts the split shown in the table above.
 
 ### Approach 1: eval_results_summary (Preferred)
 
@@ -182,9 +178,9 @@ Many workflows end with comparing run configs. Follow this pattern:
 
 4. **Always include a prepopulated Compare link** after the table using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models=rcid1%2Crcid2%2C...` — the `models=` value must include **every** rcid in the table, URL-encoded comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` (no `models=`) is incomplete.
 
-## Significance & confidence (call the statistics endpoint, don't hand-compute)
+## Significance and confidence
 
-When asked for a standard error, a confidence interval, or whether a difference between run configs is real, load `references/knowledge/api_docs/post_api_statistics.md` and `call_kiln_api` `POST /api/statistics` (set `operation`) instead of computing by hand: `operation="proportion_ci"` (one pass-rate cell), `"compare_proportions"` (unpaired difference), `"compare_paired"` (continuous metrics like latency/cost/tokens). For binary pass/fail compared over the **same** eval items — the usual run-config comparison — prefer `operation="mcnemar_paired"`, the paired test: it is far more powerful at the ~100–200 sample sizes here. It needs per-item outcomes: take them from the results call of the paired-test recipe above, on train, and pair them on `dataset_id` (1 = pass, 0 = fail).
+For stored eval scores, the paired comparison above reports a p-value and an interval on the requested split. For other measurements, use `references/knowledge/api_docs/post_api_statistics.md`. Use `proportion_ci` for a single pass rate, `compare_proportions` for independent samples, `mcnemar_paired` for matched pass/fail outcomes and `compare_paired` for paired numeric measures such as latency. Before running an eval, `significance_floor` gives the fewest one-way improvements that its paired test could detect.
 
 ## Viewing and Editing Judge Prompts
 

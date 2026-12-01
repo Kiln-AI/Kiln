@@ -27,6 +27,7 @@ from kiln_ai.datamodel import (
 )
 from kiln_ai.datamodel.basemodel import ID_TYPE
 from kiln_ai.datamodel.datamodel_enums import (
+    EvalStatus,
     FineTuneStatusType,
     StructuredOutputMode,
 )
@@ -10002,3 +10003,176 @@ def test_judge_score_summary_distinguishes_missing_and_empty_split(
     empty = client.get(path, params={"split": "val"})
     assert empty.status_code == 400
     assert "val split is empty" in empty.json()["message"]
+
+
+class TestStoredEvalMeasurements:
+    detect_url = (
+        "/api/projects/project1/tasks/task1/run_configs/run_config1/eval_detectability"
+    )
+    compare_url = "/api/projects/project1/tasks/task1/evals/eval1/eval_config/eval_config1/run_config/candidate/paired_comparison"
+
+    @pytest.fixture
+    def measured_eval(
+        self, mock_task_from_id, mock_task, mock_eval, mock_eval_config, mock_run_config
+    ):
+        TaskRunConfig(
+            parent=mock_task,
+            id="candidate",
+            name="Candidate",
+            run_config_properties=mock_run_config.run_config_properties,
+        ).save_to_file()
+        mock_eval.current_config_id = mock_eval_config.id
+        mock_eval.eval_set_filter_id = None
+        mock_eval.splits = {
+            "train": EvalInputSplit(filter_id="tag::train"),
+            "val": EvalInputSplit(filter_id="tag::val"),
+            "test": EvalInputSplit(filter_id="tag::test"),
+        }
+        mock_eval.output_scores = [
+            EvalOutputScore(name="Accuracy", type=TaskOutputRatingType.pass_fail),
+            EvalOutputScore(name="Quality", type=TaskOutputRatingType.five_star),
+            EvalOutputScore(
+                name="Context",
+                type=TaskOutputRatingType.five_star,
+                direction=ScoreDirection.informational,
+            ),
+        ]
+        mock_eval.save_to_file()
+        return mock_eval
+
+    def test_results_are_split_scoped_repeatable_and_read_only(
+        self, client, measured_eval, mock_task, mock_eval_config, tmp_path
+    ):
+        train = _tagged_eval_input(mock_task, "train")
+        missing = _tagged_eval_input(mock_task, "train")
+        val = _tagged_eval_input(mock_task, "val")
+        test = _tagged_eval_input(mock_task, "test")
+        for item, config, accuracy, quality in [
+            (train, "run_config1", 0, 2),
+            (train, "run_config1", 1, 4),
+            (train, "candidate", 1, 4),
+            (val, "run_config1", 0, 1),
+            (test, "run_config1", 0, 1),
+        ]:
+            EvalRun(
+                parent=mock_eval_config,
+                task_run_config_id=config,
+                eval_input_id=item.id,
+                input="input",
+                output="output",
+                scores={"accuracy": accuracy, "quality": quality, "context": 3},
+            ).save_to_file()
+
+        def project_files():
+            return {
+                path.relative_to(tmp_path): path.stat().st_mtime_ns
+                for path in tmp_path.rglob("*")
+                if path.is_file()
+            }
+
+        before = project_files()
+        response = client.get(self.detect_url)
+        assert response.status_code == 200, response.text
+        rows = response.json()["rows"]
+        assert [row["score_key"] for row in rows] == ["accuracy", "quality"]
+        assert [(row["n"], row["room"], row["unscored"]) for row in rows] == [
+            (1, 0, 1),
+            (1, 1, 1),
+        ]
+        assert rows[0]["val"] == {
+            "n": 1,
+            "room_estimate": 0,
+            "best_case_change": None,
+            "interval_best_case": 1,
+        }
+        assert (
+            client.get(
+                self.detect_url, params=[("eval_ids", "eval1"), ("eval_ids", "eval1")]
+            ).json()
+            == response.json()
+        )
+
+        params = {"baseline_run_config_id": "run_config1", "split": "train"}
+        comparison = client.get(self.compare_url, params=params)
+        assert comparison.status_code == 200, comparison.text
+        result = comparison.json()
+        assert result["n_baseline_items"] == result["n_candidate_items"] == 1
+        binary, rating = result["rows"]
+        assert (
+            binary["score_key"],
+            binary["n_items"],
+            binary["n_differing"],
+            binary["n_room"],
+        ) == ("accuracy", 1, 0, 0)
+        assert (
+            rating["baseline_score"],
+            rating["candidate_score"],
+            rating["delta"],
+            rating["significant"],
+        ) == (3, 4, 1, True)
+        for item in (train, missing, val, test):
+            assert item.id not in comparison.text
+        assert client.get(self.compare_url, params=params).json() == result
+        outside = client.get(
+            self.compare_url, params={**params, "split": "test"}
+        ).json()
+        assert outside["n_baseline_items"] == 1 and outside["n_candidate_items"] == 0
+        assert all(
+            row["n_items"] == 0 and row["n_room"] is None for row in outside["rows"]
+        )
+        assert project_files() == before
+
+    def test_eval_selection_and_absent_splits(self, client, measured_eval):
+        measured_eval.splits.pop("val")
+        measured_eval.save_to_file()
+        rows = client.get(self.detect_url).json()["rows"]
+        assert len(rows) == 2
+        assert rows[0]["n"] == 0
+        assert all(value is None for value in rows[0]["val"].values())
+        assert (
+            client.get(
+                self.compare_url,
+                params={"baseline_run_config_id": "run_config1", "split": "val"},
+            ).status_code
+            == 422
+        )
+        measured_eval.status = EvalStatus.archived
+        measured_eval.save_to_file()
+        assert client.get(self.detect_url).json()["rows"] == []
+        assert (
+            len(
+                client.get(self.detect_url, params={"eval_ids": "eval1"}).json()["rows"]
+            )
+            == 2
+        )
+        measured_eval.splits.pop("train")
+        measured_eval.save_to_file()
+        assert (
+            client.get(self.detect_url, params={"eval_ids": "eval1"}).json()["rows"]
+            == []
+        )
+
+    def test_single_judge_still_needs_an_explicit_default(self, client, measured_eval):
+        measured_eval.current_config_id = None
+        measured_eval.save_to_file()
+        assert client.get(self.detect_url).json() == {"rows": []}
+
+    def test_resource_and_query_errors(self, client, measured_eval):
+        assert (
+            client.get(self.detect_url, params={"eval_ids": "unknown"}).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                self.compare_url,
+                params={"baseline_run_config_id": "unknown", "split": "train"},
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                self.compare_url, params={"baseline_run_config_id": "run_config1"}
+            ).status_code
+            == 422
+        )
+        assert client.get(self.compare_url, params={"split": "val"}).status_code == 422

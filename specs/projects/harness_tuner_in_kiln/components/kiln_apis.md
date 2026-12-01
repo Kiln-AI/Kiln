@@ -175,7 +175,7 @@ Tests (`test_statistics_lib.py`):
 | `score_values(rows, key: str) -> list[float]` | `HT:detectability.py:290-294` | The values of one score that are not null, over the folded rows |
 
 - A binary value `>= 0.5` is a pass. A folded mean is read at this line after the mean, so replicates `1, 0, 1` are a pass.
-- Kiln's datamodel refuses a custom score type and refuses `lower_is_better` on the three types above (`libs/core/kiln_ai/datamodel/eval.py:927-946`). So the package has no code for either. `direction` is carried as a fact only.
+- Kiln's datamodel refuses a custom score type and refuses `lower_is_better` on the three types above (`libs/core/kiln_ai/datamodel/eval.py:927-946`). The shared arithmetic also handles lower-is-better binary and rating inputs for compatibility with the tuner's existing callers. It reports an unsupported custom score explicitly.
 - An item key is the pair `(source, id)` of `kiln_ai.datamodel.eval_splits`, never a bare id, in every call that Kiln makes.
 - `comparable_scores`, `stored_rows` and `score_values` take Kiln's loaded models. Kiln's routes call them. HT does not import them: it keeps `comparable_specs` and its own read of the stored train rows over REST (1.3).
 
@@ -255,7 +255,7 @@ Query: `eval_ids: list[str] | None = None` (repeat the key). The confidence is f
 | `n`, `room`, `unscored`, `floor` | `int` | `TrainFacts` |
 | `fewest_wins`, `interval_wins` | `int \| None` | `TrainFacts` |
 | `best_case_change` | `float \| None` | `TrainFacts` |
-| `val` | `EvalDetectabilityVal` | Always present: `n`, `room_estimate`, `best_case_change`, `interval_best_case`, from `ValFacts`. Each is null when the eval has no val split |
+| `val` | `ValFacts` | Always present: `n`, `room_estimate`, `best_case_change`, `interval_best_case`, from `ValFacts`. Each is null when the eval has no val split |
 
 ### 5.2 Algorithm
 
@@ -383,9 +383,9 @@ Tests (`test_eval_api.py`), on a fixture whose train, val and test splits hold d
 
 ### 8.1 Response (`api_models/eval_measurement_models.py`)
 
-`PairedComparison`: `rows: list[PairedComparisonRow]`, `n_baseline_items: int`, `n_candidate_items: int`. The two counts are `len(stored_rows(...))` of each side: the items of the split with a stored record that is not a skip record.
+`PairedComparison`: `rows: list[ScoreComparison]`, `n_baseline_items: int`, `n_candidate_items: int`. The two counts are `len(stored_rows(...))` of each side: the items of the split with a stored record that is not a skip record.
 
-| Field of `PairedComparisonRow` | Type | Definition (4.3) |
+| Field of `ScoreComparison` | Type | Definition (4.3) |
 |---|---|---|
 | `score_key`, `score_type`, `direction` | `str` | |
 | `n_items` | `int` | The paired items |

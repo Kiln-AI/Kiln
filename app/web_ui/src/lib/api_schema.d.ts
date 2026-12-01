@@ -2996,6 +2996,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Config Eval Detectability
+         * @description Report what each eval score can show for this run config, from its stored train rows.
+         *
+         *     Returns measured facts and validation estimates at 95% confidence. Only the size
+         *     of the validation split contributes. Validation and test scores are never used.
+         *     The caller decides whether to proceed with an evaluation. On train, `room` counts
+         *     scored items that could improve. `fewest_wins` counts one-way changes needed to
+         *     pass the paired test, or is null if the baseline leaves too little room.
+         *     `interval_wins` gives the separate threshold for the interval to exclude zero.
+         *     Validation room is an estimate based on the train fraction.
+         */
+        get: operations["get_run_config_eval_detectability_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_detectability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Paired Comparison Of Two Run Configs
+         * @description Compare a candidate run config with a baseline on one split of an eval, from stored results.
+         *
+         *     Returns aggregate scores and counts without item IDs or individual results.
+         *     Each item counts once, with repeated scores averaged before pairing. Positive
+         *     deltas favor the candidate. A score with no matched items has null evidence
+         *     counts. This read runs no jobs. Use the eval job endpoint first to score an
+         *     unmeasured split.
+         */
+        get: operations["get_paired_comparison_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__paired_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores": {
         parameters: {
             query?: never;
@@ -7969,6 +8023,44 @@ export interface components {
          * @enum {string}
          */
         EvalDataType: "final_answer" | "full_trace" | "reference_answer";
+        /** EvalDetectability */
+        EvalDetectability: {
+            /**
+             * Rows
+             * @description Train evidence and validation estimates for each comparable score.
+             */
+            rows: components["schemas"]["EvalDetectabilityRow"][];
+        };
+        /** EvalDetectabilityRow */
+        EvalDetectabilityRow: {
+            /** N */
+            n: number;
+            /** Room */
+            room: number;
+            /** Unscored */
+            unscored: number;
+            /** Floor */
+            floor: number;
+            /** Fewest Wins */
+            fewest_wins: number | null;
+            /** Best Case Change */
+            best_case_change: number | null;
+            /** Interval Wins */
+            interval_wins: number | null;
+            /** Eval Id */
+            eval_id: string;
+            /** Eval Name */
+            eval_name: string;
+            /** Eval Config Id */
+            eval_config_id: string;
+            /** Score Key */
+            score_key: string;
+            /** Score Type */
+            score_type: string;
+            /** Direction */
+            direction: string;
+            val: components["schemas"]["ValFacts"];
+        };
         /**
          * EvalInput
          * @description A single evaluation input item, stored as a child of a Task.
@@ -11840,6 +11932,24 @@ export interface components {
             /** Citations */
             citations: components["schemas"]["CitationApi"][];
         };
+        /** PairedComparison */
+        PairedComparison: {
+            /**
+             * Rows
+             * @description Aggregate measurements for each comparable score, in eval definition order.
+             */
+            rows: components["schemas"]["ScoreComparison"][];
+            /**
+             * N Baseline Items
+             * @description Distinct baseline items with stored, unskipped results on the requested split.
+             */
+            n_baseline_items: number;
+            /**
+             * N Candidate Items
+             * @description Distinct candidate items with stored, unskipped results on the requested split.
+             */
+            n_candidate_items: number;
+        };
         /**
          * ParseImportFileApiOutput
          * @description Result of parsing an uploaded bulk-import file of input examples.
@@ -13318,6 +13428,44 @@ export interface components {
              * @description How many memories in this scope have no tags. Null when none.
              */
             untagged?: number | null;
+        };
+        /** ScoreComparison */
+        ScoreComparison: {
+            /** Score Key */
+            score_key: string;
+            /** Score Type */
+            score_type: string;
+            /** Direction */
+            direction: string;
+            /** N Items */
+            n_items: number;
+            /**
+             * Significant
+             * @default false
+             */
+            significant: boolean;
+            /** Baseline Score */
+            baseline_score?: number | null;
+            /** Candidate Score */
+            candidate_score?: number | null;
+            /** Delta */
+            delta?: number | null;
+            /** Ci Low */
+            ci_low?: number | null;
+            /** Ci High */
+            ci_high?: number | null;
+            /** P Value */
+            p_value?: number | null;
+            /** N Differing */
+            n_differing?: number | null;
+            /** N Room */
+            n_room?: number | null;
+            /** Headroom */
+            headroom?: number | null;
+            /** Fail To Pass */
+            fail_to_pass?: number | null;
+            /** Pass To Fail */
+            pass_to_fail?: number | null;
         };
         /**
          * ScoreDirection
@@ -15592,6 +15740,17 @@ export interface components {
             } | null;
             /** Id */
             id?: string;
+        };
+        /** ValFacts */
+        ValFacts: {
+            /** N */
+            n: number | null;
+            /** Room Estimate */
+            room_estimate: number | null;
+            /** Best Case Change */
+            best_case_change: number | null;
+            /** Interval Best Case */
+            interval_best_case: number | null;
         };
         /** ValidateInputTransformTemplateRequest */
         ValidateInputTransformTemplateRequest: {
@@ -21749,6 +21908,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalConfigCompareSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_config_eval_detectability_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_detectability_get: {
+        parameters: {
+            query?: {
+                /** @description Repeat for each eval to include. Defaults to unarchived evals. */
+                eval_ids?: string[] | null;
+            };
+            header?: never;
+            path: {
+                /** @description The project ID. */
+                project_id: string;
+                /** @description The task ID. */
+                task_id: string;
+                /** @description The baseline run config ID. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDetectability"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paired_comparison_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__paired_comparison_get: {
+        parameters: {
+            query: {
+                /** @description The run config against which to compare the candidate. */
+                baseline_run_config_id: string;
+                /** @description The eval split containing the paired items. */
+                split: "train" | "val" | "test";
+            };
+            header?: never;
+            path: {
+                /** @description The project ID. */
+                project_id: string;
+                /** @description The task ID. */
+                task_id: string;
+                /** @description The eval ID. */
+                eval_id: string;
+                /** @description The judge config ID. */
+                eval_config_id: string;
+                /** @description The candidate run config ID. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedComparison"];
                 };
             };
             /** @description Validation Error */
