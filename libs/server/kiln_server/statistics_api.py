@@ -15,6 +15,7 @@ Each operation takes one natural input form (no alternative encodings):
 - "compare_proportions": two proportions + their n -> unpaired difference + significance
 - "mcnemar_paired": two aligned 0/1 arrays    -> paired McNemar test
 - "compare_paired": two paired numeric arrays -> paired bootstrap + Wilcoxon
+- "significance_floor": paired test and optional item counts -> fewest detectable wins
 """
 
 import math
@@ -22,14 +23,20 @@ import statistics
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from kiln_server.statistics_lib import (
+    PairedTest,
     bootstrap_difference_ci,
+    fewest_significant_wins,
+    interval_best_case,
+    interval_wins,
     mcnemar_chi2_cc,
     mcnemar_exact_p,
     paired_bootstrap_diff_ci,
     paired_proportion_diff_ci,
+    significance_floor,
     wilcoxon_signed_rank_p,
     wilson_ci,
     wilson_difference_ci,
@@ -52,6 +59,7 @@ class StatisticsRequest(BaseModel):
         "compare_proportions",
         "mcnemar_paired",
         "compare_paired",
+        "significance_floor",
     ] = Field(
         description="Which test to run (see the per-field [operation] tags for the params each one takes).",
     )
@@ -71,7 +79,16 @@ class StatisticsRequest(BaseModel):
     n: int | None = Field(
         default=None,
         ge=1,
-        description="[proportion_ci] sample size (> 0).",
+        description="[proportion_ci, significance_floor] sample size (> 0). For the binary significance_floor search, up to 10,000 paired items.",
+    )
+    test: PairedTest | None = Field(
+        default=None,
+        description="[significance_floor] paired test: mcnemar_paired for pass/fail, compare_paired for ratings.",
+    )
+    room: int | None = Field(
+        default=None,
+        ge=0,
+        description="[significance_floor] number of paired items whose baseline score can improve.",
     )
     # compare_proportions
     proportion_a: float | None = Field(
@@ -450,11 +467,53 @@ def _op_compare_paired(req: StatisticsRequest) -> dict[str, Any]:
     }
 
 
+def _op_significance_floor(req: StatisticsRequest) -> dict[str, Any]:
+    test, n, room = req.test, req.n, req.room
+    if test is None:
+        raise ValueError("'test' is required for significance_floor.")
+    if n is not None and room is not None and room > n:
+        raise ValueError(f"room must not be greater than n (got room={room}, n={n}).")
+    if test == "mcnemar_paired" and n is not None and n > 10_000:
+        raise ValueError(
+            "The binary significance_floor search supports at most 10,000 paired items."
+        )
+    alpha = 1 - req.confidence
+    floor = significance_floor(test, alpha)
+    interpretation = (
+        f"At {100 * req.confidence:g}% confidence, {test} needs at least {floor} "
+        "changed items, all one way, to call a difference significant"
+    )
+    fewest = interval = None
+    if n is not None and room is not None:
+        fewest = fewest_significant_wins(test, n, room, alpha)
+        interval = interval_wins(test, n, room, req.confidence)
+        interpretation += f"; with {room} of {n} items not at the best value, "
+        interpretation += (
+            f"{fewest} wins are enough in the best case"
+            if fewest is not None
+            else "no outcome can be significant"
+        )
+    return {
+        "operation": req.operation,
+        "test": test,
+        "confidence": req.confidence,
+        "floor": floor,
+        "fewest_wins": fewest,
+        "best_case_change": floor / n if n is not None and n >= floor else None,
+        "interval_wins": interval,
+        "interval_best_case": interval_best_case(test, n, req.confidence)
+        if n is not None
+        else None,
+        "interpretation": interpretation + ".",
+    }
+
+
 _OPERATIONS = {
     "proportion_ci": _op_proportion_ci,
     "compare_proportions": _op_compare_proportions,
     "mcnemar_paired": _op_mcnemar_paired,
     "compare_paired": _op_compare_paired,
+    "significance_floor": _op_significance_floor,
 }
 
 _STATISTICS_DESCRIPTION = """Confidence intervals and significance tests on eval metrics. Use this INSTEAD of computing standard errors or significance by hand. Set `operation`:
@@ -464,7 +523,9 @@ _STATISTICS_DESCRIPTION = """Confidence intervals and significance tests on eval
 - "mcnemar_paired": the PAIRED test for two binary pass/fail conditions scored over the SAME items — more powerful than compare_proportions; prefer it when comparing run configs on one eval dataset. Params: `outcomes_a`, `outcomes_b` — two aligned 0/1 arrays (fetch per-item eval results and pair on dataset_id).
 - "compare_paired": paired comparison of two numeric arrays for continuous/count metrics (latency, tokens, cost) — NOT binary pass/fail. Params: `values_a`, `values_b`.
 
-Returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95."""
+- "significance_floor": plan a paired evaluation. Set `test` to `mcnemar_paired` or `compare_paired`. Optionally give `n` paired items and `room` items with room to improve. Returns the fewest one-way wins for significance and separate thresholds for the interval to exclude zero.
+
+For observed comparisons, returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95."""
 
 
 def connect_statistics_api(app: FastAPI) -> None:
@@ -480,6 +541,12 @@ def connect_statistics_api(app: FastAPI) -> None:
     ) -> dict[str, Any]:
         handler = _OPERATIONS[body.operation]
         try:
+            if (
+                body.operation == "significance_floor"
+                and body.test == "mcnemar_paired"
+                and body.n is not None
+            ):
+                return await run_in_threadpool(handler, body)
             return handler(body)
         except (ValueError, TypeError) as e:
             raise HTTPException(status_code=422, detail=str(e))

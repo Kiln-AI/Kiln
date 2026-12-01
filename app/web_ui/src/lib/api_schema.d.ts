@@ -1442,7 +1442,9 @@ export interface paths {
          *     - "mcnemar_paired": the PAIRED test for two binary pass/fail conditions scored over the SAME items — more powerful than compare_proportions; prefer it when comparing run configs on one eval dataset. Params: `outcomes_a`, `outcomes_b` — two aligned 0/1 arrays (fetch per-item eval results and pair on dataset_id).
          *     - "compare_paired": paired comparison of two numeric arrays for continuous/count metrics (latency, tokens, cost) — NOT binary pass/fail. Params: `values_a`, `values_b`.
          *
-         *     Returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95.
+         *     - "significance_floor": plan a paired evaluation. Set `test` to `mcnemar_paired` or `compare_paired`. Optionally give `n` paired items and `room` items with room to improve. Returns the fewest one-way wins for significance and separate thresholds for the interval to exclude zero.
+         *
+         *     For observed comparisons, returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95.
          */
         post: operations["compute_statistics_api_statistics_post"];
         delete?: never;
@@ -13899,7 +13901,7 @@ export interface components {
              * @description Which test to run (see the per-field [operation] tags for the params each one takes).
              * @enum {string}
              */
-            operation: "proportion_ci" | "compare_proportions" | "mcnemar_paired" | "compare_paired";
+            operation: "proportion_ci" | "compare_proportions" | "mcnemar_paired" | "compare_paired" | "significance_floor";
             /**
              * Confidence
              * @description Confidence level in (0,1). Default 0.95.
@@ -13913,9 +13915,19 @@ export interface components {
             proportion?: number | null;
             /**
              * N
-             * @description [proportion_ci] sample size (> 0).
+             * @description [proportion_ci, significance_floor] sample size (> 0). For the binary significance_floor search, up to 10,000 paired items.
              */
             n?: number | null;
+            /**
+             * Test
+             * @description [significance_floor] paired test: mcnemar_paired for pass/fail, compare_paired for ratings.
+             */
+            test?: ("mcnemar_paired" | "compare_paired") | null;
+            /**
+             * Room
+             * @description [significance_floor] number of paired items whose baseline score can improve.
+             */
+            room?: number | null;
             /**
              * Proportion A
              * @description [compare_proportions] baseline proportion in [0,1].

@@ -103,7 +103,7 @@ Kiln clients use the REST routes. The tuner retains its gateway, model catalogue
 | `operation` | adds the literal `"significance_floor"` | — | |
 | `test` | `PairedTest \| None` | `None` | `[significance_floor]` required. `mcnemar_paired` for pass/fail scores, `compare_paired` for rating scores |
 | `confidence` | existing | 0.95 | `alpha = 1.0 - confidence` |
-| `n` | existing, `ge=1` | `None` | `[significance_floor]` the paired items. The constraint is not changed, so `n = 0` is a 422 |
+| `n` | existing, `ge=1` | `None` | `[significance_floor]` the paired items. Zero returns 422. The binary planning search accepts up to 10,000 paired items because it examines each possible baseline. This operation-specific limit also returns 422 when exceeded |
 | `room` | `int \| None`, `ge=0` | `None` | `[significance_floor]` of `n`, the items not at the best value |
 
 `_STATISTICS_DESCRIPTION` (`statistics_api.py:460`) and the module docstring get one line for the operation. The new function `_op_significance_floor(req)` is added to `_OPERATIONS` (`:453`).

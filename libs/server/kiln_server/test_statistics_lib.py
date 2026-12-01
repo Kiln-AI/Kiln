@@ -10,11 +10,15 @@ import pytest
 
 from kiln_server.statistics_lib import (
     bootstrap_difference_ci,
+    fewest_significant_wins,
+    interval_best_case,
+    interval_wins,
     mcnemar_chi2_cc,
     mcnemar_exact_p,
     paired_bootstrap_diff_ci,
     paired_proportion_diff_ci,
     percentile,
+    significance_floor,
     wilcoxon_signed_rank_p,
     wilson_ci,
     wilson_difference_ci,
@@ -191,3 +195,93 @@ class TestBootstrapDeterminism:
 
     def test_diff_bootstrap_zero_total(self) -> None:
         assert bootstrap_difference_ci(0, 0, 5, 10) is None
+
+
+@pytest.mark.parametrize(
+    "test,alpha,expected",
+    [
+        ("mcnemar_paired", 0.05, 6),
+        ("mcnemar_paired", 0.01, 8),
+        ("mcnemar_paired", 0.1, 5),
+        ("mcnemar_paired", 0.0625, 6),
+        ("compare_paired", 0.05, 6),
+        ("compare_paired", 0.01, 9),
+    ],
+)
+def test_significance_floor(test, alpha, expected):
+    assert significance_floor(test, alpha) == expected
+
+
+def test_all_positive_wilcoxon_threshold():
+    assert wilcoxon_signed_rank_p([1.0] * 4) is None
+    assert wilcoxon_signed_rank_p([1.0] * 5) == pytest.approx(0.059058229, abs=1e-8)
+    assert wilcoxon_signed_rank_p([1.0] * 6) == pytest.approx(0.036031686, abs=1e-8)
+
+
+@pytest.mark.parametrize(
+    "test,n,room,alpha,expected",
+    [
+        ("mcnemar_paired", 40, 5, 0.1, 5),
+        ("mcnemar_paired", 40, 5, 0.05, None),
+        ("mcnemar_paired", 30, 5, 0.05, None),
+        ("mcnemar_paired", 30, 6, 0.05, 6),
+        ("mcnemar_paired", 30, 30, 0.05, 6),
+        ("mcnemar_paired", 0, 0, 0.05, None),
+        ("compare_paired", 5, 5, 0.05, None),
+    ],
+)
+def test_fewest_significant_wins(test, n, room, alpha, expected):
+    assert fewest_significant_wins(test, n, room, alpha) == expected
+
+
+@pytest.mark.parametrize(
+    "table,expected",
+    [
+        ((5, 0, 3, 2), 0.0335),
+        ((5, 0, 2, 3), -0.0493),
+        ((15, 0, 5, 0), 0.0313),
+        ((15, 0, 4, 1), -0.0171),
+        ((0, 0, 1, 0), 1.0),
+        ((50, 2, 6, 2), -0.0415),
+    ],
+)
+def test_interval_lower_bound_for_detectability(
+    table: tuple[int, int, int, int], expected: float
+):
+    interval = paired_proportion_diff_ci(*table, z_for_confidence(0.95))
+    assert interval is not None
+    assert interval[1] == expected
+
+
+@pytest.mark.parametrize(
+    "test,n,room,expected",
+    [
+        ("mcnemar_paired", 10, 5, 3),
+        ("mcnemar_paired", 1, 1, 1),
+        ("compare_paired", 20, 10, 4),
+        ("compare_paired", 20, 3, None),
+        ("compare_paired", 10**30, 10, 4),
+        ("mcnemar_paired", 0, 0, None),
+    ],
+)
+def test_interval_wins(test, n, room, expected, monkeypatch):
+    def unexpected_bootstrap(*args, **kwargs):
+        pytest.fail("The planning interval must use the closed-form probability")
+
+    monkeypatch.setattr(
+        "kiln_server.statistics_lib.paired_bootstrap_diff_ci", unexpected_bootstrap
+    )
+    assert interval_wins(test, n, room, 0.95) == expected
+
+
+@pytest.mark.parametrize("test", ["mcnemar_paired", "compare_paired"])
+def test_interval_best_case_matches_all_baselines(test):
+    for n in range(1, 21):
+        wins = [interval_wins(test, n, room, 0.95) for room in range(1, n + 1)]
+        assert interval_best_case(test, n, 0.95) == min(
+            k for k in wins if k is not None
+        )
+
+
+def test_z_at_highest_supported_confidence():
+    assert 8 < z_for_confidence(math.nextafter(1.0, 0.0)) < 9
