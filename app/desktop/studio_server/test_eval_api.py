@@ -26,6 +26,7 @@ from kiln_ai.datamodel import (
     TaskRun,
 )
 from kiln_ai.datamodel.basemodel import ID_TYPE
+from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.datamodel_enums import (
     FineTuneStatusType,
     StructuredOutputMode,
@@ -60,7 +61,7 @@ from kiln_ai.datamodel.spec import Spec, SpecStatus
 from kiln_ai.datamodel.spec_properties import DesiredBehaviourProperties, SpecType
 from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.datamodel.task_run import EvalItemSource, Usage
-from kiln_ai.datamodel.tool_id import build_openenv_tool_id
+from kiln_ai.datamodel.tool_id import build_code_tool_id, build_openenv_tool_id
 from kiln_ai.datamodel.usage import MessageUsage
 from kiln_ai.tools.base_tool import ToolCallResult
 from kiln_ai.tools.sandbox_bridge import BridgeResult
@@ -9920,6 +9921,40 @@ class TestRunComparisonOpenEnvFit:
                 "run config 'foreign name' uses tools from another OpenEnv server.",
             }
         ]
+
+    def test_run_all_skips_a_run_config_reaching_another_server_through_a_code_tool(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        fits = self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        code_tool = CodeTool(
+            name="wrapper",
+            tool_function_name="wrapper",
+            tool_description="d",
+            parameters_schema={"type": "object", "properties": {}},
+            code="def run() -> str:\n    return 'ok'\n",
+            tool_allowlist=[build_openenv_tool_id("other", "append_note")],
+            parent=task.parent_project(),
+        )
+        code_tool.save_to_file()
+        self._run_config(task, "wrapped", [build_code_tool_id(code_tool.id)])
+
+        async def one_progress():
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", return_value=one_progress()):
+            with patch(
+                "app.desktop.studio_server.eval_api.EvalRunner",
+                wraps=EvalRunner,
+            ) as runner_class:
+                response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 200
+        run_configs = runner_class.call_args.kwargs["run_configs"]
+        assert [rc.id for rc in run_configs] == [fits.id]
+        (frame,) = self._frames(response)
+        assert [s["id"] for s in frame["skipped_run_configs"]] == ["wrapped"]
 
     def test_run_all_refuses_when_no_run_config_fits(
         self, client, task, grounded_eval, grounded_input

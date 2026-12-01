@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Sequence
+import time
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import litellm
 from pydantic import JsonValue, ValidationError
 
 from kiln_ai.adapters.adapter_registry import adapter_for_task
@@ -95,8 +97,13 @@ async def ground_case(
     system_prompt_text: str | None = None,
     limits: GroundingLimits = DEFAULT_LIMITS,
     time_limit_s: float = DEFAULT_TIME_LIMIT_S,
+    capacity_wait_s: float | None = None,
 ) -> GroundingOutcome:
     """Ground one case on the given model, or drop it.
+
+    `time_limit_s` counts the agent's time only: time spent starting episodes, mostly
+    waiting for the server to free a session, is left out. `capacity_wait_s` bounds each
+    of those waits (the session manager's default when None).
 
     `server_tools` are the OpenEnv server's tools, which the agent gets; `target_tools`
     are what the agent under test can call, which the agent is told about. Errors that
@@ -110,7 +117,13 @@ async def ground_case(
         reset_schema=reset_schema,
         target_tools=target_tools,
     )
-    session = GroundingSession(openenv_server, session_manager, server_tools, limits)
+    session = GroundingSession(
+        openenv_server,
+        session_manager,
+        server_tools,
+        limits,
+        capacity_wait_s=capacity_wait_s,
+    )
     submit_tool = (
         _SubmitResultTool(session, eval_context)
         if answer_style == "submit_result"
@@ -128,8 +141,7 @@ async def ground_case(
     )
     run = _GroundingRun(session, adapter, submit_tool, eval_context)
     try:
-        # asyncio.wait_for, not asyncio.timeout: libs/core supports Python 3.10.
-        return await asyncio.wait_for(run.ground(message), timeout=time_limit_s)
+        return await _within_agent_time(run.ground(message), session, time_limit_s)
     except asyncio.TimeoutError:
         return GroundingOutcome.dropped(
             DropReason.limit,
@@ -140,6 +152,28 @@ async def ground_case(
         )
     finally:
         await session.close()
+
+
+async def _within_agent_time(
+    work: Awaitable[GroundingOutcome], session: GroundingSession, limit_s: float
+) -> GroundingOutcome:
+    """`work`'s result, or `asyncio.TimeoutError` once it has run `limit_s` seconds not
+    counting the session's time starting episodes. `work` is cancelled, and waited for,
+    on every exit before it finishes."""
+    task = asyncio.ensure_future(work)
+    started = time.monotonic()
+    try:
+        while True:
+            used_s = time.monotonic() - started - session.time_starting_episodes_s()
+            if used_s >= limit_s:
+                raise asyncio.TimeoutError
+            done, _ = await asyncio.wait({task}, timeout=limit_s - used_s)
+            if done:
+                return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 def _build_adapter(
@@ -460,11 +494,21 @@ _CONTENT_FILTER_PREFIX = CONTENT_FILTER_ERROR_MESSAGE.split("{", 1)[0]
 
 
 def _model_misbehaviour(error: BaseException) -> _ModelMisbehaved | None:
-    """The drop for an adapter error the model caused, or None for any other error.
-    The adapter raises these as plain ValueError and RuntimeError, so they are told
-    apart by message."""
+    """The drop for an error that comes from the case's own conversation, or None for
+    any other error. The provider's refusals have their own types; the adapter raises
+    the rest as plain ValueError and RuntimeError, so they are told apart by message."""
     message = str(error)
     unusable = "The agent's result could not be used: "
+    if isinstance(error, litellm.ContextWindowExceededError):
+        return _ModelMisbehaved(
+            DropReason.limit,
+            "The agent's conversation grew past the model's context window.",
+        )
+    if isinstance(error, litellm.ContentPolicyViolationError):
+        return _ModelMisbehaved(
+            DropReason.invalid_output,
+            unusable + "the provider refused the content.",
+        )
     if isinstance(error, ValueError):
         if message.startswith(EMPTY_RESPONSE_ERROR_MESSAGE):
             return _ModelMisbehaved(

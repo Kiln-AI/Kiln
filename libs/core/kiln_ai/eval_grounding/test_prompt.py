@@ -283,6 +283,23 @@ def test_the_planned_starting_state_name_is_removed_from_what_the_user_says(mode
     )
 
 
+def test_the_simulated_user_keeps_the_item_it_means_for_when_the_agent_asks():
+    # The goal and behavior_guidance are the simulated user's only private brief: if
+    # the item were stripped from them, the user couldn't answer "which one?".
+    prompt = system_prompt()
+    assert (
+        "Take these out of seed_prompt, and out of anything goal or behavior_guidance "
+        "has the user say before the agent asks:" in prompt
+    )
+    assert (
+        "Keep that in goal or behavior_guidance as what they say when the agent asks, "
+        "not before." in prompt
+    )
+    assert "The user can still name the item they mean" not in prompt
+    single_turn = system_prompt(mode="single_turn")
+    assert "behavior_guidance" not in single_turn
+
+
 def test_simulated_user_loses_requests_to_check_or_try_again():
     assert "or asking it to check or try again" in system_prompt()
 
@@ -305,7 +322,7 @@ def test_system_prompt_has_the_reading_simulated_user_evidence_and_setup_rules()
     assert "without calling it the only correct one" in prompt
     assert "Then remove what a real user wouldn't say" in prompt
     assert "instructions that rescue the agent" in prompt
-    assert "from seed_prompt, goal and behavior_guidance alike" in prompt
+    assert "Take these out of seed_prompt, goal and behavior_guidance alike:" in prompt
     assert "Keep its wording, tone and difficulty." in prompt
     assert "is a fact, not a reading" in prompt
     assert "give each without saying which is right" in prompt

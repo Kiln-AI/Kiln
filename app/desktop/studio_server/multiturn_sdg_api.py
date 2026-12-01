@@ -103,11 +103,14 @@ SU_CALLS_IN_FLIGHT = 4
 SyntheticUserCaseDict = dict[str, Any]
 _CASE_DICT_DESCRIPTION = (
     "A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, "
-    "scenario_index?: int | null}. The synthetic_user_info value is an "
-    "XML-tagged blob: "
+    "scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, "
+    "reset_kwargs: object} | null, judge_guidance?: str | null}. The "
+    "synthetic_user_info value is an XML-tagged blob: "
     "<persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. "
     "Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps "
-    "the case back to its plan prompt."
+    "the case back to its plan prompt. A case grounded in an OpenEnv server "
+    "carries openenv_reset, the episode every turn runs in, and judge_guidance, "
+    "its answer key as markdown; generated cases have neither."
 )
 
 
@@ -423,15 +426,13 @@ def connect_multiturn_sdg_api(app: FastAPI) -> None:
         task_id: Annotated[
             str,
             Path(
-                description=(
-                    "ID of the target task. A single-turn task takes each "
-                    "case's seed prompt as its input."
-                ),
+                description=("ID of the target task. Must be a multi-turn task."),
             ),
         ],
         input: GenerateCasesApiInput,
     ) -> GenerateCasesApiOutput:
         task = task_from_id(project_id, task_id)
+        guard_multiturn(task)
 
         api_key = get_copilot_api_key()
         client = SyntheticUserClient(api_key=api_key)

@@ -5,10 +5,20 @@ import DropsRefineScreen from "./drops_refine_screen.svelte"
 
 afterEach(() => cleanup())
 
-function setup(dropped: number, planned: number) {
+function setup(
+  dropped: number,
+  planned: number,
+  on_back_to_plan: (() => void) | null = null,
+) {
   const on_refine_plan = vi.fn()
   const { container } = render(DropsRefineScreen, {
-    props: { dropped, planned, noun: "conversation", on_refine_plan },
+    props: {
+      dropped,
+      planned,
+      noun: "conversation",
+      on_refine_plan,
+      on_back_to_plan,
+    },
   })
   return { container, on_refine_plan }
 }
@@ -34,5 +44,20 @@ describe("DropsRefineScreen", () => {
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Refine Plan"])
     await fireEvent.click(buttons[0])
     expect(on_refine_plan).toHaveBeenCalledOnce()
+  })
+
+  it("offers Back to Plan before Refine Plan when given one", async () => {
+    const on_back_to_plan = vi.fn()
+    const { container, on_refine_plan } = setup(8, 8, on_back_to_plan)
+    const buttons = Array.from(container.querySelectorAll("button"))
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      "Back to Plan",
+      "Refine Plan",
+    ])
+    expect(buttons[0].className).not.toContain("btn-primary")
+    expect(buttons[1].className).toContain("btn-primary")
+    await fireEvent.click(buttons[0])
+    expect(on_back_to_plan).toHaveBeenCalledOnce()
+    expect(on_refine_plan).not.toHaveBeenCalled()
   })
 })

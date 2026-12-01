@@ -1,6 +1,8 @@
 """Whether a run config can run a grounded eval's cases: the eval's cases were grounded in one
-OpenEnv server. A run config that lists that server's tools runs them in it; one with no
-OpenEnv tools runs them against its own tools; one that lists another server's can't."""
+OpenEnv server. A run config whose tools reach that server runs them in it; one whose tools
+reach no OpenEnv server runs them against its own tools; one that reaches another server
+can't. A run config's tools reach a server directly, or through the code tools and Kiln task
+tools it lists."""
 
 from dataclasses import dataclass
 from typing import Literal
@@ -14,6 +16,7 @@ from kiln_ai.datamodel.tool_id import (
     OPENENV_TOOL_ID_PREFIX,
     openenv_and_tool_name_from_id,
 )
+from kiln_ai.tools.openenv_reach import openenv_reach
 
 OpenEnvMisfit = Literal["other_openenv_server"]
 """Why a run config doesn't fit a grounded eval (see `openenv_misfit`)."""
@@ -26,27 +29,37 @@ def run_config_tool_ids(run_config: TaskRunConfig) -> list[str]:
     return list(tools_config.tools) if tools_config is not None else []
 
 
-def openenv_tool_ids(run_config: TaskRunConfig) -> list[str]:
-    return [
-        t
-        for t in run_config_tool_ids(run_config)
-        if t.startswith(OPENENV_TOOL_ID_PREFIX)
-    ]
+def reached_openenv_server_ids(
+    run_config: TaskRunConfig, project: Project | None
+) -> list[str]:
+    """The OpenEnv servers a run config's tools reach, in the order first reached.
+    Without a project only the OpenEnv tools it lists directly can be followed."""
+    tool_ids = run_config_tool_ids(run_config)
+    if project is None:
+        return list(
+            dict.fromkeys(
+                openenv_and_tool_name_from_id(t)[0]
+                for t in tool_ids
+                if t.startswith(OPENENV_TOOL_ID_PREFIX)
+            )
+        )
+    return list(
+        dict.fromkeys(r.openenv_server_id for r in openenv_reach(project, tool_ids))
+    )
 
 
 def openenv_misfit(
-    eval_openenv_server_id: ID_TYPE | None, run_config: TaskRunConfig
+    eval_openenv_server_id: ID_TYPE | None,
+    run_config: TaskRunConfig,
+    project: Project | None,
 ) -> OpenEnvMisfit | None:
     """Why the run config can't run the cases of an eval grounded in `eval_openenv_server_id`,
-    or None when it can or the eval isn't grounded. It fits unless it lists an OpenEnv tool
-    another server serves: a run config with no OpenEnv tools runs the cases against its own
-    tools. Only the tools the run config lists directly count."""
+    or None when it can or the eval isn't grounded. It fits unless its tools reach another
+    OpenEnv server: a run config that reaches none runs the cases against its own tools."""
     if eval_openenv_server_id is None:
         return None
-    tool_ids = openenv_tool_ids(run_config)
-    if any(
-        openenv_and_tool_name_from_id(t)[0] != eval_openenv_server_id for t in tool_ids
-    ):
+    reached = reached_openenv_server_ids(run_config, project)
+    if any(server_id != eval_openenv_server_id for server_id in reached):
         return "other_openenv_server"
     return None
 
@@ -81,14 +94,17 @@ class SkippedRunConfig:
 
 
 def split_run_configs_by_openenv_fit(
-    eval: Eval, run_configs: list[TaskRunConfig], openenv_server_label: str
+    eval: Eval,
+    run_configs: list[TaskRunConfig],
+    openenv_server_label: str,
+    project: Project | None,
 ) -> tuple[list[TaskRunConfig], list[SkippedRunConfig]]:
     """The run configs that fit the eval, in order, and the ones that don't with their
     reasons. Every run config fits an eval that isn't grounded."""
     fitting: list[TaskRunConfig] = []
     skipped: list[SkippedRunConfig] = []
     for run_config in run_configs:
-        misfit = openenv_misfit(eval.openenv_server_id, run_config)
+        misfit = openenv_misfit(eval.openenv_server_id, run_config, project)
         if misfit is None:
             fitting.append(run_config)
         else:

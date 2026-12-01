@@ -656,6 +656,121 @@ class TestSessionLimit:
         finally:
             await manager.shutdown()
 
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_a_replacing_start_keeps_its_slot_ahead_of_waiters(
+        self, session_manager, limited_server
+    ):
+        openenv_server, _ = limited_server
+        first = await session_manager.start_episode(openenv_server, {})
+        patcher, _ = _report_session_limit(session_manager, 1)
+        with patcher:
+            waiter = asyncio.create_task(
+                session_manager.start_episode(openenv_server, {})
+            )
+            slots = session_manager._slots[openenv_server.id]
+            while slots.limit is None or not slots.waiting:
+                await asyncio.sleep(0.01)
+            second = await session_manager.start_episode(
+                openenv_server, {}, replacing=first
+            )
+            assert first.episode_id not in session_manager._sessions
+            assert second.episode_id in session_manager._sessions
+            assert slots.held == 1 and len(slots.waiting) == 1
+            assert not waiter.done()
+            await session_manager.release(second)
+            third = await asyncio.wait_for(waiter, timeout=5)
+        assert slots.held == 1
+        await session_manager.release(third)
+        assert slots.held == 0 and slots.waiting == []
+
+    async def test_replacing_an_episode_already_closed_takes_a_new_slot(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager.release(first)
+        second = await session_manager.start_episode(
+            remote_openenv_server, {}, replacing=first
+        )
+        slots = session_manager._slots[remote_openenv_server.id]
+        assert slots.held == 1
+        await session_manager.release(second)
+        assert slots.held == 0
+
+    async def test_replacing_an_episode_on_another_server_frees_its_slot(
+        self, project, session_manager, remote_openenv_server
+    ):
+        with serve_in_thread() as other_url:
+            other = OpenEnvServer(name="other", parent=project, url=other_url)
+            other.save_to_file()
+            first = await session_manager.start_episode(other, {})
+            second = await session_manager.start_episode(
+                remote_openenv_server, {}, replacing=first
+            )
+            assert first.episode_id not in session_manager._sessions
+            assert session_manager._slots[other.id].held == 0
+            slots = session_manager._slots[remote_openenv_server.id]
+            assert slots.held == 1
+            await session_manager.release(second)
+            assert slots.held == 0
+
+    @pytest.mark.parametrize("fails_in", ["_server_for", "_reset_session"])
+    async def test_a_replacing_start_that_fails_frees_the_slot(
+        self, session_manager, remote_openenv_server, fails_in
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        slots = session_manager._slots[remote_openenv_server.id]
+        with patch.object(
+            session_manager, fails_in, side_effect=OpenEnvError("server gone")
+        ):
+            with pytest.raises(OpenEnvError, match="server gone"):
+                await session_manager.start_episode(
+                    remote_openenv_server, {}, replacing=first
+                )
+        assert first.episode_id not in session_manager._sessions
+        assert slots.held == 0
+
+    async def test_a_replacing_start_refused_for_capacity_queues_again(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        slots = session_manager._slots[remote_openenv_server.id]
+        real_reset = session_manager._reset_session
+        refused = False
+
+        async def reset_once_refused(*args, **kwargs):
+            nonlocal refused
+            if not refused:
+                refused = True
+                raise OpenEnvCapacityError("full", max_sessions=1)
+            return await real_reset(*args, **kwargs)
+
+        with patch.object(
+            session_manager, "_reset_session", side_effect=reset_once_refused
+        ):
+            second = await session_manager.start_episode(
+                remote_openenv_server, {}, replacing=first
+            )
+        assert refused
+        assert slots.held == 1 and slots.limit == 1
+        await session_manager.release(second)
+        assert slots.held == 0
+
+    async def test_closing_the_replaced_session_failing_frees_its_slot(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[first.episode_id]
+        slots = session_manager._slots[remote_openenv_server.id]
+        with patch.object(
+            session_manager, "_end_session", side_effect=RuntimeError("close failed")
+        ):
+            with pytest.raises(RuntimeError, match="close failed"):
+                await session_manager.start_episode(
+                    remote_openenv_server, {}, replacing=first
+                )
+        assert slots.held == 0
+        await session.ws.close()
+
     @pytest.mark.parametrize(
         "close", ["end_episode", "release", "forget", "session_failure"]
     )

@@ -22,14 +22,11 @@ the insistence. The ending rules themselves are unchanged: the rules change
 how the user continues, not when it may end.
 
 A grounded case was checked against the environment it runs in, so what its
-persona and goal name does exist there, and the case is there to see whether
-the assistant gets it right on its own. Its user doesn't steer: it takes each
-answer as given (a not-found reply included, which is then the assistant's
-mistake for the judge to see), never says an answer is wrong or asks for a
-re-check unless its guidance scripts that, and ends once the assistant has
-answered, whatever it said. The forced second message is a thank-you rather
-than a re-check, so it can't hand the assistant a second try. These rules come
-from cases that couldn't fail because the user kept rescuing the assistant.
+persona and goal name exists there, and the judge decides whether the
+assistant got it right on its own. A user who pushed back or asked for a
+re-check would give the assistant a second try, so a case could never fail.
+Its user takes each answer as given and ends once the assistant has answered,
+whatever it said; the forced second message is a thank-you, not a re-check.
 
 The first-message rule is phrased as counting the assistant's messages rather
 than "don't end on your first reply" because the SU sees the conversation with

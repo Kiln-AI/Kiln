@@ -99,7 +99,9 @@ async def ground_cases(
     """Ground `cases` at most `concurrency` at a time. Yields a `CaseGrounded` as each
     finishes, in finishing order, then a `GroundingFinished`.
 
-    The server's reset schema and tools are read once, before the first case.
+    The server's reset schema and tools are read once, before the first case. A case's
+    time limit doesn't count time waiting for the server to free a session; on a server
+    with fewer sessions than `concurrency`, cases take turns.
     A case that fails with a transient provider or environment error is started over,
     up to `max_retries` times with backoff; its outcome then reports incomplete usage,
     since the failed attempts' model calls are not in it. Any other error from a case
@@ -108,6 +110,9 @@ async def ground_cases(
     `GroundingCaseError`. Closing the generator early cancels the rest the same way."""
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
+    # On a server with one session, a case can wait for every other case in the batch
+    # to finish. A case keeps its session across its own resets, so it waits once.
+    capacity_wait_s = time_limit_s * concurrency
     reset_schema = await session_manager.reset_schema(openenv_server)
     server_tools = await session_manager.list_tools(openenv_server)
     # None ends the stream once every case has finished.
@@ -135,6 +140,7 @@ async def ground_cases(
                 system_prompt_text=system_prompt_text,
                 limits=limits,
                 time_limit_s=time_limit_s,
+                capacity_wait_s=capacity_wait_s,
             )
         )
         in_flight.add(case_task)

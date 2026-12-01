@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -102,11 +103,15 @@ class GroundingSession:
         server_tools: Sequence[OpenEnvTool],
         limits: GroundingLimits = DEFAULT_LIMITS,
         transient_retry_delays_s: Sequence[float] = (1.0, 3.0),
+        capacity_wait_s: float | None = None,
     ) -> None:
         self._server = openenv_server
         self._session_manager = session_manager
         self._limits = limits
         self._retry_delays_s = tuple(transient_retry_delays_s)
+        self._capacity_wait_s = capacity_wait_s
+        self._starting_s = 0.0
+        self._starting_since: float | None = None
         # The adapter runs one turn's tool calls concurrently; episodes and counters
         # change one call at a time.
         self._lock = asyncio.Lock()
@@ -136,6 +141,13 @@ class GroundingSession:
     def last_reset(self) -> OpenEnvReset | None:
         """The reset of the last episode that started; None before any start."""
         return self._last_reset
+
+    def time_starting_episodes_s(self) -> float:
+        """Seconds spent so far in `start_episode` calls, the one in progress included:
+        mostly waiting for the server to free a session, which isn't the agent's time."""
+        if self._starting_since is None:
+            return self._starting_s
+        return self._starting_s + time.monotonic() - self._starting_since
 
     @property
     def limit_reached(self) -> bool:
@@ -248,9 +260,10 @@ class GroundingSession:
                     START_EPISODE_TOOL, kwargs, "reset_kwargs must be a JSON object."
                 )
             self._check_limits(START_EPISODE_TOOL, kwargs, counts_as_reset=True)
-            await self._release_current()
+            previous, self._episode = self._episode, None
+            self._starting_since = time.monotonic()
             try:
-                episode = await self._start_with_retries(reset_kwargs)
+                episode = await self._start_with_retries(reset_kwargs, previous)
             except OpenEnvRejectedError as e:
                 raise self._refusal(
                     START_EPISODE_TOOL,
@@ -260,6 +273,9 @@ class GroundingSession:
             except OpenEnvError as e:
                 self._log(START_EPISODE_TOOL, kwargs, str(e), is_error=True)
                 raise
+            finally:
+                self._starting_s += time.monotonic() - self._starting_since
+                self._starting_since = None
             self._episode = episode
             self._episode_closed = False
             self._last_reset = episode.reset
@@ -275,18 +291,34 @@ class GroundingSession:
             return ToolCallResult(output=output)
 
     async def _start_with_retries(
-        self, reset_kwargs: dict[str, JsonValue]
+        self, reset_kwargs: dict[str, JsonValue], previous: OpenEnvEpisode | None
     ) -> OpenEnvEpisode:
-        """A server at capacity or a dropped connection is not the case's fault: retry
-        with backoff, then raise so the caller fails the step instead of dropping."""
+        """Start an episode in place of `previous`, keeping its session's slot. A server
+        at capacity or a dropped connection is not the case's fault: retry with backoff,
+        then raise so the caller fails the step instead of dropping."""
         for delay_s in self._retry_delays_s:
             try:
-                return await self._session_manager.start_episode(
-                    self._server, reset_kwargs
-                )
+                return await self._start(reset_kwargs, previous)
             except OpenEnvTransientError:
                 await asyncio.sleep(delay_s)
-        return await self._session_manager.start_episode(self._server, reset_kwargs)
+            previous = None
+        return await self._start(reset_kwargs, None)
+
+    async def _start(
+        self, reset_kwargs: dict[str, JsonValue], previous: OpenEnvEpisode | None
+    ) -> OpenEnvEpisode:
+        try:
+            return await self._session_manager.start_episode(
+                self._server,
+                reset_kwargs,
+                capacity_wait_s=self._capacity_wait_s,
+                replacing=previous,
+            )
+        except BaseException:
+            # A no-op once the manager has closed it, which it does first.
+            if previous is not None:
+                await self._session_manager.release(previous)
+            raise
 
     async def _read_state(self, kwargs: dict[str, Any]) -> ToolCallResult:
         async with self._lock:

@@ -30,5 +30,5 @@ class SyntheticUserCase(BaseModel):
     )
     judge_guidance: str | None = Field(
         default=None,
-        description="A grounded case's answer key, as markdown. When set, the synthetic user knows that what its persona and goal name exists, so it doesn't accept a not-found reply.",
+        description="A grounded case's answer key, as markdown. When set, the synthetic user runs as a grounded user: it takes each answer as given and doesn't steer the assistant.",
     )

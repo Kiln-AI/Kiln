@@ -21,6 +21,7 @@ import {
   model_choice_key,
   openenv_lookup_key,
   read_grounding_stream,
+  single_turn_input_author,
   single_turn_items_from_cases,
   single_turn_pipeline_inputs,
   ungrounded_single_turn_items,
@@ -613,5 +614,36 @@ describe("single-turn items", () => {
     expect(() => single_turn_pipeline_inputs(items)).toThrow(
       "Input 1 isn't grounded",
     )
+  })
+})
+
+describe("single_turn_input_author", () => {
+  const grounding = {
+    model_name: "grounder",
+    model_provider: "openai" as const,
+  }
+  const generator = {
+    model_name: "generator",
+    model_provider: "anthropic" as const,
+  }
+  const judge = { model_name: "judge", model_provider: "openrouter" as const }
+
+  it("credits the grounding model with grounded inputs", () => {
+    expect(single_turn_input_author(true, grounding, generator, judge)).toEqual(
+      { input_model_name: "grounder", input_provider: "openai" },
+    )
+  })
+
+  it("credits the input generator with generated inputs", () => {
+    expect(
+      single_turn_input_author(false, grounding, generator, judge),
+    ).toEqual({ input_model_name: "generator", input_provider: "anthropic" })
+  })
+
+  it("falls back to the judge model without an input generator", () => {
+    expect(single_turn_input_author(false, grounding, null, judge)).toEqual({
+      input_model_name: "judge",
+      input_provider: "openrouter",
+    })
   })
 })

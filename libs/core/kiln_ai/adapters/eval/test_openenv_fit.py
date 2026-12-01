@@ -5,13 +5,16 @@ from kiln_ai.adapters.eval.openenv_fit import (
     openenv_misfit,
     openenv_misfit_message,
     openenv_server_label,
+    reached_openenv_server_ids,
     split_run_configs_by_openenv_fit,
 )
+from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.datamodel_enums import (
     StructuredOutputMode,
     TaskOutputRatingType,
 )
 from kiln_ai.datamodel.eval import Eval, EvalInputSplit, EvalOutputScore
+from kiln_ai.datamodel.external_tool_server import ExternalToolServer, ToolServerType
 from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.run_config import (
@@ -20,8 +23,12 @@ from kiln_ai.datamodel.run_config import (
     MCPToolReference,
     ToolsRunConfig,
 )
-from kiln_ai.datamodel.task import TaskRunConfig
-from kiln_ai.datamodel.tool_id import build_openenv_tool_id
+from kiln_ai.datamodel.task import Task, TaskRunConfig
+from kiln_ai.datamodel.tool_id import (
+    build_code_tool_id,
+    build_kiln_task_tool_id,
+    build_openenv_tool_id,
+)
 
 SERVER_ID = "server_1"
 OWN_TOOL = build_openenv_tool_id(SERVER_ID, "append_note")
@@ -75,12 +82,12 @@ def _eval(openenv_server_id: str | None) -> Eval:
     ],
 )
 def test_openenv_misfit_for_a_grounded_eval(tool_ids, expected):
-    assert openenv_misfit(SERVER_ID, _run_config(tool_ids)) == expected
+    assert openenv_misfit(SERVER_ID, _run_config(tool_ids), None) == expected
 
 
 @pytest.mark.parametrize("tool_ids", [None, [PROJECT_TOOL], [OTHER_TOOL]])
 def test_every_run_config_fits_an_ungrounded_eval(tool_ids):
-    assert openenv_misfit(None, _run_config(tool_ids)) is None
+    assert openenv_misfit(None, _run_config(tool_ids), None) is None
 
 
 def test_an_mcp_run_config_fits_with_no_openenv_tools():
@@ -90,7 +97,7 @@ def test_an_mcp_run_config_fits_with_no_openenv_tools():
             tool_reference=MCPToolReference(tool_id="mcp::local::s::t")
         ),
     )
-    assert openenv_misfit(SERVER_ID, run_config) is None
+    assert openenv_misfit(SERVER_ID, run_config, None) is None
 
 
 def test_openenv_misfit_message():
@@ -119,7 +126,7 @@ def test_split_run_configs_keeps_order_and_skips_only_other_servers():
     foreign = _run_config([OTHER_TOOL], name="foreign")
 
     fitting, skipped = split_run_configs_by_openenv_fit(
-        _eval(SERVER_ID), [fits_a, plain, fits_b, foreign], "World"
+        _eval(SERVER_ID), [fits_a, plain, fits_b, foreign], "World", None
     )
 
     # A run config with no OpenEnv tools fits: it runs the cases on its own tools.
@@ -135,7 +142,97 @@ def test_split_run_configs_keeps_order_and_skips_only_other_servers():
 
 def test_split_run_configs_keeps_every_run_config_of_an_ungrounded_eval():
     run_configs = [_run_config([PROJECT_TOOL], name="plain"), _run_config(None)]
-    assert split_run_configs_by_openenv_fit(_eval(None), run_configs, "unused") == (
+    assert split_run_configs_by_openenv_fit(
+        _eval(None), run_configs, "unused", None
+    ) == (
         run_configs,
         [],
     )
+
+
+@pytest.fixture
+def project(tmp_path) -> Project:
+    project = Project(name="proj", path=tmp_path / "project.kiln")
+    project.save_to_file()
+    return project
+
+
+def _code_tool(project: Project, allowlist: list[str]) -> str:
+    code_tool = CodeTool(
+        name="wrapper",
+        tool_function_name="wrapper",
+        tool_description="d",
+        parameters_schema={"type": "object", "properties": {}},
+        code="def run() -> str:\n    return 'ok'\n",
+        tool_allowlist=allowlist,
+        parent=project,
+    )
+    code_tool.save_to_file()
+    return build_code_tool_id(code_tool.id)
+
+
+def _kiln_task_tool(project: Project, tools: list[str]) -> str:
+    task = Task(name="sub", instruction="do it", parent=project)
+    task.save_to_file()
+    sub_run_config = TaskRunConfig(
+        name="sub",
+        run_config_properties=_run_config(tools).run_config_properties,
+        parent=task,
+    )
+    sub_run_config.save_to_file()
+    server = ExternalToolServer(
+        name="sub_server",
+        type=ToolServerType.kiln_task,
+        properties={
+            "name": "sub",
+            "description": "d",
+            "task_id": task.id,
+            "run_config_id": sub_run_config.id,
+            "is_archived": False,
+        },
+        parent=project,
+    )
+    server.save_to_file()
+    return build_kiln_task_tool_id(server.id)
+
+
+@pytest.mark.parametrize(
+    "inner_tools, expected",
+    [
+        ([OWN_TOOL], None),
+        ([PROJECT_TOOL], None),
+        ([OTHER_TOOL], "other_openenv_server"),
+    ],
+)
+@pytest.mark.parametrize("wrapper", ["code tool", "Kiln task tool"])
+def test_tools_reached_through_another_tool_count(
+    project, wrapper, inner_tools, expected
+):
+    tool_id = (
+        _code_tool(project, inner_tools)
+        if wrapper == "code tool"
+        else _kiln_task_tool(project, inner_tools)
+    )
+    run_config = _run_config([tool_id])
+    assert openenv_misfit(SERVER_ID, run_config, project) == expected
+    # Without a project only directly listed tools can be followed.
+    assert openenv_misfit(SERVER_ID, run_config, None) is None
+
+
+def test_reached_openenv_server_ids_in_first_reached_order(project):
+    wrapper = _code_tool(project, [OTHER_TOOL, OWN_TOOL])
+    run_config = _run_config([OWN_TOOL, wrapper, OWN_TOOL])
+    assert reached_openenv_server_ids(run_config, project) == [SERVER_ID, "server_2"]
+    assert reached_openenv_server_ids(run_config, None) == [SERVER_ID]
+
+
+def test_split_run_configs_skips_one_that_reaches_another_server_indirectly(project):
+    direct = _run_config([OWN_TOOL], name="direct")
+    indirect = _run_config([_code_tool(project, [OTHER_TOOL])], name="indirect")
+
+    fitting, skipped = split_run_configs_by_openenv_fit(
+        _eval(SERVER_ID), [direct, indirect], "World", project
+    )
+
+    assert fitting == [direct]
+    assert [s.name for s in skipped] == ["indirect"]

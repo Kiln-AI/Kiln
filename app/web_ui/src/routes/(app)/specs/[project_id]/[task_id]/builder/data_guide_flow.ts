@@ -57,3 +57,22 @@ export function plan_used_data_guide(state: {
 }): boolean {
   return state.has_plan && state.use_data_guide && state.has_guide
 }
+
+// The guide state after reading the task's saved guide again. A blank guide
+// is none, and turns the guide off. A guide found where there was none is on,
+// as in synthetic data generation; a guide read again keeps the user's last
+// choice.
+export function guide_after_read(
+  previous_text: string | null,
+  use_data_guide: boolean,
+  saved_guide: string | null | undefined,
+): { data_guide_text: string | null; use_data_guide: boolean } {
+  const data_guide_text = saved_guide?.trim() ? saved_guide : null
+  if (data_guide_text === null) {
+    return { data_guide_text, use_data_guide: false }
+  }
+  return {
+    data_guide_text,
+    use_data_guide: previous_text === null ? true : use_data_guide,
+  }
+}

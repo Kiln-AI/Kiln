@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   data_guide_decision_pending,
   data_guide_offer_open,
+  guide_after_read,
   plan_used_data_guide,
   type DataGuideDecisionState,
 } from "./data_guide_flow"
@@ -105,4 +106,34 @@ describe("plan_used_data_guide — the proposal line's condition", () => {
   it("is false when the task has no guide, whatever the checkbox says", () => {
     expect(plan_used_data_guide({ ...USED, has_guide: false })).toBe(false)
   })
+})
+
+describe("guide_after_read", () => {
+  it("turns a guide found for the first time on", () => {
+    expect(guide_after_read(null, false, "Users are clerks.")).toEqual({
+      data_guide_text: "Users are clerks.",
+      use_data_guide: true,
+    })
+  })
+
+  it("keeps the user's choice for a guide read again", () => {
+    expect(guide_after_read("old", false, "new")).toEqual({
+      data_guide_text: "new",
+      use_data_guide: false,
+    })
+    expect(guide_after_read("old", true, "new")).toEqual({
+      data_guide_text: "new",
+      use_data_guide: true,
+    })
+  })
+
+  it.each([null, undefined, "  \n"])(
+    "treats %j as no guide, and turns it off",
+    (saved) => {
+      expect(guide_after_read("old", true, saved)).toEqual({
+        data_guide_text: null,
+        use_data_guide: false,
+      })
+    },
+  )
 })

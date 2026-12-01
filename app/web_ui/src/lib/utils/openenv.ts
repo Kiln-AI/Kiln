@@ -170,7 +170,10 @@ export type OpenEnvMisfit = "other_openenv_server"
  * Why a run config with these tool ids can't run the cases of an eval grounded in
  * eval_openenv_server_id, or null when it can or the eval isn't grounded. It fits unless
  * it lists an OpenEnv tool another server serves: a run config with no OpenEnv tools runs
- * the cases against its own tools. Matches openenv_misfit in libs/core.
+ * the cases against its own tools. openenv_misfit in libs/core also follows the code tools
+ * and Kiln task tools a run config lists, which the UI can't, so a run config that reaches
+ * another server only through them shows no note here; Run All still skips it and names
+ * it in its skipped message.
  */
 export function openenv_misfit(
   eval_openenv_server_id: string | null | undefined,

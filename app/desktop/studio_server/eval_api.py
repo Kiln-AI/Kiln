@@ -2946,10 +2946,12 @@ def connect_evals_api(app: FastAPI):
         # by the readiness check.
         skipped_run_configs: list[SkippedRunConfig] = []
         if eval.openenv_server_id is not None and all_run_configs:
+            project = task.parent_project()
             run_configs, skipped_run_configs = split_run_configs_by_openenv_fit(
                 eval,
                 run_configs,
-                openenv_server_label(eval.openenv_server_id, task.parent_project()),
+                openenv_server_label(eval.openenv_server_id, project),
+                project,
             )
             if not run_configs:
                 raise HTTPException(

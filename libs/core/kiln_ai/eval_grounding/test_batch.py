@@ -27,7 +27,9 @@ from kiln_ai.eval_grounding.models import (
     GroundingCase,
     GroundingOutcome,
 )
+from kiln_ai.eval_grounding.session import DEFAULT_TIME_LIMIT_S
 from kiln_ai.eval_grounding.test_agent import MISBEHAVIOURS, result, start
+from kiln_ai.openenv.session_manager import OpenEnvCapacityError
 from kiln_ai.utils.usage import Usage
 
 EVAL_CONTEXT = EvalContext(specification="spec", target_task_prompt="prompt")
@@ -124,6 +126,10 @@ async def test_yields_each_case_then_the_totals(batch, session_manager):
     )
     assert seen_kwargs[0]["answer_style"] == "structured_output"
     assert seen_kwargs[0]["model_name"] == "gpt-4"
+    # Long enough to wait for every other case in the batch on a one-session server.
+    assert seen_kwargs[0]["capacity_wait_s"] == (
+        DEFAULT_TIME_LIMIT_S * GROUNDING_CONCURRENCY
+    )
 
 
 async def test_runs_at_most_concurrency_cases_at_once(batch):
@@ -375,6 +381,47 @@ async def test_a_misbehaving_model_drops_only_its_case(
     assert isinstance(finished, GroundingFinished)
     assert (finished.grounded, finished.dropped) == (1, 1)
     await server_is_free()
+
+
+async def test_cases_on_a_one_session_server_take_turns_without_losing_time(
+    batch, scripted_model, session_manager, server_is_free
+):
+    """Three cases on a server that holds one session, each taking most of the time
+    limit: together they run three times past it, so none can spend its limit
+    waiting for the others."""
+    real_request = session_manager._request
+
+    async def request_reporting_the_limit(ws, message, expected_type):
+        # OpenEnv's capacity error reports its limit; the test server's doesn't.
+        try:
+            return await real_request(ws, message, expected_type)
+        except OpenEnvCapacityError as e:
+            raise OpenEnvCapacityError(str(e), max_sessions=1) from e
+
+    async def next_step():
+        # Cases share the model, so each reply depends on the conversation it's for.
+        messages = scripted_model.sent[-1]
+        if not any(_role(m) == "tool" for m in messages):
+            return model_reply(None, start())
+        await asyncio.sleep(0.3)
+        return model_reply(json.dumps(result(), ensure_ascii=False))
+
+    scripted_model.script(*(next_step for _ in range(6)))
+    with patch.object(session_manager, "_request", new=request_reporting_the_limit):
+        events = [
+            e
+            async for e in batch(
+                [case(0), case(1), case(2)], concurrency=3, time_limit_s=0.5
+            )
+        ]
+    finished = events[-1]
+    assert isinstance(finished, GroundingFinished)
+    assert (finished.grounded, finished.dropped) == (3, 0)
+    await server_is_free()
+
+
+def _role(message: Any) -> str:
+    return message["role"] if isinstance(message, dict) else message.role
 
 
 def test_grounds_ten_cases_at_once_by_default():

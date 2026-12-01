@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -379,6 +380,52 @@ class TestStops:
         assert [c.tool for c in outcome.call_log] == ["start_episode"]
         await server_is_free()
 
+    async def test_time_starting_episodes_is_not_the_agents(
+        self, ground, scripted_model, session_manager, server_is_free
+    ):
+        real_start = session_manager.start_episode
+        waits: list[float | None] = []
+
+        async def slow_start(server, reset_kwargs, **kwargs):
+            waits.append(kwargs["capacity_wait_s"])
+            # As long as a wait for a busy server's session would take.
+            await asyncio.sleep(0.6)
+            return await real_start(server, reset_kwargs, **kwargs)
+
+        scripted_model.script(
+            model_reply(None, start("a")),
+            model_reply(None, start("b")),
+            model_reply(json.dumps(result(), ensure_ascii=False)),
+        )
+        with patch.object(session_manager, "start_episode", side_effect=slow_start):
+            outcome = await ground(time_limit_s=0.5, capacity_wait_s=42)
+        assert outcome.status == "grounded"
+        assert waits == [42, 42]
+        await server_is_free()
+
+    async def test_the_agents_time_still_runs_out_after_a_slow_start(
+        self, ground, scripted_model, session_manager, server_is_free
+    ):
+        real_start = session_manager.start_episode
+
+        async def slow_start(server, reset_kwargs, **kwargs):
+            await asyncio.sleep(0.4)
+            return await real_start(server, reset_kwargs, **kwargs)
+
+        async def stall():
+            await asyncio.sleep(10)
+            raise AssertionError("not reached")
+
+        scripted_model.script(model_reply(None, start()), stall)
+        loop = asyncio.get_running_loop()
+        began = loop.time()
+        with patch.object(session_manager, "start_episode", side_effect=slow_start):
+            outcome = await ground(time_limit_s=0.5)
+        assert outcome.drop_reason == DropReason.limit
+        # The limit counts from the start, less the 0.4s starting the episode.
+        assert loop.time() - began >= 0.85
+        await server_is_free()
+
     async def test_an_environment_failure_is_raised(
         self, ground, scripted_model, session_manager, server_is_free
     ):
@@ -407,6 +454,17 @@ class TestStops:
             await ground()
         await server_is_free()
 
+    async def test_other_bad_requests_are_raised(
+        self, ground, scripted_model, server_is_free
+    ):
+        scripted_model.script(
+            model_reply(None, start()),
+            _raises(litellm.BadRequestError("bad request", "gpt-4", "openai")),
+        )
+        with pytest.raises(KilnRunError):
+            await ground()
+        await server_is_free()
+
     async def test_cancelling_releases_the_episode(
         self, ground, scripted_model, server_is_free
     ):
@@ -426,6 +484,15 @@ class TestStops:
         await server_is_free()
 
 
+def _raises(error: Exception) -> Callable[[], Awaitable[Any]]:
+    """A scripted model call that fails with `error`, as the provider would."""
+
+    async def call() -> Any:
+        raise error
+
+    return call
+
+
 MISBEHAVIOURS = {
     "empty reply": (DropReason.invalid_output, "empty reply", [model_reply(None)]),
     "answer and tools at once": (
@@ -437,6 +504,16 @@ MISBEHAVIOURS = {
         DropReason.limit,
         "rounds of tool calls",
         [model_reply(None, ("no_such_tool", {})) for _ in range(3)],
+    ),
+    "conversation past the context window": (
+        DropReason.limit,
+        "context window",
+        [_raises(litellm.ContextWindowExceededError("too long", "gpt-4", "openai"))],
+    ),
+    "provider refuses the content": (
+        DropReason.invalid_output,
+        "provider refused the content",
+        [_raises(litellm.ContentPolicyViolationError("refused", "gpt-4", "openai"))],
     ),
 }
 """Model replies, after the case's first reset, that make the adapter end the run,

@@ -740,7 +740,7 @@ describe("Refine Plan dialog", () => {
   it("discards a picked size when the dialog closes without submitting", () => {
     // The picker is a DRAFT, like the steer beside it: the size that plans and
     // that the save deals by only changes on a submit.
-    expect(function_body("function open_new_plan_dialog() {")).toContain(
+    expect(function_body("async function open_new_plan_dialog() {")).toContain(
       "staged_batch_size = { ...batch_size }",
     )
     expect(function_body("function discard_plan_steer_draft() {")).toContain(
@@ -748,6 +748,28 @@ describe("Refine Plan dialog", () => {
     )
     expect(function_body("function submit_new_plan() {")).toContain(
       "batch_size = { ...staged_batch_size }",
+    )
+  })
+
+  it("counts only grounded cases as ready while grounding", () => {
+    // A dropped case is finished but not ready: it moves the bar, not the
+    // count, so a run can't end on "20 of 20 ready" with 5 dropped.
+    const ready =
+      "value={grounding_checked - grounding_dropped} bar_value={grounding_checked}"
+    expect(normalized.split(ready).length - 1).toBe(2)
+    expect(mentions(" value={grounding_checked}")).toBe(0)
+  })
+
+  it("reads the Data Guide again before a new plan", () => {
+    // The header's Data Guide button can change the guide while a plan is on
+    // screen; a new plan must not be drafted under the copy loaded earlier.
+    const open = function_body("async function open_new_plan_dialog() {")
+    expect(open.indexOf("await refresh_data_guide()")).toBeLessThan(
+      open.indexOf("use_data_guide_draft = use_data_guide"),
+    )
+    // The refresh must not cancel other requests through the copilot signal.
+    expect(function_body("async function refresh_data_guide()")).not.toContain(
+      "new_copilot_abort_signal",
     )
   })
 
@@ -1350,7 +1372,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     )
     expect(refine).toContain("refine_from_drops = drops")
     expect(refine).toContain("plan_steer = landed_plan_steer")
-    expect(refine).toContain("open_new_plan_dialog()")
+    expect(refine).toContain("void open_new_plan_dialog()")
     expect(
       contains(
         "$: new_plan_warning = refine_from_drops ? refine_after_drops_confirm({",

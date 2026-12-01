@@ -21,6 +21,7 @@ from kiln_ai.adapters.chat.chat_formatter import (
 )
 from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge
 from kiln_ai.adapters.eval.openenv_fit import (
+    reached_openenv_server_ids,
     run_config_tool_ids,
 )
 from kiln_ai.adapters.eval.registry import legacy_eval_adapter_from_type
@@ -81,7 +82,6 @@ from kiln_ai.datamodel.task_run import EvalItemSource, TaskRun, Usage
 from kiln_ai.datamodel.tool_id import (
     OPENENV_TOOL_ID_PREFIX,
     build_openenv_tool_id,
-    openenv_and_tool_name_from_id,
 )
 from kiln_ai.datamodel.usage import MessageUsage
 from kiln_ai.eval_grounding.judge_guidance import is_grounded_input
@@ -98,7 +98,6 @@ from kiln_ai.synthetic_user.models import (
     TAG_SU_ENDED_CONVERSATION,
     SyntheticUserDriverConfig,
 )
-from kiln_ai.tools.openenv_reach import openenv_reach
 from kiln_ai.tools.tool_registry import project_tool_function_name
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
@@ -286,33 +285,8 @@ def _openenv_reset_of(job: EvalJob) -> OpenEnvReset | None:
     return None
 
 
-def _run_config_tool_ids(run_config: TaskRunConfig) -> list[str]:
-    tools_config = getattr(run_config.run_config_properties, "tools_config", None)
-    return list(tools_config.tools) if tools_config is not None else []
-
-
 _OpenEnvToolMismatch = Literal["no_openenv_reset", "stored_task_run", "other_openenv"]
 """Why a run config's tools cannot run an item (see `_openenv_tool_mismatch`)."""
-
-
-def _reached_openenv_server_ids(
-    run_config: TaskRunConfig, project: Project | None
-) -> list[str]:
-    """The OpenEnv servers a run config's tools reach: directly, or through the code
-    tools and Kiln task tools it lists. Without a project only direct tools can be
-    followed."""
-    tool_ids = _run_config_tool_ids(run_config)
-    if project is None:
-        return list(
-            dict.fromkeys(
-                openenv_and_tool_name_from_id(t)[0]
-                for t in tool_ids
-                if t.startswith(OPENENV_TOOL_ID_PREFIX)
-            )
-        )
-    return list(
-        dict.fromkeys(r.openenv_server_id for r in openenv_reach(project, tool_ids))
-    )
 
 
 def _openenv_tool_mismatch(
@@ -646,7 +620,7 @@ class EvalRunner:
         # Walked here, once per run config, so jobs don't read tools from disk.
         project = target_task.parent_project()
         self._reached_openenv_servers: dict[ID_TYPE, list[str]] = {
-            run_config.id: _reached_openenv_server_ids(run_config, project)
+            run_config.id: reached_openenv_server_ids(run_config, project)
             for run_config in run_configs or []
         }
 

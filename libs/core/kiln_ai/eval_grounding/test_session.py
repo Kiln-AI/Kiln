@@ -219,12 +219,12 @@ class TestFailures:
         failures = [OpenEnvTransientError("dropped"), OpenEnvCapacityError("full")]
         attempts = 0
 
-        async def flaky_start(server, reset_kwargs):
+        async def flaky_start(server, reset_kwargs, **kwargs):
             nonlocal attempts
             attempts += 1
             if failures:
                 raise failures.pop(0)
-            return await real_start(server, reset_kwargs)
+            return await real_start(server, reset_kwargs, **kwargs)
 
         with patch.object(session_manager, "start_episode", side_effect=flaky_start):
             result = await call(session, "start_episode", reset_kwargs={})
@@ -301,6 +301,106 @@ class TestFailures:
             with pytest.raises(ToolCallError, match="bad arguments"):
                 await call(session, "append_note", note="x")
         assert not (await call(session, "read_notes")).is_error
+
+
+class TestStartingEpisodes:
+    async def test_a_reset_replaces_the_previous_episode_in_its_slot(
+        self, make_session, session_manager
+    ):
+        session = await make_session(capacity_wait_s=12.5)
+        with patch.object(
+            session_manager, "start_episode", wraps=session_manager.start_episode
+        ) as spy:
+            await call(session, "start_episode", reset_kwargs={"fixture_id": "a"})
+            first = session._episode
+            await call(session, "start_episode", reset_kwargs={"fixture_id": "b"})
+        assert first is not None
+        assert [c.kwargs for c in spy.await_args_list] == [
+            {"capacity_wait_s": 12.5, "replacing": None},
+            {"capacity_wait_s": 12.5, "replacing": first},
+        ]
+
+    async def test_a_failed_attempt_still_releases_the_previous_episode(
+        self, make_session, session_manager, server_is_free
+    ):
+        session = await make_session()
+        await call(session, "start_episode", reset_kwargs={"fixture_id": "a"})
+        first = session._episode
+        real_start = session_manager.start_episode
+        replaced: list[object] = []
+
+        async def fails_before_closing(server, reset_kwargs, **kwargs):
+            replaced.append(kwargs["replacing"])
+            if len(replaced) == 1:
+                raise OpenEnvTransientError("dropped")
+            return await real_start(server, reset_kwargs, **kwargs)
+
+        with patch.object(
+            session_manager, "start_episode", side_effect=fails_before_closing
+        ):
+            result = await call(session, "start_episode", reset_kwargs={})
+        assert not result.is_error
+        # Only the first attempt replaces; the retry starts from no episode.
+        assert replaced == [first, None]
+        await session.close()
+        await server_is_free()
+
+    async def test_a_failed_start_releases_the_previous_episode(
+        self, make_session, session_manager, server_is_free
+    ):
+        session = await make_session()
+        await call(session, "start_episode", reset_kwargs={"fixture_id": "a"})
+        with patch.object(
+            session_manager, "start_episode", side_effect=RuntimeError("broken")
+        ):
+            with pytest.raises(RuntimeError, match="broken"):
+                await call(session, "start_episode", reset_kwargs={})
+        assert session._episode is None
+        await server_is_free()
+
+    async def test_time_starting_episodes_is_counted(
+        self, make_session, session_manager
+    ):
+        session = await make_session()
+        assert session.time_starting_episodes_s() == 0
+        real_start = session_manager.start_episode
+        started = asyncio.Event()
+
+        async def slow_start(server, reset_kwargs, **kwargs):
+            started.set()
+            await asyncio.sleep(0.3)
+            return await real_start(server, reset_kwargs, **kwargs)
+
+        with patch.object(session_manager, "start_episode", side_effect=slow_start):
+            starting = asyncio.create_task(
+                call(session, "start_episode", reset_kwargs={})
+            )
+            await started.wait()
+            await asyncio.sleep(0.1)
+            # The start in progress counts too.
+            assert session.time_starting_episodes_s() >= 0.1
+            await starting
+            after_first = session.time_starting_episodes_s()
+            assert after_first >= 0.3
+            await asyncio.sleep(0.1)
+            # Time after the start ends isn't counted.
+            assert session.time_starting_episodes_s() == after_first
+            await call(session, "start_episode", reset_kwargs={})
+        assert session.time_starting_episodes_s() >= after_first + 0.3
+
+    async def test_a_failed_start_still_counts_its_time(
+        self, make_session, session_manager
+    ):
+        session = await make_session(transient_retry_delays_s=())
+
+        async def slow_failure(server, reset_kwargs, **kwargs):
+            await asyncio.sleep(0.2)
+            raise OpenEnvCapacityError("full")
+
+        with patch.object(session_manager, "start_episode", side_effect=slow_failure):
+            with pytest.raises(OpenEnvCapacityError):
+                await call(session, "start_episode", reset_kwargs={})
+        assert session.time_starting_episodes_s() >= 0.2
 
 
 class TestLimits:

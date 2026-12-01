@@ -353,6 +353,7 @@ class OpenEnvSessionManager:
         reset_kwargs: dict[str, JsonValue],
         *,
         capacity_wait_s: float | None = None,
+        replacing: OpenEnvEpisode | None = None,
     ) -> OpenEnvEpisode:
         """Open a session on the environment and reset it with `reset_kwargs`.
         The session stays live until `end_episode` or `release`.
@@ -362,16 +363,30 @@ class OpenEnvSessionManager:
         one to end. Raises `OpenEnvCapacityError` when the server refuses without
         reporting a limit, or when no session comes free within `capacity_wait_s`: this
         call's value when given (0 fails at once, for a person waiting on one run), else
-        the manager's."""
+        the manager's.
+
+        `replacing` is an episode of the caller's on the same server to close first. Its
+        session's slot passes to the new episode, so starting over doesn't put the
+        caller back in line behind everyone waiting."""
         if openenv_server.id is None:
             raise ValueError("OpenEnv server must be saved before starting an episode")
-        server = await self._server_for(openenv_server)
         slots = self._slots.setdefault(openenv_server.id, _SessionSlots())
+        holds_slot = replacing is not None and await self._hand_over_slot(
+            replacing, slots
+        )
+        try:
+            server = await self._server_for(openenv_server)
+        except BaseException:
+            if holds_slot:
+                slots.held -= 1
+            raise
         wait_s = self._capacity_wait_s if capacity_wait_s is None else capacity_wait_s
         deadline = time.monotonic() + wait_s
         backoff_s = _CAPACITY_BACKOFF_MIN_S
         while True:
-            await self._take_slot(slots, server, deadline, wait_s)
+            if not holds_slot:
+                await self._take_slot(slots, server, deadline, wait_s)
+            holds_slot = False
             try:
                 return await self._reset_session(
                     openenv_server.id, server, slots, reset_kwargs
@@ -500,6 +515,25 @@ class OpenEnvSessionManager:
                 await self._end_session(session.ws)
             finally:
                 session.slots.held -= 1
+
+    async def _hand_over_slot(
+        self, episode: OpenEnvEpisode, slots: _SessionSlots
+    ) -> bool:
+        """Close `episode`'s session. True when its slot is in `slots` and stays held
+        for the caller; otherwise the slot is freed and False is returned."""
+        self._lost_causes.pop(episode.episode_id, None)
+        session = self._sessions.pop(episode.episode_id, None)
+        if session is None:
+            return False
+        keeps_slot = session.slots is slots
+        try:
+            await self._end_session(session.ws)
+        except BaseException:
+            session.slots.held -= 1
+            raise
+        if not keeps_slot:
+            session.slots.held -= 1
+        return keeps_slot
 
     def forget(self, episode: OpenEnvEpisode) -> None:
         """Drop the manager's reference to an episode's session without closing it,

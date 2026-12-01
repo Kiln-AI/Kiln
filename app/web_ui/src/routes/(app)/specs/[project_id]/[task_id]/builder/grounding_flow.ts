@@ -413,6 +413,24 @@ export function single_turn_items_from_cases(
 
 // The single_turn_pipeline request's inputs and their groundings, which are
 // omitted when no input is grounded.
+/**
+ * The model recorded as the author of a single-turn build's inputs: the
+ * grounding model when the grounding agent wrote them, else the input
+ * generator. The judge model is the fallback for a draft that has neither.
+ */
+export function single_turn_input_author(
+  grounded: boolean,
+  grounding_model: ModelChoice,
+  input_generator: ModelChoice | null,
+  judge_model: ModelChoice,
+): { input_model_name: string; input_provider: string } {
+  const author = grounded ? grounding_model : input_generator ?? judge_model
+  return {
+    input_model_name: author.model_name,
+    input_provider: author.model_provider,
+  }
+}
+
 export function single_turn_pipeline_inputs(items: SingleTurnItem[]): {
   inputs: string[]
   groundings: SingleTurnGrounding[] | null

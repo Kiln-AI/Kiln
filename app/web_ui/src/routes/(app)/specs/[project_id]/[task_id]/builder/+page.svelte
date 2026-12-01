@@ -79,6 +79,7 @@
     openenv_lookup_key,
     read_grounding_stream,
     single_turn_items_from_cases,
+    single_turn_input_author,
     single_turn_pipeline_inputs,
     ungrounded_single_turn_items,
     type GroundingDrop,
@@ -120,6 +121,7 @@
   import {
     data_guide_decision_pending,
     data_guide_offer_open,
+    guide_after_read,
     plan_used_data_guide,
     type DataGuideRead,
   } from "./data_guide_flow"
@@ -1386,8 +1388,8 @@
   // planner is its first reader.
   let openenv_server_lookup: OpenEnvServerLookup | null = null
   // The server's reset arguments brief, read once per server per page load.
-  // Never drafted: the server's owner can rewrite it at any time, and a
-  // restored copy would plan against starting states the server no longer has.
+  // Never drafted: the server's owner can rewrite it at any time, and a copy
+  // restored from the draft could name starting states the server lacks.
   let reset_arguments_brief: CachedResetArgumentsBrief | null = null
   $: build_openenv_server_id = openenv_server_lookup?.openenv_server_id ?? null
   // A single-turn build on an OpenEnv server takes its inputs from grounded
@@ -2510,7 +2512,8 @@
         plan_noun,
       })
 
-  function open_new_plan_dialog() {
+  async function open_new_plan_dialog() {
+    await refresh_data_guide()
     staged_batch_size = { ...batch_size }
     use_data_guide_draft = use_data_guide
     new_plan_dialog?.show()
@@ -2748,7 +2751,7 @@
   function open_refine_plan_after_drops(drops: GroundingDrop[]) {
     refine_from_drops = drops
     plan_steer = landed_plan_steer
-    open_new_plan_dialog()
+    void open_new_plan_dialog()
   }
 
   // The review start screen's warning of dropped conversations, once per
@@ -3734,11 +3737,12 @@
         },
         body: JSON.stringify({
           ...single_turn_pipeline_inputs(drive_plan.items),
-          // A grounded input was written by the grounding agent, which runs
-          // on the judge model.
-          input_model_name: (chosen_input_gen ?? chosen_judge_model).model_name,
-          input_provider: (chosen_input_gen ?? chosen_judge_model)
-            .model_provider,
+          ...single_turn_input_author(
+            grounding_key !== null,
+            grounding_model,
+            chosen_input_gen,
+            chosen_judge_model,
+          ),
           target_run_config_id,
           // A top-off runs into the existing batch's tag; null lets the
           // server mint a fresh one.
@@ -4092,8 +4096,8 @@
   // (Back, then Continue) keeps the choice the user last committed. Runs
   // under the copilot abort signal, so Back cancels it like a plan request.
   async function read_data_guide(): Promise<void> {
-    const had_guide = data_guide_text !== null
     data_guide_read = "reading"
+    let saved_guide: string | null = null
     try {
       const { data, error } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
@@ -4103,21 +4107,44 @@
         },
       )
       if (error) throw error
-      data_guide_text = data?.guide?.trim() ? data.guide : null
-      data_guide_read = data_guide_text === null ? "none" : "found"
+      saved_guide = data?.guide ?? null
     } catch (e) {
       if (is_abort_error(e)) {
         data_guide_read = "unread"
         return
       }
       console.warn("Could not read the Data Guide:", e)
-      data_guide_text = null
       data_guide_read = "failed"
     }
-    if (data_guide_text === null) {
-      use_data_guide = false
-    } else if (!had_guide) {
-      use_data_guide = true
+    ;({ data_guide_text, use_data_guide } = guide_after_read(
+      data_guide_text,
+      use_data_guide,
+      saved_guide,
+    ))
+    if (data_guide_read === "reading") {
+      data_guide_read = data_guide_text === null ? "none" : "found"
+    }
+  }
+
+  // The guide can change while a plan is on screen (the header's Data Guide
+  // button leaves for the guide page), so a new plan reads it again first.
+  // Without the copilot signal, which would cancel whatever else is running;
+  // a failed read keeps the guide already loaded.
+  async function refresh_data_guide(): Promise<void> {
+    try {
+      const { data, error } = await client.GET(
+        "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
+        { params: { path: { project_id, task_id } } },
+      )
+      if (error) throw error
+      ;({ data_guide_text, use_data_guide } = guide_after_read(
+        data_guide_text,
+        use_data_guide,
+        data?.guide,
+      ))
+      data_guide_read = data_guide_text === null ? "none" : "found"
+    } catch (e) {
+      console.warn("Could not read the Data Guide again:", e)
     }
   }
 
@@ -5701,10 +5728,12 @@
                 warning={generate_animation_warning}
               />
               {#if generation_phase === "grounding_cases"}
-                <!-- One frame per finished case, so the count moves as cases
-                     finish; the cases that didn't fit ride the same line. -->
+                <!-- One frame per finished case, so the bar moves as cases
+                     finish. The count is only the cases that fit; the ones
+                     that didn't ride the same line. -->
                 <ProgressCount
-                  value={grounding_checked}
+                  value={grounding_checked - grounding_dropped}
+                  bar_value={grounding_checked}
                   max={grounding_total}
                   noun="cases ready"
                   failed={grounding_dropped}
@@ -5727,7 +5756,8 @@
                 />
               {:else if generation_phase === "grounding_cases"}
                 <ProgressCount
-                  value={grounding_checked}
+                  value={grounding_checked - grounding_dropped}
+                  bar_value={grounding_checked}
                   max={grounding_total}
                   noun="inputs ready"
                   failed={grounding_dropped}
@@ -5849,7 +5879,8 @@
             </div>
           {:else if grounding_all_dropped && batch_plan}
             <!-- Every planned item dropped in grounding, so there is nothing
-                 to drive or review: Refine Plan plans again with the drops. -->
+                 to drive or review: Refine Plan plans again with the drops,
+                 and Back to Plan returns to the same plan. -->
             <DropsRefineScreen
               dropped={batch_plan.prompts.length}
               planned={batch_plan.prompts.length}
@@ -5857,6 +5888,9 @@
               on_refine_plan={() =>
                 grounding_all_dropped &&
                 open_refine_plan_after_drops(grounding_all_dropped)}
+              on_back_to_plan={() => {
+                grounding_all_dropped = null
+              }}
             />
           {/if}
 
