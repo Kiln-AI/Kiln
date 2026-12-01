@@ -12699,6 +12699,13 @@ built_in_models: List[KilnModel] = [
                 model_id="tencent/Hy4",
                 structured_output_mode=StructuredOutputMode.json_instructions,
             ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+            ),
         ],
     ),
     # Hy4 Flash is Tencent's lower-cost Hy4 variant. OpenRouter lists no reasoning efforts for it, so it has no thinking levels.
@@ -12745,6 +12752,13 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
                 ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4-flash",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),
