@@ -5,8 +5,9 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List
+from typing import Any, List, Sequence
 
 import httpx
 from pydantic import ValidationError
@@ -16,6 +17,7 @@ from kiln_ai.adapters.ml_embedding_model_list import (
     KilnEmbeddingModelProvider,
     built_in_embedding_models,
 )
+from kiln_ai.adapters.ml_provider_list import KilnProviderInfo, built_in_providers
 from kiln_ai.adapters.reranker_list import (
     KilnRerankerModel,
     KilnRerankerModelProvider,
@@ -36,6 +38,22 @@ REMOTE_MODEL_LIST_URL = "https://remote-config.getkiln.ai/kiln_config_v2.json"
 refresh_lock = threading.Lock()
 
 
+@dataclass
+class RemoteModelListState:
+    """The last good load of the remote model list in this process. `loaded_at`
+    is None while `built_in_models` is the list shipped with the installed app."""
+
+    loaded_at: datetime | None = None
+
+
+remote_model_list_state = RemoteModelListState()
+
+
+def remote_model_list_loaded_at() -> datetime | None:
+    """UTC time of the last good remote model list load, or None."""
+    return remote_model_list_state.loaded_at
+
+
 def should_skip_remote_model_list() -> bool:
     """Check if remote model list fetching should be skipped."""
     return os.environ.get("KILN_SKIP_REMOTE_MODEL_LIST") == "true"
@@ -52,12 +70,15 @@ def serialize_config(
     models: List[KilnModel],
     embedding_models: List[KilnEmbeddingModel],
     reranker_models: List[KilnRerankerModel],
+    providers: Sequence[KilnProviderInfo],
     path: str | Path,
 ) -> None:
     data = {
         "model_list": [m.model_dump(mode="json") for m in models],
         "embedding_model_list": [m.model_dump(mode="json") for m in embedding_models],
         "reranker_model_list": [m.model_dump(mode="json") for m in reranker_models],
+        # Published for agents outside Kiln; deserialize_config_data does not load it.
+        "provider_list": [p.model_dump(mode="json") for p in providers],
     }
     Path(path).write_text(json.dumps(data, indent=2, sort_keys=True))
 
@@ -214,6 +235,7 @@ def dump_builtin_config(path: str | Path) -> None:
         models=built_in_models,
         embedding_models=built_in_embedding_models,
         reranker_models=built_in_rerankers,
+        providers=built_in_providers,
         path=path,
     )
 
@@ -229,6 +251,7 @@ async def refresh_model_list(url: str = REMOTE_MODEL_LIST_URL) -> None:
         built_in_models[:] = models.model_list
         built_in_embedding_models[:] = models.embedding_model_list
         built_in_rerankers[:] = models.reranker_model_list
+        remote_model_list_state.loaded_at = datetime.now(timezone.utc)
 
 
 def refresh_model_list_background(
