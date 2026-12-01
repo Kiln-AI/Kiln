@@ -1,6 +1,6 @@
 # Phase 1 workspace trial
 
-The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` into Kiln at `bb66014ae1ac67b4b6b6f8c623e0ea2141325eb4`. The skill corpus still ships from the tuner package at this stage. Phase 4 will reconcile it with Kiln's canonical skill tree.
+The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` into Kiln at `bb66014ae1ac67b4b6b6f8c623e0ea2141325eb4`. The imported gateway baseline ships its own skill files. The opt-in candidate now reads the canonical Kiln skill, as recorded below.
 
 ## Current baseline through tuner PR #76
 
@@ -41,9 +41,33 @@ The first parallel run caught a backlog link into a standalone project excluded 
 
 Running Kiln's Ruff rules on the selected standalone Python tree produced 34 RUF012, 20 RUF005, 19 RUF059, 10 RUF043, 9 RUF100, 3 RUF015, 2 TID251 and 2 RUF007 findings. The counts reflect this import revision.
 
-## Open acceptance check
+## Integrated candidate on macOS
 
-A person runs `uv run harness-tuner --demo-project` with a real Kiln instance and agent CLI, compares the stages and report sections with the standalone run, and retains the run folder for phase 6. The automated smoke test stops at the first simulated write to Kiln. The Python and OS matrix runs in CI.
+Tested Kiln `e11a3e5e6` with Python 3.13.7, Claude Code 2.1.333, Codex 0.162.1 and OpenCode 1.19.3. These checks use local scripted model responses.
+
+| Entry point | Observed result |
+|---|---|
+| Tuner 1.2.1 sdist and wheel, installed outside the checkout | The package smoke verified 1,070 tracked resources, all five commands, local `uvx`, and paired comparison, technique stances and the detector registry from the installed Kiln wheels. The real gateway reached preflight with a fake Claude and Kiln in both default and overridden tuner state directories. |
+| Installed Kiln skill tool | An MCP client in a fresh environment with locally built core, server, MCP and tuner wheels read ten job procedures, two offline review procedures, their 24 distinct direct references, and all 101 optimization documents. |
+| Installed tuner and three installed agent CLIs, using fixture MCP and model servers | All nine client/job cases passed. Each client read and used the assigned tools for baseline review and configuration building. Each ran integrity review with zero MCP calls. |
+| Three installed CLIs using the real desktop and scripted models | The three cases passed. Each client completed preflight, read its assigned procedure and task, received a refusal for a project-wide call, and lost access when the lease closed. |
+| Gateway and job-bound operation comparison | Commit `b9846d76e` added 58 paired fixture cases. All 96 tests in the paired comparison and desktop grant files passed together on the integrated checkout. The 96 passed again after the deterministic scorer fixture landed in `be23c87bc`. The server worktree’s wider targeted run passed 133 tests. Coverage spans 18 native operations, 42 private actions, two unconditional Python-tool refusals, and the separate install/export grants. Some operations are conditional on the job, assignment, data and owner grants. |
+
+The full workspace gate passed at `f93cc6ece` after adding the new connection switch to the environment-boolean tests. The main Python suite recorded 13,316 passes and 13,908 skips. The separately invoked real-client cases above cover the opt-in desktop integration.
+
+The candidate refuses creation and testing of model-authored Python tools and Python judges without confined execution. Its trust operation can confirm an existing owner grant. The candidate also refuses generated prompts that draw examples from the dataset. Fresh subject retrieval checks held-out overlap. When a historical run's retrieval cannot be verified, the candidate withholds affected rows and traces. See the [operation mapping](components/job_operation_mapping.md) and [client-specific setup](../../../app/harness-tuner/docs/agent-cli.md).
+
+## Six human-run demo comparisons
+
+All six are pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
+
+| Client | Gateway baseline | Kiln MCP candidate |
+|---|---|---|
+| Claude Code | `uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agent-connection gateway` | `uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agent-connection kiln-mcp` |
+| Codex | `uv run harness-tuner --demo-project --agent-cli "codex exec -m MODEL" --agent-connection gateway` | `uv run harness-tuner --demo-project --agent-cli "codex exec -m MODEL" --agent-connection kiln-mcp` |
+| OpenCode | `uv run harness-tuner --demo-project --agent-cli "opencode run -m PROVIDER/MODEL" --agent-connection gateway` | `uv run harness-tuner --demo-project --agent-cli "opencode run -m PROVIDER/MODEL" --agent-connection kiln-mcp` |
+
+Keep both run folders for each client. Record the revision, CLI versions, commands, starting project/task IDs, configuration and model. Retain `agent_connection.json`, step history, wave log, CLI transcripts, reports and each candidate's `job_evidence/` receipts. For each role in each run, record failed calls and token usage, including observed zero counts. Mark an undispatched role separately. A missing token count requires transcript evidence or a repeat. Record the candidate's skill path, permitted call and result, refusals and artifact changes. Compare the two runs' decisions and reports, including empty or incomplete outcomes. The owner reviews all three pairs before switching the default. The launcher trial follows acceptance of the runtime. Publication and retirement of the old repository remain owner decisions.
 
 ## Inherited conventions findings
 
