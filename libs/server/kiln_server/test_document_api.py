@@ -6221,3 +6221,64 @@ async def test_patch_rag_config_forward_compat_provenance_does_not_500(
     assert reloaded.provenance is not None
     assert reloaded.provenance.origin == "future_origin"
     assert reloaded.provenance.notes == "y" * 3000
+
+
+@pytest.mark.parametrize("role", [None, "open", "chat", "tuner_build", "tuner_plan"])
+def test_search_checks_held_out_inputs_across_project_tasks(
+    mock_project, mock_document, mock_rag_config_fts, role
+):
+    from kiln_ai.datamodel import Task, TaskOutput, TaskRun
+    from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
+
+    from kiln_server.server import make_app
+
+    document = mock_document["document"]
+    extraction = Extraction(
+        parent=document,
+        source=ExtractionSource.PASSTHROUGH,
+        extractor_config_id=mock_rag_config_fts.extractor_config_id,
+        output=KilnAttachmentModel.from_data(b"unrelated corpus", "text/plain"),
+    )
+    extraction.save_to_file()
+    # The search has a project ID only. Its input can belong to any task in that project.
+    Task(name="First", instruction="Answer", parent=mock_project).save_to_file()
+    task = Task(name="Second", instruction="Answer", parent=mock_project)
+    task.save_to_file()
+    TaskRun(
+        input="protected  two-part phrase",
+        output=TaskOutput(output="output"),
+        tags=["hold"],
+        parent=task,
+    ).save_to_file()
+    Eval(
+        name="Evaluation",
+        output_scores=[EvalOutputScore(name="Accuracy", type="pass_fail")],
+        splits={"test": TaskRunSplit(filter_id="tag::hold")},
+        parent=task,
+    ).save_to_file()
+    messages = []
+    rag = AsyncMock(spec=RagTool)
+    rag.search.return_value = []
+    client = TestClient(make_app(), headers={"X-Kiln-Role": role} if role else {})
+    path = (
+        f"/api/projects/{mock_project.id}/rag_configs/{mock_rag_config_fts.id}/search"
+    )
+    with (
+        patch("kiln_server.document_api.project_from_id", return_value=mock_project),
+        patch("kiln_server.document_api.tool_from_id", return_value=rag),
+    ):
+        assert client.post(path, json={"query": "one"}).status_code == 200
+        attachment = extraction.output.resolve_path(extraction.path.parent)
+        attachment.write_text("A protected two part phrase in the corpus")
+        for query in ("overlap", "incomplete"):
+            if query == "incomplete":
+                attachment.unlink()
+            response = client.post(path, json={"query": query})
+            if role in (None, "open"):
+                assert response.status_code == 200
+            else:
+                assert response.status_code == 403 and "protected" not in response.text
+                messages.append(response.json()["message"])
+        assert rag.search.await_count == (3 if role in (None, "open") else 1)
+    if messages:
+        assert messages[0] == messages[1]

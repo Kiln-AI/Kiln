@@ -120,10 +120,15 @@ class KilnApiCallTool(KilnTool):
     """
 
     def __init__(
-        self, api_base_url: str, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        api_base_url: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        headers: Mapping[str, str] | None = None,
     ):
         self._api_base_url = api_base_url
         self._transport = transport
+        self._headers = httpx.Headers(headers)
         super().__init__(
             tool_id=KilnBuiltInToolId.CALL_KILN_API,
             name="call_kiln_api",
@@ -197,7 +202,8 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
         # stream() lets an SSE response be detected from its content type and
         # drained. Read is per-read (idle), so it bounds silence on the channel
         # rather than total duration, for SSE and non-SSE alike.
-        headers = {"Content-Type": "application/json"}
+        headers = self._headers.copy()
+        headers["Content-Type"] = "application/json"
         timeout = httpx.Timeout(
             connect=CONNECT_TIMEOUT_SECONDS,
             read=READ_TIMEOUT_SECONDS,

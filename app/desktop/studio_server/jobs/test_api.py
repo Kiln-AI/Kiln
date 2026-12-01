@@ -1650,3 +1650,79 @@ async def test_run_eval_job_drive_only_creates_an_unpausable_job(
     job = registry._jobs[first.json()["job_id"]]
     assert job.params["judge"] is False
     assert job.supports_pause is False
+
+
+@pytest.mark.parametrize("role", ["tuner_build", "chat", "open"])
+async def test_role_can_start_held_out_eval_and_only_read_allowed_traces(
+    registry, split_eval, role
+):
+    from kiln_ai.adapters.eval.base_eval import TaskRunGenerator
+    from kiln_ai.datamodel.eval import TaskRunSplit
+
+    from app.desktop.desktop_server import make_app
+
+    split_eval.set_split("val", TaskRunSplit(filter_id="tag::withheld"))
+    split_eval.save_to_file()
+    item = _make_split_item(split_eval, "withheld")
+    task = split_eval.parent_task()
+
+    async def generate(self, eval_job_item, run_config_id):
+        return TaskRun(
+            parent=task,
+            input=eval_job_item.input,
+            output=TaskOutput(
+                output="private output",
+                source=DataSource(
+                    type=DataSourceType.synthetic,
+                    run_config_id=run_config_id,
+                    properties={
+                        "model_name": "test",
+                        "model_provider": "test",
+                        "adapter_name": "test",
+                    },
+                ),
+            ),
+        )
+
+    headers = {"X-Kiln-Role": role}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        with patch.object(TaskRunGenerator, "run_task", new=generate):
+            resp = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="val", judge=False),
+                headers=headers,
+            )
+            assert resp.status_code == 201, resp.text
+            waited = await api.post(
+                "/api/jobs/wait",
+                json={"ids": [resp.json()["job_id"]], "timeout": 10},
+                headers=headers,
+            )
+        assert waited.status_code == 200
+        [job] = waited.json()
+        assert job["status"] == "succeeded" and job["result"]["success"] == 1, job
+        [driven] = job["result"]["driven_runs"]
+        assert driven["item_id"] == item.id and "private output" not in waited.text
+        url = f"/api/projects/p_split/tasks/t_split/runs/{driven['task_run_id']}"
+        assert (await api.get(url)).json()["output"]["output"] == "private output"
+        assert (await api.get(url, headers=headers)).status_code == (
+            200 if role == "open" else 403
+        )
+        with patch.object(
+            EvalJobWorker,
+            "run",
+            return_value=EvalJobResult(total=1, success=1, error=0),
+        ):
+            judged = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="val", judge=True),
+                headers=headers,
+            )
+            assert judged.status_code == 201
+            await api.post(
+                "/api/jobs/wait",
+                json={"ids": [judged.json()["job_id"]], "timeout": 10},
+                headers=headers,
+            )

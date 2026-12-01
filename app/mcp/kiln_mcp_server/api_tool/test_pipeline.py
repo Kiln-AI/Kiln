@@ -10,7 +10,6 @@ from kiln_ai.tools.built_in_tools.kiln_api_call_tool import (
 from mcp.types import TextContent
 
 from kiln_mcp_server.api_tool.pipeline import coerce_query_params, run_api_call
-from kiln_mcp_server.api_tool.policy import ConnectionPolicy
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps
@@ -52,7 +51,6 @@ def make_deps(api_app, tmp_root, transport):
         return ApiToolDeps(
             api_base_url="http://kiln.test",
             route_index=RouteIndex.from_app(api_app),
-            policy=ConnectionPolicy(),
             tmp_files=TmpFileStore(tmp_root),
             transport=transport,
             **kwargs,
@@ -162,16 +160,19 @@ async def test_a_wrong_method(call, transport):
         ("POST", "/api/secrets", "/api/secrets"),
     ],
 )
-async def test_a_blocked_endpoint_is_never_called(
+async def test_a_blocked_endpoint_returns_the_guard_refusal(
     call, transport, method, url_path, template
 ):
-    assert await call(method, url_path) == (
-        f"The endpoint {method} {template} is not available to agents over MCP. Do "
-        "not retry it and do not look for another way to call it. If the user needs "
-        "this, ask them to do it in the Kiln app.",
-        True,
-    )
-    assert transport.calls == 0
+    text, error = await call(method, url_path)
+    assert not error
+    assert json.loads(text) == {
+        "status_code": 403,
+        "body": {
+            "detail": f'The endpoint {method} {template} is not in the role "chat" of this connection. '
+            "Do not retry it and do not look for another way to call it. If a user needs this, they can do it in the Kiln app."
+        },
+    }
+    assert transport.calls == 1
 
 
 async def test_the_other_route_of_a_blocked_pair_is_called(call):
@@ -310,7 +311,7 @@ async def test_a_saved_result(call, tmp_root, url_path, jq_filter, content, suff
     assert list(result) == ["status_code", "body_path", "size_bytes"]
     assert result["status_code"] == 200
     path = Path(result["body_path"])
-    assert path.parent == tmp_root
+    assert path.parent == tmp_root / "chat"
     assert path.suffix == suffix
     assert path.read_text(encoding="utf-8") == content
     assert result["size_bytes"] == len(content.encode())

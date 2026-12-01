@@ -42,7 +42,7 @@ from kiln_server.statistics_lib import (
     wilson_difference_ci,
     z_for_confidence,
 )
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, TUNER_VAL, roles
 
 _POOLING_WARNING = (
     "Do not pool the same items across multiple run configs/formats — that double-counts "
@@ -534,7 +534,7 @@ def connect_statistics_api(app: FastAPI) -> None:
         summary="Compute Statistics",
         description=_STATISTICS_DESCRIPTION,
         tags=["Statistics"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL),
     )
     async def compute_statistics(
         body: StatisticsRequest,

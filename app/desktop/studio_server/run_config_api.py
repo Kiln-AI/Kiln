@@ -15,7 +15,7 @@ from kiln_ai.utils.name_generator import generate_memorable_name
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, roles
 from pydantic import BaseModel, Field
 
 from app.desktop.studio_server.tool_api import tool_server_from_id
@@ -217,7 +217,7 @@ def connect_run_config_api(app: FastAPI):
     @app.post(
         "/api/validate_input_transform_template",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def validate_input_transform_template(
         request: ValidateInputTransformTemplateRequest,
@@ -233,7 +233,7 @@ def connect_run_config_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks_compatible_with_tool",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def tasks_compatible_with_tool(
         project_id: Annotated[
@@ -281,7 +281,7 @@ def connect_run_config_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/mcp_run_config",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_mcp_run_config(
         project_id: Annotated[
@@ -336,7 +336,7 @@ def connect_run_config_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_task_from_tool",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_task_from_tool(
         project_id: Annotated[

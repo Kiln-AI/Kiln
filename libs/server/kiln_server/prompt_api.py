@@ -16,10 +16,14 @@ from pydantic import BaseModel, Field, field_validator
 from kiln_server.custom_errors import not_found_error
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_BUILD,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 
 logger = logging.getLogger(__name__)
@@ -222,7 +226,7 @@ def connect_prompt_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/prompts",
         summary="Create Prompt",
         tags=["Prompts"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def create_prompt(
         project_id: Annotated[
@@ -259,7 +263,7 @@ def connect_prompt_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/prompts",
         summary="List Prompts",
         tags=["Prompts"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_prompts(
         project_id: Annotated[
@@ -307,8 +311,11 @@ def connect_prompt_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/prompts/{prompt_id}",
         summary="Update Prompt",
         tags=["Prompts"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit prompt? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit prompt? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_prompt(
@@ -336,7 +343,7 @@ def connect_prompt_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/prompts/{prompt_id}",
         summary="Delete Prompt",
         tags=["Prompts"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_prompt(
         project_id: Annotated[
@@ -358,7 +365,7 @@ def connect_prompt_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/build_prompt_with_examples",
         summary="Build Prompt With Examples",
         tags=["Prompts"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def build_prompt_with_examples(
         project_id: Annotated[

@@ -35,9 +35,11 @@ from kiln_ai.datamodel.spec_properties import SpecProperties
 from kiln_ai.datamodel.task_output import TaskOutputRating
 from kiln_ai.utils.name_generator import generate_memorable_name
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     agent_policy_require_approval,
+    roles,
 )
 from kiln_server.utils.spec_utils import (
     ALL_SPLIT_NAMES,
@@ -751,7 +753,9 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/copilot/clarify_spec",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval("Run Copilot spec clarification?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run Copilot spec clarification?"), CHAT
+        ),
     )
     async def clarify_spec(input: ClarifySpecApiInput) -> ClarifySpecApiOutput:
         """Generate example inputs and outputs that test a draft spec, for the user to
@@ -785,7 +789,9 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/copilot/refine_spec",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval("Run Copilot spec refinement?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run Copilot spec refinement?"), CHAT
+        ),
     )
     async def refine_spec(input: RefineSpecApiInput) -> RefineSpecApiOutput:
         """Propose edits to a spec's fields from the user's feedback on examples (needs
@@ -819,7 +825,9 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/copilot/generate_batch",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval("Run Copilot batch generation?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run Copilot batch generation?"), CHAT
+        ),
     )
     async def generate_batch(input: GenerateBatchApiInput) -> GenerateBatchApiOutput:
         """Generate a batch of synthetic inputs for a spec, grouped by topic (needs Kiln
@@ -851,7 +859,9 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/copilot/question_spec",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval("Run Copilot spec questioner?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run Copilot spec questioner?"), CHAT
+        ),
     )
     async def question_spec(
         input: SpecQuestionerApiInput,
@@ -887,8 +897,11 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/copilot/refine_spec_with_question_answers",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval(
-            "Run Copilot spec refinement with question answers?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run Copilot spec refinement with question answers?"
+            ),
+            CHAT,
         ),
     )
     async def submit_question_answers(
@@ -961,8 +974,11 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/start",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval(
-            "Draft a data guide from input examples with Copilot?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Draft a data guide from input examples with Copilot?"
+            ),
+            CHAT,
         ),
     )
     async def start_data_guide_job(
@@ -1016,7 +1032,7 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/parse_import_file",
         tags=["Copilot"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def parse_import_file(
         project_id: Annotated[
@@ -1055,7 +1071,7 @@ def connect_copilot_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/{job_id}/status",
         tags=["Copilot"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def data_guide_job_status(
         project_id: Annotated[
@@ -1083,7 +1099,7 @@ def connect_copilot_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/{job_id}/result",
         tags=["Copilot"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def data_guide_job_result(
         project_id: Annotated[
@@ -1110,7 +1126,9 @@ def connect_copilot_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/spec_with_copilot",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval("Create spec with Copilot?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Create spec with Copilot?"), CHAT
+        ),
     )
     async def create_spec_with_copilot(
         project_id: Annotated[

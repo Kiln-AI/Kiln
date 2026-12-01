@@ -19,10 +19,15 @@ from kiln_ai.tools.tool_registry import validate_unique_allowlist_tool_names
 from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from pydantic import (
     BaseModel,
@@ -231,8 +236,12 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools",
         summary="Create Code Tool",
         tags=["Code Tools"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to create and save a code tool (Python that runs on your machine)?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to create and save a code tool (Python that runs on your machine)?"
+            ),
+            CHAT,
+            TUNER_BUILD,
         ),
     )
     async def create_code_tool(
@@ -284,8 +293,12 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/test_code_tool",
         summary="Test Code Tool",
         tags=["Code Tools"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to run Python code on your machine? It may call your tools, with side effects."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to run Python code on your machine? It may call your tools, with side effects."
+            ),
+            CHAT,
+            TUNER_BUILD,
         ),
     )
     async def test_code_tool(
@@ -348,7 +361,7 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools",
         summary="List Code Tools",
         tags=["Code Tools"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def list_code_tools(
         project_id: Annotated[
@@ -365,7 +378,7 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools/{code_tool_id}",
         summary="Get Code Tool",
         tags=["Code Tools"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_code_tool(
         project_id: Annotated[
@@ -383,7 +396,7 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools/{code_tool_id}",
         summary="Update Code Tool Metadata",
         tags=["Code Tools"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def update_code_tool(
         project_id: Annotated[
@@ -418,7 +431,7 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools/{code_tool_id}/archive",
         summary="Archive/Unarchive Code Tool",
         tags=["Code Tools"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def archive_code_tool(
         project_id: Annotated[
@@ -439,7 +452,7 @@ def connect_code_tool_api(app: FastAPI):
         "/api/projects/{project_id}/code_tools/{code_tool_id}",
         summary="Delete Code Tool",
         tags=["Code Tools"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_code_tool(
         project_id: Annotated[

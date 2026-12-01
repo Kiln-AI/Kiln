@@ -1,7 +1,13 @@
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import (
+    ALLOW_AGENT,
+    CHAT,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    roles,
+)
 from pydantic import StringConstraints
 
 from app.desktop.studio_server.api_models.model_info_models import (
@@ -36,7 +42,7 @@ def connect_model_info_api(
         "/api/model_info/models",
         summary="List Model Info",
         tags=["Providers & Models"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def list_model_info(
         search: Annotated[
@@ -166,7 +172,7 @@ def connect_model_info_api(
         "/api/model_info/model_details",
         summary="Get Model Info Details",
         tags=["Providers & Models"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_model_info_details(
         model_id: Annotated[
@@ -203,7 +209,7 @@ def connect_model_info_api(
         "/api/model_info/providers",
         summary="List Model Info Providers",
         tags=["Providers & Models"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def list_model_info_providers() -> ModelInfoProviderList:
         """List the model providers Kiln knows, and whether each one is connected.

@@ -12,10 +12,13 @@ from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
+    NO_MCP,
+    TUNER_BUILD,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -200,7 +203,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/events",
         summary="Stream Job Events",
         tags=["Jobs"],
-        openapi_extra=with_mcp_deny(ALLOW_AGENT),
+        openapi_extra=roles(ALLOW_AGENT, NO_MCP),
     )
     async def stream_job_events(
         job_id: Annotated[
@@ -224,7 +227,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs",
         summary="List Jobs",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def list_jobs(
         status: Annotated[
@@ -259,7 +262,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/wait",
         summary="Wait For Jobs",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def wait_for_jobs(request: WaitForJobsRequest) -> list[JobRecord]:
         """Block until ALL the given jobs reach a terminal state, then return
@@ -285,7 +288,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         tags=["Jobs"],
         status_code=201,
         response_model=CreateJobResponse,
-        openapi_extra=_EVAL_JOB_APPROVAL,
+        openapi_extra=roles(_EVAL_JOB_APPROVAL, CHAT, TUNER_BUILD),
     )
     async def run_eval_job(params: EvalJobParams) -> CreateJobResponse:
         """Start a background job that runs one split of an eval against one run
@@ -311,6 +314,9 @@ def connect_jobs_api(app: FastAPI) -> None:
         that lists the project's own version of a tool that the environment serves. A
         503 means that a project file was not readable, for example while another
         job wrote it. Send the request again.
+
+        A caller that cannot read a split's results can still start a job on that split.
+        The user can see the result of a test split in the Kiln app, in the compare view.
 
         With `judge` false the job drives every selected item again and judges
         nothing: read `result.driven_runs` for the task runs, and each task run's
@@ -342,7 +348,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         tags=["Jobs"],
         status_code=201,
         response_model=CreateJobResponse | JobRecord,
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_job(
         type: Annotated[str, Path(description="The registered job type to run.")],
@@ -410,7 +416,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/{id}",
         summary="Get Job",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def get_job(
         id: Annotated[str, Path(description="The job id.")],
@@ -425,7 +431,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/{id}/result",
         summary="Get Job Result",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_job_result(
         id: Annotated[str, Path(description="The job id.")],
@@ -444,7 +450,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/{id}/wait",
         summary="Wait For Job",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def wait_for_job(
         id: Annotated[str, Path(description="The job id.")],
@@ -475,7 +481,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/{id}/errors",
         summary="Get Job Errors",
         tags=["Jobs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def get_job_errors(
         id: Annotated[str, Path(description="The job id.")],
@@ -498,7 +504,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         summary="Pause Job",
         tags=["Jobs"],
         status_code=202,
-        openapi_extra=_JOB_MUTATION_APPROVAL,
+        openapi_extra=roles(_JOB_MUTATION_APPROVAL, CHAT),
     )
     async def pause_job(
         id: Annotated[str, Path(description="The job id.")],
@@ -512,7 +518,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         summary="Resume Job",
         tags=["Jobs"],
         status_code=202,
-        openapi_extra=_JOB_MUTATION_APPROVAL,
+        openapi_extra=roles(_JOB_MUTATION_APPROVAL, CHAT),
     )
     async def resume_job(
         id: Annotated[str, Path(description="The job id.")],
@@ -526,7 +532,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         summary="Cancel Job",
         tags=["Jobs"],
         status_code=202,
-        openapi_extra=_JOB_MUTATION_APPROVAL,
+        openapi_extra=roles(_JOB_MUTATION_APPROVAL, CHAT),
     )
     async def cancel_job(
         id: Annotated[str, Path(description="The job id.")],
@@ -540,7 +546,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         summary="Delete Job",
         tags=["Jobs"],
         status_code=204,
-        openapi_extra=_JOB_MUTATION_APPROVAL,
+        openapi_extra=roles(_JOB_MUTATION_APPROVAL, CHAT),
     )
     async def delete_job(
         id: Annotated[str, Path(description="The job id.")],

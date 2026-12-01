@@ -1,7 +1,8 @@
 import re
 
 import pytest
-from kiln_server.utils.agent_checks import MCP_POLICY_KEY
+from kiln_server.access import DEFAULT_MCP_ROLE
+from kiln_server.utils.agent_checks import ROLES_KEY, route_roles
 
 from app.desktop.desktop_server import make_app
 
@@ -26,7 +27,7 @@ def operations_for_agents(spec: dict) -> dict[str, dict]:
         f"{method.upper()} {path}": operation
         for path, path_item in spec["paths"].items()
         for method, operation in path_item.items()
-        if operation.get(MCP_POLICY_KEY, {}).get("permission") != "deny"
+        if DEFAULT_MCP_ROLE.name in (route_roles(operation) or ())
     }
 
 
@@ -58,10 +59,12 @@ def test_every_description_starts_with_a_short_sentence(operations):
 def test_blocked_routes_are_not_checked():
     spec = {
         "paths": {
-            "/api/open": {"get": {"description": "Open."}},
+            "/api/open": {
+                "get": {"description": "Open.", ROLES_KEY: {"roles": ["chat"]}}
+            },
             "/api/blocked": {
-                "get": {MCP_POLICY_KEY: {"permission": "deny"}},
-                "post": {MCP_POLICY_KEY: {"permission": "allow"}},
+                "get": {ROLES_KEY: {"roles": []}},
+                "post": {ROLES_KEY: {"roles": ["chat"]}},
             },
         }
     }

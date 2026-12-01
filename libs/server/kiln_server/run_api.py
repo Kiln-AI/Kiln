@@ -30,14 +30,21 @@ from kiln_ai.utils.dataset_import import (
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from pydantic import BaseModel, ConfigDict, Field
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.custom_errors import not_found_error
 from kiln_server.eval_measure.splits import run_in_splits, run_split_filters
 from kiln_server.task_api import task_from_id
 from kiln_server.trace_text import task_run_trace_text
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    TUNER_TRAIN,
+    EvalData,
     agent_policy_require_approval,
+    roles,
 )
 
 logger = logging.getLogger(__name__)
@@ -476,9 +483,12 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
         summary="Get Run",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(
+            ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN, eval_data=EvalData.ITEM
+        ),
     )
     async def get_run(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -491,16 +501,19 @@ def connect_run_api(app: FastAPI):
         ],
     ) -> TaskRun:
         """Get one run (dataset item): input, output, ratings, tags and trace."""
-        return run_from_id(project_id, task_id, run_id)
+        run = run_from_id(project_id, task_id, run_id)
+        access.require_item(lambda: task_from_id(project_id, task_id), run)
+        return run
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text",
         summary="Get Run Trace As Text",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEM),
         response_class=PlainTextResponse,
     )
     async def get_run_trace_text(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -517,17 +530,22 @@ def connect_run_api(app: FastAPI):
         The text includes the stored messages. Tool definitions are available from the tool
         routes using the tool IDs from the run config.
         """
-        return await to_thread_retrying_torn_read(
-            lambda: task_run_trace_text(run_from_id(project_id, task_id, run_id))
-        )
+
+        def read() -> str:
+            task, run = task_and_run_from_id(project_id, task_id, run_id)
+            access.require_item(task, run)
+            return task_run_trace_text(run)
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain",
         summary="Get Run Chain",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.ITEM),
     )
     async def get_run_chain(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -548,6 +566,7 @@ def connect_run_api(app: FastAPI):
         leaf = TaskRun.from_id_and_parent_path(run_id, task.path, readonly=True)
         if leaf is None:
             raise not_found_error("Run", run_id, "task's runs")
+        access.require_item(task, leaf)
         if task.turn_mode != TurnMode.multiturn:
             raise HTTPException(
                 status_code=400,
@@ -593,7 +612,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
         summary="Delete Run",
         tags=["Runs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_run(
         project_id: Annotated[
@@ -632,9 +651,10 @@ def connect_run_api(app: FastAPI):
             "of the task is left out. The answer does not say how many runs were left out."
         ),
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.EXCLUDE),
     )
     async def get_runs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -657,6 +677,8 @@ def connect_run_api(app: FastAPI):
         ] = None,
         exclude_eval_sets: ExcludedEvalSets = None,
     ) -> list[TaskRun]:
+        access.require_excluded_splits(exclude_eval_sets)
+
         def read() -> list[TaskRun]:
             task = task_from_id(project_id, task_id)
             runs = _runs_outside_eval_sets(task, exclude_eval_sets)
@@ -674,7 +696,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs",
         summary="Create Run",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_task_run(
         project_id: Annotated[
@@ -726,9 +748,10 @@ def connect_run_api(app: FastAPI):
             "of the task is left out. The answer does not say how many runs were left out."
         ),
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.EXCLUDE),
     )
     async def get_runs_summary(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -738,6 +761,7 @@ def connect_run_api(app: FastAPI):
         ],
         exclude_eval_sets: ExcludedEvalSets = None,
     ) -> list[RunSummary]:
+        access.require_excluded_splits(exclude_eval_sets)
         # A first, uncached read of a large task's runs takes seconds. Off the event
         # loop, it doesn't hold up every other request the page makes meanwhile.
         return await to_thread_retrying_torn_read(
@@ -748,7 +772,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/delete",
         summary="Delete Runs",
         tags=["Runs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_runs(
         project_id: Annotated[
@@ -822,7 +846,11 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/run",
         summary="Execute Run",
         tags=["Runs"],
-        openapi_extra=agent_policy_require_approval("Run task with LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run task with LLM?"),
+            CHAT,
+            eval_data=EvalData.ITEM,
+        ),
         responses={
             # Adapter failures (e.g., LLM rate limit, a broken tool definition)
             # return ErrorWithTrace with the partial conversation trace so the UI
@@ -832,6 +860,7 @@ def connect_run_api(app: FastAPI):
         },
     )
     async def run_task(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -851,19 +880,6 @@ def connect_run_api(app: FastAPI):
         if input is None:
             raise HTTPException(status_code=400, detail=missing_run_input_text(task))
 
-        run_config_properties = request.run_config_properties
-        skills = load_skills_for_task(task, run_config_properties)
-
-        adapter = adapter_for_task(
-            task,
-            run_config_properties=run_config_properties,
-            base_adapter_config=AdapterConfig(
-                default_tags=request.tags,
-                skills=skills,
-                task_run_config_id=request.task_run_config_id,
-            ),
-        )
-
         prior_trace = None
         parent_task_run = None
         if request.parent_task_run_id is not None:
@@ -880,12 +896,26 @@ def connect_run_api(app: FastAPI):
                     status_code=404,
                     detail=f"Parent run not found. ID: {request.parent_task_run_id}",
                 )
+            access.require_item(task, parent_task_run)
             if not parent_task_run.trace:
                 raise HTTPException(
                     status_code=400,
                     detail="Parent run cannot be continued because it has no trace.",
                 )
             prior_trace = parent_task_run.trace
+
+        run_config_properties = request.run_config_properties
+        skills = load_skills_for_task(task, run_config_properties)
+
+        adapter = adapter_for_task(
+            task,
+            run_config_properties=run_config_properties,
+            base_adapter_config=AdapterConfig(
+                default_tags=request.tags,
+                skills=skills,
+                task_run_config_id=request.task_run_config_id,
+            ),
+        )
 
         run = await adapter.invoke(
             input,
@@ -918,11 +948,16 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
         summary="Update Run",
         tags=["Runs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit run? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit run? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            eval_data=EvalData.ITEM,
         ),
     )
     async def update_run(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -938,13 +973,37 @@ def connect_run_api(app: FastAPI):
         ],
     ) -> TaskRun:
         """Change fields of a run, such as its rating, tags or repaired output."""
-        return await update_run_util(project_id, task_id, run_id, run_data)
+        # eval_source hides a run from the dataset and blocks its deletion; only the eval
+        # runner sets it. Checking the key also refuses `{"eval_source": null}`, which
+        # deep_update treats as a clear and would bypass the delete guard. A trace orphaned
+        # by deleting its eval stays on disk, invisible to the dataset and removable only
+        # from the filesystem.
+        if "eval_source" in run_data:
+            raise HTTPException(
+                status_code=400,
+                detail="eval_source cannot be set by client. It marks a run as generated by an eval.",
+            )
+
+        async with update_run_lock:
+            task = task_from_id(project_id, task_id)
+
+            run = TaskRun.from_id_and_parent_path(run_id, task.path)
+            if run is None:
+                raise not_found_error("Run", run_id, "task's runs")
+
+            access.require_item(task, run)
+            old_run_dumped = run.model_dump()
+            merged = deep_update(old_run_dumped, run_data)
+            updated_run = TaskRun.model_validate(merged)
+            updated_run.path = run.path
+            updated_run.save_to_file()
+            return updated_run
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/runs/edit_tags",
         summary="Edit Run Tags",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def edit_tags(
         project_id: Annotated[
@@ -1009,7 +1068,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/bulk_upload",
         summary="Bulk Upload Runs",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def bulk_upload(
         project_id: Annotated[
@@ -1082,7 +1141,7 @@ def connect_run_api(app: FastAPI):
             "tags attached to intermediate runs in a chain are not included."
         ),
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_tags(
         project_id: Annotated[
@@ -1117,35 +1176,6 @@ def count_run_tags(task: Task) -> dict[str, int]:
         for tag in run.tags:
             tags_count[tag] = tags_count.get(tag, 0) + 1
     return tags_count
-
-
-async def update_run_util(
-    project_id: str, task_id: str, run_id: str, run_data: Dict[str, Any]
-) -> TaskRun:
-    # eval_source hides a run from the dataset and blocks its deletion; only the eval
-    # runner sets it. Checking the key also refuses `{"eval_source": null}`, which
-    # deep_update treats as a clear and would bypass the delete guard. A trace orphaned
-    # by deleting its eval stays on disk, invisible to the dataset and removable only
-    # from the filesystem.
-    if "eval_source" in run_data:
-        raise HTTPException(
-            status_code=400,
-            detail="eval_source cannot be set by client. It marks a run as generated by an eval.",
-        )
-
-    async with update_run_lock:
-        task = task_from_id(project_id, task_id)
-
-        run = TaskRun.from_id_and_parent_path(run_id, task.path)
-        if run is None:
-            raise not_found_error("Run", run_id, "task's runs")
-
-        old_run_dumped = run.model_dump()
-        merged = deep_update(old_run_dumped, run_data)
-        updated_run = TaskRun.model_validate(merged)
-        updated_run.path = run.path
-        updated_run.save_to_file()
-        return updated_run
 
 
 def model_provider_from_string(provider: str) -> ModelProviderName:
