@@ -2005,7 +2005,7 @@ dev = [
 
 [[package]]
 name = "kiln-studio-desktop"
-version = "1.2.1"
+version = "1.2.2"
 source = { editable = "app/desktop" }
 dependencies = [
     { name = "jeepney", marker = "sys_platform == 'linux'" },
