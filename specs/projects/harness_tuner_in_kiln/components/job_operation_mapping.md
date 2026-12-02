@@ -2,6 +2,12 @@
 
 The desktop issuer supplies the project, task, job, run state, grant-specific answer store and scratch paths. The API tool accepts the 18 native methods below only when they appear in the job's grant. A private action uses `POST /api/harness_tuner/actions/<operation>` and the corresponding gateway request model. The job server validates arguments and returns the projected operation result. The ten dispatch-specific sets are defined by `ROLE_OPS` and the install/export grants by `SKILL_INSTALLER_TOOLS`. The default desktop connection and pinned stdio path remain independently selectable.
 
+## Finding and calling a granted operation
+
+On a job connection, `GET /api/harness_tuner/actions/<operation>/schema` describes a granted native route, private action or installer action. The response gives the method, path, arguments and shape of the successful response before filtering. For operations that page a large answer, it also describes the continuation response.
+
+Kiln sets `X-Kiln-Role` from the connection. For split-specific evidence, a job calls its granted `get_train_results` or `get_val_summary` operation. The optional `jq_filter` tool argument can select fields or rows from the data the job may read. It runs after Kiln applies the grant and before the tool returns or saves a successful result. HTTP errors and job refusals remain visible. The [job API guide](../../../../app/mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/api_calls.md) lists supported expressions and examples.
+
 ## Native operations
 
 In these paths, `P` stands for `/api/projects/{assigned_project}` and `T` for `P/tasks/{assigned_task}`. Callers supply no query parameters. The server adds the assigned task when asking Kiln for available tools.
