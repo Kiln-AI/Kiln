@@ -63,14 +63,27 @@
   }
 
   async function check_data_guide() {
+    // A quick task switch can land an earlier task's answer last; only the
+    // current task's answer sets the button.
+    const requested_project_id = project_id
+    const requested_task_id = task_id
+    const is_current = () =>
+      requested_project_id === project_id && requested_task_id === task_id
     try {
       const { data } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
-        { params: { path: { project_id, task_id } } },
+        {
+          params: {
+            path: {
+              project_id: requested_project_id,
+              task_id: requested_task_id,
+            },
+          },
+        },
       )
-      has_data_guide = !!data?.guide?.trim()
+      if (is_current()) has_data_guide = !!data?.guide?.trim()
     } catch {
-      has_data_guide = false
+      if (is_current()) has_data_guide = false
     }
   }
 
