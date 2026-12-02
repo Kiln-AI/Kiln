@@ -572,6 +572,12 @@ describe("stops_after_grounding", () => {
     expect(stops_after_grounding(14, 12, 26)).toBe(false)
     expect(stops_after_grounding(26, 0, 26)).toBe(false)
   })
+
+  it("goes on when the drops are under half of the approved plan, even if most of the cases that reached grounding dropped", () => {
+    // 10 approved, 6 generated, 3 dropped: 3 of 10, not 3 of 6.
+    expect(stops_after_grounding(3, 3, 10)).toBe(false)
+    expect(stops_after_grounding(3, 3, 6)).toBe(true)
+  })
 })
 
 describe("drops_refine_text", () => {

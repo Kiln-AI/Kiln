@@ -2503,6 +2503,7 @@
   // and steer of what replaces it.
   $: new_plan_warning = refine_from_drops
     ? refine_after_drops_confirm({
+        is_multi_turn,
         has_driven_results,
         conversations: trace_claims.length,
         plan_edited: batch_plan_edited,
@@ -2855,14 +2856,20 @@
         num_dropped: outcome.drops.length,
       })
     }
+    // Measured against the approved plan, as the review and the drive are: a
+    // multi-turn batch can reach grounding with fewer cases than were
+    // approved, and those losses aren't grounding drops.
     if (
       stops_after_grounding(
         outcome.grounded.length,
         outcome.drops.length,
-        cases.length,
+        approved_prompts.length,
       )
     ) {
-      grounding_stop = { drops: outcome.drops, planned: cases.length }
+      grounding_stop = {
+        drops: outcome.drops,
+        planned: approved_prompts.length,
+      }
       return null
     }
     cached_grounded_cases = {
