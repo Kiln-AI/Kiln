@@ -64,6 +64,8 @@ prices. It is null with fewer than three priced providers.
 | `get_model_details` | `model`, `provider?` | everything about one model: the row's fields, `editorial_notes`, `agent_notes` (notes for an agent that chooses or configures the model), `knowledge_cutoff`, `max_output_tokens`, `release_date_estimated`, and per provider entry its status, the four prices (input, output, cache read, cache write), `context_window`, `max_output_tokens`, `tags`, `provider_model_id` (the provider's own id), `supports_tools`, `supports_structured_output`, `supports_vision`, `supports_temperature`, `thinking_levels` (lowest first) and `default_thinking_level`, `default_structured_output_mode`, `kiln_suggested_for`, `untested`, `deprecated` |
 | `list_providers` | `include_not_available?` (default false) | per provider: `provider` (Kiln's id), `name`, `status` (`connected` or `not_connected`), `ready_model_count` (the count of `ready` pairs), `tags`, `notes` |
 
+For details, use the exact `model` string in `list_models` → `models[]` and the exact `provider` in that row's `providers[]`. The `provider_model_id` identifies the model on that provider's service. The job action expects Kiln's catalog model in `body.model`.
+
 The fields of a model and of its provider entries:
 
 - `reasoning_model`: the model reasons before it answers, also when the
