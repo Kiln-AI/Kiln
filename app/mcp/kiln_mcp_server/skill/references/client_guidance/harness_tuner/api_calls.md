@@ -16,6 +16,8 @@ For an allowed native request, use the method and concrete path from the job pro
 - `get_val_summary` takes an empty object. Its `candidates` and `note` come from the trusted gate. Promote and report consume this input without selecting a split. The desktop paired-comparison and trace-text routes are not substitutes for the job action.
 - A response over the size limit can carry a `continuation` and `next_offset`. When present, use `get_answer_part` with that continuation and the requested `offset`. Treat missing evidence as missing. Do not search another job's directory.
 
+A job that can read training answers may preview a few-shot, multi-shot or repair prompt for its assigned task. The generator selects eligible dataset runs within that job’s training assignment. Eval inputs alone supply no dataset runs. A new config freezes the selected prompt. If an older prompt or subject result cannot be verified for the job, use other permitted evidence. Baseline review cannot request labelled examples.
+
 ## Building
 
 - `create_run_config` takes `name`, `run_config_properties`, and the build's `provenance`, including the parent in `derived_from_ids`. Its response includes the new `id`, `notes` and `carried_properties`. Check the effective properties before using the config. Do not create through the desktop endpoint.

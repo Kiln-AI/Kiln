@@ -604,7 +604,9 @@ async def test_build_fork_prompt_subagent_and_drive(pair):
             },
         )
         await run.compare("run_task", {"item_id": "one", "run_config_id": "parent"})
-        await run.compare("get_task_run", {"id": "drive"})
+        await run.compare(
+            "get_task_run", {"id": "drive"}, extra_reads=[T + "/run_configs"]
+        )
         count = len(run.job_kiln.calls)
         for op, args in [
             ("rename_run_config", {"id": "parent", "name": "Wrong owner"}),

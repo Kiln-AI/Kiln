@@ -6,6 +6,7 @@ from kiln_ai.tools.retrieval_guard import RagSearchGuardFactory
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.desktop.studio_server.jobs.registry import job_registry
+from app.desktop.studio_server.services.tuner_job_prompts import JobPromptExamples
 from kiln_harness_tuner.gateway import models, ops
 
 
@@ -18,6 +19,7 @@ class CheckedDrive(BaseModel):
     run: str
     job_id: str | None
     attempt_id: str | None
+    prompt_fingerprints: list[tuple[str, str]] | None = None
 
     def store(self, state: ops.State) -> None:
         state.record(
@@ -28,20 +30,20 @@ class CheckedDrive(BaseModel):
         )
 
     @classmethod
-    def read(cls, state: ops.State, run: dict[str, Any]) -> bool:
+    def read(cls, state: ops.State, run: dict[str, Any]) -> "CheckedDrive | None":
         entry = state.created.get(f"checked_drive_v2:{run.get('id')}")
         if not entry or entry[:2] != ("checked_drive_v2", "train"):
-            return False
+            return None
         try:
             receipt = cls.model_validate_json(entry[2])
         except ValidationError:
-            return False
+            return None
         output = run.get("output")
         source = output.get("source") if isinstance(output, dict) else None
         source = source if isinstance(source, dict) else {}
         origin = run.get("eval_source")
         item = origin.get("source_id") if isinstance(origin, dict) else None
-        return (
+        if (
             bool(receipt.job_id) == bool(receipt.attempt_id)
             and receipt.project == state.project_id
             and receipt.task == state.task_id
@@ -49,11 +51,20 @@ class CheckedDrive(BaseModel):
             and bool(receipt.item and receipt.run_config)
             and source.get("run_config_id") in (None, receipt.run_config)
             and item in (None, receipt.item)
-        )
+        ):
+            return receipt
+        return None
 
 
 class DriveExecution:
-    def __init__(self, request: models.RunTaskRequest):
+    def __init__(
+        self,
+        request: models.RunTaskRequest,
+        examples: JobPromptExamples,
+        guard: RagSearchGuardFactory,
+    ):
+        self.guard = guard
+        self.examples = examples
         self.request = request
         self.job_id: str | None = None
         self.eval: tuple[str, str] | None = None
@@ -129,6 +140,7 @@ class DriveExecution:
                 attempt = job.run_id
         if isinstance(run_id, str) and run_id:
             CheckedDrive(
+                prompt_fingerprints=sorted(self.examples.observed),
                 project=state.project_id,
                 task=state.task_id,
                 run_config=rc,

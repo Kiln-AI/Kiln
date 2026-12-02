@@ -156,6 +156,8 @@ async def server(tmp_path, monkeypatch, subject_fixture):
 
     @kiln.get("/api/projects/project/tasks/task/run_configs")
     def configs():
+        if subject_fixture.get("config_removed"):
+            return []
         return [
             {
                 "id": "parent",
@@ -1168,6 +1170,27 @@ async def test_drive_certifies_only_its_worker_result(
                 client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
             )
             assert cached["status_code"] == 200, cached
+            subject_fixture["config_removed"] = True
+            gone = await tool(
+                client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
+            )
+            assert gone["status_code"] == 403
+            subject_fixture["config_removed"] = False
+
+            registry_file = reg.run_dir / "gateway_created.jsonl"
+            rows = [json.loads(line) for line in registry_file.read_text().splitlines()]
+            receipt = next(
+                r for r in rows if r["id"] == "checked_drive_v2:fresh"
+            ).copy()
+            details = json.loads(receipt["eval_id"])
+            assert details.pop("prompt_fingerprints") == []
+            receipt["eval_id"] = json.dumps(details)
+            with registry_file.open("a") as registry_out:
+                registry_out.write(json.dumps(receipt) + "\n")
+            legacy = await tool(
+                client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
+            )
+            assert legacy["status_code"] == 403
 
 
 @pytest.mark.parametrize("assigned", [True, False])
@@ -1247,3 +1270,269 @@ async def test_probe_expected_answers_default_to_assigned_items(
             )
             assert result["status_code"] == 200, result
             assert [item["id"] for item in result["body"]["items"]] == expected
+
+
+async def test_scoped_generator_preview_freeze_and_historical_aliases(
+    tmp_path, monkeypatch, agent_run_config_properties
+):
+    from functools import partial
+
+    from kiln_ai.adapters.model_adapters.litellm_adapter import LiteLlmAdapter
+    from kiln_ai.adapters.model_adapters.litellm_config import LiteLlmConfig
+    from kiln_ai.adapters.prompt_builders import (
+        PromptAccessError,
+        prompt_builder_from_id,
+    )
+    from kiln_ai.datamodel import TaskOutput, TaskRun
+    from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
+    from kiln_ai.datamodel.finetune import Finetune
+    from kiln_ai.datamodel.task import TaskRunConfig
+    from kiln_ai.datamodel.task_output import TaskOutputRating
+    from kiln_ai.datamodel.task_run import EvalItemSource
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+    from kiln_ai.utils.config import Config
+
+    from app.desktop.desktop_server import make_app
+    from app.desktop.studio_server.services.tuner_job_gateway import JobEvalAccess
+    from app.desktop.studio_server.services.tuner_job_prompts import JobPromptExamples
+    from kiln_harness_tuner.gateway.trainset import compute
+
+    reg = registration(tmp_path, "create_experiment_rc")
+    reg = reg.model_copy(
+        update={"scope": reg.scope.model_copy(update={"items": None, "samples": None})}
+    )
+    project = Project.load_from_file(reg.project_path / "project.kiln")
+    task = project.tasks()[0]
+    props = agent_run_config_properties()
+    TaskRunConfig(
+        id="parent", name="Parent", parent=task, run_config_properties=props
+    ).save_to_file()
+
+    def repair(item_id, tags):
+        row = TaskRun(
+            id=item_id,
+            input=f"question-{item_id}",
+            parent=task,
+            tags=tags,
+            output=TaskOutput(output=f"initial-{item_id}"),
+            repair_instructions=f"correction-{item_id}",
+            repaired_output=TaskOutput(output=f"repaired-{item_id}"),
+        )
+        row.save_to_file()
+        return row
+
+    repair("eligible", ["train_a"])
+    repair("other", ["train_b"])
+    repair("protected", ["train_a", "validation"])
+    retagged = repair("retagged", ["train_a"])
+    TaskRun(
+        id="rated",
+        parent=task,
+        tags=["train_a"],
+        input="rated question",
+        output=TaskOutput(output="rated answer", rating=TaskOutputRating(value=5)),
+    ).save_to_file()
+    for eval_id, tag in (("eval", "train_a"), ("other_eval", "train_b")):
+        Eval(
+            id=eval_id,
+            name=eval_id,
+            parent=task,
+            output_scores=[EvalOutputScore(name="Quality", type="pass_fail")],
+            splits={
+                "train": TaskRunSplit(filter_id=f"tag::{tag}"),
+                "test": TaskRunSplit(filter_id="tag::validation"),
+            },
+        ).save_to_file()
+    frozen = compute(reg.project_path, reg.task_id)
+    frozen.write(reg.run_dir / FILE_NAME)
+    retagged.tags.append("validation")
+    retagged.save_to_file()
+    repair("late", ["train_a"])
+
+    monkeypatch.setattr(Config.shared(), "projects", [str(project.path)])
+    monkeypatch.setattr(Config.shared(), "enable_tuner_job_connections", True)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.kiln_mcp_mount.default_tmp_root",
+        lambda: tmp_path / "shared",
+    )
+    app = make_app()
+    base = "/api/projects/project/tasks/task"
+    generator = "repairs_prompt_builder"
+    path = f"{base}/gen_prompt/{generator}"
+    props.prompt_id = generator
+    create = {
+        "name": "Scoped config",
+        "run_config_properties": props.model_dump(mode="json"),
+    }
+    async with (
+        app.state.kiln_mcp_server.run(),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8757"
+        ) as client,
+    ):
+        socket = Path(
+            (await client.get("/api/mcp/info")).json()["tuner_jobs"]["control_socket"]
+        )
+        # Owner and chat render the task's ordinary dataset, including held-out examples.
+        for headers in ({}, {"X-Kiln-Role": "chat"}):
+            unscoped = await client.get(path, headers=headers)
+            assert unscoped.status_code == 200
+            assert "repaired-protected" in unscoped.json()["prompt"]
+        original = await client.post(f"{base}/run_configs", json=create)
+        assert original.status_code == 200, original.text
+        original_id = original.json()["id"]
+        original_prompt = original.json()["run_config_properties"]["prompt_id"]
+        finetune_id = "fine_tune_prompt::project::task::legacy"
+        Finetune(
+            id="legacy",
+            parent=task,
+            name="Legacy",
+            provider="openai",
+            base_model_id="fixture",
+            dataset_split_id="split",
+            train_split_name="train",
+            system_message=unscoped.json()["prompt"],
+        ).save_to_file()
+        TaskRun(
+            id="historical",
+            parent=task,
+            input="rated question",
+            output=TaskOutput(
+                output="historical answer",
+                source={
+                    "type": "human",
+                    "properties": {"created_by": "fixture"},
+                    "run_config_id": original_id,
+                },
+            ),
+            trace=[
+                {"role": "system", "content": unscoped.json()["prompt"]},
+                {"role": "assistant", "content": "historical answer"},
+            ],
+            eval_source=EvalItemSource(source_type="task_run", source_id="rated"),
+        ).save_to_file()
+        reg = reg.model_copy(
+            update={
+                "scope": reg.scope.model_copy(
+                    update={"configs": ["parent", original_id]}
+                )
+            }
+        )
+        async with bind_job(socket, reg) as grant:
+            preview = await tool(client, grant, "GET", path)
+            assert preview["status_code"] == 200, preview
+            prompt = preview["body"]["prompt"]
+            assert "correction-eligible" in prompt and "repaired-eligible" in prompt
+            assert prompt.index("repaired-eligible") < prompt.index("rated answer")
+            for hidden in ("other", "protected", "retagged", "late"):
+                assert f"question-{hidden}" not in prompt
+            denied = await tool(
+                client, grant, "GET", f"{base}/gen_prompt/{original_prompt}"
+            )
+            assert denied["status_code"] == 403
+            assert (
+                await tool(client, grant, "GET", f"{base}/gen_prompt/{finetune_id}")
+            )["status_code"] == 403
+            history = await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "get_task_run",
+                {"id": "historical"},
+            )
+            assert history["status_code"] == 403 and "stored subject prompt" in str(
+                history
+            )
+            for suffix in ("prompts", "run_configs"):
+                rows = await tool(client, grant, "GET", f"{base}/{suffix}")
+                assert rows["status_code"] == 200 and "repaired-protected" not in str(
+                    rows["body"]
+                )
+            created = await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "create_run_config",
+                {
+                    **create,
+                    "provenance": {
+                        "origin": "agent",
+                        "derived_from_ids": ["parent"],
+                    },
+                },
+            )
+            assert created["status_code"] == 200, created
+            created_id = created["body"]["id"]
+            saved = TaskRunConfig.from_id_and_parent_path(created_id, task.path)
+            assert saved.prompt.prompt == prompt
+            assert (
+                await tool(
+                    client,
+                    grant,
+                    "GET",
+                    f"{base}/gen_prompt/{saved.run_config_properties.prompt_id}",
+                )
+            )["body"]["prompt"] == prompt
+        # Previews and config listings do not supply a prompt to a model.
+        observer = JobPromptExamples(reg, frozen)
+        observation = rag_search_guard.set(partial(JobEvalAccess, reg, observer))
+        try:
+            prompt_builder_from_id(generator, task)
+            assert not observer.observed
+            simple = agent_run_config_properties()
+            LiteLlmAdapter(LiteLlmConfig(simple), task)
+            assert not observer.observed
+            adapter = LiteLlmAdapter(LiteLlmConfig(saved.run_config_properties), task)
+            assert adapter.prompt_builder.build_base_prompt() == prompt
+            assert observer.observed == {
+                (generator, observer.fingerprint(adapter.prompt_builder))
+            }
+            with pytest.raises(PromptAccessError):
+                LiteLlmAdapter(
+                    LiteLlmConfig(
+                        props.model_copy(update={"prompt_id": original_prompt})
+                    ),
+                    task,
+                )
+        finally:
+            rag_search_guard.reset(observation)
+        for job in ("probe", "baseline_review"):
+            assigned = reg.model_copy(
+                update={
+                    "job": job,
+                    "scope": reg.scope.model_copy(
+                        update={
+                            "items": ["rated"],
+                            "configs": [created_id],
+                            "samples": {"eval": ["rated"]},
+                        }
+                    ),
+                }
+            )
+            other_observer = JobPromptExamples(assigned, frozen)
+            reading = rag_search_guard.set(
+                partial(JobEvalAccess, assigned, other_observer)
+            )
+            try:
+                with pytest.raises(PromptAccessError):
+                    other_observer.require_recorded(list(observer.observed))
+                other_observer.require_recorded([])
+            finally:
+                rag_search_guard.reset(reading)
+            async with bind_job(socket, assigned) as grant:
+                preview = await tool(client, grant, "GET", path)
+                if job == "baseline_review":
+                    assert preview["status_code"] == 403
+                else:
+                    assert preview["status_code"] == 200
+                    assert (
+                        "rated answer" in preview["body"]["prompt"]
+                        and "eligible" not in preview["body"]["prompt"]
+                    )
+                old = await tool(
+                    client,
+                    grant,
+                    "GET",
+                    f"{base}/gen_prompt/{saved.run_config_properties.prompt_id}",
+                )
+                assert old["status_code"] == 403

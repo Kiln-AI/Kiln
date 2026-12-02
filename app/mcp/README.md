@@ -6,7 +6,7 @@ Kiln serves its packaged guidance with `kiln_skill`. The `call_kiln_api` tool ca
 
 The Connect page continues to use `/mcp`. Its default role withholds validation and test items, result rows and traces, and all test scores. An agent can read aggregate validation scores and start an eval job on any split. For a requested test eval, the agent gives the owner the Compare link. The owner reads the result in Kiln. Both run-list routes require `exclude_eval_sets` with `val` and `test` for this connection.
 
-**Known limitation.** The stored-example prompt builder can select repaired or highly rated examples from the project's task runs. Those examples may include held-out data. An authorized generated-prompt read does not prove its examples came from train. Verify that path against the released app before claiming full isolation.
+**Shared chat limitation.** Outside a bound tuner job, the stored-example prompt builder can select repaired or highly rated examples from the project's task runs. Those examples may include held-out data. An authorized generated-prompt read does not prove its examples came from train. Verify that path against the released app before claiming full isolation.
 
 ## Connections and scope
 

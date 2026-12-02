@@ -161,7 +161,7 @@ class BaseAdapter(metaclass=ABCMeta):
             self.update_run_config_unknown_structured_output_mode()
             self.prompt_builder = (
                 self.base_adapter_config.prompt_builder
-                or prompt_builder_from_id(run_config.prompt_id, task)
+                or prompt_builder_from_id(run_config.prompt_id, task, for_subject=True)
             )
         else:
             self.prompt_builder = None

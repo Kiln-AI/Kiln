@@ -20,6 +20,10 @@ from app.desktop.studio_server.services.tuner_job_gateway import (
     JobEvalAccess,
     JobGateway,
 )
+from app.desktop.studio_server.services.tuner_job_prompts import (
+    DATASET_PROMPTS,
+    JobPromptExamples,
+)
 from kiln_harness_tuner.gateway import models, ops
 from kiln_harness_tuner.gateway.hook import SKILL_INSTALLER_TOOLS
 from kiln_harness_tuner.job_connection import JobRegistration
@@ -67,9 +71,15 @@ def allowed_actions(job: str) -> list[str]:
     ]
 
 
-def check_prompt(prompt: str, state: ops.State) -> None:
+def check_prompt(prompt: str, state: ops.State, *, new_task: bool = False) -> None:
     parts = prompt.split("::")
     if prompt in {"simple_prompt_builder", "simple_chain_of_thought_prompt_builder"}:
+        return
+    if (
+        prompt in DATASET_PROMPTS
+        and not new_task
+        and "get_train_expected" in ops.ROLE_OPS[state.role]
+    ):
         return
     if len(parts) == 2 and parts[0] == "id" and parts[1]:
         return
@@ -96,11 +106,14 @@ class JobActions:
     ) -> None:
         self.revoked = False
         self.registration = registration
-        self.retrieval_guard = partial(JobEvalAccess, registration)
         self.drive: DriveExecution | None = None
         self.client = client
-        self.gateway = JobGateway(self._trusted_call, state, registration.scope)
-        self.native_gateway = ops.Gateway(profile_client.call, state)
+        self.examples = JobPromptExamples(registration, state.train)
+        self.gateway = JobGateway(
+            self._trusted_call, state, registration.scope, self.examples
+        )
+        self.retrieval_guard = partial(JobEvalAccess, registration, self.examples)
+        self.native_gateway = ops.Gateway(self._profile_call, state)
         self.profile_client = profile_client
         self.lock = lock
         self.allowed = allowed_actions(registration.job)
@@ -120,6 +133,41 @@ class JobActions:
             for op, (method, template) in NATIVE.items()
             if op in self.allowed
         }
+
+    async def _project_prompt_rows(self, method: str, path: str, result: Any) -> None:
+        if method != "GET":
+            return
+        parts = path.split("/")
+        if len(parts) != 7 or parts[4] != "tasks":
+            return
+        if parts[6] == "prompts" and isinstance(result, dict):
+            rows = result.get("prompts", [])
+            configs = self._config_ids()
+            if configs is not None:
+                result["prompts"] = rows = [
+                    row
+                    for row in rows
+                    if not str(row.get("id")).startswith("task_run_config::")
+                    or row["id"].split("::")[-1] in configs
+                ]
+        elif parts[6] == "run_configs" and isinstance(result, list):
+            rows = [
+                row["prompt"] for row in result if isinstance(row.get("prompt"), dict)
+            ]
+        else:
+            return
+        if rows:
+            await asyncio.to_thread(
+                self.examples.filter_stored,
+                rows,
+                parts[5],
+                configs=parts[6] == "run_configs",
+            )
+
+    async def _profile_call(self, method: str, path: str, **kwargs: Any) -> Any:
+        result = await self.profile_client.call(method, path, **kwargs)
+        await self._project_prompt_rows(method, path, result)
+        return result
 
     async def _trusted_call(
         self,
@@ -178,8 +226,9 @@ class JobActions:
             ):
                 self.gateway.s.record(reservation, "probe_drive_refused", "meta")
             raise
+        await self._project_prompt_rows(method, path, result)
         if self.drive is not None and method == "POST":
-            self.drive.observe(self.gateway.s, self.retrieval_guard, path, body, result)
+            self.drive.observe(self.gateway.s, self.drive.guard, path, body, result)
         if self.drive is not None and method == "GET" and path.endswith("/results"):
             # A judged drive can reuse an old score and its task-run trace.
             row = judged_drive_row(result, self.drive.request.item_id)
@@ -199,11 +248,24 @@ class JobActions:
             output = result.get("output")
             source = output.get("source") if isinstance(output, dict) else None
             source = source if isinstance(source, dict) else {}
-            if not CheckedDrive.read(self.gateway.s, result) and (
-                source.get("type") != "human" or result.get("trace")
-            ):
+            receipt = CheckedDrive.read(self.gateway.s, result)
+            prompt_checked = (
+                receipt is not None and receipt.prompt_fingerprints is not None
+            )
+            if receipt is not None and receipt.prompt_fingerprints:
+                try:
+                    await asyncio.to_thread(
+                        self.examples.require_recorded, receipt.prompt_fingerprints
+                    )
+                except Exception:
+                    raise ops.GatewayError(
+                        "The subject used prompt examples that cannot be verified for this job."
+                    ) from None
+            if receipt or source.get("type") != "human" or result.get("trace"):
                 await self.gateway.require_historical_evidence(
-                    source.get("run_config_id"), [result]
+                    receipt.run_config if receipt else source.get("run_config_id"),
+                    [result],
+                    execution_checked=prompt_checked,
                 )
         return result
 
@@ -463,7 +525,7 @@ class JobActions:
             if op == "create_sub_agent":
                 await self.gateway._rag_check(props)
             if prompt := props.get("prompt_id"):
-                check_prompt(prompt, state)
+                check_prompt(prompt, state, new_task=op == "create_sub_agent")
         if isinstance(model, models.RagConfigCreate):
             await self.gateway.require_corpus(model)
         if op == "index_rag_config":
@@ -476,11 +538,17 @@ class JobActions:
             if op.startswith("memory_") or op == "rag_search"
             else self.gateway
         )
+        execution_context = None
         if isinstance(model, models.RunTaskRequest):
-            self.drive = DriveExecution(model)
+            examples = JobPromptExamples(self.registration, self.gateway.s.train)
+            guard = partial(JobEvalAccess, self.registration, examples)
+            self.drive = DriveExecution(model, examples, guard)
+            execution_context = rag_search_guard.set(guard)
         try:
             result = await getattr(gateway, op)(model)
         finally:
+            if execution_context is not None:
+                rag_search_guard.reset(execution_context)
             self.drive = None
         values = (
             [row.model_dump(mode="json") for row in result]

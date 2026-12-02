@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from collections import defaultdict
@@ -25,7 +26,7 @@ from kiln_ai.adapters.fine_tune.finetune_run_config_id import (
     finetune_run_config_id,
 )
 from kiln_ai.adapters.ml_model_list import ModelProviderName
-from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+from kiln_ai.adapters.prompt_builders import PromptAccessError, prompt_builder_from_id
 from kiln_ai.datamodel import BasePrompt, Task, TaskRun
 from kiln_ai.datamodel.basemodel import (
     ID_TYPE,
@@ -84,6 +85,7 @@ from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import RunConfigProperties, TaskRunConfig
 from kiln_ai.datamodel.task_output import normalize_rating
 from kiln_ai.datamodel.usage import Usage
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import ToolCallLogEntry
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.name_generator import generate_memorable_name
@@ -2595,10 +2597,20 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         run_config_properties = request.run_config_properties
         if isinstance(run_config_properties, KilnAgentRunConfigProperties):
             prompt_id = run_config_properties.prompt_id
+            if is_frozen_prompt(prompt_id) and (rag_search_guard.get() is not None):
+                try:
+                    await asyncio.to_thread(prompt_builder_from_id, prompt_id, task)
+                except PromptAccessError as error:
+                    raise HTTPException(403, str(error)) from None
             if not is_frozen_prompt(prompt_id):
                 # For dynamic prompts, we "freeze" a copy of this prompt into the task run config so we don't accidentally invalidate evals if the user changes something that impacts the prompt (example: changing data for multi-shot, or changing task for basic-prompt)
                 # We then point the task_run_config.run_properties.prompt_id to this frozen prompt
-                prompt_builder = prompt_builder_from_id(prompt_id, task)
+                try:
+                    prompt_builder = await asyncio.to_thread(
+                        prompt_builder_from_id, prompt_id, task
+                    )
+                except PromptAccessError as error:
+                    raise HTTPException(403, str(error)) from None
                 prompt_text = prompt_builder.build_base_prompt()
                 cot_instructions = prompt_builder.chain_of_thought_prompt()
                 # Reuse an existing frozen prompt with identical content instead of

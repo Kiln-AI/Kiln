@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any
 
+from kiln_ai.adapters.prompt_builders import BasePromptBuilder
 from kiln_ai.datamodel import Project
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
@@ -16,6 +17,7 @@ from kiln_server.access.retrieval import RetrievalSources, checked_retrieval_cor
 from kiln_server.access.roles import ROLES
 from kiln_server.access.withheld import WithheldItems
 
+from app.desktop.studio_server.services.tuner_job_prompts import JobPromptExamples
 from kiln_harness_tuner.gateway import ops
 from kiln_harness_tuner.job_connection import JOB_PROFILES, JobRegistration, JobScope
 from kiln_harness_tuner.kiln import KilnError
@@ -42,9 +44,15 @@ class CorpusSources:
 
 
 class JobEvalAccess(EvalAccess):
-    def __init__(self, registration: JobRegistration):
+    def __init__(self, registration: JobRegistration, examples: JobPromptExamples):
         super().__init__(ROLES[JOB_PROFILES[registration.job]])
         self.registration = registration
+        self.examples = examples
+
+    def constrain_prompt(
+        self, prompt_id: str, builder: BasePromptBuilder, *, for_subject: bool
+    ) -> None:
+        self.examples.constrain_prompt(prompt_id, builder, for_subject=for_subject)
 
     async def require_safe_retrieval(
         self, project: Project, rag_config: RagConfig
@@ -63,9 +71,16 @@ class JobEvalAccess(EvalAccess):
 class JobGateway(ops.Gateway):
     """Apply Kiln's current project-wide corpus guard during compound operations."""
 
-    def __init__(self, call: ops.Call, state: ops.State, scope: JobScope):
+    def __init__(
+        self,
+        call: ops.Call,
+        state: ops.State,
+        scope: JobScope,
+        examples: JobPromptExamples,
+    ):
         super().__init__(call, state)
         self.scope = scope
+        self.examples = examples
 
     async def _baseline_tool_ids(self) -> tuple[str | None, set[str]]:
         if not self.scope.baseline_config_id:
@@ -97,7 +112,11 @@ class JobGateway(ops.Gateway):
         return carried, parent
 
     async def require_historical_evidence(
-        self, run_config_id: str | None, rows: list[dict[str, Any]]
+        self,
+        run_config_id: str | None,
+        rows: list[dict[str, Any]],
+        *,
+        execution_checked: bool = False,
     ) -> None:
         """Old subject traces predate this job's per-hit check, including nested tool calls."""
         if not rows:
@@ -113,6 +132,19 @@ class JobGateway(ops.Gateway):
                 None,
             )
             props = (row or {}).get("run_config_properties")
+        if isinstance(props, dict) and isinstance(
+            prompt_id := props.get("prompt_id"), str
+        ):
+            try:
+                await asyncio.to_thread(
+                    self.examples.require_historical_prompt, prompt_id
+                )
+            except Exception:
+                raise ops.GatewayError(
+                    "The stored subject prompt cannot be verified for this job."
+                ) from None
+        if execution_checked and isinstance(props, dict):
+            return
         # Saved Kiln-agent configs can be renamed, but their tool IDs cannot be
         # edited. A task tool or an external MCP server behind such an ID can be
         # repointed. Its current target cannot identify the historical target.
@@ -164,6 +196,15 @@ class JobGateway(ops.Gateway):
                 if withheld.runs or withheld.inputs:
                     return True
             return False
+
+        if self.examples.frozen.task_runs and (
+            self.scope.evals is not None
+            or self.scope.items is not None
+            or "get_train_expected" not in ops.ROLE_OPS[self.s.role]
+        ):
+            raise ops.GatewayError(
+                "This stored tool result lacks verified prompt examples for the job assignment."
+            )
 
         try:
             heldout = await asyncio.to_thread(has_heldout)
