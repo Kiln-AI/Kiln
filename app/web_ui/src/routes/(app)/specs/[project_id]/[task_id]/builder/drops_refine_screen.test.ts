@@ -10,6 +10,7 @@ function setup(
   planned: number,
   on_back_to_plan: (() => void) | null = null,
   fit: number | null = null,
+  unchecked: number = 0,
 ) {
   const on_refine_plan = vi.fn()
   const { container } = render(DropsRefineScreen, {
@@ -17,6 +18,7 @@ function setup(
       dropped,
       planned,
       fit,
+      unchecked,
       noun: "conversation",
       on_refine_plan,
       on_back_to_plan,
@@ -42,6 +44,14 @@ describe("DropsRefineScreen", () => {
       "None of the 3 conversations Kiln checked fit your OpenEnv server.",
     )
     expect(container.textContent).not.toContain("too many for a useful eval")
+  })
+
+  it("tells unchecked cases apart from ones that didn't fit", () => {
+    const { container } = setup(13, 26, null, null, 8)
+    expect(container.textContent).toContain("Too Much of the Plan Dropped")
+    expect(container.textContent).toContain(
+      "5 didn't fit your OpenEnv server, and Kiln couldn't finish checking 8.",
+    )
   })
 
   it("says most of the plan didn't fit when some items are left", () => {

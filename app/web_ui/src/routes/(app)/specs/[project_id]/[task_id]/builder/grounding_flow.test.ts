@@ -10,6 +10,7 @@ import {
   apply_grounding_frame,
   dropped_notice_drops,
   drops_refine_text,
+  drops_refine_title,
   drops_action,
   dropped_cases_summary,
   dropped_cases_verdict,
@@ -634,6 +635,52 @@ describe("stops_after_grounding", () => {
     // 10 approved, 6 generated, 3 dropped: 3 of 10, not 3 of 6.
     expect(stops_after_grounding(3, 3, 10)).toBe(false)
     expect(stops_after_grounding(3, 3, 6)).toBe(true)
+  })
+})
+
+describe("refine screen with unchecked drops", () => {
+  it("splits the drops when some couldn't be checked", () => {
+    expect(drops_refine_title(13, 26, null, 8)).toBe(
+      "Too Much of the Plan Dropped",
+    )
+    expect(drops_refine_text(13, 26, "input", null, 8)).toBe(
+      "13 of 26 planned inputs dropped, too many for a useful eval: 5 didn't fit your OpenEnv server, and Kiln couldn't finish checking 8. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+
+  it("says Kiln couldn't finish checking when every drop is unchecked", () => {
+    expect(drops_refine_title(13, 26, null, 13)).toBe(
+      "Too Much of the Plan Dropped",
+    )
+    expect(drops_refine_text(13, 26, "input", null, 13)).toBe(
+      "13 of 26 planned inputs dropped, too many for a useful eval: Kiln couldn't finish checking them. Refine the plan to try them again.",
+    )
+  })
+
+  it("says none can be used when nothing is left", () => {
+    expect(drops_refine_title(26, 26, 0, 21)).toBe(
+      "None of the Plan Can Be Used",
+    )
+    expect(drops_refine_text(26, 26, "input", 0, 21)).toBe(
+      "None of the 26 planned inputs can be used: 5 didn't fit your OpenEnv server, and Kiln couldn't finish checking 21. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+    // Case generation lost 7 of 10 before grounding, and the 3 left dropped.
+    expect(drops_refine_text(3, 10, "conversation", 0, 1)).toBe(
+      "None of the 3 generated conversations can be used: 2 didn't fit your OpenEnv server, and Kiln couldn't finish checking 1. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+
+  it("reads in the singular", () => {
+    expect(drops_refine_text(1, 1, "input", 0, 1)).toBe(
+      "The planned input can't be used: Kiln couldn't finish checking it. Refine the plan to try it again.",
+    )
+  })
+
+  it("keeps the didn't-fit wording when every check finished", () => {
+    expect(drops_refine_title(13, 26, null, 0)).toBe(
+      "Most of the Plan Didn't Fit",
+    )
+    expect(drops_refine_title(26, 26, 0, 0)).toBe("None of the Plan Fit")
   })
 })
 

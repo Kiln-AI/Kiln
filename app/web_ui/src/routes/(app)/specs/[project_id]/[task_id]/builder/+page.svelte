@@ -5771,7 +5771,7 @@
                     show_dropped_cases(
                       grounding_dropped,
                       grounding_unchecked,
-                      grounding_total,
+                      planned_total,
                     )}
                 />
               {/if}
@@ -5799,7 +5799,7 @@
                     show_dropped_cases(
                       grounding_dropped,
                       grounding_unchecked,
-                      grounding_total,
+                      planned_total,
                     )}
                 />
               {/if}
@@ -5922,6 +5922,7 @@
               dropped={grounding_stop.drops.length}
               planned={grounding_stop.planned}
               fit={grounding_stop.fit}
+              unchecked={grounding_stop.drops.filter(is_unchecked_drop).length}
               noun={planned_noun}
               on_refine_plan={() =>
                 grounding_stop &&
@@ -6273,6 +6274,7 @@
               <DropsRefineScreen
                 dropped={notice_drops?.length ?? 0}
                 planned={driven_plan_size}
+                unchecked={notice_drops?.filter(is_unchecked_drop).length ?? 0}
                 noun={planned_noun}
                 on_refine_plan={refine_plan_from_notice}
               />

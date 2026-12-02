@@ -7,13 +7,19 @@
   // settings and run it again without paying for a new plan.
   import Intro from "$lib/ui/intro.svelte"
   import ExclaimCircleIcon from "$lib/ui/icons/exclaim_circle_icon.svelte"
-  import { drops_refine_text, type PlannedNoun } from "./grounding_flow"
+  import {
+    drops_refine_text,
+    drops_refine_title,
+    type PlannedNoun,
+  } from "./grounding_flow"
 
   export let dropped: number
   export let planned: number
   export let noun: PlannedNoun
   // How many cases fit, when known (see drops_refine_text).
   export let fit: number | null = null
+  // How many of the drops Kiln couldn't finish checking.
+  export let unchecked: number = 0
   export let on_refine_plan: () => void
   export let on_back_to_plan: (() => void) | null = null
 
@@ -27,10 +33,10 @@
 
 <div class="flex justify-center mt-[10vh]">
   <Intro
-    title={dropped >= planned || fit === 0
-      ? "None of the Plan Fit"
-      : "Most of the Plan Didn't Fit"}
-    description_paragraphs={[drops_refine_text(dropped, planned, noun, fit)]}
+    title={drops_refine_title(dropped, planned, fit, unchecked)}
+    description_paragraphs={[
+      drops_refine_text(dropped, planned, noun, fit, unchecked),
+    ]}
     {action_buttons}
   >
     <div slot="icon" class="h-12 w-12 text-warning">

@@ -1347,6 +1347,20 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     )
   })
 
+  it("measures the Dropped Cases dialog against the approved plan while grounding", () => {
+    // Case generation can send fewer cases to grounding than were approved.
+    expect(
+      contains(
+        "show_dropped_cases( grounding_dropped, grounding_unchecked, planned_total, )",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "show_dropped_cases( grounding_dropped, grounding_unchecked, grounding_total, )",
+      ),
+    ).toBe(false)
+  })
+
   it("shows the checking progress with the dropped count", () => {
     expect(contains('noun="cases ready"')).toBe(true)
     expect(contains('failed_label="dropped"')).toBe(true)
@@ -1356,7 +1370,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   it("sends Step 4 back to planning when too little of the plan fit", () => {
     expect(
       contains(
-        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} noun={planned_noun}",
+        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} unchecked={grounding_stop.drops.filter(is_unchecked_drop).length} noun={planned_noun}",
       ),
     ).toBe(true)
     expect(

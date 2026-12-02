@@ -363,15 +363,50 @@ export function stops_after_grounding(
 
 // The refine screen's one sentence: none of the plan fit, or too little of it
 // for a useful eval. Refine Plan passes what didn't fit to the planner.
-// `fit` is how many cases fit, when known: on a multi-turn build case
-// generation can lose some of the plan before grounding, so every checked case
-// can drop while `dropped` is still under `planned`.
+// Whether the drops leave nothing usable. `fit` is how many cases fit, when
+// known: on a multi-turn build case generation can lose some of the plan before
+// grounding, so every checked case can drop while `dropped` is under `planned`.
+function nothing_usable(
+  dropped: number,
+  planned: number,
+  fit: number | null,
+): boolean {
+  return dropped >= planned || fit === 0
+}
+
+// The refine screen's title. A case Kiln couldn't finish checking wasn't shown
+// not to fit, so with any of those the title doesn't say the plan didn't fit.
+export function drops_refine_title(
+  dropped: number,
+  planned: number,
+  fit: number | null = null,
+  unchecked: number = 0,
+): string {
+  const none = nothing_usable(dropped, planned, fit)
+  if (unchecked === 0) {
+    return none ? "None of the Plan Fit" : "Most of the Plan Didn't Fit"
+  }
+  return none ? "None of the Plan Can Be Used" : "Too Much of the Plan Dropped"
+}
+
+// The refine screen's text: how much dropped, split into the cases that didn't
+// fit and the ones Kiln couldn't finish checking (see is_unchecked_drop).
 export function drops_refine_text(
   dropped: number,
   planned: number,
   noun: PlannedNoun,
   fit: number | null = null,
+  unchecked: number = 0,
 ): string {
+  if (unchecked > 0) {
+    return drops_refine_text_with_unchecked(
+      dropped,
+      planned,
+      noun,
+      fit,
+      unchecked,
+    )
+  }
   const counted =
     dropped >= planned
       ? planned === 1
@@ -383,6 +418,35 @@ export function drops_refine_text(
           : `None of the ${dropped} ${noun}s Kiln checked fit your OpenEnv server.`
         : `${dropped} of ${planned} planned ${noun}s didn't fit your OpenEnv server, too many for a useful eval.`
   return `${counted} Refine the plan, and Kiln will plan around what didn't fit.`
+}
+
+function drops_refine_text_with_unchecked(
+  dropped: number,
+  planned: number,
+  noun: PlannedNoun,
+  fit: number | null,
+  unchecked: number,
+): string {
+  const nouns = (n: number) => `${noun}${n === 1 ? "" : "s"}`
+  const unfit = dropped - unchecked
+  // With nothing usable, the count is the plan, or the cases generated from it
+  // when case generation lost some before grounding.
+  const pool = dropped >= planned ? planned : dropped
+  const pool_label = dropped >= planned ? "planned" : "generated"
+  const opening = nothing_usable(dropped, planned, fit)
+    ? pool === 1
+      ? `The ${pool_label} ${noun} can't be used`
+      : `None of the ${pool} ${pool_label} ${nouns(pool)} can be used`
+    : `${dropped} of ${planned} planned ${nouns(planned)} dropped, too many for a useful eval`
+  const breakdown =
+    unfit > 0
+      ? `${unfit} didn't fit your OpenEnv server, and Kiln couldn't finish checking ${unchecked}`
+      : `Kiln couldn't finish checking ${dropped === 1 ? "it" : "them"}`
+  const closing =
+    unfit > 0
+      ? "Refine the plan, and Kiln will plan around what didn't fit."
+      : `Refine the plan to try ${dropped === 1 ? "it" : "them"} again.`
+  return `${opening}: ${breakdown}. ${closing}`
 }
 
 // The OpenEnv server a batch's cases were grounded in, or null for an
