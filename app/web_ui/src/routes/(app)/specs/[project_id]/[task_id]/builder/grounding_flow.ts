@@ -363,17 +363,25 @@ export function stops_after_grounding(
 
 // The refine screen's one sentence: none of the plan fit, or too little of it
 // for a useful eval. Refine Plan passes what didn't fit to the planner.
+// `fit` is how many cases fit, when known: on a multi-turn build case
+// generation can lose some of the plan before grounding, so every checked case
+// can drop while `dropped` is still under `planned`.
 export function drops_refine_text(
   dropped: number,
   planned: number,
   noun: PlannedNoun,
+  fit: number | null = null,
 ): string {
   const counted =
     dropped >= planned
       ? planned === 1
         ? `The planned ${noun} didn't fit your OpenEnv server.`
         : `None of the ${planned} planned ${noun}s fit your OpenEnv server.`
-      : `${dropped} of ${planned} planned ${noun}s didn't fit your OpenEnv server, too many for a useful eval.`
+      : fit === 0
+        ? dropped === 1
+          ? `The ${noun} Kiln checked didn't fit your OpenEnv server.`
+          : `None of the ${dropped} ${noun}s Kiln checked fit your OpenEnv server.`
+        : `${dropped} of ${planned} planned ${noun}s didn't fit your OpenEnv server, too many for a useful eval.`
   return `${counted} Refine the plan, and Kiln will plan around what didn't fit.`
 }
 

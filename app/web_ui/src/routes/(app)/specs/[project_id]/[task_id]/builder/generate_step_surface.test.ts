@@ -1325,7 +1325,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   it("drives the cases that fit, keeping the drops with the grounded set", () => {
     const r = normalize(resolve_cases)
     expect(r).toContain(
-      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, approved_prompts.length, ) ) { grounding_stop = { drops: outcome.drops, planned: approved_prompts.length, } return null }",
+      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, approved_prompts.length, ) ) { grounding_stop = { drops: outcome.drops, planned: approved_prompts.length, fit: outcome.grounded.length, } return null }",
     )
     // The stop comes before the grounded set is cached and returned, so a
     // batch Refine Plan would discard is never driven or judged.
@@ -1356,7 +1356,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   it("sends Step 4 back to planning when too little of the plan fit", () => {
     expect(
       contains(
-        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} noun={planned_noun}",
+        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} noun={planned_noun}",
       ),
     ).toBe(true)
     expect(

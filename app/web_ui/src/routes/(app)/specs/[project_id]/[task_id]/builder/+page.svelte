@@ -1306,7 +1306,11 @@
   // Set when grounding left too little to make a useful eval (see
   // stops_after_grounding), so nothing was driven: Step 4 shows the refine
   // screen in place of the plan.
-  let grounding_stop: { drops: GroundingDrop[]; planned: number } | null = null
+  let grounding_stop: {
+    drops: GroundingDrop[]
+    planned: number
+    fit: number
+  } | null = null
   // A Refine Plan opened because cases dropped: the dropped scenarios and
   // their reasons, added to the next plan's guidance. They belong to that
   // plan alone: cleared once a plan lands, and by any other new plan (Refine
@@ -2880,6 +2884,7 @@
       grounding_stop = {
         drops: outcome.drops,
         planned: approved_prompts.length,
+        fit: outcome.grounded.length,
       }
       return null
     }
@@ -5916,6 +5921,7 @@
             <DropsRefineScreen
               dropped={grounding_stop.drops.length}
               planned={grounding_stop.planned}
+              fit={grounding_stop.fit}
               noun={planned_noun}
               on_refine_plan={() =>
                 grounding_stop &&

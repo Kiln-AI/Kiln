@@ -638,6 +638,21 @@ describe("stops_after_grounding", () => {
 })
 
 describe("drops_refine_text", () => {
+  it("says none of the checked cases fit when none fit but some never reached the check", () => {
+    expect(drops_refine_text(3, 10, "conversation", 0)).toBe(
+      "None of the 3 conversations Kiln checked fit your OpenEnv server. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+    expect(drops_refine_text(1, 10, "conversation", 0)).toBe(
+      "The conversation Kiln checked didn't fit your OpenEnv server. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+
+  it("keeps the drop share wording when some cases fit", () => {
+    expect(drops_refine_text(6, 10, "input", 4)).toBe(
+      "6 of 10 planned inputs didn't fit your OpenEnv server, too many for a useful eval. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+
   it("says none of the plan fit", () => {
     expect(drops_refine_text(20, 20, "conversation")).toBe(
       "None of the 20 planned conversations fit your OpenEnv server. Refine the plan, and Kiln will plan around what didn't fit.",

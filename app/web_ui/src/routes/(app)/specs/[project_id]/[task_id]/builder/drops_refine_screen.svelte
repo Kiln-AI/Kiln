@@ -12,6 +12,8 @@
   export let dropped: number
   export let planned: number
   export let noun: PlannedNoun
+  // How many cases fit, when known (see drops_refine_text).
+  export let fit: number | null = null
   export let on_refine_plan: () => void
   export let on_back_to_plan: (() => void) | null = null
 
@@ -25,10 +27,10 @@
 
 <div class="flex justify-center mt-[10vh]">
   <Intro
-    title={dropped >= planned
+    title={dropped >= planned || fit === 0
       ? "None of the Plan Fit"
       : "Most of the Plan Didn't Fit"}
-    description_paragraphs={[drops_refine_text(dropped, planned, noun)]}
+    description_paragraphs={[drops_refine_text(dropped, planned, noun, fit)]}
     {action_buttons}
   >
     <div slot="icon" class="h-12 w-12 text-warning">

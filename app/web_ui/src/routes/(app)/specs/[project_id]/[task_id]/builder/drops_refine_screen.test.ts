@@ -9,12 +9,14 @@ function setup(
   dropped: number,
   planned: number,
   on_back_to_plan: (() => void) | null = null,
+  fit: number | null = null,
 ) {
   const on_refine_plan = vi.fn()
   const { container } = render(DropsRefineScreen, {
     props: {
       dropped,
       planned,
+      fit,
       noun: "conversation",
       on_refine_plan,
       on_back_to_plan,
@@ -30,6 +32,16 @@ describe("DropsRefineScreen", () => {
     expect(container.textContent).toContain(
       "None of the 8 planned conversations fit your OpenEnv server.",
     )
+  })
+
+  it("says none of the plan fit when every checked case dropped but some never reached the check", () => {
+    // 10 approved, 3 generated, all 3 dropped: nothing is usable.
+    const { container } = setup(3, 10, null, 0)
+    expect(container.textContent).toContain("None of the Plan Fit")
+    expect(container.textContent).toContain(
+      "None of the 3 conversations Kiln checked fit your OpenEnv server.",
+    )
+    expect(container.textContent).not.toContain("too many for a useful eval")
   })
 
   it("says most of the plan didn't fit when some items are left", () => {
