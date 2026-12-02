@@ -80,10 +80,10 @@ Kiln has a built-in MCP server. Connect Claude Code, Codex, OpenCode or another 
 Paste this into your agent:
 
 ```
-Install Kiln's app, skill, and MCP following the guide here: https://raw.githubusercontent.com/Kiln-AI/Kiln/main/docs/agent_install.md
+Install Kiln's app, skill, and MCP following the guide here: https://kiln.app/install.md
 ```
 
-Then ask your agent to work with Kiln, or type `/kiln` (`$kiln` in Codex). The same prompt is in the app under Settings, Connect Your Agent. To set up an agent by hand, see [docs/agent_install.md](docs/agent_install.md).
+Then ask your agent to work with Kiln, or type `/kiln` (`$kiln` in Codex). The same prompt is in the app under Settings, Connect Your Agent. To set up an agent by hand, see [install.md](https://kiln.app/install.md).
 
 ## Demo
 
