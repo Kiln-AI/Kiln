@@ -386,6 +386,7 @@ class ModelName(str, Enum):
     beam_1_0 = "beam_1_0"
     glimpse = "glimpse"
     xing_4_0_29b_a4b = "xing_4_0_29b_a4b"
+    ling_3_2_air = "ling_3_2_air"
     ling_3_1_flash = "ling_3_1_flash"
     mercury_3 = "mercury_3"
     ternary_bonsai_2_9b = "ternary_bonsai_2_9b"
@@ -13977,6 +13978,52 @@ built_in_models: List[KilnModel] = [
                 model_id="XingChenAGI/Xing4.0-29B",
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
+            ),
+        ],
+    ),
+    # Ling 3.2 Air
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.ling_3_2_air,
+        friendly_name="Ling 3.2 Air",
+        agent_notes=(
+            "Description: InclusionAI's open-weight native multimodal model in the 3.2 generation, a hybrid-linear mixture-of-experts model built for reasoning, workflow automation and document understanding.\n"
+            "Lineup: Air is a separate line from Ling 3.1 Flash. The LingSante models are InclusionAI's medical line."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="inclusionAI/Ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+                multimodal_capable=True,
+                supports_vision=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
             ),
         ],
     ),
