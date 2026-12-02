@@ -3864,6 +3864,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.anthropic,
                 model_id="claude-sonnet-4-5-20250929",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 temp_top_p_exclusive=True,
                 available_thinking_levels=CLAUDE_ANTHROPIC_EFFORT_THINKING_LEVELS,
@@ -5444,6 +5445,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="google/gemini-2.5-pro",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=True,
                 supports_doc_extraction=True,
@@ -5516,10 +5518,10 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="google/gemini-2.5-flash",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=True,
                 supports_doc_extraction=True,
-                suggested_for_doc_extraction=True,
                 multimodal_capable=True,
                 supports_vision=True,
                 multimodal_mime_types=[
@@ -9777,6 +9779,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="qwen/qwen3-235b-a22b-thinking-2507",
+                deprecated=True,
                 reasoning_capable=True,
                 require_openrouter_reasoning=True,
                 supports_data_gen=True,
@@ -9812,6 +9815,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.featherless_ai,
                 model_id="Qwen/Qwen3-235B-A22B-Thinking-2507",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 parser=ModelParserID.optional_r1_thinking,
             ),
@@ -14183,11 +14187,12 @@ built_in_models: List[KilnModel] = [
         friendly_name="Nex N2.6",
         editorial_notes="Nex AGI's agentic model, post-trained from GLM 5.3 Flash (about 321B parameters) for tool use, computer use and long-horizon tasks. Text and image input.",
         agent_notes=("Description: Nex AGI's model.\nLineup: Nex AGI's model line."),
-        tags=["current"],
+        tags=[],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="nex-agi/nex-n2.6",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=NEX_N2_6_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="high",
