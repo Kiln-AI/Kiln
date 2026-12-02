@@ -858,13 +858,27 @@ async def test_multirow_train_traces_failure_cards_and_archive(pair):
         )["status_code"] == 403
 
 
-async def test_continuation_reassembles_the_once_written_prompt(pair):
+@pytest.mark.parametrize("jq_filter", [None, ".id"])
+async def test_continuation_reassembles_the_once_written_prompt(pair, jq_filter):
     def routes():
         return {("POST", T + "/prompts"): created("large")}
 
     async with pair(BUILD, routes) as run:
         body = {"name": "Long prompt", "prompt": "word " * (ops.ANSWER_MAX_CHARS // 4)}
-        donor, candidate = await run.outputs("create_prompt", body)
+        (reply,) = await run.donor.call_tool("create_prompt", body)
+        donor = json.loads(reply.text)
+        first = await tool(
+            run.client,
+            run.grant,
+            "POST",
+            T + "/prompts",
+            body,
+            jq_filter=jq_filter,
+            body_limit=1,
+        )
+        candidate = first["body"]
+        assert first["status_code"] == 200
+        assert candidate["truncated"] and candidate["next_offset"] is not None
         for name, initial in [("donor", donor), ("candidate", candidate)]:
             page = initial
             pieces = [page["part"]]
@@ -877,9 +891,19 @@ async def test_continuation_reassembles_the_once_written_prompt(pair):
                     (part,) = await run.donor.call_tool("get_answer_part", args)
                     page = json.loads(part.text)
                 else:
-                    response = await run.candidate("get_answer_part", args)
+                    response = await tool(
+                        run.client,
+                        run.grant,
+                        "POST",
+                        ACTION_PREFIX + "get_answer_part",
+                        args,
+                        jq_filter=jq_filter,
+                        save_to_tmpfile=True,
+                    )
                     assert response["status_code"] == 200
-                    page = json.loads(Path(response["body_path"]).read_text())
+                    page_file = Path(response["body_path"])
+                    assert page_file.parent == run.grant.saved_files_dir
+                    page = json.loads(page_file.read_text())
                 pieces.append(page["part"])
             assert json.loads("".join(pieces))["prompt"] == body["prompt"]
         for kiln in (run.donor_kiln, run.job_kiln):
@@ -889,6 +913,8 @@ async def test_continuation_reassembles_the_once_written_prompt(pair):
                 "get_answer_part", {"continuation": donor["continuation"], "offset": 0}
             )
         )["status_code"] == 403
+    assert run.grant.evidence.total_calls == len(pieces) + 1
+    assert run.grant.evidence.failed_calls == 1
 
 
 def add_library(reg):

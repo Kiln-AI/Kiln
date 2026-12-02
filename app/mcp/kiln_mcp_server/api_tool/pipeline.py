@@ -21,9 +21,11 @@ from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
 
 from kiln_mcp_server.api_tool import messages
+from kiln_mcp_server.api_tool.job_filter import JobFilter
 from kiln_mcp_server.api_tool.policy import scope_for_request
 from kiln_mcp_server.api_tool.progress import ProgressSender, run_with_progress
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError
+from kiln_mcp_server.job_audit import operation_refused
 
 if TYPE_CHECKING:
     from kiln_mcp_server.api_tool.tool import ApiToolDeps
@@ -89,6 +91,7 @@ async def run_api_call(
     jq_filter: str | None,
     body_limit: int,
     save_to_tmpfile: bool,
+    job_scoped: bool = False,
     observe_response: Callable[[KilnApiResponse], None] | None = None,
 ) -> CallToolResult:
     """Run one call. Every refusal and failure is returned as an error result
@@ -111,6 +114,12 @@ async def run_api_call(
         logger.debug("call_kiln_api refused, unknown endpoint: %s %s", method, url_path)
         return _error(messages.unknown_endpoint(method, url_path))
 
+    job_filter = None
+    if job_scoped and jq_filter:
+        try:
+            job_filter = JobFilter(jq_filter)
+        except ValueError as e:
+            return _error(str(e))
     params = coerce_query_params(query_params)
 
     scope = scope_for_request(request)
@@ -124,7 +133,7 @@ async def run_api_call(
                 url_path=url_path,
                 body=prepared.body_str,
                 query_params=params,
-                jq_filter=jq_filter,
+                jq_filter=None if job_scoped else jq_filter,
             ),
             send_progress,
             label=f"{method} {url_path}",
@@ -150,7 +159,14 @@ async def run_api_call(
     if observe_response is not None:
         observe_response(response)
     return await asyncio.to_thread(
-        _shape_result, deps, response, method, body_limit, save_to_tmpfile, scope.role
+        _shape_result,
+        deps,
+        response,
+        method,
+        body_limit,
+        save_to_tmpfile,
+        scope.role,
+        job_filter,
     )
 
 
@@ -161,8 +177,31 @@ def _shape_result(
     body_limit: int,
     save_to_tmpfile: bool,
     role: str,
+    job_filter: JobFilter | None = None,
 ) -> CallToolResult:
     is_2xx = 200 <= response.status_code < 300
+    if is_2xx and job_filter is not None:
+        if operation_refused(response.body):
+            # The scoped service returned a typed refusal with a 2xx status.
+            # The agent needs the full reason even when it asked for one field.
+            return _text_result(
+                _compact_json(
+                    {"status_code": response.status_code, "body": response.body}
+                ),
+                is_error=False,
+            )
+        # The service already split an oversized operation result into pages.
+        # Keep its cursor and fragment together, including when the page is saved.
+        if deps.is_continuation is None or not deps.is_continuation(response.body):
+            try:
+                response = job_filter.apply(response)
+            except ValueError as exc:
+                detail = str(exc)
+                if method == "GET":
+                    detail += " Request a smaller page or save the response without a filter and read the issued file."
+                return _error(
+                    messages.response_unusable(detail, method, response.status_code)
+                )
     # The agent needs an API error in full, so a non-2xx is never saved or cut.
     if is_2xx and save_to_tmpfile:
         try:

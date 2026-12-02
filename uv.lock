@@ -1913,6 +1913,7 @@ source = { editable = "app/mcp" }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "jq" },
     { name = "kiln-ai" },
     { name = "kiln-server" },
     { name = "mcp" },
@@ -1924,6 +1925,7 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115.4" },
     { name = "httpx", specifier = ">=0.27.2" },
+    { name = "jq", specifier = ">=1.8.0" },
     { name = "kiln-ai", editable = "libs/core" },
     { name = "kiln-server", editable = "libs/server" },
     { name = "mcp", specifier = ">=1.30.0,<2" },
