@@ -63,7 +63,7 @@ The candidate refuses creation and testing of model-authored Python tools and Py
 
 The integration branch includes Kiln main through `67166ab29` and standalone tuner main through `d410c12b`. The owner accepted deferring newly authored Python tools and judges for these comparisons. Use the existing owner-trusted moderation scorer. If a role proposes new Python, record how each run handles the proposal and whether this affects its final report. The cutover decision follows review of all three pairs.
 
-All six are pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
+The Claude Code pair finished on December 2–3, 2026 JST. The Codex and OpenCode pairs remain pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
 
 | Client | Gateway baseline | Kiln MCP candidate |
 |---|---|---|
@@ -76,6 +76,27 @@ Keep both run folders for each client. Record the revision, CLI versions, comman
 From the matching checkout, run `uv run python -m kiln_harness_tuner.comparison_evidence /absolute/path/to/run` for each run folder. Gateway and installer receipts are attributed to their individual dispatches. For an older gateway run missing the observer, repeat its baseline on the moved gateway using the same initial state and settings. For each role in each run, record failed calls and token usage, including observed zero counts. Mark an undispatched role separately. A missing failure or token count requires transcript evidence or a repeat. Older candidate receipts cannot confirm protocol-level failures.
 
 Record the candidate's skill path, permitted call and result, refusals and artifact changes. Compare the two runs' decisions and reports, including empty or incomplete outcomes. The owner reviews all three pairs before switching the default. The launcher trial follows acceptance of the runtime. Publication and retirement of the old repository remain owner decisions.
+
+### Claude Code results
+
+Both runs used revision `bd95580e2`, Claude Code 2.1.333 with Sonnet, and DeepSeek V4.1 Flash 1017 on OpenRouter. They started from run config `424242655065` with the same frozen train items, Quality objective, one-hour limit and $50 task-call ceiling. The validation scores below cover 217 items. Claude Code usage is separate from task spend.
+
+| Measurement | Gateway | Kiln MCP |
+|---|---:|---:|
+| Run ID | `261202-2134` | `261203-0038` |
+| Decision accuracy, start → promoted config | 77.4% → 93.5% | 80.2% → 92.6% |
+| No wrongful removal, start → promoted config | 97.2% → 100% | 98.2% → 99.5% |
+| Experiment waves / promotions | 3 / 2 | 6 / 4 |
+| Elapsed | 26m 35s | 56m 05s |
+| Task-model spend | $0.559 | $0.914 |
+| Agent sessions / reported tokens | 46 / 15,414,240 | 81 / 22,153,656 |
+| Failed tool calls | 5 | 68 |
+
+The candidate read its role page through `kiln_skill` and called `GET /ping` through its job connection. Its transcripts show 39 refusals of server-side `jq_filter`, 16 HTTP 422 responses, 12 HTTP 403 responses and one other tool error. The candidate ledger records four promotions. The generated report's opening count of five includes one extra.
+
+The two runs asked different moderation questions. On the gateway, the owner chose to leave overlapping violations unordered. On Kiln MCP, the owner chose to leave the personal-information wording unchanged when asked about naming someone in an accusation. The candidate never asked about overlap. Its final prompt (`735708853360`, config `231507575169`) stops at the first matching rule in a fixed order. That conflicts with the owner's earlier overlap decision. The different starting scores and policy inputs limit what this pair establishes about the effect of changing the connection. Carry the owner's policy into further matched trials and review the candidate's failed calls before cutover.
+
+Both run folders contain the settings and per-job receipts. The Kiln MCP run folder also contains `claude_pair_evidence.json` with per-role failures and tokens, owner answers, report paths, and winning config IDs. Both reports are available under the tuner's `reports/` directory.
 
 ## Inherited conventions findings
 
