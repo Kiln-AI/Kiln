@@ -10,6 +10,7 @@ from pydantic import (
     Field,
     GetJsonSchemaHandler,
     JsonValue,
+    PrivateAttr,
     SerializationInfo,
     SerializerFunctionWrapHandler,
     TypeAdapter,
@@ -281,6 +282,10 @@ class CodeEvalProperties(BaseModel):
         default_factory=list,
         description="Explicit per-tool allowlist of tools the scorer code may call.",
     )
+    # The code string validate_code last accepted. Pydantic re-runs this model's
+    # validators when an EvalConfig takes an already-built instance, and compiling
+    # a large scorer twice per load costs seconds.
+    _validated_code: str | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def validate_allowlist(self) -> Self:
@@ -394,6 +399,8 @@ class CodeEvalProperties(BaseModel):
 
     @model_validator(mode="after")
     def validate_code(self) -> Self:
+        if self._validated_code is self.code:
+            return self
         tree = parse_user_code(self.code, "<code_eval>")
         # Both sync and async score functions are accepted here.
         # Async coroutines are transparently awaited in sandbox_worker.execute_scorer_bridged.
@@ -401,6 +408,7 @@ class CodeEvalProperties(BaseModel):
             raise ValueError(
                 "Code must define a module-level 'score' function (def score(...))."
             )
+        self._validated_code = self.code
         return self
 
 

@@ -187,11 +187,14 @@ def eval_config_from_id(
     project_id: str, task_id: str, eval_id: str, eval_config_id: str
 ) -> EvalConfig:
     eval = eval_from_id(project_id, task_id, eval_id)
-    for config in eval.configs():
-        if config.id == eval_config_id:
-            return config
-
-    raise not_found_error("Eval config", eval_config_id, "eval's configs")
+    # A readonly lookup puts each config it reads in the model cache, so later
+    # lookups don't parse and compile every code judge of the eval again.
+    config = EvalConfig.from_id_and_parent_path(
+        eval_config_id, eval.path, readonly=True
+    )
+    if config is None:
+        raise not_found_error("Eval config", eval_config_id, "eval's configs")
+    return config.mutable_copy()
 
 
 def eval_input_from_id(project_id: str, task_id: str, eval_input_id: str) -> EvalInput:
@@ -1726,7 +1729,8 @@ def comparable_eval_configs_or_422(eval: Eval) -> List[EvalConfig]:
 
     An eval with no judges at all is left to `EvalRunner`, which already names that case.
     """
-    eval_configs = eval.configs()
+    # Readonly so the judges come from the model cache, then editable copies for the runner.
+    eval_configs = [config.mutable_copy() for config in eval.configs(readonly=True)]
     comparable = [
         eval_config
         for eval_config in eval_configs
@@ -2505,7 +2509,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> list[EvalConfig]:
         """List an eval's judges (eval configs)."""
         eval = eval_from_id(project_id, task_id, eval_id)
-        return eval.configs()
+        return eval.configs(readonly=True)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}",
@@ -3023,7 +3027,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             eval_config = next(
                 (
                     eval_config
-                    for eval_config in eval.configs()
+                    for eval_config in eval.configs(readonly=True)
                     if eval_config.id == eval_config_id
                 ),
                 None,
@@ -3219,7 +3223,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         current_eval_method = next(
             (
                 eval_config
-                for eval_config in eval.configs()
+                for eval_config in eval.configs(readonly=True)
                 if eval_config.id == eval.current_config_id
             ),
             None,

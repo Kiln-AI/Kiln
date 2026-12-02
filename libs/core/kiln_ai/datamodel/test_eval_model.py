@@ -1,3 +1,4 @@
+import builtins
 import json
 import warnings
 from pathlib import Path
@@ -3713,6 +3714,36 @@ class TestCodeEvalPropertiesValidation:
             with pytest.raises(ValidationError, match="too deeply nested"):
                 CodeEvalProperties(code=self.VALID_CODE)
 
+    def test_code_compiled_once_per_eval_config(self):
+        # EvalConfig re-runs the validators of a CodeEvalProperties it is given;
+        # a large scorer must still compile only once.
+        compiles: list[str] = []
+        real_compile = builtins.compile
+
+        def counting_compile(source, filename, *args, **kwargs):
+            if filename == "<code_eval>":
+                compiles.append(filename)
+            return real_compile(source, filename, *args, **kwargs)
+
+        with patch(
+            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
+        ):
+            props = CodeEvalProperties(code=self.VALID_CODE)
+            EvalConfig(name="c", config_type=EvalConfigType.v2, properties=props)
+            assert len(compiles) == 1
+            EvalConfig(
+                name="c",
+                config_type=EvalConfigType.v2,
+                properties={"type": "code_eval", "code": self.VALID_CODE},
+            )
+            assert len(compiles) == 2
+
+    def test_changed_code_is_validated_again(self):
+        props = CodeEvalProperties(code=self.VALID_CODE)
+        props.code = "def helper():\n    pass\n"
+        with pytest.raises(ValidationError, match="module-level 'score' function"):
+            EvalConfig(name="c", config_type=EvalConfigType.v2, properties=props)
+
     def test_nested_score_function_rejected(self):
         code = "def wrapper():\n    def score(output, trace, reference_data, task_input):\n        return {}\n"
         with pytest.raises(ValidationError, match="module-level 'score' function"):
@@ -5633,6 +5664,23 @@ class TestCodeEvalFileStorage:
 
         with pytest.raises(ValidationError, match="too large"):
             EvalConfig.load_from_file(config.path)
+
+    def test_load_compiles_code_once(self, tmp_path):
+        config = _saved_code_eval_config(tmp_path)
+        compiles: list[str] = []
+        real_compile = builtins.compile
+
+        def counting_compile(source, filename, *args, **kwargs):
+            if filename == "<code_eval>":
+                compiles.append(filename)
+            return real_compile(source, filename, *args, **kwargs)
+
+        with patch(
+            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
+        ):
+            EvalConfig.load_from_file(config.path)
+
+        assert len(compiles) == 1
 
     def test_save_is_idempotent(self, tmp_path):
         config = _saved_code_eval_config(tmp_path, code=VALID_SCORE)
