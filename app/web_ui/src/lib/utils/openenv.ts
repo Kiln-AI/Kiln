@@ -5,6 +5,7 @@ import type {
   RunConfigProperties,
   RunOpenEnvServer,
 } from "$lib/types"
+import { isKilnAgentRunConfig } from "$lib/types"
 import { KilnError, createKilnError } from "$lib/utils/error_handlers"
 
 export const OPENENV_DOCS_URL =
@@ -197,6 +198,43 @@ export function openenv_misfit_note(
   // One kind of misfit today; the parameter names it for the caller.
   void misfit
   return `Uses another OpenEnv server. This eval's cases run in ${openenv_server_name}.`
+}
+
+/** The tool ids a run config lists directly. An MCP run config lists none. */
+export function run_config_tool_ids(properties: RunConfigProperties): string[] {
+  return isKilnAgentRunConfig(properties)
+    ? properties.tools_config?.tools ?? []
+    : []
+}
+
+/**
+ * Whether a run config that can run a grounded eval's cases still has results
+ * to come. Run All skips the ones that don't fit the eval's OpenEnv server, so
+ * their missing results are left out: no run can complete them.
+ */
+export function has_incomplete_fitting_results(
+  percent_complete: Record<string, number>,
+  run_configs: {
+    id?: string | null
+    run_config_properties: RunConfigProperties
+  }[],
+  eval_openenv_server_id: string | null | undefined,
+): boolean {
+  const misfit_ids = new Set(
+    run_configs
+      .filter(
+        (run_config) =>
+          openenv_misfit(
+            eval_openenv_server_id,
+            run_config_tool_ids(run_config.run_config_properties),
+          ) !== null,
+      )
+      .map((run_config) => run_config.id),
+  )
+  return Object.entries(percent_complete).some(
+    ([run_config_id, complete]) =>
+      !misfit_ids.has(run_config_id) && complete < 1.0,
+  )
 }
 
 /** A run config Run All left out because it doesn't fit the eval's OpenEnv server. */

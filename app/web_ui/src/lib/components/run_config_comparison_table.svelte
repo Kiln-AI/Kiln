@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Eval, Task, TaskRunConfig, EvalResultSummary } from "$lib/types"
-  import { isKilnAgentRunConfig } from "$lib/types"
   import RunConfigSummary from "$lib/ui/run_config_component/run_config_summary.svelte"
   import OutputTypeTablePreview from "$lib/components/output_type_table_preview.svelte"
   import RunEval from "$lib/components/run_eval.svelte"
@@ -9,7 +8,12 @@
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
   import Warning from "$lib/ui/warning.svelte"
   import type { KilnError } from "$lib/utils/error_handlers"
-  import { openenv_misfit, openenv_misfit_note } from "$lib/utils/openenv"
+  import {
+    has_incomplete_fitting_results,
+    openenv_misfit,
+    openenv_misfit_note,
+    run_config_tool_ids,
+  } from "$lib/utils/openenv"
   import { create_openenv_server_loader } from "$lib/utils/openenv_server_property"
 
   export let project_id: string
@@ -48,11 +52,10 @@
     eval_openenv_server_id: string | null | undefined,
     eval_openenv_server_name: string,
   ): string | null {
-    const properties = task_run_config.run_config_properties
-    const tool_ids = isKilnAgentRunConfig(properties)
-      ? properties.tools_config?.tools ?? []
-      : []
-    const misfit = openenv_misfit(eval_openenv_server_id, tool_ids)
+    const misfit = openenv_misfit(
+      eval_openenv_server_id,
+      run_config_tool_ids(task_run_config.run_config_properties),
+    )
     return misfit ? openenv_misfit_note(misfit, eval_openenv_server_name) : null
   }
 
@@ -73,17 +76,17 @@
 
   function show_incomplete_warning(
     score_summary: EvalResultSummary | null,
+    run_configs: TaskRunConfig[],
+    eval_openenv_server_id: string | null | undefined,
   ): boolean {
     if (!score_summary?.run_config_percent_complete) {
       return false
     }
-
-    const values = Object.values(score_summary.run_config_percent_complete)
-    const minComplete =
-      values.length > 0
-        ? values.reduce((min, val) => Math.min(min, val), 1.0)
-        : 1.0
-    return minComplete < 1.0
+    return has_incomplete_fitting_results(
+      score_summary.run_config_percent_complete,
+      run_configs,
+      eval_openenv_server_id,
+    )
   }
 </script>
 
@@ -154,7 +157,7 @@
   {/if}
 
   <!-- Warn the user if some evals are incomplete -->
-  {#if show_incomplete_warning(score_summary)}
+  {#if show_incomplete_warning(score_summary, sorted_task_run_configs, evaluator.openenv_server_id)}
     <div class="mb-4">
       <button
         class="tooltip tooltip-top cursor-pointer"

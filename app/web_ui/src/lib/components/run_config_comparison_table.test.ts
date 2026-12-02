@@ -287,6 +287,45 @@ describe("RunConfigComparisonTable on a grounded eval", () => {
     expect(container.querySelector("a.btn")?.textContent).toContain("Run Eval")
   })
 
+  describe("the incomplete-results warning", () => {
+    const foreign_tool = "kiln_tool::openenv::server_2::t"
+
+    function withTwoConfigs(fits_complete: number) {
+      const fits = runConfigWithTools("fits", [own_tool])
+      const foreign = runConfigWithTools("foreign", [foreign_tool])
+      const summary = makeSummary("fits", 0, 1, fits_complete)
+      summary.run_config_percent_complete = {
+        fits: fits_complete,
+        foreign: 0,
+      }
+      return {
+        ...baseProps(summary),
+        evaluator: makeEval({ openenv_server_id: "server_1" }),
+        sorted_task_run_configs: [fits, foreign],
+      }
+    }
+
+    function incompleteWarning(container: HTMLElement): Element | null {
+      return container.querySelector("[data-tip^='Running evals will update']")
+    }
+
+    it("leaves out a run config on another server, which Run All skips", () => {
+      load_openenv_server.mockResolvedValue({ name: "World" })
+      const { container } = render(RunConfigComparisonTable, {
+        props: withTwoConfigs(1.0),
+      })
+      expect(incompleteWarning(container)).toBeNull()
+    })
+
+    it("still warns when a run config that fits has results to come", () => {
+      load_openenv_server.mockResolvedValue({ name: "World" })
+      const { container } = render(RunConfigComparisonTable, {
+        props: withTwoConfigs(0.5),
+      })
+      expect(incompleteWarning(container)).not.toBeNull()
+    })
+  })
+
   it("adds no note on an eval that isn't grounded", () => {
     const { container } = render(RunConfigComparisonTable, {
       props: {

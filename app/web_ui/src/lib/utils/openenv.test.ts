@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest"
-import type { OpenEnvServer } from "$lib/types"
+import type { OpenEnvServer, RunConfigProperties } from "$lib/types"
 import {
   skipped_run_configs_message,
+  has_incomplete_fitting_results,
   openenv_misfit,
   openenv_misfit_note,
   matching_preset_name,
@@ -447,5 +448,61 @@ describe("run_request_error", () => {
         message: { message: "Model refused", code: "model_error" },
       }).getMessage(),
     ).toBe("Unexpected error: Model refused")
+  })
+})
+
+describe("has_incomplete_fitting_results", () => {
+  const own = "kiln_tool::openenv::server_1::append_note"
+  const other = "kiln_tool::openenv::server_2::append_note"
+  const run_config = (id: string, tools: string[]) => ({
+    id,
+    run_config_properties: {
+      type: "kiln_agent" as const,
+      model_name: "gpt_5_4_nano",
+      model_provider_name: "openai" as const,
+      prompt_id: "simple_prompt_builder",
+      structured_output_mode: "default" as const,
+      tools_config: { tools },
+    } as RunConfigProperties,
+  })
+
+  it("ignores a run config on another OpenEnv server, which Run All skips", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { fits: 1.0, plain: 1.0, foreign: 0 },
+        [
+          run_config("fits", [own]),
+          run_config("plain", []),
+          run_config("foreign", [other]),
+        ],
+        "server_1",
+      ),
+    ).toBe(false)
+  })
+
+  it("reports a fitting run config with results still to come", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { fits: 0.5, foreign: 0 },
+        [run_config("fits", [own]), run_config("foreign", [other])],
+        "server_1",
+      ),
+    ).toBe(true)
+  })
+
+  it("counts every run config on an eval that isn't grounded", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { a: 1.0, b: 0.2 },
+        [run_config("a", [own]), run_config("b", [other])],
+        null,
+      ),
+    ).toBe(true)
+  })
+
+  it("counts a run config the table doesn't list, such as a fine-tune's", () => {
+    expect(
+      has_incomplete_fitting_results({ finetune_rc: 0.5 }, [], "server_1"),
+    ).toBe(true)
   })
 })
