@@ -1,7 +1,7 @@
 ---
 description: Create custom fine-tuned models for your use case
 icon: radio-tuner
-online_url: https://docs.kiln.tech/docs/fine-tuning
+online_url: https://docs.kiln.app/docs/fine-tuning
 ---
 
 # Fine Tuning

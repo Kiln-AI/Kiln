@@ -1,7 +1,7 @@
 ---
 description: How to use our prompt generators, or create your own prompt
 icon: pen-to-square
-online_url: https://docs.kiln.tech/docs/prompts
+online_url: https://docs.kiln.app/docs/prompts
 ---
 
 # Prompts

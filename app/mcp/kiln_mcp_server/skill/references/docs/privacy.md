@@ -1,7 +1,7 @@
 ---
 description: Kiln is private by design
 icon: shield-keyhole
-online_url: https://docs.kiln.tech/docs/privacy
+online_url: https://docs.kiln.app/docs/privacy
 ---
 
 # Privacy

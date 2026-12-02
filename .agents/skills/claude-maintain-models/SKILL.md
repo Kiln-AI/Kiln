@@ -257,6 +257,7 @@ For each new model, write `agent_notes` and the model `tags`, then run the `curr
 - A minimal note with `Description:` and `Lineup:` from the lab's own model page or announcement. These two lines need no benchmark source.
 - The `current` tag, when it is the newest release at its lab's price level. `current` is mechanical: it needs only the release date, not a benchmark.
 - A `Superseded by:` line on the predecessor, when the `current` tag moves.
+- A fix to the predecessor's `editorial_notes`, when the `current` tag moves and those notes call it the newest, latest or top model.
 
 Other note lines (Strengths, Behavior, etc.) need an independent source; when none supports a line, leave it out and say so in the PR. Set tags are different: the set review below is required for every new model. The cost-band sets (`recommended`, `top_value`, `top_open`) and `top_fast` use Artificial Analysis numbers; without an AA cost per task, the three cost-band sets are deferred, and `top_fast` takes the model only as a faster serving of a model in `top_open` or `recommended`. `top_on_device` and `top_writing` do not need AA: they use device fit and a writing source. Say in **Set review** which source each decision used, or that none was found.
 
@@ -428,8 +429,9 @@ Procedure when a model is added:
 1. Find the `current` model from the same lab at the same price level.
 2. Remove its `current` tag.
 3. Add a `Superseded by:` line to its note, naming the new model and why in a few words.
-4. Tag the new model `current`.
-5. Skip this if the new model is at a different price level. No other records change.
+4. Read its `editorial_notes` (the text people see on the models page). If they call it the newest, latest or top model, rewrite that part to name its generation instead, for example "Z.ai's flagship in the GLM 5.3 generation". Do the same for its serving variants. CodeRabbit flags this in review when it is missed.
+5. Tag the new model `current`.
+6. Skip this if the new model is at a different price level. No other records change.
 
 Rules:
 

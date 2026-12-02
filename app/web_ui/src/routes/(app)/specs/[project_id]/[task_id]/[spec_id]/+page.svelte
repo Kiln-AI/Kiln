@@ -539,7 +539,7 @@
     title={`Eval: ${spec?.name ? `${spec.name}` : ""}`}
     subtitle="Automatically measures how well your task performs."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/evals-and-specs"
+    sub_subtitle_link="https://docs.kiln.app/docs/evals-and-specs"
     breadcrumbs={[
       {
         label: "Evals",

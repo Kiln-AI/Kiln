@@ -354,7 +354,7 @@
   title="Optimize"
   subtitle="Find the best way to run your task."
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/optimizers"
+  sub_subtitle_link="https://docs.kiln.app/docs/optimizers"
 >
   {#if loading}
     <div class="w-full min-h-[50vh] flex justify-center items-center">

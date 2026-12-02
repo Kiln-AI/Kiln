@@ -230,7 +230,7 @@
     title="Tools"
     subtitle="Connect your project to tools such as RAG systems, Kiln Tasks, and MCP servers"
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp"
+    sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp"
     breadcrumbs={[
       {
         label: "Optimize",
