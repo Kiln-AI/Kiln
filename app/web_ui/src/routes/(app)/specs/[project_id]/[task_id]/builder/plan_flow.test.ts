@@ -1166,6 +1166,7 @@ describe("refine_after_drops_confirm", () => {
   it("says the generated conversations and review progress go, from the review", () => {
     expect(
       refine_after_drops_confirm({
+        is_multi_turn: true,
         has_driven_results: true,
         conversations: 18,
         plan_edited: false,
@@ -1178,6 +1179,7 @@ describe("refine_after_drops_confirm", () => {
   it("reads in the singular for one conversation", () => {
     expect(
       refine_after_drops_confirm({
+        is_multi_turn: true,
         has_driven_results: true,
         conversations: 1,
         plan_edited: true,
@@ -1188,6 +1190,7 @@ describe("refine_after_drops_confirm", () => {
   it("names only the plan when nothing was driven", () => {
     expect(
       refine_after_drops_confirm({
+        is_multi_turn: true,
         has_driven_results: false,
         conversations: 0,
         plan_edited: false,
@@ -1197,6 +1200,7 @@ describe("refine_after_drops_confirm", () => {
     )
     expect(
       refine_after_drops_confirm({
+        is_multi_turn: true,
         has_driven_results: false,
         conversations: 0,
         plan_edited: true,
@@ -1204,6 +1208,48 @@ describe("refine_after_drops_confirm", () => {
     ).toBe(
       `Are you sure you want to discard the current items, including the ones you removed? ${RECHECK} This cannot be undone.`,
     )
+  })
+
+  describe("on a single-turn build", () => {
+    const SINGLE_TURN_RECHECK =
+      "Every input in the new plan is checked against your OpenEnv server again."
+
+    it("names test runs, not conversations, and no simulated user", () => {
+      const warning = refine_after_drops_confirm({
+        is_multi_turn: false,
+        has_driven_results: true,
+        conversations: 12,
+        plan_edited: false,
+      })
+      expect(warning).toBe(
+        `Refining the plan discards your 12 generated test runs and any review progress. ${SINGLE_TURN_RECHECK} This cannot be undone.`,
+      )
+      expect(warning).not.toContain("simulated user")
+    })
+
+    it("reads in the singular for one test run", () => {
+      expect(
+        refine_after_drops_confirm({
+          is_multi_turn: false,
+          has_driven_results: true,
+          conversations: 1,
+          plan_edited: false,
+        }),
+      ).toContain("discards your 1 generated test run and any")
+    })
+
+    it("names only the plan when nothing was driven", () => {
+      expect(
+        refine_after_drops_confirm({
+          is_multi_turn: false,
+          has_driven_results: false,
+          conversations: 0,
+          plan_edited: false,
+        }),
+      ).toBe(
+        `Are you sure you want to discard the current items? ${SINGLE_TURN_RECHECK} This cannot be undone.`,
+      )
+    })
   })
 })
 

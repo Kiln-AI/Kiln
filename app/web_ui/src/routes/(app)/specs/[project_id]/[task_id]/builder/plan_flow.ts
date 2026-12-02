@@ -497,29 +497,39 @@ export function new_plan_confirm(state: {
     : `Are you sure you want to discard the current ${plan_noun}? This cannot be undone.`
 }
 
-const GROUNDING_RECHECK =
-  "Every item in the new plan gets a new simulated user and is checked against your OpenEnv server again."
+// A single-turn build has no simulated users: its plan items are inputs, and
+// its driven results are test runs.
+function grounding_recheck(is_multi_turn: boolean): string {
+  return is_multi_turn
+    ? "Every item in the new plan gets a new simulated user and is checked against your OpenEnv server again."
+    : "Every input in the new plan is checked against your OpenEnv server again."
+}
 
-// The Refine Plan dialog's warning when it opens because planned
-// conversations were dropped: from the review's notice, where the driven
-// conversations and the review go with the plan, or from Step 4 when every
-// conversation dropped and nothing was driven.
+// The Refine Plan dialog's warning when it opens because planned items were
+// dropped: from the review's notice, where the driven results and the review
+// go with the plan, or from Step 4 when too much dropped and nothing was
+// driven.
 export function refine_after_drops_confirm(state: {
+  is_multi_turn: boolean
   has_driven_results: boolean
   conversations: number
   plan_edited: boolean
   plan_noun?: string
 }): string {
+  const recheck = grounding_recheck(state.is_multi_turn)
   if (state.has_driven_results) {
-    const conversations = `${state.conversations} generated conversation${
+    const result_noun = state.is_multi_turn
+      ? "generated conversation"
+      : "generated test run"
+    const results = `${state.conversations} ${result_noun}${
       state.conversations === 1 ? "" : "s"
     }`
-    return `Refining the plan discards your ${conversations} and any review progress. ${GROUNDING_RECHECK} This cannot be undone.`
+    return `Refining the plan discards your ${results} and any review progress. ${recheck} This cannot be undone.`
   }
   const plan_noun = state.plan_noun ?? "items"
   return `Are you sure you want to discard the current ${plan_noun}${
     state.plan_edited ? ", including the ones you removed" : ""
-  }? ${GROUNDING_RECHECK} This cannot be undone.`
+  }? ${recheck} This cannot be undone.`
 }
 
 // ── Abortable plan requests ──────────────────────────────────────────────
