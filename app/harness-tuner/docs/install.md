@@ -83,7 +83,7 @@ on its own.
 
 ## 2. The package
 
-**Install.** From any folder:
+For the integrated tuner, follow [From a clone](#from-a-clone). To install the published standalone tuner from any folder:
 
 ```
 uv tool install harness-tuner
@@ -124,8 +124,7 @@ while a run is live: its later sessions then fail
 ([limitations.md](limitations.md#operational)). For long runs, install the
 tool.
 
-**What a run starts.** Each agent session's MCP config starts the **loop
-gateway**, the agents' only access to Kiln, with the interpreter that runs the
+**What a run starts.** With the default gateway connection, each agent's MCP config starts the **loop gateway**, the agents' only access to Kiln, with the interpreter that runs the
 tuner: `<python> -P -m kiln_harness_tuner.gateway.server --role <role> …`. The
 builder and the probe also get the skill installer, started the same way. So
 no `uv`, no checkout and none of the tuner's commands has to be on the `PATH`
@@ -145,12 +144,11 @@ agents never have it: their Kiln tools are `mcp__kiln_harness_tuner_gateway__…
 
 ### From a clone
 
-Contributors run the tuner from a clone, in the development environment that
-`uv sync` builds:
+Clone Kiln and run the tuner from the repository root:
 
 ```
-git clone https://github.com/Kiln-AI/harness-tuner.git
-cd harness-tuner
+git clone https://github.com/Kiln-AI/Kiln.git
+cd Kiln
 uv sync
 uv run harness-tuner --help
 ```
@@ -158,9 +156,7 @@ uv run harness-tuner --help
 The last command prints the usage block. A failure here is almost always
 section 1: an interpreter below the floor, or `uv` not on `PATH`.
 
-A run from a clone reads the agents' files from
-`src/kiln_harness_tuner/agent_files/` and keeps its state in the same folder
-as an installed tuner. No code looks for the clone.
+Gateway runs load bundled agent files from the tuner package. For a Kiln MCP comparison, start the development server with tuner job connections enabled. The agents then read their role files from Kiln with `kiln_skill`. See [Compare the gateway and Kiln MCP](agent-cli.md#compare-the-gateway-and-kiln-mcp) for setup and verification.
 
 ## 3. A running Kiln studio server
 
@@ -174,11 +170,7 @@ folder of the project that the server has open. The loop defaults to
 into every agent's MCP configuration, so the orchestrator and its agents always
 agree.
 
-**This repository does not ship that server, and it is not a Python package you
-can install from here.** It is part of Kiln itself. The addresses below are not
-chosen by this document — they are what `kiln-ai`, this package's own
-dependency, declares in its distribution metadata, and you can read them back
-off your own install:
+The Kiln workspace includes the studio server. Start it from the repository root with `make dev`, or download the Kiln desktop app from [kiln.app](https://kiln.app). The published `kiln-ai` package also lists the project links:
 
 ```
 uvx --from harness-tuner python -c "from importlib.metadata import metadata; \

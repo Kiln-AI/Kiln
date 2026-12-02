@@ -4,7 +4,7 @@ status: draft
 
 # Implementation plan
 
-The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. Phase 1b is complete. The human-run phase 1 demo comparison is still open. See the [phase 1 trial](phase_1_trial.md) for the baseline. Release A preserves that gateway baseline. Release B switches the loop agents to Kiln’s MCP server after the owner reviews their behavior.
+The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. Phase 1b is complete. The Claude Code gateway and Kiln MCP demo runs are complete. The Codex and OpenCode comparisons remain open. See the [phase 1 trial](phase_1_trial.md) for the matched results. Release A preserves that gateway baseline. Release B switches the loop agents to Kiln’s MCP server after the owner reviews their behavior.
 
 | Phase | Deliverable | Acceptance |
 |---|---|---|
