@@ -864,6 +864,8 @@ class TestSingleTurn:
     async def test_a_multi_turn_result_twice_in_single_turn_mode_is_dropped(
         self, ground, scripted_model
     ):
+        # The single-turn answer schema requires input, so it refuses a multi-turn
+        # result before problem_for's mode check, which test_models covers directly.
         scripted_model.script(
             model_reply(None, start()),
             model_reply(json.dumps(result(), ensure_ascii=False)),
@@ -872,7 +874,7 @@ class TestSingleTurn:
         outcome = await ground(
             SINGLE_TURN_CASE,
             eval_context=SINGLE_TURN_CONTEXT.model_copy(update={"input_schema": None}),
-            answer_style="submit_result",
         )
         assert outcome.status == "dropped"
         assert outcome.drop_reason == DropReason.invalid_output
+        assert "'input' is a required property" in (outcome.drop_detail or "")

@@ -109,6 +109,8 @@ async def test_yields_each_case_then_the_totals(batch, session_manager):
     assert finished.usage_complete
     progress = events[:-1]
     assert all(isinstance(event, CaseGrounded) for event in progress)
+    # One frame per case: the mapping below would fold a duplicate into one entry.
+    assert len(progress) == 3
     assert {event.case_index: event.outcome for event in progress} == {  # type: ignore[union-attr]
         0: outcomes["scenario 0"],
         1: outcomes["scenario 1"],

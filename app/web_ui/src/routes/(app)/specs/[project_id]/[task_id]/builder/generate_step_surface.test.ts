@@ -47,6 +47,16 @@ function function_body(signature: string): string {
   return region(signature, "\n  }")
 }
 
+// Asserts both anchors are in `text`, `first` before `second`. A bare
+// indexOf comparison passes when an anchor is missing, because -1 sorts first.
+function expect_in_order(text: string, first: string, second: string): void {
+  const first_at = text.indexOf(first)
+  const second_at = text.indexOf(second)
+  expect(first_at, `missing: ${first}`).toBeGreaterThan(-1)
+  expect(second_at, `missing: ${second}`).toBeGreaterThan(-1)
+  expect(first_at).toBeLessThan(second_at)
+}
+
 // How many times a symbol is named on the page — the entrance count for a
 // drive function (its own definition plus its legitimate callers).
 function mentions(symbol: string): number {
@@ -390,8 +400,10 @@ describe("the turns knob", () => {
     // the stepper re-quotes the run before the user spends on it, even though
     // nothing is committed until submit.
     const dialog = normalize(drive_settings_dialog)
-    expect(dialog.indexOf("Max turns per conversation")).toBeLessThan(
-      dialog.indexOf("warning_message={drive_cost_message}"),
+    expect_in_order(
+      dialog,
+      "Max turns per conversation",
+      "warning_message={drive_cost_message}",
     )
     expect(contains("turns_per_case: staged_drive_turns_per_case,")).toBe(true)
     expect(
@@ -732,9 +744,7 @@ describe("Refine Plan dialog", () => {
     // returns before the clear below, so Retry re-sends what was asked for.
     const plan = function_body("async function on_plan_batch() {")
     expect(plan).toContain('pending_plan_steer = ""')
-    expect(plan.indexOf("batch_plan = planned")).toBeLessThan(
-      plan.indexOf('pending_plan_steer = ""'),
-    )
+    expect_in_order(plan, "batch_plan = planned", 'pending_plan_steer = ""')
   })
 
   it("discards a picked size when the dialog closes without submitting", () => {
@@ -764,8 +774,10 @@ describe("Refine Plan dialog", () => {
     // The header's Data Guide button can change the guide while a plan is on
     // screen; a new plan must not be drafted under the copy loaded earlier.
     const open = function_body("async function open_new_plan_dialog() {")
-    expect(open.indexOf("await refresh_data_guide()")).toBeLessThan(
-      open.indexOf("use_data_guide_draft = use_data_guide"),
+    expect_in_order(
+      open,
+      "await refresh_data_guide()",
+      "use_data_guide_draft = use_data_guide",
     )
     // The refresh must not cancel other requests through the copilot signal.
     expect(function_body("async function refresh_data_guide()")).not.toContain(
@@ -1271,9 +1283,11 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     )
     expect(generating).toBeGreaterThan(0)
     expect(grounding).toBeGreaterThan(generating)
-    expect(
-      drive.indexOf('generation_phase = "running_pipeline"'),
-    ).toBeGreaterThan(drive.indexOf("await cases_for_plan("))
+    expect_in_order(
+      drive,
+      "await cases_for_plan(",
+      'generation_phase = "running_pipeline"',
+    )
   })
 
   it("reuses the grounded set only for the same server, model, thinking level and guide", () => {
@@ -1311,13 +1325,11 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   it("drives the cases that fit, keeping the drops with the grounded set", () => {
     const r = normalize(resolve_cases)
     expect(r).toContain(
-      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, cases.length, ) ) { grounding_stop = { drops: outcome.drops, planned: cases.length } return null }",
+      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, approved_prompts.length, ) ) { grounding_stop = { drops: outcome.drops, planned: approved_prompts.length, } return null }",
     )
     // The stop comes before the grounded set is cached and returned, so a
     // batch Refine Plan would discard is never driven or judged.
-    expect(r.indexOf("grounding_stop = {")).toBeLessThan(
-      r.indexOf("cached_grounded_cases = {"),
-    )
+    expect_in_order(r, "grounding_stop = {", "cached_grounded_cases = {")
     expect(r).toContain(
       "return { cases: outcome.grounded, grounding_drops: outcome.drops.length }",
     )
@@ -1328,9 +1340,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     // drive's results stay as they were.
     const d = normalize(drive)
     expect(d).toContain("if (resolved === null) return")
-    expect(d.indexOf("await cases_for_plan(")).toBeLessThan(
-      d.indexOf("drive_committed = true"),
-    )
+    expect_in_order(d, "await cases_for_plan(", "drive_committed = true")
     // The drops count as planned-for, not failed, so no stop screen follows.
     expect(d).toContain(
       "planned_cases = approved_prompts.length - drive_grounding_drops",
@@ -1420,8 +1430,10 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         function_body("function refine_plan_from_notice() {"),
       )
       expect(refine).toContain("mark_dropped_notice_seen()")
-      expect(refine.indexOf("history.back()")).toBeLessThan(
-        refine.indexOf("open_refine_plan_after_drops(drops)"),
+      expect_in_order(
+        refine,
+        "history.back()",
+        "open_refine_plan_after_drops(drops)",
       )
       expect(contains("on_refine_plan={refine_plan_from_notice}")).toBe(true)
     })
@@ -1435,9 +1447,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
 
     it("are cleared once a plan lands, not when one starts", () => {
       const plan = function_body("async function on_plan_batch() {")
-      expect(plan.indexOf(clear)).toBeGreaterThan(
-        plan.indexOf("batch_plan = planned"),
-      )
+      expect_in_order(plan, "batch_plan = planned", clear)
     })
 
     it("are cleared when the user leaves the step", () => {
@@ -1461,11 +1471,9 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     const guidance = normalize(function_body("async function plan_guidance("))
     expect(guidance).toContain("reset_arguments_section(")
     expect(guidance).toContain("dropped_cases_section(pending_retry_drops)")
-    const guide = guidance.indexOf(
-      "data_guide_section(use_data_guide ? data_guide_text : null)",
-    )
-    expect(guide).toBeGreaterThan(guidance.indexOf("reset_arguments_section("))
-    expect(guide).toBeLessThan(guidance.indexOf("dropped_cases_section("))
+    const guide = "data_guide_section(use_data_guide ? data_guide_text : null)"
+    expect_in_order(guidance, "reset_arguments_section(", guide)
+    expect_in_order(guidance, guide, "dropped_cases_section(")
     expect(guidance).toContain("const openenv = openenv_server_id !== null")
     expect(guidance).toContain(
       "multiturn_plan_guidance(spec_text(), { openenv }) : single_turn_plan_guidance(spec_text(), { openenv }),",
@@ -1486,9 +1494,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
       expect(d).toContain(
         "items = single_turn_items_from_cases(resolved.cases) planned_inputs -= resolved.grounding_drops",
       )
-      expect(d.indexOf("await cases_for_plan(")).toBeLessThan(
-        d.indexOf("drive_committed = true"),
-      )
+      expect_in_order(d, "await cases_for_plan(", "drive_committed = true")
       expect(d).toContain("...single_turn_pipeline_inputs(drive_plan.items),")
     })
 
