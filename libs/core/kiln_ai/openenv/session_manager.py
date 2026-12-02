@@ -500,8 +500,10 @@ class OpenEnvSessionManager:
             async with session.lock:
                 data = await self._request(session.ws, {"type": "state"}, "state")
         finally:
-            await self._end_session(session.ws)
-            session.slots.held -= 1
+            try:
+                await self._end_session(session.ws)
+            finally:
+                session.slots.held -= 1
         state: dict[str, JsonValue] = {str(k): v for k, v in data.items()}
         return episode.model_copy(update={"final_state": state})
 

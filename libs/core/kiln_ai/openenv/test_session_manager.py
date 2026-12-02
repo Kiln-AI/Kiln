@@ -771,6 +771,22 @@ class TestSessionLimit:
         assert slots.held == 0
         await session.ws.close()
 
+    @pytest.mark.parametrize("close", ["end_episode", "release"])
+    async def test_a_cancelled_close_frees_the_slot(
+        self, session_manager, remote_openenv_server, close
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[episode.episode_id]
+        slots = session_manager._slots[remote_openenv_server.id]
+        assert slots.held == 1
+        with patch.object(
+            session_manager, "_end_session", side_effect=asyncio.CancelledError()
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await getattr(session_manager, close)(episode)
+        assert slots.held == 0
+        await session.ws.close()
+
     @pytest.mark.parametrize(
         "close", ["end_episode", "release", "forget", "session_failure"]
     )
