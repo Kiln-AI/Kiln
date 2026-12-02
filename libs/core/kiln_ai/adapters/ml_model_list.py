@@ -365,6 +365,7 @@ class ModelName(str, Enum):
     bytedance_seed_1_6 = "bytedance_seed_1_6"
     bytedance_seed_1_6_flash = "bytedance_seed_1_6_flash"
     arcee_trinity_large_thinking = "arcee_trinity_large_thinking"
+    stepfun_step5 = "stepfun_step5"
     stepfun_step5_preview = "stepfun_step5_preview"
     stepfun_step3_7_flash = "stepfun_step3_7_flash"
     stepfun_step3 = "stepfun_step3"
@@ -13195,6 +13196,43 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # StepFun Step 5
+    KilnModel(
+        family=ModelFamily.stepfun,
+        name=ModelName.stepfun_step5,
+        friendly_name="StepFun Step 5",
+        agent_notes=(
+            "Description: StepFun's flagship model for agentic work, coding and professional tasks, a sparse mixture-of-experts model with 600B total and 27B active parameters.\n"
+            "Lineup: StepFun's line includes Step3.7 Flash and Step 5. Step 5 is the higher tier and the full release after Step 5 Preview."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="stepfun/step-5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+            ),
+        ],
+    ),
     # StepFun Step 5 Preview
     KilnModel(
         family=ModelFamily.stepfun,
@@ -13202,9 +13240,9 @@ built_in_models: List[KilnModel] = [
         friendly_name="StepFun Step 5 Preview",
         agent_notes=(
             "Description: StepFun's flagship preview model.\n"
-            "Lineup: StepFun's line includes Step3.7 Flash and Step5 Preview. Step5 is the higher tier."
+            "Lineup: StepFun's line includes Step3.7 Flash and Step5 Preview. Step5 is the higher tier.\n"
+            "Superseded by: StepFun Step 5, the full release of the same flagship tier."
         ),
-        tags=["current"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
