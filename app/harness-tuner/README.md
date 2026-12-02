@@ -14,7 +14,7 @@
 </h3>
 
 <p align="center">
-  <a href="https://github.com/Kiln-AI/harness-tuner/actions/workflows/ci.yml"><img src="https://github.com/Kiln-AI/harness-tuner/actions/workflows/ci.yml/badge.svg" alt="CI: Build and Test"></a>
+  <a href="https://github.com/Kiln-AI/Kiln/actions/workflows/build_and_test.yml"><img src="https://github.com/Kiln-AI/Kiln/actions/workflows/build_and_test.yml/badge.svg" alt="CI: Build and Test"></a>
   <a href="https://pypi.org/project/harness-tuner/"><img src="https://img.shields.io/pypi/v/harness-tuner" alt="PyPI"></a>
 </p>
 
@@ -39,7 +39,7 @@ It tries different methods, not just different words: one big prompt or skills, 
 
 ## How it works
 
-<!-- TODO(img): loop diagram. Start from the mermaid flowchart in docs/how-it-works.md. -->
+[See the tuning loop diagram.](docs/how-it-works.md#the-path-of-a-run)
 
 - **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what not to touch, in plain English.
 - **Many goals, not one number.** Bring all your evals. It tracks every one.
@@ -54,16 +54,19 @@ It tries different methods, not just different words: one big prompt or skills, 
 
 ## Optimize the demo project
 
+Run this from the Kiln repository root.
+
 Copies a small moderation task, which ships with the tuner, into a new folder, adds it to Kiln, and tunes it: 624 labelled forum posts, and an eval. The baseline prompt doesn't know the forum's house rules, so there's plenty to find and fix.
 
 > Requires adding an OpenRouter API key to Kiln. The harness-tuner run will cost about $2.
 
 ```
-uv tool install harness-tuner
-harness-tuner --demo
+uv run harness-tuner --demo-project
 ```
 
 ## Quickstart
+
+From this checkout, run `uv run harness-tuner` at the Kiln repository root. To run the published standalone tuner instead, use the following commands.
 
 ```
 uv tool install harness-tuner
@@ -72,7 +75,7 @@ harness-tuner
 
 It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.app](https://kiln.app)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
 
-It works in waves until the budget or the clock runs out, wraps up, then writes a report and prints where it is. Details: [docs/your-own-task.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/your-own-task.md).
+It works in waves until the budget or the clock runs out, wraps up, then writes a report and prints where it is. Details: [docs/your-own-task.md](docs/your-own-task.md).
 
 ## What you need
 
@@ -82,9 +85,9 @@ It works in waves until the budget or the clock runs out, wraps up, then writes 
 - **Your model provider keys,** stored in Kiln. Used for running the agent being tuned, and evals.
 - **[uv](https://docs.astral.sh/uv/),** to install it.
 
-Missing something? [docs/install.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/install.md) has a check and a fix for each requirement.
+Missing something? [docs/install.md](docs/install.md) has a check and a fix for each requirement.
 
-Harness Tuner is free and open source, but it needs LLM API calls. See [docs/costs.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md) for details.
+Harness Tuner is free and open source, but it needs LLM API calls. See [docs/costs.md](docs/costs.md) for details.
 
 ## Works with Kiln and Seahaven
 
@@ -190,23 +193,23 @@ Harness Tuner does several things to keep costs down:
 - **No wasted runs:** if your evals can't detect a real win, it says so before spending anything.
 - **Subscription agents:** the tuner's own agents run on your existing Claude Code, Codex or OpenCode subscription. It uses some of your quota, but that's usually much cheaper than per-token billing.
 
-Evals need direct API access and can't run on a coding agent subscription, so their tokens bill to your provider keys in Kiln. Details: [docs/costs.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md).
+Evals need direct API access and can't run on a coding agent subscription, so their tokens bill to your provider keys in Kiln. Details: [docs/costs.md](docs/costs.md).
 
 </details>
 
 ## Docs
 
-- [How it works](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/how-it-works.md): the whole loop, with a diagram.
-- [Install](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/install.md): every requirement, with a check and a fix for each.
-- [Concepts](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/concepts.md): waves, experiments, splits and the promotion gate. Read it before your first run's report.
-- [Your own task](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/your-own-task.md): what your task needs, and how the first run starts.
-- [CLI reference](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/cli.md): every command and flag.
-- [Objectives and models](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/objectives.md): what to optimize, and which models it may use.
-- [Costs](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md): estimate a run before you start it.
-- [Limitations](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/limitations.md): what it doesn't do. Read it before planning a long run.
-- [Architecture](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/architecture.md): the wave loop, the gate, measurement, memory and the sandbox.
-- [Agents](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/agents.md): the eleven agent roles and what each one does.
-- [Agent CLIs](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/agent-cli.md): how it runs on Claude Code, Codex and OpenCode.
+- [How it works](docs/how-it-works.md): the whole loop, with a diagram.
+- [Install](docs/install.md): every requirement, with a check and a fix for each.
+- [Concepts](docs/concepts.md): waves, experiments, splits and the promotion gate. Read it before your first run's report.
+- [Your own task](docs/your-own-task.md): what your task needs, and how the first run starts.
+- [CLI reference](docs/cli.md): every command and flag.
+- [Objectives and models](docs/objectives.md): what to optimize, and which models it may use.
+- [Costs](docs/costs.md): estimate a run before you start it.
+- [Limitations](docs/limitations.md): what it doesn't do. Read it before planning a long run.
+- [Architecture](docs/architecture.md): the wave loop, the gate, measurement, memory and the sandbox.
+- [Agents](docs/agents.md): the eleven agent roles and what each one does.
+- [Agent CLIs](docs/agent-cli.md): how it runs on Claude Code, Codex and OpenCode.
 
 ## Contributing
 
