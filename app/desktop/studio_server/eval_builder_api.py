@@ -46,6 +46,7 @@ from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.adapters.retry_classification import (
     is_batch_fatal_error,
     is_retryable_error,
+    is_transient_openenv_error,
     unwrap_kiln_run_error,
 )
 from kiln_ai.datamodel.basemodel import generate_model_id
@@ -54,14 +55,18 @@ from kiln_ai.datamodel.datamodel_enums import (
     StructuredOutputMode,
     TurnMode,
 )
-from kiln_ai.datamodel.openenv import OpenEnvEpisode
+from kiln_ai.datamodel.openenv import OpenEnvEpisode, OpenEnvServer
 from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.prompt_id import PromptGenerators
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task import Task
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
-from kiln_ai.openenv.session_manager import shared_session_manager
+from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
+from kiln_ai.openenv.session_manager import (
+    OpenEnvSessionManager,
+    shared_session_manager,
+)
 from kiln_ai.synthetic_user.case import SyntheticUserCase as RunnerCase
 from kiln_ai.synthetic_user.runner import (
     NUM_CASES_MAX,
@@ -71,6 +76,7 @@ from kiln_ai.synthetic_user.runner import (
     TurnCompletedEvent,
     run_cases_batch,
 )
+from kiln_ai.tools.openenv_tool import OpenEnvTool
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
     AsyncJobRunnerObserver,
@@ -1102,11 +1108,11 @@ def check_groundings_server(
     project: Project,
     run_config: KilnAgentRunConfigProperties,
     groundings: list[SingleTurnGroundingApi],
-) -> None:
-    """Reject grounded inputs whose OpenEnv server isn't the one the run config's
-    tools reach, before the stream opens."""
+) -> OpenEnvServer:
+    """The OpenEnv server grounded inputs run in. Rejects grounded inputs whose
+    server isn't the one the run config's tools reach, before the stream opens."""
     try:
-        check_grounded_servers(
+        return check_grounded_servers(
             project,
             run_config,
             [grounding.openenv_reset.openenv_server_id for grounding in groundings],
@@ -1175,10 +1181,17 @@ class SingleTurnPipelineRun(JudgeStreamBase):
         self._target_run_config, self._target_run_config_id = resolve_target_run_config(
             input, project_id, task_id
         )
-        if input.groundings is not None:
+        self._openenv_server: OpenEnvServer | None = (
             check_groundings_server(
                 project_from_id(project_id), self._target_run_config, input.groundings
             )
+            if input.groundings is not None
+            else None
+        )
+        # The server's tools, read on the first grounded case. A failed read isn't
+        # kept, so a retried case reads them again.
+        self._openenv_tools: dict[str, OpenEnvTool] | None = None
+        self._openenv_tools_lock = asyncio.Lock()
         # build_save_context returns None outside a git-synced request; fall
         # back the same way the runner does.
         self._save_context = save_context or default_save_context
@@ -1306,9 +1319,6 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                     skills=skills,
                     task_run_config_id=self._target_run_config_id,
                     default_tags=single_turn_drive_tags(self._batch_tag),
-                    openenv_reset_kwargs=grounding.openenv_reset.reset_kwargs
-                    if grounding is not None
-                    else None,
                 ),
             )
             # No app-level timeout: a hung provider call is bounded by the
@@ -1316,10 +1326,13 @@ class SingleTurnPipelineRun(JudgeStreamBase):
             # adapter's cap, so the invocation terminates structurally. The
             # watchdog makes a pathologically slow run visible in logs
             # without killing a healthy one.
-            async with log_if_slow(f"single_turn_pipeline: case {case_index}"):
-                run = await adapter.invoke(
-                    input=parsed_input, input_source=self._input_source()
-                )
+            async with self._case_episode(grounding) as episode_scope:
+                async with log_if_slow(f"single_turn_pipeline: case {case_index}"):
+                    run = await adapter.invoke(
+                        input=parsed_input, input_source=self._input_source()
+                    )
+            if episode_scope is not None:
+                run.openenv_episode = episode_scope.ended
             output = run.output.output if run.output is not None else None
             if not output:
                 raise _RunFailure(
@@ -1396,13 +1409,45 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                 # remains) and carries no message; name it so the
                 # case_failed frame isn't an empty string.
                 detail = "The model provider request timed out."
-            if is_retryable_error(e):
+            if is_retryable_error(e) or is_transient_openenv_error(e):
                 raise RetryableError(f"{type(cause).__name__}: {detail}") from e
             raise _RunFailure(
                 "unexpected_error",
                 f"{type(cause).__name__}: {detail}",
                 type(cause).__name__,
             ) from e
+
+    @contextlib.asynccontextmanager
+    async def _case_episode(
+        self, grounding: SingleTurnGroundingApi | None
+    ) -> AsyncIterator[EpisodeScope | None]:
+        """The episode a grounded case runs in, or None for an ungrounded case. The
+        pipeline opens it rather than the adapter: the adapter's own session fails at
+        once on a full server, and this one waits for a free session, as the
+        multi-turn drive and the eval runner do."""
+        if grounding is None or self._openenv_server is None:
+            yield None
+            return
+        manager = shared_session_manager()
+        tools = await self._openenv_server_tools(manager, self._openenv_server)
+        async with openenv_episode_scope(
+            manager,
+            self._openenv_server,
+            grounding.openenv_reset.reset_kwargs,
+            tools,
+        ) as scope:
+            yield scope
+
+    async def _openenv_server_tools(
+        self, manager: OpenEnvSessionManager, server: OpenEnvServer
+    ) -> dict[str, OpenEnvTool]:
+        async with self._openenv_tools_lock:
+            if self._openenv_tools is None:
+                await manager.refresh(server)
+                self._openenv_tools = {
+                    tool.name: tool for tool in await manager.list_tools(server)
+                }
+            return self._openenv_tools
 
     def _grounding(self, case_index: int) -> SingleTurnGroundingApi | None:
         groundings = self._input.groundings

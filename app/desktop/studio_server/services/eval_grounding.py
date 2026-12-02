@@ -83,10 +83,10 @@ def check_grounded_servers(
     project: Project,
     run_config: KilnAgentRunConfigProperties,
     openenv_server_ids: Sequence[str],
-) -> None:
+) -> OpenEnvServer:
     """Check that every grounded input names the one OpenEnv server the run config's
-    tools reach. Raises NoGroundingServerError otherwise: an input run on another
-    server would start an episode its tools never touch."""
+    tools reach, and return that server. Raises NoGroundingServerError otherwise: an
+    input run on another server would start an episode its tools never touch."""
     server = grounding_server(project, run_config)
     for position, server_id in enumerate(openenv_server_ids):
         if server_id != server.id:
@@ -94,6 +94,7 @@ def check_grounded_servers(
                 f"Input {position} is grounded in OpenEnv server {server_id}, but "
                 f"the run config's tools reach OpenEnv server {server.id}."
             )
+    return server
 
 
 async def grounding_frames(

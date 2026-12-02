@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -35,6 +36,7 @@ from kiln_ai.datamodel.run_config import (
 )
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType, TaskOutput
 from kiln_ai.datamodel.task_run import TaskRun
+from kiln_ai.openenv.session_manager import OpenEnvCapacityError
 from kiln_ai.synthetic_user.runner import NUM_CASES_MAX
 from kiln_ai.utils.async_job_runner import RETRY_BACKOFF_FACTOR
 from kiln_ai.utils.jinja_engine import _template_env
@@ -2615,10 +2617,9 @@ class TestSingleTurnPipeline:
         for call in single_turn_seams["judge"].await_args_list:
             assert call.kwargs["judge_guidance"] is None
 
-    def test_grounded_inputs_run_in_their_episode_and_judge_reads_guidance(
-        self, client, single_turn_request, single_turn_seams
-    ):
-        groundings = [
+    @staticmethod
+    def _groundings() -> list[dict]:
+        return [
             {
                 "openenv_reset": {
                     "openenv_server_id": "srv_1",
@@ -2628,40 +2629,121 @@ class TestSingleTurnPipeline:
             }
             for i in range(2)
         ]
+
+    @staticmethod
+    def _episode_seams(full_on_first_start: set[str] | None = None):
+        """Patch the session manager and the episode scope. Each scope records the
+        server, reset arguments and tools it was opened with, and ends on an episode
+        named for its fixture. A fixture in `full_on_first_start` finds the server
+        full the first time its episode starts."""
+        manager = Mock()
+        manager.refresh = AsyncMock()
+        tool = Mock()
+        tool.name = "get_stock"
+        manager.list_tools = AsyncMock(return_value=[tool])
+        scopes: list[dict] = []
+        still_full = set(full_on_first_start or ())
+
+        @contextlib.asynccontextmanager
+        async def fake_scope(scope_manager, server, reset_kwargs, tools):
+            fixture = reset_kwargs["fixture"]
+            scopes.append(
+                {
+                    "manager": scope_manager,
+                    "server": server,
+                    "fixture": fixture,
+                    "tools": tools,
+                }
+            )
+            if fixture in still_full:
+                still_full.discard(fixture)
+                raise OpenEnvCapacityError("The server is at capacity.")
+            scope = Mock()
+            scope.ended = f"episode in {fixture}"
+            yield scope
+
+        patches = contextlib.ExitStack()
+        patches.enter_context(
+            patch(f"{EVAL_BUILDER_API}.shared_session_manager", return_value=manager)
+        )
+        patches.enter_context(
+            patch(f"{EVAL_BUILDER_API}.openenv_episode_scope", new=fake_scope)
+        )
+        return patches, manager, scopes
+
+    def test_grounded_inputs_run_in_their_episode_and_judge_reads_guidance(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, manager, scopes = self._episode_seams()
         with (
+            episode_patches,
             patch(f"{EVAL_BUILDER_API}.project_from_id") as project_mock,
             patch(f"{EVAL_BUILDER_API}.check_grounded_servers") as check_mock,
         ):
             resp = client.post(
-                SINGLE_TURN_URL, json={**single_turn_request, "groundings": groundings}
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
             )
 
         assert resp.status_code == 200, resp.text
         (check_call,) = check_mock.call_args_list
         assert check_call.args[0] is project_mock.return_value
         assert check_call.args[2] == ["srv_1", "srv_1"]
-        kwargs_by_input = {
-            inv["input"]: inv["adapter_config"].openenv_reset_kwargs
+        # Each case runs in an episode the pipeline opened on the grounded server,
+        # so the adapter opens no session of its own.
+        server = check_mock.return_value
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_1",
+        ]
+        for scope in scopes:
+            assert scope["manager"] is manager
+            assert scope["server"] is server
+            assert list(scope["tools"]) == ["get_stock"]
+        # The server's tools are read once for the batch.
+        manager.refresh.assert_awaited_once_with(server)
+        manager.list_tools.assert_awaited_once_with(server)
+        assert [
+            inv["adapter_config"].openenv_reset_kwargs
             for inv in single_turn_seams["invocations"]
-        }
-        inputs = single_turn_request["inputs"]
-        assert kwargs_by_input == {
-            inputs[0]: {"fixture": "fixture_0"},
-            inputs[1]: {"fixture": "fixture_1"},
-        }
+        ] == [None, None]
         runs = single_turn_seams["runs_by_input"]
         judged = {
             call.args[2]: call.kwargs
             for call in single_turn_seams["judge"].await_args_list
         }
-        for i, input_text in enumerate(inputs):
+        for i, input_text in enumerate(single_turn_request["inputs"]):
+            assert runs[input_text].openenv_episode == f"episode in fixture_{i}"
             assert (
                 judged[input_text]["judge_guidance"] == f"## Starting point\nShop {i}."
             )
-            assert (
-                judged[input_text]["openenv_episode"]
-                is runs[input_text].openenv_episode
+            assert judged[input_text]["openenv_episode"] == f"episode in fixture_{i}"
+
+    def test_grounded_input_retries_when_the_server_is_full(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, _, scopes = self._episode_seams(
+            full_on_first_start={"fixture_0"}
+        )
+        with (
+            episode_patches,
+            patch(f"{EVAL_BUILDER_API}.project_from_id"),
+            patch(f"{EVAL_BUILDER_API}.check_grounded_servers"),
+            patch(f"{EVAL_BUILDER_API}.RUN_RETRY_DELAY_SECONDS", 0),
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
             )
+
+        events = _parse_sse(resp.text)
+        assert _events_of(events, "case_failed") == []
+        assert len(_events_of(events, "case_judged")) == 2
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_0",
+            "fixture_1",
+        ]
 
     def test_grounded_input_on_another_server_is_400(
         self, client, single_turn_request, single_turn_seams
