@@ -27,6 +27,7 @@ Invoke an AI model on a task and return the result. Unlike 'Create Run', this ac
 |tags|one of: array of string or null|No|Tags to apply to the resulting task run.|
 |parent_task_run_id|one of: string or null|No|Continue the conversation started by this parent run. Multi-turn tasks only.|
 |task_run_config_id|one of: string or null|No|The ID of the saved TaskRunConfig the caller used to populate run_config_properties, if any. Stored on the resulting TaskRun so the run can be traced back to its originating saved config. None for ad-hoc runs that were not initiated from a saved TaskRunConfig.|
+|openenv_reset_kwargs|one of: object or null|No|Keyword arguments for resetting the OpenEnv environment the run config's tools reach. Omit to reset it with none. Refused when the tools reach no environment.|
 
 ## Responses
 
@@ -272,7 +273,7 @@ closed when the episode ends; `final_state` is the durable record.
 |Field|Type|Required|Description|
 |-|-|-|-|
 |reset.openenv_server_id|string|Yes|ID of the OpenEnv server to start the episode on. >=1 chars|
-|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist is the environment's business, e.g. which dataset or scenario to start from, a seed, a clock override.|
+|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.|
 |episode_id|string|Yes|Kiln's id for this episode, passed to the environment's reset() as `episode_id`. >=1 chars|
 |openenv_version|string|Yes|The environment's name@version as its server reported it when the episode started (not the version of the openenv package): what produced this state. Kiln trusts a version to be immutable. >=1 chars|
 |reset_metadata|object|No|What the environment reported in the observation metadata when the episode was reset: facts about the starting state that judges may want, such as the scenario it started from or the clock it runs on.|
