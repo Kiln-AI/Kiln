@@ -297,6 +297,33 @@ export function drops_action(dropped: number, planned: number): DropsAction {
   return "continue_first"
 }
 
+// The Dropped Cases dialog's verdict on the share dropped, from the same rule
+// the review start screen and the refine screen follow.
+export function dropped_cases_verdict(
+  dropped: number,
+  planned: number,
+): string {
+  switch (drops_action(dropped, planned)) {
+    case "continue_first":
+      return "That's a small share of the plan, so what's left still makes a useful eval."
+    case "refine_first":
+      return "That's more than a quarter of the plan, so refining it is recommended. Kiln will plan around what didn't fit."
+    case "refine_only":
+      return "That's half the plan or more, too little for a useful eval. Refine the plan, and Kiln will plan around what didn't fit."
+  }
+}
+
+// Whether grounding ends the build before anything runs or is judged: nothing
+// fit, or so much dropped that Refine Plan is the only way on, which would
+// discard the kept cases' runs and judgments.
+export function stops_after_grounding(
+  grounded: number,
+  dropped: number,
+  planned: number,
+): boolean {
+  return grounded === 0 || drops_action(dropped, planned) === "refine_only"
+}
+
 // The refine screen's one sentence: none of the plan fit, or too little of it
 // for a useful eval. Refine Plan passes what didn't fit to the planner.
 export function drops_refine_text(

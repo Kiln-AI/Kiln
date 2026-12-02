@@ -70,6 +70,8 @@
   import {
     dropped_notice_drops,
     drops_action,
+    dropped_cases_verdict,
+    stops_after_grounding,
     type PlannedNoun,
     ground_cases_request,
     grounded_server_id,
@@ -1214,7 +1216,7 @@
     batch_plan !== null &&
     !generation_loading &&
     !generation_error &&
-    grounding_all_dropped === null &&
+    grounding_stop === null &&
     // The preparing-review gate owns the screen between drive and review.
     !preparing_review &&
     claims_gate_error === null
@@ -1292,9 +1294,10 @@
     dropped_dialog_planned = planned
     dropped_cases_dialog?.show()
   }
-  // Set when grounding dropped every planned case, so nothing was driven:
-  // Step 4 shows them with their reasons in place of the plan.
-  let grounding_all_dropped: GroundingDrop[] | null = null
+  // Set when grounding left too little to make a useful eval (see
+  // stops_after_grounding), so nothing was driven: Step 4 shows the refine
+  // screen in place of the plan.
+  let grounding_stop: { drops: GroundingDrop[]; planned: number } | null = null
   // A Refine Plan opened because cases dropped: the dropped scenarios and
   // their reasons, added to the next plan's guidance. They belong to that
   // plan alone: cleared once a plan lands, and by any other new plan (Refine
@@ -2292,7 +2295,7 @@
     cached_minted_inputs = null
     reset_pipeline_counters()
     drive_stop = null
-    grounding_all_dropped = null
+    grounding_stop = null
     // Deliberately NOT clearing the live batch tag (save still needs it)
     // or undeleted_batch_tags: the next drive passes the cleanup list as
     // replace_batch_tags, and the server deletes those batches once the new
@@ -2802,7 +2805,7 @@
   // grounded from exactly this plan, spec, server and judge; else the plan's
   // generated cases, grounded in the server when the build has one. The cases
   // that fit run; the drops are kept for the review's notice. Returns null
-  // after setting generation_error or grounding_all_dropped, with the previous
+  // after setting generation_error or grounding_stop, with the previous
   // drive's results untouched.
   async function cases_for_plan(
     approved_prompts: string[],
@@ -2852,8 +2855,14 @@
         num_dropped: outcome.drops.length,
       })
     }
-    if (outcome.grounded.length === 0) {
-      grounding_all_dropped = outcome.drops
+    if (
+      stops_after_grounding(
+        outcome.grounded.length,
+        outcome.drops.length,
+        cases.length,
+      )
+    ) {
+      grounding_stop = { drops: outcome.drops, planned: cases.length }
       return null
     }
     cached_grounded_cases = {
@@ -2896,7 +2905,7 @@
     // before the post-preflight clear, and its error must not render
     // alongside a stale stop screen.
     drive_stop = null
-    grounding_all_dropped = null
+    grounding_stop = null
     generation_phase = "preflight"
     // Set once the drive's batch bookkeeping is committed; the abort
     // handler must leave the previous results untouched before that point.
@@ -5280,11 +5289,7 @@
           event.preventDefault()
           on_continue_with_survivors()
         }
-      } else if (
-        !generation_error &&
-        !claims_gate_error &&
-        !grounding_all_dropped
-      ) {
+      } else if (!generation_error && !claims_gate_error && !grounding_stop) {
         event.preventDefault()
         if (trace_claims.length > 0) {
           continue_to_review()
@@ -5878,19 +5883,19 @@
                 </button>
               </div>
             </div>
-          {:else if grounding_all_dropped && batch_plan}
-            <!-- Every planned item dropped in grounding, so there is nothing
-                 to drive or review: Refine Plan plans again with the drops,
-                 and Back to Plan returns to the same plan. -->
+          {:else if grounding_stop && batch_plan}
+            <!-- Too little of the plan fit to drive or review: Refine Plan
+                 plans again with the drops, and Back to Plan returns to the
+                 same plan. -->
             <DropsRefineScreen
-              dropped={batch_plan.prompts.length}
-              planned={batch_plan.prompts.length}
+              dropped={grounding_stop.drops.length}
+              planned={grounding_stop.planned}
               noun={planned_noun}
               on_refine_plan={() =>
-                grounding_all_dropped &&
-                open_refine_plan_after_drops(grounding_all_dropped)}
+                grounding_stop &&
+                open_refine_plan_after_drops(grounding_stop.drops)}
               on_back_to_plan={() => {
-                grounding_all_dropped = null
+                grounding_stop = null
               }}
             />
           {/if}
@@ -6044,7 +6049,7 @@
                 </div>
               {/if}
             {/if}
-          {:else if !generation_loading && !generation_error && !grounding_all_dropped && !preparing_review && !claims_gate_error && !data_guide_offer_pending}
+          {:else if !generation_loading && !generation_error && !grounding_stop && !preparing_review && !claims_gate_error && !data_guide_offer_pending}
             <div class="flex justify-end mt-8">
               {#if trace_claims.length > 0}
                 <!-- Generation already ran (navigated back into this step) —
@@ -6409,8 +6414,7 @@
       hold true.
     </p>
     <p>
-      This isn't a critical issue unless a large percentage of cases are
-      unsatisfiable.
+      {dropped_cases_verdict(dropped_dialog_dropped, dropped_dialog_planned)}
     </p>
   </div>
 </Dialog>

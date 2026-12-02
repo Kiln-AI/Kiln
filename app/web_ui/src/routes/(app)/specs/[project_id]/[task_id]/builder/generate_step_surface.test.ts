@@ -1311,7 +1311,12 @@ describe("grounding a build's cases in its OpenEnv server", () => {
   it("drives the cases that fit, keeping the drops with the grounded set", () => {
     const r = normalize(resolve_cases)
     expect(r).toContain(
-      "if (outcome.grounded.length === 0) { grounding_all_dropped = outcome.drops return null }",
+      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, cases.length, ) ) { grounding_stop = { drops: outcome.drops, planned: cases.length } return null }",
+    )
+    // The stop comes before the grounded set is cached and returned, so a
+    // batch Refine Plan would discard is never driven or judged.
+    expect(r.indexOf("grounding_stop = {")).toBeLessThan(
+      r.indexOf("cached_grounded_cases = {"),
     )
     expect(r).toContain(
       "return { cases: outcome.grounded, grounding_drops: outcome.drops.length }",
@@ -1319,8 +1324,8 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     expect(r).toContain(
       "grounding_dropped: outcome.drops.length, drops: outcome.drops, drops_notice_seen: false,",
     )
-    // Only the all-dropped case stops, and it stops before anything is
-    // committed, so the previous drive's results stay as they were.
+    // A grounding stop comes before anything is committed, so the previous
+    // drive's results stay as they were.
     const d = normalize(drive)
     expect(d).toContain("if (resolved === null) return")
     expect(d.indexOf("await cases_for_plan(")).toBeLessThan(
@@ -1338,14 +1343,14 @@ describe("grounding a build's cases in its OpenEnv server", () => {
     expect(contains("Preparing Your Test Cases")).toBe(true)
   })
 
-  it("sends Step 4 back to planning when every case dropped", () => {
+  it("sends Step 4 back to planning when too little of the plan fit", () => {
     expect(
       contains(
-        "<DropsRefineScreen dropped={batch_plan.prompts.length} planned={batch_plan.prompts.length} noun={planned_noun}",
+        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} noun={planned_noun}",
       ),
     ).toBe(true)
     expect(
-      contains("open_refine_plan_after_drops(grounding_all_dropped)}"),
+      contains("open_refine_plan_after_drops(grounding_stop.drops)}"),
     ).toBe(true)
     // The plan, its Continue and the keyboard's forward action all stand
     // down while it shows.
@@ -1353,15 +1358,15 @@ describe("grounding a build's cases in its OpenEnv server", () => {
       normalize(
         region("$: show_plan_approval =", "claims_gate_error === null"),
       ),
-    ).toContain("grounding_all_dropped === null")
+    ).toContain("grounding_stop === null")
     expect(
       contains(
-        "{:else if !generation_loading && !generation_error && !grounding_all_dropped &&",
+        "{:else if !generation_loading && !generation_error && !grounding_stop &&",
       ),
     ).toBe(true)
     expect(
       contains(
-        "} else if ( !generation_error && !claims_gate_error && !grounding_all_dropped ) {",
+        "} else if (!generation_error && !claims_gate_error && !grounding_stop) {",
       ),
     ).toBe(true)
   })

@@ -11,6 +11,7 @@ import {
   dropped_notice_drops,
   drops_refine_text,
   drops_action,
+  dropped_cases_verdict,
   flatten_reset_arguments,
   ground_cases_request,
   grounded_server_id,
@@ -24,6 +25,7 @@ import {
   single_turn_input_author,
   single_turn_items_from_cases,
   single_turn_pipeline_inputs,
+  stops_after_grounding,
   ungrounded_single_turn_items,
   plan_row_cases,
   type GroundingFrame,
@@ -533,6 +535,42 @@ describe("drops_action", () => {
 
   it("treats an empty plan as nothing left to continue with", () => {
     expect(drops_action(0, 0)).toBe("refine_only")
+  })
+})
+
+describe("dropped_cases_verdict", () => {
+  it("calls a small share fine to continue", () => {
+    expect(dropped_cases_verdict(5, 20)).toBe(
+      "That's a small share of the plan, so what's left still makes a useful eval.",
+    )
+  })
+
+  it("recommends refining above a quarter", () => {
+    expect(dropped_cases_verdict(10, 26)).toBe(
+      "That's more than a quarter of the plan, so refining it is recommended. Kiln will plan around what didn't fit.",
+    )
+  })
+
+  it("says what's left is too little at half or more", () => {
+    expect(dropped_cases_verdict(13, 26)).toBe(
+      "That's half the plan or more, too little for a useful eval. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+})
+
+describe("stops_after_grounding", () => {
+  it("stops when nothing fit", () => {
+    expect(stops_after_grounding(0, 26, 26)).toBe(true)
+  })
+
+  it("stops at half or more dropped, before the kept cases run", () => {
+    expect(stops_after_grounding(13, 13, 26)).toBe(true)
+    expect(stops_after_grounding(1, 25, 26)).toBe(true)
+  })
+
+  it("goes on below half dropped", () => {
+    expect(stops_after_grounding(14, 12, 26)).toBe(false)
+    expect(stops_after_grounding(26, 0, 26)).toBe(false)
   })
 })
 
