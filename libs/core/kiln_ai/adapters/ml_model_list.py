@@ -13996,7 +13996,7 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openrouter,
                 model_id="inclusionai/ling-3.2-air",
                 structured_output_mode=StructuredOutputMode.json_instructions,
-                supports_data_gen=True,
+                supports_data_gen=False,
                 multimodal_capable=True,
                 supports_vision=True,
                 supports_doc_extraction=True,
@@ -14013,7 +14013,7 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.featherless_ai,
                 model_id="inclusionAI/Ling-3.2-air",
                 structured_output_mode=StructuredOutputMode.json_instructions,
-                supports_data_gen=True,
+                supports_data_gen=False,
                 # Featherless doesn't advertise tool_use for this model
                 supports_function_calling=False,
                 multimodal_capable=True,
