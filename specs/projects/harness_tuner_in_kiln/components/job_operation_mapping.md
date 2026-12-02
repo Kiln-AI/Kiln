@@ -6,7 +6,7 @@ The desktop issuer supplies the project, task, job, run state, grant-specific an
 
 On a job connection, `GET /api/harness_tuner/actions/<operation>/schema` describes a granted native route, private action or installer action. The response gives the method, path, arguments and shape of the successful response before filtering. For operations that page a large answer, it also describes the continuation response.
 
-Kiln sets `X-Kiln-Role` from the connection. For split-specific evidence, a job calls its granted `get_train_results` or `get_val_summary` operation. The optional `jq_filter` tool argument can select fields or rows from the data the job may read. It runs after Kiln applies the grant and before the tool returns or saves a successful result. HTTP errors and job refusals remain visible. The [job API guide](../../../../app/mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/api_calls.md) lists supported expressions and examples.
+Kiln sets `X-Kiln-Role` from the connection. For split-specific evidence, a job calls its granted `get_train_results` or `get_val_summary` operation. The optional `jq_filter` argument uses the same jq language as the public Kiln API tool to filter the data the job may read. It runs after Kiln applies the grant and before the tool returns or saves a successful result. HTTP errors and job refusals remain visible. The [job API guide](../../../../app/mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/api_calls.md) shows how to project training rows, sort model listings and retrieve an oversized result.
 
 ## Native operations
 

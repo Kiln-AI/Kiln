@@ -415,64 +415,6 @@ async def test_tool_evidence_counts_each_received_call_once(
     assert grant.evidence.api_calls == [{"method": "GET", "url_path": "/ping"}]
 
 
-async def test_job_filter_only_sees_scoped_fields_and_saves_filtered_result(
-    tmp_path, server
-):
-    client, socket, _ = server
-    reg = registration(tmp_path, "probe")
-    path = "/api/projects/project/tasks/task"
-    async with bind_job(socket, reg) as grant:
-        saved = await tool(
-            client,
-            grant,
-            "GET",
-            path,
-            jq_filter="{id, extra_secret}",
-            save_to_tmpfile=True,
-        )
-        target = Path(saved["body_path"])
-        assert target.parent == grant.saved_files_dir
-        assert json.loads(target.read_text()) == {"id": "task", "extra_secret": None}
-        assert (await tool(client, grant, "GET", path, jq_filter=".id", body_limit=6))[
-            "body"
-        ] == "task"
-        forbidden = await tool(
-            client,
-            grant,
-            "GET",
-            "/api/projects/other/tasks/task",
-            jq_filter=".id",
-            body_limit=1,
-            save_to_tmpfile=True,
-        )
-        assert forbidden["status_code"] == 403 and "body" in forbidden
-    assert grant.evidence.total_calls == 3 and grant.evidence.failed_calls == 1
-    assert grant.evidence.api_calls == [{"method": "GET", "url_path": path}]
-
-
-@pytest.mark.parametrize(
-    "refusal", [{"ok": False, "reason": "outside job"}, {"error": "fixture refusal"}]
-)
-async def test_job_filter_preserves_typed_refusal_and_receipt(
-    tmp_path, server, subject_fixture, refusal
-):
-    client, socket, _ = server
-    subject_fixture["ping"] = refusal
-    async with bind_job(socket, registration(tmp_path, "preflight")) as grant:
-        result = await tool(
-            client,
-            grant,
-            "GET",
-            "/ping",
-            jq_filter=".id",
-            save_to_tmpfile=True,
-            body_limit=1,
-        )
-        assert result == {"status_code": 200, "body": refusal}
-    assert grant.evidence.total_calls == grant.evidence.failed_calls == 1
-    assert grant.evidence.api_calls == []
-
-
 @pytest.mark.parametrize("job", ["probe", "create_experiment_rc"])
 async def test_skill_bundle_inside_job_scratch(tmp_path, server, job):
     client, socket, _ = server

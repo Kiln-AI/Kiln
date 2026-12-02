@@ -40,17 +40,17 @@ An inline API response has `status_code` and `body`. A successful `save_to_tmpfi
 
 ## Filtering a response
 
-Put `jq_filter` at the top level alongside `method`; it applies to the projected **body** of a successful JSON response, before returning or saving it. For example, given a `list_models` grant:
+Pass an ordinary jq expression in `jq_filter` alongside `method`. Its input is the successful JSON **body** after Kiln has applied the job grant. Kiln applies the filter before returning or saving the body. For example, given a `list_models` grant:
 
 ```json
-{"method":"POST","url_path":"/api/harness_tuner/actions/list_models","body":{"limit":3},"jq_filter":"[.models[] | {model, display_name}]"}
+{"method":"POST","url_path":"/api/harness_tuner/actions/list_models","body":{"limit":3},"jq_filter":".models | sort_by(.model) | map({model, display_name})"}
 ```
 
-Here the returned `body` is an array of model IDs and display names. Native `list_run_configs` already returns an array, so use `[.[] | {id, name}]`. A train-results page has a `rows` array. Use `[.rows[] | {item_id, scores}]` for a small, known page. Keep the original page if you need its `next_offset`, a continuation token, or a trace path. Filtering cannot recover fields omitted by the job.
+Here the returned `body` contains IDs and display names sorted by model ID. Native `list_run_configs` already returns an array, so use `[.[] | {id, name}]`. A train-results page has a `rows` array. Use `[.rows[] | {item_id, scores}]` for a small, known page. Keep the original page if you need its `next_offset`, a continuation token, or a trace path. Filtering cannot recover fields omitted by the job.
 
-Bound jobs support field paths, nonnegative array indexes and slices, iteration, a short pipeline, `keys`, `length`, object and array projections, `map`, and `select` with literal equality. For example, `[.[] | select(.id == "demo") | {id, name}]` returns an array even for zero or one match. A single output retains its JSON type. An uncollected stream of zero or multiple outputs is returned as text.
+A single jq output retains its JSON type. A stream of zero or multiple outputs is returned as text. Wrap a projection in `[...]` when you want a JSON array, including for zero or one match.
 
-Use up to 1,024 expression characters and 16 projected object fields across the expression. A filtered input can contain at most 256 KiB of JSON, 10,000 values and 64 container levels. For a large response or unsupported expression, choose a supported projection, request a smaller page, or save an unfiltered read and inspect the issued `body_path` with the job's permitted file reader. Bound Claude Code and OpenCode jobs can read files in their grant. Run local jq only if your client explicitly grants shell access. A job refusal such as `{"ok":false,"errors":[...]}` remains visible in full when you request a projection. If a filter fails after a write, inspect the resource before retrying.
+For a large read, request a smaller page, select fewer fields, or set `save_to_tmpfile` and inspect the issued `body_path` with the job's permitted file reader. If your filter fails, check the operation's `response_body` schema for the input shape. After a write, confirm its outcome through an allowed read before considering another write. HTTP errors and a job refusal such as `{"ok":false,"errors":[...]}` stay visible when you request a filter.
 
 ## Evidence
 
