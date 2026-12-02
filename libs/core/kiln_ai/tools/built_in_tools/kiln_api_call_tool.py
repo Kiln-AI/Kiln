@@ -64,6 +64,18 @@ class KilnApiResponse:
     body: Any
     body_is_json: bool
 
+    @classmethod
+    def from_body_text(
+        cls, status_code: int, content_type: str, is_sse: bool, body_text: str
+    ) -> "KilnApiResponse":
+        try:
+            body = json.loads(body_text)
+            body_is_json = True
+        except json.JSONDecodeError:
+            body = body_text
+            body_is_json = False
+        return cls(status_code, content_type, is_sse, body_text, body, body_is_json)
+
 
 class KilnApiResponseError(ValueError):
     """The request completed, but its response could not be processed."""
@@ -260,20 +272,8 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
         if jq_filter and 200 <= status_code < 300:
             body_text = _apply_jq(response_text, jq_filter, status_code)
 
-        try:
-            parsed: Any = json.loads(body_text)
-            body_is_json = True
-        except json.JSONDecodeError:
-            parsed = body_text
-            body_is_json = False
-
-        return KilnApiResponse(
-            status_code=status_code,
-            content_type=content_type,
-            is_sse=is_sse,
-            body_text=body_text,
-            body=parsed,
-            body_is_json=body_is_json,
+        return KilnApiResponse.from_body_text(
+            status_code, content_type, is_sse, body_text
         )
 
     async def run(  # type: ignore[override]

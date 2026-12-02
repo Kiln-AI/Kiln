@@ -23,6 +23,8 @@ Selecting the opt-out allows the agent to see held-out items, traces and scores.
 
 A connection selects its role at startup. The API tool sets `X-Kiln-Role` on its loopback REST request; callers cannot supply another role as a tool argument. A direct REST client can send this header. Unknown role values return 400; a known role calling a route outside its declaration or requesting withheld data receives 403. A REST request without a role keeps its normal app behavior. This is a local data policy, not authentication or a sandbox. Job-specific project/task binding, scratch ownership, budgets and restrictions on other tools are additional dispatcher requirements. A broader HTTP profile alone cannot enforce individual tuner jobs.
 
+For a bound tuner job, `call_kiln_api` runs the supplied `jq_filter` on the JSON the job can read. It uses Kiln's jq evaluator in a worker with an empty environment and no access to host files. The service returns errors and continuation pages in their original shape. A continuation can retrieve the rest of a completed write.
+
 ## Declaring routes
 
 Declare the existing Kiln Assistant policy and the intended role groups on every route. For example, a task read available to chat and all tuner profiles uses `roles(ALLOW_AGENT, CHAT, TUNER_ALL)`. A UI-only operation such as opening a local folder uses `roles(DENY_AGENT, NO_MCP)`. For a permitted score read use the actual groups and `eval_data=EvalData.NUMBERS`. A new route starts with the narrowest groups its clients require. Privileged operations, secret management, code-trust grants and UI streams stay outside MCP.
