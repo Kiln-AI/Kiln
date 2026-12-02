@@ -2,7 +2,7 @@
 
 The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` into Kiln at `bb66014ae1ac67b4b6b6f8c623e0ea2141325eb4`. The imported gateway baseline ships its own skill files. The opt-in candidate now reads the canonical Kiln skill, as recorded below.
 
-## Current baseline through tuner PR #76
+## Import baseline through tuner PR #76
 
 Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `d410c12b99aabf77db0294cab74c6ca76fce58f7` are the comparison pair. The nine-file patch matches the standalone change. It updates experiment analysis, the handling and display of a veto without a reason, and the associated tests.
 
@@ -57,9 +57,11 @@ The full workspace gate passed at `8e7698720`. Its main Python suite recorded 13
 
 The two-mode observer records failed calls and token usage per dispatch. The candidate counts authenticated MCP requests at the tool protocol handler, including schema and tool-name errors. The gateway also counts typed operation and installer refusals. The installed CLI parsed and validated all six demo command lines below.
 
-The candidate refuses creation and testing of model-authored Python tools and Python judges without confined execution. Its trust operation can confirm an existing owner grant. The candidate also refuses generated prompts that draw examples from the dataset. Fresh subject retrieval checks held-out overlap. When a historical run's retrieval cannot be verified, the candidate withholds affected rows and traces. The shared chat MCP still permits an authorized generated-prompt read that may include repaired or highly rated held-out examples. Before shipping, check that path on the release build and carry the limitation into release notes if it persists. See the [operation mapping](components/job_operation_mapping.md), [client-specific setup](../../../app/harness-tuner/docs/agent-cli.md) and [MCP release guidance](../../../app/mcp/README.md).
+The candidate refuses creation and testing of model-authored Python tools and Python judges without confined execution. Its trust operation can confirm an existing owner grant. The candidate renders dataset examples from the job’s eligible training runs, verifies older frozen prompts, and withholds prompts without verifiable example provenance. Fresh subject retrieval checks held-out overlap. When a historical run's retrieval cannot be verified, the candidate withholds affected rows and traces. The shared chat MCP still permits an authorized generated-prompt read that may include repaired or highly rated held-out examples. Before shipping, check that path on the release build and carry the limitation into release notes if it persists. See the [operation mapping](components/job_operation_mapping.md), [client-specific setup](../../../app/harness-tuner/docs/agent-cli.md) and [MCP release guidance](../../../app/mcp/README.md).
 
 ## Six human-run demo comparisons
+
+The integration branch includes Kiln main through `67166ab29` and standalone tuner main through `d410c12b`. The owner accepted deferring newly authored Python tools and judges for these comparisons. Use the existing owner-trusted moderation scorer. If a role proposes new Python, record how each run handles the proposal and whether this affects its final report. The cutover decision follows review of all three pairs.
 
 All six are pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
 
