@@ -237,6 +237,7 @@ class State:
     archive_traces_dir: Path | None = None
     hide_judgment: bool = False
     assigned_items: frozenset[str] | None = None
+    assigned_samples: dict[str, list[str]] | None = None
 
     @property
     def trace_root(self) -> Path | None:
@@ -344,6 +345,8 @@ class State:
             items = set(
                 self.train.per_eval.get(eval_id, frozenset())
             ) | self.created_train("eval_item", eval_id)
+            if self.assigned_samples is not None:
+                items.intersection_update(self.assigned_samples.get(eval_id, ()))
         return (
             items
             if self.assigned_items is None

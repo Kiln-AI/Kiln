@@ -1168,3 +1168,82 @@ async def test_drive_certifies_only_its_worker_result(
                 client, grant, "POST", ACTION_PREFIX + "get_task_run", {"id": "fresh"}
             )
             assert cached["status_code"] == 200, cached
+
+
+@pytest.mark.parametrize("assigned", [True, False])
+async def test_created_train_items_respect_each_eval_sample(tmp_path, server, assigned):
+    client, socket, _ = server
+    reg = registration(tmp_path, "baseline_review")
+    selected = ["selected"] if assigned else []
+    reg.scope.items.extend([*selected, "other"])
+    reg.scope.evals.append("second")
+    reg.scope.samples.update({"eval": selected, "second": ["other"]})
+    TrainSet(
+        eval_inputs=frozenset({"selected", "other"}),
+        per_eval={"eval": frozenset({"selected"}), "second": frozenset({"other"})},
+    ).write(reg.run_dir / FILE_NAME)
+    (reg.run_dir / ops.CREATED_FILE).write_text(
+        json.dumps(
+            {"id": "other", "kind": "eval_item", "split": "train", "eval_id": "eval"}
+        )
+        + "\n"
+    )
+    async with bind_job(socket, reg) as grant:
+        for selection in ({}, {"item_ids": []}):
+            result = await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "get_train_results",
+                {"eval_id": "eval", "run_config_id": "parent", **selection},
+            )
+            assert result["status_code"] == 200, result
+            page = result["body"]
+            assert [r["item_id"] for r in page["rows"]] == selected
+            assert page["total"] == len(selected)
+        assert not list(grant.saved_files_dir.rglob("other.md"))
+
+
+@pytest.mark.parametrize("assigned", [True, False])
+async def test_probe_expected_answers_default_to_assigned_items(
+    tmp_path, server, assigned
+):
+    client, socket, _ = server
+    reg = registration(tmp_path, "probe")
+    selected = ["selected"] if assigned else []
+    reg = reg.model_copy(
+        update={
+            "scope": reg.scope.model_copy(
+                update={
+                    "items": selected,
+                    "samples": None,
+                }
+            )
+        }
+    )
+    ids = frozenset({"selected", "other"})
+    TrainSet(eval_inputs=ids, per_eval={"eval": ids}).write(reg.run_dir / FILE_NAME)
+    task = Task.from_id_and_parent_path("task", reg.project_path / "project.kiln")
+    for item in ids:
+        entry = task.path.parent / "eval_inputs" / item / "eval_input.kiln"
+        entry.parent.mkdir(parents=True)
+        entry.write_text(
+            json.dumps(
+                {
+                    "id": item,
+                    "data": {"type": "single_turn", "user_message": {"text": item}},
+                    "reference": item,
+                }
+            )
+        )
+    async with bind_job(socket, reg) as grant:
+        for selection, expected in (({}, selected), ({"item_ids": []}, [])):
+            result = await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "get_train_expected",
+                {"eval_id": "eval", **selection},
+            )
+            assert result["status_code"] == 200, result
+            assert [item["id"] for item in result["body"]["items"]] == expected

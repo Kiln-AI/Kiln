@@ -234,6 +234,7 @@ class TunerJobControl:
                 if reg.scope.items is not None:
                     state.assigned_items = frozenset(reg.scope.items)
                 if reg.scope.samples is not None:
+                    state.assigned_samples = reg.scope.samples
                     train = state.train
                     state.train = dataclasses.replace(
                         train,
