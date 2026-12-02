@@ -192,7 +192,10 @@ def _resolve_project_tool(
         # Lazy import to avoid circular dependency
         from kiln_ai.datamodel.code_tool import CodeTool
 
-        code_tool = CodeTool.from_id_and_parent_path(ct_id, project.path)
+        # Readonly: with the model cache on, the code is validated (parsed and
+        # compiled) once per tool, not on every run. The code is immutable once
+        # saved, so the cached record is never stale.
+        code_tool = CodeTool.from_id_and_parent_path(ct_id, project.path, readonly=True)
         if code_tool is None:
             raise ValueError(
                 f"Code tool not found: {ct_id} in project {project.id} for tool {tool_id}"
@@ -343,7 +346,7 @@ def project_tool_function_name(tool_id: str, project: Project | None) -> str | N
             from kiln_ai.datamodel.code_tool import CodeTool
 
             code_tool = CodeTool.from_id_and_parent_path(
-                code_tool_id_from_tool_id(tool_id), project.path
+                code_tool_id_from_tool_id(tool_id), project.path, readonly=True
             )
             return code_tool.tool_function_name if code_tool is not None else None
         if tool_id.startswith(RAG_TOOL_ID_PREFIX):
