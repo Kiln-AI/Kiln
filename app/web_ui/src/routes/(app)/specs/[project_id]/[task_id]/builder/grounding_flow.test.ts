@@ -11,6 +11,7 @@ import {
   dropped_notice_drops,
   drops_refine_text,
   drops_action,
+  dropped_cases_summary,
   dropped_cases_verdict,
   flatten_reset_arguments,
   ground_cases_request,
@@ -67,12 +68,15 @@ function grounded_frame(case_index: number): GroundingFrame {
   }
 }
 
-function dropped_frame(case_index: number): GroundingFrame {
+function dropped_frame(
+  case_index: number,
+  drop_reason: string = "no_fit",
+): GroundingFrame {
   return {
     type: "case_dropped",
     case_index,
     scenario_index: CASES[case_index]?.scenario_index ?? case_index,
-    drop_reason: "no_fit",
+    drop_reason,
     drop_detail: "Nothing like it exists.",
   }
 }
@@ -309,12 +313,31 @@ describe("grounding progress and outcome", () => {
       total: 2,
       checked: 2,
       dropped: 1,
+      unchecked: 0,
     })
     const outcome = grounding_outcome(state)
     expect(outcome.grounded.map((c) => c.seed_prompt)).toEqual([
       "filled seed 0",
     ])
     expect(outcome.drops.map((d) => d.scenario)).toEqual(["Change a plan"])
+  })
+
+  it("counts the drops Kiln couldn't finish checking", () => {
+    const request = grounding_request_cases(CASES, PLAN)
+    let state = initial_grounding_state(2)
+    state = apply_grounding_frame(
+      state,
+      dropped_frame(0, "limit"),
+      CASES,
+      request,
+    )
+    state = apply_grounding_frame(state, dropped_frame(1), CASES, request)
+    expect(grounding_progress(state)).toEqual({
+      total: 2,
+      checked: 2,
+      dropped: 2,
+      unchecked: 1,
+    })
   })
 })
 
@@ -339,7 +362,12 @@ describe("read_grounding_stream", () => {
       },
     )
     expect(progress.map((p) => p.checked)).toEqual([0, 1, 2, 2])
-    expect(progress.at(-1)).toEqual({ total: 2, checked: 2, dropped: 1 })
+    expect(progress.at(-1)).toEqual({
+      total: 2,
+      checked: 2,
+      dropped: 1,
+      unchecked: 0,
+    })
     expect(outcome.grounded).toHaveLength(1)
     expect(outcome.grounded[0].judge_guidance).toBe("## Starting point 1")
     expect(outcome.drops).toEqual([
@@ -554,6 +582,35 @@ describe("dropped_cases_verdict", () => {
   it("says what's left is too little at half or more", () => {
     expect(dropped_cases_verdict(13, 26)).toBe(
       "That's half the plan or more, too little for a useful eval. Refine the plan, and Kiln will plan around what didn't fit.",
+    )
+  })
+})
+
+describe("dropped_cases_summary", () => {
+  it("says the drops didn't fit the server when every check finished", () => {
+    expect(dropped_cases_summary(26, 10, 0, "input")).toBe(
+      "The plan had 26 inputs. 10 didn't fit your OpenEnv server: they needed data the server doesn't have, or tested something that didn't hold true there.",
+    )
+  })
+
+  it("says Kiln couldn't finish checking, and Refine Plan can keep them", () => {
+    expect(dropped_cases_summary(26, 3, 3, "input")).toBe(
+      "The plan had 26 inputs. Kiln couldn't finish checking 3 of them, for reasons unrelated to the inputs. Refine Plan can plan them again as they are.",
+    )
+  })
+
+  it("names both kinds when both happened", () => {
+    expect(dropped_cases_summary(26, 10, 2, "conversation")).toBe(
+      "The plan had 26 conversations. 8 didn't fit your OpenEnv server: they needed data the server doesn't have, or tested something that didn't hold true there. Kiln couldn't finish checking 2 others, for reasons unrelated to the conversations, so Refine Plan can plan them again as they are.",
+    )
+  })
+
+  it("reads in the singular", () => {
+    expect(dropped_cases_summary(1, 1, 0, "input")).toBe(
+      "The plan had 1 input. 1 didn't fit your OpenEnv server: it needed data the server doesn't have, or tested something that didn't hold true there.",
+    )
+    expect(dropped_cases_summary(20, 2, 1, "input")).toContain(
+      "Kiln couldn't finish checking 1 other, for reasons unrelated to the inputs, so Refine Plan can plan it again as it is.",
     )
   })
 })

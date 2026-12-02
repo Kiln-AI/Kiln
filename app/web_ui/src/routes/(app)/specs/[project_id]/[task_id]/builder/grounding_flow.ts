@@ -8,7 +8,7 @@ import type { ModelChoice } from "$lib/eval/default_judge"
 import type { OpenEnvReset } from "$lib/types"
 import { KilnError } from "$lib/utils/error_handlers"
 import { sse_data_payloads } from "$lib/utils/sse"
-import type { GroundingDrop } from "./batch_plan_guidance"
+import { is_unchecked_drop, type GroundingDrop } from "./batch_plan_guidance"
 import type {
   CachedGroundedCases,
   SyntheticUserCaseWire,
@@ -61,6 +61,8 @@ export type GroundingProgress = {
   total: number
   checked: number
   dropped: number
+  // The dropped cases Kiln couldn't finish checking (see is_unchecked_drop).
+  unchecked: number
 }
 
 export type GroundingOutcome = {
@@ -215,8 +217,13 @@ export function apply_grounding_frame(
 
 export function grounding_progress(state: GroundingState): GroundingProgress {
   const grounded = Object.keys(state.grounded).length
-  const dropped = Object.keys(state.drops).length
-  return { total: state.total, checked: grounded + dropped, dropped }
+  const drops = Object.values(state.drops)
+  return {
+    total: state.total,
+    checked: grounded + drops.length,
+    dropped: drops.length,
+    unchecked: drops.filter(is_unchecked_drop).length,
+  }
 }
 
 function in_request_order<T>(by_index: Record<number, T>): T[] {
@@ -311,6 +318,36 @@ export function dropped_cases_verdict(
     case "refine_only":
       return "That's half the plan or more, too little for a useful eval. Refine the plan, and Kiln will plan around what didn't fit."
   }
+}
+
+// The Dropped Cases dialog's account of the drops: the ones that didn't fit the
+// server, and the ones Kiln couldn't finish checking, which Refine Plan may plan
+// again as they are (dropped_cases_section).
+export function dropped_cases_summary(
+  planned: number,
+  dropped: number,
+  unchecked: number,
+  noun: PlannedNoun,
+): string {
+  const count = (n: number) => `${n} ${noun}${n === 1 ? "" : "s"}`
+  const unfit = dropped - unchecked
+  const sentences = [`The plan had ${count(planned)}.`]
+  if (unfit > 0) {
+    sentences.push(
+      `${unfit} didn't fit your OpenEnv server: ${unfit === 1 ? "it" : "they"} needed data the server doesn't have, or tested something that didn't hold true there.`,
+    )
+  }
+  if (unchecked > 0) {
+    const them = unchecked === 1 ? "it" : "them"
+    const as_they_are = unchecked === 1 ? "as it is" : "as they are"
+    const reasons = `for reasons unrelated to the ${noun}s`
+    sentences.push(
+      unfit > 0
+        ? `Kiln couldn't finish checking ${unchecked} other${unchecked === 1 ? "" : "s"}, ${reasons}, so Refine Plan can plan ${them} again ${as_they_are}.`
+        : `Kiln couldn't finish checking ${unchecked} of them, ${reasons}. Refine Plan can plan ${them} again ${as_they_are}.`,
+    )
+  }
+  return sentences.join(" ")
 }
 
 // Whether grounding ends the build before anything runs or is judged: nothing

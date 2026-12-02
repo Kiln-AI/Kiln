@@ -1412,7 +1412,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
       ).toBe(true)
       expect(
         contains(
-          "dropped_count={notice_drops?.length ?? 0} planned_count={driven_plan_size} on_dropped_click={() => show_dropped_cases( notice_drops?.length ?? 0, driven_plan_size, )}",
+          "dropped_count={notice_drops?.length ?? 0} planned_count={driven_plan_size} on_dropped_click={() => show_dropped_cases( notice_drops?.length ?? 0, notice_drops?.filter(is_unchecked_drop).length ?? 0, driven_plan_size, )}",
         ),
       ).toBe(true)
     })

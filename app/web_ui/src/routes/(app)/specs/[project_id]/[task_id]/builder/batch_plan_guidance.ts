@@ -138,16 +138,18 @@ export type GroundingDrop = {
 // calls or time, or its result was unusable), not when the scenario didn't fit.
 const CHECK_FAILED_REASONS = new Set(["limit", "invalid_output"])
 
+// Whether Kiln's check of the case stopped before finishing, so the case itself
+// wasn't shown not to fit.
+export function is_unchecked_drop(drop: GroundingDrop): boolean {
+  return CHECK_FAILED_REASONS.has(drop.drop_reason ?? "")
+}
+
 // On a Refine Plan after drops: the scenarios that didn't fit, so the planner
 // doesn't plan them again in the same form, and the ones that couldn't be
 // checked, which it may keep. Null when nothing dropped.
 export function dropped_cases_section(drops: GroundingDrop[]): string | null {
-  const unfit = drops.filter(
-    (d) => !CHECK_FAILED_REASONS.has(d.drop_reason ?? ""),
-  )
-  const unchecked = drops.filter((d) =>
-    CHECK_FAILED_REASONS.has(d.drop_reason ?? ""),
-  )
+  const unfit = drops.filter((d) => !is_unchecked_drop(d))
+  const unchecked = drops.filter(is_unchecked_drop)
   const sections: string[] = []
   if (unfit.length > 0) {
     const rows = unfit

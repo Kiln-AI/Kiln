@@ -70,6 +70,7 @@
   import {
     dropped_notice_drops,
     drops_action,
+    dropped_cases_summary,
     dropped_cases_verdict,
     stops_after_grounding,
     type PlannedNoun,
@@ -132,6 +133,7 @@
     compose_plan_guidance,
     dropped_cases_section,
     grounding_data_guide,
+    is_unchecked_drop,
     join_data_guides,
     multiturn_plan_guidance,
     reset_arguments_section,
@@ -1260,6 +1262,7 @@
   let grounding_total = 0
   let grounding_checked = 0
   let grounding_dropped = 0
+  let grounding_unchecked = 0
   // The provider's errors behind a dataset stop. The stop message never
   // quotes them; they show in full, in an Output, behind the Error Details
   // link. A stop with per-case failures lists them grouped by stage and
@@ -1288,9 +1291,15 @@
   // Counts the Dropped Cases dialog shows, set as it opens: live grounding
   // progress, or the saved drops on the review start screen.
   let dropped_dialog_dropped = 0
+  let dropped_dialog_unchecked = 0
   let dropped_dialog_planned = 0
-  function show_dropped_cases(dropped: number, planned: number) {
+  function show_dropped_cases(
+    dropped: number,
+    unchecked: number,
+    planned: number,
+  ) {
     dropped_dialog_dropped = dropped
+    dropped_dialog_unchecked = unchecked
     dropped_dialog_planned = planned
     dropped_cases_dialog?.show()
   }
@@ -2702,6 +2711,7 @@
     grounding_total = request_cases.length
     grounding_checked = 0
     grounding_dropped = 0
+    grounding_unchecked = 0
     const body = ground_cases_request({
       target_run_config_id,
       grounding_model,
@@ -2740,6 +2750,7 @@
           grounding_total = progress.total
           grounding_checked = progress.checked
           grounding_dropped = progress.dropped
+          grounding_unchecked = progress.unchecked
         },
       })
     } catch (e) {
@@ -5752,7 +5763,11 @@
                   failed={grounding_dropped}
                   failed_label="dropped"
                   on_failed_click={() =>
-                    show_dropped_cases(grounding_dropped, grounding_total)}
+                    show_dropped_cases(
+                      grounding_dropped,
+                      grounding_unchecked,
+                      grounding_total,
+                    )}
                 />
               {/if}
             {:else}
@@ -5776,7 +5791,11 @@
                   failed={grounding_dropped}
                   failed_label="dropped"
                   on_failed_click={() =>
-                    show_dropped_cases(grounding_dropped, grounding_total)}
+                    show_dropped_cases(
+                      grounding_dropped,
+                      grounding_unchecked,
+                      grounding_total,
+                    )}
                 />
               {/if}
             {/if}
@@ -6259,6 +6278,7 @@
                 on_dropped_click={() =>
                   show_dropped_cases(
                     notice_drops?.length ?? 0,
+                    notice_drops?.filter(is_unchecked_drop).length ?? 0,
                     driven_plan_size,
                   )}
                 drops_action={review_drops_action}
@@ -6414,11 +6434,12 @@
 >
   <div class="flex flex-col gap-4 text-sm">
     <p>
-      The plan had {dropped_dialog_planned} total {is_multi_turn
-        ? "cases"
-        : "inputs"}. On deeper analysis, it was impossible to satisfy {dropped_dialog_dropped}
-      of them: they required data that doesn't exist, or tested something that didn't
-      hold true.
+      {dropped_cases_summary(
+        dropped_dialog_planned,
+        dropped_dialog_dropped,
+        dropped_dialog_unchecked,
+        planned_noun,
+      )}
     </p>
     <p>
       {dropped_cases_verdict(dropped_dialog_dropped, dropped_dialog_planned)}
