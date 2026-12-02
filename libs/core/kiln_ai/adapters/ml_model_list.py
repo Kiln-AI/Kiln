@@ -11342,7 +11342,7 @@ built_in_models: List[KilnModel] = [
         name=ModelName.glm_5_3,
         friendly_name="GLM 5.3",
         featured_rank=7,
-        editorial_notes="Z.ai's newest flagship, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
+        editorial_notes="Z.ai's flagship in the GLM 5.3 generation, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
         agent_notes=(
             "Description: Zhipu AI's open-weight flagship in the GLM 5.3 generation.\n"
             "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3. Within 5.3: Flash < FlashX < base < Prime. Replaced GLM 5.2.\n"
