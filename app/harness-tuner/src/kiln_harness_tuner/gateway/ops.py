@@ -698,15 +698,12 @@ class Gateway:
         is written: no val or test record reaches a file. Rows come in pages
         (`offset`, `limit`), and a page also ends at the answer cap."""
         _eval_def, config_id, train_rows, dropped = await self._train_rows(
-            req.eval_id, req.run_config_id
+            req.eval_id, req.run_config_id, set(req.item_ids) if req.item_ids else None
         )
-        wanted = set(req.item_ids) if req.item_ids else None
         writer = self._writer()
         reach: SubAgentReach | None = None  # read once, when a row needs it
         rows: list[m.TrainResultRow] = []
         for item, row in train_rows:
-            if wanted is not None and item not in wanted:
-                continue
             reach = await self._row_reach(req.run_config_id, row, reach)
             rows.append(
                 self._result_row(req, config_id, item, row, writer, reach or NO_REACH)
@@ -730,7 +727,7 @@ class Gateway:
         return page
 
     async def _train_rows(
-        self, eval_id: str, run_config_id: str
+        self, eval_id: str, run_config_id: str, item_ids: set[str] | None = None
     ) -> tuple[dict[str, Any], str, list[tuple[str, dict[str, Any]]], int]:
         """The eval's definition, its current config id, the run config's
         stored rows on the eval's TRAIN items as `(item id, row)`, and the
@@ -759,7 +756,8 @@ class Gateway:
             if item is None or item not in train:
                 dropped += 1
                 continue
-            rows.append((item, row))
+            if item_ids is None or item in item_ids:
+                rows.append((item, row))
         return eval_def, str(config_id), rows, dropped
 
     async def get_failure_cards(self, req: m.FailureCardsRequest) -> m.FailureCards:

@@ -229,6 +229,7 @@ async def server(tmp_path, monkeypatch, subject_fixture):
                         {
                             "role": "tool"
                             if subject_fixture.get("historical")
+                            or item in subject_fixture.get("historical_items", ())
                             else "system",
                             "content": "always keep the names of the fruit in order",
                         },
@@ -967,6 +968,59 @@ async def test_subject_search_checks_hits_before_reranking_and_stored_evidence(
     # An ordinary subject search retains the default execution behavior.
     hit.chunk_text = "A stale fixture fragment"
     assert (await subject.search("query"))[0].chunk_text == hit.chunk_text
+
+
+async def test_requested_train_evidence_checks_all_and_only_requested_rows(
+    tmp_path, server, subject_fixture, monkeypatch
+):
+    from kiln_server.access.withheld import WithheldItems
+
+    client, socket, _ = server
+    reg = registration(tmp_path, "baseline_review")
+    items = ["selected", "other"]
+    reg.scope.items.extend(items)
+    reg.scope.samples["eval"] = items
+    TrainSet(eval_inputs=frozenset(items), per_eval={"eval": frozenset(items)}).write(
+        reg.run_dir / FILE_NAME
+    )
+    subject_fixture["historical_items"] = {"other"}
+    subject_fixture["properties"] = {"tools_config": {"tools": ["kiln_tool::rag::old"]}}
+    monkeypatch.setattr(
+        WithheldItems,
+        "for_task",
+        classmethod(lambda cls, task, splits: SimpleNamespace(inputs=[True], runs=[])),
+    )
+    async with bind_job(socket, reg) as grant:
+
+        async def read(**selection):
+            return await tool(
+                client,
+                grant,
+                "POST",
+                ACTION_PREFIX + "get_train_results",
+                {"eval_id": "eval", "run_config_id": "parent", **selection},
+            )
+
+        for selection in (
+            {},
+            {"item_ids": []},
+            {"item_ids": ["other"]},
+            {"item_ids": items, "limit": 1},
+            {"item_ids": ["heldout"]},
+        ):
+            refused = await read(**selection)
+            assert refused["status_code"] == 403, refused
+        assert not list(grant.saved_files_dir.rglob("*.md"))
+        assert not list(reg.traces_dir.rglob("*.md"))
+        approved = await read(item_ids=["selected"], limit=1)
+        assert approved["status_code"] == 200, approved
+        page = approved["body"]
+        assert [row["item_id"] for row in page["rows"]] == ["selected"]
+        assert page["total"] == 1 and page["next_offset"] is None
+        assert page["dropped"] == 1
+        assert Path(page["rows"][0]["trace_path"]).is_file()
+        for directory in (grant.saved_files_dir, reg.traces_dir):
+            assert not list(directory.rglob("other.md"))
 
 
 @pytest.mark.parametrize("origin", ["worker", "substitution", "judged_history"])

@@ -177,10 +177,10 @@ class JobGateway(ops.Gateway):
             )
 
     async def _train_rows(
-        self, eval_id: str, run_config_id: str
+        self, eval_id: str, run_config_id: str, item_ids: set[str] | None = None
     ) -> tuple[dict[str, Any], str, list[tuple[str, dict[str, Any]]], int]:
         eval_def, config_id, rows, dropped = await super()._train_rows(
-            eval_id, run_config_id
+            eval_id, run_config_id, item_ids
         )
         await self.require_historical_evidence(run_config_id, [row for _, row in rows])
         return eval_def, config_id, rows, dropped
