@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -72,6 +73,7 @@ def call(make_deps):
         jq_filter=None,
         body_limit: int = 30000,
         save_to_tmpfile: bool = False,
+        job_scoped: bool = False,
     ) -> tuple[str, bool]:
         result = await run_api_call(
             deps or make_deps(),
@@ -84,6 +86,7 @@ def call(make_deps):
             jq_filter=jq_filter,
             body_limit=body_limit,
             save_to_tmpfile=save_to_tmpfile,
+            job_scoped=job_scoped,
         )
         (content,) = result.content
         assert isinstance(content, TextContent)
@@ -93,10 +96,54 @@ def call(make_deps):
     return run
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX job grants")
+async def test_job_mutations_validate_filter_before_request_and_report_completed_post(
+    call, transport
+):
+    text, error = await call("POST", "/api/stream", jq_filter="if", job_scoped=True)
+    assert error and "jq filter error" in text
+    assert transport.calls == 0
+    text, error = await call("POST", "/api/stream", jq_filter=".[0]", job_scoped=True)
+    assert (
+        error
+        and "POST request itself completed with status 200. Do not repeat it." in text
+    )
+    assert transport.calls == 1
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX job grants")
+@pytest.mark.parametrize("method,path", [("POST", "/api/stream"), ("GET", "/ping")])
+async def test_filter_error_guidance_depends_on_completed_method(
+    call, make_deps, method, path
+):
+    deps = make_deps(httpx.MockTransport(lambda request: httpx.Response(200, json=[0])))
+    text, error = await call(
+        method, path, deps=deps, jq_filter=".rows", job_scoped=True
+    )
+    assert error and "jq filter error" in text
+    if method == "POST":
+        assert "Do not repeat it" in text
+        assert "save" not in text
+    else:
+        assert "save the response without a filter" in text
+
+
 def core_refusal(method: str, url_path: str, body=None) -> str:
     with pytest.raises(ValueError) as e:
         prepare_api_request(method, url_path, body)
     return str(e.value)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX job grants")
+async def test_unserializable_filtered_write_reports_completed_status(
+    call, monkeypatch
+):
+    def nested(value):
+        raise RecursionError
+
+    monkeypatch.setattr("kiln_mcp_server.api_tool.pipeline._compact_json", nested)
+    text, error = await call("POST", "/api/stream", jq_filter=".", job_scoped=True)
+    assert error and "completed with status 200. Do not repeat it." in text
 
 
 @pytest.mark.parametrize("body_limit", [0, -5])

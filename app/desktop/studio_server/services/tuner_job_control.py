@@ -18,6 +18,7 @@ from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps
 from kiln_server.access.guard import ROLE_HEADER
+from pydantic import JsonValue, ValidationError
 
 from app.desktop.studio_server.services.tuner_job_actions import (
     NATIVE,
@@ -25,6 +26,7 @@ from app.desktop.studio_server.services.tuner_job_actions import (
     JobActions,
     job_api,
 )
+from kiln_harness_tuner.gateway.models import AnswerPart
 from kiln_harness_tuner.gateway.ops import ROLE_OPS
 from kiln_harness_tuner.gateway.server import load_job_state
 from kiln_harness_tuner.job_connection import (
@@ -34,6 +36,16 @@ from kiln_harness_tuner.job_connection import (
     JobRegistration,
 )
 from kiln_harness_tuner.kiln import KilnClient
+
+
+def _is_answer_part(body: JsonValue) -> bool:
+    if not isinstance(body, dict) or body.get("truncated") is not True:
+        return False
+    try:
+        AnswerPart.model_validate(body, strict=True)
+    except ValidationError:
+        return False
+    return True
 
 
 @dataclass
@@ -246,6 +258,7 @@ class TunerJobControl:
                 evidence = JobEvidence(call_observer_version=1)
                 deps = ApiToolDeps(
                     audit=evidence,
+                    is_continuation=_is_answer_part,
                     api_base_url=self.api_url,
                     route_index=RouteIndex.from_app(private_api),
                     transport=httpx.ASGITransport(app=private_api),

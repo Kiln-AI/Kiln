@@ -1,12 +1,13 @@
 """Registers `call_kiln_api` on the MCP server."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 
 import httpx
 from kiln_ai.tools.built_in_tools import KilnApiResponse
 from mcp.server.fastmcp import Context, FastMCP
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult
 from pydantic import Field
 
 from kiln_mcp_server.api_tool.pipeline import QueryValue, run_api_call
@@ -22,9 +23,9 @@ METHOD_DESCRIPTION = "HTTP method: GET, POST, PATCH or DELETE."
 URL_PATH_DESCRIPTION = "API path, for example `/api/projects`. No query string: pass query arguments in `query_params`. Correct paths are in the endpoint docs."
 BODY_DESCRIPTION = "JSON request body for POST and PATCH: an object, an array, or a string that holds JSON. Not allowed with GET or DELETE. The schema is in the endpoint doc."
 QUERY_PARAMS_DESCRIPTION = "Query parameters as an object. Values are strings, numbers or booleans. A list repeats the key (`?ids=a&ids=b`)."
-JQ_FILTER_DESCRIPTION = "Optional jq expression applied to a successful (2xx) JSON response before it is returned or saved."
+JQ_FILTER_DESCRIPTION = "Optional jq expression applied to successful JSON before returning or saving it. Job connections filter only the authorized response. Error and continuation envelopes keep their original shape."
 BODY_LIMIT_DESCRIPTION = "Longest body, in characters, that a GET may return. Pass a higher number only when you need the whole body in your context."
-SAVE_TO_TMPFILE_DESCRIPTION = "When true, the body of a successful response is written to a temporary file on the machine that runs Kiln. The result then holds `status_code`, `body_path` and `size_bytes`, and no `body`. Use the file with shell tools such as jq or grep. An error response is still returned inline."
+SAVE_TO_TMPFILE_DESCRIPTION = "When true, the body of a successful response is written to a temporary file on the machine that runs Kiln. The result then holds `status_code`, `body_path` and `size_bytes`. Read the issued file using a file tool permitted on your connection. An error response is still returned inline."
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class ApiToolDeps:
     transport: httpx.AsyncBaseTransport | None = None
     progress_interval: float = 2.0
     audit: JobAudit | None = None
+    is_continuation: Callable[[Any], bool] | None = None
 
 
 def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
@@ -79,16 +81,6 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             if request is not None
             else None
         )
-        if bound is not None and jq_filter:
-            return CallToolResult(
-                content=[
-                    TextContent(
-                        type="text",
-                        text="Job calls return their scoped response directly. Filter a saved response inside the job sandbox.",
-                    )
-                ],
-                isError=True,
-            )
         call = current_job_call.get()
 
         def observe(response: KilnApiResponse) -> None:
@@ -108,6 +100,7 @@ def register_call_kiln_api(mcp: FastMCP, deps: ApiToolDeps) -> None:
             body=body,
             query_params=query_params,
             jq_filter=jq_filter,
+            job_scoped=bound is not None,
             body_limit=body_limit,
             save_to_tmpfile=save_to_tmpfile,
             observe_response=observe if call is not None else None,
