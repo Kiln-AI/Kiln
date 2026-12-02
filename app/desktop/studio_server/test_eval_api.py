@@ -9922,10 +9922,55 @@ class TestRunComparisonOpenEnvFit:
         response = client.get(self.URL, params={"run_config_ids": ["foreign"]})
 
         assert response.status_code == 400
-        assert (
-            "these eval inputs run in another OpenEnv server"
-            in (response.json()["message"])
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'foreign name' uses tools from another OpenEnv server."
         )
+
+    def test_refuses_a_hand_picked_run_config_reaching_another_server_through_a_code_tool(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        code_tool = CodeTool(
+            name="wrapper",
+            tool_function_name="wrapper",
+            tool_description="d",
+            parameters_schema={"type": "object", "properties": {}},
+            code="def run() -> str:\n    return 'ok'\n",
+            tool_allowlist=[build_openenv_tool_id("other", "append_note")],
+            parent=task.parent_project(),
+        )
+        code_tool.save_to_file()
+        self._run_config(task, "wrapped", [build_code_tool_id(code_tool.id)])
+
+        response = client.get(self.URL, params={"run_config_ids": ["wrapped"]})
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'wrapped name' uses tools from another OpenEnv server."
+        )
+
+    def test_refuses_hand_picked_run_configs_naming_only_the_misfits(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        self._run_config(
+            task, "foreign", [build_openenv_tool_id("other", "append_note")]
+        )
+
+        with patch("app.desktop.studio_server.eval_api.EvalRunner") as runner_class:
+            response = client.get(
+                self.URL, params={"run_config_ids": ["fits", "foreign"]}
+            )
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'foreign name' uses tools from another OpenEnv server."
+        )
+        runner_class.assert_not_called()
 
     def test_run_all_skips_run_configs_on_another_server(
         self,

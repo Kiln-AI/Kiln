@@ -172,8 +172,8 @@ export type OpenEnvMisfit = "other_openenv_server"
  * it lists an OpenEnv tool another server serves: a run config with no OpenEnv tools runs
  * the cases against its own tools. openenv_misfit in libs/core also follows the code tools
  * and Kiln task tools a run config lists, which the UI can't, so a run config that reaches
- * another server only through them shows no note here; Run All still skips it and names
- * it in its skipped message.
+ * another server only through them shows no note here; the server refuses it on Run Eval
+ * and skips it on Run All, naming the reason either way.
  */
 export function openenv_misfit(
   eval_openenv_server_id: string | null | undefined,

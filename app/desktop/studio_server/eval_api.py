@@ -2983,23 +2983,31 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         require_dataset_run_items_or_400(eval, eval_config.config_type, split)
 
         # A grounded eval's cases only make sense in its OpenEnv server. Run All leaves out
-        # the run configs without that server's tools; a hand-picked one is refused below
-        # by the readiness check.
+        # the run configs whose tools reach another server; a hand-picked one is refused.
+        # Both name the reason in words a user can act on, before the readiness check
+        # below reports the same misfit with item ids for API callers.
         skipped_run_configs: list[SkippedRunConfig] = []
-        if eval.openenv_server_id is not None and all_run_configs:
+        if eval.openenv_server_id is not None:
             project = task.parent_project()
-            run_configs, skipped_run_configs = split_run_configs_by_openenv_fit(
+            fitting_run_configs, misfits = split_run_configs_by_openenv_fit(
                 eval,
                 run_configs,
                 openenv_server_label(eval.openenv_server_id, project),
                 project,
             )
-            if not run_configs:
+            if not all_run_configs and misfits:
+                raise HTTPException(
+                    status_code=400,
+                    detail=" ".join(misfit.reason for misfit in misfits),
+                )
+            if not fitting_run_configs:
                 raise HTTPException(
                     status_code=400,
                     detail="No run config can run this eval's cases. "
-                    + " ".join(skipped.reason for skipped in skipped_run_configs),
+                    + " ".join(misfit.reason for misfit in misfits),
                 )
+            run_configs = fitting_run_configs
+            skipped_run_configs = misfits
 
         eval_runner = EvalRunner(
             eval_configs=[eval_config],
