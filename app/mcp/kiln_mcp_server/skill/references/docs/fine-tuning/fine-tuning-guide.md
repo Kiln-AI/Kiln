@@ -1,6 +1,6 @@
 ---
 description: Fine tuning 9 Models in 18 minutes
-online_url: https://docs.kiln.tech/docs/fine-tuning/fine-tuning-guide
+online_url: https://docs.kiln.app/docs/fine-tuning/fine-tuning-guide
 ---
 
 # Fine Tuning Guide

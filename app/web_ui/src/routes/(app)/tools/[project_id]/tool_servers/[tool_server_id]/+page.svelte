@@ -455,7 +455,7 @@
     title={"Tool Server"}
     subtitle={`Name: ${tool_server?.name || ""}`}
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp/running-tools-as-tasks"
+    sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     breadcrumbs={[
       {
         label: "Optimize",
@@ -482,7 +482,7 @@
       bind:this={tool_action_dialog}
       title="Run Task with Tool"
       sub_subtitle="Read the Docs"
-      sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp/running-tools-as-tasks"
+      sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     >
       <div class="flex flex-col gap-4">
         <a

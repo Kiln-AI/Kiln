@@ -1,6 +1,6 @@
 ---
 icon: keyboard
-online_url: https://docs.kiln.tech/docs/keyboard-shortcuts
+online_url: https://docs.kiln.app/docs/keyboard-shortcuts
 ---
 
 # Keyboard Shortcuts

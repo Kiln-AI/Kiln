@@ -2,7 +2,7 @@
 description: >-
   Know your Kiln Search tools find the right answer with RAG evals and synthetic
   Q&A data
-online_url: https://docs.kiln.tech/docs/evals-and-specs/evaluate-rag-accuracy-q-and-a-evals
+online_url: https://docs.kiln.app/docs/evals-and-specs/evaluate-rag-accuracy-q-and-a-evals
 ---
 
 # Evaluate RAG Accuracy: Q\&A Evals

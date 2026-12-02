@@ -1,6 +1,6 @@
 ---
 icon: brackets-curly
-online_url: https://docs.kiln.tech/docs/structured-data-json
+online_url: https://docs.kiln.app/docs/structured-data-json
 ---
 
 # Structured Data / JSON

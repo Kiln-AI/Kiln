@@ -57,7 +57,7 @@ build-backend = "hatchling.build"
 requires-python = ">=3.11"
 
 [project.urls]
-Homepage = "https://kiln.tech"
+Homepage = "https://kiln.app"
 Repository = "https://github.com/Kiln-AI/kiln"
 Documentation = "https://github.com/Kiln-AI/kiln#readme"
 Issues = "https://github.com/Kiln-AI/kiln/issues"

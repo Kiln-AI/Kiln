@@ -3,7 +3,7 @@ description: >-
   Connect to Ollama, OpenAI, OpenRouter, AWS, Azure, Vertex, Together,
   Fireworks, and more
 icon: crystal-ball
-online_url: https://docs.kiln.tech/docs/models-and-ai-providers
+online_url: https://docs.kiln.app/docs/models-and-ai-providers
 ---
 
 # Models and AI Providers
@@ -12,7 +12,7 @@ online_url: https://docs.kiln.tech/docs/models-and-ai-providers
 
 Picking a model for a specific task can be hard. Each has different capabilities such as supported JSON modes, reasoning support, API features (logprobs, temperature) and censorship levels. Some work great for synthetic data and evals, others no so much.
 
-We have written over 2000 test cases testing each popular model, on each AI provider, for each important feature. The tests are updated weekly, and we publish these capabilities in our model library. With this knowledge, the Kiln app automatically suggests appropriate models and model settings for each task. It will even warn you if you select a model that's unlikely to work. Read more on our blog: [I wrote 2000 LLM test cases so you don't have to](https://kiln.tech/blog/i_wrote_2000_llm_test_cases_so_you_dont_have_to).
+We have written over 2000 test cases testing each popular model, on each AI provider, for each important feature. The tests are updated weekly, and we publish these capabilities in our model library. With this knowledge, the Kiln app automatically suggests appropriate models and model settings for each task. It will even warn you if you select a model that's unlikely to work. Read more on our blog: [I wrote 2000 LLM test cases so you don't have to](https://kiln.app/blog/i_wrote_2000_llm_test_cases_so_you_dont_have_to).
 
 ## Connecting AI Providers
 
@@ -61,13 +61,13 @@ Included models are models that have been tested to work with Kiln's various fea
 
 To use these models simply connect any AI provider from the Settings page. Once connected, you can select these model from the model dropdown on the Run screen. The dropdown will warn if you attempt to use a model that doesn't support a feature (like structured output or synthetic data generation).
 
-View all available models in our [model library on our webpage](https://kiln.tech/model_library) or the models tab in app. We update this list as new models come out.
+View all available models in our [model library on our webpage](https://kiln.app/model_library) or the models tab in app. We update this list as new models come out.
 
-You can request we add models on our [Discord](https://kiln.tech/discord).
+You can request we add models on our [Discord](https://kiln.app/discord).
 
 ### Fine-Tuneable Models
 
-The [model library](https://kiln.tech/model_library) or the models tab in app lists many of the of models that Kiln can fine-tune. Kiln can fine-tune even more models than shown in our library, including:
+The [model library](https://kiln.app/model_library) or the models tab in app lists many of the of models that Kiln can fine-tune. Kiln can fine-tune even more models than shown in our library, including:
 
 * Additional Fireworks.ai models: as soon as you connect a Fireworks.ai API key, over 60 additional models will be available for tuning in the Kiln UI. These are loaded live from Fireworks, and update automatically as new models are released. See a preview list below.
 * Tune almost any model via tools like Unsloth: see our [fine-tuning guide](references/docs/fine-tuning/fine-tuning-guide.md) for instructions on how to export fine-tuning datasets from Kiln for use with any tuning tool.

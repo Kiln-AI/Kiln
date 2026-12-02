@@ -13,7 +13,7 @@ curl -s http://localhost:8757/ping
 ```
 
 - The answer `"pong"` means Kiln is running.
-- No answer means Kiln is not running, or not installed. Ask the user to start the Kiln app. If they do not have it, send them to https://kiln.tech/download (macOS, Windows, Linux). Do not install the app yourself. Wait for the user, then check again.
+- No answer means Kiln is not running, or not installed. Ask the user to start the Kiln app. If they do not have it, send them to https://kiln.app/download (macOS, Windows, Linux). Do not install the app yourself. Wait for the user, then check again.
 
 Then check that this version of Kiln has the MCP server:
 

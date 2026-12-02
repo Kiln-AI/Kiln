@@ -47,7 +47,7 @@
   import EditIcon from "$lib/ui/icons/edit_icon.svelte"
   import CsvIcon from "$lib/ui/icons/csv_icon.svelte"
 
-  const DOCS_LINK = "https://docs.kiln.tech/docs/synthetic-data-generation"
+  const DOCS_LINK = "https://docs.kiln.app/docs/synthetic-data-generation"
 
   // Tag applied to documents uploaded to the Document Library from this page.
   // Persists so users can find / curate them later under that tag.

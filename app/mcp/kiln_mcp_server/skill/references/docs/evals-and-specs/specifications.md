@@ -2,7 +2,7 @@
 description: >-
   The Kiln Eval Builder combines evals, synthetic data generation, automatic judge prompt creation,
   and edge case detection into one easy to use feature
-online_url: https://docs.kiln.tech/docs/evals-and-specs/specifications
+online_url: https://docs.kiln.app/docs/evals-and-specs/specifications
 ---
 
 # Eval Builder
