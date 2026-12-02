@@ -20,7 +20,6 @@ from kiln_mcp_server.api_tool.tool import ApiToolDeps
 from kiln_server.access.guard import ROLE_HEADER
 
 from app.desktop.studio_server.services.tuner_job_actions import (
-    NATIVE,
     UNAVAILABLE_ACTIONS,
     JobActions,
     job_api,
@@ -262,18 +261,7 @@ class TunerJobControl:
                         profile=profile,
                         token=token,
                         actions=actions.allowed,
-                        native_routes={
-                            op: (
-                                verb,
-                                route.format(
-                                    project_id=reg.project_id,
-                                    task_id=reg.task_id,
-                                    id="{id}",
-                                ),
-                            )
-                            for op, (verb, route) in NATIVE.items()
-                            if op in actions.allowed
-                        },
+                        native_routes=actions.native_paths,
                         unavailable_actions=sorted(
                             UNAVAILABLE_ACTIONS.intersection(ROLE_OPS[reg.job])
                         ),

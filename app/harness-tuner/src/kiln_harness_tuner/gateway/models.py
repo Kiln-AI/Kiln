@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, TypeVar
 
+from kiln_ai.datamodel.provenance import KilnArtifactProvenance
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -24,6 +25,7 @@ from pydantic import (
 
 from kiln_harness_tuner.input_transform import TEMPLATE_MAX_CHARS
 from kiln_harness_tuner.kiln_names import kiln_name
+from kiln_harness_tuner.schemas import CandidateValTable
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -808,7 +810,7 @@ class Statistics(Out):
 
 
 class ValSummary(Out):
-    candidates: list[dict[str, Any]] = []
+    candidates: list[CandidateValTable] = []
     note: str = ""
 
 
@@ -1177,10 +1179,10 @@ class PromptCreate(In):
     prompt: str = Field(min_length=1, max_length=100_000)
     chain_of_thought_instructions: str | None = Field(default=None, max_length=20_000)
     description: str | None = Field(default=None, max_length=2000)
-    provenance: dict[str, Any] | None = Field(
+    provenance: KilnArtifactProvenance | None = Field(
         default=None,
         description=(
-            "notes, derived_from_ids, origin. derived_from_ids names parent "
+            "When present, origin is required (agent or human). derived_from_ids names parent "
             "prompts: the parent run config's prompt id without the 'id::' "
             "prefix. Kiln refuses a run-config id here."
         ),

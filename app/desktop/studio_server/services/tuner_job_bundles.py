@@ -22,6 +22,9 @@ from kiln_harness_tuner.skill_installer.bundle import (
     EXPORT_MAX_BYTES,
     MAX_BUNDLE_BYTES,
     MAX_FILE_BYTES,
+    BundleError,
+    ExportedBundle,
+    InstalledBundle,
     install_bundle,
     installed_skill_dir,
 )
@@ -113,7 +116,7 @@ def _write(root: Directory, contents: dict[tuple[str, ...], bytes | None]) -> li
 
 def run_bundle_action(
     op: str, args: dict[str, Any], grant: JobRegistration
-) -> dict[str, Any]:
+) -> InstalledBundle | ExportedBundle | BundleError:
     try:
         if op == "install_skill_bundle":
             req = InstallBundle.model_validate(args)
@@ -159,6 +162,6 @@ def run_bundle_action(
                     if os.path.samestat(identity, parent.stat(parts[-1])):
                         shutil.rmtree(parent.entry(parts[-1]), dir_fd=parent.fd)
                     raise
-        return {"ok": True, "path": str(req.dest_path), "files": files}
+        return ExportedBundle(ok=True, path=str(req.dest_path), files=files)
     except (ValueError, OSError) as exc:
-        return {"ok": False, "errors": [str(exc)]}
+        return BundleError(ok=False, errors=[str(exc)])

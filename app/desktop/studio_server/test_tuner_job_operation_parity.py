@@ -17,6 +17,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from fastapi import FastAPI
+from jsonschema import Draft202012Validator
 from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.datamodel_enums import TaskOutputRatingType
 from kiln_ai.datamodel.eval import (
@@ -198,6 +199,13 @@ class Pair:
     job_kiln: KilnFixture
     donor_reg: JobRegistration
     job_reg: JobRegistration
+
+    async def schema(self, op):
+        response = await tool(
+            self.client, self.grant, "GET", ACTION_PREFIX + op + "/schema"
+        )
+        assert response["status_code"] == 200, response
+        return response["body"]
 
     async def candidate(self, op, args):
         if op in NATIVE:
@@ -392,7 +400,31 @@ READS = {
 async def test_same_read_through_both_mcp_tools(pair, op):
     job, args = READS[op]
     async with pair(job) as run:
-        await run.compare(op, args)
+        result = await run.compare(op, args)
+        schema = await run.schema(op)
+        assert (schema["method"], schema["url_path"]) == run.grant.native_routes.get(
+            op, ("POST", ACTION_PREFIX + op)
+        )
+        if schema["method"] == "GET":
+            assert schema["body"] is None
+            if "{id}" in schema["url_path"]:
+                Draft202012Validator(schema["path_params"]).validate(args)
+            else:
+                assert schema["path_params"] is None and not args
+        else:
+            Draft202012Validator(schema["body"]).validate(args)
+        Draft202012Validator(schema["response_body"]).validate(result)
+        if op == "list_run_configs":
+            filtered = await tool(
+                run.client,
+                run.grant,
+                "GET",
+                schema["url_path"],
+                jq_filter="[.[] | {id, name}]",
+            )
+            assert filtered["body"] == [
+                {"id": row["id"], "name": row["name"]} for row in result
+            ]
 
 
 def trusted_context(api, project_path):
@@ -581,17 +613,49 @@ async def test_build_fork_prompt_subagent_and_drive(pair):
 
     async with pair(BUILD, routes) as run:
         await run.compare(
-            "create_prompt", {"name": "Classify", "prompt": "Name the fruit."}
-        )
-        child = await run.compare(
-            "create_run_config",
+            "create_prompt",
             {
-                "name": "Candidate",
-                "run_config_properties": PROPS,
-                "provenance": {"derived_from_ids": ["parent"]},
+                "name": "Classify",
+                "prompt": "Name the fruit.",
+                "provenance": {"origin": "agent", "derived_from_ids": ["saved"]},
             },
-            check_requests=False,
         )
+        prompt_schema = (await run.schema("create_prompt"))["body"]
+        assert (
+            "origin" in prompt_schema["$defs"]["KilnArtifactProvenance"]["properties"]
+        )
+        missing_origin = await run.candidate(
+            "create_prompt",
+            {
+                "name": "Classify",
+                "prompt": "Name the fruit.",
+                "provenance": {"notes": "Train evidence"},
+            },
+        )
+        assert missing_origin["status_code"] == 422
+        fork = {
+            "name": "Candidate",
+            "run_config_properties": {**PROPS, "prompt_id": "simple_prompt_builder"},
+            "provenance": {"origin": "agent", "derived_from_ids": ["parent"]},
+        }
+        fork_schema = (await run.schema("create_run_config"))["body"]
+        validator = Draft202012Validator(fork_schema)
+        validator.validate(fork)
+        assert not validator.is_valid(
+            {k: v for k, v in fork.items() if k != "provenance"}
+        )
+        unassigned = {
+            **fork,
+            "provenance": {"origin": "agent", "derived_from_ids": ["other"]},
+        }
+        assert not validator.is_valid(unassigned)
+        assert (await run.candidate("create_run_config", unassigned))[
+            "status_code"
+        ] == 403
+        assert {"model_name", "model_provider_name"} <= set(
+            fork_schema["properties"]["run_config_properties"]["required"]
+        )
+        child = await run.compare("create_run_config", fork, check_requests=False)
         await run.compare("rename_run_config", {"id": child["id"], "name": "Renamed"})
         await run.compare(
             "create_sub_agent",
@@ -763,6 +827,18 @@ async def test_multirow_train_traces_failure_cards_and_archive(pair):
         # The candidate verifies the saved execution type before treating the transcript as tool-free.
         config_read = (T + "/run_configs",)
         results = await run.compare("get_train_results", ref, extra_reads=config_read)
+        filtered = await tool(
+            run.client,
+            run.grant,
+            "POST",
+            ACTION_PREFIX + "get_train_results",
+            ref,
+            jq_filter="[.rows[] | {item_id, scores}]",
+        )
+        assert filtered["body"] == [
+            {"item_id": row["item_id"], "scores": row["scores"]}
+            for row in results["rows"]
+        ]
         assert [r["item_id"] for r in results["rows"]] == ["one", "two"]
         assert results["dropped"] == 1
         cards = await run.compare("get_failure_cards", ref, extra_reads=config_read)
@@ -1129,6 +1205,15 @@ async def test_issued_job_inventory_and_readonly_lookups(pair, job):
             job
         ]
         assert native | private == donor_names - UNSUPPORTED_PYTHON
+        for op in granted:
+            schema = await run.schema(op)
+            assert schema["response_body"]
+        refused = next(name for name in ops.OPS if name not in granted)
+        assert (
+            await tool(
+                run.client, run.grant, "GET", ACTION_PREFIX + refused + "/schema"
+            )
+        )["status_code"] == 403
         if job in {
             "preflight",
             "describe_eval",
@@ -1222,11 +1307,33 @@ async def test_catalog_prices_and_policy_are_loaded_from_the_registered_run(pair
         result = await run.compare(
             "get_model_details", {"model": "fixture", "provider": "openai"}
         )
+        schema = await run.schema("get_model_details")
+        validator = Draft202012Validator(schema["body"])
+        assert validator.is_valid({"model": "fixture", "provider": "openai"})
+        bad = {"model_name": "fixture"}
+        assert not validator.is_valid(bad)
+        assert (await run.candidate("get_model_details", bad))["status_code"] == 422
         (provider,) = result["providers"]
         assert provider["input_price"] == 0.75 and provider["output_price"] is None
         assert provider["status"] != "ready"
         ready = await run.compare("list_models", {})
         assert ready["models"] == []
+        listed = await run.compare(
+            "list_models", {"limit": 3, "include_not_available": True}
+        )
+        filtered = await tool(
+            run.client,
+            run.grant,
+            "POST",
+            ACTION_PREFIX + "list_models",
+            {"limit": 3, "include_not_available": True},
+            jq_filter="[.models[] | {model, display_name}]",
+        )
+        assert filtered["body"] == [
+            {"model": row["model"], "display_name": row["display_name"]}
+            for row in listed["models"]
+        ]
+        assert filtered["body"]
 
 
 async def test_aggregate_tables_preserve_thin_evidence_and_scope(pair):
@@ -1245,6 +1352,9 @@ async def test_aggregate_tables_preserve_thin_evidence_and_scope(pair):
 
     async with pair("promote_best", prepare=prepare) as run:
         donor, candidate = await run.outputs("get_val_summary", {})
+        schema = (await run.schema("get_val_summary"))["response_body"]
+        Draft202012Validator(schema).validate(candidate)
+        assert "per_eval" in schema["$defs"]["CandidateValTable"]["required"]
         assert [c["rc_id"] for c in donor["candidates"]] == ["parent", "unassigned"]
         assert candidate["candidates"] == donor["candidates"][:1]
         (row,) = candidate["candidates"]

@@ -3,15 +3,21 @@
 import asyncio
 import re
 from functools import partial
-from typing import Any
+from typing import Any, Literal, get_type_hints
 
 from fastapi import FastAPI, HTTPException, Request
 from kiln_ai.datamodel import Project
+from kiln_ai.datamodel.provenance import VALID_ORIGINS, KilnArtifactProvenance
+from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.memory.memory_store import MemoryStore
 from kiln_ai.tools.retrieval_guard import rag_search_guard
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
-from app.desktop.studio_server.services.tuner_job_bundles import run_bundle_action
+from app.desktop.studio_server.services.tuner_job_bundles import (
+    ExportBundle,
+    InstallBundle,
+    run_bundle_action,
+)
 from app.desktop.studio_server.services.tuner_job_drives import (
     CheckedDrive,
     DriveExecution,
@@ -29,6 +35,11 @@ from kiln_harness_tuner.gateway.hook import SKILL_INSTALLER_TOOLS
 from kiln_harness_tuner.job_connection import JobRegistration
 from kiln_harness_tuner.job_drives import error_text, judged_drive_row
 from kiln_harness_tuner.kiln import KilnAPIError, KilnClient
+from kiln_harness_tuner.skill_installer.bundle import (
+    BundleError,
+    ExportedBundle,
+    InstalledBundle,
+)
 
 ACTION_PREFIX = "/api/harness_tuner/actions/"
 _TASK = "/api/projects/{project_id}/tasks/{task_id}"
@@ -117,22 +128,98 @@ class JobActions:
         self.profile_client = profile_client
         self.lock = lock
         self.allowed = allowed_actions(registration.job)
+        self.native_paths = {
+            op: (
+                method,
+                template.format(
+                    project_id=state.project_id, task_id=state.task_id, id="{id}"
+                ),
+            )
+            for op, (method, template) in NATIVE.items()
+            if op in self.allowed
+        }
         self.native_routes = {
             (
                 method,
                 re.compile(
-                    re.escape(
-                        template.format(
-                            project_id=state.project_id,
-                            task_id=state.task_id,
-                            id="{id}",
-                        )
-                    ).replace(re.escape("{id}"), r"(?P<id>[A-Za-z0-9_.:\-]{1,200})")
+                    re.escape(path).replace(
+                        re.escape("{id}"), r"(?P<id>[A-Za-z0-9_.:\-]{1,200})"
+                    )
                 ),
             ): op
-            for op, (method, template) in NATIVE.items()
-            if op in self.allowed
+            for op, (method, path) in self.native_paths.items()
         }
+
+    def _fork_schema(self) -> dict[str, Any]:
+        # The gateway accepts an overlay and completes it from the assigned
+        # parent. Desktop then validates the resulting Kiln agent configuration.
+        schema = models.RunConfigCreate.model_json_schema()
+        properties = KilnAgentRunConfigProperties.model_json_schema()
+        schema.setdefault("$defs", {}).update(properties.pop("$defs"))
+        properties["description"] = (
+            "Supply the managed settings using the parent's properties as a starting point. "
+            "Omitted unmanaged properties are inherited from the assigned parent. "
+            "carried_properties lists them in the result."
+        )
+        properties["required"] = [
+            name for name in properties["required"] if name in ops.MANAGED_RC_PROPS
+        ]
+        provenance = KilnArtifactProvenance.model_json_schema()
+        provenance["required"] = ["derived_from_ids", "origin"]
+        provenance["properties"]["origin"] = {
+            "type": "string",
+            "enum": sorted(VALID_ORIGINS),
+            "description": provenance["properties"]["origin"]["description"],
+        }
+        parents = self.registration.scope.parents
+        provenance["properties"]["derived_from_ids"].update(
+            minItems=1,
+            contains={"enum": parents} if parents else False,
+            description="Include the assigned parent run config ID. Every run-config ID listed must belong to this job's parents.",
+        )
+        schema["properties"].update(
+            run_config_properties=properties, provenance=provenance
+        )
+        schema["required"].append("provenance")
+        return schema
+
+    def _schema(self, op: str) -> dict[str, Any]:
+        if op not in self.allowed:
+            raise ops.GatewayError("This operation is outside the bound job grant.")
+        method, path = self.native_paths.get(op, ("POST", ACTION_PREFIX + op))
+        if op == "install_skill_bundle":
+            request, response = InstallBundle, InstalledBundle | BundleError
+        elif op == "export_skill_bundle":
+            request, response = ExportBundle, ExportedBundle | BundleError
+        else:
+            request = ops.OPS[op].request
+            # Native ping forwards the desktop response. Other operations serialize
+            # the projection declared by the gateway method before the agent sees it.
+            response = (
+                Literal["pong"]
+                if op == "ping"
+                else get_type_hints(getattr(ops.Gateway, op))["return"]
+            )
+        schema = {
+            "method": method,
+            "url_path": path,
+            "path_params": request.model_json_schema() if "{id}" in path else None,
+            "body": request.model_json_schema() if method == "POST" else None,
+            "response_body": TypeAdapter(response).json_schema(mode="serialization"),
+        }
+        if op == "create_run_config":
+            schema["body"] = self._fork_schema()
+        if op not in {
+            "ping",
+            "install_skill_bundle",
+            "export_skill_bundle",
+            "trust_code_tools",
+            "get_answer_part",
+        }:
+            schema["continuation_body"] = models.AnswerPart.model_json_schema(
+                mode="serialization"
+            )
+        return schema
 
     async def _project_prompt_rows(self, method: str, path: str, result: Any) -> None:
         if method != "GET":
@@ -414,6 +501,12 @@ class JobActions:
                 rag_search_guard.reset(token)
 
     async def _call(self, method: str, path: str, body: Any) -> Any:
+        if (
+            method == "GET"
+            and path.startswith(ACTION_PREFIX)
+            and path.endswith("/schema")
+        ):
+            return self._schema(path[len(ACTION_PREFIX) : -len("/schema")])
         for (verb, pattern), op in self.native_routes.items():
             match = pattern.fullmatch(path)
             if method != verb or not match:
@@ -463,7 +556,7 @@ class JobActions:
             result = await asyncio.to_thread(
                 run_bundle_action, op, body, self.registration
             )
-            if op == "install_skill_bundle" and result.get("ok"):
+            if op == "install_skill_bundle" and "skill_id" in result:
                 state.record("skill:" + result["skill_id"], "skill", "meta")
             return result
         model = ops.OPS[op].request.model_validate(body)

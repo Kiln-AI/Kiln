@@ -3226,13 +3226,9 @@ class Gateway:
         if not text.strip():
             return m.ValSummary(note="no promotion gate has run yet")
         data = json.loads(text)
-        from kiln_harness_tuner.schemas import CandidateValTable
-
-        tables = [
-            CandidateValTable.model_validate(t).model_dump(mode="json")
-            for t in data.get("candidates", [])
-        ]
-        return m.ValSummary(candidates=tables, note=str(data.get("note") or ""))
+        return m.ValSummary(
+            candidates=data.get("candidates", []), note=str(data.get("note") or "")
+        )
 
     async def compute_statistics(self, req: m.StatisticsRequest) -> m.Statistics:
         row = await self.call(

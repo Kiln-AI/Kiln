@@ -1208,6 +1208,7 @@ class ClaudeCliDispatcher:
                 f"Granted operations: {', '.join(self._job.grant.actions)}."
                 f" Native API routes by operation (method, path): {json.dumps(self._job.grant.native_routes)}."
                 " For other granted operations use the scoped action path documented in the procedure."
+                " To check unfamiliar fields, GET /api/harness_tuner/actions/<granted operation>/schema."
                 f" Unavailable actions: {', '.join(self._job.grant.unavailable_actions) or 'none'}."
             )
         elif self._job is not None:

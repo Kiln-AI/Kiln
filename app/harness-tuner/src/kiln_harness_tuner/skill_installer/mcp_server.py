@@ -57,12 +57,14 @@ def build_server(project_path: Path, scratch_root: Path) -> FastMCP:
         writing nothing: fix the bundle in scratch and call again. Installed
         skills are immutable — a new version means a new bundle with a new
         name."""
-        return install_bundle(
-            Path(bundle_path),
-            scratch_root,
-            project_path,
-            provenance_notes,
-            derived_from_ids,
+        return dict(
+            install_bundle(
+                Path(bundle_path),
+                scratch_root,
+                project_path,
+                provenance_notes,
+                derived_from_ids,
+            )
         )
 
     @mcp.tool()
@@ -74,7 +76,9 @@ def build_server(project_path: Path, scratch_root: Path) -> FastMCP:
         inside your scratch dir that does not exist yet.
 
         Returns `{"ok": true, "path", "files"}` or `{"ok": false, "errors"}`."""
-        return export_bundle(skill_id, Path(dest_path), scratch_root, project_path)
+        return dict(
+            export_bundle(skill_id, Path(dest_path), scratch_root, project_path)
+        )
 
     return mcp
 
