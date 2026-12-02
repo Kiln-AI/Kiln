@@ -6,7 +6,7 @@ import sys
 import tempfile
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import timedelta
-from typing import AsyncGenerator, NoReturn
+from typing import AsyncGenerator, Awaitable, Callable, NoReturn
 
 import httpx
 from mcp import StdioServerParameters
@@ -38,6 +38,46 @@ class KilnMCPError(RuntimeError):
         self.stderr = stderr
 
 
+class _SessionOwner:
+    """Opens and closes an `AsyncExitStack` on one dedicated task, because anyio
+    cancel scopes must exit on the task that entered them. The opener (any child
+    task) and the closer (the scope owner) can then differ safely."""
+
+    def __init__(self) -> None:
+        self._close_requested = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+
+    async def open(
+        self, create: Callable[[AsyncExitStack], Awaitable[ClientSession]]
+    ) -> ClientSession:
+        ready: asyncio.Future[ClientSession] = (
+            asyncio.get_running_loop().create_future()
+        )
+
+        async def run() -> None:
+            async with AsyncExitStack() as stack:
+                try:
+                    ready.set_result(await create(stack))
+                except BaseException as e:
+                    if not ready.done():
+                        ready.set_exception(e)
+                    raise
+                await self._close_requested.wait()
+
+        self._task = asyncio.create_task(run())
+        try:
+            return await ready
+        except BaseException:
+            self._close_requested.set()
+            await asyncio.gather(self._task, return_exceptions=True)
+            raise
+
+    async def aclose(self) -> None:
+        self._close_requested.set()
+        if self._task is not None:
+            await self._task
+
+
 class MCPSessionManager:
     """
     This class is a singleton that manages MCP sessions for remote MCP servers.
@@ -48,7 +88,7 @@ class MCPSessionManager:
     def __init__(self):
         self._shell_path = None
         # Session cache: key = "{server_id}::{session_id}" → (ClientSession, AsyncExitStack)
-        self._session_cache: dict[str, tuple[ClientSession, AsyncExitStack]] = {}
+        self._session_cache: dict[str, tuple[ClientSession, _SessionOwner]] = {}
         self._cache_lock = asyncio.Lock()
 
     @classmethod
@@ -129,7 +169,7 @@ class MCPSessionManager:
         Args:
             session_id: The session ID to clean up
         """
-        to_cleanup: list[tuple[str, AsyncExitStack]] = []
+        to_cleanup: list[tuple[str, _SessionOwner]] = []
 
         async with self._cache_lock:
             keys_to_remove = [
@@ -154,7 +194,7 @@ class MCPSessionManager:
     async def _create_cached_session(
         self,
         tool_server: ExternalToolServer,
-    ) -> tuple[ClientSession, AsyncExitStack]:
+    ) -> tuple[ClientSession, _SessionOwner]:
         """Create a cached MCP session with AsyncExitStack for lifecycle management.
 
         The session remains alive until the AsyncExitStack is closed,
@@ -170,25 +210,23 @@ class MCPSessionManager:
             ValueError: If the server configuration is invalid
             RuntimeError: If connection to the server fails
         """
-        stack = AsyncExitStack()
 
-        try:
+        async def create(stack: AsyncExitStack) -> ClientSession:
             match tool_server.type:
                 case ToolServerType.remote_mcp:
-                    return await self._create_cached_remote_session(
-                        tool_server, stack
-                    ), stack
+                    return await self._create_cached_remote_session(tool_server, stack)
                 case ToolServerType.local_mcp:
-                    return await self._create_cached_local_session(
-                        tool_server, stack
-                    ), stack
+                    return await self._create_cached_local_session(tool_server, stack)
                 case ToolServerType.kiln_task:
                     raise ValueError("Kiln task tools are not MCP servers")
                 case _:
                     raise_exhaustive_enum_error(tool_server.type)
-        except Exception:
-            await stack.aclose()
-            raise
+
+        # The stack is entered and closed on a dedicated task, so closing it
+        # from another task (the scope owner) does not trip anyio's check.
+        owner = _SessionOwner()
+        session = await owner.open(create)
+        return session, owner
 
     def _prepare_remote_params(
         self, tool_server: ExternalToolServer
