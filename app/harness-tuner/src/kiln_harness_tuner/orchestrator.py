@@ -60,7 +60,6 @@ from kiln_harness_tuner.budget import (
     remaining_run_budget,
 )
 from kiln_harness_tuner.concurrency import first_error_or_done
-from kiln_harness_tuner.contract import contract_preflight
 from kiln_harness_tuner.detectability import (
     run_detectability_check,
     train_detectability,
@@ -811,12 +810,6 @@ async def _run_loop(
     await pin_baseline_model(ctx, ctx.memory.baseline_rc_id(startup_record))
     await _note_baseline_policy(ctx, ctx.memory.baseline_rc_id(startup_record))
     await lock_baseline_tools(ctx, ctx.memory.baseline_rc_id(startup_record))
-    # $0 API-contract check: the evals envelope, both statistics
-    # operations and one stored-results read, against the LIVE server, so a
-    # response shape that moved past the reader fails here with the field
-    # names — not three waves in, silently measuring an empty set.
-    contract = await contract_preflight(ctx, ctx.memory.baseline_rc_id(startup_record))
-    ctx.log.event("contract_ok", **contract)
     # One cheap test call per model the run may use, before the
     # baseline measurement and every wave spend. A failed model is flagged
     # and left out of screening; a failed baseline model stops the start.
@@ -4081,9 +4074,7 @@ def run_quarantine(ctx: Ctx) -> None:
         ctx.log.event(
             "train_set",
             line=(
-                f"train set: {len(train.ids)} train item(s) over"
-                f" {len(train.per_eval)} eval(s) — the only items agents can"
-                " reach through their Kiln train roles"
+                f"frozen train set: {len(train.ids)} item(s) across {len(train.per_eval)} eval(s)"
             ),
             items=len(train.ids),
         )
@@ -4126,8 +4117,10 @@ def run_quarantine(ctx: Ctx) -> None:
     logger.info("%s", line)
     if report.overlap_items:
         logger.warning(
-            "split check: %d item(s) are train for one eval and val/test for"
-            " another — kept as train; fix the split design",
+            "split check: %d item(s) match both train and val/test splits."
+            " The tuner excludes them from its train set. Kiln withholds their"
+            " rows from agents, even in train results"
+            " for another eval. Use disjoint splits to expose these train rows.",
             report.overlap_items,
         )
 

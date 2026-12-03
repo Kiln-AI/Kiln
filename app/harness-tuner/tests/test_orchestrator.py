@@ -1821,13 +1821,10 @@ async def test_a_run_goes_on_without_an_eval_kiln_cant_load():
     assert [f["eval_id"] for k, f in ctx.log.events if k == "eval_unloadable"] == [
         "eval_2"
     ]
-    assert "contract_ok" in [k for k, _ in ctx.log.events]
     assert eval_2_reads == []
 
 
 async def test_a_run_goes_on_past_an_archived_eval_kiln_cant_load():
-    # Listed first, so the contract preflight would probe its stored results
-    # first; Kiln answers that read the same way as its config.
     ctx = make_ctx()
     seed_baseline(ctx.kiln)
     ctx.kiln.evals["eval_0"] = make_eval("eval_0", "ec_0", name="Old")
@@ -1854,8 +1851,8 @@ async def test_a_run_goes_on_past_an_archived_eval_kiln_cant_load():
     # Not in the run, so not news.
     assert ctx.unloadable_evals == {}
     assert "eval_unloadable" not in [k for k, _ in ctx.log.events]
-    assert "contract_ok" in [k for k, _ in ctx.log.events]
     assert eval_0_reads == []
+    assert ctx.kiln.stats_bodies == []
 
 
 async def test_hard_4xx_from_measurement_is_fatal():
@@ -2696,7 +2693,7 @@ async def test_quota_circuit_break_exits_cleanly_with_the_fallback_report():
 
 
 # ---- the code-rule gate (gate_agent="auto"), gate isolation,
-# ---- the contract preflight, sibling cancel
+# ---- sibling cancel
 
 
 def _seed_val_win(kiln, cand: str = "rc_cand") -> None:
@@ -2844,34 +2841,6 @@ async def test_gate_skips_an_uncomparable_eval_instead_of_crashing():
     # No val job was even started for the eval nobody can compare.
     assert not [j for j in kiln.job_invocations if j[0] == "eval_c"]
     assert kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_cand"]
-
-
-async def test_contract_preflight_fails_fast_on_a_moved_statistics_shape():
-    from kiln_harness_tuner.contract import ContractPreflightError
-
-    ctx = make_ctx()
-    seed_baseline(ctx.kiln)
-    seed_active_eval(ctx.kiln)
-    ctx.kiln.stats_response = {"p_value": 0.5}  # neither live shape
-
-    with pytest.raises(ContractPreflightError, match="p_exact"):
-        await orchestrate(ctx, "", timeout_mins=180)
-
-    # Nothing was planned or paid for.
-    assert ctx.dispatch.calls_to("batch_plan") == []
-    assert "contract_ok" not in [k for k, _ in ctx.log.events]
-
-
-async def test_contract_preflight_is_logged_when_the_shapes_hold():
-    ctx = make_ctx()
-    seed_baseline(ctx.kiln)
-    seed_active_eval(ctx.kiln)
-    ctx.dispatch.queue("batch_plan", ok(make_plan(loop_exit="done")))
-
-    await orchestrate(ctx, "", timeout_mins=180)
-
-    (contract,) = [f for k, f in ctx.log.events if k == "contract_ok"]
-    assert contract["statistics"] == "ok" and contract["evals"] == 1
 
 
 async def test_a_hard_error_on_one_item_cancels_its_siblings():

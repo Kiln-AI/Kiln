@@ -70,7 +70,7 @@ EVERY_FLAG = [
     FOLDER,
 ]
 PASSED = [
-    "Kiln: 1.0.3 at http://localhost:8757",
+    "Kiln: running at http://localhost:8757",
     "Project: Forum Moderation (424242975950)",
     "Task: Moderate posts (424242783061)",
     "Ready: 1 run config · 1 eval the tuner can measure",
@@ -212,7 +212,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
     assert terminal.transcript == [
         f"welcome Kiln Harness Tuner v{__version__}",
         "busy Checking Kiln at http://localhost:8757…",
-        "step Kiln: 1.0.3 at http://localhost:8757",
+        "step Kiln: running at http://localhost:8757",
         "busy Reading projects…",
         "pick Which project do you want to tune?",
         "step Project: Forum Moderation (424242975950)",
@@ -1205,15 +1205,14 @@ def test_demo_project_copies_imports_and_runs_on_the_copy(tmp_path):
     # finds the copy in Kiln, then readiness and the key check.
     base = task_base(args.project_id, TASK_ID)
     paths = kiln.paths()
-    assert paths[:6] == [
+    assert paths[:5] == [
         "/ping",
-        "/openapi.json",
         "/api/projects",
         IMPORT_PATH,
         "/api/projects",
         f"/api/projects/{args.project_id}/tasks",
     ]
-    assert sorted(paths[6:9]) == [f"{base}/{read}" for read in READINESS_READS]
+    assert sorted(paths[5:8]) == [f"{base}/{read}" for read in READINESS_READS]
     assert paths[-1] == "/api/available_models"
 
 

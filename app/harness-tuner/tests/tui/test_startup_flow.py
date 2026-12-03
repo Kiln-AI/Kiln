@@ -38,7 +38,7 @@ from kiln_harness_tuner.tui.widgets import BusyLine, TitleBar
 EVERY_FLAG = ["--project-id", PROJECT_ID, "--task-id", TASK_ID]
 EVERY_FLAG += ["--project-path", FOLDER]
 PASSED = [
-    "✓ Kiln      1.0.3 at http://localhost:8757",
+    "✓ Kiln      running at http://localhost:8757",
     "✓ Project   Forum Moderation (424242975950)",
     "✓ Task      Moderate posts (424242783061)",
     "✓ Ready     1 run config · 1 eval the tuner can measure",

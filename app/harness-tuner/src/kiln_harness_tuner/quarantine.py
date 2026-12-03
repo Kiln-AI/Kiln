@@ -4,16 +4,14 @@ results sit on them.
 A target project can arrive with stored results on val and test items — eval
 runs a person ran by hand, and the task runs those eval runs scored. This
 module does not move them: held-out results stay in the project, because a
-project in git would otherwise show every moved file as deleted. Two fences
-keep them from agents: the
-training roles expose only eligible train items (`train_set.json`, written from
-this module's split membership), and the read fence (`cli.read_fence_for`)
-denies them the project's files.
+project in git would otherwise show every moved file as deleted. The Kiln
+roles filter results against held-out splits across the task. Agent sessions
+restrict file access to keep the project files private.
 
 What this module decides, from the project on disk:
 
 - the split membership of every item, and so the held-out items: the ids the
-  analyzer's train-read check refuses, and the train set the gateway serves;
+  analyzer's train-read check refuses, and the split definitions used to freeze the train set;
 - the stored results on held-out items (`survey_heldout`), counted for the
   start-up log line and never moved:
   - **eval runs** whose item is not in their own eval's train split and is
@@ -24,8 +22,8 @@ What this module decides, from the project on disk:
     held-out input and no train input.
 
 An item in a train split of one eval and a val or test split of another is an
-OVERLAP: it counts as train (never hide train), and is counted in the report so
-the operator can fix the split design.
+overlap. The survey counts it separately. The tuner excludes it from its frozen
+train set, and Kiln withholds its rows from agents.
 
 A held-out item = in some eval's val or test split and in no eval's train
 split — or carrying a split-like tag (`val`, `test`, `val_*`, `test_*`,
@@ -112,7 +110,7 @@ class SplitMembership:
 
     @property
     def overlap(self) -> set[ItemKey]:
-        """Train for one eval, val or test for another: kept, and reported."""
+        """In both train and a val or test split, within one eval or across evals."""
         return self.heldout_named & self.train_any
 
 

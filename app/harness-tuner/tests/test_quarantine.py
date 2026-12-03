@@ -224,9 +224,13 @@ class TestSurvey:
         assert heldout_item_ids(project.root, TASK) == {"va1", "te1"}
 
 
-def test_the_orchestrator_checks_the_splits_before_any_dispatch(project, tmp_path):
+def test_the_orchestrator_checks_the_splits_before_any_dispatch(
+    project, tmp_path, caplog
+):
     """The pass runs first in the loop: the two checks have their lists
     before the first agent session, and the stored held-out results stay."""
+    project.eval("e2", "b")
+    project.eval_input("overlap", ["train_a", "test_b"])
     dispatcher = FakeDispatcher()
     ctx = make_ctx(dispatcher=dispatcher)
     ctx.target = ctx.target.model_copy(
@@ -238,8 +242,10 @@ def test_the_orchestrator_checks_the_splits_before_any_dispatch(project, tmp_pat
     assert dispatcher.preflight_calls == 0
     assert list(project.task.rglob("er_te1"))
     assert ctx.analyzer.heldout_ids == {"va1", "te1"}
-    train = json.loads(ctx.train_set_path.read_text())  # for the gateway
+    train = json.loads(ctx.train_set_path.read_text())
     assert train["eval_inputs"] == ["tr1"]
+    assert "1 item(s) match both train and val/test splits" in caplog.text
+    assert "Kiln withholds their rows from agents" in caplog.text
     assert {"val_a", "test_a"} <= set(train["heldout_tags"])
     (event,) = [e for e in ctx.log.events if e[0] == "quarantine"]
     assert event[1]["stored_eval_runs"] == 2

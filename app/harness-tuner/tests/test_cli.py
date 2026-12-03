@@ -31,7 +31,6 @@ from kiln_harness_tuner.cli import (
     target_from_args,
     title_for,
 )
-from kiln_harness_tuner.contract import ContractPreflightError
 from kiln_harness_tuner.detectability import UnderpoweredEvalsError
 from kiln_harness_tuner.dispatch.candidate_run import CandidateRun
 from kiln_harness_tuner.dispatch.claude_cli import PreflightError
@@ -709,7 +708,6 @@ TITLES = [
         "The task has no baseline the tuner can use",
     ),
     (AnalysisError("x"), "Measuring a candidate failed"),
-    (ContractPreflightError("x"), "Kiln's API isn't what the tuner expects"),
     (MemoryWriteRefused("x"), "The tuner refused an unsafe memory write"),
     (RecordKindError("x"), "An agent named the wrong kind of record"),
     (QuarantineError("x"), "The tuner couldn't tell the splits apart"),

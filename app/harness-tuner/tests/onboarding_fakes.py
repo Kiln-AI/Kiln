@@ -318,32 +318,6 @@ FOLDER = "/kiln-projects/Forum Moderation"
 Routes = dict[tuple[str, str], Any]
 
 
-def openapi(
-    *,
-    version: object = "1.0.3",
-    memories: bool = True,
-    eval_jobs: bool = True,
-    provenance: bool = True,
-) -> dict:
-    """An OpenAPI document shaped like Kiln's, with each needed API present
-    unless turned off."""
-    paths = {"/ping": {}}
-    if memories:
-        paths["/api/projects/{project_id}/memories"] = {}
-    if eval_jobs:
-        paths["/api/jobs/evals/run"] = {}
-    properties = {"name": {}, "run_config_properties": {}}
-    if provenance:
-        properties["provenance"] = {}
-    return {
-        "info": {"title": "Kiln", "version": version},
-        "paths": paths,
-        "components": {
-            "schemas": {"CreateTaskRunConfigRequest": {"properties": properties}}
-        },
-    }
-
-
 def project(
     project_id: str = PROJECT_ID,
     name: str = "Forum Moderation",
@@ -449,7 +423,6 @@ def kiln_routes(*projects: tuple[dict[str, Any], list[dict[str, Any]]]) -> Route
     key each one needs."""
     routes: Routes = {
         ("GET", "/ping"): "pong",
-        ("GET", "/openapi.json"): openapi(),
         ("GET", "/api/projects"): [row for row, _tasks in projects],
         ("GET", "/api/available_models"): available_models("fireworks_ai"),
     }

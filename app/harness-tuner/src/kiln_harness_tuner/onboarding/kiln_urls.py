@@ -11,10 +11,6 @@ from __future__ import annotations
 KILN_DOWNLOAD_URL = "https://kiln.app/download"
 
 
-def check_for_update(host: str) -> str:
-    return f"{host}/settings/check_for_update"
-
-
 def create_project(host: str) -> str:
     return f"{host}/settings/create_project"
 

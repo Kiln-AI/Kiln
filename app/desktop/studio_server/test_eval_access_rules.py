@@ -584,7 +584,10 @@ def test_shared_build_cannot_submit_new_python_on_a_trusted_project(corpus):
     assert project.code_tools() == []
 
 
-def test_train_result_redaction_preserves_legacy_and_skipped_contract(corpus):
+@pytest.mark.parametrize("cross_eval", [False, True], ids=["same-eval", "other-eval"])
+def test_train_result_redaction_preserves_legacy_and_skipped_contract(
+    corpus, cross_eval
+):
     from kiln_ai.datamodel.run_config import ToolsRunConfig
 
     from app.desktop.studio_server.eval_api import EvalRunResult
@@ -619,6 +622,14 @@ def test_train_result_redaction_preserves_legacy_and_skipped_contract(corpus):
     skipped.save_to_file()
     # A second item is eligible for this train filter and also held out.
     overlap, _, _ = keys["val"]
+    if cross_eval:
+        Eval(
+            name="Other eval",
+            parent=evaluation.parent_task(),
+            output_scores=evaluation.output_scores,
+            splits={"test": EvalInputSplit(filter_id="tag::other_test")},
+        ).save_to_file()
+        overlap.tags = ["other_test"]
     overlap.tags.append("train_items")
     overlap.save_to_file()
     response = client.get(

@@ -345,14 +345,11 @@ class FakeKiln:
         # which answer belongs to which arm.
         self.run_handler: Any = None
         # Drives through eval jobs (`kiln_harness_tuner.job_drives`):
-        # `judge_free_jobs` — the server's OpenAPI schema shows the `judge`
-        # field of `EvalJobParams`; False serves an older server's schema.
         # `drive_handler(rc_id, item_id, split)` — what a judge-free job's
         # drive returns: a task-run dict (stored under `task_runs`, served by
         # `GET …/runs/{id}`), or "error:<text>" (a job error row for the
         # item). `job_drives` records each judge-free (rc, item, split) in
         # the order the jobs ran.
-        self.judge_free_jobs: bool = True
         self.drive_handler: Any = None
         self.task_runs: dict[str, dict[str, Any]] = {}
         self.job_drives: list[tuple[str, str, str]] = []
@@ -765,13 +762,6 @@ class FakeKiln:
         if url_path == "/api/available_models":
             # The planner's `allowed_models` read.
             return list(self.available_models)
-        if url_path == "/openapi.json":
-            properties: dict[str, Any] = {"split": {}, "item_ids": {}}
-            if self.judge_free_jobs:
-                properties["judge"] = {"type": "boolean", "default": True}
-            return {
-                "components": {"schemas": {"EvalJobParams": {"properties": properties}}}
-            }
         if url_path == "/api/jobs/evals/run":
             assert isinstance(body, dict)
             return self._create_job(body)
@@ -1104,10 +1094,6 @@ class FakeKiln:
         if body.get("judge") is False:
             # A judge-free job takes no scripted behavior: those
             # belong to the judged jobs of the same key.
-            if not self.judge_free_jobs:
-                raise KilnAPIError(
-                    "POST", "/api/jobs/evals/run", 422, {"detail": "extra field"}
-                )
             self._job_seq += 1
             job_id = f"job_{self._job_seq}"
             self._jobs[job_id] = {"key": key, "behavior": "drive", "body": dict(body)}

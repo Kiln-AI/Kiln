@@ -134,10 +134,7 @@ class TestQuotaStopsTheRun:
             make_run(f"train{n}", accuracy=1.0) for n in range(8)
         ]
         _failing_drives(ctx)
-        ctx.kiln.job_behaviors[("eval_1", "rc_base", "train")] = ["errored_items"]
-        ctx.kiln.job_errors[("eval_1", "rc_base", "train")] = [
-            {"dataset_id": "train0", "error_message": KEY_LIMIT}
-        ]
+        ctx.kiln.drive_handler = lambda rc, item, split: f"error:{KEY_LIMIT}"
         result = await orchestrate(ctx, "g", timeout_mins=180)
         assert result == "quota_exhausted"
         assert not ctx.dispatch.calls_to("batch_plan")
@@ -150,6 +147,10 @@ class TestQuotaStopsTheRun:
         # retry ladder on a quota error.
         assert len(ctx.kiln.run_posts) <= 2 * 8
         assert len(ctx.kiln.job_invocations) == 1
+        (body,) = [
+            body for _, path, _, body in ctx.kiln.calls if path == "/api/jobs/evals/run"
+        ]
+        assert body["judge"] is False
 
     async def test_a_key_limit_in_an_arms_eval_job_stops_on_the_first_attempt(
         self, tmp_path
@@ -186,10 +187,7 @@ class TestQuotaStopsTheRun:
         ctx.kiln.run_configs = [_rc("rc_base")]
         inputs = sample_inputs(split_inputs(ctx.target.project_path, "t1", "train"))
         _failing_drives(ctx, fail_items={inputs[0].plaintext})
-        ctx.kiln.job_behaviors[("eval_1", "rc_base", "train")] = ["errored_items"]
-        ctx.kiln.job_errors[("eval_1", "rc_base", "train")] = [
-            {"dataset_id": inputs[0].id, "error_message": "upstream timed out"}
-        ]
+        ctx.kiln.drive_handler = lambda rc, item, split: "error:upstream timed out"
         drives = await timed_drives(ctx, ["rc_base"], inputs, "x")
         reason = drives.failures["rc_base"][inputs[0].id]
         assert "HTTP 500: An unexpected error occurred. (APIError)" in reason
@@ -308,10 +306,7 @@ class TestShortSamples:
 async def test_the_diagnosis_raises_on_a_quota_row(tmp_path):
     ctx = make_ctx()
     ctx.kiln.evals["eval_1"] = make_eval("eval_1", "ec_1")
-    ctx.kiln.job_behaviors[("eval_1", "rc_x", "train")] = ["errored_items"]
-    ctx.kiln.job_errors[("eval_1", "rc_x", "train")] = [
-        {"dataset_id": "train0", "error_message": KEY_LIMIT}
-    ]
+    ctx.kiln.drive_handler = lambda rc, item, split: f"error:{KEY_LIMIT}"
     project = _project(tmp_path)
     with pytest.raises(ProviderQuotaError):
         await ctx.analyzer.diagnose_drive_failure(str(project), "rc_x", "train0")

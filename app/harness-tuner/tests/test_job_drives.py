@@ -1,8 +1,4 @@
-"""Drives through eval jobs: a multi-turn task, a run config
-with an OpenEnv tool, or an item with an `openenv_reset` cannot run on the plain
-run endpoint, so its timing drives, probe drives and the gateway's
-`run_task` go through one-item eval jobs. Judge-free where the server has
-them, judged (with one log line) where it does not."""
+"""Judge-free timing and probe drives for multi-turn tasks and OpenEnv."""
 
 from __future__ import annotations
 
@@ -20,7 +16,6 @@ from conftest import make_ctx
 from kiln_harness_tuner.job_drives import (
     EvalJobDriver,
     doc_needs_eval_job,
-    driver_for,
     lists_openenv_tool,
     openenv_tool_parts,
 )
@@ -171,7 +166,7 @@ class TestTheDriver:
 
         outcome = await driver.drive("rc_base", "train0", "eval_1", "train")
 
-        assert outcome.error is None and not outcome.judged
+        assert outcome.error is None
         assert outcome.run is not None
         assert outcome.run["usage"]["total_llm_latency_ms"] == 800.0
         # The synthetic user's spend is provider spend, never the metric.
@@ -192,54 +187,60 @@ class TestTheDriver:
         assert outcome.run is None
         assert "Rate limit exceeded" in (outcome.error or "")
 
-    async def test_an_older_server_gets_judged_jobs_and_one_log_line(self):
-        ctx = make_ctx()
-        kiln = ctx.kiln
-        seed_active_eval(kiln)
-        kiln.judge_free_jobs = False
-        kiln.pending[("eval_1", "rc_base", "train")] = [
-            {
-                **make_run("train0", cost=0.004, eval_cost=0.001, accuracy=1.0),
-                "eval_input_id": "train0",
-                "task_run_usage": {"cost": 0.004, "total_llm_latency_ms": 700.0},
-                "output": "done",
-            }
-        ]
-        driver = driver_for(ctx)
-
-        first = await driver.drive("rc_base", "train0", "eval_1")
-        await driver.drive("rc_base", "train0", "eval_1")
-
-        assert first.judged and first.run is not None
-        assert first.run["usage"]["total_llm_latency_ms"] == 700.0
-        assert first.overhead_cost == pytest.approx(0.001)  # the judge
-        bodies = [b for _m, p, _q, b in kiln.calls if p == "/api/jobs/evals/run"]
-        assert all("judge" not in b for b in bodies)
-        notes = [f for k, f in ctx.log.events if k == "eval_job_drives_judged"]
-        assert len(notes) == 1
-
-    async def test_a_legacy_default_judge_falls_back_to_judged_jobs(self):
+    @pytest.mark.parametrize(
+        "status,detail", [(422, "unsupported judge field"), (400, "not a V2 judge")]
+    )
+    async def test_rejected_drive_never_runs_a_judge_or_reads_stored_results(
+        self, status, detail
+    ):
         kiln = FakeKiln()
         seed_active_eval(kiln)
-        kiln.pending[("eval_1", "rc_base", "train")] = [
-            {**make_run("train0", accuracy=1.0), "eval_input_id": "train0"}
+        kiln.results[("eval_1", "rc_base", "train")] = [
+            make_run("train0", accuracy=1.0)
         ]
-        inner = kiln.call
+        starts = []
 
-        async def call(method, path, query_params=None, body=None, **kw):
-            if path == "/api/jobs/evals/run" and (body or {}).get("judge") is False:
-                raise KilnAPIError(
-                    method,
-                    path,
-                    400,
-                    {"detail": "Eval config 'g' is not a V2 judge with an adapter"},
-                )
-            return await inner(method, path, query_params, body, **kw)
+        async def call(method, path, **kwargs):
+            if path == "/api/jobs/evals/run":
+                starts.append((kwargs["body"]["judge"], kwargs["retries"]))
+                raise KilnAPIError(method, path, status, {"detail": detail})
+            return await kiln.call(method, path, **kwargs)
 
         outcome = await EvalJobDriver(call, "p1", "t1").drive(
             "rc_base", "train0", "eval_1"
         )
-        assert outcome.judged and outcome.run is not None
+
+        assert starts == [(False, False)]
+        assert outcome.run is None
+        assert detail in (outcome.error or "")
+        assert not any(path.endswith("/results") for _, path, _, _ in kiln.calls)
+
+    @pytest.mark.parametrize("wrong_field", ["job", "item", "source", "run"])
+    async def test_only_the_run_returned_for_this_job_and_item_is_evidence(
+        self, wrong_field
+    ):
+        kiln = FakeKiln()
+        seed_active_eval(kiln)
+
+        async def call(method, path, **kwargs):
+            response = await kiln.call(method, path, **kwargs)
+            if path == "/api/jobs/wait":
+                if wrong_field == "job":
+                    response[0]["id"] = "prior-job"
+                elif wrong_field == "source":
+                    response[0]["result"]["driven_runs"][0]["item_source"] = "task_run"
+                elif wrong_field == "item":
+                    response[0]["result"]["driven_runs"][0]["item_id"] = "other-item"
+            elif "/runs/" in path and wrong_field == "run":
+                response["id"] = "unrelated-run"
+            return response
+
+        outcome = await EvalJobDriver(call, "p1", "t1").drive(
+            "rc_base", "train0", "eval_1"
+        )
+
+        assert outcome.run is None and outcome.error
+        assert not any(path.endswith("/results") for _, path, _, _ in kiln.calls)
 
     async def test_a_drive_never_names_the_test_split(self):
         driver = EvalJobDriver(FakeKiln().call, "p1", "t1")
@@ -497,5 +498,6 @@ class TestTheRouteSeesThroughSubAgents:
         assert ctx.kiln.job_drives and not ctx.kiln.run_posts
         # The same item, on a run config with no sub-agent: the run endpoint.
         ctx.kiln.job_drives.clear()
+        ctx.kiln.run_handler = lambda body: _run_of(400.0, 0.002)
         await timed_drives(ctx, ["rc_base"], [plain], "t")
         assert ctx.kiln.run_posts and not ctx.kiln.job_drives

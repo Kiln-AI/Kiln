@@ -41,11 +41,7 @@ from kiln_harness_tuner.onboarding.keys import (
     keys_passed_text,
     needed_providers,
 )
-from kiln_harness_tuner.onboarding.kiln_check import (
-    KilnCheck,
-    check_kiln,
-    kiln_passed_text,
-)
+from kiln_harness_tuner.onboarding.kiln_check import check_kiln
 from kiln_harness_tuner.onboarding.openenv_check import (
     OpenEnvCheck,
     ServerUse,
@@ -405,17 +401,12 @@ def _choose_a_ready_task(
 
 
 def _check_kiln(run: KilnRunner, terminal: Terminal, host: str) -> None:
-    result = KilnCheck()
-
-    def check() -> Problem | None:
-        nonlocal result
-        result = run(lambda kiln: check_kiln(kiln, host))
-        return result.problem
-
-    resolve_problem(check, terminal, busy=f"Checking Kiln at {host}…")
-    terminal.step("ok", "Kiln", kiln_passed_text(result.version, host))
-    if result.warning is not None:
-        terminal.warn(result.warning)
+    resolve_problem(
+        lambda: run(lambda kiln: check_kiln(kiln, host)),
+        terminal,
+        busy=f"Checking Kiln at {host}…",
+    )
+    terminal.step("ok", "Kiln", f"running at {host}")
 
 
 def _check_ready(
