@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fake_dispatcher import expected, infra, ok
 from test_items import BASELINE, seed_measurement
 from test_prompt_text import install_skill, on_disk, skill_md, skill_rc
@@ -28,6 +29,7 @@ from kiln_harness_tuner.generality import (
 )
 from kiln_harness_tuner.items import execute_plan_item
 from kiln_harness_tuner.memory_schema import BASELINE_AUDIT_TAG
+from kiln_harness_tuner.model_policy import ModelPolicy
 from kiln_harness_tuner.probes import TrainInput
 from kiln_harness_tuner.prompt_text import RcText, SkillText, rc_texts
 from kiln_harness_tuner.schemas import GeneralityReviewResult, RcBuildResult
@@ -213,6 +215,133 @@ def _reused_item():
     item = fix_item()
     item.work.existing_rc_id = "rc_old"
     return item
+
+
+def _native_ctx(*prompts):
+    ctx = _ctx(*prompts)
+    ctx.shared_tuner_roles = True
+    for row in ctx.kiln.run_configs:
+        # Older Kiln configs predate the kiln_agent discriminator.
+        row["run_config_properties"] = {
+            "model_provider_name": "openrouter",
+            "model_name": "m",
+        }
+    return ctx
+
+
+@pytest.mark.parametrize(
+    ("parent", "candidate", "reason"),
+    [
+        ({"seed": 3}, {"seed": 4}, "seed"),
+        ({"seed": 3}, {}, "seed"),
+        ({"seed": 3}, {"seed": None}, "seed"),
+        (
+            {"openrouter_routing": {"zero_data_retention": True}},
+            {},
+            "zero data retention",
+        ),
+        (
+            {"openrouter_routing": {"sort": "price"}},
+            {"openrouter_routing": {"sort": "latency"}},
+            "openrouter_routing",
+        ),
+        ({}, {"type": "mcp"}, "not a kiln_agent"),
+        ({"seed": 3}, {"model_provider_name": None}, "no saved model or provider"),
+    ],
+)
+async def test_native_build_checks_the_saved_candidate_against_the_planned_parent(
+    parent, candidate, reason
+):
+    ctx = _native_ctx(("rc_parent", GENERAL), ("rc_new", LEAKY))
+    ctx.kiln.run_configs[1]["run_config_properties"].update(parent)
+    ctx.kiln.run_configs[2]["run_config_properties"].update(candidate)
+    ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
+    item = fix_item(parent_rc_id="rc_parent")
+    out = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
+
+    assert out.status == "failed_infra"
+    assert reason in out.infra_error.detail
+    assert _states(ctx) == ["building_rc"]
+    assert ctx.dispatch.calls_to("generality_review") == []
+    assert _view(ctx.kiln.memories[out.experiment_memory_id]).rc_id == "rc_new"
+    assert (
+        "built_rc_refused",
+        {"item_id": item.id, "rc_id": "rc_new", "reason": out.infra_error.detail},
+    ) in ctx.log.events
+
+
+@pytest.mark.parametrize("missing_id", ["rc_base", "rc_old"])
+async def test_native_reuse_requires_both_configs_in_the_target_task(missing_id):
+    ctx = _native_ctx(("rc_old", GENERAL))
+    ctx.kiln.run_configs = [r for r in ctx.kiln.run_configs if r["id"] != missing_id]
+    out = await execute_plan_item(ctx, _reused_item(), BASELINE, ["rc_base"], 1)
+
+    assert out.status == "failed_infra"
+    assert missing_id in out.infra_error.detail
+    assert ctx.dispatch.calls_to("create_experiment_rc") == []
+    assert _states(ctx) == ["building_rc"]
+
+
+@pytest.mark.parametrize("preflight", [True, False])
+async def test_native_model_refusal_precedes_parent_check_and_review(preflight):
+    ctx = _native_ctx(("rc_new", GENERAL))
+    ctx.kiln.run_configs[0]["run_config_properties"]["seed"] = 3
+    if preflight:
+        ctx.flagged_models[("openrouter", "m")] = "model is unavailable"
+    else:
+        ctx.model_policy = ModelPolicy.from_json(
+            {"allow": [{"provider": "openai", "model": "*"}]}
+        )
+    ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
+    out = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+
+    assert out.status == "failed_infra"
+    assert "openrouter/m" in out.infra_error.detail
+    assert any(k == "model_policy_refused" for k, _ in ctx.log.events)
+    assert not any(k == "built_rc_refused" for k, _ in ctx.log.events)
+    assert _states(ctx) == ["building_rc"]
+
+
+@pytest.mark.parametrize("change_provider", [True, False])
+async def test_native_build_accepts_permitted_changes_and_historical_configs(
+    change_provider,
+):
+    ctx = _native_ctx(("rc_new", GENERAL))
+    parent, candidate = (r["run_config_properties"] for r in ctx.kiln.run_configs)
+    parent.update(
+        future_knob=True, seed=3, openrouter_routing={"zero_data_retention": True}
+    )
+    if change_provider:
+        candidate["model_provider_name"] = "openai"
+    else:
+        candidate.update(seed=3, openrouter_routing={"zero_data_retention": True})
+        ctx.flagged_models[("openrouter", "m")] = "preflight failed"
+        ctx.policy_exempt_rcs.add("rc_new")  # the baseline chain remains measurable
+    seed_measurement(ctx.kiln)
+    ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
+    ctx.dispatch.queue("generality_review", _review())
+    ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
+    out = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+
+    assert out.status == "completed"
+    assert _states(ctx) == ["building_rc", "reviewing", "measuring", "analyzing"]
+
+
+async def test_native_rebuild_checks_the_replacement_before_another_review():
+    ctx = _native_ctx(("rc_new", LEAKY), ("rc_new2", GENERAL))
+    for row in ctx.kiln.run_configs[:2]:
+        row["run_config_properties"]["seed"] = 3
+    ctx.dispatch.queue("create_experiment_rc", _built("rc_new"), _built("rc_new2"))
+    ctx.dispatch.queue("generality_review", _review("names the Halden depot"))
+    out = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+
+    assert out.status == "failed_infra"
+    assert out.rc_id == "rc_new2"
+    assert "seed" in out.infra_error.detail
+    assert _view(ctx.kiln.memories[out.experiment_memory_id]).rc_id == "rc_new2"
+    (review,) = ctx.dispatch.calls_to("generality_review")
+    assert review.candidate_rc_id == "rc_new"
+    assert "measuring" not in _states(ctx)
 
 
 async def test_a_clean_reused_run_config_is_measured():

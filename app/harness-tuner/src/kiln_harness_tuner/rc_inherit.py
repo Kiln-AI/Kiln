@@ -68,9 +68,6 @@ def inherit(
     purpose. Raises `InheritError` for a change that is refused."""
     props = dict(child)
     on_openrouter = props.get("model_provider_name") == OPENROUTER
-    swap = any(
-        parent.get(k) != props.get(k) for k in ("model_name", "model_provider_name")
-    )
     carried: list[str] = []
     for key, value in parent.items():
         if key in managed or key in props:
@@ -81,9 +78,18 @@ def inherit(
         carried.append(key)
     if not on_openrouter:
         props.pop(ROUTING, None)
+    check_frozen(parent, props)
+    return props, carried
+
+
+def check_frozen(parent: Mapping[str, Any], props: Mapping[str, Any]) -> None:
+    """Compare the actual properties without filling in a missing value."""
+    swap = any(
+        parent.get(k) != props.get(k) for k in ("model_name", "model_provider_name")
+    )
     for key in FROZEN_KEYS:
         if key == ROUTING:
-            if on_openrouter:
+            if props.get("model_provider_name") == OPENROUTER:
                 _check_routing(parent.get(ROUTING), props.get(ROUTING))
             continue
         before, after = _value(parent, key), _value(props, key)
@@ -94,7 +100,6 @@ def inherit(
             f" yet: keep the parent's value ({_text(before)}), not"
             f" {_text(after)}. A candidate on another model may unset it (null)"
         )
-    return props, carried
 
 
 def _value(props: Mapping[str, Any], key: str) -> Any:

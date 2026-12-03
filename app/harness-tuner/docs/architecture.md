@@ -1760,6 +1760,12 @@ reads a list: it takes the last `"type": "result"` event.
      code forks of a screening round copy the parent's whole properties
      and run the same checks (`rc_inherit.check_fork`). A probe may not
      override a frozen property.
+     With Kiln's shared MCP roles the builder submits the whole config.
+     For each new build, reuse and rebuild, the loop reads the saved
+     candidate and the parent selected by the plan. Before review or train
+     measurement it checks the candidate's type, model policy, tool lock
+     and frozen properties. An omitted frozen value counts as unset.
+     The builder can drop other properties deliberately.
    - **Traces in files, and a cap on every answer**
      ([`gateway/trace_files.py`](../src/kiln_harness_tuner/gateway/trace_files.py)).
      Claude Code does not give an agent an MCP answer over about 25,000

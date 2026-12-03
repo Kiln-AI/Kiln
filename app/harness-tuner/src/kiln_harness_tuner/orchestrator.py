@@ -171,6 +171,7 @@ from kiln_harness_tuner.quarantine import (
 from kiln_harness_tuner.quarantine import eval_ids as quarantine_eval_ids
 from kiln_harness_tuner.rag_lever import added_tools as added_rag_tools
 from kiln_harness_tuner.rag_lever import close_rag_configs
+from kiln_harness_tuner.rc_inherit import InheritError, check_frozen
 from kiln_harness_tuner.reconcile import reconcile
 from kiln_harness_tuner.restrictions import (
     CODE_TOOL_PREFIX,
@@ -4219,6 +4220,38 @@ async def require_policy(ctx: Ctx, rc_id: str) -> None:
     if refusal is not None:
         ctx.log.event("model_policy_refused", rc_id=rc_id, reason=refusal)
         raise ModelPolicyRefused(refusal)
+
+
+async def require_built_rc(
+    ctx: Ctx, item_id: str, rc_id: str, parent_rc_id: str
+) -> None:
+    """Check a native builder's saved config against the parent the plan selected."""
+    try:
+        rows = {
+            str(row["id"]): row
+            for row in await task_run_configs(ctx)
+            if row.get("id") is not None
+        }
+        candidate = rows.get(rc_id, {})
+        props = candidate.get("run_config_properties")
+        if not isinstance(props, dict):
+            raise InheritError(
+                f"run config {rc_id} has no saved properties in this task"
+            )
+        if props.get("type", "kiln_agent") != "kiln_agent":
+            raise InheritError(f"run config {rc_id} is not a kiln_agent")
+        if not all(run_config_pair(candidate)):
+            raise InheritError(f"run config {rc_id} has no saved model or provider")
+        await require_policy(ctx, rc_id)
+        parent = rows.get(parent_rc_id, {}).get("run_config_properties")
+        if not isinstance(parent, dict):
+            raise InheritError(
+                f"parent run config {parent_rc_id} has no saved properties in this task"
+            )
+        check_frozen(parent, props)
+    except (InheritError, KilnError) as exc:
+        ctx.log.event("built_rc_refused", item_id=item_id, rc_id=rc_id, reason=str(exc))
+        raise ModelPolicyRefused(str(exc)) from exc
 
 
 async def pin_baseline_model(ctx: Ctx, rc_id: str) -> None:
