@@ -39,7 +39,6 @@ from kiln_harness_tuner.contract import ContractPreflightError
 from kiln_harness_tuner.detectability import UnderpoweredEvalsError
 from kiln_harness_tuner.dispatch.claude_cli import PreflightError
 from kiln_harness_tuner.gateway.ops import MEMORY_FILE
-from kiln_harness_tuner.gateway.trainset import TrainSetError
 from kiln_harness_tuner.install_agents import package_version
 from kiln_harness_tuner.kiln import KilnAPIError, KilnError, KilnTransportError
 from kiln_harness_tuner.memory import BaselineRecordMissingError, MemoryWriteRefused
@@ -63,6 +62,7 @@ from kiln_harness_tuner.setup import (
     no_run_configs_message,
 )
 from kiln_harness_tuner.status import RunStatusTracker
+from kiln_harness_tuner.trainset import TrainSetError
 from kiln_harness_tuner.ui import PlainUi
 from kiln_harness_tuner.wave_log import FanoutLog
 

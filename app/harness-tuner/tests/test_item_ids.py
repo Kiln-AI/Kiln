@@ -9,8 +9,8 @@ from __future__ import annotations
 from test_external_defects import a_defect
 
 from conftest import fix_item, make_ctx
-from kiln_harness_tuner.gateway.trainset import TrainSet
 from kiln_harness_tuner.items import apply_defect_guard, resolve_item_ids
+from kiln_harness_tuner.trainset import TrainSet
 
 TRAIN = ["424242101510", "424242778223", "424242110850", "999999110850"]
 

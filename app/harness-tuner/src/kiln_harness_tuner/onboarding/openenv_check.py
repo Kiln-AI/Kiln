@@ -10,7 +10,7 @@ The servers come from two sources only:
 - the baseline run config's tool ids, `kiln_tool::openenv::<server id>::<tool>`;
 - the `openenv_reset.openenv_server_id` of the task's TRAIN eval inputs.
 
-The train inputs are the loop's own train set (`gateway.trainset.compute`),
+The train inputs are the loop's own train set (`trainset.compute`),
 which leaves out every item a val or test split holds or a held-out tag
 marks. The check looks at no other item: the loop reads train items only.
 The check talks only to Kiln (`GET …/openenv_servers/{id}/tools`), never to
@@ -26,11 +26,11 @@ from pathlib import Path
 from typing import Any
 
 from kiln_harness_tuner.analysis import KilnApi
-from kiln_harness_tuner.gateway.trainset import TrainSetError, compute
 from kiln_harness_tuner.job_drives import OPENENV_LIST_TIMEOUT_SECS, openenv_tool_parts
 from kiln_harness_tuner.kiln import KilnAPIError, KilnError, kiln_error_text
 from kiln_harness_tuner.onboarding.terminal import Problem, english_list, plural
 from kiln_harness_tuner.quarantine import QuarantineError, _children, task_dirs
+from kiln_harness_tuner.trainset import TrainSetError, compute
 
 WHY = (
     "Kiln runs the task's OpenEnv tools and its OpenEnv eval inputs on these",

@@ -403,7 +403,7 @@ def _strings(value: Any) -> Iterable[str]:
 def _train_ids(ctx: Ctx, project: Path) -> frozenset[str]:
     """The run's train item set — the one the gateway serves agents from —
     or, with no run directory, the same set computed from disk."""
-    from kiln_harness_tuner.gateway.trainset import TrainSet, compute
+    from kiln_harness_tuner.trainset import TrainSet, compute
 
     path = ctx.train_set_path
     if path is not None and Path(path).is_file():

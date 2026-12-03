@@ -29,11 +29,11 @@ from mcp.server.fastmcp import FastMCP
 
 from kiln_harness_tuner.comparison_evidence import observe_gateway
 from kiln_harness_tuner.gateway import ops as gw
-from kiln_harness_tuner.gateway.trainset import FILE_NAME, TrainSet
 from kiln_harness_tuner.model_catalog import load_catalog
 from kiln_harness_tuner.model_policy import POLICY_FILE as POLICY_FILE
 from kiln_harness_tuner.model_policy import load_policy as load_policy
 from kiln_harness_tuner.restrictions import load_tool_lock
+from kiln_harness_tuner.trainset import FILE_NAME, TrainSet
 
 
 def load_state(args: argparse.Namespace) -> gw.State:

@@ -1710,7 +1710,7 @@ reads a list: it takes the last `"type": "result"` event.
    documents each). Three properties:
 
    - **Positive allowlisting.** Before the first dispatch the orchestrator
-     computes the run's TRAIN item set (`gateway/trainset.py`) from every
+     computes the run's TRAIN item set (`trainset.py`) from every
      eval's `splits` and writes it to `runs/<run_id>/train_set.json`: an
      item in some eval's train split, and in no eval's non-train split
      (whatever it is called), carrying none of the split check's held-out
@@ -2021,8 +2021,10 @@ src/kiln_harness_tuner/
   dispatch/         the seam (base.py), --agent-cli (agent_cli.py), the
                     claude -p, codex exec and opencode run implementations,
                     and the run-directory read fence (run_fence.py)
-  gateway/          the loop gateway: train set, operations, MCP server, hook,
-                    and the trace files it writes (trace_files.py)
+  gateway/          the loop gateway: operations, MCP server, hook and the
+                    trace files it writes (trace_files.py)
+  trainset.py       train-item membership and the train_set.json file shared
+                    by the loop and gateway
   skill_installer/  the MCP server that installs a skill bundle atomically
   tui/              the terminal app (Textual): the entry (entry.py), the
                     app and its threads, the screens (screens/: start-up,

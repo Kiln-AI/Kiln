@@ -72,7 +72,6 @@ from kiln_harness_tuner.gateway.ops import (
     TRACE_READER_ROLES,
 )
 from kiln_harness_tuner.gateway.trace_files import traces_dir
-from kiln_harness_tuner.gateway.trainset import TrainSetError
 from kiln_harness_tuner.install_agents import (
     InstallError,
     install_for_run,
@@ -167,6 +166,7 @@ from kiln_harness_tuner.setup import (
 from kiln_harness_tuner.skill_installer import sweep_staging
 from kiln_harness_tuner.status import RunStatusTracker, make_run_id
 from kiln_harness_tuner.trace_stats import TraceStatsPreparer
+from kiln_harness_tuner.trainset import TrainSetError
 from kiln_harness_tuner.ui import PlainUi
 from kiln_harness_tuner.wave_log import FanoutLog, WaveLog
 
