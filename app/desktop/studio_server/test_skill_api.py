@@ -654,3 +654,73 @@ def test_tuner_build_installs_supplied_bundle_and_refuses_folder_reads(
     )
     assert resource.status_code == 200
     assert "Check the sample." in resource.text
+
+
+@pytest.mark.parametrize(
+    ("request_body", "field_errors"),
+    [({"files": []}, True), ({"files": {"SKILL.md": "no manifest"}}, False)],
+)
+def test_bundle_validation_matches_advertised_json(
+    app, client, test_project, mock_project_from_id, request_body, field_errors
+):
+    import jsonschema
+
+    route = "/api/projects/{project_id}/skills/from_bundle"
+    response = client.post(route.format(project_id=test_project.id), json=request_body)
+    assert response.status_code == 422
+    spec = app.openapi()
+    schema = spec["paths"][route]["post"]["responses"]["422"]["content"][
+        "application/json"
+    ]["schema"]
+    payload = response.json()
+    jsonschema.validate(payload, {**schema, "components": spec["components"]})
+    assert payload["message"]
+    assert ("source_errors" in payload and "error_messages" in payload) is field_errors
+
+
+@pytest.mark.asyncio
+async def test_mcp_skill_asset_preserves_plain_text_and_types_jq_output(
+    app, client, test_project, mock_project_from_id, tmp_path
+):
+    import json
+
+    import httpx
+    from kiln_mcp_server.api_tool.pipeline import run_api_call
+    from kiln_mcp_server.api_tool.route_index import RouteIndex
+    from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
+    from kiln_mcp_server.api_tool.tool import ApiToolDeps
+
+    base = f"/api/projects/{test_project.id}/skills"
+    asset = '  { "key": null }\n'
+    response = client.post(
+        base + "/from_bundle",
+        json={
+            "files": {
+                "SKILL.md": "---\nname: reader\ndescription: Read.\n---\nRead it.",
+                "assets/sample.json": asset,
+            }
+        },
+    )
+    assert response.status_code == 200
+    path = f"{base}/{response.json()['id']}/files/assets/sample.json"
+    deps = ApiToolDeps(
+        api_base_url="http://test",
+        route_index=RouteIndex.from_app(app),
+        tmp_files=TmpFileStore(tmp_path),
+        transport=httpx.ASGITransport(app=app),
+    )
+    for jq_filter, expected in [(None, asset), (".key", None)]:
+        result = await run_api_call(
+            deps,
+            None,
+            None,
+            method="GET",
+            url_path=path,
+            body=None,
+            query_params=None,
+            jq_filter=jq_filter,
+            body_limit=1000,
+            save_to_tmpfile=False,
+        )
+        assert not result.isError
+        assert json.loads(result.content[0].text)["body"] == expected

@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from abc import ABCMeta, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Iterable, Protocol, runtime_checkable
 
 from kiln_ai.datamodel import PromptGenerators, PromptId, Task, TaskRun
-from kiln_ai.tools.retrieval_guard import rag_search_guard
+from kiln_ai.tools.retrieval_guard import (
+    RagSearchGuard,
+    RagSearchGuardFactory,
+    rag_search_guard,
+)
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 
 if TYPE_CHECKING:
@@ -478,7 +482,56 @@ class PromptAccessError(ValueError):
 class SubjectPromptGuard(Protocol):
     def constrain_prompt(
         self, prompt_id: str, builder: BasePromptBuilder, *, for_subject: bool
-    ) -> None: ...
+    ) -> BasePromptBuilder | None: ...
+
+
+class PreparedPrompt(BasePromptBuilder):
+    """The checked text of one subject prompt for the lifetime of an eval job."""
+
+    def __init__(self, builder: BasePromptBuilder):
+        super().__init__(builder.task)
+        self.base = builder.build_base_prompt()
+        self.cot = builder.chain_of_thought_prompt()
+        self.id = builder.prompt_id()
+
+    def build_base_prompt(self) -> str:
+        return self.base
+
+    def chain_of_thought_prompt(self) -> str | None:
+        return self.cot
+
+    def prompt_id(self) -> str | None:
+        return self.id
+
+
+class PreparedSubjectPrompts:
+    def __init__(
+        self, factory: RagSearchGuardFactory, task: Task, prompt_ids: Iterable[str]
+    ):
+        self.factory = factory
+        self.task = task
+        self.prompts: dict[str, PreparedPrompt | PromptAccessError] = {}
+        for prompt_id in set(prompt_ids):
+            try:
+                builder = prompt_builder_from_id(prompt_id, task, for_subject=True)
+                self.prompts[prompt_id] = (
+                    builder
+                    if isinstance(builder, PreparedPrompt)
+                    else PreparedPrompt(builder)
+                )
+            except PromptAccessError as exc:
+                self.prompts[prompt_id] = PromptAccessError(str(exc))
+
+    def __call__(self) -> RagSearchGuard:
+        return self.factory()
+
+    def lookup(self, task: Task, prompt_id: str) -> PreparedPrompt | None:
+        if task is not self.task and (not task.path or task.path != self.task.path):
+            return None
+        prompt = self.prompts.get(prompt_id)
+        if isinstance(prompt, PromptAccessError):
+            raise PromptAccessError(str(prompt))
+        return prompt
 
 
 def prompt_builder_from_id(
@@ -488,11 +541,17 @@ def prompt_builder_from_id(
     factory = rag_search_guard.get()
     if factory is None:
         return _prompt_builder_from_id(prompt_id, task)
+    if for_subject and isinstance(factory, PreparedSubjectPrompts):
+        if prepared := factory.lookup(task, prompt_id):
+            return prepared
     try:
         builder = _prompt_builder_from_id(prompt_id, task)
         guard = factory()
         if isinstance(guard, SubjectPromptGuard):
-            guard.constrain_prompt(prompt_id, builder, for_subject=for_subject)
+            return (
+                guard.constrain_prompt(prompt_id, builder, for_subject=for_subject)
+                or builder
+            )
         return builder
     except PromptAccessError:
         raise

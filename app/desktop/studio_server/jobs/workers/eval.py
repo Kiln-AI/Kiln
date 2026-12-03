@@ -569,6 +569,8 @@ class EvalJobWorker(JobWorker[EvalJobParams, EvalJobResult]):
         eval_runner = await to_thread_retrying_torn_read(
             partial(self._build_eval_runner, params, save_context)
         )
+        eval_runner.drive_job_id = ctx.job_id
+        eval_runner.probe_session = ctx.probe_session
         success = 0
         total = 0
         error = 0

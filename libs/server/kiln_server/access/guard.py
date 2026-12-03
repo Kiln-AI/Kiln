@@ -32,7 +32,13 @@ async def role_guard(request: Request) -> AsyncIterator[None]:
     if not role.protect_subject_evidence:
         yield
         return
-    token = rag_search_guard.set(SubjectAccessFactory(role))
+    cache = getattr(request.app.state, "retrieval_cache", None)
+    factory = (
+        SubjectAccessFactory(role, cache=cache)
+        if cache is not None
+        else SubjectAccessFactory(role)
+    )
+    token = rag_search_guard.set(factory)
     try:
         yield
     finally:

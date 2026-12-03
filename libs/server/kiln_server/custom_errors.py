@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from kiln_ai.adapters.errors import ErrorWithTrace, KilnRunError
 from kiln_ai.adapters.provider_tools import ProviderNotConnectedError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from kiln_server.access.eval_access import eval_access
 
@@ -23,6 +23,22 @@ PROVIDER_NOT_CONNECTED_NEXT_STEP = (
 # Pydantic puts these in front of the text of a ValueError or an assert raised
 # by a validator. They say nothing to the reader of the error.
 _PYDANTIC_MESSAGE_PREFIXES = ("Value error, ", "Assertion failed, ")
+
+
+class ValidationIssue(BaseModel):
+    type: str
+    loc: list[str]
+    msg: str
+    input: str
+    ctx: dict[str, str]
+
+
+class ValidationErrorResponse(BaseModel):
+    """A repair message and, for invalid request fields, their locations and errors."""
+
+    message: str
+    error_messages: list[str] | None = None
+    source_errors: list[ValidationIssue] | None = None
 
 
 def not_found_error(kind: str, item_id: str | None, plural: str) -> HTTPException:

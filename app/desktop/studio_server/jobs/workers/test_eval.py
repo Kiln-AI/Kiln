@@ -272,6 +272,7 @@ class _RecordingCtx:
     """A JobContext stand-in that records the progress and errors a run reports."""
 
     job_id = "j_test"
+    probe_session = None
     run_id = "run_test"
 
     def __init__(self) -> None:
@@ -993,11 +994,11 @@ async def test_run_builds_the_runner_again_after_a_torn_read(
     original = eval_runner.TraceIndex
     builds: list[int] = []
 
-    def trace_index(task, registry=None):
+    def trace_index(task, registry=None, *, load_existing=True):
         builds.append(1)
         if len(builds) == 1:
             raise json.JSONDecodeError("Expecting value", "", 0)
-        return original(task, registry)
+        return original(task, registry, load_existing=load_existing)
 
     monkeypatch.setattr(eval_runner, "TraceIndex", trace_index)
 

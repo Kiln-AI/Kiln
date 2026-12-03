@@ -8521,6 +8521,16 @@ export interface components {
          */
         EvalItemSource: {
             /**
+             * Drive Job Id
+             * @description The judge-free job that generated this trace.
+             */
+            drive_job_id?: string | null;
+            /**
+             * Probe Session
+             * @description Accounting fingerprint of the tuner session that submitted the drive.
+             */
+            probe_session?: string | null;
+            /**
              * Source Type
              * @description Which store the dataset item came from: an EvalInput (V2) or a TaskRun (V1-backed split).
              * @enum {string}
@@ -8770,33 +8780,10 @@ export interface components {
             name: string;
         };
         /**
-         * EvalRun
-         * @description The scores an eval produced for a single dataset item.
-         *
-         *     A run serves one of two purposes:
-         *     - eval_config_eval=False (scoring): evaluating a task run config — the item's
-         *       input was run through the task with task_run_config_id (which must be set)
-         *       and the evaluator scored that output.
-         *     - eval_config_eval=True (calibration): evaluating the eval config itself — an
-         *       existing human-rated dataset item's input and output were scored so the
-         *       evaluator can be compared against those human ratings. task_run_config_id
-         *       must be None.
-         *
-         *     A record is described by two independent facts — whether it points at a TaskRun, and
-         *     whether it was skipped — which `validate_record_mode` constrains to three legal
-         *     shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
-         *     never both.
-         *
-         *     - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
-         *       inline trace fields must be None.
-         *     - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
-         *       `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
-         *       be a pointer record too — and none if the skip happened before generation.
-         *     - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
-         *       is required unless the record was skipped. Every record written before the
-         *       trace/score split is in this state, and it stays valid forever.
+         * EvalRunFields
+         * @description Score record fields shared by stored runs and read-only API projections.
          */
-        EvalRun: {
+        EvalRunFields: {
             /**
              * V
              * @description Schema version for migration support.
@@ -8943,7 +8930,13 @@ export interface components {
          */
         EvalRunWithTrace: {
             /** @description The score record itself, without its judge_trace, which can be large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace is true. */
-            eval_run: components["schemas"]["EvalRun"];
+            eval_run: components["schemas"]["EvalRunFields"];
+            /**
+             * Subject Evidence Withheld
+             * @description Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.
+             * @default false
+             */
+            subject_evidence_withheld: boolean;
             /**
              * Has Judge Trace
              * @description Whether the score record saved a non-empty judge_trace.
@@ -16520,6 +16513,11 @@ export interface components {
              * @description Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.
              */
             total_llm_latency_ms?: number | null;
+            /**
+             * Subject Elapsed Ms
+             * @description Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.
+             */
+            subject_elapsed_ms?: number | null;
         };
         /** UserMessage */
         UserMessage: {
@@ -16608,6 +16606,33 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ValidationErrorResponse
+         * @description A repair message and, for invalid request fields, their locations and errors.
+         */
+        ValidationErrorResponse: {
+            /** Message */
+            message: string;
+            /** Error Messages */
+            error_messages?: string[] | null;
+            /** Source Errors */
+            source_errors?: components["schemas"]["ValidationIssue"][] | null;
+        };
+        /** ValidationIssue */
+        ValidationIssue: {
+            /** Type */
+            type: string;
+            /** Loc */
+            loc: string[];
+            /** Msg */
+            msg: string;
+            /** Input */
+            input: string;
+            /** Ctx */
+            ctx: {
+                [key: string]: string;
+            };
         };
         /**
          * VectorStoreConfig
@@ -24670,13 +24695,13 @@ export interface operations {
                     "application/json": components["schemas"]["SkillFromFolderResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -24706,13 +24731,13 @@ export interface operations {
                     "application/json": components["schemas"]["SkillFromFolderResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -24740,13 +24765,13 @@ export interface operations {
                     "application/json": components["schemas"]["SkillFileList"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -24776,13 +24801,13 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };

@@ -165,19 +165,26 @@ class TraceIndexRegistry:
 class TraceIndex:
     """The eval traces a task already has, and the gate for creating the ones it doesn't.
 
-    Seeded from disk at construction. Indexes built with the same `registry` share
+    Readers seed from disk at construction. Indexes built with the same `registry` share
     their view of the task, so a trace one generates is reused by the others. Each one
-    still seeds, so an index built while others run also finds traces synced in since.
+    reader seeds, so it also finds traces synced in since.
     """
 
-    def __init__(self, task: Task, registry: TraceIndexRegistry | None = None):
+    def __init__(
+        self,
+        task: Task,
+        registry: TraceIndexRegistry | None = None,
+        *,
+        load_existing: bool = True,
+    ):
         self._task = task
         self._shared = (
             registry._traces_for(task) if registry is not None else _TaskTraces()
         )
         self._paths = self._shared.paths
         self._locks = self._shared.locks
-        self._seed()
+        if load_existing:
+            self._seed()
 
     def _seed(self) -> None:
         # include_intermediate_runs stays False, so a trace that is the *parent* of

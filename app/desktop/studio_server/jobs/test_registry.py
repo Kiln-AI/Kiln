@@ -411,6 +411,9 @@ async def test_pause_then_resume_succeeds(registry):
     second_run_id = registry._jobs[job.id].run_id
     assert second_run_id is not None
     assert second_run_id != first_run_id
+    assert registry.error_attempt(job.id, first_run_id) == (job, first_run_id)
+    assert registry.error_attempt(job.id, None) == (job, second_run_id)
+    assert registry.error_attempt("other", first_run_id) is None
 
     await registry.cancel(job.id)
 

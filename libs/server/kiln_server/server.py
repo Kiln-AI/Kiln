@@ -17,6 +17,7 @@ from kiln_ai.utils.config import Config
 from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, TUNER_ALL, roles
 
 from .access.guard import role_guard
+from .access.retrieval import RetrievalCache
 from .custom_errors import connect_custom_errors
 from .document_api import connect_document_api
 from .feedback_api import connect_feedback_api
@@ -169,12 +170,22 @@ def make_app(lifespan=None, extra_middleware: list[type] | None = None):
             from `kiln_ai.datamodel.model_cache`.
         extra_middleware: Middleware classes installed inside CORS.
     """
+
+    @asynccontextmanager
+    async def server_lifespan(app: FastAPI):
+        app.state.retrieval_cache = RetrievalCache()
+        try:
+            async with (lifespan or default_lifespan)(app) as state:
+                yield state
+        finally:
+            del app.state.retrieval_cache
+
     app = FastAPI(
         title="Kiln AI API",
         summary="A REST API for Kiln AI.",
         description="This API is used to interact with all aspects of Kiln AI. For example, it can create and manage the data model (projects, tasks, prompts, evals, etc). It can also control the execution of the application including running tasks, evals, and more.",
         version=_get_version(),
-        lifespan=lifespan if lifespan is not None else default_lifespan,
+        lifespan=server_lifespan,
         dependencies=[Depends(role_guard)],
         openapi_tags=tags_metadata,
     )

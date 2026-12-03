@@ -59,6 +59,7 @@ from kiln_ai.datamodel.eval import (
     EvalInputData,
     EvalOutputScore,
     EvalRun,
+    EvalRunFields,
     EvalScores,
     EvalSplitName,
     EvalTaskInput,
@@ -89,6 +90,7 @@ from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import RunConfigProperties, TaskRunConfig
 from kiln_ai.datamodel.task_output import normalize_rating
+from kiln_ai.datamodel.task_run import eval_item_key
 from kiln_ai.datamodel.usage import Usage
 from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import ToolCallLogEntry
@@ -99,7 +101,13 @@ from kiln_ai.utils.open_ai_types import (
     serialize_trace,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_server.access.drive_attribution import (
+    PROBE_SESSION_HEADER,
+    probe_session_fingerprint,
+    stamp_probe_owner,
+)
 from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
+from kiln_server.access.roles import NO_ROLE
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
@@ -730,10 +738,14 @@ class EvalRunWithTrace(BaseModel):
     itself has none - so callers see one shape regardless of which it is.
     """
 
-    eval_run: EvalRun = Field(
+    eval_run: EvalRunFields = Field(
         description="The score record itself, without its judge_trace, which can be "
         "large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace "
         "is true."
+    )
+    subject_evidence_withheld: bool = Field(
+        default=False,
+        description="Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.",
     )
     has_judge_trace: bool = Field(
         description="Whether the score record saved a non-empty judge_trace."
@@ -1519,6 +1531,7 @@ def resolve_eval_run_traces(
     *,
     access: EvalAccess | None = None,
     config: TaskRunConfig | None = None,
+    visible_items: dict[ItemKey, TaskRun | EvalInput] | None = None,
 ) -> List[EvalRunWithTrace]:
     """Join each score record to the trace it was computed over.
 
@@ -1549,6 +1562,17 @@ def resolve_eval_run_traces(
             "without the run that produced them."
         )
 
+    sources: dict[ItemKey, TaskRun | EvalInput] | None = None
+    if access and access.withholds_item_data:
+        keys: set[ItemKey] = {eval_run_item_key(row) for row in eval_runs}
+        keys.update(
+            eval_item_key(trace.eval_source)
+            for trace in traces.values()
+            if trace.eval_source
+        )
+        sources = dict(visible_items or {})
+        sources.update(_load_result_sources(task, keys.difference(sources)))
+
     resolved = []
     for row in eval_runs:
         trace = traces.get(row.scored_run_id) if row.scored_run_id else None
@@ -1557,10 +1581,30 @@ def resolve_eval_run_traces(
             if row.scored_run_id
             else EvalRunWithTrace.from_own_fields(row)
         )
-        if access and access.protects_subject_evidence:
+        if access and sources is not None:
             try:
                 if trace:
-                    access.require_item(task, trace)
+                    if trace.eval_source:
+                        source_key = eval_item_key(trace.eval_source)
+                        source = sources.get(source_key)
+                        if (
+                            source_key != eval_run_item_key(row)
+                            or not trace.output.source
+                            or trace.output.source.run_config_id
+                            != row.task_run_config_id
+                            or source is None
+                            or (isinstance(source, TaskRun) and source.eval_source)
+                        ):
+                            raise HTTPException(
+                                403, "Cannot verify the scored trace source."
+                            )
+                        access.require_item(task, source)
+                    else:
+                        if eval_run_item_key(row) != ("task_run", trace.id):
+                            raise HTTPException(
+                                403, "Cannot verify the scored trace source."
+                            )
+                        access.require_item(task, trace)
                     access.require_run_evidence(task, trace, config)
                 else:
                     access.require_historical_config(task, config, [row.task_run_trace])
@@ -1571,13 +1615,7 @@ def resolve_eval_run_traces(
                 # original prompt or retrieved context cannot be verified.
                 result.input = result.output = result.task_run_trace = None
                 result.has_judge_trace = False
-                # Legacy inline records require their original output/trace;
-                # preserve their scores and explicitly mark the omitted evidence.
-                redacted_reason = None
-                if row.skipped_reason:
-                    redacted_reason = "skipped"
-                elif row.scored_run_id is None:
-                    redacted_reason = "subject_evidence_withheld"
+                result.subject_evidence_withheld = True
                 result.eval_run = result.eval_run.model_copy(
                     update={
                         "input": None,
@@ -1587,17 +1625,36 @@ def resolve_eval_run_traces(
                         "reference_answer": None,
                         "skipped_detail": None,
                         "judge_trace": None,
-                        "skipped_reason": redacted_reason,
+                        "skipped_reason": "skipped"
+                        if row.skipped_reason is not None
+                        else None,
                     }
                 )
         resolved.append(result)
 
-    _fill_missing_inputs_from_source_items(task, resolved)
+    _fill_missing_inputs_from_source_items(task, resolved, sources)
     return resolved
 
 
+def _load_result_sources(
+    task: Task, keys: set[ItemKey]
+) -> dict[ItemKey, TaskRun | EvalInput]:
+    sources: dict[ItemKey, TaskRun | EvalInput] = {}
+    for kind, model in (("task_run", TaskRun), ("eval_input", EvalInput)):
+        ids = {
+            item_id
+            for source, item_id in keys
+            if source == kind and item_id is not None
+        }
+        for item_id, record in load_task_children_by_id(model, task, ids).items():
+            sources[(kind, item_id)] = record
+    return sources
+
+
 def _fill_missing_inputs_from_source_items(
-    task: Task, resolved: List[EvalRunWithTrace]
+    task: Task,
+    resolved: List[EvalRunWithTrace],
+    sources: dict[ItemKey, TaskRun | EvalInput] | None = None,
 ) -> None:
     """Fill in `input` for the records no trace could supply one for, in two bulk loads.
 
@@ -1608,25 +1665,12 @@ def _fill_missing_inputs_from_source_items(
     if not needs_input:
         return
 
-    dataset_ids = {
-        result.eval_run.dataset_id
-        for result in needs_input
-        if result.eval_run.dataset_id is not None
-    }
-    eval_input_ids = {
-        result.eval_run.eval_input_id
-        for result in needs_input
-        if result.eval_run.eval_input_id is not None
-    }
-    source_runs = load_task_children_by_id(TaskRun, task, dataset_ids)
-    source_inputs = load_task_children_by_id(EvalInput, task, eval_input_ids)
-
+    if sources is None:
+        sources = _load_result_sources(
+            task, {eval_run_item_key(result.eval_run) for result in needs_input}
+        )
     for result in needs_input:
-        source: TaskRun | EvalInput | None = None
-        if result.eval_run.dataset_id is not None:
-            source = source_runs.get(result.eval_run.dataset_id)
-        elif result.eval_run.eval_input_id is not None:
-            source = source_inputs.get(result.eval_run.eval_input_id)
+        source = sources.get(eval_run_item_key(result.eval_run))
         if source is not None:
             result.input = eval_item_input_text(source)
 
@@ -2390,31 +2434,37 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = None,
     ) -> EvalInputsResponse:
         """List a task's eval input items, optionally restricted to a filter."""
-        task = task_from_id(project_id, task_id)
-        # Partial load: a project folder synced from a newer Kiln can contain an item
-        # this build can't parse. Return the readable items rather than failing the
-        # whole list, which would take the corpus away over one bad file.
-        eval_inputs, load_errors = EvalInput.all_children_of_parent_path_with_errors(
-            task.path, readonly=True
-        )
-        for load_error in load_errors:
-            # The response only carries a count, so log each failure with its path and
-            # reason - it is the only way to tell a corrupt file from a version mismatch.
-            logger.warning(
-                f"Failed to load eval input file {load_error.path}: {load_error.message}"
+
+        def read() -> EvalInputsResponse:
+            task = task_from_id(project_id, task_id)
+            # Partial load: a project folder synced from a newer Kiln can contain an item
+            # this build can't parse. Return the readable items rather than failing the
+            # whole list, which would take the corpus away over one bad file.
+            eval_inputs, load_errors = (
+                EvalInput.all_children_of_parent_path_with_errors(
+                    task.path, readonly=True
+                )
             )
-        if filter_id is not None:
-            try:
-                filter = eval_input_filter_from_id(filter_id)
-            except ValueError as e:
-                raise HTTPException(status_code=422, detail=str(e))
-            eval_inputs = [
-                eval_input for eval_input in eval_inputs if filter(eval_input)
-            ]
-        access.require_items(task, eval_inputs)
-        return EvalInputsResponse(
-            eval_inputs=eval_inputs, load_error_count=len(load_errors)
-        )
+            for load_error in load_errors:
+                # The response only carries a count, so log each failure with its path and
+                # reason - it is the only way to tell a corrupt file from a version mismatch.
+                logger.warning(
+                    f"Failed to load eval input file {load_error.path}: {load_error.message}"
+                )
+            if filter_id is not None:
+                try:
+                    filter = eval_input_filter_from_id(filter_id)
+                except ValueError as e:
+                    raise HTTPException(status_code=422, detail=str(e))
+                eval_inputs = [
+                    eval_input for eval_input in eval_inputs if filter(eval_input)
+                ]
+            access.require_items(task, eval_inputs)
+            return EvalInputsResponse(
+                eval_inputs=eval_inputs, load_error_count=len(load_errors)
+            )
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
@@ -2436,9 +2486,18 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ],
     ) -> EvalInput:
         """Get one eval input item."""
-        eval_input = eval_input_from_id(project_id, task_id, eval_input_id)
-        access.require_item(lambda: task_from_id(project_id, task_id), eval_input)
-        return eval_input
+
+        def read() -> EvalInput:
+            task = task_from_id(project_id, task_id)
+            item = EvalInput.from_id_and_parent_path(
+                eval_input_id, task.path, readonly=True
+            )
+            if item is None:
+                raise not_found_error("Eval input", eval_input_id, "task's eval inputs")
+            access.require_item(task, item)
+            return item
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
@@ -2632,6 +2691,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def create_task_run_config(
+        http_request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2722,6 +2782,19 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     reused_frozen_prompt_id
                 )
         task_run_config.save_to_file()
+        if getattr(http_request.state, "role", NO_ROLE).attribute_probe_jobs:
+            fingerprint = probe_session_fingerprint(
+                http_request.headers.get(PROBE_SESSION_HEADER)
+            )
+            if fingerprint and task_run_config.path and task_run_config.id:
+                await asyncio.to_thread(
+                    stamp_probe_owner,
+                    task_run_config.path,
+                    project_id,
+                    task_id,
+                    task_run_config.id,
+                    fingerprint,
+                )
         return task_run_config
 
     @app.patch(
@@ -3303,8 +3376,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         # an EvalRun records exactly one of dataset_id or eval_input_id, and a split
         # yields ids from one store only.
         resolved_split = resolved_split_or_422(task, eval, split)
-        visible_keys = {
-            (resolved_split.source, item.id)
+        visible_items: dict[ItemKey, TaskRun | EvalInput] = {
+            (resolved_split.source, item.id): item
             for item in resolved_split.items
             if access.item_visible(task, item)
         }
@@ -3312,9 +3385,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             run_result
             for run_result in eval_config.runs(readonly=True)
             if run_result.task_run_config_id == run_config_id
-            and eval_run_item_key(run_result) in visible_keys
+            and eval_run_item_key(run_result) in visible_items
         ]
-        rows = resolve_eval_run_traces(task, results, access=access, config=run_config)
+        rows = resolve_eval_run_traces(
+            task, results, access=access, config=run_config, visible_items=visible_items
+        )
         return EvalRunResult(
             results=rows,
             eval=eval,

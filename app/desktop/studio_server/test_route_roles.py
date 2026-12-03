@@ -18,8 +18,13 @@ from app.desktop.desktop_server import make_app
 # The endpoints that agents may not call over Kiln's MCP server. Adding or
 # removing a row is a policy change: the Kiln skill tells agents what to do
 # instead for each blocked capability, so it must agree with this list.
+PRIVATE_WRITES = {
+    ("POST", "/api/projects/{project_id}/rag_configs/{rag_config_id}/run_checked"),
+    ("POST", "/api/projects/{project_id}/code_tools/save_tested"),
+}
 EXPECTED_NO_MCP: frozenset[tuple[str, str]] = frozenset(
     {
+        *PRIVATE_WRITES,
         ("GET", "/api/git_sync/oauth/status/{state}"),
         ("POST", "/api/git_sync/oauth/start"),
         ("GET", "/api/git_sync/oauth/callback"),
@@ -283,7 +288,11 @@ def test_agent_policies_are_unchanged_by_the_block(app):
         for path, methods in app.openapi()["paths"].items()
         for method, op in methods.items()
     }
-    agent_policies = {row: operations[row]["x-agent-policy"] for row in EXPECTED_NO_MCP}
+    assert not PRIVATE_WRITES.intersection(operations)
+    agent_policies = {
+        row: operations[row]["x-agent-policy"]
+        for row in EXPECTED_NO_MCP - PRIVATE_WRITES
+    }
     assert agent_policies.pop(("GET", "/api/jobs/events")) == {
         "permission": "allow",
         "requires_approval": False,

@@ -11,6 +11,7 @@ class Role:
     hidden_memory_tags: frozenset[str] = frozenset()
     unwritable_memory_tags: frozenset[str] = frozenset()
     protect_subject_evidence: bool = False
+    attribute_probe_jobs: bool = False
 
 
 NO_ROLE = Role("")
@@ -33,6 +34,7 @@ ROLES: Mapping[str, Role] = MappingProxyType(
                     frozenset({"val"}),
                     frozenset({"val", "baseline", "owner_question"}),
                     protect_subject_evidence=True,
+                    attribute_probe_jobs=name == "tuner_build",
                 )
                 for name in _TRAIN_ROLE_NAMES
             ),

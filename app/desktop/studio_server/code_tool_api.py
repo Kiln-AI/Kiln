@@ -20,6 +20,7 @@ from kiln_ai.tools.tool_registry import validate_unique_allowlist_tool_names
 from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
+from kiln_server.tested_tool_handoff import connect_tested_tool_api
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
     CHAT,
@@ -233,6 +234,8 @@ def _outcome_to_test_response(
 
 
 def connect_code_tool_api(app: FastAPI):
+    connect_tested_tool_api(app, project_from_id)
+
     @app.post(
         "/api/projects/{project_id}/code_tools",
         summary="Create Code Tool",

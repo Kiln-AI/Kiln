@@ -171,6 +171,12 @@ class Usage(MessageUsage):
         ge=0,
     )
 
+    subject_elapsed_ms: float | None = Field(
+        default=None,
+        ge=0,
+        description="Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.",
+    )
+
     def without_latency(self) -> MessageUsage:
         """The token and cost fields of this usage, as a :class:`MessageUsage`."""
         return MessageUsage(**self.model_dump(include=set(MessageUsage.model_fields)))
@@ -199,6 +205,10 @@ class Usage(MessageUsage):
             total_tokens=_add_optional_int(self.total_tokens, other.total_tokens),
             cost=_add_optional_float(self.cost, other.cost),
             cached_tokens=_add_optional_int(self.cached_tokens, other.cached_tokens),
+            subject_elapsed_ms=_add_optional_float(
+                self.subject_elapsed_ms,
+                other.subject_elapsed_ms if isinstance(other, Usage) else None,
+            ),
             total_llm_latency_ms=_add_optional_int(
                 self.total_llm_latency_ms, other_latency
             ),

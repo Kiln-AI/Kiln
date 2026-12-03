@@ -10500,3 +10500,39 @@ class TestStoredEvalMeasurements:
             == 422
         )
         assert client.get(self.compare_url, params={"split": "val"}).status_code == 422
+
+
+def test_probe_creation_marks_only_server_created_config(mock_task_from_id, mock_task):
+    from fastapi import Depends
+    from kiln_server.access.drive_attribution import (
+        PROBE_SESSION_HEADER,
+        is_session_probe,
+        probe_session_fingerprint,
+    )
+    from kiln_server.access.guard import ROLE_HEADER, role_guard
+
+    app = FastAPI(dependencies=[Depends(role_guard)])
+    connect_evals_api(app, app_origin=APP_ORIGIN)
+    mock_task_from_id.return_value = mock_task
+    token = "2c" * 16
+    fingerprints = frozenset([probe_session_fingerprint(token)])
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/projects/project1/tasks/task1/run_configs",
+            headers={ROLE_HEADER: "tuner_build", PROBE_SESSION_HEADER: token},
+            json={
+                "name": "Probe fork",
+                "run_config_properties": {
+                    "model_name": "gpt-4o",
+                    "model_provider_name": "openai",
+                    "prompt_id": "simple_prompt_builder",
+                    "structured_output_mode": "json_schema",
+                },
+            },
+        )
+    assert response.status_code == 200, response.text
+    rc_id = response.json()["id"]
+    folder = TaskRunConfig.from_id_and_parent_path(rc_id, mock_task.path).path.parent
+    assert is_session_probe(folder, "project1", "task1", rc_id, fingerprints)
+    assert not is_session_probe(folder, "project1", "task1", "different", fingerprints)
+    assert not is_session_probe(folder, "project1", "task1", rc_id, frozenset())

@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, List
 
 from fastapi import FastAPI, HTTPException, Path
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.provenance import (
     KilnArtifactProvenance,
@@ -17,7 +17,7 @@ from kiln_ai.datamodel.tool_id import build_skill_tool_id
 from kiln_ai.utils.filesystem import open_folder
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_ai.utils.validation import SkillNameString
-from kiln_server.custom_errors import not_found_error
+from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
 from kiln_server.document_api import OpenFileResponse
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
@@ -259,6 +259,7 @@ def connect_skill_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/skills/from_folder",
         summary="Create Skill From Folder",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Skills"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
@@ -282,6 +283,7 @@ def connect_skill_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/skills/from_bundle",
         summary="Create Skill From Bundle",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Skills"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
@@ -344,6 +346,7 @@ def connect_skill_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/skills/{skill_id}/files",
         summary="List Skill Files",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Skills"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
@@ -370,9 +373,13 @@ def connect_skill_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/skills/{skill_id}/files/{path:path}",
         summary="Get Skill File",
+        responses={
+            200: {"content": {"text/plain": {"schema": {"type": "string"}}}},
+            422: {"model": ValidationErrorResponse},
+        },
         tags=["Skills"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
-        response_class=PlainTextResponse,
+        response_class=Response,
     )
     async def get_skill_file(
         project_id: Annotated[
@@ -387,7 +394,7 @@ def connect_skill_api(app: FastAPI):
                 description="SKILL.md or a relative file path under references/ or assets/."
             ),
         ],
-    ) -> str:
+    ) -> PlainTextResponse:
         """Get one file of a skill as plain text."""
 
         def read() -> str:
@@ -395,7 +402,7 @@ def connect_skill_api(app: FastAPI):
                 return read_skill_file(folder, path)
 
         try:
-            return await to_thread_retrying_torn_read(read)
+            return PlainTextResponse(await to_thread_retrying_torn_read(read))
         except FileNotFoundError as exc:
             raise not_found_error("Skill file", path, "skill's files") from exc
         except SkillBundleInvalid as exc:

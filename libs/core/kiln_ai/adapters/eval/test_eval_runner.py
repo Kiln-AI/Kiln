@@ -6024,6 +6024,38 @@ async def test_run_notifies_observers_of_a_failed_item(
 # Drive-only runs (judge=False)
 # -------------------------------------------------------------------
 class TestDriveOnly:
+    async def test_narrow_drives_publish_traces_without_history_listings(
+        self, mock_task, mock_v2_eval_config, mock_run_config, mock_eval_inputs
+    ):
+        registry = TraceIndexRegistry()
+        generator = TraceGenerator(mock_task)
+        with (
+            generating(generator),
+            patch.object(
+                TraceIndex, "_seed", autospec=True, side_effect=TraceIndex._seed
+            ) as seed,
+        ):
+            for item_id in ("ei_1", "ei_2", "ei_1"):
+                drive = build_task_run_eval_runner(
+                    [mock_v2_eval_config],
+                    [mock_run_config],
+                    item_ids={item_id},
+                    judge=False,
+                    trace_index_registry=registry,
+                )
+                await run_to_completion(drive)
+            seed.assert_not_called()
+            judge = build_task_run_eval_runner(
+                [mock_v2_eval_config], [mock_run_config], trace_index_registry=registry
+            )
+            await run_to_completion(judge)
+            seed.assert_called_once()
+        assert len(generator.calls) == 3
+        rows = {
+            row.eval_input_id: row.scored_run_id for row in mock_v2_eval_config.runs()
+        }
+        assert rows["ei_1"] == drive.driven_runs[0].task_run_id
+
     @pytest.mark.asyncio
     async def test_drives_every_item_and_scores_none(
         self, mock_task, mock_v2_eval_config, mock_run_config, mock_eval_inputs

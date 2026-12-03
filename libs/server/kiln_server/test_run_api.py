@@ -1049,8 +1049,8 @@ def test_run_from_id_not_found(test_run):
 
 
 async def test_get_run_success(client, test_run):
-    with patch("kiln_server.run_api.run_from_id") as mock_run_from_id:
-        mock_run_from_id.return_value = test_run
+    with patch("kiln_server.run_api.task_and_run_from_id") as lookup:
+        lookup.return_value = test_run.parent, test_run
         response = client.get(
             f"/api/projects/{test_run.parent.parent.id}/tasks/{test_run.parent.id}/runs/{test_run.id}"
         )
@@ -1063,10 +1063,8 @@ async def test_get_run_success(client, test_run):
 
 
 async def test_get_run_not_found(client):
-    with patch("kiln_server.run_api.run_from_id") as mock_run_from_id:
-        mock_run_from_id.side_effect = HTTPException(
-            status_code=404, detail="Run not found"
-        )
+    with patch("kiln_server.run_api.task_and_run_from_id") as lookup:
+        lookup.side_effect = HTTPException(status_code=404, detail="Run not found")
         response = client.get(
             "/api/projects/project1-id/tasks/task1-id/runs/non_existent_run_id"
         )

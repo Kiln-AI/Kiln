@@ -75,10 +75,13 @@ def call(make_deps):
         body_limit: int = 30000,
         save_to_tmpfile: bool = False,
         role: str = "chat",
+        headers: tuple[tuple[bytes, bytes], ...] = (),
     ) -> tuple[str, bool]:
         result = await run_api_call(
             deps or make_deps(),
-            Request({"type": "http", "path_params": {"role": role}}),
+            Request(
+                {"type": "http", "path_params": {"role": role}, "headers": headers}
+            ),
             send_progress,
             method=method,
             url_path=url_path,
@@ -276,6 +279,17 @@ async def test_the_result_is_compact_and_keeps_non_ascii(call):
         '{"status_code":200,"body":{"id":"1","name":"é"}}',
         False,
     )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
+@pytest.mark.parametrize("role", ["chat", "open"])
+async def test_filter_only_receives_response_data(call, monkeypatch, role):
+    monkeypatch.setenv("KILN_FILTER_TEST", "synthetic-private-value")
+    text, error = await call(
+        "GET", "/api/items/1", jq_filter="[env.KILN_FILTER_TEST, .id]", role=role
+    )
+    assert not error
+    assert json.loads(text)["body"] == [None, "1"]
 
 
 async def test_jq_is_applied(call):
@@ -502,3 +516,29 @@ async def test_progress_is_sent_while_a_slow_call_runs(call, make_deps):
         message is not None and message.startswith("GET /api/slow: still running, ")
         for message in updates
     )
+
+
+@pytest.mark.parametrize("role,forwarded", [("tuner_build", True), ("chat", False)])
+async def test_probe_session_header_follows_the_resolved_drive_route(
+    api_app, make_deps, call, role, forwarded
+):
+    from kiln_server.access.drive_attribution import PROBE_SESSION_HEADER
+
+    api_app.add_api_route("/api/jobs/evals/run", lambda: {}, methods=["POST"])
+    captured = []
+
+    def accepted(request):
+        captured.append(request.headers.get(PROBE_SESSION_HEADER))
+        return httpx.Response(201, json={"job_id": "paid"})
+
+    token = "d" * 32
+    _, error = await call(
+        "POST",
+        "/api/jobs/evals/%72un",
+        role=role,
+        deps=make_deps(httpx.MockTransport(accepted)),
+        body={"judge": False},
+        headers=((PROBE_SESSION_HEADER.lower().encode(), token.encode()),),
+    )
+    assert not error
+    assert captured == [token if forwarded else None]

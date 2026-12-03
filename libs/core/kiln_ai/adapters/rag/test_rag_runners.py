@@ -2851,3 +2851,107 @@ class TestStepRunnerSaveContextWiring:
             rag_config,
         )
         assert not hasattr(runner, "_save_context")
+
+
+@pytest.mark.parametrize("change", ["bytes", "identity"])
+async def test_checked_index_rejects_changed_extraction_and_ignores_new_document(
+    mock_project,
+    mock_document,
+    mock_extraction,
+    mock_extractor_config,
+    mock_chunker_config,
+    change,
+):
+    import hashlib
+
+    from kiln_ai.adapters.rag.checked_inputs import (
+        CheckedExtraction,
+        CheckedIndexInputs,
+    )
+
+    mock_document.id = "checked"
+    mock_extraction.id = "original"
+    mock_extraction.created_at = 1
+    mock_extraction.extractor_config_id = mock_extractor_config.id
+    mock_extraction.chunked_documents.return_value = []
+    mock_document.extractions.return_value = [mock_extraction]
+    imported = MagicMock(spec=Document)
+    imported.id = "imported-concurrently"
+    mock_project.documents.return_value = [mock_document, imported]
+    checked = CheckedIndexInputs(
+        documents={
+            "checked": CheckedExtraction(
+                extraction_id="original",
+                text_sha256=hashlib.sha256(b"test content").hexdigest(),
+                allow_chunking=True,
+                allow_embedding=True,
+            )
+        }
+    )
+    step = RagChunkingStepRunner(
+        mock_project, mock_extractor_config, mock_chunker_config, checked=checked
+    )
+    (job,) = await step.collect_jobs()
+    imported.extractions.assert_not_called()
+    provider = AsyncMock(spec=BaseChunker)
+    if change == "identity":
+        mock_extraction.id = "replacement"
+    else:
+        mock_extraction.output_content.return_value = "changed after the scan"
+    with pytest.raises(ValueError, match="has changed"):
+        await execute_chunker_job(job, provider)
+    provider.chunk.assert_not_awaited()
+
+
+async def test_embedding_budget_is_shared_across_semantic_and_chunk_batches():
+    from kiln_ai.adapters.embedding.base_embedding_adapter import EmbeddingByteBudget
+
+    budget = EmbeddingByteBudget(5)
+    providers = [MagicMock(spec=BaseEmbeddingAdapter) for _ in range(2)]
+    for provider in providers:
+        provider.byte_budget = budget
+        provider._generate_embeddings = AsyncMock()
+    await BaseEmbeddingAdapter.generate_embeddings(providers[0], ["水"])
+    await BaseEmbeddingAdapter.generate_embeddings(providers[1], ["ab"])
+    with pytest.raises(ValueError, match="budget"):
+        await BaseEmbeddingAdapter.generate_embeddings(providers[0], ["x"])
+    assert [p._generate_embeddings.await_count for p in providers] == [1, 1]
+
+
+async def test_checked_embedding_uses_chunker_normalization_and_original_digest(
+    real_chunker_config, mock_extraction, mock_chunked_document, mock_embedding_config
+):
+    import hashlib
+
+    from kiln_ai.adapters.chunkers.fixed_window_chunker import FixedWindowChunker
+    from kiln_ai.adapters.rag.checked_inputs import CheckedExtraction
+
+    original = "left" + " " * 70 + "middle" + "\n" * 14 + "right"
+    checked = CheckedExtraction(
+        extraction_id="original",
+        text_sha256=hashlib.sha256(original.encode()).hexdigest(),
+        allow_chunking=True,
+        allow_embedding=True,
+    )
+    mock_extraction.id = "original"
+    mock_extraction.output_content.return_value = original
+    result = await FixedWindowChunker(real_chunker_config).chunk(original)
+    chunks = [chunk.text for chunk in result.chunks]
+    assert chunks == ["left" + " " * 50 + "middle" + "\n" * 6 + "right"]
+    mock_chunked_document.load_chunks_text.return_value = chunks
+    job = EmbeddingJob(
+        mock_chunked_document, mock_embedding_config, checked, mock_extraction
+    )
+    provider = AsyncMock(spec=BaseEmbeddingAdapter)
+    provider.generate_embeddings.return_value = EmbeddingResult(embeddings=[])
+    with patch("kiln_ai.adapters.rag.rag_runners.ChunkEmbeddings"):
+        assert await execute_embedding_job(job, provider)
+    provider.generate_embeddings.assert_awaited_once_with(input_texts=chunks)
+    mock_extraction.output_content.return_value = original.replace(" " * 70, " " * 69)
+    with pytest.raises(ValueError, match="has changed"):
+        await execute_embedding_job(job, provider)
+    mock_extraction.output_content.return_value = original
+    mock_chunked_document.load_chunks_text.return_value = ["unapproved text"]
+    with pytest.raises(ValueError, match="differs"):
+        await execute_embedding_job(job, provider)
+    assert provider.generate_embeddings.await_count == 1

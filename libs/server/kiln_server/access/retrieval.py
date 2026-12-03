@@ -1,18 +1,46 @@
 """Check a search corpus against the held-out inputs of every task in its project."""
 
+import hashlib
 import json
 import re
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Collection, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import regex
 from kiln_ai.adapters.chunkers.helpers import clean_up_text
-from kiln_ai.datamodel import Project, TaskRun
-from kiln_ai.datamodel.eval import EvalInput, SingleTurnEvalInputData
+from kiln_ai.datamodel import Project, Task, TaskRun
+from kiln_ai.datamodel.eval import (
+    Eval,
+    EvalInput,
+    EvalInputSplit,
+    SingleTurnEvalInputData,
+    TaskRunSplit,
+)
+from kiln_ai.datamodel.extraction import Document, Extraction
+from kiln_ai.datamodel.rag import RagConfig
 
 from kiln_server.access.withheld import WithheldItems
+
+
+class FileStamp(NamedTuple):
+    device: int
+    inode: int
+    size: int
+    modified_ns: int
+    changed_ns: int
+
+
+def _file_stamp(path: Path) -> FileStamp:
+    stat = path.stat()
+    return FileStamp(
+        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+    )
+
 
 _MAX_CORPUS_BYTES = 80_000_000
 
@@ -74,7 +102,7 @@ class RetrievalSources(Protocol):
 
 def _extractions(
     project: Project, config: RetrievalSources
-) -> Iterator[tuple[str, Path]]:
+) -> Iterator[tuple[str, Path, Path]]:
     for document in project.documents(readonly=True):
         if config.tags and not set(config.tags).intersection(document.tags):
             continue
@@ -84,10 +112,13 @@ def _extractions(
                 continue
             if extraction.path is None:
                 raise ValueError("Missing extraction path")
-            yield (
-                str(document.id),
-                extraction.output.resolve_path(extraction.path.parent),
+            path = extraction.output.resolve_path(extraction.path.parent)
+            source_path = (
+                extraction.path.parent / extraction.output.path
+                if extraction.output.path
+                else path
             )
+            yield str(document.id), path, source_path
             found = True
         if not found:
             raise ValueError("Missing extraction")
@@ -118,7 +149,11 @@ class CheckedCorpus:
 
 
 def checked_retrieval_corpus(
-    project: Project, config: RetrievalSources, splits: Collection[str]
+    project: Project,
+    config: RetrievalSources,
+    splits: Collection[str],
+    *,
+    attachments: dict[Path, FileStamp] | None = None,
 ) -> CheckedCorpus | None:
     """Return the checked extracts, or None if the project has no held-out inputs."""
     if project.path is None or not project.path.is_file():
@@ -141,8 +176,11 @@ def checked_retrieval_corpus(
 
     corpus = CheckedCorpus({}, inputs)
     remaining = _MAX_CORPUS_BYTES
-    for document_id, path in _extractions(project, config):
-        size = path.stat().st_size
+    for document_id, path, source_path in _extractions(project, config):
+        stamp = _file_stamp(path)
+        if attachments is not None:
+            attachments[source_path] = stamp
+        size = stamp.size
         if size > remaining:
             raise ValueError("Corpus exceeds scan limit")
         with path.open("rb") as stream:
@@ -157,3 +195,152 @@ def checked_retrieval_corpus(
         chunk_source = clean_up_text(document.replace("\r\n", "\n").replace("\r", "\n"))
         corpus.texts_by_document.setdefault(document_id, []).append(chunk_source)
     return corpus
+
+
+def _corpus_fingerprint(corpus: CheckedCorpus | None) -> str:
+    if corpus is None:
+        return ""
+    digest = hashlib.sha256()
+    for group in (
+        sorted(sorted(parts) for parts in corpus.withheld_inputs),
+        sorted(corpus.texts_by_document.items()),
+    ):
+        for item in group:
+            digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+            digest.update(b"\n")
+    return digest.hexdigest()
+
+
+@dataclass
+class _SourceIndex:
+    evals: dict[Path, tuple[FileStamp, bool, bool]] = field(default_factory=dict)
+    runs: dict[Path, tuple[FileStamp, bool]] = field(default_factory=dict)
+
+    def files(
+        self, project_path: Path, splits: frozenset[str]
+    ) -> dict[Path, FileStamp]:
+        files = {project_path: _file_stamp(project_path)}
+        current_evals = {}
+        current_runs = {}
+        for task in Task.iterate_children_paths_in_folder(project_path.parent):
+            files[task] = _file_stamp(task)
+            track_runs = track_inputs = False
+            for path in Eval.iterate_children_paths_in_folder(task.parent):
+                stamp = files[path] = _file_stamp(path)
+                selection = self.evals.get(path)
+                if selection is None or selection[0] != stamp:
+                    evaluation = Eval.load_from_file(path, readonly=True)
+                    selected = [
+                        split
+                        for name, split in evaluation.splits.items()
+                        if name in splits
+                    ]
+                    selection = (
+                        stamp,
+                        any(isinstance(s, TaskRunSplit) for s in selected),
+                        any(isinstance(s, EvalInputSplit) for s in selected),
+                    )
+                current_evals[path] = selection
+                track_runs |= selection[1]
+                track_inputs |= selection[2]
+            if track_inputs:
+                for path in EvalInput.iterate_children_paths_in_folder(task.parent):
+                    files[path] = _file_stamp(path)
+            if track_runs:
+                for path in TaskRun.iterate_children_paths_in_folder(task.parent):
+                    stamp = _file_stamp(path)
+                    dataset = self.runs.get(path)
+                    if dataset is None or dataset[0] != stamp:
+                        run = TaskRun.load_from_file(path, readonly=True)
+                        dataset = stamp, run.eval_source is None
+                    current_runs[path] = dataset
+                    if dataset[1]:
+                        files[path] = stamp
+        self.evals = current_evals
+        self.runs = current_runs
+        for document in Document.iterate_children_paths_in_folder(project_path.parent):
+            files[document] = _file_stamp(document)
+            for extraction in Extraction.iterate_children_paths_in_folder(
+                document.parent
+            ):
+                files[extraction] = _file_stamp(extraction)
+        return files
+
+
+@dataclass
+class _CorpusEntry:
+    files: dict[Path, FileStamp]
+    attachments: dict[Path, FileStamp]
+    index: _SourceIndex
+    checked: tuple[CheckedCorpus | None, str]
+    expires: float
+
+
+class RetrievalCache:
+    """Share corpus reads for one server. Source stamps are checked on every use."""
+
+    def __init__(self):
+        self._entries: OrderedDict[tuple, _CorpusEntry] = OrderedDict()
+        self._lock = threading.Lock()
+        self._build_locks = [threading.Lock() for _ in range(8)]
+
+    def get(
+        self,
+        project: Project,
+        config: RagConfig,
+        role_name: str,
+        splits: frozenset[str],
+    ) -> tuple[CheckedCorpus | None, str]:
+        if project.path is None:
+            raise ValueError("Missing project")
+        config_path = config.path
+        config_stamp = _file_stamp(config_path) if config_path else None
+        if config_path:
+            config = RagConfig.load_from_file(config_path, readonly=True)
+        key = (
+            project.path,
+            role_name,
+            splits,
+            config.id,
+            config.extractor_config_id,
+            tuple(sorted(config.tags or ())),
+        )
+        with self._build_locks[hash(key) % len(self._build_locks)]:
+            with self._lock:
+                entry = self._entries.get(key)
+                if entry is not None:
+                    self._entries.move_to_end(key)
+            index = entry.index if entry is not None else _SourceIndex()
+            files = index.files(project.path, splits)
+            if config_path and _file_stamp(config_path) != config_stamp:
+                raise ValueError("Retrieval configuration changed during scan")
+            if (
+                entry
+                and entry.expires > time.monotonic()
+                and entry.files == files
+                and all(
+                    _file_stamp(path) == stamp
+                    for path, stamp in entry.attachments.items()
+                )
+            ):
+                return entry.checked
+            attachments: dict[Path, FileStamp] = {}
+            corpus = checked_retrieval_corpus(
+                project, config, splits, attachments=attachments
+            )
+            if (
+                (config_path and _file_stamp(config_path) != config_stamp)
+                or files != index.files(project.path, splits)
+                or any(
+                    _file_stamp(path) != stamp for path, stamp in attachments.items()
+                )
+            ):
+                raise ValueError("Retrieval sources changed during scan")
+            checked = corpus, _corpus_fingerprint(corpus)
+            with self._lock:
+                self._entries[key] = _CorpusEntry(
+                    files, attachments, index, checked, time.monotonic() + 60
+                )
+                while len(self._entries) > 2:
+                    self._entries.popitem(last=False)
+            return checked

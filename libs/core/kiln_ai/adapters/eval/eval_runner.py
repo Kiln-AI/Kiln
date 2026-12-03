@@ -34,7 +34,10 @@ from kiln_ai.adapters.eval.trace_index import (
 )
 from kiln_ai.adapters.ml_model_list import built_in_models_from_provider
 from kiln_ai.adapters.model_adapters.base_adapter import SkillsDict
-from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+from kiln_ai.adapters.prompt_builders import (
+    PreparedSubjectPrompts,
+    prompt_builder_from_id,
+)
 from kiln_ai.adapters.provider_tools import kiln_model_provider_from
 from kiln_ai.adapters.retry_classification import (
     is_retryable_error,
@@ -98,6 +101,7 @@ from kiln_ai.synthetic_user.models import (
     TAG_SU_ENDED_CONVERSATION,
     SyntheticUserDriverConfig,
 )
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.tool_registry import project_tool_function_name
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
@@ -577,6 +581,8 @@ class EvalRunner:
             raise ValueError("item_ids narrows a task_run_eval split only")
         if not judge:
             _check_drive_only(eval_run_type, eval_configs)
+        self.drive_job_id: str | None = None
+        self.probe_session: str | None = None
         self.judge = judge
         # The items a drive-only run drove, in the order they finished. Empty for a
         # judged run, whose generations are named by each EvalRun's scored_run_id.
@@ -630,7 +636,7 @@ class EvalRunner:
                 index = self._trace_index_instance
                 if index is None:
                     index = self._trace_index_instance = TraceIndex(
-                        self.task, self._trace_index_registry
+                        self.task, self._trace_index_registry, load_existing=self.judge
                     )
         return index
 
@@ -1005,10 +1011,33 @@ class EvalRunner:
             self._collect_tasks_and_seed_trace_index
         )
 
+        run_job = self.run_job
+        if jobs and (guard := rag_search_guard.get()) is not None:
+            prompt_ids = {
+                properties.prompt_id
+                for job in jobs
+                if job.task_run_config
+                and isinstance(
+                    properties := job.task_run_config.run_config_properties,
+                    KilnAgentRunConfigProperties,
+                )
+            }
+            prepared = await to_thread_retrying_torn_read(
+                lambda: PreparedSubjectPrompts(guard, self.task, prompt_ids)
+            )
+
+            async def run_with_prompts(job: EvalJob) -> bool:
+                token = rag_search_guard.set(prepared)
+                try:
+                    return await self.run_job(job)
+                finally:
+                    rag_search_guard.reset(token)
+
+            run_job = run_with_prompts
         runner = AsyncJobRunner(
             concurrency=concurrency,
             jobs=jobs,
-            run_job_fn=self.run_job,
+            run_job_fn=run_job,
             max_retries=max_retries,
             retry_delay=retry_delay,
             observers=observers,
@@ -1369,6 +1398,9 @@ class EvalRunner:
         return await self._save_trace(await generation.generate())
 
     async def _save_trace(self, run: TaskRun) -> TaskRun:
+        if not self.judge and run.eval_source is not None:
+            run.eval_source.drive_job_id = self.drive_job_id
+            run.eval_source.probe_session = self.probe_session
         async with self._save_context():
             run.save_to_file()
         return run
@@ -1686,12 +1718,18 @@ def _conversation_usage(chain: list[TaskRun]) -> Usage | None:
         for run in chain
         if run.usage is not None and run.usage.total_llm_latency_ms is not None
     ]
+    elapsed = [
+        run.usage.subject_elapsed_ms
+        for run in chain
+        if run.usage is not None and run.usage.subject_elapsed_ms is not None
+    ]
     usage = Usage(
         input_tokens=totals.input_tokens,
         output_tokens=totals.output_tokens,
         total_tokens=totals.total_tokens,
         cost=totals.cost,
         cached_tokens=totals.cached_tokens,
+        subject_elapsed_ms=sum(elapsed) if len(elapsed) == len(chain) else None,
         total_llm_latency_ms=sum(latencies) if latencies else None,
     )
     if all(v is None for v in usage.model_dump().values()):

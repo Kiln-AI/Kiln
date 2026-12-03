@@ -17,8 +17,9 @@ from kiln_ai.tools.built_in_tools import (
     KilnApiResponseError,
     prepare_api_request,
 )
-from kiln_server.access import TUNER_ALL
+from kiln_server.access.drive_attribution import PROBE_SESSION_HEADER
 from kiln_server.access.guard import ROLE_HEADER
+from kiln_server.access.roles import NO_ROLE, ROLES
 from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
 
@@ -113,17 +114,27 @@ async def run_api_call(
         return _error(messages.unknown_endpoint(method, url_path))
 
     scope = scope_for_request(request)
-    isolated_filter = jq_filter if scope.role in TUNER_ALL else None
-    if isolated_filter and method != "GET":
+    if jq_filter and method != "GET":
         try:
-            await asyncio.to_thread(run_job_jq, isolated_filter)
+            await asyncio.to_thread(run_job_jq, jq_filter)
         except ValueError as e:
             return _error(str(e))
     params = coerce_query_params(query_params)
 
-    tool = KilnApiCallTool(
-        deps.api_base_url, deps.transport, headers={ROLE_HEADER: scope.role}
-    )
+    headers = {ROLE_HEADER: scope.role}
+    if (
+        request is not None
+        and ROLES.get(scope.role, NO_ROLE).attribute_probe_jobs
+        and route.path
+        in {
+            "/api/jobs/evals/run",
+            "/api/projects/{project_id}/tasks/{task_id}/run_configs",
+        }
+        and method == "POST"
+    ):
+        if token := request.headers.get(PROBE_SESSION_HEADER):
+            headers[PROBE_SESSION_HEADER] = token
+    tool = KilnApiCallTool(deps.api_base_url, deps.transport, headers=headers)
     try:
         response = await run_with_progress(
             tool.call(
@@ -131,7 +142,6 @@ async def run_api_call(
                 url_path=url_path,
                 body=prepared.body_str,
                 query_params=params,
-                jq_filter=None if isolated_filter else jq_filter,
             ),
             send_progress,
             label=f"{method} {url_path}",
@@ -163,7 +173,7 @@ async def run_api_call(
             body_limit,
             save_to_tmpfile,
             scope.role,
-            isolated_filter,
+            jq_filter,
         )
     except RecursionError:
         return _error(
@@ -182,14 +192,18 @@ def _shape_result(
     body_limit: int,
     save_to_tmpfile: bool,
     role: str,
-    isolated_filter: str | None = None,
+    jq_filter: str | None = None,
 ) -> CallToolResult:
     is_2xx = 200 <= response.status_code < 300
-    if is_2xx and isolated_filter:
+    if is_2xx and jq_filter:
         try:
-            text = run_job_jq(isolated_filter, response.body_text)
+            text = run_job_jq(jq_filter, response.body_text)
             response = KilnApiResponse.from_body_text(
-                response.status_code, response.content_type, response.is_sse, text
+                response.status_code,
+                response.content_type,
+                response.is_sse,
+                text,
+                filtered=True,
             )
         except ValueError as exc:
             detail = str(exc)

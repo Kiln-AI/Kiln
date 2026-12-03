@@ -542,6 +542,25 @@ def test_shared_role_render_freeze_and_list_prompt_examples(corpus):
         prompt=BasePrompt(name="Old frozen", generator_id=generator, prompt=original),
     )
     frozen.save_to_file()
+    sources = [
+        {"provenance": {"origin": "human", "derived_from_ids": [legacy.id]}},
+        {
+            "generator_id": f"task_run_config::{task.parent_project().id}::{task.id}::{frozen.id}"
+        },
+        {"generator_id": generator},
+    ]
+    for source in sources:
+        clone = client.post(
+            f"{base}/prompts",
+            json={"name": "Example clone", "prompt": original, **source},
+        )
+        assert clone.status_code == 200, clone.text
+        assert (
+            client.get(
+                f"{base}/gen_prompt/{clone.json()['id']}", headers=headers
+            ).status_code
+            == 403
+        )
     for suffix in ("prompts", "run_configs"):
         listing = client.get(f"{base}/{suffix}", headers=headers)
         assert (
@@ -563,6 +582,32 @@ def test_shared_role_render_freeze_and_list_prompt_examples(corpus):
     assert created.status_code == 200, created.text
     assert "public correction" in created.json()["prompt"]["prompt"]
     assert "held-out repaired answer" not in created.text
+
+
+@pytest.mark.parametrize("cycle", [False, True])
+def test_unverifiable_saved_prompt_lineage_is_private(corpus, cycle):
+    from kiln_ai.datamodel.prompt import Prompt
+    from kiln_ai.datamodel.provenance import KilnArtifactProvenance
+
+    client, base, _, _, _, held, _ = corpus
+    prompt = Prompt(
+        parent=held.parent_task(),
+        name="Source unavailable",
+        prompt="synthetic private example",
+    )
+    assert prompt.id
+    prompt.provenance = KilnArtifactProvenance(
+        origin="human", derived_from_ids=[prompt.id if cycle else "missing"]
+    )
+    prompt.save_to_file()
+    headers = {"X-Kiln-Role": "tuner_plan"}
+    assert prompt.prompt not in client.get(f"{base}/prompts", headers=headers).text
+    assert (
+        client.get(
+            f"{base}/gen_prompt/id::{prompt.id}", headers={"X-Kiln-Role": "tuner_build"}
+        ).status_code
+        == 403
+    )
 
 
 def test_shared_build_cannot_submit_new_python_on_a_trusted_project(corpus):
@@ -644,9 +689,228 @@ def test_train_result_redaction_preserves_legacy_and_skipped_contract(
         for row in EvalRunResult.model_validate_json(response.content).results
     }
     assert rows[inline.id].eval_run.scores == {"accuracy": 1}
-    assert rows[inline.id].eval_run.skipped_reason == "subject_evidence_withheld"
+    assert rows[inline.id].eval_run.skipped_reason is None
+    assert rows[inline.id].subject_evidence_withheld
     assert rows[inline.id].input == "public" and rows[inline.id].output is None
     assert (
         rows[skipped.id].eval_run.skipped_reason == "skipped"
         and rows[skipped.id].input == "public"
     )
+
+
+def test_restricted_run_and_eval_input_reads_check_membership_in_worker(
+    corpus, monkeypatch
+):
+    import asyncio
+
+    from kiln_server.access.withheld import WithheldItems
+
+    client, base, keys, _, _, _, _ = corpus
+    item, trace, _ = keys["train"]
+    original = WithheldItems.contains
+    checks = []
+
+    def contains(self, *args):
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        checks.append(1)
+        return original(self, *args)
+
+    monkeypatch.setattr(WithheldItems, "contains", contains)
+    for path in (
+        f"/runs/{trace.id}",
+        f"/eval_inputs/{item.id}",
+        "/eval_inputs?filter_id=tag::train_items",
+    ):
+        checks.clear()
+        response = client.get(base + path, headers={"X-Kiln-Role": "tuner_build"})
+        assert response.status_code == 200, response.text
+        assert checks
+
+
+def test_train_trace_bulk_visibility_uses_actual_source_key(corpus):
+    from unittest.mock import patch
+
+    from kiln_server.access.eval_access import EvalAccess
+
+    from app.desktop.studio_server.eval_api import resolve_eval_run_traces
+
+    _, _, keys, _, config, held_run, _ = corpus
+    item, good_trace, score = keys["train"]
+    task = config.parent_task()
+    bad_trace = keys["test"][1]
+    bad_trace.eval_source = EvalItemSource(
+        source_type="task_run", source_id=held_run.id
+    )
+    bad_trace.save_to_file()
+    wrong = score.model_copy(update={"scored_run_id": bad_trace.id})
+    with (
+        patch.object(
+            TaskRun, "from_ids_and_parent_path", wraps=TaskRun.from_ids_and_parent_path
+        ) as bulk_runs,
+        patch.object(
+            EvalInput,
+            "from_ids_and_parent_path",
+            wraps=EvalInput.from_ids_and_parent_path,
+        ) as bulk_inputs,
+        patch.object(EvalInput, "from_id_and_parent_path", side_effect=AssertionError),
+        patch.object(TaskRun, "from_id_and_parent_path", side_effect=AssertionError),
+    ):
+        rows = resolve_eval_run_traces(
+            task,
+            [score, wrong] * 4,
+            access=EvalAccess(ROLES["tuner_review"]),
+            config=config,
+        )
+    assert [call.args[0] for call in bulk_runs.call_args_list] == [
+        {good_trace.id, bad_trace.id},
+        {held_run.id},
+    ]
+    assert [call.args[0] for call in bulk_inputs.call_args_list] == [{item.id}]
+    assert [row.subject_evidence_withheld for row in rows] == [False, True] * 4
+    assert all(row.eval_run.skipped_reason is None for row in rows)
+    assert all(
+        row.output is None and row.input == item.data.user_message.text
+        for row in rows[1::2]
+    )
+
+
+@pytest.mark.parametrize(
+    "pointer", ["verified", "wrong_item", "unbound", "wrong_config", "missing"]
+)
+async def test_stored_code_probe_counts_only_verified_train_grades(
+    corpus, monkeypatch, pointer
+):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from kiln_harness_tuner.analysis import Analyzer
+    from kiln_harness_tuner.kiln import KilnClient
+    from kiln_harness_tuner.probes import run_code_probe
+    from kiln_harness_tuner.schemas import BaselineRef, ProbeCheck, ProbeItem
+
+    client, _, keys, _, config, _, _ = corpus
+    _, train_trace, grade = keys["train"]
+    if pointer == "wrong_item":
+        grade.scored_run_id = keys["test"][1].id
+    elif pointer == "unbound":
+        train_trace.eval_source = None
+        train_trace.save_to_file()
+    elif pointer == "wrong_config":
+        train_trace.output.source.run_config_id = "other"
+        train_trace.save_to_file()
+    elif pointer == "missing":
+        grade.scored_run_id = "missing"
+    grade.save_to_file()
+    judge = grade.parent_eval_config()
+    task = config.parent_task()
+    monkeypatch.setattr(
+        "kiln_harness_tuner.orchestrator._active_evals",
+        AsyncMock(return_value=[({"id": judge.parent_eval().id}, judge.id)]),
+    )
+    probe = ProbeItem(
+        id="w1-1",
+        type="probe",
+        question="Was a response generated?",
+        method="code",
+        reason="measure generation",
+        for_idea="response",
+        check=ProbeCheck(count="output_chars", source="stored"),
+    )
+    requests = []
+
+    async def record(request):
+        requests.append((request.url.path, request.headers.get("X-Kiln-Role")))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=client.app),
+        base_url="http://test",
+        event_hooks={"request": [record]},
+    ) as api:
+        kiln = KilnClient("http://test", client=api)
+        analyzer = Analyzer(kiln, project_id=task.parent_project().id, task_id=task.id)
+        result, cost = await run_code_probe(
+            SimpleNamespace(analyzer=analyzer), probe, BaselineRef(rc_id=config.id)
+        )
+    assert len(requests) == 1 and requests[0][0].endswith("/results")
+    assert requests[0][1] == "tuner_build"
+    assert result.answer == ("yes" if pointer == "verified" else "unclear")
+    assert cost == 0.0
+
+
+async def test_concurrent_eval_jobs_prepare_few_shot_once_off_loop(corpus, monkeypatch):
+    import asyncio
+    import threading
+
+    from kiln_ai.adapters.eval.eval_runner import EvalRunner
+    from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+    from kiln_ai.datamodel import PromptGenerators
+    from kiln_ai.datamodel.eval_splits import resolve_split
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+    from kiln_server.access.eval_access import SubjectAccessFactory
+
+    _, _, keys, _, config, _, _ = corpus
+    task = config.parent_task()
+    evaluation = keys["train"][2].parent_eval_config().parent_eval()
+    judge = keys["train"][2].parent_eval_config()
+    prompt_id = PromptGenerators.FEW_SHOT
+    config.run_config_properties.prompt_id = prompt_id
+    evaluation.splits["train"] = EvalInputSplit(filter_id="all")
+    split = resolve_split(task, evaluation, "train")
+    sample = TaskRun(
+        input="visible example",
+        output=TaskOutput(output="draft"),
+        repair_instructions="clarify",
+        repaired_output=TaskOutput(output="repair"),
+        parent=task,
+    )
+    sample.save_to_file()
+    reads = []
+    release = threading.Event()
+    original = Task.runs
+
+    def blocking_runs(task, *args, **kwargs):
+        reads.append(threading.get_ident())
+        assert release.wait(timeout=3)
+        return original(task, *args, **kwargs)
+
+    monkeypatch.setattr(Task, "runs", blocking_runs)
+    texts = []
+
+    async def run():
+        runner = EvalRunner(
+            eval_configs=[judge],
+            run_configs=[config],
+            split=split,
+            eval_run_type="task_run_eval",
+            judge=False,
+        )
+
+        async def read_subject(job):
+            builder = prompt_builder_from_id(prompt_id, runner.task, for_subject=True)
+            texts.append(builder.build_base_prompt())
+            return True
+
+        monkeypatch.setattr(runner, "run_job", read_subject)
+        factory = SubjectAccessFactory(ROLES["tuner_build"])
+        token = rag_search_guard.set(factory)
+        try:
+            async for _ in runner.run():
+                pass
+        finally:
+            rag_search_guard.reset(token)
+        return factory
+
+    async def heartbeat():
+        async with asyncio.timeout(3):
+            while len(reads) < 2:
+                await asyncio.sleep(0.005)
+        release.set()
+
+    a, b, _ = await asyncio.gather(run(), run(), heartbeat())
+    assert len(texts) == 6 and all("visible example" in text for text in texts)
+    assert len(reads) == 2 and threading.get_ident() not in reads
+    sample.tags = ["legacy"]
+    sample.save_to_file()
+    assert not a.sources_still_visible() and not b.sources_still_visible()

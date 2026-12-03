@@ -11,21 +11,23 @@ from kiln_ai.adapters.prompt_builders import (
     BasePromptBuilder,
     FineTunePromptBuilder,
     MultiShotPromptBuilder,
+    PreparedPrompt,
     PromptAccessError,
     SavedPromptBuilder,
     TaskRunConfigPromptBuilder,
     prompt_builder_from_id,
 )
 from kiln_ai.datamodel import Project, PromptGenerators, Task, TaskRun
-from kiln_ai.datamodel.prompt import BasePrompt
+from kiln_ai.datamodel.prompt import BasePrompt, Prompt
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task import TaskRunConfig
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.utils.open_ai_types import serialize_trace
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 
 from kiln_server.access import messages
-from kiln_server.access.retrieval import CheckedCorpus, checked_retrieval_corpus
+from kiln_server.access.retrieval import CheckedCorpus, RetrievalCache
 from kiln_server.access.roles import NO_ROLE, Role
 from kiln_server.access.withheld import ItemRef, WithheldItems
 
@@ -38,13 +40,20 @@ class SubjectAccessFactory:
     """Each retrieval keeps its own corpus. Nested tools and queued evals inherit the role."""
 
     role: Role
+    cache: RetrievalCache = field(default_factory=RetrievalCache, compare=False)
     prompts: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
     retrievals: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
 
     def __call__(self) -> "EvalAccess":
-        return EvalAccess(self.role, observed=self.prompts, retrievals=self.retrievals)
+        return EvalAccess(
+            self.role,
+            observed=self.prompts,
+            retrievals=self.retrievals,
+            cache=self.cache,
+        )
 
     def sources_still_visible(self) -> bool:
+        token = rag_search_guard.set(self)
         try:
             for path, prompt_id, fingerprint in self.prompts:
                 task = Task.load_from_file(path, readonly=True)
@@ -59,31 +68,17 @@ class SubjectAccessFactory:
                 )
                 if (
                     config is None
-                    or _corpus_fingerprint(
-                        checked_retrieval_corpus(
-                            project, config, self.role.withheld_item_splits
-                        )
-                    )
+                    or self.cache.get(
+                        project, config, self.role.name, self.role.withheld_item_splits
+                    )[1]
                     != expected
                 ):
                     return False
         except Exception:
             return False
+        finally:
+            rag_search_guard.reset(token)
         return True
-
-
-def _corpus_fingerprint(corpus: CheckedCorpus | None) -> str:
-    if corpus is None:
-        return ""
-    digest = hashlib.sha256()
-    for group in (
-        sorted(sorted(parts) for parts in corpus.withheld_inputs),
-        sorted(corpus.texts_by_document.items()),
-    ):
-        for item in group:
-            digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
-            digest.update(b"\n")
-    return digest.hexdigest()
 
 
 def _prompt_fingerprint(builder: BasePromptBuilder) -> str:
@@ -112,10 +107,12 @@ class EvalAccess:
         self,
         role: Role,
         *,
+        cache: RetrievalCache | None = None,
         checked_drive: Callable[[Task, TaskRun, Role], bool] | None = None,
         observed: set[tuple[Path, str, str]] | None = None,
         retrievals: set[tuple[Path, str, str]] | None = None,
     ):
+        self._cache = cache if cache is not None else RetrievalCache()
         self._checked_drive = checked_drive
         self._observed = observed
         self._retrievals = retrievals
@@ -140,7 +137,7 @@ class EvalAccess:
 
     def constrain_prompt(
         self, prompt_id: str, builder: BasePromptBuilder, *, for_subject: bool
-    ) -> None:
+    ) -> BasePromptBuilder | None:
         task = builder.task
         if isinstance(builder, MultiShotPromptBuilder):
             withheld = self._withheld(task)
@@ -166,32 +163,91 @@ class EvalAccess:
                 )
 
         if for_subject and task.path and self._observed is not None:
-            self._observed.add((task.path, prompt_id, _prompt_fingerprint(builder)))
+            prepared = PreparedPrompt(builder)
+            self._observed.add((task.path, prompt_id, _prompt_fingerprint(prepared)))
+            return prepared
+        return None
 
     def stored_prompt_visible(
         self, task: Task, prompt: BasePrompt, *, frozen: bool
     ) -> bool:
         if not self.protects_subject_evidence:
             return True
-        generator = prompt.generator_id
-        if (generator or "").startswith("fine_tune_prompt::"):
+        try:
+            self._verify_prompt_lineage(task, prompt, frozen, set())
+            return True
+        except Exception:
+            # Malformed or missing ancestors cannot establish which examples were copied.
             return False
-        if generator is None and frozen:
+
+    def _verify_prompt_lineage(
+        self, task: Task, prompt: BasePrompt, frozen: bool, path: set[str]
+    ) -> bool:
+        """Raise on unverifiable text. Return whether descendants must verify their copy."""
+        text = (prompt.prompt, prompt.chain_of_thought_instructions)
+        references = (
+            [f"id::{parent}" for parent in prompt.provenance.derived_from_ids]
+            if isinstance(prompt, Prompt) and prompt.provenance
+            else []
+        )
+        generator = prompt.generator_id
+        if generator and generator.startswith(("id::", "task_run_config::")):
+            references.append(generator)
+
+        copied_examples = False
+        for key in references:
+            if key in path:
+                raise PromptAccessError("Cyclic prompt lineage.")
+            source: BasePrompt | None
+            is_config = key.startswith("task_run_config::")
+            if is_config:
+                parts = key.split("::")
+                project = task.parent_project()
+                if (
+                    len(parts) != 4
+                    or not project
+                    or parts[1:3] != [project.id, task.id]
+                ):
+                    raise PromptAccessError("Invalid frozen prompt source.")
+                config = TaskRunConfig.from_id_and_parent_path(
+                    parts[3], task.path, readonly=True
+                )
+                source = config.prompt if config else None
+            else:
+                source = Prompt.from_id_and_parent_path(
+                    key[4:], task.path, readonly=True
+                )
+            if source is None:
+                raise PromptAccessError("Missing prompt source.")
+            if self._verify_prompt_lineage(task, source, is_config, path | {key}):
+                copied_examples = True
+                if (source.prompt, source.chain_of_thought_instructions) != text:
+                    raise PromptAccessError("Cannot verify the derived examples.")
+
+        if generator in references or (not frozen and generator is None):
+            return copied_examples
+        if generator in (
+            PromptGenerators.SIMPLE,
+            PromptGenerators.SIMPLE_CHAIN_OF_THOUGHT,
+        ):
+            return copied_examples
+        if generator is None:
             generator = (
                 PromptGenerators.SIMPLE
                 if prompt.chain_of_thought_instructions is None
                 else PromptGenerators.SIMPLE_CHAIN_OF_THOUGHT
             )
-        elif generator not in _DATASET_GENERATORS:
-            return True
-        try:
-            builder = prompt_builder_from_id(generator, task)
-            return (builder.build_base_prompt(), builder.chain_of_thought_prompt()) == (
-                prompt.prompt,
-                prompt.chain_of_thought_instructions,
-            )
-        except Exception:
-            return False
+        if generator not in _DATASET_GENERATORS and generator not in (
+            PromptGenerators.SIMPLE,
+            PromptGenerators.SIMPLE_CHAIN_OF_THOUGHT,
+        ):
+            raise PromptAccessError("Unknown example source.")
+        builder = prompt_builder_from_id(generator, task)
+        if isinstance(builder, MultiShotPromptBuilder):
+            self.constrain_prompt(generator, builder, for_subject=False)
+        if (builder.build_base_prompt(), builder.chain_of_thought_prompt()) != text:
+            raise PromptAccessError("Cannot verify stored examples.")
+        return copied_examples or generator in _DATASET_GENERATORS
 
     def visible_config(self, task: Task, config: TaskRunConfig) -> TaskRunConfig:
         if config.prompt and not self.stored_prompt_visible(
@@ -260,11 +316,10 @@ class EvalAccess:
         if not splits:
             return
         try:
-            self._corpus = await to_thread_retrying_torn_read(
-                lambda: checked_retrieval_corpus(project, rag_config, splits)
+            self._corpus, fingerprint = await to_thread_retrying_torn_read(
+                lambda: self._cache.get(project, rag_config, self._role.name, splits)
             )
             if self._retrievals is not None and project.path and rag_config.id:
-                fingerprint = await asyncio.to_thread(_corpus_fingerprint, self._corpus)
                 self._retrievals.add((project.path, rag_config.id, fingerprint))
         except Exception:
             # A validation or read error can quote protected text from the project.
@@ -368,6 +423,7 @@ def _tool_free_trace(trace: str | None) -> bool:
 async def eval_access(request: Request) -> EvalAccess:
     return EvalAccess(
         getattr(request.state, "role", NO_ROLE),
+        cache=getattr(request.app.state, "retrieval_cache", None),
         checked_drive=getattr(request.app.state, "verified_eval_drive", None),
     )
 

@@ -983,33 +983,12 @@ def validate_unique_display_names(output_scores: List[EvalOutputScore]) -> None:
         )
 
 
-class EvalRun(LazyFieldsMixin, KilnParentedModel):
-    """
-    The scores an eval produced for a single dataset item.
+class EvalRunFields(LazyFieldsMixin, KilnParentedModel):
+    """Score record fields shared by stored runs and read-only API projections."""
 
-    A run serves one of two purposes:
-    - eval_config_eval=False (scoring): evaluating a task run config — the item's
-      input was run through the task with task_run_config_id (which must be set)
-      and the evaluator scored that output.
-    - eval_config_eval=True (calibration): evaluating the eval config itself — an
-      existing human-rated dataset item's input and output were scored so the
-      evaluator can be compared against those human ratings. task_run_config_id
-      must be None.
-
-    A record is described by two independent facts — whether it points at a TaskRun, and
-    whether it was skipped — which `validate_record_mode` constrains to three legal
-    shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
-    never both.
-
-    - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
-      inline trace fields must be None.
-    - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
-      `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
-      be a pointer record too — and none if the skip happened before generation.
-    - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
-      is required unless the record was skipped. Every record written before the
-      trace/score split is in this state, and it stays valid forever.
-    """
+    @classmethod
+    def type_name(cls) -> str:
+        return "eval_run"
 
     dataset_id: ID_TYPE | None = Field(
         default=None,
@@ -1082,6 +1061,35 @@ class EvalRun(LazyFieldsMixin, KilnParentedModel):
         default=None,
         description="Case-specific detail for skipped runs (e.g. missing key name).",
     )
+
+
+class EvalRun(EvalRunFields):
+    """
+    The scores an eval produced for a single dataset item.
+
+    A run serves one of two purposes:
+    - eval_config_eval=False (scoring): evaluating a task run config — the item's
+      input was run through the task with task_run_config_id (which must be set)
+      and the evaluator scored that output.
+    - eval_config_eval=True (calibration): evaluating the eval config itself — an
+      existing human-rated dataset item's input and output were scored so the
+      evaluator can be compared against those human ratings. task_run_config_id
+      must be None.
+
+    A record is described by two independent facts — whether it points at a TaskRun, and
+    whether it was skipped — which `validate_record_mode` constrains to three legal
+    shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
+    never both.
+
+    - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
+      inline trace fields must be None.
+    - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
+      `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
+      be a pointer record too — and none if the skip happened before generation.
+    - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
+      is required unless the record was skipped. Every record written before the
+      trace/score split is in this state, and it stays valid forever.
+    """
 
     def parent_eval_config(self) -> Union["EvalConfig", None]:
         if self.parent is not None and self.parent.__class__.__name__ != "EvalConfig":

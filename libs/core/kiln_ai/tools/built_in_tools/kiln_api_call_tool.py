@@ -54,7 +54,7 @@ class KilnApiResponse:
 
     `body_text` is the jq output when a filter ran on a 2xx response, the raw
     response text otherwise, and the summary JSON for an event stream. `body`
-    is `body_text` parsed as JSON when it parses, else `body_text` itself.
+    preserves plain text and decodes JSON responses, SSE summaries and single-value jq output.
     """
 
     status_code: int
@@ -66,8 +66,22 @@ class KilnApiResponse:
 
     @classmethod
     def from_body_text(
-        cls, status_code: int, content_type: str, is_sse: bool, body_text: str
+        cls,
+        status_code: int,
+        content_type: str,
+        is_sse: bool,
+        body_text: str,
+        *,
+        filtered: bool = False,
     ) -> "KilnApiResponse":
+        media_type = content_type.partition(";")[0].strip().lower()
+        if not (
+            filtered
+            or is_sse
+            or media_type == "application/json"
+            or media_type.endswith("+json")
+        ):
+            return cls(status_code, content_type, is_sse, body_text, body_text, False)
         try:
             body = json.loads(body_text)
             body_is_json = True
@@ -273,7 +287,11 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
             body_text = _apply_jq(response_text, jq_filter, status_code)
 
         return KilnApiResponse.from_body_text(
-            status_code, content_type, is_sse, body_text
+            status_code,
+            content_type,
+            is_sse,
+            body_text,
+            filtered=bool(jq_filter) and 200 <= status_code < 300,
         )
 
     async def run(  # type: ignore[override]

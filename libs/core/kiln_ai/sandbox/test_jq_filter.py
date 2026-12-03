@@ -6,9 +6,8 @@ import pytest
 
 from kiln_ai.sandbox.jq_filter import run_job_jq
 
-pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX job grants")
 
-
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
 @pytest.mark.parametrize(
     "expression",
     [
@@ -27,6 +26,7 @@ def test_job_uses_same_jq_language_and_output_as_kiln(expression):
     )
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
 def test_job_jq_sees_only_supplied_input(monkeypatch, tmp_path):
     monkeypatch.setenv("KILN_FILTER_TEST", "fixture")
     assert json.loads(
@@ -40,3 +40,27 @@ def test_job_jq_sees_only_supplied_input(monkeypatch, tmp_path):
     assert jq.compile(expression).input_value(3).first() == 6
     with pytest.raises(ValueError, match="jq filter error"):
         run_job_jq(expression, "3")
+
+
+@pytest.mark.parametrize(
+    "expression, expected",
+    [
+        (".rows[0] | .id", 1),
+        (".rows[-1].id", 2),
+        (".absent", None),
+        (".rows[:1]", [{"id": 1}]),
+        (".rows | length", 2),
+    ],
+)
+def test_portable_jq_projection(expression, expected):
+    from kiln_ai.sandbox.jq_filter import _portable_projection
+
+    body = '{"rows":[{"id":1},{"id":2}]}'
+    assert json.loads(_portable_projection(expression, body)) == expected
+
+
+def test_portable_projection_refuses_unsupported_filters_before_a_write():
+    from kiln_ai.sandbox.jq_filter import _portable_projection
+
+    with pytest.raises(ValueError, match="supports jq field paths"):
+        _portable_projection("env", None)

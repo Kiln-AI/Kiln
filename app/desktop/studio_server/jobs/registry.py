@@ -88,6 +88,7 @@ class JobRegistry:
         self._jobs: dict[str, JobRecord] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._pending_ids: list[str] = []
+        self._attempts: dict[str, set[str]] = {}
         self._cancel_intent: set[str] = set()
         self._pause_intent: set[str] = set()
         # Job ids whose supervising task received a real (delivered-to-a-live-
@@ -146,11 +147,16 @@ class JobRegistry:
         await self._reconcile(job, emit_on_change=True)
         return job
 
-    def run_id_for(self, job_id: str) -> str | None:
-        """Current run_id for a job, or None if unknown. A plain read — no
-        reconciliation (used by the best-effort errors endpoint)."""
+    def error_attempt(
+        self, job_id: str, run_id: str | None
+    ) -> tuple[JobRecord, str] | None:
         job = self._jobs.get(job_id)
-        return job.run_id if job is not None else None
+        if job is None:
+            return None
+        attempt = run_id or job.run_id
+        if attempt is None or attempt not in self._attempts.get(job_id, set()):
+            return None
+        return job, attempt
 
     def list_jobs(
         self,
@@ -342,6 +348,7 @@ class JobRegistry:
     def _launch(self, job: JobRecord) -> None:
         worker = self.worker_for(job.type)
         run_id = str(uuid.uuid4())
+        self._attempts.setdefault(job.id, set()).add(run_id)
         job.run_id = run_id
         job.status = BackgroundJobStatus.RUNNING
         job.started_at = _utc_now()
@@ -423,7 +430,12 @@ class JobRegistry:
             error_log.append_error(run_id, {"error_message": message, **extra})
 
         return JobContext(
-            job_id, run_id, report_progress, report_progress_detail, report_error
+            job_id,
+            run_id,
+            report_progress,
+            report_progress_detail,
+            report_error,
+            probe_session=self._jobs[job_id].metadata.get("probe_session"),
         )
 
     def _finish_succeeded(self, job: JobRecord, result: BaseModel) -> None:
@@ -548,8 +560,8 @@ class JobRegistry:
         self._completion_events.pop(job_id, None)
         self._dedupe_keys.pop(job_id, None)
         self._retrieval_guards.pop(job_id, None)
-        if job.run_id is not None:
-            error_log.delete_errors(job.run_id)
+        for attempt_id in self._attempts.pop(job_id, set()):
+            error_log.delete_errors(attempt_id)
         self.events.publish_deleted(job_id, job.type, job.project_id)
 
     async def _cancel_task(self, job_id: str) -> None:

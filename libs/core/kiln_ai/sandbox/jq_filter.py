@@ -1,9 +1,10 @@
-"""Run the normal jq evaluator on a tuner role's JSON in a private process."""
+"""Run the normal jq evaluator on an MCP response in a private process."""
 
 import ctypes
 import json
 import multiprocessing
 import os
+import re
 import sys
 from multiprocessing.connection import Connection
 from time import monotonic
@@ -15,6 +16,72 @@ from kiln_ai.sandbox.spawn import start_process_with_light_main
 _OUTPUT_BYTES = 8 * 1024 * 1024
 _MEMORY_BYTES = 512 * 1024 * 1024
 _TIMEOUT_SECONDS = 5
+
+
+def _portable_projection(expression: str, body_text: str | None) -> str:
+    """Evaluate field paths, array indexes and pipes without a native jq runtime."""
+    steps: list[str | int | slice | None] = []
+    for part in expression.split("|"):
+        part = part.strip()
+        if part == "length":
+            steps.append(None)
+            continue
+        if part == ".":
+            continue
+        pos = 0
+        for match in re.finditer(
+            r"\.([A-Za-z_][A-Za-z_0-9]*)|\.?\[(-?[0-9]+)\]|\.?\[(-?[0-9]+)?:(-?[0-9]+)?\]",
+            part,
+        ):
+            if pos != match.start():
+                break
+            field, index, start, stop = match.groups()
+            if field is not None:
+                steps.append(field)
+            elif index is not None:
+                steps.append(int(index))
+            else:
+                steps.append(
+                    slice(int(start) if start else None, int(stop) if stop else None)
+                )
+            pos = match.end()
+        if not part.startswith(".") or pos != len(part):
+            raise ValueError(
+                "This platform supports jq field paths, array indexes, slices, length and pipes. Use paging or save_to_tmpfile for other filters."
+            )
+    if body_text is None:
+        return ""
+    try:
+        value = json.loads(body_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Response is not valid JSON: {exc}") from None
+    for step in steps:
+        if step is None:
+            if isinstance(value, (list, dict, str)):
+                value = len(value)
+            elif value is None:
+                value = 0
+            elif type(value) in (int, float):
+                value = abs(value)
+            else:
+                raise ValueError("jq filter error: this value has no length.")
+            continue
+        if value is None:
+            continue
+        if isinstance(step, str) and isinstance(value, dict):
+            value = value.get(step)
+        elif isinstance(step, slice) and isinstance(value, (list, str)):
+            value = value[step]
+        elif isinstance(step, int) and isinstance(value, list):
+            value = value[step] if -len(value) <= step < len(value) else None
+        else:
+            raise ValueError(
+                "jq filter error: the field or index cannot select from this value."
+            )
+    output = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if len(output.encode("utf-8")) > _OUTPUT_BYTES:
+        raise ValueError("jq output exceeds 8 MiB.")
+    return output
 
 
 def _evaluate(sender: Connection, expression: str, body_text: str | None) -> None:
@@ -34,11 +101,14 @@ def _evaluate(sender: Connection, expression: str, body_text: str | None) -> Non
         # module compilation cannot open a file. Only the result pipe is used.
         resource.setrlimit(resource.RLIMIT_NOFILE, (0, 0))
         program = jq.compile(expression)
-        output = (
-            program.input_value(json.loads(body_text)).text()
-            if body_text is not None
-            else ""
-        )
+        output = ""
+        if body_text is not None:
+            try:
+                parsed = json.loads(body_text)
+            except json.JSONDecodeError as exc:
+                sender.send_bytes(b"?" + str(exc).encode("utf-8")[:2048])
+                return
+            output = program.input_value(parsed).text()
         encoded = output.encode("utf-8")
         if len(encoded) > _OUTPUT_BYTES:
             raise ValueError("jq output exceeds 8 MiB.")
@@ -61,9 +131,9 @@ def _darwin_memory_bytes(pid: int) -> int | None:
 
 
 def run_job_jq(expression: str, body_text: str | None = None) -> str:
-    """Compile a tuner role's jq filter, or evaluate it when given a JSON body."""
+    """Compile an MCP response filter, or evaluate it when given a JSON body."""
     if os.name != "posix":
-        raise ValueError("Tuner jq filtering requires POSIX process limits.")
+        return _portable_projection(expression, body_text)
     context = multiprocessing.get_context("spawn")
     reader, writer = context.Pipe(duplex=False)
     child = context.Process(
@@ -86,6 +156,8 @@ def run_job_jq(expression: str, body_text: str | None = None) -> str:
                 if memory > _MEMORY_BYTES:
                     raise ValueError("jq filter exceeded its memory limit.")
         reply = reader.recv_bytes(_OUTPUT_BYTES + 1)
+        if reply.startswith(b"?"):
+            raise ValueError("Response is not valid JSON: " + reply[1:].decode("utf-8"))
         if not reply.startswith(b"="):
             raise ValueError("jq filter error: " + reply[1:].decode("utf-8", "replace"))
         return reply[1:].decode("utf-8")

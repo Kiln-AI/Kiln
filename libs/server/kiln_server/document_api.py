@@ -17,12 +17,14 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, StreamingResponse
 from kiln_ai.adapters.chunkers.chunker_registry import chunker_adapter_from_type
+from kiln_ai.adapters.embedding.base_embedding_adapter import EmbeddingByteBudget
 from kiln_ai.adapters.extractors.extractor_registry import extractor_adapter_from_type
 from kiln_ai.adapters.extractors.extractor_runner import ExtractorRunner
 from kiln_ai.adapters.ml_embedding_model_list import (
     built_in_embedding_models_from_provider,
 )
 from kiln_ai.adapters.ml_model_list import built_in_models_from_provider
+from kiln_ai.adapters.rag.checked_inputs import CheckedIndexInputs
 from kiln_ai.adapters.rag.progress import (
     LogMessage,
     RagProgress,
@@ -36,6 +38,7 @@ from kiln_ai.adapters.rag.rag_runners import (
     RagIndexingStepRunner,
     RagWorkflowRunner,
     RagWorkflowRunnerConfiguration,
+    RagWorkflowStepNames,
 )
 from kiln_ai.adapters.reranker_list import built_in_reranker_models_from_provider
 from kiln_ai.adapters.vector_store.base_vector_store_adapter import SearchResult
@@ -190,6 +193,7 @@ async def run_extractor_runner_with_status(
 
 async def run_rag_workflow_runner_with_status(
     runner_factory: Callable[[], Awaitable[RagWorkflowRunner]],
+    checked: CheckedIndexInputs | None = None,
 ) -> StreamingResponse:
     async def event_generator():
         latest_progress = RagProgress()
@@ -225,7 +229,21 @@ async def run_rag_workflow_runner_with_status(
             # we initialize the runner inside the wrapper to surface errors to the frontend via logging UI
             # we do it via a factory to allow for easier mocking in tests
             runner = await runner_factory()
-            async for progress in runner.run():
+            if checked:
+                await runner.verify_sources(checked)
+            stream = (
+                runner.run(
+                    stages_to_run=[
+                        RagWorkflowStepNames.CHUNKING,
+                        RagWorkflowStepNames.EMBEDDING,
+                        RagWorkflowStepNames.INDEXING,
+                    ],
+                    document_ids=list(checked.documents),
+                )
+                if checked
+                else runner.run()
+            )
+            async for progress in stream:
                 latest_progress = progress.model_copy()
                 data = serialize_progress(progress)
                 yield f"data: {json.dumps(data)}\n\n"
@@ -856,6 +874,7 @@ async def build_rag_workflow_runner(
     project: Project,
     rag_config_id: str,
     save_context: SaveContext | None = None,
+    checked: CheckedIndexInputs | None = None,
 ) -> RagWorkflowRunner:
     rag_config = RagConfig.from_id_and_parent_path(rag_config_id, project.path)
     if rag_config is None:
@@ -917,6 +936,7 @@ async def build_rag_workflow_runner(
     if extractor_config.model_provider_name == ModelProviderName.ollama:
         extractor_concurrency = 1
 
+    byte_budget = EmbeddingByteBudget(checked.max_embedding_bytes) if checked else None
     runner = RagWorkflowRunner(
         project,
         RagWorkflowRunnerConfiguration(
@@ -940,6 +960,8 @@ async def build_rag_workflow_runner(
                     concurrency=5,
                     rag_config=rag_config,
                     save_context=save_context,
+                    checked=checked,
+                    byte_budget=byte_budget,
                 ),
                 RagEmbeddingStepRunner(
                     project,
@@ -949,6 +971,8 @@ async def build_rag_workflow_runner(
                     concurrency=5,
                     rag_config=rag_config,
                     save_context=save_context,
+                    checked=checked,
+                    byte_budget=byte_budget,
                 ),
                 RagIndexingStepRunner(
                     project,
@@ -957,6 +981,7 @@ async def build_rag_workflow_runner(
                     embedding_config,
                     vector_store_config,
                     rag_config,
+                    checked=checked,
                 ),
             ],
             initial_progress=initial_progress,
@@ -1438,6 +1463,33 @@ def connect_document_api(app: FastAPI):
                 "Extractor config", extractor_config_id, "project's extractor configs"
             )
         return extractor_config
+
+    @app.post(
+        "/api/projects/{project_id}/rag_configs/{rag_config_id}/run_checked",
+        tags=["Documents"],
+        include_in_schema=False,
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
+    )
+    @no_write_lock
+    async def run_checked_index(
+        request: Request,
+        project_id: str,
+        rag_config_id: str,
+        checked: CheckedIndexInputs,
+    ) -> StreamingResponse:
+        project = project_from_id(project_id)
+        if get_rag_config_from_id(project, rag_config_id).is_archived:
+            raise HTTPException(status_code=422, detail="The RAG config is archived.")
+        save_context = build_save_context(request)
+
+        async def runner_factory():
+            return await build_rag_workflow_runner(
+                project, rag_config_id, save_context=save_context, checked=checked
+            )
+
+        return await run_rag_workflow_runner_with_status(
+            runner_factory, checked=checked
+        )
 
     # JS SSE client (EventSource) doesn't work with POST requests, so we use GET, even though post would be better
     @app.get(
