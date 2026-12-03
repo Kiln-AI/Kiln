@@ -49,6 +49,8 @@ from kiln_harness_tuner.memory_schema import (
 from kiln_harness_tuner.provider_errors import ProviderQuotaError
 from kiln_harness_tuner.schemas import (
     BaselineRef,
+    BatchItem,
+    ExperimentItem,
     KnownOwnerQuestion,
     OpenOwnerQuestion,
     OwnerAnswer,
@@ -273,6 +275,50 @@ def planner_open_questions(
             )
         )
     return opened
+
+
+def policy_evidence_refusal(
+    ctx: Ctx, baseline_rc_id: str, item: BatchItem
+) -> str | None:
+    if not isinstance(item, ExperimentItem) or not item.policy_hypotheses:
+        return None
+    if not ctx.may_test_open_policy(baseline_rc_id):
+        return "this run has no permission to test unanswered policy questions on this baseline"
+    answered = {
+        question_key(a.question.question)
+        for a in ctx.owner_decisions
+        if a.status == "answered"
+    }
+    questions = set()
+    for hypothesis in item.policy_hypotheses:
+        key = question_key(hypothesis.question)
+        if not key or key in questions:
+            return (
+                "each provisional policy must identify a distinct unanswered question"
+            )
+        questions.add(key)
+        if key in answered:
+            return "the owner already answered a question marked as a provisional hypothesis"
+        ids = set(hypothesis.train_item_ids)
+        if len(ids) < 2 or not ids.issubset(ctx.policy_train_ids):
+            return "policy evidence must cite distinct items from this run's train set"
+    return None
+
+
+def policy_item_refused(
+    ctx: Ctx, baseline_rc_id: str, item: BatchItem, wave: int
+) -> bool:
+    reason = policy_evidence_refusal(ctx, baseline_rc_id, item)
+    if reason is None:
+        return False
+    ctx.log.event(
+        "policy_experiment_dropped",
+        wave=wave,
+        item_id=item.id,
+        reason=reason,
+        line=f"Dropped {item.id}: {reason}.",
+    )
+    return True
 
 
 def answered(

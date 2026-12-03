@@ -63,6 +63,7 @@ from kiln_harness_tuner.memory import (
 )
 from kiln_harness_tuner.memory_schema import RecordKindError
 from kiln_harness_tuner.objective import decisive, is_efficiency
+from kiln_harness_tuner.owner_questions import policy_item_refused
 from kiln_harness_tuner.predictions import grade_predictions
 from kiln_harness_tuner.probes import rc_props, run_code_probe
 from kiln_harness_tuner.provider_errors import ProviderQuotaError
@@ -1124,6 +1125,8 @@ async def _execute_plan_item(
     baseline_lineage: list[str],
     wave: int,
 ) -> ItemOutcome:
+    if policy_item_refused(ctx, baseline.rc_id, item, wave):
+        return _outcome(item, "abandoned")
     if isinstance(item, MeasureIssueBaselineItem):
         return await _measure_issue_baseline(ctx, item, baseline)
 

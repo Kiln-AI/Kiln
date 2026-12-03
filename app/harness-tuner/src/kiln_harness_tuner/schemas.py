@@ -604,7 +604,17 @@ class EvalTarget(BaseModel):
     #   scores can't be targeted; they ride along as analyzer context regardless
 
 
+class PolicyHypothesis(BaseModel):
+    """A provisional interpretation of an unanswered policy question, with its train evidence."""
+
+    question: str = Field(min_length=1, max_length=300)
+    interpretation: str = Field(min_length=1, max_length=500)
+    train_evidence: str = Field(min_length=1, max_length=1200)
+    train_item_ids: list[str] = Field(min_length=2)
+
+
 class ExperimentItem(BaseModel):
+    policy_hypotheses: list[PolicyHypothesis] = []
     id: str  # wave-unique: "w4-2"
     type: Literal["experiment"]
     evaluation_target: list[EvalTarget]
@@ -1884,6 +1894,10 @@ class PromotionDecision(BaseModel):
     regressed_issues: list[RegressedIssue] = []
     # code performs the writes: closed issue → reopened; open issue →
     #   repro line only. One bit + provenance per issue, never numbers
+    # For the selected candidate, one verdict per provisional policy question.
+    policy_reviews: dict[
+        str, Literal["supported", "insufficient_evidence", "conflicts_with_owner"]
+    ] = {}
     blocked_on: str | None = None  # the OPEN constraint memory
     #   id the gate escalated on, with winner_rc_id null. Code then stamps the
     #   candidates `— HELD (constraint <id>)` instead of `— REJECTED AT VAL`:
@@ -2787,6 +2801,7 @@ class CandidateValTable(BaseModel):
     rc_id: str
     experiment_memory_id: str
     per_eval: list[PerEvalResult]
+    policy_hypotheses: list[PolicyHypothesis] = []
     errors: list[ErrorInfo] = []
     ineligible: bool = False
     # (eval, score) pairs the gate could not compare and left
@@ -2823,6 +2838,9 @@ class CandidateValTable(BaseModel):
 
 
 class PromotionInput(BaseModel):
+    owner_answers: list[OwnerAnswer] = []
+    open_owner_questions: list[OpenOwnerQuestion] = []
+    use_train_labels_for_open_questions: bool = False
     candidates: list[CandidateValTable]
     baseline: BaselineRef  # the record itself the agent reads directly — the
     #   one agent allowed to

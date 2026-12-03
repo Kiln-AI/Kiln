@@ -480,7 +480,8 @@ def build_parser() -> _Parser:
         help="who decides a promotion gate: auto = a code rule where one"
         " applies (under quality, one candidate; under speed and cost, any"
         " number), and the promote agent for the rest: two or more quality"
-        " candidates, an undecided rule, or a winner with integrity flags;"
+        " candidates, an undecided rule, a winner with integrity flags, or"
+        " a potential winner in a train-label policy run;"
         " always = dispatch the agent for every gate",
     )
     parser.add_argument(

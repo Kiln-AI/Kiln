@@ -518,7 +518,13 @@ the policy as written, even if a different rule would score higher.
 For a policy question the owner left open, use its conservative default
 unless `use_train_labels_for_open_questions` is true. With permission,
 test a general interpretation when comparable train cases consistently
-support it. State the hypothesis and its train evidence in the plan.
+support it. For each open policy a fix, merge or reused config depends on, add a
+`policy_hypotheses` entry to its experiment item. Give the exact question,
+the general interpretation, the train pattern and counterexamples checked,
+and at least two distinct `train_item_ids` that support it. Use only
+training IDs read through the assigned connection. The promotion reviewer
+checks the claimed evidence and the actual change. Leave this list empty
+for a fix that follows a known requirement.
 Describe a rule that applies to new inputs. Keep train text, entities and
 item-specific answers out of the harness. If the labels conflict or there
 is too little evidence, keep the default and the question open. Only the
@@ -1331,7 +1337,12 @@ target`, no promotion:
   `— HELD (constraint <id>) <MM-DD>` was not judged on its numbers — the
   gate escalated on that OPEN constraint. Once the constraint record is
   answered (its `OPEN:` prefix gone, or the kickoff guidance answers it),
-  resubmit that rc unchanged with `existing_rc_id`: its train and val rows
+  the rc can be resubmitted. An opt-in run can also reconsider a policy
+  hold when it supplies consistent train evidence for each open question
+  the change depends on. Re-read the experiment and carry these hypotheses
+  into the new item, including for a merge. Do not repeat an unchanged
+  request on the same permission and evidence. Resubmit that rc unchanged
+  with `existing_rc_id`: its train and val rows
   are already stored, so the arm costs one analysis session and the gate.
   A `— REJECTED AT VAL` stamp is the opposite case and stays final.
 

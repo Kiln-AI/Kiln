@@ -1126,6 +1126,7 @@ def held_note(date: str, constraint_id: str) -> str:
     return (
         f"{HELD_LINE_PREFIX}{date} on OPEN constraint {constraint_id} — not judged "
         "on its numbers; resubmit this rc unchanged (existing_rc_id) once answered."
+        " An opt-in run may also reconsider an unanswered policy with sufficient new train evidence."
     )
 
 

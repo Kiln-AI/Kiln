@@ -5,6 +5,10 @@ description: Build one additive, provenance-stamped run configuration for a hypo
 
 # Build one experiment
 
+For a supplied `policy_hypotheses` entry, implement only its general
+interpretation. Keep training evidence and item IDs out of the harness.
+Treat it as an experiment and leave the owner question open.
+
 Read `references/improving_agents/index.md`, the assigned technique and its levers. Start from work.parent_rc_id when supplied, or the baseline RC ID supplied in your input. Read the run config by ID. Never read baseline- or val-tagged memory, including by record ID. Copy the full config, inherited tools and attached skills, and change only what the hypothesis needs. Read `references/knowledge/model_create_configs.md` and `references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_run_configs.md`. Read the parent from the run-config list. Preserve the supplied model policy, locks and inherited properties. Keep the default config unchanged.
 
 For project skills read `references/knowledge/adding_skills.md` and `references/levers/skill.md`. Read the inherited skill files, author the complete copy in scratch and submit its files as a new bundle. Attach the returned tool ID. Use existing owner-trusted code tools when applicable. Creating or testing newly authored Python is outside this comparison. Read the role capability limits in `references/client_guidance/harness_tuner/recipes/build_actions.md` before selecting a retrieval, transform or delegation change.

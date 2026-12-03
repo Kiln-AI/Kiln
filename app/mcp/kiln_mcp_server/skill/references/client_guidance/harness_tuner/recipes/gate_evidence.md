@@ -158,23 +158,50 @@ quota/rate-limit cluster is a measurement artifact to discount; a cluster on
 one item shape is real skew and belongs in your `rationale`. On a
 fully-measured row there is nothing to explain.
 
-**Escalate on a re-ask match — unless the guidance answers it.** Before
+**Check the owner's directions and every applicable open constraint.** Before
 deciding, list the project-scope `OPEN:` constraint records
 (the project memory list filtered to `constraint`, `OPEN:` overview
-prefix) — each carries a re-ask condition ("re-ask when
-…"). Your input carries the kickoff `guidance` verbatim: an OPEN whose
-question the guidance answers is ANSWERED, whatever the record says —
-decide on the numbers and cite the guidance sentence in `rationale`.
-Otherwise, when the val evidence in front of you matches an
-open one — promoting would resolve, contradict, or bet on the open
-question's assumed default — return **no winner**, put the constraint's
-memory id in **`blocked_on`**, and name it (id + question) in `rationale`.
-The decision is human-gated by that record's own terms. No-winner with
+prefix). Also read the supplied task-specific `open_owner_questions`,
+`owner_answers` and kickoff `guidance`. An explicit direction, including an
+explicit choice of the default, binds even when a train label disagrees.
+If the record is open but an actual answer or the guidance settles its
+question, judge the implemented behavior against that direction. Hold any
+candidate that conflicts with it.
+
+When a candidate depends on an unanswered policy question, the conservative
+default binds unless `use_train_labels_for_open_questions` is true.
+With that permission, check the *candidate*, including inherited changes
+in a reused or merged run config. For every such question, find its
+`policy_hypotheses` entry on the candidate and inspect the landed change.
+Compare its general interpretation with the cited train evidence and the
+train analysis in its experiment memory. Look for conflicting examples,
+unsupported parts of the change and binding directions. A re-ask condition
+can signal that this check is due. It does not cancel the owner's permission
+to test a supported interpretation of an unanswered policy.
+
+For a proposed winner, return `policy_reviews` with each hypothesis's exact
+question as its key. Use `supported` only for a general interpretation
+supported by consistent comparable train cases within all explicit
+directions. A missing or ambiguous basis is `insufficient_evidence`; a
+conflict with explicit directions is `conflicts_with_owner`. A val score
+measures the candidate's performance. It cannot supply missing train
+evidence or answer the question. A supported candidate still needs a
+verified targeted quality gain and must clear all ordinary promotion
+checks. The question remains open even after promotion.
+
+If a decisive policy question lacks permission, a declared hypothesis or
+sufficient support, hold the candidate. A human request to wait for approval always binds, including for policy.
+Human approval requirements,
+budget, safety and other non-policy holds retain their terms. If no eligible
+candidate can win because of an open constraint, return **no winner** and
+put the constraint's memory id in **`blocked_on`**. Name all decisive
+constraints in the rationale. No-winner with
 `blocked_on` is a **hold, not a loss**: code stamps every
 candidate `— HELD (constraint <id>) <MM-DD>` — never `— REJECTED AT VAL`,
 which would make the rc unsubmittable for good — and the planner resubmits
 the SAME rc unchanged (`FixWork.existing_rc_id`, its val rows already
-stored) once a human answers the constraint. Their wins stay merge-eligible
+stored) once an explicit answer settles the hold, or an opt-in run
+brings sufficient train evidence for every unresolved policy it tests. Their wins stay merge-eligible
 as ingredients meanwhile. Say in `rationale` that the candidates are blocked on
 the question rather than outperformed — the run log and report are where
 that distinction survives. Code's existing no-winner path — nothing else for

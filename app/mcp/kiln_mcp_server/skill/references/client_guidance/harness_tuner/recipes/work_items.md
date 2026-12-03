@@ -163,6 +163,11 @@ target`, no promotion:
   `— HELD (constraint <id>) <MM-DD>` was not judged on its numbers — the
   gate escalated on that OPEN constraint. Once the constraint record is
   answered (its `OPEN:` prefix gone, or the kickoff guidance answers it),
-  resubmit that rc unchanged with `existing_rc_id`: its train and val rows
+  the rc can be resubmitted. An opt-in run can also reconsider a policy
+  hold when it supplies consistent train evidence for each open question
+  the change depends on. Re-read the experiment and carry these hypotheses
+  into the new item, including for a merge. Do not repeat an unchanged
+  request on the same permission and evidence. Resubmit that rc unchanged
+  with `existing_rc_id`: its train and val rows
   are already stored, so the arm costs one analysis session and the gate.
   A `— REJECTED AT VAL` stamp is the opposite case and stays final.
