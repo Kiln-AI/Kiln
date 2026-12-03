@@ -15,7 +15,8 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -31,6 +32,20 @@ class LauncherError(Exception):
     """A release could not be selected or installed."""
 
 
+def _under_rosetta() -> bool:
+    result = subprocess.run(
+        ["/usr/sbin/sysctl", "-in", "sysctl.proc_translated"],
+        capture_output=True,
+        timeout=5,
+    )
+    return result.returncode == 0 and result.stdout.strip() == b"1"
+
+
+def _message(text: str) -> None:
+    sys.stderr.write(text + "\n")
+    sys.stderr.flush()
+
+
 @dataclass(frozen=True)
 class Target:
     asset: str
@@ -38,7 +53,9 @@ class Target:
 
     @classmethod
     def detect(cls, system: str, machine: str) -> Target:
-        if system == "Darwin" and machine == "arm64":
+        if system == "Darwin" and (
+            machine == "arm64" or (machine == "x86_64" and _under_rosetta())
+        ):
             return cls("Kiln.MacOS.AppleSilicon.M-Processor.dmg", True)
         if system == "Linux" and machine in {"aarch64", "arm64", "x86_64"}:
             arch = "x64" if machine == "x86_64" else "ARM"
@@ -195,39 +212,54 @@ def unpack(target: Target, archive: Path, staging: Path) -> None:
             executable.chmod(0o755)
 
 
+@contextmanager
+def _install_lock(path: Path) -> Iterator[None]:
+    # Keep the lock file in place so all launchers lock the same inode.
+    with path.open("a+b") as handle:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def locate(target: Target, requested: str, home: Path) -> tuple[Path, str]:
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested):
         raise LauncherError(f"Unsupported launcher release version {requested!r}.")
     root = home / ".kiln_ai/harness-tuner-releases"
     release = root / requested / target.asset
     wanted = tuple(map(int, requested.split(".")))
-    for executable in (*target.installed(home), target.executable(release)):
+    for executable in target.installed(home):
         installed = target.installed_version(executable)
         if installed and tuple(map(int, installed.split("."))) >= wanted:
             return executable, installed
-    asset = release_asset(target, requested)
-    print(
-        f"Downloading {target.asset} ({asset.size:,} bytes) to {release}",
-        file=sys.stderr,
-        flush=True,
-    )
+    executable = target.executable(release)
+    if target.installed_version(executable) == requested:
+        return executable, requested
     release.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=release.parent) as temp:
-        archive = Path(temp) / target.asset
-        staging = Path(temp) / "install"
-        staging.mkdir()
-        download(asset, archive)
-        unpack(target, archive, staging)
-        if target.installed_version(target.executable(staging)) != requested:
-            raise LauncherError(
-                f"The asset does not contain Kiln v{requested} with a bundled tuner."
-            )
-        try:
+    with _install_lock(release.parent / f"{release.name}.lock"):
+        if target.installed_version(executable) == requested:
+            return executable, requested
+        asset = release_asset(target, requested)
+        _message(f"Downloading {target.asset} ({asset.size:,} bytes) to {release}")
+        with tempfile.TemporaryDirectory(dir=release.parent) as temp:
+            archive = Path(temp) / target.asset
+            staging = Path(temp) / "install"
+            staging.mkdir()
+            download(asset, archive)
+            unpack(target, archive, staging)
+            if target.installed_version(target.executable(staging)) != requested:
+                raise LauncherError(
+                    f"The asset does not contain Kiln v{requested} with a bundled tuner."
+                )
+            if os.path.lexists(release):
+                release.rename(Path(temp) / "invalid")
             staging.rename(release)
-        except OSError:
-            if target.installed_version(target.executable(release)) != requested:
-                raise
-    return target.executable(release), requested
+    return executable, requested
 
 
 def main() -> int:
@@ -235,19 +267,15 @@ def main() -> int:
         target = Target.detect(platform.system(), platform.machine())
         home = Path.home()
         executable, installed = locate(target, version("harness-tuner"), home)
-        print(
-            f"Starting harness tuner from Kiln {installed}", file=sys.stderr, flush=True
-        )
+        _message(f"Starting harness tuner from Kiln {installed}")
         if executable.is_relative_to(home / ".kiln_ai/harness-tuner-releases"):
             app_command = (
                 ["open", str(executable.parents[2])]
                 if target.mac
                 else [str(executable)]
             )
-            print(
-                f"To start this Kiln server in another terminal: {shlex.join(app_command)}",
-                file=sys.stderr,
-                flush=True,
+            _message(
+                f"To start this Kiln server in another terminal: {shlex.join(app_command)}"
             )
         # The Linux one-file bootloader checks this before starting the splash.
         os.environ["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] = "1"
@@ -259,5 +287,5 @@ def main() -> int:
         zipfile.BadZipFile,
         subprocess.SubprocessError,
     ) as exc:
-        print(f"harness-tuner: {exc}", file=sys.stderr)
+        _message(f"harness-tuner: {exc}")
         return 1

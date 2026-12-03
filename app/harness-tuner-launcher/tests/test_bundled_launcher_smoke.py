@@ -76,7 +76,9 @@ def main(executable: Path, wheel: Path) -> None:
             raise SystemExit(
                 f"Arguments or exit status lost: {invalid.returncode}\n{invalid.stderr}"
             )
-        print(f"Bundled Kiln {release_version} passed installed-launcher checks.")
+        sys.stdout.write(
+            f"Bundled Kiln {release_version} passed installed-launcher checks.\n"
+        )
 
 
 if __name__ == "__main__":

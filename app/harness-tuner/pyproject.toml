@@ -1,6 +1,6 @@
 [project]
 name = "kiln-harness-tuner"
-version = "1.2.1"
+dynamic = ["version"]
 description = "Automatically tune an AI agent's harness (prompt, model, tools, skills), measured by your evals and confirmed on held-out data."
 readme = "README.md"
 authors = [{ name = "Kiln AI" }]
@@ -42,6 +42,9 @@ kiln-mcp-server = { workspace = true }
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/kiln_harness_tuner/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kiln_harness_tuner"]

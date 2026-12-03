@@ -1,11 +1,14 @@
 import hashlib
 import io
 import json
+import runpy
+import subprocess
 import sys
 import tomllib
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import Mock
 
 import harness_tuner_launcher as launcher
 import pytest
@@ -13,13 +16,18 @@ import pytest
 
 def test_versions_match_desktop():
     app = Path(__file__).resolve().parents[2]
-    versions = [
-        tomllib.loads((app / package / "pyproject.toml").read_text())["project"][
-            "version"
-        ]
-        for package in ("desktop", "harness-tuner-launcher")
-    ]
-    assert versions[0] == versions[1]
+    manifests = {
+        package: tomllib.loads((app / package / "pyproject.toml").read_text())
+        for package in ("desktop", "harness-tuner", "harness-tuner-launcher")
+    }
+    tuner = manifests["harness-tuner"]
+    assert "version" in tuner["project"]["dynamic"]
+    source = app / "harness-tuner" / tuner["tool"]["hatch"]["version"]["path"]
+    assert (
+        runpy.run_path(str(source))["__version__"]
+        == (manifests["desktop"]["project"]["version"])
+        == manifests["harness-tuner-launcher"]["project"]["version"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -32,6 +40,25 @@ def test_versions_match_desktop():
 )
 def test_support(system, machine, asset):
     assert launcher.Target.detect(system, machine).asset == asset
+
+
+@pytest.mark.parametrize("translated", [True, False])
+def test_x86_macos_detects_rosetta(monkeypatch, translated):
+    result = subprocess.CompletedProcess([], 0, stdout=b"1\n" if translated else b"")
+    sysctl = Mock(return_value=result)
+    monkeypatch.setattr(subprocess, "run", sysctl)
+    if translated:
+        assert launcher.Target.detect("Darwin", "x86_64") == launcher.Target.detect(
+            "Darwin", "arm64"
+        )
+    else:
+        with pytest.raises(launcher.LauncherError, match="Darwin x86_64"):
+            launcher.Target.detect("Darwin", "x86_64")
+    sysctl.assert_called_once_with(
+        ["/usr/sbin/sysctl", "-in", "sysctl.proc_translated"],
+        capture_output=True,
+        timeout=5,
+    )
 
 
 def test_native_windows_requires_wsl():
@@ -96,14 +123,26 @@ def linux_release(tmp_path, monkeypatch):
     return target, version, asset, metadata
 
 
-def test_concurrent_clean_installs_with_old_kiln(tmp_path, linux_release, monkeypatch):
+@pytest.mark.parametrize("cache_state", ["missing", "invalid", "wrong_version"])
+def test_concurrent_install_preserves_old_kiln(
+    tmp_path, linux_release, monkeypatch, cache_state
+):
     target, version, _, _ = linux_release
     old = tmp_path / ".local/bin/kiln"
     installed_linux(old, "1.0.0")
+    cache = tmp_path / ".kiln_ai/harness-tuner-releases" / version / target.asset
+    if cache_state != "missing":
+        installed_linux(target.executable(cache), "9.9.9")
+        if cache_state == "invalid":
+            target.executable(cache).write_bytes(b"bad marker")
+        (cache / "obsolete").touch()
+    download = Mock(wraps=launcher.download)
+    monkeypatch.setattr(launcher, "download", download)
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(
             pool.map(lambda _: launcher.locate(target, version, tmp_path), range(3))
         )
+    download.assert_called_once()
     assert len(set(results)) == 1
     installed, actual = results[0]
     assert actual == version and installed != old
@@ -141,6 +180,8 @@ def test_unpublished_asset(tmp_path, linux_release):
 
 
 def test_exec_preserves_args_and_streams(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(launcher.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(launcher, "locate", lambda *args: (tmp_path / "Kiln", "1.2.1"))
     monkeypatch.setattr(launcher, "version", lambda _: "1.2.1")
     monkeypatch.setattr(sys, "argv", ["harness-tuner", "--guidance", "two words"])
