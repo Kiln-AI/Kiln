@@ -6,7 +6,7 @@ The import brings standalone tuner `c90b1ae4ed905ee3bd9aad09980b01fc68dd36db` in
 
 Kiln `350342a8838703c3b707db068c58661531a3986e` and standalone tuner `d410c12b99aabf77db0294cab74c6ca76fce58f7` are the comparison pair. The nine-file patch matches the standalone change. It updates experiment analysis, the handling and display of a veto without a reason, and the associated tests.
 
-On macOS with Python 3.13.7, the tuner suite passed 5,221 tests with 3 skips. All 1,070 wheel resources matched the corresponding upstream Git blobs. The installed CLI and gateway smoke test passed with default and overridden state locations. The knowledge, lint, formatting and change-specific conventions checks passed. The direct tuner type check reported 122 diagnostics. The human-run demo remains open.
+On macOS with Python 3.13.7, the tuner suite passed 5,221 tests with 3 skips. All 1,070 wheel resources matched the corresponding upstream Git blobs. The installed CLI and gateway smoke test passed with default and overridden state locations. The knowledge, lint, formatting and change-specific conventions checks passed. The direct tuner type check reported 122 diagnostics. This import check preceded the live comparisons below.
 
 ## Workspace type checking
 
@@ -21,7 +21,7 @@ The comparison through tuner PR #75 used Kiln `350342a8838703c3b707db068c5866153
 - The tuner suite passed 5,219 tests with 3 skips on macOS and Python 3.13.7. Kiln's 30 sub-agent usage tests passed. In a separate offline check, the tuner read the serialized result of a real Kiln adapter with a scripted model, in streaming and non-streaming mode. It recognized the rolled-up cost, withheld latency and withheld cost when the tool message’s usage field was removed to simulate a legacy result.
 - All 62 gateway operations match in name, description and request schema. All ten ordered role allowlists match. All 428 agent files, 11 role templates, 631 demo resources and five example files have the standalone revision’s content.
 - The built wheel and sdist passed the installed-package smoke test. All five commands installed. The real gateway completed preflight through a simulated Claude and Kiln in both state-directory configurations.
-- A direct type check of the tuner source and supporting Python files, excluding test modules and packaged agent resources, reported 122 diagnostics. The human-run baseline remains open.
+- A direct type check of the tuner source and supporting Python files, excluding test modules and packaged agent resources, reported 122 diagnostics. The live gateway baselines appear below.
 - The conventions gate on the refresh also reports inherited `env-access` in `dispatch/claude_cli.py:291,355`, `dispatch/codex_cli.py:230` and `dispatch/opencode_cli.py:183` under `src/kiln_harness_tuner/`. These lines discover user configuration and skills. Moving environment reads to the dispatch configuration boundary is separate from copying the upstream behavior.
 
 ## Initial import on macOS with Python 3.13.7
@@ -59,11 +59,11 @@ The two-mode observer records failed calls and token usage per dispatch. The can
 
 The candidate refuses creation and testing of model-authored Python tools and Python judges without confined execution. Its trust operation can confirm an existing owner grant. The candidate renders dataset examples from the job’s eligible training runs, verifies older frozen prompts, and withholds prompts without verifiable example provenance. Fresh subject retrieval checks held-out overlap. When a historical run's retrieval cannot be verified, the candidate withholds affected rows and traces. The shared chat MCP still permits an authorized generated-prompt read that may include repaired or highly rated held-out examples. Before shipping, check that path on the release build and carry the limitation into release notes if it persists. See the [operation mapping](components/job_operation_mapping.md), [client-specific setup](../../../app/harness-tuner/docs/agent-cli.md) and [MCP release guidance](../../../app/mcp/README.md).
 
-## Six human-run demo comparisons
+## Moderation demo comparison protocol
 
-The integration branch includes Kiln main through `67166ab29` and standalone tuner main through `d410c12b`. The owner accepted deferring newly authored Python tools and judges for these comparisons. Use the existing owner-trusted moderation scorer. If a role proposes new Python, record how each run handles the proposal and whether this affects its final report. The cutover decision follows review of all three pairs.
+The gateway baseline includes standalone tuner main through `d410c12b`. Each client runs against fresh copies of the packaged Forum Moderation project on the local Kiln desktop. Set the same task, subject model, policy guidance, budget, client settings and initial configuration within a pair. The owner accepted deferring newly authored Python tools and judges on the shared-role connection. Both modes can use the existing owner-trusted moderation scorer.
 
-The historical Claude Code pair finished on December 2–3, 2026 JST. Its candidate used a private connection. Re-run the candidate for all three clients after the shared-role migration. The Codex and OpenCode gateway comparisons remain pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
+Start Kiln locally with `make dev`. The commands below show how to select a connection. The December trials used the client models and settings recorded with their results.
 
 | Client | Gateway baseline | Kiln MCP candidate |
 |---|---|---|
@@ -99,6 +99,78 @@ The candidate read its role page through `kiln_skill` and called `GET /ping` thr
 The two runs asked different moderation questions. On the gateway, the owner chose to leave overlapping violations unordered. On Kiln MCP, the owner chose to leave the personal-information wording unchanged when asked about naming someone in an accusation. The candidate never asked about overlap. Its final prompt (`735708853360`, config `231507575169`) stops at the first matching rule in a fixed order. That conflicts with the owner's earlier overlap decision. The different starting scores and policy inputs limit what this pair establishes about the effect of changing the connection. Carry the owner's policy into further matched trials and review the candidate's failed calls before cutover.
 
 Both run folders contain the settings and per-job receipts. The Kiln MCP run folder also contains `claude_pair_evidence.json` with per-role failures and tokens, owner answers, report paths, and winning config IDs. Both reports are available under the tuner's `reports/` directory.
+
+### December 3 Claude Code comparison on the four shared roles
+
+The Sonnet pair and the separate Opus gateway run used Claude Code 2.1.333 with the existing subscription. The commands were `claude -p --model sonnet` (Sonnet 5.5 in both transcripts) and `claude -p --model claude-opus-5-5`. Each trial started from a fresh copy of task `424242783061`, run config `424242655065`, the same 252 frozen training items and the same 217 validation items. DeepSeek V4.1 Flash 1017 on OpenRouter was the subject model in all three runs.
+
+The tuner used `--models keep --objective quality --budget-usd 5 --timeout-mins 60 --max-concurrent-evals 4 --max-concurrent-agents 4 --no-interaction`. New questions took their recorded defaults. All three runs received the same guidance.
+
+> Improve the moderation decisions. Keep the output format. When several rules apply, the moderator may name any applicable rule. Leave the personal_info rule as written.
+
+The final sentence generalized an earlier owner answer about an accusation that names a private person without contact information. The scorer requires a single stored rule for a removal. A valid choice under the supplied policy can therefore score as incorrect.
+
+Each mode ran once. The measured starting scores varied despite identical starting configurations. The two gateways used `6b3539e85`. The shared-role run used `1b12b09a0`, which fixes native reads of saved training traces. These paid trials predate the native parent-config checks, model facts and skill bundle reads, memory events and training trace statistics in `16719d596`.
+
+| Measurement | Sonnet gateway | Sonnet shared roles | Opus gateway |
+|---|---:|---:|---:|
+| Run ID | `261203-0940` | `261203-1022` | `261203-1044` |
+| Fresh project ID | `241645361676` | `975590256437` | `245398931968` |
+| Final run config ID | `247831433567` | `539701958526` | `239420478609` |
+| Correct decisions, out of 217 | 166 → 192 | 168 → 181 | 172 → 187 |
+| Decision accuracy | 76.5% → 88.5% | 77.4% → 83.4% | 79.3% → 86.2% |
+| No wrongful removal, out of 217 | 212 → 215 | 212 → 212 | 212 → 212 |
+| Waves / promotions | 5 / 2 | 3 / 1 | 2 / 1 |
+| Time until report writing began | 40m 05s | 21m 00s | 27m 58s |
+| Total elapsed | 42m 10s | 22m 17s | 29m 26s |
+| Sessions / failed calls | 42 / 0 | 23 / 4 | 28 / 1 |
+| Agent tokens | 18,329,390 | 9,023,662 | 15,119,922 |
+| Reconciled task spend | $0.810932 | $0.279953 | $0.364204 |
+
+The three runs stopped voluntarily and wrote reports. Their reconciled task-model spend totaled $1.455089. The two earlier runs on the historical revision cost approximately $1.473 combined. Claude Code’s reported agent tokens are separate from these task-model charges. Each isolated state directory contains the report at `reports/kiln-harness-tuner-<run>.md` and the per-job receipts at `runs/<run>/job_evidence/`.
+
+The Sonnet gateway kept the saved system prompt and promoted changes that appended a scope note to the input. Sonnet on the shared roles promoted a saved-prompt edit clarifying forum scope. It kept the personal-information wording and left overlapping violations unordered. Across its 157 `call_kiln_api` calls, it hit two role refusals for the chat-only smell check and twice tried to run jq over a plain-text trace. Its 202 `kiln_skill` reads succeeded. The Opus gateway recorded one failed `memory_list` call. All three ran the trusted moderation scorer.
+
+<details>
+<summary>Claude dispatch receipts by job</summary>
+
+Each cell shows sessions / failed tool calls / client-reported tokens. A dash means the job did not run.
+
+| Job | Sonnet gateway | Sonnet shared roles | Opus gateway |
+| --- | --- | --- | --- |
+| analyze_experiment_results | 4 / 0 / 2,155,915 | 1 / 0 / 282,450 | 4 / 0 / 2,753,191 |
+| baseline_review | 3 / 0 / 764,916 | 2 / 2 / 580,635 | 2 / 0 / 519,908 |
+| batch_plan | 9 / 0 / 7,310,929 | 5 / 2 / 5,224,204 | 4 / 0 / 6,168,495 |
+| create_experiment_rc | 11 / 0 / 6,749,506 | 5 / 0 / 2,601,108 | 6 / 0 / 4,364,706 |
+| describe_eval | 1 / 0 / 177,226 | 1 / 0 / 62,152 | 1 / 0 / 132,083 |
+| generality_review | 10 / 0 / 219,220 | 6 / 0 / 45,518 | 6 / 0 / 131,383 |
+| integrity_review | 2 / 0 / 38,799 | 1 / 0 / 5,378 | 2 / 0 / 39,154 |
+| preflight | 1 / 0 / 85,848 | 1 / 0 / 39,332 | 1 / 0 / 86,565 |
+| promote_best | — | — | 1 / 0 / 276,897 |
+| report_writer | 1 / 0 / 827,031 | 1 / 0 / 182,885 | 1 / 1 / 647,540 |
+
+</details>
+
+### Historical Opus results and changes in the original tuner
+
+Three November one-hour runs of the standalone gateway with Opus 5.5 finished at 216, 213 and 214 correct decisions out of 217 (median 98.6%). Each promoted a broad rewrite that inferred definitions and rule precedence from training labels. The December Opus gateway run finished at 187/217 (86.2%). It started from the same moderation prompt, task model, scorer, frozen training set and validation set. It improved the definition of which garden topics fit the forum, then stopped below $0.37. It had used 28 minutes when report writing began.
+
+Two changes merged in the original tuner after the November 19 run help explain the different experiments.
+
+- The planner now asks for one failure pattern on one surface per fix. The successful November rewrites combined several changes. The December spam experiments each fixed all the training cases the planner named, but broke more other decisions than they fixed. Prediction grading records those outcomes. It does not veto a candidate. [Original tuner PR #62](https://github.com/Kiln-AI/kiln-harness-tuner/pull/62)
+- The planner now carries unresolved owner questions forward and avoids experiments that would override the default answer. In December it explicitly set aside 11 overlapping-rule cases and five personal-information cases. The November owner input had only asked it to improve decisions and keep the output format. The December guidance allowed any applicable rule and carried the broader personal-information wording described above. The scorer still requires the single stored rule on removed posts. [Original tuner PR #68](https://github.com/Kiln-AI/kiln-harness-tuner/pull/68)
+
+Two inherited instructions point in different directions when labels favor one interpretation of an unsettled rule. An earlier donor change told the planner to infer policy from expected outputs. #68 added that a higher training score cannot settle an open owner question. The shared-role Sonnet run fetched both pages and did try a broad ordered decision procedure. It fixed five training decisions and broke 15. Broad candidates remain possible with the newer planner. [Original tuner PR #16](https://github.com/Kiln-AI/kiln-harness-tuner/pull/16) · [Select evidence](../../../app/mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/recipes/select_evidence.md) · [Owner answers](../../../app/mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/recipes/issues.md#owner-answers)
+
+The thin-evidence change also affected one decision. An off-topic candidate fixed five decisions and broke five, while improving the guard on two items. The old gate would have admitted it to analyzer review. The new gate left it unverified. Its validation outcome is unknown. Three other candidates stopped under a futility calculation that already existed by November 19. Their best possible net gains in training decisions were −3, 0 and 0. [Original tuner PR #61](https://github.com/Kiln-AI/kiln-harness-tuner/pull/61)
+
+Of the December Opus winner’s 30 validation misses, seven removed the right post but named another rule. The other 23 chose the wrong action, including 11 missed spam cases, six missed personal-information cases, one missed harassment case and five wrongful removals. Even crediting all seven alternate rules would give 194/217 (89.4%). These held-out totals were checked after the run.
+
+Another November gateway run (`261111-0007`) used the same starting prompt, scorer, data and original guidance, with a 30-minute allowance. It finished at 188/217 (86.6%) and passed over a validation result of 93.5% because the owner had not settled scope. That decision preceded both #62 and #68. The archive contains no standalone Opus run after #68 with the old guidance and matching settings to isolate those changes.
+
+The planner and builders in the December Opus run invoked their installed tuner skills. There were 18 successful native skill invocations across the run, compared with 26 in the November 11 05:50 run (`261111-0550`) and 20 on November 19. The lower Opus score occurred on the gateway, which does not call `kiln_skill`. The shared-role Sonnet run separately recorded 202 successful `kiln_skill` calls, including the planning and building pages. Reading a role page did not guarantee that the builder read its assigned technique. Four Sonnet shared-role builds reported a technique ID. Only two builders fetched the matching page in their own session. The builder for the ordered decision procedure read 15 other pages and skipped `policy-as-step-by-step-procedures`. The experiment went on to lose ten net correct decisions after 168 training items. On November 19, the winning gateway planner and builder explicitly opened that technique file. The installed role skill did not automatically load it. The December gateway also skipped some technique pages, and one shared-role arm that skipped its page won. The transcripts establish an instruction-use gap, but cannot show what a particular candidate would have scored had it read the page. [Assigned technique](../../../app/mcp/kiln_mcp_server/skill/references/improving_agents/techniques/policy-as-step-by-step-procedures.md)
+
+The runs establish which advice the agents could read and which experiments they tried. They do not isolate the effect of one PR, policy guidance or model sampling.
 
 ## Inherited conventions findings
 
