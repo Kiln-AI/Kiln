@@ -6,9 +6,22 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+import respx
 
 from conftest import make_ctx
-from kiln_harness_tuner.prompt_text import prompt_strings, rc_texts, read_skill
+from kiln_harness_tuner.kiln import KilnClient
+from kiln_harness_tuner.prompt_text import (
+    ASSET_MAX_BYTES,
+    prompt_strings,
+    rc_texts,
+    read_skill,
+    read_sub_agent_text,
+)
+from kiln_harness_tuner.reference_check import check_references
+from kiln_harness_tuner.sub_agents import SubAgent
 
 PROMPT = "You answer depot questions. Be concise. Use the depot-api skill."
 SKILL_LINES = ("Call the API once per question.", "Retry once on a 429.")
@@ -157,3 +170,107 @@ class TestSkillText:
         skill = read_skill(tmp_path, "sk3")
         assert skill is not None
         assert skill.name == "depot-api" and skill.derived_from == ()
+
+
+@respx.mock
+async def test_native_checks_read_served_skill_text_and_archived_names(tmp_path):
+    ctx = _skill_ctx(tmp_path)
+    ctx.shared_tuner_roles = True
+    skills = "http://kiln/api/projects/p1/skills"
+    base = f"{skills}/sk1"
+    binary_path = "assets/" + "nested-folder/" * 40 + "binary"
+    files = {
+        "SKILL.md": '""',
+        "references/nested/check #1?": '{"rule":"archived-skill"}',
+        "assets/notes": "",
+    }
+    respx.get(skills).respond(
+        json=[
+            {"id": "sk1", "name": "depot-api"},
+            {"id": "sk2", "name": "archived-skill", "is_archived": True},
+        ]
+    )
+    respx.get(base).respond(
+        json={
+            "id": "sk1",
+            "name": "served-name",
+            "provenance": {"derived_from_ids": ["parent-skill"]},
+        }
+    )
+    respx.get(f"{base}/files").respond(
+        json={
+            "files": [
+                *(
+                    {"path": path, "size_bytes": len(content)}
+                    for path, content in files.items()
+                ),
+                {"path": "assets/large", "size_bytes": ASSET_MAX_BYTES + 1},
+                {"path": binary_path, "size_bytes": 2},
+            ]
+        }
+    )
+    for path, content in files.items():
+        respx.get(f"{base}/files/{quote(path)}").respond(text=content)
+    respx.get(f"{base}/files/{binary_path}").respond(
+        422, json={"message": f"{binary_path} is not UTF-8 text"}
+    )
+    rows = [skill_rc("parent", "Plain"), skill_rc("child", "Plain", "sk1")]
+    respx.get("http://kiln/api/projects/p1/tasks/t1/run_configs").respond(json=rows)
+    async with KilnClient("http://kiln") as kiln:
+        ctx.kiln = kiln
+        result = await rc_texts(ctx, ["child"])
+        read = result["child"].skills["sk1"]
+        assert (read.name, read.files, read.derived_from) == (
+            "served-name",
+            files,
+            ("parent-skill",),
+        )
+        sub = SubAgent("kiln_task::sub", "sub", "", "t1", "child", {}, rows[1])
+        nested = await read_sub_agent_text(ctx, sub)
+        assert (
+            nested.files["skill served-name, references/nested/check #1?"]
+            == files["references/nested/check #1?"]
+        )
+        check = await check_references(ctx, "child", "parent")
+        assert check.status == "found" and "archived" in check.findings[0]
+        respx.get(skills).respond(404)
+        check = await check_references(ctx, "child", "parent")
+        assert check.status == "unchecked" and "project's skill list" in check.note
+
+
+@pytest.mark.parametrize(
+    "path,status",
+    [
+        ("references/note", 404),
+        ("references/note", 422),
+        ("assets/note", 404),
+        ("references/../other", None),
+    ],
+)
+@respx.mock
+async def test_native_unreadable_file_marks_whole_skill_unreadable_despite_disk_copy(
+    tmp_path, path, status
+):
+    ctx = _skill_ctx(tmp_path)
+    ctx.shared_tuner_roles = True
+    base = "http://kiln/api/projects/p1/skills/sk1"
+    respx.get(base).respond(json={"id": "sk1", "name": "depot-api"})
+    respx.get(f"{base}/files").respond(
+        json={
+            "files": [
+                {"path": "SKILL.md", "size_bytes": 1},
+                {"path": path, "size_bytes": 1},
+            ]
+        }
+    )
+    respx.get(f"{base}/files/SKILL.md").respond(text="x")
+    if status is not None:
+        respx.get(f"{base}/files/{path}").respond(
+            status, json={"detail": f"{path} is not UTF-8 text"}
+        )
+    async with KilnClient("http://kiln") as kiln:
+        ctx.kiln = kiln
+        read = await rc_texts(
+            ctx, ["rc_base"], listing=[skill_rc("rc_base", PROMPT, "sk1")]
+        )
+        assert read["rc_base"].skills is None

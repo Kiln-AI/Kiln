@@ -98,6 +98,8 @@ class KilnTransportError(KilnError):
 
 
 def _parse_body(response: httpx.Response) -> Any:
+    if response.headers.get("content-type", "").split(";", 1)[0] == "text/plain":
+        return response.text
     if not response.content:
         return None
     try:

@@ -100,6 +100,7 @@ from kiln_harness_tuner.model_catalog import (
     fetch_catalog,
     write_catalog,
 )
+from kiln_harness_tuner.model_facts import read_model_facts
 from kiln_harness_tuner.model_policy import (
     MODEL_CHOICES,
     ModelPolicy,
@@ -443,10 +444,9 @@ def build_parser() -> _Parser:
     parser.add_argument(
         "--no-model-catalog",
         action="store_true",
-        help="do not fetch the model catalogue at the start of the run (Kiln's"
-        " published model file and models.dev, for price, context, release"
-        " date and notes); the model tools then serve the Kiln server's list"
-        " only",
+        help="skip model metadata for tuner restrictions and release-date checks."
+        " On the gateway this also disables its catalogue download and snapshot enrichment."
+        " Agents using Kiln MCP can still query Kiln model information.",
     )
     parser.add_argument(
         "--reference-check",
@@ -1655,10 +1655,16 @@ async def _run(
             logger.warning(
                 "--max-turns has no %s equivalent and is ignored", adapter.CLI_NAME
             )
-        # Before the first session: every agent of the run reads this one
-        # snapshot through its gateway.
-        catalog = await fetch_catalog(enabled=not args.no_model_catalog)
-        write_catalog(run_dir, catalog)
+        if candidate is None:
+            catalog = await fetch_catalog(enabled=not args.no_model_catalog)
+            write_catalog(run_dir, catalog)
+        elif args.no_model_catalog:
+            catalog = Catalog.unavailable("turned off")
+        elif (guided_facts := getattr(args, "kiln_model_facts", None)) is not None:
+            catalog = guided_facts
+        else:
+            async with KilnClient(target.kiln_host) as kiln:
+                catalog = await read_model_facts(kiln)
         keep = resolve_models(args.models, args.objective) == "keep"
         policy, policy_text, model_restrictions = restricted_policy(
             restrictions, catalog, policy, args.model_policy, keep=keep
@@ -1699,8 +1705,7 @@ async def _run(
         )
         # Crash debris from a dead run's skill install (the janitor reasoning:
         # the run lock guarantees no live install is racing this).
-        swept = sweep_staging(project_root)
-        if swept:
+        if candidate is None and (swept := sweep_staging(project_root)):
             logger.info("swept %d stale skill staging dir(s)", swept)
         async with KilnClient(target.kiln_host) as kiln:
             ctx = build_ctx(

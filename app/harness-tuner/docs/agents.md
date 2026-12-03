@@ -544,8 +544,8 @@ are not a copy ([architecture.md](architecture.md) section 4 has the
 rules). A match is a leak — the finding starts `trace copy:` — and the
 session is not dispatched.
 
-Code reads skill text from the
-project's `skills/` tree on disk (`prompt_text.rc_texts`): `SKILL.md`, the
+Code reads skill text through Kiln's skill file routes in shared-role mode and
+from the project directory in gateway mode. It checks `SKILL.md`, the
 `references/` files and the text files under `assets/`. A binary asset is not
 read, and neither is an asset over 256 KiB, so a change to one is not reviewed.
 A skill is immutable, so the same skill ids mean the same text. When changed

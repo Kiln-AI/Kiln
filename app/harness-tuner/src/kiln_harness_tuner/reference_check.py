@@ -11,7 +11,7 @@ Two kinds of reference, each from a known set of names, never free text:
 
 - **a skill.** The prompt, or the text of an attached skill, names a skill
   that the run config does not attach. Only the names of skills that exist
-  in the project (on disk, under `skills/`) or that the parent attaches are
+  in the project or that the parent attaches are
   looked for: that is what makes a name a dangling reference and not an
   English word. An archived project skill is said to be archived.
 - **a tool.** The prompt, or the text of an attached skill, names a tool
@@ -73,6 +73,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.prompt_text import (
     CODE_TOOL_PREFIX,
     SKILL_TOOL_PREFIX,
@@ -157,7 +158,7 @@ def names_in(text: str, names: Iterable[str]) -> list[str]:
 
 @dataclass(frozen=True)
 class ProjectSkills:
-    """The project's skills on disk: `names` maps skill id -> name;
+    """The project's skills: `names` maps skill id -> name;
     `archived`: the names whose `skill.kiln` says `is_archived`."""
 
     names: dict[str, str] = field(default_factory=dict)
@@ -191,6 +192,35 @@ def project_skills(project_path: str | Path) -> ProjectSkills:
             if isinstance(sidecar, dict) and sidecar.get("is_archived") is True:
                 archived.add(name)
     return ProjectSkills(names=names, archived=frozenset(archived))
+
+
+async def _project_skill_names(ctx: Ctx) -> ProjectSkills | None:
+    if not ctx.shared_tuner_roles:
+        return await asyncio.to_thread(project_skills, ctx.target.project_path)
+    try:
+        rows = await ctx.kiln.call(
+            "GET", f"/api/projects/{ctx.target.project_id}/skills"
+        )
+    except KilnError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    names: dict[str, str] = {}
+    archived: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        skill_id, name = row.get("id"), row.get("name")
+        if (
+            not isinstance(skill_id, str)
+            or not isinstance(name, str)
+            or skill_id in names
+        ):
+            return None
+        names[skill_id] = name
+        if row.get("is_archived") is True:
+            archived.add(name)
+    return ProjectSkills(names, frozenset(archived))
 
 
 def tool_function_name(tool_id: str, rc: RcText | None = None) -> str | None:
@@ -371,14 +401,17 @@ async def check_references(ctx: Ctx, rc_id: str, parent_rc_id: str) -> Reference
         )
     else:
         notes += _unread_parts(parent, "the parent's")
-    project_path = ctx.target.project_path
-
-    def scan() -> list[str]:
-        return reference_findings(
-            candidate, parent if parent.found else None, project_skills(project_path)
-        )
-
-    findings = await asyncio.to_thread(scan)
+    project = await _project_skill_names(ctx)
+    if project is None:
+        notes.append("the project's skill list could not be read")
+    findings = await asyncio.to_thread(
+        reference_findings,
+        candidate,
+        parent if parent.found else None,
+        project or ProjectSkills(),
+    )
     return ReferenceCheck(
-        "found" if findings else "clean", findings=findings, note="; ".join(notes)
+        "found" if findings else "unchecked" if project is None else "clean",
+        findings=findings,
+        note="; ".join(notes),
     )

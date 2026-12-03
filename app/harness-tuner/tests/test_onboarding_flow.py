@@ -5,6 +5,7 @@ questions, the key check again for a new policy, the summary with the rerun
 command, and the start prompt. A start that isn't guided prints the summary
 and asks nothing."""
 
+import argparse
 import json
 import shlex
 
@@ -47,6 +48,7 @@ from kiln_harness_tuner.onboarding.errors import (
 from kiln_harness_tuner.onboarding.flow import (
     CHANGE_QUESTION,
     StartReport,
+    _catalog_reader,
     prepare_start,
 )
 from kiln_harness_tuner.onboarding.questions import TIME_HINT
@@ -1276,3 +1278,39 @@ def test_no_tasks_p_picks_a_different_project():
     args = start_answered(kiln, terminal, [])
     assert (args.project_id, args.task_id) == ("118230554411", "118230000001")
     assert terminal.problem_menus == [("o", "r", "p", "x")]
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+def test_native_onboarding_reuses_model_facts_for_the_run(disabled, monkeypatch):
+    def forbidden(**kwargs):
+        pytest.fail("native onboarding tried the public catalogue")
+
+    monkeypatch.setattr("kiln_harness_tuner.onboarding.flow.fetch_catalog", forbidden)
+    kiln = RouteKiln(
+        {
+            ("GET", "/api/model_info/models"): {
+                "sources": {
+                    "kiln_model_list": {"origin": "built_in"},
+                    "models_dev": {"state": "unavailable", "detail": "turned off"},
+                },
+                "models": [],
+                "total": 0,
+            },
+            ("GET", "/api/model_info/providers"): {
+                "providers": [{"provider": "my-provider"}]
+            },
+        }
+    )
+    args = argparse.Namespace(agent_connection="kiln-mcp", no_model_catalog=disabled)
+    reader = _catalog_reader(args, runner_for(kiln))
+    facts = reader()
+    assert reader() is args.kiln_model_facts is facts
+    assert facts.models_dev.state == "unavailable"
+    if disabled:
+        assert facts.kiln.state == "unavailable" and not kiln.calls
+    else:
+        assert facts.kiln.state == "ok" and facts.provider("my-provider") is not None
+        assert [call.path for call in kiln.calls] == [
+            "/api/model_info/models",
+            "/api/model_info/providers",
+        ]

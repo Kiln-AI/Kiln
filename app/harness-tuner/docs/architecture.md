@@ -508,7 +508,9 @@ The full path:
    point at nothing the run config attaches:
    - a skill name in the prompt or in an attached skill's text, when the
      run config does not attach that skill. Only the names of the skills
-     in the project (`skills/` on disk) and on the parent are looked for.
+     in the project and on the parent are looked for. Shared-role runs read
+     names and archive flags from the project skills route. Gateway runs
+     read them from the project directory.
      A finding names an archived project skill as archived;
    - a tool function name in the prompt or in an attached skill's text,
      when the parent attaches that tool and the build does not.
@@ -2766,7 +2768,15 @@ The loop agents choose models and providers. The model catalogue
 the data to choose with: price, context window, release date, Kiln's notes
 for agents, and tags.
 
-**The two outside hosts.** At the start of each run, after the policy copy
+In shared-role mode the orchestrator reads all pages of `GET /api/model_info/models`
+and the provider list at `GET /api/model_info/providers` from its Kiln server.
+It includes deprecated and unavailable entries so family and weight restrictions
+cover all models. Guided onboarding and the run share these facts in memory.
+Kiln can use cached models.dev facts when refreshing fails. Missing facts
+make restrictions that need them fail at startup. The agents query Kiln through
+their MCP role. `--no-model-catalog` skips the orchestrator reads.
+
+**Gateway mode.** At the start of each gateway run, after the policy copy
 and before the rendered per-run configuration (section 3.1, step 2),
 `fetch_catalog` gets two public files at the same time:
 
