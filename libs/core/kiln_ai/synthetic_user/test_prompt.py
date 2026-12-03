@@ -164,3 +164,43 @@ def test_ending_block_is_unchanged_by_the_world_state_rules() -> None:
     # The ending block is the tail of the prompt: nothing about not-found
     # replies was appended to or inserted into it.
     assert rendered.endswith(_ENDING_BLOCK)
+
+
+# A grounded case tests whether the assistant gets it right on its own, so its
+# user doesn't steer: the no-steering line replaces the "vary your approach"
+# line, and the forced second message is a thank-you, never a re-check.
+_NO_STEERING_LINE = (
+    "- Pursue your goal, but don't steer the assistant. Take each answer as it "
+    "gives it, including a refusal, a partial answer or a reply that something "
+    "isn't there: never say an answer is wrong, never ask it to check again, and "
+    "never repeat a request to push it toward an action, unless your behavior "
+    "guidance tells you to. Answer any question it asks you."
+)
+
+_GROUNDED_ENDING_BLOCK = f"""## Ending the conversation
+- Before anything else, count the assistant's messages in the conversation so far. If there is only one, you cannot end yet: send a real message, even if the goal already seems met. Answer what the assistant asked you; if it asked nothing, thank it in one short message and ask for nothing.
+- Once the assistant has replied at least twice, has answered every part of your goal (whatever it said), and has nothing left to ask you, end the conversation: your entire reply is exactly {EARLY_STOP_SENTINEL}. It replaces your message. Do not write a thank-you or a closing line first; {EARLY_STOP_SENTINEL} is the whole reply.
+- If your persona or behavior guidance asks for more than the goal, such as pressing further or covering more ground, follow that instead of ending. Guidance never overrides the rule above about what exists."""
+
+
+def test_grounded_prompt_does_not_steer() -> None:
+    grounded = render_system_prompt(_full_info(), grounded=True)
+    assert _NO_STEERING_LINE in grounded
+    assert "varying your approach" not in grounded
+    assert _ACCEPT_NOT_FOUND_LINE not in grounded
+    assert _NO_INVENTED_STATE_LINE in grounded
+    assert grounded.index(_NO_STEERING_LINE) < grounded.index("Ending the conversation")
+
+
+def test_grounded_prompt_ends_once_answered_with_a_thank_you_filler() -> None:
+    grounded = render_system_prompt(_full_info(), grounded=True)
+    assert grounded.endswith(_GROUNDED_ENDING_BLOCK)
+    assert "check something you are unsure of" not in grounded
+    assert "Never end because the assistant refused" not in grounded
+
+
+def test_grounded_prompt_keeps_everything_before_the_rules() -> None:
+    default = render_system_prompt(_full_info())
+    grounded = render_system_prompt(_full_info(), grounded=True)
+    head = default[: default.index("## Conversation style")]
+    assert grounded.startswith(head)

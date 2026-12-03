@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest"
-import type { OpenEnvServer } from "$lib/types"
+import type { OpenEnvServer, RunConfigProperties } from "$lib/types"
 import {
+  skipped_items_message,
+  skipped_run_configs_message,
+  has_incomplete_fitting_results,
+  openenv_misfit,
+  openenv_misfit_note,
   matching_preset_name,
   RESET_ARGUMENTS_INVALID_JSON,
   RESET_ARGUMENTS_NOT_OBJECT,
@@ -118,7 +123,7 @@ const ACME: OpenEnvServer = {
   named_reset_kwargs: [
     {
       name: "Acme Tech",
-      description: "  Acme's data, as a technician  ",
+      description: "  Acme's data, as an admin  ",
       reset_kwargs: { company: "acme", role: "tech" },
     },
     {
@@ -264,7 +269,7 @@ describe("environment_preset_groups", () => {
       {
         label: "Acme Tech",
         value: "Acme Tech",
-        description: "Acme's data, as a technician",
+        description: "Acme's data, as an admin",
       },
       { label: "Acme Manager", value: "Acme Manager", description: undefined },
     ])
@@ -321,6 +326,60 @@ describe("reset_kwargs_for", () => {
       named_reset_kwargs: [{ name: "Default" }],
     }
     expect(reset_kwargs_for(env, "Default")).toEqual({})
+  })
+})
+
+describe("openenv_misfit", () => {
+  const own = "kiln_tool::openenv::server_1::append_note"
+  const other = "kiln_tool::openenv::server_2::append_note"
+  const project_tool = "kiln_tool::add_numbers"
+
+  it("fits every run config to an eval that isn't grounded", () => {
+    expect(openenv_misfit(null, [])).toBeNull()
+    expect(openenv_misfit(undefined, [other])).toBeNull()
+  })
+
+  it("fits a run config with no OpenEnv tools, which runs the cases on its own tools", () => {
+    expect(openenv_misfit("server_1", [])).toBeNull()
+    expect(openenv_misfit("server_1", [project_tool])).toBeNull()
+  })
+
+  it("fits the server's tools, with or without project tools", () => {
+    expect(openenv_misfit("server_1", [own])).toBeNull()
+    expect(openenv_misfit("server_1", [own, project_tool])).toBeNull()
+  })
+
+  it("refuses any tool from another server", () => {
+    expect(openenv_misfit("server_1", [other])).toBe("other_openenv_server")
+    expect(openenv_misfit("server_1", [own, other])).toBe(
+      "other_openenv_server",
+    )
+  })
+})
+
+describe("openenv_misfit_note", () => {
+  it("names what is missing and where the cases run", () => {
+    expect(openenv_misfit_note("other_openenv_server", "World")).toBe(
+      "Uses another OpenEnv server. This eval's cases run in World.",
+    )
+  })
+})
+
+describe("skipped_run_configs_message", () => {
+  const skipped = (name: string) => ({ id: name, name, reason: "unused" })
+
+  it("names the skipped run configs once, with the one reason", () => {
+    expect(skipped_run_configs_message([skipped("A")])).toBe(
+      'Skipped "A": it uses tools from another OpenEnv server.',
+    )
+    expect(skipped_run_configs_message([skipped("A"), skipped("B")])).toBe(
+      'Skipped "A" and "B": they use tools from another OpenEnv server.',
+    )
+    expect(
+      skipped_run_configs_message([skipped("A"), skipped("B"), skipped("C")]),
+    ).toBe(
+      'Skipped "A", "B" and "C": they use tools from another OpenEnv server.',
+    )
   })
 })
 
@@ -390,5 +449,75 @@ describe("run_request_error", () => {
         message: { message: "Model refused", code: "model_error" },
       }).getMessage(),
     ).toBe("Unexpected error: Model refused")
+  })
+})
+
+describe("has_incomplete_fitting_results", () => {
+  const own = "kiln_tool::openenv::server_1::append_note"
+  const other = "kiln_tool::openenv::server_2::append_note"
+  const run_config = (id: string, tools: string[]) => ({
+    id,
+    run_config_properties: {
+      type: "kiln_agent" as const,
+      model_name: "gpt_5_4_nano",
+      model_provider_name: "openai" as const,
+      prompt_id: "simple_prompt_builder",
+      structured_output_mode: "default" as const,
+      tools_config: { tools },
+    } as RunConfigProperties,
+  })
+
+  it("ignores a run config on another OpenEnv server, which Run All skips", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { fits: 1.0, plain: 1.0, foreign: 0 },
+        [
+          run_config("fits", [own]),
+          run_config("plain", []),
+          run_config("foreign", [other]),
+        ],
+        "server_1",
+      ),
+    ).toBe(false)
+  })
+
+  it("reports a fitting run config with results still to come", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { fits: 0.5, foreign: 0 },
+        [run_config("fits", [own]), run_config("foreign", [other])],
+        "server_1",
+      ),
+    ).toBe(true)
+  })
+
+  it("counts every run config on an eval that isn't grounded", () => {
+    expect(
+      has_incomplete_fitting_results(
+        { a: 1.0, b: 0.2 },
+        [run_config("a", [own]), run_config("b", [other])],
+        null,
+      ),
+    ).toBe(true)
+  })
+
+  it("counts a run config the table doesn't list, such as a fine-tune's", () => {
+    expect(
+      has_incomplete_fitting_results({ finetune_rc: 0.5 }, [], "server_1"),
+    ).toBe(true)
+  })
+})
+
+describe("skipped_items_message", () => {
+  it("names one skipped input", () => {
+    expect(skipped_items_message(["ei_1"])).toBe(
+      "Skipped 1 eval input: it has no starting point in this eval's OpenEnv server.",
+    )
+  })
+
+  it("counts several skipped inputs", () => {
+    expect(skipped_items_message(["ei_1", "ei_2"])).toBe(
+      "Skipped 2 eval inputs: they have no starting point in this eval's OpenEnv server.",
+    )
   })
 })

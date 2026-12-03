@@ -6,6 +6,7 @@ import {
   is_skill_tool_id,
   kiln_task_tool_server_id,
   split_tool_and_skill_ids,
+  tool_ids_match,
   tool_display_name,
   tool_qualifier_id,
 } from "./tools_store"
@@ -43,6 +44,40 @@ describe("tools_store", () => {
       const result = split_tool_and_skill_ids([])
       expect(result.tool_ids).toEqual([])
       expect(result.skill_ids).toEqual([])
+    })
+  })
+
+  describe("tool_ids_match", () => {
+    const tool_a = "mcp::local::1::read"
+    const tool_b = "kiln_tool::code::2"
+    const skill_x = "kiln_tool::skill::100"
+    const skill_y = "kiln_tool::skill::200"
+
+    it("matches a saved list with skills between tools", () => {
+      // How a config written outside the UI can look: the model is sent the
+      // same tools in the same order, so the selection still matches.
+      expect(
+        tool_ids_match(
+          [tool_a, skill_x, tool_b, skill_y],
+          [tool_a, tool_b],
+          [skill_x, skill_y],
+        ),
+      ).toBe(true)
+    })
+
+    it("doesn't match when tools are in a different order", () => {
+      expect(tool_ids_match([tool_a, tool_b], [tool_b, tool_a], [])).toBe(false)
+    })
+
+    it("doesn't match when skills are in a different order", () => {
+      expect(tool_ids_match([skill_x, skill_y], [], [skill_y, skill_x])).toBe(
+        false,
+      )
+    })
+
+    it("doesn't match when a tool or skill is missing", () => {
+      expect(tool_ids_match([tool_a, skill_x], [tool_a], [])).toBe(false)
+      expect(tool_ids_match([tool_a, skill_x], [], [skill_x])).toBe(false)
     })
   })
 

@@ -5,6 +5,7 @@ import type {
   RunConfigProperties,
   RunOpenEnvServer,
 } from "$lib/types"
+import { isKilnAgentRunConfig } from "$lib/types"
 import { KilnError, createKilnError } from "$lib/utils/error_handlers"
 
 export const OPENENV_DOCS_URL =
@@ -161,6 +162,112 @@ export function openenv_server_id_of_tool(tool_id: string): string | null {
     return null
   }
   return tool_id.split("::")[2]
+}
+
+/** Why a run config doesn't fit a grounded eval (see openenv_misfit). */
+export type OpenEnvMisfit = "other_openenv_server"
+
+/**
+ * Why a run config with these tool ids can't run the cases of an eval grounded in
+ * eval_openenv_server_id, or null when it can or the eval isn't grounded. It fits unless
+ * it lists an OpenEnv tool another server serves: a run config with no OpenEnv tools runs
+ * the cases against its own tools. openenv_misfit in libs/core also follows the code tools
+ * and Kiln task tools a run config lists, which the UI can't, so a run config that reaches
+ * another server only through them shows no note here; the server refuses it on Run Eval
+ * and skips it on Run All, naming the reason either way.
+ */
+export function openenv_misfit(
+  eval_openenv_server_id: string | null | undefined,
+  tool_ids: string[],
+): OpenEnvMisfit | null {
+  if (!eval_openenv_server_id) {
+    return null
+  }
+  const openenv_tool_ids = tool_ids.filter(is_openenv_tool_id)
+  const serves_all = openenv_tool_ids.every(
+    (tool_id) => openenv_server_id_of_tool(tool_id) === eval_openenv_server_id,
+  )
+  return serves_all ? null : "other_openenv_server"
+}
+
+/** A short note on a run config that doesn't fit a grounded eval. */
+export function openenv_misfit_note(
+  misfit: OpenEnvMisfit,
+  openenv_server_name: string,
+): string {
+  // One kind of misfit today; the parameter names it for the caller.
+  void misfit
+  return `Uses another OpenEnv server. This eval's cases run in ${openenv_server_name}.`
+}
+
+/** The tool ids a run config lists directly. An MCP run config lists none. */
+export function run_config_tool_ids(properties: RunConfigProperties): string[] {
+  return isKilnAgentRunConfig(properties)
+    ? properties.tools_config?.tools ?? []
+    : []
+}
+
+/**
+ * Whether a run config that can run a grounded eval's cases still has results
+ * to come. Run All skips the ones that don't fit the eval's OpenEnv server, so
+ * their missing results are left out: no run can complete them.
+ */
+export function has_incomplete_fitting_results(
+  percent_complete: Record<string, number>,
+  run_configs: {
+    id?: string | null
+    run_config_properties: RunConfigProperties
+  }[],
+  eval_openenv_server_id: string | null | undefined,
+): boolean {
+  const misfit_ids = new Set(
+    run_configs
+      .filter(
+        (run_config) =>
+          openenv_misfit(
+            eval_openenv_server_id,
+            run_config_tool_ids(run_config.run_config_properties),
+          ) !== null,
+      )
+      .map((run_config) => run_config.id),
+  )
+  return Object.entries(percent_complete).some(
+    ([run_config_id, complete]) =>
+      !misfit_ids.has(run_config_id) && complete < 1.0,
+  )
+}
+
+/** A run config Run All left out because it doesn't fit the eval's OpenEnv server. */
+export type SkippedRunConfig = { id: string; name: string; reason: string }
+
+/**
+ * The run eval stream's skipped run configs, as one sentence naming them. The
+ * only reason a run config is skipped is that it uses another OpenEnv
+ * server's tools (openenv_misfit in libs/core), so the sentence says it once
+ * rather than repeating each config's reason.
+ */
+export function skipped_run_configs_message(
+  skipped_run_configs: SkippedRunConfig[],
+): string {
+  const count = skipped_run_configs.length
+  const names = skipped_run_configs.map((skipped) => `"${skipped.name}"`)
+  const listed =
+    names.length <= 2
+      ? names.join(" and ")
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+  return `Skipped ${listed}: ${count === 1 ? "it uses" : "they use"} tools from another OpenEnv server.`
+}
+
+/**
+ * The run eval stream's skipped items, as one sentence. A grounded eval's run
+ * leaves out the items with no starting point in its OpenEnv server (added
+ * through Synthetic Data or the API), so every run config scores the same items.
+ */
+export function skipped_items_message(skipped_item_ids: string[]): string {
+  const count = skipped_item_ids.length
+  return count === 1
+    ? "Skipped 1 eval input: it has no starting point in this eval's OpenEnv server."
+    : `Skipped ${count} eval inputs: they have no starting point in this eval's OpenEnv server.`
 }
 
 /**
