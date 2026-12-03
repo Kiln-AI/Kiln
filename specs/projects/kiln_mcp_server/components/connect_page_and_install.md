@@ -77,7 +77,7 @@ import { base_url } from "$lib/api_client"
 
 export const DEFAULT_ORIGIN = "http://localhost:8757"
 export const MCP_PATH = "/mcp"
-// The one place the guide URL is set. Later: "https://kiln.tech/agent_install.md" (4.1).
+// The one place the guide URL is set. Later: "https://kiln.app/agent_install.md" (4.1).
 export const AGENT_INSTALL_GUIDE_URL =
   "https://raw.githubusercontent.com/Kiln-AI/Kiln/main/docs/agent_install.md"
 export const BASE_PROMPT =
@@ -96,7 +96,7 @@ The address rule is the one of architecture section 3, item 11; this is its page
 - `is_default_address`: true when the origin is plain HTTP on port 8757 at a loopback host name. With `u = new URL(origin)`: `u.protocol === "http:"`, `u.port === "8757"`, and `u.hostname` is one of `localhost`, `127.0.0.1`, `[::1]`. A string that `URL` cannot parse gives false. So `http://127.0.0.1:8757` and `http://[::1]:8757` are the default and get no extra sentence: the guide's `http://localhost:8757` reaches the same server. `DEFAULT_ORIGIN` stays as the name of the address that the guide and the skill are written with.
 - `build_prompt`: `BASE_PROMPT` for the default address; otherwise `BASE_PROMPT + "\n\nThe Kiln MCP server is at " + mcp_url(origin) + "."`. The blank line puts the sentence on its own line, so it does not run on from the guide URL.
 
-The two exact strings today (the second for origin `http://localhost:9000`). After the switch in 4.1 both read `… here: https://kiln.tech/agent_install.md`.
+The two exact strings today (the second for origin `http://localhost:9000`). After the switch in 4.1 both read `… here: https://kiln.app/agent_install.md`.
 
 ```
 Install Kiln's app, skill, and MCP following the guide here: https://raw.githubusercontent.com/Kiln-AI/Kiln/main/docs/agent_install.md
@@ -151,9 +151,9 @@ State: three constants set once in the instance script, `origin = app_origin()`,
 ### 4.1 Location and URL
 
 - File: `/docs/agent_install.md`, in the repo's `docs/` folder. Not inside `app/mcp/`, and never served by `kiln_skill`: it is for an agent that does not have the MCP yet.
-- URL now: `https://raw.githubusercontent.com/Kiln-AI/Kiln/main/docs/agent_install.md` (plain text). URL later: `https://kiln.tech/agent_install.md`.
+- URL now: `https://raw.githubusercontent.com/Kiln-AI/Kiln/main/docs/agent_install.md` (plain text). URL later: `https://kiln.app/agent_install.md`.
 - The switch is one commit: change `AGENT_INSTALL_GUIDE_URL` in `connect_agent.ts` and the prompt line in `README.md`. A test (8.2) fails while the two differ. The guide does not contain its own URL, so it does not change. The docs page (section 7) is updated in its own repo.
-- `kiln.tech` should answer that URL with a redirect to the raw GitHub file, or with a copy made at deploy time, so no second file is maintained by hand. Someone with access to the website sets this up; it is a follow-up outside this repo (architecture section 8).
+- `kiln.app` should answer that URL with a redirect to the raw GitHub file, or with a copy made at deploy time, so no second file is maintained by hand. Someone with access to the website sets this up; it is a follow-up outside this repo (architecture section 8).
 
 ### 4.2 The stub skill: single source
 
@@ -185,7 +185,7 @@ curl -s http://localhost:8757/ping
 ```
 
 - The answer `"pong"` means Kiln is running.
-- No answer means Kiln is not running, or not installed. Ask the user to start the Kiln app. If they do not have it, send them to https://kiln.tech/download (macOS, Windows, Linux). Do not install the app yourself. Wait for the user, then check again.
+- No answer means Kiln is not running, or not installed. Ask the user to start the Kiln app. If they do not have it, send them to https://kiln.app/download (macOS, Windows, Linux). Do not install the app yourself. Wait for the user, then check again.
 
 Then check that this version of Kiln has the MCP server:
 
@@ -294,7 +294,7 @@ Every row that is unverified, or verified only from documents or source, is chec
 
 | Detail | Status |
 |---|---|
-| `GET /ping` answers `"pong"`; download link `https://kiln.tech/download` | Verified: `libs/server/kiln_server/server.py:149-157`; `README.md:22,51,71` |
+| `GET /ping` answers `"pong"`; download link `https://kiln.app/download` | Verified: `libs/server/kiln_server/server.py:149-157`; `README.md:22,51,71` |
 | `GET /mcp` answers 405; an older Kiln answers 404 | By design (binding decision; the web host answers a miss with `404.html`). Not run |
 | Claude Code: `claude mcp add --transport http --scope user kiln <url>`, `claude mcp list` | Verified from `--help` of Claude Code 2.1.329. Not run against a live Kiln |
 | Claude Code: `.mcp.json` shape with `type` required; default tool timeout about 28 hours | From the Claude Code docs (research `mcp_session_scoping`). Not run |
@@ -368,8 +368,8 @@ Elsewhere:
 
 ## 7. Docs repo follow-up (`Kiln-AI/docs`, outside this repo)
 
-1. **New page "Connect Your Agent"**, intended URL `https://docs.kiln.tech/docs/connect-your-agent`. Content: what it is; the one prompt; what the agent sets up (MCP server `kiln`, stub skill); `/kiln` (`$kiln` in Codex); manual setup (the URL, and a link to the guide's per-agent notes); a non-default address; Kiln must be running, and the offline message; `save_to_tmpfile` files are on Kiln's machine (functional spec 5.7); no authentication, loopback by default; free, with some functions needing Kiln Pro.
-2. **New page "Kiln and MCP: which is which"** (functional spec 12), intended URL `https://docs.kiln.tech/docs/kiln-and-mcp`. Four entries, each with its purpose and a link: Kiln MCP server; Kiln project tools MCP server (`kiln_mcp`), with "not the way to connect your own agent"; remote and local MCP tool servers; an MCP tool as a task.
+1. **New page "Connect Your Agent"**, intended URL `https://docs.kiln.app/docs/connect-your-agent`. Content: what it is; the one prompt; what the agent sets up (MCP server `kiln`, stub skill); `/kiln` (`$kiln` in Codex); manual setup (the URL, and a link to the guide's per-agent notes); a non-default address; Kiln must be running, and the offline message; `save_to_tmpfile` files are on Kiln's machine (functional spec 5.7); no authentication, loopback by default; free, with some functions needing Kiln Pro.
+2. **New page "Kiln and MCP: which is which"** (functional spec 12), intended URL `https://docs.kiln.app/docs/kiln-and-mcp`. Four entries, each with its purpose and a link: Kiln MCP server; Kiln project tools MCP server (`kiln_mcp`), with "not the way to connect your own agent"; remote and local MCP tool servers; an MCP tool as a task.
 3. Existing page `tools-and-mcp`: a note at the top that links to page 2. Any page that documents `kiln_mcp`: rename to "Kiln project tools MCP server".
 4. When page 1 is live, in this repo: add a "Read the Docs" link to the Connect page (`AppPage` `sub_subtitle` and `sub_subtitle_link`) with its URL, and add it to the README `## Docs` list.
 
@@ -391,7 +391,7 @@ Until page 1 exists, the Connect page has no docs link at all (owner decision): 
 - `app_origin(true)` is `base_url`; `app_origin(false)` is the stubbed origin (`vi.stubGlobal("window", { location: { origin: "http://localhost:9000" } })`, as `lib/agent.test.ts` does).
 - Repo files, read with `node:fs` from the repo root (seven folders above the test file):
   - `README.md` has a line equal to `BASE_PROMPT` and the heading `## Use Kiln from your own agent`.
-  - `agent_install.md` contains the exact stub text of functional spec 9.2 (pinned in the test), `http://localhost:8757/mcp`, `http://localhost:8757/ping`, `https://kiln.tech/download` and the four headings `### Claude Code`, `### Codex`, `### OpenCode`, `### Any other agent`; it has at most 130 lines; it does not contain `AGENT_INSTALL_GUIDE_URL`.
+  - `agent_install.md` contains the exact stub text of functional spec 9.2 (pinned in the test), `http://localhost:8757/mcp`, `http://localhost:8757/ping`, `https://kiln.app/download` and the four headings `### Claude Code`, `### Codex`, `### OpenCode`, `### Any other agent`; it has at most 130 lines; it does not contain `AGENT_INSTALL_GUIDE_URL`.
 
 ### 8.3 `connect_agent/page.test.ts` (jsdom)
 
@@ -417,4 +417,4 @@ To verify during implementation:
 - **The `--help` block.** Paste the real output of `kiln_mcp --help` into the README after the change (section 6).
 - **The page under `vite dev`.** Check by hand that the prompt and the URL name the API port, not the Vite port (3.3).
 
-Owner decisions are in [architecture.md](../architecture.md) section 11. Item 3 there concerns this component: whether the app release waits for the docs page, so that the interim README link never ships. Follow-ups outside this repo or this project are in architecture section 8: the docs pages and their slugs, `kiln.tech/agent_install.md` and then the switch of 4.1, and an icon of its own for the callout (`TerminalIcon` is also the icon of the "Application Logs" row).
+Owner decisions are in [architecture.md](../architecture.md) section 11. Item 3 there concerns this component: whether the app release waits for the docs page, so that the interim README link never ships. Follow-ups outside this repo or this project are in architecture section 8: the docs pages and their slugs, `kiln.app/agent_install.md` and then the switch of 4.1, and an icon of its own for the callout (`TerminalIcon` is also the icon of the "Application Logs" row).

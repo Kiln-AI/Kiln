@@ -112,7 +112,7 @@
     title="Create Prompt"
     subtitle={generator_name}
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/prompts"
+    sub_subtitle_link="https://docs.kiln.app/docs/prompts"
     breadcrumbs={[
       {
         label: "Optimize",

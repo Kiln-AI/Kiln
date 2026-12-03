@@ -1,6 +1,6 @@
 ---
 description: Built a reasoning model, like o3 or R1, for your use case
-online_url: https://docs.kiln.tech/docs/fine-tuning/guide-train-a-reasoning-model
+online_url: https://docs.kiln.app/docs/fine-tuning/guide-train-a-reasoning-model
 ---
 
 # Train a Reasoning Model

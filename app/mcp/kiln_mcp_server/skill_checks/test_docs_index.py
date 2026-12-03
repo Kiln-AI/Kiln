@@ -15,13 +15,13 @@ from kiln_mcp_server.skill_checks.knowledge_schema import BUILD_COMMAND, Problem
 @pytest.mark.parametrize(
     "path, url",
     [
-        ("references/docs/evals.md", "https://docs.kiln.tech/docs/evals"),
+        ("references/docs/evals.md", "https://docs.kiln.app/docs/evals"),
         (
             "references/docs/guides/fine-tuning.md",
-            "https://docs.kiln.tech/docs/guides/fine-tuning",
+            "https://docs.kiln.app/docs/guides/fine-tuning",
         ),
-        ("references/docs/guides/README.md", "https://docs.kiln.tech/docs/guides"),
-        ("references/docs/README.md", "https://docs.kiln.tech/docs/"),
+        ("references/docs/guides/README.md", "https://docs.kiln.app/docs/guides"),
+        ("references/docs/README.md", "https://docs.kiln.app/docs/"),
     ],
 )
 def test_online_url_for(path, url):
@@ -52,9 +52,9 @@ Copies of Kiln's public help pages. When you point the user at a page, give them
 
 | Article | Public URL | What it covers |
 |---|---|---|
-| [Evals](references/docs/evals.md) | https://docs.kiln.tech/docs/evals | Measure quality with evals \\| judges. |
-| [Guides \\| all](references/docs/guides/README.md) | https://docs.kiln.tech/docs/guides |  |
-| [notes](references/docs/notes.md) | https://docs.kiln.tech/docs/notes |  |
+| [Evals](references/docs/evals.md) | https://docs.kiln.app/docs/evals | Measure quality with evals \\| judges. |
+| [Guides \\| all](references/docs/guides/README.md) | https://docs.kiln.app/docs/guides |  |
+| [notes](references/docs/notes.md) | https://docs.kiln.app/docs/notes |  |
 """
 
 

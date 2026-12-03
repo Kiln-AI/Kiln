@@ -1,6 +1,6 @@
 ---
 description: You can connect Kiln Evals to existing agents on any platform, using MCP
-online_url: https://docs.kiln.tech/docs/tools-and-mcp/connect-to-existing-agents
+online_url: https://docs.kiln.app/docs/tools-and-mcp/connect-to-existing-agents
 ---
 
 # Connect to Existing Agents

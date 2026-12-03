@@ -2,7 +2,7 @@
 description: >-
   Prompt generators build prompts for you combing best practices and data from
   your dataset
-online_url: https://docs.kiln.tech/docs/prompts/prompt-generators
+online_url: https://docs.kiln.app/docs/prompts/prompt-generators
 ---
 
 # Prompt Generators

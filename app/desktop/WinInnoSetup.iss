@@ -3,9 +3,9 @@
 
 #define MyAppPath "build\dist\Kiln"
 #define MyAppName "Kiln"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
 #define MyAppPublisher "Chesterfield Laboratories Inc"
-#define MyAppURL "https://kiln.tech"
+#define MyAppURL "https://kiln.app"
 #define MyAppExeName "Kiln.exe"
 
 [Setup]

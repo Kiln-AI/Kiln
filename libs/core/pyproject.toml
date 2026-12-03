@@ -82,7 +82,7 @@ requires-python = ">=3.11"
 exclude-newer = "7 days"
 
 [project.urls]
-Homepage = "https://kiln.tech"
+Homepage = "https://kiln.app"
 Repository = "https://github.com/Kiln-AI/kiln"
 Documentation = "https://kiln-ai.github.io/Kiln/kiln_core_docs/kiln_ai.html"
 Issues = "https://github.com/Kiln-AI/kiln/issues"

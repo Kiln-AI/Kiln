@@ -1,7 +1,7 @@
 ---
 description: Building Agentic AI systems has never been easier
 icon: circle-nodes
-online_url: https://docs.kiln.tech/docs/agents
+online_url: https://docs.kiln.app/docs/agents
 ---
 
 # Agents
@@ -118,4 +118,4 @@ Agents maintain state over steps, letting them make progress towards their goals
 
 Currently Kiln maintains memory simply through the message history. See the [context management](references/docs/agents.md#context-management) section above for how to use Kiln subtasks to compress memory, summarizing many subtask messages into a shorter summaries in the main-task history.
 
-We're exploring additional memory management options in Kiln. If you have requests, please let us know on the [Discord](https://kiln.tech/discord)!
+We're exploring additional memory management options in Kiln. If you have requests, please let us know on the [Discord](https://kiln.app/discord)!

@@ -47,6 +47,16 @@ function function_body(signature: string): string {
   return region(signature, "\n  }")
 }
 
+// Asserts both anchors are in `text`, `first` before `second`. A bare
+// indexOf comparison passes when an anchor is missing, because -1 sorts first.
+function expect_in_order(text: string, first: string, second: string): void {
+  const first_at = text.indexOf(first)
+  const second_at = text.indexOf(second)
+  expect(first_at, `missing: ${first}`).toBeGreaterThan(-1)
+  expect(second_at, `missing: ${second}`).toBeGreaterThan(-1)
+  expect(first_at).toBeLessThan(second_at)
+}
+
 // How many times a symbol is named on the page — the entrance count for a
 // drive function (its own definition plus its legitimate callers).
 function mentions(symbol: string): number {
@@ -256,9 +266,9 @@ describe("single entrance to the drive", () => {
     const submit = function_body("async function submit_drive_settings() {")
     expect(submit).toContain("on_drive_multi_turn()")
     expect(submit).toContain("on_drive_single_turn()")
-    // Each arm's drive function is named exactly twice on the page: its own
-    // definition and that submit's call. A third mention is a second
-    // entrance — a run the user was never shown the lanes or the cost of.
+    // Each arm's drive function is named only by its own definition and that
+    // submit's call. Any other mention is a second entrance — a run the user
+    // was never shown the lanes or the cost of.
     expect(mentions("on_drive_multi_turn")).toBe(2)
     expect(mentions("on_drive_single_turn")).toBe(2)
   })
@@ -302,7 +312,10 @@ describe("the turns knob", () => {
   // that only exist when there are conversations to run.
   const multi_turn_branch = (() => {
     const start = drive_settings_dialog.indexOf("{#if is_multi_turn}")
-    const end = drive_settings_dialog.indexOf("{:else}", start)
+    const end = drive_settings_dialog.indexOf(
+      "{:else if !grounds_single_turn}",
+      start,
+    )
     if (start < 0 || end < 0) {
       throw new Error("the drive dialog's arm branch was not found")
     }
@@ -311,7 +324,9 @@ describe("the turns knob", () => {
   // The single-turn half of the same branch, so the negatives below are about
   // THIS dialog's other arm rather than the whole page.
   const single_turn_branch = (() => {
-    const start = drive_settings_dialog.indexOf("{:else}")
+    const start = drive_settings_dialog.indexOf(
+      "{:else if !grounds_single_turn}",
+    )
     const end = drive_settings_dialog.indexOf("{/if}", start)
     if (start < 0 || end < 0) {
       throw new Error("the drive dialog's single-turn arm was not found")
@@ -385,8 +400,10 @@ describe("the turns knob", () => {
     // the stepper re-quotes the run before the user spends on it, even though
     // nothing is committed until submit.
     const dialog = normalize(drive_settings_dialog)
-    expect(dialog.indexOf("Max turns per conversation")).toBeLessThan(
-      dialog.indexOf("warning_message={drive_cost_message}"),
+    expect_in_order(
+      dialog,
+      "Max turns per conversation",
+      "warning_message={drive_cost_message}",
     )
     expect(contains("turns_per_case: staged_drive_turns_per_case,")).toBe(true)
     expect(
@@ -488,18 +505,15 @@ describe("Generation Settings dialog", () => {
         'info_description="Stands in for a real user in each test conversation. Your agent replies to it."',
       ),
     ).toBe(true)
-    expect(contains('label="Model that writes the user\'s messages"')).toBe(
-      true,
-    )
+    expect(contains('<SettingsHeader title="Synthetic User"')).toBe(true)
     expect(
       contains(
-        'model_info_description="Writes the input for each dataset item. Your run config then produces the output that the judge scores."',
+        'subtitle="Writes the input for each dataset item. Your run config then produces the output that the judge scores."',
       ),
     ).toBe(true)
-    // The lane writes the input half of each dataset item; the output comes
-    // from the run config the eval is about, so the label says which of the
-    // two this model is.
-    expect(contains('model_label="Input Generation Model"')).toBe(true)
+    // The section title says which lane the short "Model" label belongs to.
+    expect(contains('<SettingsHeader title="Input Generation"')).toBe(true)
+    expect(contains('model_label="Model"')).toBe(true)
   })
 
   it("gives the input generator the same control synthetic data generation uses", () => {
@@ -595,13 +609,9 @@ describe("Generation Settings dialog", () => {
   })
 
   it("names the judge lane once and explains it per arm", () => {
-    expect(contains('label="Judge Model"')).toBe(true)
-    expect(
-      contains(`"Checks each conversation against your eval's criteria."`),
-    ).toBe(true)
-    expect(contains(`"Checks each result against your eval's criteria."`)).toBe(
-      true,
-    )
+    expect(contains('<SettingsHeader title="Judge"')).toBe(true)
+    expect(contains(`"Grades each conversation against your eval."`)).toBe(true)
+    expect(contains(`"Grades each result against your eval."`)).toBe(true)
   })
 
   it("puts the cost warning immediately before the submit", () => {
@@ -723,10 +733,8 @@ describe("Refine Plan dialog", () => {
   })
 
   it("sends the committed steer, never the dialog's draft", () => {
-    const request = region(
-      "compose_plan_guidance(",
-      "count: planned_count(batch_size),",
-    )
+    // Both arms' guidance is built in plan_guidance.
+    const request = function_body("async function plan_guidance(")
     expect(request).toMatch(/\bpending_plan_steer\b/)
     expect(request).not.toMatch(/(?<!pending_)\bplan_steer\b/)
   })
@@ -736,15 +744,13 @@ describe("Refine Plan dialog", () => {
     // returns before the clear below, so Retry re-sends what was asked for.
     const plan = function_body("async function on_plan_batch() {")
     expect(plan).toContain('pending_plan_steer = ""')
-    expect(
-      plan.indexOf("batch_plan = { prompts, summary: data.summary }"),
-    ).toBeLessThan(plan.indexOf('pending_plan_steer = ""'))
+    expect_in_order(plan, "batch_plan = planned", 'pending_plan_steer = ""')
   })
 
   it("discards a picked size when the dialog closes without submitting", () => {
     // The picker is a DRAFT, like the steer beside it: the size that plans and
     // that the save deals by only changes on a submit.
-    expect(function_body("function open_new_plan_dialog() {")).toContain(
+    expect(function_body("async function open_new_plan_dialog() {")).toContain(
       "staged_batch_size = { ...batch_size }",
     )
     expect(function_body("function discard_plan_steer_draft() {")).toContain(
@@ -752,6 +758,30 @@ describe("Refine Plan dialog", () => {
     )
     expect(function_body("function submit_new_plan() {")).toContain(
       "batch_size = { ...staged_batch_size }",
+    )
+  })
+
+  it("counts only grounded cases as ready while grounding", () => {
+    // A dropped case is finished but not ready: it moves the bar, not the
+    // count, so a run can't end on "20 of 20 ready" with 5 dropped.
+    const ready =
+      "value={grounding_checked - grounding_dropped} bar_value={grounding_checked}"
+    expect(normalized.split(ready).length - 1).toBe(2)
+    expect(mentions(" value={grounding_checked}")).toBe(0)
+  })
+
+  it("reads the Data Guide again before a new plan", () => {
+    // The header's Data Guide button can change the guide while a plan is on
+    // screen; a new plan must not be drafted under the copy loaded earlier.
+    const open = function_body("async function open_new_plan_dialog() {")
+    expect_in_order(
+      open,
+      "await refresh_data_guide()",
+      "use_data_guide_draft = use_data_guide",
+    )
+    // The refresh must not cancel other requests through the copilot signal.
+    expect(function_body("async function refresh_data_guide()")).not.toContain(
+      "new_copilot_abort_signal",
     )
   })
 
@@ -802,15 +832,16 @@ describe("the run config the eval is written against", () => {
   it("drives the config the entry page chose over the task default", () => {
     // The questions, the judge and the generated data were all authored
     // against that config, so driving the task default instead would produce
-    // eval data for a different agent than the one the eval describes.
+    // eval data for a different agent than the one the eval describes. The
+    // order itself is pick_target_run_config's, tested in plan_flow.test.ts.
     const body = normalize(resolve)
     expect(body).toContain(
-      "const chosen_config = chosen_by_user ?? default_match ?? run_configs[0]",
+      "const picked = pick_target_run_config( run_configs, target_run_config_id, task.default_run_config_id, )",
     )
     // The no-default notice names a config the user did not pick. An explicit
     // choice is not a fallback, so it must not raise it.
     expect(body).toContain(
-      "fallback_run_config_name = chosen_by_user || default_match ? null : chosen_config.name",
+      "fallback_run_config_name = picked.is_fallback ? chosen_config.name : null",
     )
   })
 
@@ -818,7 +849,9 @@ describe("the run config the eval is written against", () => {
     // Driving the task default instead would generate eval data for an agent
     // this eval does not describe, and say nothing about it.
     const body = normalize(resolve)
-    expect(body).toContain("if (target_run_config_id && !chosen_by_user) {")
+    expect(body).toContain(
+      'if (!picked) { generation_error = "The run config this eval was written against is no longer on the task.',
+    )
     expect(body).toContain("return null")
   })
 
@@ -880,8 +913,9 @@ describe("progress screens carry their counts under the bar, never in a string",
   })
 
   it("routes every waiting screen's bar through the one readout component", () => {
-    // Minting, both drive arms, both claims gates, and the re-check.
-    expect(normalized.split("<ProgressCount").length - 1).toBe(6)
+    // Minting, grounding on each arm, both drive arms, both claims gates,
+    // and the re-check.
+    expect(normalized.split("<ProgressCount").length - 1).toBe(8)
   })
 
   it("counts the cases dropped from the review on both claims gates", () => {
@@ -1131,7 +1165,7 @@ describe("wizard step copy", () => {
 // output and its way out runs through the plan.
 describe("the stopped-drive screen", () => {
   const stop_step = region(
-    "{#if show_plan_approval && batch_plan}",
+    "{#if drive_stop && is_partial_stop(drive_stop)}",
     "{:else if !generation_loading",
   )
   const partial_branch = stop_step.slice(0, stop_step.indexOf("{:else}"))
@@ -1218,5 +1252,389 @@ describe("the stopped-drive screen", () => {
     expect(shortcut).toContain("event.preventDefault() return }")
     expect(shortcut).not.toContain("on_continue_with_survivors()")
     expect(shortcut).not.toContain("open_drive_settings()")
+  })
+})
+
+// ── Builds whose run config reaches an OpenEnv server ─────────────────────
+//
+// Every case is checked against the server before it is driven. The flow's
+// logic lives in grounding_flow.ts and its tests; these pin the page wiring.
+describe("grounding a build's cases in its OpenEnv server", () => {
+  const drive = function_body("async function on_drive_multi_turn() {")
+  const resolve_cases = function_body("async function cases_for_plan(")
+
+  it("asks for a tool-calling Eval Planning model on an OpenEnv build, apart from the judge", () => {
+    const d = normalize(drive_settings_dialog)
+    expect(d).toContain(
+      '{#if build_openenv_server_id !== null} <SettingsHeader title="Eval Planning"',
+    )
+    expect(d).toContain("requires_tool_support: true,")
+    expect(d).not.toContain(
+      "requires_tool_support: build_openenv_server_id !== null,",
+    )
+  })
+
+  it("grounds freshly generated cases after generating them, before driving", () => {
+    const generating = resolve_cases.indexOf(
+      "generated_cases_for_plan(approved_prompts)",
+    )
+    const grounding = resolve_cases.indexOf(
+      'generation_phase = "grounding_cases"',
+    )
+    expect(generating).toBeGreaterThan(0)
+    expect(grounding).toBeGreaterThan(generating)
+    expect_in_order(
+      drive,
+      "await cases_for_plan(",
+      'generation_phase = "running_pipeline"',
+    )
+  })
+
+  it("reuses the grounded set only for the same server, model, thinking level and guide", () => {
+    expect(normalize(resolve_cases)).toContain(
+      "reusable_grounded_cases( cached_grounded_cases, approved_prompts, spec_text(), grounding_key, )",
+    )
+    expect(normalize(drive)).toContain(
+      "const grounding_model: GroundingModel = { ...(grounding_lane_model ?? chosen_judge_model), thinking_level: grounding_lane_model ? grounding_thinking_level : judge_thinking_level, }",
+    )
+    expect(normalize(drive)).toContain(
+      "grounding_model: model_choice_key(grounding_model), data_guide: grounding_guide_text,",
+    )
+  })
+
+  it("grounds the cached generated cases rather than generating again", () => {
+    // A grounding failure or a judge change misses the grounded set only:
+    // the generated cases are cached on plan and spec alone.
+    const generated = normalize(
+      function_body("async function generated_cases_for_plan("),
+    )
+    expect(generated).toContain(
+      "reusable_cached_cases( cached_su_cases, approved_prompts, spec_text(), )",
+    )
+    expect(normalize(resolve_cases)).toContain(
+      "const cases = grounding_key && !is_multi_turn ? plan_row_cases(approved_prompts) : await generated_cases_for_plan(approved_prompts)",
+    )
+  })
+
+  it("never looks a build up without an OpenEnv tool", () => {
+    expect(function_body("async function ensure_openenv_server(")).toContain(
+      "if (!tool_ids.some(is_openenv_tool_id)) return null",
+    )
+  })
+
+  it("drives the cases that fit, keeping the drops with the grounded set", () => {
+    const r = normalize(resolve_cases)
+    expect(r).toContain(
+      "if ( stops_after_grounding( outcome.grounded.length, outcome.drops.length, approved_prompts.length, ) ) { grounding_stop = { drops: outcome.drops, planned: approved_prompts.length, fit: outcome.grounded.length, } return null }",
+    )
+    // The stop comes before the grounded set is cached and returned, so a
+    // batch Refine Plan would discard is never driven or judged.
+    expect_in_order(r, "grounding_stop = {", "cached_grounded_cases = {")
+    expect(r).toContain(
+      "return { cases: outcome.grounded, grounding_drops: outcome.drops.length }",
+    )
+    expect(r).toContain(
+      "grounding_dropped: outcome.drops.length, drops: outcome.drops, drops_notice_seen: false,",
+    )
+    // A grounding stop comes before anything is committed, so the previous
+    // drive's results stay as they were.
+    const d = normalize(drive)
+    expect(d).toContain("if (resolved === null) return")
+    expect_in_order(d, "await cases_for_plan(", "drive_committed = true")
+    // The drops count as planned-for, not failed, so no stop screen follows.
+    expect(d).toContain(
+      "planned_cases = approved_prompts.length - drive_grounding_drops",
+    )
+  })
+
+  it("measures the Dropped Cases dialog against the approved plan while grounding", () => {
+    // Case generation can send fewer cases to grounding than were approved.
+    expect(
+      contains(
+        "show_dropped_cases( grounding_dropped, grounding_unchecked, planned_total, )",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "show_dropped_cases( grounding_dropped, grounding_unchecked, grounding_total, )",
+      ),
+    ).toBe(false)
+  })
+
+  it("shows the checking progress with the dropped count", () => {
+    expect(contains('noun="cases ready"')).toBe(true)
+    expect(contains('failed_label="dropped"')).toBe(true)
+    expect(contains("Preparing Your Test Cases")).toBe(true)
+  })
+
+  it("sends Step 4 back to planning when too little of the plan fit", () => {
+    expect(
+      contains(
+        "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} unchecked={grounding_stop.drops.filter(is_unchecked_drop).length} noun={planned_noun}",
+      ),
+    ).toBe(true)
+    expect(
+      contains("open_refine_plan_after_drops(grounding_stop.drops)}"),
+    ).toBe(true)
+    // The plan, its Continue and the keyboard's forward action all stand
+    // down while it shows.
+    expect(
+      normalize(
+        region("$: show_plan_approval =", "claims_gate_error === null"),
+      ),
+    ).toContain("grounding_stop === null")
+    expect(
+      contains(
+        "{:else if !generation_loading && !generation_error && !grounding_stop &&",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "} else if (!generation_error && !claims_gate_error && !grounding_stop) {",
+      ),
+    ).toBe(true)
+  })
+
+  it("opens Refine Plan with the drops and the same steer", () => {
+    const refine = normalize(
+      function_body("function open_refine_plan_after_drops("),
+    )
+    expect(refine).toContain("refine_from_drops = drops")
+    expect(refine).toContain("plan_steer = landed_plan_steer")
+    expect(refine).toContain("void open_new_plan_dialog()")
+    expect(
+      contains(
+        "$: new_plan_warning = refine_from_drops ? refine_after_drops_confirm({",
+      ),
+    ).toBe(true)
+  })
+
+  describe("the review's dropped-conversations warning", () => {
+    it("shows on the review start screen for the set the batch was driven from", () => {
+      const due = normalize(region("$: notice_drops =", "    : null"))
+      expect(due).toContain('current_step === "review"')
+      expect(due).toContain(
+        "dropped_notice_drops(cached_grounded_cases, driven_prompts_json)",
+      )
+      expect(
+        contains("$: review_has_drops = (notice_drops?.length ?? 0) > 0"),
+      ).toBe(true)
+      expect(
+        contains(
+          "{:else if !review_intro_dismissed || review_has_drops} <ReviewIntro",
+        ),
+      ).toBe(true)
+      expect(
+        contains(
+          "dropped_count={notice_drops?.length ?? 0} planned_count={driven_plan_size} on_dropped_click={() => show_dropped_cases( notice_drops?.length ?? 0, notice_drops?.filter(is_unchecked_drop).length ?? 0, driven_plan_size, )}",
+        ),
+      ).toBe(true)
+    })
+
+    it("is marked seen on Continue and on Refine Plan, on the drafted grounded set", () => {
+      expect(
+        normalize(function_body("function mark_dropped_notice_seen() {")),
+      ).toContain(
+        "cached_grounded_cases = { ...cached_grounded_cases, drops_notice_seen: true, }",
+      )
+      expect(normalize(function_body("function start_review() {"))).toContain(
+        "mark_dropped_notice_seen()",
+      )
+      const refine = normalize(
+        function_body("function refine_plan_from_notice() {"),
+      )
+      expect(refine).toContain("mark_dropped_notice_seen()")
+      expect_in_order(
+        refine,
+        "history.back()",
+        "open_refine_plan_after_drops(drops)",
+      )
+      expect(contains("on_refine_plan={refine_plan_from_notice}")).toBe(true)
+    })
+  })
+
+  // The dropped cases guide only the plan their Refine Plan starts. A failed
+  // plan leaves them in place for the error screen's Retry, which re-tries
+  // that plan; any other new plan must not inherit them.
+  describe("the dropped cases a Refine Plan adds to the plan", () => {
+    const clear = "pending_retry_drops = []"
+
+    it("are cleared once a plan lands, not when one starts", () => {
+      const plan = function_body("async function on_plan_batch() {")
+      expect_in_order(plan, "batch_plan = planned", clear)
+    })
+
+    it("are cleared when the user leaves the step", () => {
+      expect(function_body("function sync_step_from_history(")).toContain(clear)
+    })
+
+    it("are cleared by Refine Plan unless it opened because of drops", () => {
+      expect(function_body("function submit_new_plan() {")).toContain(
+        "pending_retry_drops = refine_from_drops ?? []",
+      )
+    })
+
+    it("survive the error screen's Retry of a failed plan", () => {
+      expect(
+        function_body("function on_continue_from_generate_step() {"),
+      ).not.toContain("pending_retry_drops")
+    })
+  })
+
+  it("adds the reset arguments and dropped cases sections to the plan", () => {
+    const guidance = normalize(function_body("async function plan_guidance("))
+    expect(guidance).toContain("reset_arguments_section(")
+    expect(guidance).toContain("dropped_cases_section(pending_retry_drops)")
+    const guide = "data_guide_section(use_data_guide ? data_guide_text : null)"
+    expect_in_order(guidance, "reset_arguments_section(", guide)
+    expect_in_order(guidance, guide, "dropped_cases_section(")
+    expect(guidance).toContain("const openenv = openenv_server_id !== null")
+    expect(guidance).toContain(
+      "multiturn_plan_guidance(spec_text(), { openenv }) : single_turn_plan_guidance(spec_text(), { openenv }),",
+    )
+    expect(guidance).toContain("pending_plan_steer,")
+  })
+
+  describe("on a single-turn build", () => {
+    const single_drive = function_body(
+      "async function on_drive_single_turn() {",
+    )
+
+    it("runs grounded cases as its inputs instead of minting them", () => {
+      const d = normalize(single_drive)
+      expect(d).toContain(
+        "const openenv_server_id = await ensure_openenv_server( drive_config.tool_ids, )",
+      )
+      expect(d).toContain(
+        "items = single_turn_items_from_cases(resolved.cases) planned_inputs -= resolved.grounding_drops",
+      )
+      expect_in_order(d, "await cases_for_plan(", "drive_committed = true")
+      expect(d).toContain("...single_turn_pipeline_inputs(drive_plan.items),")
+    })
+
+    it("asks for no input generation model when it grounds its inputs", () => {
+      expect(
+        contains(
+          '{:else if !grounds_single_turn} <SettingsHeader title="Input Generation"',
+        ),
+      ).toBe(true)
+      expect(
+        contains(
+          "$: grounds_single_turn = !is_multi_turn && build_openenv_server_id !== null",
+        ),
+      ).toBe(true)
+    })
+
+    it("saves each input's episode and guidance with the server", () => {
+      expect(
+        contains("openenv_server_id: grounded_server_id(trace_claims),"),
+      ).toBe(true)
+      expect(contains("openenv_reset: tc.openenv_reset ?? null,")).toBe(true)
+    })
+
+    it("shows the checking progress in inputs", () => {
+      expect(contains('noun="inputs ready"')).toBe(true)
+    })
+  })
+
+  it("passes each case's guidance to the claims build and the re-judge", () => {
+    expect(contains("judge_guidance: tc.judge_guidance ?? null,")).toBe(true)
+    expect(
+      contains("judge_guidance: rejudge_guidance(entries.map((e) => e.i)),"),
+    ).toBe(true)
+  })
+
+  it("saves the server the cases were grounded in", () => {
+    expect(
+      contains("openenv_server_id: grounded_server_id(driven_cases),"),
+    ).toBe(true)
+  })
+
+  it("keeps the server lookup across a reload, but reads the brief afresh", () => {
+    const mirror = normalize(
+      region("$: current_draft = draft_ready", "    : null"),
+    )
+    expect(mirror).toContain("openenv_server_lookup,")
+    expect(mirror).not.toContain("reset_arguments_brief")
+    expect(mirror).toContain("landed_plan_steer,")
+    expect(mirror).toContain("cached_grounded_cases,")
+  })
+})
+
+describe("the task's Data Guide on a multi-turn build", () => {
+  it("offers the guide on multi-turn too, and writes it in a dialog", () => {
+    expect(
+      normalize(function_body("async function plan_or_offer_data_guide(")),
+    ).not.toContain("if (is_multi_turn)")
+    expect(normalize(function_body("function set_up_data_guide("))).toContain(
+      "if (is_multi_turn) { data_guide_text_dialog?.show(legacy_guide_prefill) return }",
+    )
+    expect(contains("on_saved={on_multi_turn_guide_saved}")).toBe(true)
+  })
+
+  it("plans under the guide once it is saved", () => {
+    const saved = normalize(
+      function_body("function on_multi_turn_guide_saved("),
+    )
+    expect(saved).toContain("use_data_guide = data_guide_text !== null")
+    expect(saved).toContain("if (data_guide_text !== null) on_plan_batch()")
+  })
+
+  it("offers the guide's own words on multi-turn", () => {
+    expect(
+      contains(
+        "{...is_multi_turn ? { description_paragraphs: MULTI_TURN_GUIDE_OFFER } : {}}",
+      ),
+    ).toBe(true)
+  })
+
+  it("no longer asks who uses the agent in Generation Settings", () => {
+    expect(contains('label="Who uses this agent"')).toBe(false)
+  })
+
+  it("links the task's guide from the page header when there is one", () => {
+    expect(
+      contains(
+        '...(data_guide_text !== null ? [ { label: "Data Guide", href: with_data_guide_caller( `/generate/${project_id}/${task_id}/data_guide`, "builder", ), }, ] : []),',
+      ),
+    ).toBe(true)
+  })
+})
+
+describe("a task with a JSON input schema on an OpenEnv build", () => {
+  it("grounds it like any single-turn task: the grounding agent writes JSON inputs", () => {
+    expect(
+      normalize(function_body("async function on_drive_single_turn() {")),
+    ).not.toContain("task?.input_json_schema")
+  })
+})
+
+describe("Generation Settings summary", () => {
+  it("opens on a summary of the lanes, with Customize in the value column", () => {
+    const d = normalize(drive_settings_dialog)
+    expect(d).toContain(
+      '...drive_settings_summary, { name: "", value: "", use_custom_slot: true },',
+    )
+    expect(d).toContain("on:click={() => (drive_settings_customizing = true)}")
+    expect(d).toContain("class:hidden={!drive_settings_customizing}")
+    expect(contains('name: "Eval Planning Model"')).toBe(true)
+    expect(
+      contains(
+        "value: `Max ${staged_turns_per_case} turns, ${lane_summary(su_model_combined)}`",
+      ),
+    ).toBe(true)
+  })
+
+  it("starts each visit on the summary, and shows the form on a refused submit", () => {
+    expect(
+      contains(
+        "staged_turns_per_case = turns_per_case drive_settings_customizing = false",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "drive_settings_customizing = true drive_settings_error = new KilnError(",
+      ),
+    ).toBe(true)
   })
 })

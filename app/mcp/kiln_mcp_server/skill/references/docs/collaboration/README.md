@@ -1,7 +1,7 @@
 ---
 description: How to collaborate with your team using Kiln
 icon: people-arrows
-online_url: https://docs.kiln.tech/docs/collaboration
+online_url: https://docs.kiln.app/docs/collaboration
 ---
 
 # Collaboration
@@ -63,7 +63,7 @@ There are several downsides/risks if you try to run as service:
 
 The solution is just to have each user run Kiln locally on their own machine and collaborate using the two mechanisms above. It's quite easy and there are no compromises:
 
-* We support all major platforms: Mac, Windows and Linux. Each has a user-friendly [installer](https://kiln.tech/download).
+* We support all major platforms: Mac, Windows and Linux. Each has a user-friendly [installer](https://kiln.app/download).
 * You don't need to co-locate Kiln and your LLM/GPU servers. You can still connect Kiln to LLM services on another machine by setting a custom URL. See [AI Provider Setup](references/docs/models-and-ai-providers.md) for details.
 * Kiln doesn't require a GPU and uses minimal system resources (CPU, memory).
 * Kiln can work offline, and instantly. No network lag.

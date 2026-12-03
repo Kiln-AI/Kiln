@@ -1,7 +1,7 @@
 ---
 description: Powerful tools to measure and optimize your AI systems
 icon: list-check
-online_url: https://docs.kiln.tech/docs/evals-and-specs
+online_url: https://docs.kiln.app/docs/evals-and-specs
 ---
 
 # Evals
@@ -19,7 +19,7 @@ Kiln has two powerful ways to build evals that ensure your AI systems perform as
 
 * [Eval Builder Guide](references/docs/evals-and-specs/specifications.md): build an eval, synthetic data, and align your judge in one interactive flow
 * [Evals 101](references/docs/evals-and-specs/evaluations.md): build your first eval start to finish&#x20;
-* [Many Small Evals Beat One Big Eval](https://kiln.tech/blog/you_need_many_small_evals_for_ai_products): Blog post which walks through how to setup eval tooling, and how to create an eval culture on your team.
+* [Many Small Evals Beat One Big Eval](https://kiln.app/blog/you_need_many_small_evals_for_ai_products): Blog post which walks through how to setup eval tooling, and how to create an eval culture on your team.
 * [Evaluate RAG Accuracy](references/docs/evals-and-specs/evaluate-rag-accuracy-q-and-a-evals.md): Kiln can generate custom Q\&A evals which test your RAG with knowledge from your documents
 * [Evaluate Tool Use](references/docs/evals-and-specs/evaluate-appropriate-tool-use.md): ensure your agents are using the right tools, at the right time, with the right parameters with tool use evals
 * [Use Kiln Evals on External Agents](references/docs/tools-and-mcp/connect-to-existing-agents.md): If you've built agents in another platform, you can still evaluate them in Kiln using our MCP connectors.

@@ -372,7 +372,7 @@
   title="Custom Models"
   subtitle="Add models from your connected AI providers"
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/models-and-ai-providers"
+  sub_subtitle_link="https://docs.kiln.app/docs/models-and-ai-providers"
   breadcrumbs={get_breadcrumbs()}
   action_buttons={user_models && user_models.length > 0
     ? [

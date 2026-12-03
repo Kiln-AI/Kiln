@@ -203,7 +203,7 @@ describe("Settings +page.svelte — section structure", () => {
       },
       {
         label: "Docs & Getting Started",
-        href: "https://docs.kiln.tech",
+        href: "https://docs.kiln.app",
         tag: "A",
         external: true,
       },
