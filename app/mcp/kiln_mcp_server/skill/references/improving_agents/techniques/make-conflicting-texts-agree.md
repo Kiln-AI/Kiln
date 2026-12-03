@@ -17,8 +17,7 @@ cost: low
 
 The smell
 [Conflicting requirements](references/improving_agents/smells/conflicting-requirements.md) is
-confirmed, and it is known which text wins. One of these conditions tells
-you:
+confirmed, and one of these conditions holds:
 
 - **One text is clearly stale.** It names a tool, a field or a step that
   the run config does not have, or the other text replaces it by name.
@@ -27,17 +26,17 @@ you:
   of the task's instruction.
 - **The user said which one wins.** The answer is in your input
   `owner_answers`.
+- **The user allowed a policy experiment.** For an unanswered question,
+  Kiln Harness Tuner may test a general interpretation when comparable train
+  labels consistently support it and it fits explicit directions.
 
 It helps most when the traces show the split: on requests of one kind,
 some runs follow one text and some follow the other.
 
 ## When not to use
 
-- **Neither text is clearly stale or secondary, and the user did not
-  answer.** The choice is then the user's policy. Do not choose. The run
-  asks the user before the first wave. With no answer, both texts stay,
-  and the report lists the question. An experiment that keeps the side with the
-  higher train score makes an eval decide the user's policy.
+- **The choice is still unclear.** With no answer, permission or consistent
+  evidence for a policy experiment, keep the conservative default.
 - **The two texts apply to different cases.** A general rule and its
   stated exception do not conflict.
 - **The requirement that loses is what an eval scores.** Then the problem
@@ -64,7 +63,9 @@ clones or wraps the tool whose description or response loses.
 1. **Write down the requirement that wins, and its source**: the text that
    states it, or the user's answer. An owner's answer is the user's
    policy. State it in the harness in the user's sense, and name the
-   answer as the source of the rule.
+   answer as the source of the rule. For a permitted experiment on an
+   unanswered question, record the train evidence in the hypothesis. Keep
+   the question open.
 2. **Change the text that loses.** Remove the sentence, or rewrite it so
    that it agrees. Do not keep both sentences and add a third that says
    "ignore the rule above": the agent then reads three texts.
@@ -107,8 +108,8 @@ Keep it. When the conflict was confirmed and no eval fell, the harness
 states the requirement one time, and the behaviour on that case does not
 depend on chance. When an eval fell, read the failing traces: the text
 that lost carried something that the agent needs, or the winner was the
-wrong choice. When Kiln Harness Tuner chose the winner with no answer from the
-owner, record the question for the user.
+wrong choice. A tie does not confirm a policy hypothesis for an unanswered
+question.
 
 ## Priors
 

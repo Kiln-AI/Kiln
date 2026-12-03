@@ -162,7 +162,10 @@ flowchart TD
    that changes least. Before wave 1, the app shows the open ones, one at a
    time, with "Other" for an answer in your own words, and waits up to 10
    minutes. A run with no app, or with `--no-interaction`, does not wait:
-   each question takes its default. Each question and its answer stay in
+   each question stays open. By default the planner uses its conservative
+   option. With `--use-train-labels-for-open-questions`, consistent train
+   labels can support testing a general rule within your guidance and
+   answers. Only your reply answers the question. The questions stay in
    memory, so the next run on the task asks only what is still open. The
    report's `## Questions for the owner (code-computed)` section lists them.
 2. **Plan.** The planner agent reads memory: the issues (the smell issues

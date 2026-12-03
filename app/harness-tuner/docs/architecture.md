@@ -1423,7 +1423,7 @@ resubmit them unchanged once the question is answered.
 | a smell detector raising | that detector is skipped (`smell_detector_failed`); the others run. A run config that cannot be read skips them all (`smell_detection_skipped`) |
 | the baseline reviewer failing, timing out or turned off | the run goes on with the code detections. The event `baseline_review_skipped` gives the reason, and the report states it |
 | the owner questions step raising, or a write of its records failing | the run goes on (`owner_questions_skipped`, `owner_question_write_failed`, `owner_answer_write_failed`). A question that was not written still reaches this run's planner; a later run does not find it |
-| no answer from the owner (no display that can ask, `--no-interaction`, Esc, the wait over, the app closed) | each question takes its default option. The record stays `OPEN: `, the planner gets it in `open_owner_questions`, and the report lists it |
+| no answer from the owner (no display that can ask, `--no-interaction`, Esc, the wait over, the app closed) | each question uses its conservative fallback unless the owner opts in to testing interpretations supported by consistent train labels. The record stays `OPEN: `, the planner gets it in `open_owner_questions`, and the report lists it |
 | the knowledge skill unreadable at run time | detections and findings are kept unchecked (`knowledge_unreadable`); a finding whose id does not fit a memory tag is dropped |
 | a smell id that is not a smell document | the detection or the finding is dropped (`smell_unknown`) |
 | the earlier smell issues unreadable, or a close write failing | every issue of the failed read stays open (`smell_issue_check_skipped`); a failed write keeps that one issue open, and `smell_issues_checked` names it with the reason |
@@ -3285,8 +3285,14 @@ asks nothing: each question is recorded as open.
 with the effect of the chosen option, or the owner's own words.
 `BatchPlanInput.open_owner_questions`: each question with no answer, and
 its default. The planner's skill treats an answer as owner guidance, with
-the weight of `guidance`, and plans nothing that settles an open question
-another way.
+the weight of `guidance`. The conservative default applies unless the owner
+sets `--use-train-labels-for-open-questions` for this run. The flag lets
+the planner test a general interpretation of an unanswered policy question
+when consistent train labels support it. Explicit guidance and owner
+answers, including an explicit choice of the default, always bind. Mixed
+or insufficient evidence keeps the default. A tested interpretation never
+answers the question in memory, and an open question still blocks a related
+promotion on a tie.
 
 **A rerun on the same task** reads the same records. An answered question
 is never asked again, and every planner of the rerun gets its answer. An
@@ -3294,7 +3300,7 @@ open one is asked again by the next run that can ask.
 
 The report's `## Questions for the owner (code-computed)` section (section
 11) lists each
-question with its answer or the default that the run took, and says how to
+question with its answer or the conservative fallback and the run’s policy, and says how to
 answer a question that is still open.
 
 ## 19. The RAG lever

@@ -187,8 +187,10 @@ this run and of earlier runs on the task: each with the question, the
 answer, whether it is an option or the owner's own words, and the option's
 effect. They are owner guidance, with the weight of `guidance`.
 `open_owner_questions` are the questions with no answer, each with the
-default that the run takes ([architecture.md](architecture.md) section
-18.7).
+conservative default. When `use_train_labels_for_open_questions` is true,
+the planner may test a general interpretation supported by consistent
+train labels, within explicit guidance and owner answers. The question
+stays open ([architecture.md](architecture.md) section 18.7).
 `eval_building` says if the plan may build a new eval: `false` unless the
 run has `--experimental-eval-building`. While it is `false`, the template
 and the skill tell the planner to give each fix arm an eval that exists,
@@ -444,7 +446,7 @@ label their numbers val-grade.
 Code also appends the `## Design review` section: the code detections and the
 baseline reviewer's findings for each baseline of the run, and the
 `## Questions for the owner (code-computed)` section: each question to the
-owner, with its answer or the default that the run took
+owner, with its answer or its conservative fallback and the run’s policy
 ([architecture.md](architecture.md) section 11). On a classifier task, code
 appends the `## Label spread (code-computed)` section too: the classes given
 beside the classes expected, on train, for each baseline and for each

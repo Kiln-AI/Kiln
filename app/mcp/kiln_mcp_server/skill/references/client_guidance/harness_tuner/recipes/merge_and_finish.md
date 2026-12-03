@@ -141,7 +141,9 @@ its cost. The run then goes straight to the report.
   a guess on a card reads as a fact to the next planner.
 - **`open_questions`** — human-gated unknowns you defaulted around:
   `{question, default_assumed, gates, reask_when}`. Check existing `OPEN:`
-  constraint records first and never re-raise an answered one; when
+  constraint records first. Keep the conservative fallback in `default_assumed`.
+  Put a provisional interpretation in the experiment hypothesis, never in
+  owner guidance or a constraint as an answer. Never re-raise an answered one; when
   re-raising a still-open one, keep the question text verbatim (code dedups
   by exact question text). The orchestrator writes the records. Keep the
   four fields tight — the API caps memory content at 4000 chars; an overrun gets code-clamped

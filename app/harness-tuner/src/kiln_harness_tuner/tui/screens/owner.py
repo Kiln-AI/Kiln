@@ -74,7 +74,11 @@ class OwnerQuestionsDialog(CardModal[list[OwnerReply | None]]):
                 id="owner-other",
             )
             yield Static(
-                owner.dialog_hint(self.ask.wait_secs), markup=False, id="owner-hint"
+                owner.dialog_hint(
+                    self.ask.wait_secs, self.ask.use_train_labels_for_open_questions
+                ),
+                markup=False,
+                id="owner-hint",
             )
         # A modal screen has its own bindings, so it needs its own footer.
         yield Footer()

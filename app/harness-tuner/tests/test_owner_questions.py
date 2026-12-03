@@ -298,6 +298,7 @@ async def test_a_question_left_for_later_takes_its_default():
     await run_once(ctx, question())
     (plan_input,) = ctx.dispatch.calls_to("batch_plan")
     assert plan_input.owner_answers == []
+    assert not plan_input.use_train_labels_for_open_questions
     (opened,) = plan_input.open_owner_questions
     assert (opened.default, opened.default_effect) == (
         "Leave both texts as they are",
@@ -345,6 +346,35 @@ async def test_a_run_that_cannot_ask_records_the_question_and_goes_on():
     assert text.startswith(OWNER_QUESTIONS_HEADING)
     assert "No answer. The run took the default: **Leave both texts as they" in text
     assert "remove `OPEN: ` from its overview" in text
+
+
+async def test_train_label_permission_keeps_unanswered_questions_open_and_respects_an_explicit_default():
+    ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = True
+    ctx.ask_owner = FakeOwner(OwnerReply("option", option=0), None)
+    other = question("Should a late refund qualify?")
+    await run_once(ctx, question(), other)
+
+    ((asked, wait),) = ctx.ask_owner.asked
+    assert len(asked) == 2 and wait == OWNER_ANSWER_WAIT_SECS
+    (plan,) = ctx.dispatch.calls_to("batch_plan")
+    assert plan.use_train_labels_for_open_questions
+    assert plan.guidance == "keep costs low"
+    assert [q.answer for q in plan.owner_answers] == ["Leave both texts as they are"]
+    assert [q.question for q in plan.open_owner_questions] == [other.question]
+    assert events(ctx, "run_start")[0]["use_train_labels_for_open_questions"]
+    assert "consistent train labels" in events(ctx, "owner_questions")[0]["line"]
+    assert "No answer. Conservative fallback:" in report_of(ctx)
+    assert "The run took the default" not in report_of(ctx)
+
+    rerun = reviewing_ctx(kiln=ctx.kiln)
+    await run_once(rerun)
+    (new_plan,) = rerun.dispatch.calls_to("batch_plan")
+    assert not new_plan.use_train_labels_for_open_questions
+    assert [q.question for q in new_plan.open_owner_questions] == [other.question]
+    assert [q.answer for q in new_plan.owner_answers] == [
+        "Leave both texts as they are"
+    ]
 
 
 async def test_no_question_no_event():
@@ -416,8 +446,61 @@ async def test_a_question_after_wave_1_is_recorded_and_not_asked():
     assert [d.status for d in ctx.owner_decisions] == ["open"]
 
 
+async def test_an_explicit_answer_still_guides_later_waves_when_its_write_failed(
+    monkeypatch,
+):
+    from kiln_harness_tuner.owner_questions import settle_owner_questions
+    from kiln_harness_tuner.schemas import BaselineRef, BaselineReview
+
+    ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = True
+    ctx.ask_owner = FakeOwner(OwnerReply("option", option=0))
+
+    async def fail_write(decision):
+        raise RuntimeError("memory unavailable")
+
+    monkeypatch.setattr(ctx.memory, "record_owner_answer", fail_write)
+    await run_once(ctx, question())
+    later = question("Is a short answer correct here?")
+    ctx.baseline_reviews.append(
+        BaselineReview(rc_id="next", status="done", owner_questions=[later])
+    )
+    await settle_owner_questions(ctx, BaselineRef(rc_id="next"), wave=2)
+    status = events(ctx, "owner_questions")[-1]["status"]
+    assert status.use_train_labels_for_open_questions
+    assert status.reason == AFTER_WAVE_1
+    assert [q.answer for q in planner_owner_answers(status.decisions)] == [
+        "Leave both texts as they are"
+    ]
+    assert [q.question for q in planner_open_questions(status.decisions)] == [
+        later.question
+    ]
+    assert len(ctx.ask_owner.asked) == 1
+
+
+async def test_reopening_a_saved_answer_in_kiln_guides_the_next_wave():
+    from kiln_harness_tuner.owner_questions import settle_owner_questions
+    from kiln_harness_tuner.schemas import BaselineRef
+
+    ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = True
+    ctx.ask_owner = FakeOwner(OwnerReply("option", option=0))
+    await run_once(ctx, question())
+    (saved,) = owner_memories(ctx.kiln)
+    saved["overview"] = f"OPEN: {question().question}"
+
+    await settle_owner_questions(ctx, BaselineRef(rc_id="next"), wave=2)
+    status = events(ctx, "owner_questions")[-1]["status"]
+    assert not planner_owner_answers(status.decisions)
+    assert [q.question for q in planner_open_questions(status.decisions)] == [
+        question().question
+    ]
+    assert len(ctx.ask_owner.asked) == 1
+
+
 async def test_a_memory_read_that_fails_does_not_stop_the_run(monkeypatch):
     ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = True
 
     async def boom():
         raise RuntimeError("memory is down")
@@ -426,7 +509,8 @@ async def test_a_memory_read_that_fails_does_not_stop_the_run(monkeypatch):
     assert await run_once(ctx, question()) is None
     (skipped,) = events(ctx, "owner_questions_skipped")
     assert skipped["reason"] == "RuntimeError: memory is down"
-    assert len(ctx.dispatch.calls_to("batch_plan")) == 1
+    (plan,) = ctx.dispatch.calls_to("batch_plan")
+    assert not plan.use_train_labels_for_open_questions
 
 
 # ---- the planner's view, the plain line, the report ----

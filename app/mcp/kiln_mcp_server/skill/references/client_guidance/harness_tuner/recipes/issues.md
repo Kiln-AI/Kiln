@@ -137,12 +137,13 @@ record with the tag `owner_question`, and gives you what it holds:
   the side that the owner chose), and never plan an arm against it. State
   the requirement in the harness in your own words, with the owner's
   answer as its source: it is not eval text.
-- `open_owner_questions`: each question with no answer, and `default`,
-  the option that the run takes. Plan under the default. Plan nothing that
-  settles the question another way, and do not choose a side because one
-  scores higher on train: an eval does not decide the owner's policy. Do
-  not repeat it in `open_questions`: code already holds it, and the report
-  lists it.
+- `open_owner_questions` gives each unanswered question and its
+  conservative `default`. Use that default unless
+  `use_train_labels_for_open_questions` is true and consistent train labels
+  support a general policy hypothesis within the explicit directions.
+  The permission applies only to unanswered policy questions. It does not
+  change the budget, restrictions, or promotion checks. Leave the question
+  open even if the hypothesis wins. Do not duplicate it in `open_questions`.
 
 Neither list is a memory record you write. Code writes them.
 

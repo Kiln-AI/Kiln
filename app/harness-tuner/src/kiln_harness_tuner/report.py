@@ -1383,7 +1383,7 @@ def owner_questions_counts(status: OwnerQuestionsStatus) -> str:
 def render_owner_questions_appendix(status: RunStatus) -> str:
     """The `## Questions for the owner (code-computed)` section: each owner
     question of the task, with its options, and the owner's answer or the
-    default that the run took. Empty string when the run had no owner
+    conservative fallback. Empty string when the run had no owner
     question."""
     owner = status.owner_questions
     if owner is None or not owner.decisions:
@@ -1395,9 +1395,15 @@ def render_owner_questions_appendix(status: RunStatus) -> str:
         " section. The design review wrote each question from the design of"
         " the agent, and code keeps each one in memory, so the next run on"
         " this task reads the answers. An answer is the owner's policy: each"
-        " planner of the run got it next to the guidance. For a question with"
-        " no answer, the run took the default, and the planner was told to"
-        " plan nothing that settles the question another way.",
+        " planner of the run got it next to the guidance.",
+        (
+            "For unanswered policy questions, the owner allowed experiments based on"
+            " consistent train labels. The default applies when the evidence is mixed"
+            " or insufficient. An experiment does not answer the question."
+            if owner.use_train_labels_for_open_questions
+            else "For a question with no answer, the run took the default, and the"
+            " planner was told to plan nothing that settles the question another way."
+        ),
         "",
         owner_questions_counts(owner),
     ]
@@ -1422,9 +1428,11 @@ def render_owner_questions_appendix(status: RunStatus) -> str:
                 f"- Answer: **{_md(decision.answer)}**{own}, from the owner {when}{on}."
             )
         else:
-            default = question.options[question.default]
+            label = _md(question.options[question.default].label)
             lines.append(
-                f"- No answer. The run took the default: **{_md(default.label)}**."
+                f"- No answer. Conservative fallback: **{label}**."
+                if owner.use_train_labels_for_open_questions
+                else f"- No answer. The run took the default: **{label}**."
             )
         if decision.memory_id:
             lines.append(f"- Memory record: `{_md(decision.memory_id)}`")

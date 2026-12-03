@@ -112,23 +112,21 @@ entry for the eval's owner, never an arm, because no config change fixes
 an eval; an environment failure (a tool server, a provider) and noise get
 nothing until they recur.
 
-**The expected outputs are the owner's policy.** The task's instructions
-can be shorter than the rules its expected outputs follow. Then the expected
-outputs are where the owner's rules are written: they are not a policy
-question for a human. When many failing items of one kind of input have the
-same expected output, and the prompt does not give that rule, the failure is
-a config failure. Write the rule in general words — the kind of input, and
-the decision for it — and make it an arm. A rule of that form is not
-memorisation: the generality check refuses a rule that names a train item,
-copies its text or gives answers case by case, and it accepts a rule that a
-new input of the same kind also follows. The val split then shows whether
-the rule holds on items the build did not see, and the promotion gate
-refuses a rule that does not. Do not hold such an arm back for an
-`open_questions` entry, and do not end the loop on it. An `open_questions`
-entry is correct only when the expected outputs disagree: the same kind of
-input with different expected outputs, or an expected output that the
-instructions forbid. Then name the conflict, and still run the arm for the
-rule that most of the expected outputs follow.
+**Use train labels as evidence.** Compare failing training items with
+similar successes and look for counterexamples. A recurring error under a
+known requirement can support a general fix. If the correct behavior needs
+a policy decision, first check the task requirements, `guidance` and
+`owner_answers`. Follow explicit directions, including a choice to leave
+the policy as written, even if a different rule would score higher.
+
+For a policy question the owner left open, use its conservative default
+unless `use_train_labels_for_open_questions` is true. With permission,
+test a general interpretation when comparable train cases consistently
+support it. State the hypothesis and its train evidence in the plan.
+Describe a rule that applies to new inputs. Keep train text, entities and
+item-specific answers out of the harness. If the labels conflict or there
+is too little evidence, keep the default and the question open. Only the
+owner can answer the question in memory.
 
 **Name the failure class before the lever**. Use the smell and playbook listings in
 `references/improving_agents/index.md`. For

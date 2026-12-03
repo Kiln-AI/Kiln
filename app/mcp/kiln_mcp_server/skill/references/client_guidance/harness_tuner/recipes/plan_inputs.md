@@ -51,7 +51,8 @@ candidate's cost with.
   measurement is the orchestrator's.) This is enforced: the role withholds validation and test evidence, and the project files are not
   readable.
 - Never ask a human anything. Mid-loop questions become `open_questions`
-  entries: apply a default, keep planning.
+  entries. Keep planning under the conservative default or, with permission,
+  test a general policy hypothesis supported by consistent train labels.
 - Levers exclude **fine-tuning and GEPA-style prompt optimizers** —
   agent-initiated training is out of scope. Only an explicit
   kickoff-guidance directive ("try fine-tuning for tone") makes one a normal

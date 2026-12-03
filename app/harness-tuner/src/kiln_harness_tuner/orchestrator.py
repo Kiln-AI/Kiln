@@ -588,12 +588,14 @@ class Ctx:
     #   once for each baseline, after the design review. `ask_owner`: the
     #   display that can show them and wait (the terminal app, unless
     #   `--no-interaction`); None = the run cannot ask, so each question is
-    #   recorded as open and takes its default. `owner_decisions`: every
+    #   recorded as open. `owner_decisions`: every
     #   owner question of the task with its answer or `open`, for each
     #   planner. `owner_questions_rc_id`: the baseline the step last ran on.
     ask_owner: OwnerAsker | None = None
     owner_decisions: list[OwnerDecision] = field(default_factory=list)
+    unsaved_owner_answer_keys: set[str] = field(default_factory=set)
     owner_questions_rc_id: str | None = None
+    use_train_labels_for_open_questions: bool = False
 
 
 async def orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int = 180) -> str:
@@ -658,6 +660,7 @@ async def _orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int) -> str:
         objective=ctx.objective,
         model_policy=ctx.model_policy.summary() if ctx.model_policy else None,
         eval_building=ctx.eval_building,
+        use_train_labels_for_open_questions=ctx.use_train_labels_for_open_questions,
     )
     progress = _RunProgress()
     try:
@@ -1153,6 +1156,10 @@ async def _dispatch_plan(
                 guidance=user_guidance,
                 owner_answers=planner_owner_answers(ctx.owner_decisions),
                 open_owner_questions=planner_open_questions(ctx.owner_decisions),
+                use_train_labels_for_open_questions=(
+                    ctx.use_train_labels_for_open_questions
+                    and ctx.owner_questions_rc_id == baseline.rc_id
+                ),
                 baseline=baseline,
                 should_wrap_up=wrap_up,
                 eval_sizes=eval_sizes,

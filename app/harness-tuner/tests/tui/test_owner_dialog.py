@@ -326,3 +326,6 @@ def test_an_ask_keeps_how_it_ended():
 
 def test_the_hint_names_the_wait_in_minutes():
     assert "in 10 min" in owner.dialog_hint(600.0)
+    opted_in = owner.dialog_hint(600.0, use_train_labels_for_open_questions=True)
+    assert "10 min" in opted_in
+    assert "consistent train labels" in opted_in

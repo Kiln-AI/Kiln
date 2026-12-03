@@ -158,7 +158,10 @@ class _AppRun:
             on_say=self.closing.said,
         )
         # The run's questions to the owner, which the app shows.
-        self.owner = AppOwnerAsker(self.queue)
+        self.owner = AppOwnerAsker(
+            self.queue,
+            use_train_labels_for_open_questions=args.use_train_labels_for_open_questions,
+        )
         self.runner = cancellable_runner(args.kiln_host.rstrip("/"))
         self.start = StartHandle(self._start, self.queue, on_stop=self._unwind_start)
         self.run = RunHandle(self._run, self.queue, cli._stopped_by)
@@ -224,7 +227,7 @@ class _AppRun:
             print_sink=self.takeover.print_sink,
         )
         self.takeover.run(app)
-        # Nobody answers a question of the run now: it takes the defaults.
+        # Nobody answers a question of the run now: they stay open.
         self.owner.close()
         if self.start.began and self.start.outcome is None:
             # The app closed under the start (a crash, or its terminal went

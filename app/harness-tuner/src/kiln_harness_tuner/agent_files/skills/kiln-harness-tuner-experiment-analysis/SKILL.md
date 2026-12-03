@@ -502,9 +502,10 @@ promotion pass together with the planner's `promotion_candidate` intent.
   rubric), **environment** (a tool server, the provider or the task's
   world failed or answered wrongly), or **noise** (the same config passes
   it on another run). Compare with `get_train_expected` before you call
-  one eval data. An expected output that applies a rule the task's
-  instructions do not state is not eval data: the expected outputs are the
-  owner's policy, so a config that misses that rule is a config failure.
+  one eval data. If comparable train cases consistently follow an unstated rule,
+  describe the pattern as evidence for the planner. The planner checks its
+  permission to test an unanswered policy question. A pattern does not
+  establish what the owner decided.
   Call it eval data only when the expected output contradicts the
   instructions, or contradicts the expected outputs of the same kind of
   input. A finding that lumps the classes together sends a planner
