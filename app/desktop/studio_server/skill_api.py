@@ -43,6 +43,7 @@ from app.desktop.studio_server.services.skill_bundle import (
     list_skill_files,
     read_skill_bundle,
     read_skill_file,
+    skill_bundle_from_files,
     write_skill_bundle,
 )
 
@@ -101,6 +102,15 @@ class SkillFromFolderRequest(BaseModel):
         min_length=1,
         max_length=4096,
         description="Absolute path to the skill folder on the machine that runs Kiln.",
+    )
+    provenance: KilnArtifactProvenance | None = Field(
+        default=None, description="Why this skill exists and what it was derived from."
+    )
+
+
+class SkillFromBundleRequest(BaseModel):
+    files: dict[str, str] = Field(
+        description="UTF-8 file contents by relative path, including SKILL.md."
     )
     provenance: KilnArtifactProvenance | None = Field(
         default=None, description="Why this skill exists and what it was derived from."
@@ -250,7 +260,7 @@ def connect_skill_api(app: FastAPI):
         "/api/projects/{project_id}/skills/from_folder",
         summary="Create Skill From Folder",
         tags=["Skills"],
-        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_skill_from_folder(
         project_id: Annotated[
@@ -267,6 +277,29 @@ def connect_skill_api(app: FastAPI):
         The tool_id in the response attaches this version to a run configuration.
         """
 
+        return await install_bundle(project_id, request)
+
+    @app.post(
+        "/api/projects/{project_id}/skills/from_bundle",
+        summary="Create Skill From Bundle",
+        tags=["Skills"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
+    )
+    async def create_skill_from_bundle(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        request: SkillFromBundleRequest,
+    ) -> SkillFromFolderResponse:
+        """Create a project skill from supplied UTF-8 text files. Include SKILL.md
+        with a name, description and body. Optional resources go under references/
+        and assets/. Each file may contain up to 4 MiB, and all files together up
+        to 25 MiB. Attach the returned tool_id to a run configuration."""
+        return await install_bundle(project_id, request)
+
+    async def install_bundle(
+        project_id: str, request: SkillFromBundleRequest | SkillFromFolderRequest
+    ) -> SkillFromFolderResponse:
         def load_project() -> Project:
             project = project_from_id(project_id)
             if request.provenance and request.provenance.derived_from_ids:
@@ -287,7 +320,11 @@ def connect_skill_api(app: FastAPI):
 
         project = await to_thread_retrying_torn_read(load_project)
         try:
-            bundle = await asyncio.to_thread(read_skill_bundle, request.folder_path)
+            bundle = (
+                await asyncio.to_thread(read_skill_bundle, request.folder_path)
+                if isinstance(request, SkillFromFolderRequest)
+                else await asyncio.to_thread(skill_bundle_from_files, request.files)
+            )
             skill = await asyncio.to_thread(
                 write_skill_bundle, project, bundle, request.provenance
             )

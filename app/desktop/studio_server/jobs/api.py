@@ -8,7 +8,9 @@ from typing import Annotated, Any, AsyncGenerator
 
 from fastapi import FastAPI, HTTPException, Path, Query, Response
 from kiln_ai.adapters.eval.eval_runner import EvalRunner
+from kiln_ai.datamodel.eval_splits import resolve_split
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.task_api import task_from_id
@@ -34,7 +36,7 @@ from . import error_log
 from .events import JobEvent
 from .models import BackgroundJobStatus, JobRecord, WaitTimeoutBounds
 from .registry import JobNotFoundError, JobOperationError, job_registry
-from .workers.eval import EvalJobParams, EvalJobWorker
+from .workers.eval import EvalJobParams, EvalJobResult, EvalJobWorker
 from .workers.noop import NoopJobWorker
 
 KEEPALIVE_SECONDS = 15.0
@@ -46,6 +48,45 @@ _JOB_MUTATION_APPROVAL = agent_policy_require_approval(
 _EVAL_JOB_APPROVAL = agent_policy_require_approval(
     "Run an eval in the background? This runs LLM calls across the eval's dataset split and uses AI credits."
 )
+
+
+def _visible_job(job: JobRecord, access: EvalAccess) -> JobRecord:
+    if not access.protects_subject_evidence:
+        return job
+    if job.type != EvalJobWorker.type_name:
+        raise HTTPException(403, "This role can read only eval jobs.")
+    params = EvalJobParams.model_validate(job.params)
+    access.require_rows(params.split)
+    result = (
+        EvalJobResult.model_validate(job.result) if job.result is not None else None
+    )
+    task = task_from_id(params.project_id, params.task_id)
+    evaluation = eval_from_id(params.project_id, params.task_id, params.eval_id)
+    resolved = resolve_split(task, evaluation, params.split)
+    if resolved is None:
+        raise HTTPException(403, "The split used by this job is unavailable.")
+    ids = set(params.item_ids) if params.item_ids is not None else None
+    selected = [item for item in resolved.items if ids is None or item.id in ids]
+    if ids and {item.id for item in selected} != ids:
+        raise HTTPException(403, "Some items in this job are outside its split.")
+    access.require_items(task, selected)
+    if result and result.driven_runs:
+        for driven in result.driven_runs:
+            if (driven.item_source, driven.item_id) not in resolved or (
+                ids is not None and driven.item_id not in ids
+            ):
+                raise HTTPException(403, "A drive result is outside the visible split.")
+    return job.model_copy(
+        update={
+            "params": params.model_dump(mode="json"),
+            "metadata": {},
+            "properties": None,
+            "progress_detail": None,
+            "error": None,
+            "progress": job.progress.model_copy(update={"message": None}),
+            "result": result.model_dump(mode="json") if result is not None else None,
+        }
+    )
 
 
 class CreateJobRequest(BaseModel):
@@ -199,6 +240,8 @@ def connect_jobs_api(app: FastAPI) -> None:
     job_registry.register_type(NoopJobWorker)
     job_registry.register_type(EvalJobWorker)
 
+    app.state.verified_eval_drive = job_registry.verified_eval_drive
+
     @app.get(
         "/api/jobs/events",
         summary="Stream Job Events",
@@ -264,7 +307,9 @@ def connect_jobs_api(app: FastAPI) -> None:
         tags=["Jobs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
-    async def wait_for_jobs(request: WaitForJobsRequest) -> list[JobRecord]:
+    async def wait_for_jobs(
+        request: WaitForJobsRequest, access: EvalAccessDep
+    ) -> list[JobRecord]:
         """Block until ALL the given jobs reach a terminal state, then return
         their records in the order given. A pure observer: disconnecting never
         stops a job. The timeout covers the whole set. Empty `ids` returns an
@@ -273,7 +318,10 @@ def connect_jobs_api(app: FastAPI) -> None:
         if not request.ids:
             return []
         try:
-            return await job_registry.wait_many(request.ids, timeout=request.timeout)
+            records = await job_registry.wait_many(request.ids, timeout=request.timeout)
+            return await asyncio.to_thread(
+                lambda: [_visible_job(record, access) for record in records]
+            )
         except JobNotFoundError as exc:
             raise not_found_error("Job", str(exc), "jobs")
         except asyncio.TimeoutError:
@@ -290,7 +338,9 @@ def connect_jobs_api(app: FastAPI) -> None:
         response_model=CreateJobResponse,
         openapi_extra=roles(_EVAL_JOB_APPROVAL, CHAT, TUNER_BUILD),
     )
-    async def run_eval_job(params: EvalJobParams) -> CreateJobResponse:
+    async def run_eval_job(
+        params: EvalJobParams, access: EvalAccessDep
+    ) -> CreateJobResponse:
         """Start a background job that runs one split of an eval against one run
         config, and return at once. Items that already have a score for this eval
         config and run config are skipped. If an identical job (same eval, judge,
@@ -328,6 +378,13 @@ def connect_jobs_api(app: FastAPI) -> None:
         # they can read a file that a running job is saving: read it again once.
         try:
             await to_thread_retrying_torn_read(partial(_check_eval_job_request, params))
+        except HTTPException as exc:
+            if access.protects_subject_evidence:
+                raise HTTPException(
+                    exc.status_code,
+                    "Kiln could not start this eval with the supplied configuration and item IDs.",
+                ) from None
+            raise
         except json.JSONDecodeError:
             raise HTTPException(
                 status_code=503,
@@ -419,13 +476,14 @@ def connect_jobs_api(app: FastAPI) -> None:
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
     async def get_job(
+        access: EvalAccessDep,
         id: Annotated[str, Path(description="The job id.")],
     ) -> JobRecord:
         """Get a background job's record: status, progress and result."""
         job = await job_registry.get(id)
         if job is None:
             raise not_found_error("Job", id, "jobs")
-        return job
+        return await asyncio.to_thread(_visible_job, job, access)
 
     @app.get(
         "/api/jobs/{id}/result",
@@ -481,7 +539,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         "/api/jobs/{id}/errors",
         summary="Get Job Errors",
         tags=["Jobs"],
-        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_job_errors(
         id: Annotated[str, Path(description="The job id.")],

@@ -94,7 +94,7 @@ from kiln_ai.utils.open_ai_types import (
     serialize_trace,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
-from kiln_server.access.eval_access import EvalAccessDep
+from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
@@ -1495,7 +1495,11 @@ def eval_item_input_text(item: TaskRun | EvalInput) -> str | None:
 
 
 def resolve_eval_run_traces(
-    task: Task, eval_runs: List[EvalRun]
+    task: Task,
+    eval_runs: List[EvalRun],
+    *,
+    access: EvalAccess | None = None,
+    config: TaskRunConfig | None = None,
 ) -> List[EvalRunWithTrace]:
     """Join each score record to the trace it was computed over.
 
@@ -1526,14 +1530,48 @@ def resolve_eval_run_traces(
             "without the run that produced them."
         )
 
-    resolved = [
-        EvalRunWithTrace.from_own_fields(eval_run)
-        if eval_run.scored_run_id is None
-        else EvalRunWithTrace.from_scored_run(
-            eval_run, traces.get(eval_run.scored_run_id)
+    resolved = []
+    for row in eval_runs:
+        trace = traces.get(row.scored_run_id) if row.scored_run_id else None
+        result = (
+            EvalRunWithTrace.from_scored_run(row, trace)
+            if row.scored_run_id
+            else EvalRunWithTrace.from_own_fields(row)
         )
-        for eval_run in eval_runs
-    ]
+        if access and access.protects_subject_evidence:
+            try:
+                if trace:
+                    access.require_item(task, trace)
+                    access.require_run_evidence(task, trace, config)
+                else:
+                    access.require_historical_config(task, config, [row.task_run_trace])
+            except HTTPException as error:
+                if error.status_code != 403:
+                    raise
+                # Scores belong to the selected split even when the subject's
+                # original prompt or retrieved context cannot be verified.
+                result.input = result.output = result.task_run_trace = None
+                result.has_judge_trace = False
+                # Legacy inline records require their original output/trace;
+                # preserve their scores and explicitly mark the omitted evidence.
+                redacted_reason = None
+                if row.skipped_reason:
+                    redacted_reason = "skipped"
+                elif row.scored_run_id is None:
+                    redacted_reason = "subject_evidence_withheld"
+                result.eval_run = result.eval_run.model_copy(
+                    update={
+                        "input": None,
+                        "output": None,
+                        "task_run_trace": None,
+                        "intermediate_outputs": None,
+                        "reference_answer": None,
+                        "skipped_detail": None,
+                        "judge_trace": None,
+                        "skipped_reason": redacted_reason,
+                    }
+                )
+        resolved.append(result)
 
     _fill_missing_inputs_from_source_items(task, resolved)
     return resolved
@@ -2135,7 +2173,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Run Configs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
-    async def get_run_configs(
+    def get_run_configs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2146,7 +2185,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> list[TaskRunConfig]:
         """List the task's saved run configs, and a run config for each completed
         fine-tune."""
-        return get_all_run_configs(project_id, task_id)
+        configs = get_all_run_configs(project_id, task_id)
+        if not access.protects_subject_evidence:
+            return configs
+        task = task_from_id(project_id, task_id)
+        return [access.visible_config(task, config) for config in configs]
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
@@ -2675,6 +2718,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ),
     )
     async def update_run_config(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2709,6 +2753,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 update={"name": request.prompt_name}
             )
         run_config.save_to_file()
+        if access.protects_subject_evidence:
+            return await asyncio.to_thread(
+                access.visible_config, task_from_id(project_id, task_id), run_config
+            )
         return run_config
 
     @app.post(
@@ -3148,7 +3196,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ROWS),
     )
-    async def get_eval_run_results(
+    def get_eval_run_results(
         access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -3185,17 +3233,23 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         # an EvalRun records exactly one of dataset_id or eval_input_id, and a split
         # yields ids from one store only.
         resolved_split = resolved_split_or_422(task, eval, split)
+        visible_keys = {
+            (resolved_split.source, item.id)
+            for item in resolved_split.items
+            if access.item_visible(task, item)
+        }
         results = [
             run_result
             for run_result in eval_config.runs(readonly=True)
             if run_result.task_run_config_id == run_config_id
-            and eval_run_item_key(run_result) in resolved_split
+            and eval_run_item_key(run_result) in visible_keys
         ]
+        rows = resolve_eval_run_traces(task, results, access=access, config=run_config)
         return EvalRunResult(
-            results=resolve_eval_run_traces(task, results),
+            results=rows,
             eval=eval,
             eval_config=eval_config,
-            run_config=run_config,
+            run_config=access.visible_config(task, run_config),
         )
 
     @app.get(

@@ -1,4 +1,6 @@
 import json
+import re
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +9,7 @@ from kiln_ai.datamodel.eval import (
     Eval,
     EvalConfig,
     EvalConfigType,
+    EvalDataType,
     EvalInput,
     EvalInputSplit,
     EvalOutputScore,
@@ -16,6 +19,7 @@ from kiln_ai.datamodel.eval import (
     TaskRunSplit,
     UserMessage,
 )
+from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import EvalItemSource
 from kiln_server.access.roles import NO_ROLE, ROLES
 
@@ -92,7 +96,18 @@ def corpus(tmp_path, monkeypatch, set_default_run_config, agent_run_config_prope
         item.save_to_file()
         trace = TaskRun(
             input=text,
-            output=TaskOutput(output=text),
+            output=TaskOutput(
+                output=text,
+                source=DataSource(
+                    type=DataSourceType.synthetic,
+                    run_config_id=config.id,
+                    properties={
+                        "model_name": "test",
+                        "model_provider": "test",
+                        "adapter_name": "test",
+                    },
+                ),
+            ),
             trace=[{"role": "user", "content": text}],
             parent=task,
             eval_source=EvalItemSource(source_type="eval_input", source_id=item.id),
@@ -422,3 +437,196 @@ def test_corrupt_stored_record_does_not_disclose_unchecked_fields(corpus, role):
         (error,) = invalid.json()["source_errors"]
         assert error["input"] == "caller-error"
         assert error["loc"] == ["query", "limit"]
+
+
+def test_shared_tuner_procedure_examples_call_the_documented_roles(
+    corpus, mcp_call, monkeypatch
+):
+    from kiln_mcp_server.skill_files import get_index, read_file
+
+    from app.desktop.studio_server.jobs.registry import job_registry
+
+    _, base, items, judge, config, *_ = corpus
+    ids = {
+        "project_example": base.split("/")[3],
+        "task_example": base.split("/")[5],
+        "eval_example": judge.split("/")[-3],
+        "judge_example": judge.split("/")[-1],
+        "train_example": items["train"][0].id,
+        "sample_example": items["train"][0].id,
+        **{
+            f"{variant}_example": config.id
+            for variant in ("probe", "baseline", "parent", "candidate")
+        },
+    }
+    queued = AsyncMock(return_value=Mock(id="smoke-job", status="pending"))
+    monkeypatch.setattr(job_registry, "create", queued)
+    expected = {
+        "preflight": ("review", "pong"),
+        "describe_eval": ("review", "config_type"),
+        "baseline_review": ("review", "task_run_trace"),
+        "batch_plan": ("plan", "scores"),
+        "analyze_experiment_results": ("plan", "scores"),
+        "create_experiment_rc": ("build", "run_config_properties"),
+        "probe": ("build", "smoke-job"),
+        "promote_best": ("val", config.id),
+        "report_writer": ("val", "listings"),
+    }
+    for procedure, (role, marker) in expected.items():
+        page = read_file(
+            f"references/client_guidance/harness_tuner/{procedure}.md", get_index()
+        )
+        raw = re.search(r"^```json\n(.*?)^```$", page, re.M | re.S)
+        assert raw, procedure
+        arguments = raw.group(1)
+        for placeholder, value in ids.items():
+            arguments = arguments.replace(placeholder, value)
+        request = json.loads(arguments)
+        response = mcp_call(
+            f"/mcp/tuner_{role}",
+            request.pop("method"),
+            request.pop("url_path"),
+            **request,
+        )
+        assert 200 <= response["status_code"] < 300, (procedure, response)
+        assert marker in json.dumps(response["body"]), (procedure, response)
+    queued.assert_awaited_once()
+
+
+def test_shared_role_render_freeze_and_list_prompt_examples(corpus):
+    from kiln_ai.datamodel import PromptGenerators
+    from kiln_ai.datamodel.prompt import BasePrompt, Prompt
+    from kiln_ai.datamodel.task import TaskRunConfig
+
+    client, base, _, _, config, held, _ = corpus
+    task = held.parent_task()
+    held = held.model_copy(
+        update={
+            "repair_instructions": "Fix the answer",
+            "repaired_output": TaskOutput(output="held-out repaired answer"),
+        }
+    )
+    held.save_to_file()
+    TaskRun(
+        parent=task,
+        input="public example",
+        output=TaskOutput(output="guess"),
+        repair_instructions="Fix the answer",
+        repaired_output=TaskOutput(output="public correction"),
+    ).save_to_file()
+    generator = PromptGenerators.FEW_SHOT.value
+    path = f"{base}/gen_prompt/{generator}"
+    original = client.get(path).json()["prompt"]
+    assert "held-out repaired answer" in original
+    headers = {"X-Kiln-Role": "tuner_build"}
+    rendered = client.get(path, headers=headers)
+    assert rendered.status_code == 200 and "public correction" in rendered.text
+    assert "held-out" not in rendered.text
+    legacy = Prompt(
+        parent=task, generator_id=generator, name="Old examples", prompt=original
+    )
+    legacy.save_to_file()
+    frozen = TaskRunConfig(
+        parent=task,
+        name="Old frozen",
+        run_config_properties=config.run_config_properties,
+        prompt=BasePrompt(name="Old frozen", generator_id=generator, prompt=original),
+    )
+    frozen.save_to_file()
+    for suffix in ("prompts", "run_configs"):
+        listing = client.get(f"{base}/{suffix}", headers=headers)
+        assert (
+            listing.status_code == 200
+            and "held-out repaired answer" not in listing.text
+        )
+    assert (
+        client.get(f"{base}/gen_prompt/id::{legacy.id}", headers=headers).status_code
+        == 403
+    )
+    request = {
+        "name": "Scoped config",
+        "run_config_properties": {
+            **config.run_config_properties.model_dump(mode="json"),
+            "prompt_id": generator,
+        },
+    }
+    created = client.post(f"{base}/run_configs", headers=headers, json=request)
+    assert created.status_code == 200, created.text
+    assert "public correction" in created.json()["prompt"]["prompt"]
+    assert "held-out repaired answer" not in created.text
+
+
+def test_shared_build_cannot_submit_new_python_on_a_trusted_project(corpus):
+    from kiln_ai.adapters.eval.v2_eval_code_eval import add_code_trust
+
+    client, base, _, _, _, held, _ = corpus
+    task = held.parent_task()
+    project = task.parent_project()
+    add_code_trust(str(project.path))
+    project_base = base.split("/tasks/")[0]
+    headers = {"X-Kiln-Role": "tuner_build"}
+    for method, path in (
+        ("POST", project_base + "/test_code_tool"),
+        ("POST", project_base + "/code_tools"),
+        ("POST", project_base + "/add_code_trust"),
+        ("POST", base + "/evals/fixture/create_eval_config"),
+    ):
+        assert client.request(method, path, headers=headers, json={}).status_code == 403
+    assert project.code_tools() == []
+
+
+def test_train_result_redaction_preserves_legacy_and_skipped_contract(corpus):
+    from kiln_ai.datamodel.run_config import ToolsRunConfig
+
+    from app.desktop.studio_server.eval_api import EvalRunResult
+
+    client, _, keys, judge_url, config, _, _ = corpus
+    train, _, pointer = keys["train"]
+    config.run_config_properties.tools_config = ToolsRunConfig(
+        tools=["kiln_tool::add_numbers"]
+    )
+    config.save_to_file()
+    judge = pointer.parent_eval_config()
+    evaluation = judge.parent_eval()
+    evaluation.evaluation_data_type = EvalDataType.full_trace
+    evaluation.save_to_file()
+    inline = EvalRun(
+        eval_input_id=train.id,
+        task_run_config_id=config.id,
+        parent=judge,
+        input="unknown subject input",
+        task_run_trace='[{"role":"tool","content":"unknown subject tool"}]',
+        output="unknown subject output",
+        scores={"accuracy": 1},
+    )
+    inline.save_to_file()
+    skipped = EvalRun(
+        eval_input_id=train.id,
+        task_run_config_id=config.id,
+        parent=judge,
+        skipped_reason="unknown subject error",
+        skipped_detail="unknown subject detail",
+    )
+    skipped.save_to_file()
+    # A second item is eligible for this train filter and also held out.
+    overlap, _, _ = keys["val"]
+    overlap.tags.append("train_items")
+    overlap.save_to_file()
+    response = client.get(
+        f"{judge_url}/run_config/{config.id}/results",
+        params={"split": "train"},
+        headers={"X-Kiln-Role": "tuner_review"},
+    )
+    assert response.status_code == 200, response.text
+    assert "unknown subject" not in response.text and overlap.id not in response.text
+    rows = {
+        row.eval_run.id: row
+        for row in EvalRunResult.model_validate_json(response.content).results
+    }
+    assert rows[inline.id].eval_run.scores == {"accuracy": 1}
+    assert rows[inline.id].eval_run.skipped_reason == "subject_evidence_withheld"
+    assert rows[inline.id].input == "public" and rows[inline.id].output is None
+    assert (
+        rows[skipped.id].eval_run.skipped_reason == "skipped"
+        and rows[skipped.id].input == "public"
+    )

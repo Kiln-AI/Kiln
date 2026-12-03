@@ -11,7 +11,10 @@ from contextvars import copy_context
 from datetime import datetime
 from typing import Any
 
+from kiln_ai.datamodel import Task, TaskRun
 from kiln_ai.tools.retrieval_guard import RagSearchGuardFactory, rag_search_guard
+from kiln_server.access import Role
+from kiln_server.access.eval_access import SubjectAccessFactory
 from pydantic import BaseModel
 
 from . import error_log
@@ -212,21 +215,50 @@ class JobRegistry:
         self._dispatch_pending()
         return job
 
-    def result_under_guard(
-        self, job_id: str, guard: RagSearchGuardFactory
-    ) -> JobRecord | None:
-        """Only a worker return sets result. Reconciliation against disk does not."""
-        job = self._jobs.get(job_id)
+    def verified_eval_drive(self, task: Task, run: TaskRun, role: Role) -> bool:
+        """Only a completed, guarded, drive-only worker records fresh task run IDs."""
         if (
-            guard is not None
-            and self._retrieval_guards.get(job_id) is guard
-            and job is not None
-            and job.status == BackgroundJobStatus.SUCCEEDED
-            and job.run_id
-            and job.result is not None
+            run.eval_source is None
+            or not run.output.source
+            or not run.output.source.run_config_id
         ):
-            return job
-        return None
+            return False
+        project = task.parent_project()
+        if project is None:
+            return False
+        for job_id, guard in tuple(self._retrieval_guards.items()):
+            if not isinstance(
+                guard, SubjectAccessFactory
+            ) or not role.withheld_item_splits.issubset(
+                guard.role.withheld_item_splits
+            ):
+                continue
+            job = self._jobs.get(job_id)
+            if (
+                not job
+                or job.type != "eval"
+                or job.status != BackgroundJobStatus.SUCCEEDED
+                or not job.result
+                or not job.run_id
+            ):
+                continue
+            params = job.params
+            if (
+                params.get("project_id"),
+                params.get("task_id"),
+                params.get("run_config_id"),
+                params.get("split"),
+                params.get("judge"),
+            ) != (project.id, task.id, run.output.source.run_config_id, "train", False):
+                continue
+            for row in job.result.get("driven_runs") or ():
+                if (row["task_run_id"], row["item_source"], row["item_id"]) == (
+                    run.id,
+                    run.eval_source.source_type,
+                    run.eval_source.source_id,
+                ):
+                    return guard.sources_still_visible()
+        return False
 
     def _unfinished_job_with_key(
         self, type_name: str, dedupe_key: Hashable, guard: RagSearchGuardFactory | None
@@ -238,7 +270,7 @@ class JobRegistry:
                 job is not None
                 and job.type == type_name
                 and key == dedupe_key
-                and self._retrieval_guards.get(job_id) is guard
+                and self._retrieval_guards.get(job_id) == guard
                 and not job.status.is_terminal
             ):
                 return job

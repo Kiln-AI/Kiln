@@ -50,12 +50,6 @@ class Config:
                 default=True,
                 in_memory=True,
             ),
-            "enable_tuner_job_connections": ConfigProperty(
-                bool,
-                env_var="KILN_ENABLE_TUNER_JOB_CONNECTIONS",
-                default=False,
-                in_memory=True,
-            ),
             "disable_model_cache": ConfigProperty(
                 bool,
                 env_var="KILN_DISABLE_MODEL_CACHE",

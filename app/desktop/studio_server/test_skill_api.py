@@ -609,3 +609,48 @@ def test_folder_routes_on_desktop_app(tmp_path, test_project, monkeypatch):
     assert rejected.status_code == 422
     assert len(rejected.json()["message"].splitlines()) == 3
     assert len(list(test_project.path.parent.glob("skills/*/skill.kiln"))) == 3
+
+
+def test_tuner_build_installs_supplied_bundle_and_refuses_folder_reads(
+    test_project, monkeypatch
+):
+    from app.desktop.desktop_server import make_app
+
+    monkeypatch.setattr(
+        "kiln_server.project_api.project_from_id_core", lambda _: test_project
+    )
+    client = TestClient(make_app())
+    headers = {"X-Kiln-Role": "tuner_build"}
+    base = f"/api/projects/{test_project.id}/skills"
+    files = {
+        "SKILL.md": "---\nname: recipe\ndescription: A test.\n---\n\nUse the notes.\n",
+        "references/notes.md": "Check the sample.",
+    }
+    assert (
+        client.post(
+            base + "/from_folder", headers=headers, json={"folder_path": "."}
+        ).status_code
+        == 403
+    )
+    for file in ("../other", "references/../name", "assets"):
+        assert (
+            client.post(
+                base + "/from_bundle",
+                headers=headers,
+                json={"files": {**files, file: "text"}},
+            ).status_code
+            == 422
+        )
+    assert test_project.skills() == []
+    response = client.post(
+        base + "/from_bundle",
+        headers=headers,
+        json={"files": files, "provenance": {"origin": "agent"}},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["tool_id"]
+    resource = client.get(
+        f"{base}/{response.json()['id']}/files/references/notes.md", headers=headers
+    )
+    assert resource.status_code == 200
+    assert "Check the sample." in resource.text

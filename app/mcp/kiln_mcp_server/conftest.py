@@ -9,6 +9,7 @@ import httpx
 import pytest
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
+from kiln_server.access import TUNER_BUILD
 from kiln_server.access.guard import role_guard
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
@@ -101,7 +102,7 @@ def make_api_app() -> FastAPI:
     def text() -> PlainTextResponse:
         return PlainTextResponse("plain text")
 
-    @app.post("/api/stream", openapi_extra=roles(ALLOW_AGENT, CHAT))
+    @app.post("/api/stream", openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD))
     def stream() -> StreamingResponse:
         async def events() -> AsyncIterator[str]:
             yield "data: 1\n\n"

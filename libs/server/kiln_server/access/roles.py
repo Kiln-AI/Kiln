@@ -10,6 +10,7 @@ class Role:
     withheld_number_splits: frozenset[str] = frozenset()
     hidden_memory_tags: frozenset[str] = frozenset()
     unwritable_memory_tags: frozenset[str] = frozenset()
+    protect_subject_evidence: bool = False
 
 
 NO_ROLE = Role("")
@@ -23,7 +24,7 @@ ROLES: Mapping[str, Role] = MappingProxyType(
         for role in (
             DEFAULT_MCP_ROLE,
             Role("open"),
-            Role("tuner_val", _HELD_OUT, _TEST),
+            Role("tuner_val", _HELD_OUT, _TEST, protect_subject_evidence=True),
             *(
                 Role(
                     name,
@@ -31,6 +32,7 @@ ROLES: Mapping[str, Role] = MappingProxyType(
                     _HELD_OUT,
                     frozenset({"val"}),
                     frozenset({"val", "baseline", "owner_question"}),
+                    protect_subject_evidence=True,
                 )
                 for name in _TRAIN_ROLE_NAMES
             ),

@@ -280,6 +280,10 @@ def _read_bundle_contents(root: Directory) -> SkillBundle:
                 errors.extend(exc.errors)
     except OSError as exc:
         errors.append(f"could not read skill folder: {exc}")
+    return _parse_contents(contents, errors)
+
+
+def _parse_contents(contents: dict[str, str], errors: list[str]) -> SkillBundle:
     name = description = body = ""
     manifest = contents.pop(SKILL_MD_FILENAME, None)
     if manifest is not None:
@@ -291,6 +295,31 @@ def _read_bundle_contents(root: Directory) -> SkillBundle:
     if errors:
         raise SkillBundleInvalid(errors)
     return SkillBundle(name, description, body, contents, manifest or "")
+
+
+def skill_bundle_from_files(files: dict[str, str]) -> SkillBundle:
+    errors: list[str] = []
+    total = 0
+    for path, text in files.items():
+        parts = _check_path(path)
+        if path != SKILL_MD_FILENAME and len(parts) == 1:
+            raise SkillBundleInvalid([f"Resource folder used as a file: {path}"])
+        if any("/".join(parts[:end]) in files for end in range(1, len(parts))):
+            raise SkillBundleInvalid([f"File also used as a folder: {path}"])
+        try:
+            size = len(text.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise SkillBundleInvalid([f"File is not UTF-8 text: {path}"]) from None
+        if size > MAX_FILE_BYTES:
+            errors.append(
+                f"file too large: {path} is {size} bytes (limit {MAX_FILE_BYTES})"
+            )
+        total += size
+    if total > MAX_FOLDER_BYTES:
+        errors.append(
+            f"folder too large: {total} bytes in all (limit {MAX_FOLDER_BYTES})"
+        )
+    return _parse_contents(dict(files), errors)
 
 
 def _write_new_file(folder: Directory, name: str, content: bytes) -> None:

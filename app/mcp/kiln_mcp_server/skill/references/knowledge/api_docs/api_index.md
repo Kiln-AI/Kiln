@@ -20,7 +20,7 @@ One catalogue per area of the Kiln API. A catalogue lists the endpoints of its a
 | `references/knowledge/api_docs/multiturn_sdg_api_list.md` | Multiturn SDG | 2 | Generate multi-turn synthetic-user conversation datasets for eval. |
 | `references/knowledge/api_docs/eval_builder_api_list.md` | Eval Builder | 7 | Eval builder V2 review pipeline: judge and claim/evidence generation over alignment traces. |
 | `references/knowledge/api_docs/finetuning_api_list.md` | Fine-tuning | 10 | Create and manage fine-tuning jobs. |
-| `references/knowledge/api_docs/skills_api_list.md` | Skills | 8 | Create and manage agent skills within projects. |
+| `references/knowledge/api_docs/skills_api_list.md` | Skills | 9 | Create and manage agent skills within projects. |
 | `references/knowledge/api_docs/copilot_api_list.md` | Copilot | 15 | AI copilot for spec generation, refinement, and data generation. |
 | `references/knowledge/api_docs/code_tools_api_list.md` | Code Tools | 7 | Create, test, and manage user-authored Python code tools. |
 | `references/knowledge/api_docs/openenv_servers_api_list.md` | OpenEnv Servers | 6 | Manage OpenEnv servers: Kiln's saved pointers to running OpenEnv environments that play an agent's tool set, and the tools they serve. |

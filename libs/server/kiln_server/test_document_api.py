@@ -6282,3 +6282,40 @@ def test_search_checks_held_out_inputs_across_project_tasks(
         assert rag.search.await_count == (3 if role in (None, "open") else 1)
     if messages:
         assert messages[0] == messages[1]
+
+
+async def test_guarded_trace_rechecks_retrieval_after_dataset_retag(
+    mock_project,
+    mock_document,
+    mock_rag_config_fts,
+):
+    from kiln_ai.datamodel import Task, TaskOutput, TaskRun
+    from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
+
+    from kiln_server.access.eval_access import SubjectAccessFactory
+    from kiln_server.access.roles import ROLES
+
+    text = "previously permitted source"
+    document = mock_document["document"]
+    Extraction(
+        parent=document,
+        source=ExtractionSource.PASSTHROUGH,
+        extractor_config_id=mock_rag_config_fts.extractor_config_id,
+        output=KilnAttachmentModel.from_data(text.encode(), "text/plain"),
+    ).save_to_file()
+    task = Task(name="Task", instruction="Answer", parent=mock_project)
+    task.save_to_file()
+    item = TaskRun(input=text, output=TaskOutput(output="answer"), parent=task)
+    item.save_to_file()
+    Eval(
+        name="Evaluation",
+        output_scores=[EvalOutputScore(name="Accuracy", type="pass_fail")],
+        splits={"test": TaskRunSplit(filter_id="tag::hold")},
+        parent=task,
+    ).save_to_file()
+    guard = SubjectAccessFactory(ROLES["tuner_build"])
+    await guard().require_safe_retrieval(mock_project, mock_rag_config_fts)
+    assert guard.retrievals and guard.sources_still_visible()
+    item.tags = ["hold"]
+    item.save_to_file()
+    assert not guard.sources_still_visible()

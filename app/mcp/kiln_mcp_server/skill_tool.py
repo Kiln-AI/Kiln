@@ -8,7 +8,6 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import AliasChoices, Field
 
 from kiln_mcp_server.addresses import app_origin
-from kiln_mcp_server.job_audit import current_job_call
 from kiln_mcp_server.skill_files import SkillIndex, SkillPathError, read_skill
 from kiln_mcp_server.texts import (
     PATH_DESCRIPTION,
@@ -71,6 +70,4 @@ def register_skill_tool(
             text = await asyncio.to_thread(read_skill, path, origin, index)
         except SkillPathError as e:
             return _text_result(e.message, is_error=True)
-        if call := current_job_call.get():
-            call.skill_path = path or "SKILL.md"
         return _text_result(text, is_error=False)
