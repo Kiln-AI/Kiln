@@ -66,7 +66,6 @@ from kiln_harness_tuner.detectability import (
     train_detectability,
 )
 from kiln_harness_tuner.dispatch.base import AgentDispatcher
-from kiln_harness_tuner.gateway.trainset import compute as compute_train_set
 from kiln_harness_tuner.generality import audit_baseline
 from kiln_harness_tuner.input_transform import template_of
 from kiln_harness_tuner.integrity import (
@@ -242,6 +241,7 @@ from kiln_harness_tuner.thin_evidence import (
     target_evidence,
     unverified_reason,
 )
+from kiln_harness_tuner.trainset import compute as compute_train_set
 from kiln_harness_tuner.viability import (
     drop_settled_rescreens,
     initial_screen_request,
@@ -391,7 +391,7 @@ class Ctx:
     #   results — a tree the read fence denies. cli.py always sets it; None
     #   skips the pass (other unit tests).
     #   `train_set_path`: where the run's TRAIN item set goes for the loop
-    #   gateway (`gateway.trainset`) — written before the first dispatch.
+    #   gateway (`trainset`) — written before the first dispatch.
     #   `policy_exempt_rcs`: the baseline chain, measured whatever its model —
     #   it is the operator's starting point, and every promotion after it is
     #   checked. Kept current each wave.

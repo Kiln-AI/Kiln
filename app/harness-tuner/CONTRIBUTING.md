@@ -6,7 +6,8 @@ fix.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or later.
+You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or later. Omit `--with-desktop` to run the packaging and gateway checks
+without the workspace test dependencies.
 
 ```
 git clone https://github.com/Kiln-AI/Kiln.git
@@ -42,14 +43,16 @@ The test suite is offline. It needs no Kiln server and no agent CLI, and it
 spends no model money.
 
 CI also builds the package and tests the installed wheel from an empty folder,
-with a fake `claude` and no Kiln server. The suite runs from your clone, so
+with a scripted `claude`. The gateway uses a fixture server. The shared-role check
+starts a local desktop server, reads the canonical skill over MCP and checks an
+allowed and a denied request. The suite runs from your clone, so
 only this test finds a package that works from a clone and nowhere else. To
 run it yourself (it installs into a temporary folder and needs `git`):
 
 ```
 rm -rf dist
 uv build
-python tests/packaging/smoke_installed_wheel.py --dist dist
+uv run python tests/packaging/smoke_installed_wheel.py --dist dist --with-desktop
 ```
 
 The tool is installed on the Python that runs the script, which must be 3.11

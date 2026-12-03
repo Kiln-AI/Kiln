@@ -351,10 +351,15 @@ the planner to put the scrub into an arm that rewrites the same text for a
 real fix; failing that, the operator applies the scrub to the baseline by
 hand.
 
-**Agents read train labels.** Four roles can read a train
-item's expected output (`get_train_expected`). Train labels are train data:
-what keeps a run honest is that val and test stay out of reach, and they
-do. The cost is a higher pull toward memorising: a build can copy an
+**Split access depends on the connection.** On the default gateway, four jobs
+can read a train item's expected output with `get_train_expected`. With
+`--agent-connection kiln-mcp`, Kiln checks the assigned role on each route
+and applies split rules to the data returned. All four tuner profiles withhold
+individual validation and test items and test scores. Only `tuner_val` can
+read aggregate validation scores. Trusted loop code measures candidates and
+reads validation evidence for promotion. See [the connection guide](agent-cli.md#compare-the-gateway-and-kiln-mcp).
+
+**Agents read train labels.** A build can copy an
 expected value as well as an input. Three filters stand against it, in
 order: the exact-match pre-check (code, every train item, verbatim copies
 only; with it, the trace-copy pre-check, on the parent's train traces),

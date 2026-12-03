@@ -50,7 +50,7 @@ own row, so a task with two label fields gets two rows.
 
 **Train only.** An expected label on val or test is held-out knowledge.
 The expected labels are read only for the items of the run's train set
-(`gateway.trainset`, the same set that decides what an agent can read), and
+(`trainset`, the same set that decides what an agent can read), and
 the given labels only from stored TRAIN rows whose item is in that set. No
 record of another item is opened for its reference. So the numbers can go
 to the planner and the analyzer before the gate.
@@ -97,11 +97,11 @@ from kiln_harness_tuner.analysis import (
     _row_output,
     _runs_by_item,
 )
-from kiln_harness_tuner.gateway.trainset import TrainSet, TrainSetError
-from kiln_harness_tuner.gateway.trainset import compute as compute_train_set
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.quarantine import QuarantineError, _children, task_dirs
 from kiln_harness_tuner.schemas import LabelCount, LabelSpread
+from kiln_harness_tuner.trainset import TrainSet, TrainSetError
+from kiln_harness_tuner.trainset import compute as compute_train_set
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx

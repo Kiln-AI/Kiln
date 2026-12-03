@@ -401,7 +401,7 @@ async def baseline_trace_samples(ctx: Ctx, rc_id: str) -> list[TraceSample]:
     from, for each active eval: up to `REVIEW_ITEMS_PER_EVAL`, and at most
     `REVIEW_MAX_ITEMS` in all. The items are the eval's stored train rows,
     sorted by id, which is the order of the train set file
-    (`gateway.trainset`), so a second run chooses the same ones. While the
+    (`trainset`), so a second run chooses the same ones. While the
     total is over the limit, the largest share is cut by one, the last eval
     first. Whether an item passed plays no part. An eval whose rows cannot
     be read gives an empty sample."""

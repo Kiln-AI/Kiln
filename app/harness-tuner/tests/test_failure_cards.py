@@ -22,8 +22,8 @@ from kiln_harness_tuner.failure_notes import (
 )
 from kiln_harness_tuner.gateway import failure_cards as fc
 from kiln_harness_tuner.gateway import ops as gw
-from kiln_harness_tuner.gateway.trainset import compute
 from kiln_harness_tuner.schemas import FailureNote
+from kiln_harness_tuner.trainset import compute
 
 RC = "424242100003"
 OTHER_RC = "424242100009"

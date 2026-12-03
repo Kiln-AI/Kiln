@@ -34,7 +34,7 @@ PREFLIGHT_MODULES = (
     "cli.py",
     "dispatch/claude_cli.py",
     "quarantine.py",
-    "gateway/trainset.py",
+    "trainset.py",
 )
 PREFLIGHT_ERRORS = {
     "ConfigRenderError",
@@ -160,7 +160,7 @@ def test_the_run_lock_message_carries_its_fix_line(tmp_path):
 
 
 def test_an_unclear_train_boundary_names_the_fix(tmp_path):
-    from kiln_harness_tuner.gateway.trainset import TrainSetError, compute
+    from kiln_harness_tuner.trainset import TrainSetError, compute
 
     task = tmp_path / "project" / "tasks" / "42 - T" / "evals" / "e1 - E"
     task.mkdir(parents=True)

@@ -42,8 +42,6 @@ from kiln_harness_tuner.analysis import (
     success_by_speed_rule,
 )
 from kiln_harness_tuner.failure_notes import append_notes
-from kiln_harness_tuner.gateway.trainset import TrainSet
-from kiln_harness_tuner.gateway.trainset import compute as compute_train_set
 from kiln_harness_tuner.generality import GeneralityCheck, check_generality
 from kiln_harness_tuner.growth import GrowthCheck, check_growth
 from kiln_harness_tuner.judge_copy import JudgeCopyCheck, check_judge_copies
@@ -118,6 +116,8 @@ from kiln_harness_tuner.sub_agents import (
     sub_agent_tool_ids,
     tool_ids_of,
 )
+from kiln_harness_tuner.trainset import TrainSet
+from kiln_harness_tuner.trainset import compute as compute_train_set
 
 logger = logging.getLogger(__name__)
 

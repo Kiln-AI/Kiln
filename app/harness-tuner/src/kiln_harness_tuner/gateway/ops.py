@@ -44,7 +44,6 @@ from kiln_harness_tuner.gateway import failure_cards, model_info
 from kiln_harness_tuner.gateway import models as m
 from kiln_harness_tuner.gateway.errors import GatewayError
 from kiln_harness_tuner.gateway.trace_files import TraceWriter, summary_line, traces_dir
-from kiln_harness_tuner.gateway.trainset import TrainSet, held_out_by_name
 from kiln_harness_tuner.input_transform import (
     MULTI_TURN_REFUSAL,
     RENDER_FAILURES_SHOWN,
@@ -105,6 +104,7 @@ from kiln_harness_tuner.sub_agents import (
     sub_agent_props_lock_refusal,
     tool_ids_of,
 )
+from kiln_harness_tuner.trainset import TrainSet, held_out_by_name
 
 Call = Callable[..., Awaitable[Any]]
 # The tools that read or write Kiln's own state, not the subject task's
