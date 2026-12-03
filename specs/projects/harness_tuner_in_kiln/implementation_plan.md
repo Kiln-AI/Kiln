@@ -4,7 +4,7 @@ status: draft
 
 # Implementation plan
 
-The spec uses phases 1, 1b and 2–7 throughout. The phase 1 workspace import has passed its local automated checks. Phase 1b is complete. The earlier Claude Code gateway and private-job MCP runs are recorded. The shared-role candidate needs a fresh comparison on each client. See the [phase 1 trial](phase_1_trial.md) for the matched results. Release A preserves that gateway baseline. Release B switches the loop agents to Kiln’s MCP server after the owner reviews their behavior.
+The phase 1 import and phase 1b type checks have passed. The tuner ships both connections on the migration branch. The gateway is the default. The candidate uses the four shared Kiln MCP roles. The [trial record](phase_1_trial.md) covers the earlier private-job connection. The [Claude comparison](https://github.com/Kiln-AI/Kiln/pull/2116) covers the shared roles. The [phase 5 coherence record](phase_5_coherence_record.md) identifies the checks to repeat after removal. Current live verification is limited to Claude Code. The multi-client acceptance decision and the switch to Release B remain open.
 
 | Phase | Deliverable | Acceptance |
 |---|---|---|
