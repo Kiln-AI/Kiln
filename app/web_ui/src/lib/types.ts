@@ -122,6 +122,7 @@ export type RunOpenEnvServer = components["schemas"]["RunOpenEnvServerResponse"]
 export type ConversationOpenEnvSession =
   components["schemas"]["ConversationOpenEnvSession"]
 export type OpenEnvEpisode = components["schemas"]["OpenEnvEpisode"]
+export type OpenEnvReset = components["schemas"]["OpenEnvReset"]
 export type ToolSetType = components["schemas"]["ToolSetType"]
 export type ToolApiDescription = components["schemas"]["ToolApiDescription"]
 export type ToolSetApiDescription =

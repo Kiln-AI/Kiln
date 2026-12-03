@@ -1,38 +1,45 @@
 import { describe, expect, it } from "vitest"
 import {
   compose_plan_guidance,
+  dropped_cases_section,
   grounding_data_guide,
   join_data_guides,
   multiturn_plan_guidance,
+  reset_arguments_section,
   single_turn_plan_guidance,
+  data_guide_section,
 } from "./batch_plan_guidance"
 
 describe("compose_plan_guidance", () => {
   it("returns the base byte-identical when the steer is blank", () => {
     const base = multiturn_plan_guidance("be helpful")
-    expect(compose_plan_guidance(base, "")).toBe(base)
+    expect(compose_plan_guidance(base, [], "")).toBe(base)
   })
 
   it("returns the base byte-identical when the steer is only whitespace", () => {
     const base = single_turn_plan_guidance("be helpful")
-    expect(compose_plan_guidance(base, "  \n\t ")).toBe(base)
+    expect(compose_plan_guidance(base, [], "  \n\t ")).toBe(base)
   })
 
   it("keeps the base as a strict prefix when a steer is appended", () => {
     const base = multiturn_plan_guidance("be helpful")
-    const composed = compose_plan_guidance(base, "Fewer refund scenarios.")
+    const composed = compose_plan_guidance(base, [], "Fewer refund scenarios.")
     expect(composed.startsWith(base)).toBe(true)
     expect(composed.length).toBeGreaterThan(base.length)
   })
 
   it("includes the steer text in the composed guidance", () => {
-    const composed = compose_plan_guidance("BASE", "Fewer refund scenarios.")
+    const composed = compose_plan_guidance(
+      "BASE",
+      [],
+      "Fewer refund scenarios.",
+    )
     expect(composed).toContain("Fewer refund scenarios.")
   })
 
   it("trims surrounding whitespace off the steer", () => {
-    expect(compose_plan_guidance("BASE", "  steer text  ")).toBe(
-      compose_plan_guidance("BASE", "steer text"),
+    expect(compose_plan_guidance("BASE", [], "  steer text  ")).toBe(
+      compose_plan_guidance("BASE", [], "steer text"),
     )
   })
 
@@ -41,11 +48,13 @@ describe("compose_plan_guidance", () => {
     // the head of the guidance, so a steer must never displace it.
     const single = compose_plan_guidance(
       single_turn_plan_guidance("be helpful"),
+      [],
       "More edge cases.",
     )
     expect(single).toContain("one single-turn task input")
     const multi = compose_plan_guidance(
       multiturn_plan_guidance("be helpful"),
+      [],
       "More edge cases.",
     )
     expect(multi).not.toContain("one single-turn task input")
@@ -62,6 +71,20 @@ const WORLD_STATE_OPENER =
   "The agent may act on a live system through tools (a database, an API, a set of records)."
 const SPECIFICATION_INTRO =
   "The batch exists to stress-test the agent against this specification:"
+
+describe("spec tag the batch planner reads", () => {
+  // The planner's EVAL composition rules key off an <eval_definition> block.
+  it("wraps the spec in eval_definition on both arms", () => {
+    for (const guidance of [
+      multiturn_plan_guidance("SPEC"),
+      multiturn_plan_guidance("SPEC", { openenv: true }),
+      single_turn_plan_guidance("SPEC"),
+    ]) {
+      expect(guidance).toContain("<eval_definition>\nSPEC\n</eval_definition>")
+      expect(guidance).not.toContain("<specification>")
+    }
+  })
+})
 
 describe("multiturn_plan_guidance world-state rule", () => {
   const guidance = multiturn_plan_guidance("be helpful")
@@ -162,5 +185,214 @@ describe("join_data_guides", () => {
     const joined = join_data_guides(guide, grounding) as string
     expect(joined).toContain("<example_input>")
     expect(joined).toContain("</example_input>")
+  })
+})
+
+describe("compose_plan_guidance sections", () => {
+  it("orders base, then each section, then the steer", () => {
+    const composed = compose_plan_guidance(
+      "BASE",
+      ["SECTION ONE", "SECTION TWO"],
+      "the steer",
+    )
+    expect(composed).toBe(
+      "BASE\n\nSECTION ONE\n\nSECTION TWO\n\nThe user has asked for this batch specifically:\nthe steer",
+    )
+  })
+
+  it("skips null and blank sections", () => {
+    expect(compose_plan_guidance("BASE", [null, "  ", "KEPT"], "")).toBe(
+      "BASE\n\nKEPT",
+    )
+  })
+
+  it("keeps the base a strict prefix with sections and a steer", () => {
+    const base = multiturn_plan_guidance("be helpful", { openenv: true })
+    const composed = compose_plan_guidance(base, ["SECTION"], "steer")
+    expect(composed.startsWith(base)).toBe(true)
+  })
+})
+
+describe("multiturn_plan_guidance on an OpenEnv build", () => {
+  const openenv = multiturn_plan_guidance("be helpful", { openenv: true })
+
+  it("swaps the world-state paragraph for the OpenEnv wording", () => {
+    expect(openenv).not.toContain(
+      "Neither you nor the user can see what that system contains.",
+    )
+    expect(openenv).toContain("The agent acts on an OpenEnv server")
+    expect(openenv).toContain("never specific records, names or IDs")
+  })
+
+  it("rules out cases that need a tool to fail, on both arms", () => {
+    // The server answers from its data, so a planned outage or timeout can't
+    // be produced and the case is dropped at grounding. A tool rejecting a
+    // bad call is still fair game.
+    const rule = "Don't plan cases that depend on a tool breaking"
+    expect(openenv).toContain(rule)
+    expect(openenv).toContain(
+      "A tool can still reject a call its own rules don't allow",
+    )
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).toContain(rule)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(rule)
+  })
+
+  it("lets a scenario name its starting state, on both arms", () => {
+    const exception = "apart from the starting state a scenario is for"
+    expect(openenv).toContain(exception)
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).toContain(exception)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(exception)
+  })
+
+  it("tells multi-turn scenarios not to script a rescue", () => {
+    // A user who asks the agent to check again hands it a second try, so a
+    // tempting case can't fail.
+    const rule = "the user doesn't rescue the agent"
+    expect(openenv).toContain(rule)
+    expect(
+      single_turn_plan_guidance("be helpful", { openenv: true }),
+    ).not.toContain(rule)
+    expect(multiturn_plan_guidance("be helpful")).not.toContain(rule)
+  })
+
+  it("keeps everything else the same as the default", () => {
+    const plain = multiturn_plan_guidance("be helpful")
+    const strip = (text: string) =>
+      text
+        .split("\n\n")
+        .filter((_, i) => i !== 1)
+        .join("\n\n")
+    expect(strip(openenv)).toBe(strip(plain))
+  })
+
+  it("defaults to the plain wording", () => {
+    expect(multiturn_plan_guidance("x", { openenv: false })).toBe(
+      multiturn_plan_guidance("x"),
+    )
+  })
+})
+
+describe("reset_arguments_section", () => {
+  it("passes the server's brief through, trimmed", () => {
+    expect(reset_arguments_section("  ## The system\n- fixture  ")).toBe(
+      "## The system\n- fixture",
+    )
+  })
+
+  it("is null without a brief", () => {
+    expect(reset_arguments_section(null)).toBeNull()
+    expect(reset_arguments_section("   ")).toBeNull()
+  })
+})
+
+describe("data_guide_section", () => {
+  it("frames the guide for the planner", () => {
+    const section = data_guide_section(" Support agents ask. ")
+    expect(section).toContain("## Data Guide")
+    expect(section).toContain(
+      "<data_guide>\nSupport agents ask.\n</data_guide>",
+    )
+  })
+
+  it("is null when the guide is blank", () => {
+    expect(data_guide_section(null)).toBeNull()
+    expect(data_guide_section(" ")).toBeNull()
+  })
+})
+
+describe("dropped_cases_section", () => {
+  it("lists each dropped scenario with its reason", () => {
+    const section = dropped_cases_section([
+      {
+        scenario_index: 0,
+        scenario: "Refund a shipped order",
+        drop_detail: "No orders ship.",
+      },
+      {
+        scenario_index: 3,
+        scenario: "Close an account",
+        drop_detail: "Accounts can't close.",
+      },
+    ])
+    expect(section).toContain("Don't plan them again in the same form.")
+    expect(section).toContain(
+      "- Scenario: Refund a shipped order\n  Why it didn't fit: No orders ship.",
+    )
+    expect(section).toContain(
+      "- Scenario: Close an account\n  Why it didn't fit: Accounts can't close.",
+    )
+  })
+
+  it("lists drops where the check itself failed apart, as fine to plan again", () => {
+    const section = dropped_cases_section([
+      {
+        scenario_index: 0,
+        scenario: "Refund a shipped order",
+        drop_detail: "No orders ship.",
+        drop_reason: "no_fit",
+      },
+      {
+        scenario_index: 1,
+        scenario: "Close an account",
+        drop_detail: "The agent ran out of tool calls.",
+        drop_reason: "limit",
+      },
+      {
+        scenario_index: 2,
+        scenario: "Rename a team",
+        drop_detail: "The model sent an empty reply.",
+        drop_reason: "invalid_output",
+      },
+    ])
+    expect(section).toContain(
+      "<dropped_scenarios>\n- Scenario: Refund a shipped order\n  Why it didn't fit: No orders ship.\n</dropped_scenarios>",
+    )
+    expect(section).toContain("## Scenarios that couldn't be checked")
+    expect(section).toContain("You may plan them again as they are.")
+    expect(section).toContain(
+      "<unchecked_scenarios>\n- Close an account\n- Rename a team\n</unchecked_scenarios>",
+    )
+    expect(section).not.toContain("ran out of tool calls")
+  })
+
+  it("leaves out the didn't-fit heading when only checks failed", () => {
+    const section = dropped_cases_section([
+      {
+        scenario_index: 1,
+        scenario: "Close an account",
+        drop_detail: "The agent ran out of tool calls.",
+        drop_reason: "limit",
+      },
+    ])
+    expect(section).not.toContain("didn't fit the environment")
+    expect(section).toContain("- Close an account")
+  })
+
+  it("is null when nothing dropped", () => {
+    expect(dropped_cases_section([])).toBeNull()
+  })
+})
+
+describe("single_turn_plan_guidance", () => {
+  it("warns the planner off assuming records without an OpenEnv server", () => {
+    const guidance = single_turn_plan_guidance("be helpful")
+    expect(guidance).toContain("You cannot see what that system contains.")
+    expect(guidance).not.toContain("OpenEnv")
+  })
+
+  it("lets inputs rely on a starting state on an OpenEnv build", () => {
+    const guidance = single_turn_plan_guidance("be helpful", { openenv: true })
+    expect(
+      guidance.startsWith("Each input is one single-turn task input"),
+    ).toBe(true)
+    expect(guidance).toContain("starting states each input can run in")
+    expect(guidance).toContain("Kiln fits each input to real data")
+    expect(guidance).toContain(
+      "<eval_definition>\nbe helpful\n</eval_definition>",
+    )
   })
 })

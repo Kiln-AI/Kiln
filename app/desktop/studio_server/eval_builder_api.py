@@ -32,11 +32,12 @@ Orchestration and concurrency live here so the UI stays a thin SSE consumer.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Request
@@ -45,6 +46,7 @@ from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.adapters.retry_classification import (
     is_batch_fatal_error,
     is_retryable_error,
+    is_transient_openenv_error,
     unwrap_kiln_run_error,
 )
 from kiln_ai.datamodel.basemodel import generate_model_id
@@ -53,11 +55,19 @@ from kiln_ai.datamodel.datamodel_enums import (
     StructuredOutputMode,
     TurnMode,
 )
+from kiln_ai.datamodel.openenv import OpenEnvEpisode, OpenEnvServer
+from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.prompt_id import PromptGenerators
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task import Task
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
+from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
+from kiln_ai.openenv.session_manager import (
+    OpenEnvSessionManager,
+    OpenEnvTransientError,
+    shared_session_manager,
+)
 from kiln_ai.synthetic_user.case import SyntheticUserCase as RunnerCase
 from kiln_ai.synthetic_user.runner import (
     NUM_CASES_MAX,
@@ -67,6 +77,7 @@ from kiln_ai.synthetic_user.runner import (
     TurnCompletedEvent,
     run_cases_batch,
 )
+from kiln_ai.tools.openenv_tool import OpenEnvTool
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
     AsyncJobRunnerObserver,
@@ -78,6 +89,7 @@ from kiln_ai.utils.slow_operation import log_if_slow
 from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
+from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import (
     CHAT,
@@ -93,6 +105,8 @@ from app.desktop.studio_server.api_models.eval_builder_models import (
     AuthorJudgeApiOutput,
     BuildClaimsApiInput,
     BuildClaimsApiOutput,
+    GroundCaseApi,
+    GroundingModelApi,
     JudgeConfig,
     PipelineBatchAbortedEvent,
     PipelineBatchCompletedEvent,
@@ -105,6 +119,7 @@ from app.desktop.studio_server.api_models.eval_builder_models import (
     PreflightModelApiOutput,
     RefineJudgeApiInput,
     RefineJudgeApiOutput,
+    SingleTurnGroundingApi,
 )
 from app.desktop.studio_server.multiturn_sdg_api import (
     RunCasesBatchApiInput,
@@ -112,6 +127,13 @@ from app.desktop.studio_server.multiturn_sdg_api import (
     guard_multiturn,
     resolve_target_run_config,
     to_su_driver_config,
+)
+from app.desktop.studio_server.services.eval_grounding import (
+    GroundingFrame,
+    NoGroundingServerError,
+    check_grounded_servers,
+    grounding_frames,
+    grounding_server,
 )
 from app.desktop.studio_server.utils.copilot_utils import (
     delete_multi_turn_batch_chains,
@@ -271,10 +293,28 @@ class JudgeTracesRequest(BaseModel):
         ),
     )
     judge: JudgeConfig
+    judge_guidance: list[str | None] | None = Field(
+        default=None,
+        description=(
+            "Each case's judge guidance, in the order of leaf_run_ids, for "
+            "cases grounded in an OpenEnv server; null for a case without "
+            "one. Omit when no case has any."
+        ),
+    )
 
     # forbid: a retired or misspelled field on this request must 422, not be
     # silently dropped.
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def judge_guidance_matches_leaf_run_ids(self) -> Self:
+        if self.judge_guidance is not None and len(self.judge_guidance) != len(
+            self.leaf_run_ids
+        ):
+            raise ValueError(
+                "judge_guidance must have one entry per leaf_run_ids entry."
+            )
+        return self
 
     @field_validator("leaf_run_ids")
     @classmethod
@@ -336,6 +376,14 @@ class SingleTurnPipelineRequest(TargetRunConfigFields, ReplaceBatchTagsField):
         ),
     )
     judge: JudgeConfig
+    groundings: list[SingleTurnGroundingApi] | None = Field(
+        default=None,
+        description=(
+            "Each input's OpenEnv episode and judge guidance, in the order of "
+            "inputs, when the inputs were grounded in the OpenEnv server the "
+            "target run config's tools reach. Omit for ungrounded inputs."
+        ),
+    )
 
     @field_validator("inputs")
     @classmethod
@@ -346,6 +394,84 @@ class SingleTurnPipelineRequest(TargetRunConfigFields, ReplaceBatchTagsField):
             if not input_text.strip():
                 raise ValueError("inputs must not contain empty entries.")
         return value
+
+    @model_validator(mode="after")
+    def groundings_match_inputs(self) -> Self:
+        if self.groundings is not None and len(self.groundings) != len(self.inputs):
+            raise ValueError("groundings must have one entry per inputs entry.")
+        return self
+
+
+class GroundCasesRequest(TargetRunConfigFields):
+    """The grounding stream's request: the planned cases (with the simulated users
+    kiln_server drafted, on a multi-turn task), the run config whose OpenEnv server they
+    are checked against, and what the grounding agent reads about the eval. The run
+    config fields are the drive requests' own, so cases are grounded against the config
+    that will drive them."""
+
+    # forbid: a retired or misspelled field must 422, not be silently dropped.
+    model_config = ConfigDict(extra="forbid")
+
+    grounding_model: GroundingModelApi = Field(
+        description="The model the grounding agent runs on. It writes the answer key "
+        "the judge grades against and, on a single-turn task, each input."
+    )
+    specification: str = Field(
+        min_length=1, description="The eval's specification: what the eval tests."
+    )
+    data_guide: str | None = Field(
+        default=None,
+        description="The task's Data Guide: who uses the agent under test, what they "
+        "ask and what its inputs look like. Omit when the task has none.",
+    )
+    example_input: str | None = Field(
+        default=None,
+        description="Single-turn tasks only: a real input from the task's dataset, "
+        "for the format and voice of the inputs the grounding agent writes.",
+    )
+    cases: list[GroundCaseApi] = Field(
+        min_length=1,
+        max_length=NUM_CASES_MAX,
+        description="The cases to ground. Frames refer to each by its position "
+        "here (case_index).",
+    )
+
+
+def _check_cases_fit_turn_mode(task: Task, request: GroundCasesRequest) -> None:
+    """A 422 when the request's cases don't have the task's shape: a multi-turn case
+    carries its drafted simulated user, a single-turn case only its scenario, and only a
+    single-turn task takes an example input."""
+    multi_turn = task.turn_mode == TurnMode.multiturn
+    for position, case in enumerate(request.cases):
+        has_user = case.seed_prompt is not None and case.synthetic_user_info is not None
+        has_none = case.seed_prompt is None and case.synthetic_user_info is None
+        if (multi_turn and not has_user) or (not multi_turn and not has_none):
+            needs = (
+                "seed_prompt and synthetic_user_info"
+                if multi_turn
+                else "only its scenario, no seed_prompt or synthetic_user_info"
+            )
+            raise HTTPException(
+                status_code=422,
+                detail=f"Case {position}: a {'multi' if multi_turn else 'single'}"
+                f"-turn task's case carries {needs}.",
+            )
+    if multi_turn and request.example_input is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="example_input is for single-turn tasks only.",
+        )
+
+
+async def _grounding_sse(
+    frames: AsyncGenerator[GroundingFrame, None],
+) -> AsyncIterator[str]:
+    # aclosing: a client disconnect closes the frames too, which cancels the cases
+    # still running and ends their episodes.
+    async with contextlib.aclosing(frames):
+        async for frame in frames:
+            yield _sse(frame)
+    yield SSE_TERMINATOR
 
 
 class JudgeStreamBase:
@@ -525,11 +651,14 @@ class JudgeStreamBase:
         leaf_run_id: str,
         trace: list[dict[str, Any]] | None,
         drive_cost: float,
+        judge_guidance: str | None = None,
+        openenv_episode: OpenEnvEpisode | None = None,
     ) -> None:
         """Judge one case (local). `trace` is the structured conversation
         echoed on the frame; how the judge reads the case is `_judge_view`.
-        Claims are not built here — the client requests them per opened
-        trace via build_claims."""
+        A case grounded in an OpenEnv server passes its judge guidance and the
+        episode it ran in. Claims are not built here — the client requests
+        them per opened trace via build_claims."""
         async with self._review_sem:
             try:
                 raw_input, raw_output, judge_trace = self._judge_view(case_index, trace)
@@ -540,6 +669,8 @@ class JudgeStreamBase:
                     raw_output,
                     self._judge,
                     trace=judge_trace,
+                    judge_guidance=judge_guidance,
+                    openenv_episode=openenv_episode,
                 )
                 # Frame construction/serialization is inside the try: a
                 # failure here must surface as case_failed too, or the batch
@@ -760,6 +891,8 @@ class MultiTurnPipelineRun(JudgeStreamBase):
                             event.leaf_run_id,
                             trace,
                             event.total_cost,
+                            judge_guidance=self._cases[event.case_index].judge_guidance,
+                            openenv_episode=event.openenv_episode,
                         ),
                         name=f"judge_case_{event.case_index}",
                     )
@@ -818,6 +951,7 @@ class JudgeTracesRun(JudgeStreamBase):
         # ran, so there is no new batch tag and no new drive spend to report.
         self._task = task
         self._leaf_run_ids = input.leaf_run_ids
+        self._judge_guidance = input.judge_guidance or [None] * len(input.leaf_run_ids)
         self._single_turn = task.turn_mode != TurnMode.multiturn
         # Single-turn arm: each case's stored (input, output) pair. Only the
         # input is read back — the judge and the frames take raw_input from
@@ -886,7 +1020,14 @@ class JudgeTracesRun(JudgeStreamBase):
             trace = [dict(message) for message in leaf.trace]
             self._review_tasks.append(
                 asyncio.create_task(
-                    self._judge_case(case_index, leaf_run_id, trace, 0.0),
+                    self._judge_case(
+                        case_index,
+                        leaf_run_id,
+                        trace,
+                        0.0,
+                        judge_guidance=self._judge_guidance[case_index],
+                        openenv_episode=leaf.openenv_episode,
+                    ),
                     name=f"judge_case_{case_index}",
                 )
             )
@@ -915,7 +1056,14 @@ class JudgeTracesRun(JudgeStreamBase):
         )
         self._review_tasks.append(
             asyncio.create_task(
-                self._judge_case(case_index, leaf_run_id, trace, 0.0),
+                self._judge_case(
+                    case_index,
+                    leaf_run_id,
+                    trace,
+                    0.0,
+                    judge_guidance=self._judge_guidance[case_index],
+                    openenv_episode=leaf.openenv_episode,
+                ),
                 name=f"judge_case_{case_index}",
             )
         )
@@ -961,6 +1109,26 @@ def _run_cost(run: TaskRun) -> float:
     if usage is None:
         return 0.0
     return float(getattr(usage, "cost", None) or 0.0)
+
+
+def check_groundings_server(
+    project: Project,
+    run_config: KilnAgentRunConfigProperties,
+    groundings: list[SingleTurnGroundingApi],
+) -> OpenEnvServer:
+    """The OpenEnv server grounded inputs run in. Rejects grounded inputs whose
+    server isn't the one the run config's tools reach, before the stream opens."""
+    try:
+        return check_grounded_servers(
+            project,
+            run_config,
+            [grounding.openenv_reset.openenv_server_id for grounding in groundings],
+        )
+    except NoGroundingServerError as e:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "openenv_server_mismatch", "message": str(e)},
+        ) from e
 
 
 def guard_single_turn(task: Task) -> None:
@@ -1020,6 +1188,17 @@ class SingleTurnPipelineRun(JudgeStreamBase):
         self._target_run_config, self._target_run_config_id = resolve_target_run_config(
             input, project_id, task_id
         )
+        self._openenv_server: OpenEnvServer | None = (
+            check_groundings_server(
+                project_from_id(project_id), self._target_run_config, input.groundings
+            )
+            if input.groundings is not None
+            else None
+        )
+        # The server's tools, read on the first grounded case. A failed read isn't
+        # kept, so a retried case reads them again.
+        self._openenv_tools: dict[str, OpenEnvTool] | None = None
+        self._openenv_tools_lock = asyncio.Lock()
         # build_save_context returns None outside a git-synced request; fall
         # back the same way the runner does.
         self._save_context = save_context or default_save_context
@@ -1138,6 +1317,7 @@ class SingleTurnPipelineRun(JudgeStreamBase):
             # with the saved config it came from, exactly as a manual run
             # of that config would. allow_saving=False: the run is saved
             # below, inside the save context.
+            grounding = self._grounding(case_index)
             adapter = adapter_for_task(
                 self._task,
                 self._target_run_config,
@@ -1153,10 +1333,22 @@ class SingleTurnPipelineRun(JudgeStreamBase):
             # adapter's cap, so the invocation terminates structurally. The
             # watchdog makes a pathologically slow run visible in logs
             # without killing a healthy one.
-            async with log_if_slow(f"single_turn_pipeline: case {case_index}"):
-                run = await adapter.invoke(
-                    input=parsed_input, input_source=self._input_source()
-                )
+            async with self._case_episode(grounding) as episode_scope:
+                async with log_if_slow(f"single_turn_pipeline: case {case_index}"):
+                    run = await adapter.invoke(
+                        input=parsed_input, input_source=self._input_source()
+                    )
+            if episode_scope is not None:
+                ended = episode_scope.ended
+                if ended.final_state is None:
+                    # The session was gone before its state could be read. A judge
+                    # would grade the run without the end state, so the case runs
+                    # again in a fresh episode.
+                    raise OpenEnvTransientError(
+                        f"Episode {ended.episode_id} ended without a final state, "
+                        "so the run was not saved"
+                    )
+                run.openenv_episode = ended
             output = run.output.output if run.output is not None else None
             if not output:
                 raise _RunFailure(
@@ -1193,7 +1385,16 @@ class SingleTurnPipelineRun(JudgeStreamBase):
             )
             self._review_tasks.append(
                 asyncio.create_task(
-                    self._judge_case(case_index, run_id, trace, case_cost),
+                    self._judge_case(
+                        case_index,
+                        run_id,
+                        trace,
+                        case_cost,
+                        judge_guidance=grounding.judge_guidance
+                        if grounding is not None
+                        else None,
+                        openenv_episode=run.openenv_episode,
+                    ),
                     name=f"judge_case_{case_index}",
                 )
             )
@@ -1224,13 +1425,49 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                 # remains) and carries no message; name it so the
                 # case_failed frame isn't an empty string.
                 detail = "The model provider request timed out."
-            if is_retryable_error(e):
+            if is_retryable_error(e) or is_transient_openenv_error(e):
                 raise RetryableError(f"{type(cause).__name__}: {detail}") from e
             raise _RunFailure(
                 "unexpected_error",
                 f"{type(cause).__name__}: {detail}",
                 type(cause).__name__,
             ) from e
+
+    @contextlib.asynccontextmanager
+    async def _case_episode(
+        self, grounding: SingleTurnGroundingApi | None
+    ) -> AsyncIterator[EpisodeScope | None]:
+        """The episode a grounded case runs in, or None for an ungrounded case. The
+        pipeline opens it rather than the adapter: the adapter's own session fails at
+        once on a full server, and this one waits for a free session, as the
+        multi-turn drive and the eval runner do."""
+        if grounding is None or self._openenv_server is None:
+            yield None
+            return
+        manager = shared_session_manager()
+        tools = await self._openenv_server_tools(manager, self._openenv_server)
+        async with openenv_episode_scope(
+            manager,
+            self._openenv_server,
+            grounding.openenv_reset.reset_kwargs,
+            tools,
+        ) as scope:
+            yield scope
+
+    async def _openenv_server_tools(
+        self, manager: OpenEnvSessionManager, server: OpenEnvServer
+    ) -> dict[str, OpenEnvTool]:
+        async with self._openenv_tools_lock:
+            if self._openenv_tools is None:
+                await manager.refresh(server)
+                self._openenv_tools = {
+                    tool.name: tool for tool in await manager.list_tools(server)
+                }
+            return self._openenv_tools
+
+    def _grounding(self, case_index: int) -> SingleTurnGroundingApi | None:
+        groundings = self._input.groundings
+        return groundings[case_index] if groundings is not None else None
 
     async def _delete_partial_run(self, run: TaskRun | None) -> None:
         """Bank a failed attempt's spend, and delete its run if it is still
@@ -1487,6 +1724,82 @@ def connect_eval_builder_api(app: FastAPI):
         )
 
     @app.post(
+        "/api/projects/{project_id}/tasks/{task_id}/eval_builder/ground_cases",
+        tags=["Eval Builder"],
+        summary="Ground Cases in the OpenEnv Server",
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Check each planned case against the run config's OpenEnv server and "
+                "fill it in with real data? Runs an agent on the judge model per case "
+                "(cost) and starts episodes on the server."
+            ),
+            CHAT,
+        ),
+    )
+    @no_write_lock  # streaming route: lock would buffer the SSE and break cancel-on-disconnect
+    async def ground_cases(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        task_id: Annotated[str, Path(description="The unique identifier of the task.")],
+        input: GroundCasesRequest,
+    ) -> CancellableStreamingResponse:
+        """Fit each planned case to the run config's OpenEnv server, or drop it.
+
+        For each case, an agent on the grounding model picks reset arguments, finds
+        what the case needs in a fresh episode, and writes the judge guidance. On a
+        multi-turn task it fills real specifics into the simulated user kiln_server
+        drafted; on a single-turn task it writes the input itself, as JSON matching
+        the task's input schema when there is one. Cases run concurrently.
+
+        Emits (all frames `type`-discriminated):
+          - grounding_started  { total }
+          - case_grounded      { case_index, scenario_index, status: "grounded",
+                                 openenv_reset, seed_prompt, synthetic_user_info
+                                 (multi-turn), input (single-turn),
+                                 judge_guidance }
+          - case_dropped       { case_index, scenario_index, drop_reason,
+                                 drop_detail }
+          - grounding_finished { grounded, dropped, usage, usage_complete }
+          - grounding_failed   { code, message }  (in place of
+                                 grounding_finished: an error that is not a
+                                 case's fault, such as an unreachable server,
+                                 stopped every case)
+        Terminated by `data: complete`. case_index is the position in `cases`.
+        Disconnecting cancels the cases still running and ends their episodes.
+        A run config whose tools reach no OpenEnv server, or several, is a 400. Cases
+        whose shape doesn't match the task's turn mode are a 422.
+        """
+        project = project_from_id(project_id)
+        task = task_from_id(project_id, task_id)
+        _check_cases_fit_turn_mode(task, input)
+        run_config, _run_config_id = resolve_target_run_config(
+            input, project_id, task_id
+        )
+        try:
+            openenv_server = grounding_server(project, run_config)
+        except NoGroundingServerError as e:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "no_openenv_server", "message": str(e)},
+            ) from e
+        frames = grounding_frames(
+            task=task,
+            run_config=run_config,
+            openenv_server=openenv_server,
+            session_manager=shared_session_manager(),
+            model=input.grounding_model,
+            specification=input.specification,
+            data_guide=input.data_guide,
+            example_input=input.example_input,
+            cases=input.cases,
+        )
+        return CancellableStreamingResponse(
+            content=_grounding_sse(frames),
+            media_type="text/event-stream",
+        )
+
+    @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_builder/build_claims",
         tags=["Eval Builder"],
         openapi_extra=roles(
@@ -1518,6 +1831,7 @@ def connect_eval_builder_api(app: FastAPI):
             eval_rubric=input.eval_rubric,
             judge_score=input.judge_score,
             judge_reasoning=input.judge_reasoning,
+            judge_guidance=input.judge_guidance,
         )
         return output
 
