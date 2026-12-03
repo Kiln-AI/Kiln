@@ -35,7 +35,6 @@ from rich.console import Console
 
 from kiln_harness_tuner.analysis import AnalysisError, Analyzer
 from kiln_harness_tuner.cli_output import write_line
-from kiln_harness_tuner.contract import ContractPreflightError
 from kiln_harness_tuner.detectability import UnderpoweredEvalsError
 from kiln_harness_tuner.dispatch.agent_cli import (
     CLAUDE_EFFORTS,
@@ -293,7 +292,7 @@ def build_parser() -> _Parser:
         "--kiln-host",
         type=_kiln_host,
         default=DEFAULT_KILN_HOST,
-        help=f"running Kiln app (default {DEFAULT_KILN_HOST})",
+        help=f"local Kiln HTTP(S) origin on localhost, 127.0.0.1 or [::1] (default {DEFAULT_KILN_HOST})",
     )
     parser.add_argument(
         "--guidance",
@@ -348,13 +347,13 @@ def build_parser() -> _Parser:
         "--agent-cli",
         default=DEFAULT_AGENT_CLI,
         metavar="COMMAND",
-        help="the agent CLI every loop session runs, as the whole command you"
-        f" would type, not just its name: {DEFAULT_AGENT_CLI!r} (the default),"
+        help="agent CLI with optional model and effort flags only:"
+        f" {DEFAULT_AGENT_CLI!r} (the default),"
         " 'codex exec --model MODEL' or 'opencode run --model PROVIDER/MODEL"
         " --variant high'. Its model and effort are the run-wide defaults under"
         " --agent-model/--agent-effort."
-        " It must already be signed in; one short test prompt runs before the"
-        " run starts. docs/agent-cli.md says what each one fences",
+        " Sign in before starting. Preflight checks the client can read its"
+        " Kiln skill and call GET /ping. See docs/agent-cli.md",
     )
     parser.add_argument(
         "--max-concurrent-agents",
@@ -1324,7 +1323,6 @@ ERROR_TITLES: tuple[tuple[type[BaseException], str], ...] = (
     (SetupPreconditionError, "The task isn't set up the way the tuner needs"),
     (SetupError, "Setup stopped the run"),
     (BaselineRecordMissingError, "The task has no baseline the tuner can use"),
-    (ContractPreflightError, "Kiln's API isn't what the tuner expects"),
     (AnalysisError, "Measuring a candidate failed"),
     (MemoryWriteRefused, "The tuner refused an unsafe memory write"),
     (RecordKindError, "An agent named the wrong kind of record"),

@@ -172,7 +172,7 @@ class EvalAccess:
 | Handler | Call |
 |---|---|
 | RAG search | Check the search corpus for held-out inputs before executing a restricted search. Return a refusal if the scope is indeterminate. |
-| Eval result rows | `require_rows(split)`, from the request |
+| Eval result rows | `require_rows(split)` for the request, then `item_visible(task, item)` for rows in the allowed split |
 | Judge trace; one eval input; one run; a run's chain, feedback and repair; a run with a parent run | `require_item`, on the loaded record |
 | Edits that return the item (`PATCH` of a run or an eval input) | `require_item`, before the edit |
 | Eval-input list | `require_items`, on the loaded list: the request fails in full. The error says to filter by a tag of a split the caller can read |

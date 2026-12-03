@@ -250,12 +250,9 @@ The eval job starts the episode and runs the synthetic user, as a
 measurement does. The loop then reads the drive's cost and latency from the
 task run that the job saved. You do not set anything.
 
-Use a Kiln server whose eval jobs take `judge: false`. Then a drive runs no
-judge, and it is always a new drive. An older server works, with one log
-line at the first drive: the loop then uses judged jobs. They pay for the
-judge. They also reuse a stored trace when one exists, so two timings can
-come from different hours. [architecture.md](architecture.md) section 16
-has the detail.
+The loop sends `judge: false` and measures the fresh task run returned for
+that item. If Kiln cannot drive the item, the tuner reports the error.
+[architecture.md](architecture.md) section 16 describes the timing comparison.
 
 Multi-turn items need a synthetic-user drive config, as an eval needs it.
 An item that the eval job cannot drive fails its drive and says why.
@@ -458,7 +455,7 @@ project and task reads:
 │ prompt, model, tools, skills and settings around it.             │
 ╰───────────────────────────────────────────────────────── v0.1.0 ─╯
 
-✓ Kiln      1.3.0 at http://localhost:8757
+✓ Kiln      running at http://localhost:8757
 ✓ Project   Forum Moderation (424242975950)
 ✓ Task      Forum Moderation (424242783061)
 ✓ Ready     1 run config · 1 eval the tuner can measure
@@ -596,7 +593,7 @@ The footer shows `esc Back` only where Esc goes back.
 | Guidance for the tuner's planner (optional) | `--guidance` | empty; the demo's own text with `--demo-project` | Any text (section 4), or nothing for none. It comes after the Models question, and its hint's model example follows that answer: how to try other models when they are allowed, else what to do with the task's own model. |
 | Which agent CLI should run the tuner's agents? | `--agent-cli` | Claude Code | Claude Code (`claude -p`), Codex (`codex exec`) or OpenCode (`opencode run`); one not on `PATH` is shown as `not installed` and can't be picked. |
 | Model for the agents | `--agent-cli` | `opus` for Claude Code; Default, Codex's own default, for Codex; blank, OpenCode's own default, for OpenCode | Claude Code and Codex: a model from a fixed list, or Other and one typed model name. Claude Code lists its aliases `opus`, `sonnet`, `haiku` and `fable`, each the latest model of its family; Other takes a full model name, such as `claude-opus-5-5`. Codex lists `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6.1-terra` and `gpt-6-luna`; [OpenAI's model page](https://developers.openai.com/codex/models) has all of them. OpenCode: one typed model name, `PROVIDER/MODEL`; `opencode models` lists them. |
-| Thinking level for the agents | `--agent-cli` | `high`, the tuner's own level | Claude Code: `low`, `medium`, `high`, `xhigh` or `max`. Codex: the same five, or Other and one typed level, such as `ultra` for the models that take it; a name Codex does not know fails the start-up check. OpenCode: one typed `--variant` name; the names depend on the model, and a model ignores a variant it does not have. The tuner sets the level itself, so the CLI's own setting is not used. [agent-cli.md](agent-cli.md) section 9 has the details. |
+| Thinking level for the agents | `--agent-cli` | `high`, the tuner's own level | Claude Code: `low`, `medium`, `high`, `xhigh` or `max`. Codex: the same five, or Other and one typed level, such as `ultra` for the models that take it; the selected model must support it. OpenCode takes a model-specific `--variant`. [Client options](agent-cli.md#client-options). |
 | Budget for this run | `--budget-usd` | `50` | An amount in USD above 0 (`50`, `12.50`), or `none` for no cap. The question also accepts a leading `$` (`$12.50`). On the command line, type a plain number: `--budget-usd 12.50`. |
 | Time limit (1h, 24h, 45m) | `--timeout-mins` | `12h` | Minutes (`90`), or a number with `m` or `h` (`90m`, `12h`, `1.5h`), rounded to the nearest minute. At least 10 minutes: setup takes a few. The limit is approximate: no new wave starts after it, but the wave in flight and one wrap-up wave finish, so the run can end later. |
 | Advanced options | the four flags below | Keep these | `Enter` keeps them, `c` asks each one. |

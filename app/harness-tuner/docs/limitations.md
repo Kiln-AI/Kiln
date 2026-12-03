@@ -337,11 +337,11 @@ The client runs in a private working directory with access to the role's saved r
 
 - **Other agent CLIs.** Three dispatchers ship: `claude -p`, `codex exec`
   and `opencode run` (`--agent-cli`). Another agent CLI needs its own
-  dispatcher, and it must fence its sessions: [agent-cli.md](agent-cli.md) sections 6, 10
-  and 11. The OpenCode fence is a tool-level allow list, not an OS sandbox.
-- **No credential management.** The loop uses each CLI's own sign-in. It does
-  not take an API key, and it withholds secret-looking environment variables
-  from every session unless `KILN_HARNESS_TUNER_CHILD_ENV_KEEP` names them.
+  dispatcher with a way to restrict its sessions. See
+  [client permissions](agent-cli.md#client-permissions).
+- **Client credentials.** Each CLI uses its own sign-in. The tuner accepts
+  specific model credentials and settings for those sessions. See
+  [client credentials](agent-cli.md#client-credentials).
 - **No tuning of a sub-agent on its own evals.** The loop can create a
   sub-agent and attach it. It measures the sub-agent on the evals of your
   task only. It creates no eval for a sub-agent, it does not change a

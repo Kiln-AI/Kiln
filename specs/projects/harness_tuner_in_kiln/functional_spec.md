@@ -210,7 +210,7 @@ These rules are the same for every role that withholds a split. They are the par
 
 - An item is withheld when it is in a withheld split of any eval of the task. Whether an item is in a split comes from the eval definitions only, not from the name of a tag.
 - Withheld: the item itself (an eval input, or a dataset run), its result rows, its traces and its judge traces.
-- The results route looks only at the split that the request names: a request for a withheld split is refused. An item that is train in one eval and held out in another is still returned in the train rows of the first. This is a known limit, accepted.
+- The results route refuses a request for a withheld split. For an allowed split, it omits any row whose item belongs to a withheld split of any eval on the task. This also applies when the item is train in the requested eval.
 - A direct read of a withheld item or of a run made from it is refused.
 - The eval-input list has a filter by tag. It fails in full if the answer would hold a withheld item, and the error says to filter by a tag of a split the caller can read.
 - **The two run lists have a parameter, `exclude_eval_sets`** (a new API of phase 2: the runs of the named splits of any eval are left out; no count is returned). A caller whose role withholds item data must pass it, with at least the withheld splits. Without it the request is refused, and the error names the parameter and the value to pass, so that a caller finds it at once.
@@ -227,7 +227,7 @@ These rules are the same for every role that withholds a split. They are the par
 ### 5.4 Refusals
 
 - **First: withheld data is never returned.** This rule has no exception.
-- **Second, as the goal: a request succeeds in full or fails,** and nothing is dropped in silence. No route leaves withheld items out on its own. The two run lists leave them out only when the caller asks, with `exclude_eval_sets` (5.3).
+- The result rows for an allowed split contain only visible items (5.3). The two run lists require the caller to name the withheld splits in `exclude_eval_sets`. Direct requests for withheld items or splits fail.
 - The error says what was refused, why, and what the caller can do in its place. For example: read the val result by numbers with the paired comparison. It names the skill file that has the rule.
 - A call to a route that is out of the role gets an error that names the role and says the route is not in it.
 - The error does not tell the reader how to get another role.

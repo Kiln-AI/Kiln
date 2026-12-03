@@ -110,14 +110,11 @@ Agents read their procedures from the local Kiln MCP server through `kiln_skill`
 ## 3. A running Kiln studio server
 
 Every measurement the loop takes is a Kiln eval job, and every agent's only
-access to your project is the REST API of this server. The tuner itself also
-reads and writes the project on disk: the split check, the eval inputs, the
-stored eval rows, skill installs and the clean-up of its probe configs. So it
-runs on the same machine as the Kiln server, and `--project-path` names the
-folder of the project that the server has open. The loop defaults to
-`http://localhost:8757`; `--kiln-host` overrides it, and that host is injected
-into every agent's MCP configuration, so the orchestrator and its agents always
-agree.
+access to your project is the REST API of this server. The tuner reads and writes the local project files. Run it
+on the same machine as Kiln and use the project folder open in Kiln.
+`--kiln-host` defaults to `http://localhost:8757`. For a different local
+port, pass an HTTP or HTTPS origin on `localhost`, `127.0.0.1` or `[::1]`.
+Connected agents use that server's Kiln MCP roles.
 
 The Kiln workspace includes the studio server. Start it from the repository root with `make dev`, or download the Kiln desktop app from [kiln.app](https://kiln.app). A run needs a project with a task in it:
 make one in Kiln, or let the tuner copy and import the demo project
@@ -202,43 +199,10 @@ What next?
 The explanation names the HTTP status, or says `returned an unexpected
 answer` for a 200 that isn't `"pong"`.
 
-**Kiln is new enough.** Kiln has no version endpoint, so the CLI reads Kiln's
-API list once (`GET /openapi.json`) and checks that three APIs the loop calls
-are there: the memory API, the eval-job API and run-config provenance. When any
-is missing:
+When Kiln answers `pong`, the start continues:
 
 ```
-╭─ ✗ Kiln 1.0.3 is too old for the tuner ─────────────────────────────────────────────────╮
-│ The tuner needs the memory API and run-config provenance, which this Kiln doesn't have. │
-│   1. Update Kiln: in the app, open Settings → Check for update,                         │
-│      or download the latest version from https://kiln.app/download ↗.                   │
-│   2. Quit and reopen Kiln so the update takes effect.                                   │
-╰─────────────────────────────────────────────────────────────────────────────────────────╯
-
-What next?
- r) Check again (I've updated and reopened Kiln)
- u) Open Kiln's update page
- d) Open the download page
- x) Exit
-```
-
-The explanation names only the APIs that are missing. `u` opens Kiln's own
-update page, `http://localhost:8757/settings/check_for_update` on the default
-host. When Kiln reports no version, or reports `unknown` as packaged builds
-can, the title reads `This Kiln is too old for the tuner`.
-
-**When it passes**, one step line says so, and the start goes on:
-
-```
-✓ Kiln      1.3.0 at http://localhost:8757
-```
-
-Without a version to show, it reads `running at http://localhost:8757`. When
-the API list can't be read at all, the check can't tell the version, so it
-warns and goes on, and a later call to a missing API fails with its own error:
-
-```
-! Couldn't read Kiln's API list, so its version wasn't checked.
+✓ Kiln      running at http://localhost:8757
 ```
 
 **Not guided** (CI, a script, a pipe, another agent, or `--no-interaction`),
@@ -316,18 +280,10 @@ Not logged in · Please run /login
 claude auth login
 ```
 
-Inside a run, a signed-out machine is caught by the start-up check of
-`--agent-cli`: before the run directory exists, one short prompt goes through
-the CLI, and a CLI that does not answer stops the start with the reason and
-the last lines it printed. Each later session is a separate dispatch. The dispatcher classifies **every** non-zero exit
-as `agent_crash`, whatever the message says, so the diagnosis is not in the
-class — it is in the stderr tail, which reaches the run log and the trace beside
-it, carrying the line above.
-
-`auth` is a different lane, and it is section 5's: it is how the loop labels a
-**credential failure your model provider reports**. Nothing about the Claude
-Code sign-in produces it. The classes are listed in
-[agent-cli.md](agent-cli.md).
+At startup the selected CLI reads its preflight procedure through
+`kiln_skill` and calls `GET /ping` through its assigned Kiln role. A failed
+preflight stops the run. Check the CLI login and its settings. The run
+records the session in `job_evidence/`.
 
 ### Or: Codex or OpenCode, signed in
 
@@ -349,7 +305,7 @@ built against (OpenCode 1.19.3). OpenCode's own docs now point at
 `@opencode/cli`, a separate 2.x line whose output changed; the tuner hasn't
 been tested with it.
 
-**Check.** Send the CLI one prompt, the way the loop does at start-up:
+**Check.** To check the login manually, send the CLI one prompt:
 
 ```
 echo 'Reply with OK' | codex exec -m gpt-6.1-sol --skip-git-repo-check -
@@ -361,18 +317,9 @@ echo 'Reply with OK' | opencode run -m zai-coding-plan/glm-5.3-flash
 
 Each one prints `OK`.
 
-**Fix.** `codex login`, or `opencode auth login`. The loop uses the CLI's own
-sign-in and takes no API key. It withholds secret-looking environment
-variables from every session: a CLI that reads its key from one needs that
-name in `KILN_HARNESS_TUNER_CHILD_ENV_KEEP`.
-
-A run refuses to start when the CLI is not on the `PATH`, or when it does not
-answer the start-up prompt. The message names the reason (for example a model
-the account does not have) and the last lines the CLI printed.
-
-Codex's sandbox is Seatbelt on macOS and bubblewrap on Linux; the fence every
-Codex session runs under depends on it. OpenCode has no OS sandbox; its fence
-is its own permission rules ([agent-cli.md](agent-cli.md) sections 10 and 11).
+**Fix.** Run `codex login` or `opencode auth login`. See the
+[client credentials and permissions](agent-cli.md#client-credentials) for
+the supported environment variables, sign-in files and per-session settings.
 
 ### The agent CLI question
 
@@ -401,9 +348,8 @@ What next?
  x) Exit
 ```
 
-The question finds a CLI, not its sign-in. Whichever CLI the start ends with,
-the run's own start-up sends it the test prompt above. Not guided, or with
-`--agent-cli` given, nothing is detected and that test prompt is the check.
+The guided question checks installation. Guided and noninteractive runs
+both check the selected client's login and Kiln connection during preflight.
 
 ## 5. A model provider key in Kiln
 
@@ -698,7 +644,7 @@ questions. With each pre-filled answer accepted, the app shows this:
 │ prompt, model, tools, skills and settings around it.             │
 ╰───────────────────────────────────────────────────────── v0.1.0 ─╯
 
-✓ Kiln      1.3.0 at http://localhost:8757
+✓ Kiln      running at http://localhost:8757
 ✓ Demo      ~/Kiln Projects/Forum Moderation, imported as project 731954460212
 ✓ Project   Forum Moderation (731954460212)
 ✓ Task      Forum Moderation (424242783061)

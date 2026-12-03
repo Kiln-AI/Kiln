@@ -1354,7 +1354,7 @@ memory overview gets the abandoned stamp.
 knows OpenRouter's "Key limit exceeded" 403, OpenAI's
 `insufficient_quota`, Anthropic's "credit balance is too low", a Gemini
 RESOURCE_EXHAUSTED that names a daily or billing quota, and any 402, and a
-failed drive is diagnosed through a one-item eval job). It prints one plain
+failed drive is diagnosed through a one-item judge-free eval job). It prints one plain
 line, e.g. "stopped: OpenRouter key limit exceeded (monthly limit) — raise
 it on the OpenRouter dashboard": a classified quota error ends
 the run through the code-only report rather than through the ladder.
@@ -1629,28 +1629,17 @@ pass), the code probes (`probes.drive_set`), and the authorized train-drive work
   val gate's pass is the one caller that names `val`; it is code, and no
   agent sees its items. A drive never names `test`. The job starts the
   episode and runs the synthetic user exactly as a measurement does.
-- **Judge-free when the server has it.** Code reads the server's OpenAPI
-  schema once: `EvalJobParams` has a `judge` field on a server that runs
-  judge-free jobs. Then the job is sent with `judge: false`. It drives the
-  item again even when the item has a score, so the drive is of this
-  window. The job result's `driven_runs` names the task run, and code reads
-  it with `GET …/runs/{id}`: `usage.total_llm_latency_ms` and `usage.cost`
-  are the metric, as on the run endpoint. Such a job is never
-  deduplicated, so its request is sent once, without the client's retry.
-- **Judged on an older server.** One log line (`eval_job_drives_judged`),
-  then judged jobs. Code reads the usage, output and trace from the item's
-  stored row (`task_run_usage`). That row can come from an earlier drive:
-  the server reuses a stored trace, and it skips an item that has a score.
-  So a pair can come from two windows, and the judge is paid for. An eval
-  whose default config is a legacy judge gets judged jobs on a new server
-  too: the server drives without judging only through a V2 judge.
+- **Each drive is fresh.** The job requests `judge: false` and runs the
+  item again even if it already has a score. The tuner reads the task run
+  named for this item in the job's `result.driven_runs`. Its
+  `usage.total_llm_latency_ms` and `usage.cost` provide the measurements.
+  A rejected request or missing drive is a failed measurement. The tuner
+  sends each start request once because replaying it starts another drive.
 - **The pairing is the same.** Per item the arms still run back to back
   and the order still rotates. Each arm's drive is one job, and the next
   arm's job starts when it ends.
 - **Spend.** The task call's cost is the per-request metric. The synthetic
-  user's cost (`synthetic_user_usage`) and, on a judged job, the judge's
-  cost are provider spend too: they are added to the pass's spend, never
-  to the metric.
+  user's cost (`synthetic_user_usage`) counts toward the pass's spend.
 - **Concurrency.** Each job holds one eval-job slot of the analyzer
   (`Analyzer.job_slot`), so `--max-concurrent-evals` caps these jobs with
   every other eval job of the run.

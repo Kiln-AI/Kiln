@@ -550,9 +550,9 @@ Phase 2 covers task runs only, because no run is in a split of eval inputs. This
 
 The split names come from the eval definitions only. The name of a tag is never read.
 
-Two known limits:
+`require_rows` checks the requested split. For an allowed split, the results route also checks `item_visible` against all evals of the task. It omits rows of withheld items even when they match the train filter. Direct reads of those items are refused.
 
-- **The results route looks only at the split that the request names** (`require_rows`). An item that is train in one eval and held out in another is returned in the train rows of the first eval. This is accepted (functional spec 5.3). A direct read of that item is still refused.
+Known limit:
 - **A run in the middle of a multi-turn chain** (decided by the owner, 2026-11-29). `Task.runs()` gives only the last run of a chain to a split (`libs/core/kiln_ai/datamodel/task.py:214-258`). The helper tests a middle run with the filter on the run's own fields. A middle run that does not pass the filter is readable by id, also when the last run of its chain is withheld. To refuse it is a P2 in the [backlog](../backlog.md). No list returns a middle run, and the chain route of a withheld run is refused, so a caller does not learn such an id from the API.
 
 ### 5.3 The item key of each kind of record
@@ -574,7 +574,7 @@ Two known limits:
 
 An old score record has no `scored_run_id`. It carries `input`, `output` and the trace in the record itself (`SS/eval_api.py:1470-1512`). Two routes return such a record:
 
-- **The results route.** Its rule is `require_rows(split)` on the split of the request, so the inline fields of a withheld split never leave.
+- **The results route.** It checks the requested split and filters withheld items before resolving their traces.
 - **The judge trace route.** Its rule is `require_item` with the `EvalRun`. A legacy record has a `dataset_id`, so its key is `("task_run", dataset_id)`, and the helper loads and tests that dataset run.
 
 No other route returns the inline fields. So a legacy record needs no code of its own.
@@ -601,7 +601,7 @@ Each handler gains the `access` parameter and one call. "Request" means the call
 | Handler | Route and file:line | Call added | Needs | Text |
 |---|---|---|---|---|
 | RAG search | `POST PROJ/rag_configs/{rag_config_id}/search`, `LS/document_api.py` | Await `require_safe_retrieval(project, rag_config)` before executing search. Offload synchronous document reads from the event loop. | Loaded | Generic 403 with no matched text |
-| `get_eval_run_results` | results, `SS/eval_api.py:3076` | `require_rows(split)`, before the loads at `:3107` | Request | T1 |
+| `get_eval_run_results` | results, `SS/eval_api.py:3076` | `require_rows(split)` before loading data, then `item_visible(task, item)` on each item in the split | Request and items | T1 for a refused split |
 | `get_eval_run_judge_trace` | judge trace, `SS/eval_api.py:3130` | `require_item(load_task, eval_run)` after `:3157`. The handler has no task today, so it passes a function that loads it (5.1) | Loaded | T3 |
 | `get_eval_input` | `SS/eval_api.py:2320` | `require_item(task, eval_input)` | Loaded | T3 |
 | `update_eval_input` | `SS/eval_api.py:2390` | `require_item(task, eval_input)`, before the edit | Loaded | T3 |
@@ -687,7 +687,7 @@ These routes are simply out of the tuner roles, so clients of those HTTP profile
 
 The two run lists leave runs out, and only because the request asks for it: the caller names the splits in `exclude_eval_sets` (6.1). So nothing is dropped in silence. The answer gives no count of the runs that it leaves out. This is the owner's decision (functional spec 5.3 and 5.4).
 
-No other route that returns eval items, rows or numbers leaves a withheld item out of its answer. Each one succeeds in full or fails.
+Result rows omit withheld items even when they match the requested split. Direct requests for withheld items, rows of a withheld split or numbers of a withheld split fail.
 
 The memory routes are the other place where a record is left out, and the answer does not count it. That is the rule itself, not an exception to it: a record with a hidden tag is hidden from the role (functional spec 5.3), so the role sees the store as if the record did not exist. Only the role's `hidden_memory_tags` leave a record out. An unwritable tag leaves nothing out: a record tagged `baseline` is in every answer. Section 7 gives the detail.
 

@@ -3,7 +3,7 @@
 The loop dispatches every judgment to an agent. **Which agent CLI runs that
 agent is a seam**, and this document is its contract.
 
-Three implementations ship, chosen with `--agent-cli` (section 9):
+Three implementations ship, chosen with `--agent-cli`:
 
 - `ClaudeCliDispatcher` (`claude -p`, the default): one `claude -p`
   subprocess per call.
@@ -196,7 +196,7 @@ that costs.
 
 Connected jobs discover their assigned local Kiln MCP role, read their procedure with `kiln_skill`, and use `call_kiln_api` for routes available to that role. The tuner supplies the job identity, project, task and split constraints. Integrity and generality reviewers receive their instructions and evidence in the prompt and run offline. Each client runs with private settings and a working directory outside the project.
 
-## 9. `--agent-cli`: choosing the CLI
+## Client options
 
 The operator names the CLI the way they type it:
 
@@ -210,7 +210,7 @@ The operator names the CLI the way they type it:
 text. The executable's name (`claude`, `codex` or `opencode`, a full path is
 also accepted) selects the dispatcher. The one-shot token (`-p`, `exec`,
 `run`) may be left out; the dispatcher adds it. Two options are taken out of
-the text:
+the text. The tuner rejects all other options before dispatch:
 
 | Option | Becomes |
 |---|---|
@@ -227,39 +227,36 @@ another. The CLI's own setting is not used: Codex runs with
 --agent-cli 'opencode run -m zai-coding-plan/glm-5.3-flash --variant max'
 ```
 
-For Codex, `-c model_reasoning_effort=VALUE`, `--config model_reasoning_effort=VALUE`
-and the `=` form of each are taken out of the text; a TOML-quoted value works
-too. Other `-c` options go into every session's command.
+Codex also accepts `--config model_reasoning_effort=VALUE` and the
+`-c=…` and `--config=…` forms for this key. Each adapter sets the MCP
+connection, permissions and output format. Extra options, including Claude
+`--settings` and unrelated Codex config keys, cause a usage error.
 
-A level the CLI does not have is handled like this:
+Claude accepts `low`, `medium`, `high`, `xhigh` and `max`. Codex and
+OpenCode pass the effort to the selected model. Use an effort or variant
+that model supports.
 
-| CLI | Levels | Another value |
-|---|---|---|
-| Claude | `low`, `medium`, `high`, `xhigh`, `max` | Refused at start-up, before any session, in `--agent-cli` and in `--agent-effort`. Claude Code itself would only print a warning and use its own default. |
-| Codex | `low`, `medium`, `high`, `xhigh`, `max`, also `none` and `minimal`; some models take `ultra` | A name Codex does not know fails the start-up check with Codex's own message (HTTP 400, with the names it takes). Nothing else is spent. |
-| OpenCode | the model's own variants | Ignored by OpenCode: the model runs at its own default. |
+Claude defaults to `opus` for each role except `generality_review`, which
+uses `sonnet`. Codex and OpenCode use their own default model. A model in
+the command sets the run-wide default. A per-role override takes precedence.
 
-Every other option goes, unchanged, into every session's command. Do not
-repeat an option the dispatcher sets itself (the output format, the MCP
-config, the permissions): the CLI then sees it twice.
+## Client credentials
 
-For Claude, the start refuses `--settings` in the text. Claude Code reads
-only the last `--settings` of a command, and every session gets the run's
-own settings file last, so your file would have no effect. Put the keys that
-reach your model (`env`, `apiKeyHelper` and the others of section 7) in your
-Claude Code `settings.json`: the run copies them.
+Sign in with the selected CLI. Sessions inherit a small set of operating
+system variables for paths, locale and user identity. The only credential
+variables they can inherit are `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`
+and `OPENAI_API_KEY`. The OAuth token passes by default. To pass either API
+key, list its name in the comma-separated
+`KILN_HARNESS_TUNER_CHILD_ENV_KEEP`. Other names in that list cannot extend
+the session's allowlist.
 
-With no model in the text, Claude keeps its pinned defaults (`opus`, and
-`sonnet` for `generality_review`). Codex and OpenCode then pass no model
-option, so the CLI's own default model is used. A model in the text replaces
-Claude's per-role defaults too.
-
-**Credentials are the CLI's.** The loop does not take an API key and does not
-manage a sign-in. Secret-looking environment variables are still withheld
-from every session (section 7), so a CLI that reads its key from one needs
-that name in `KILN_HARNESS_TUNER_CHILD_ENV_KEEP`. The exception is the `env`
-of your Claude Code `settings.json`: a Claude run copies it as it is, a
-secret in it too (section 7).
+Claude reads model-access keys from the user's Claude Code `settings.json`,
+including credential helpers, model overrides and sign-in settings. From its
+`env` block, the tuner copies entries beginning with `ANTHROPIC_`, `AWS_`,
+`GOOGLE_`, `CLOUD_ML_`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`
+or `CLAUDE_CODE_USE_FOUNDRY`. Codex uses the user's `auth.json` in a private
+Codex home. OpenCode copies local API or OAuth credentials into its private
+data directory, selecting the named provider when the command specifies one.
 
 ## Client permissions
 

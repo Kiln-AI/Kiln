@@ -1,24 +1,9 @@
 """`--agent-cli`: the command every loop session runs.
 
-The operator names the agent CLI the way they would type it — `claude -p`,
-`codex exec --model gpt-6.1-sol`, `opencode run --model zai-coding-plan/glm-5.3-flash
---variant high`. The executable's name picks the adapter; the rest is the
-operator's own options, passed to every session.
-
-The loop does not manage the CLI's credentials. The CLI uses its own sign-in
-(`claude` login, `codex login`, `opencode auth login`). Before a run starts,
-`check_cli` sends one short prompt through the command, and a command that
-does not answer refuses the start with what it printed.
-
-Two options are taken out of the operator's text and become the run-wide
-defaults the per-role overrides sit on: the model (`--model`, or `-m` where
-the CLI has it) and the reasoning effort (`--effort` for Claude,
-`-c model_reasoning_effort=…` for Codex, `--variant` for OpenCode).
-Everything else passes through unchanged. An option the loop sets itself
-(the output format, the MCP config, the permissions) must not be repeated in
-the text: the CLI then sees it twice. Claude Code's `--settings` is refused
-(`CLAUDE_SETTINGS_PROBLEM`): Claude Code reads only the last `--settings`,
-and that is always the run's own file.
+The executable selects the adapter for `claude -p`, `codex exec` or
+`opencode run`. The parser extracts a run-wide model and effort and returns
+any remaining tokens for CLI validation. The tuner rejects extra options and
+sets each session's permissions and MCP configuration itself.
 """
 
 from __future__ import annotations
@@ -126,8 +111,7 @@ def _pop_codex_effort(tokens: list[str]) -> tuple[str | None, list[str]]:
 CLAUDE_SETTINGS_PROBLEM = (
     "--settings has no effect here: Claude Code reads only the last"
     " --settings, and every session gets the run's own settings file. Remove"
-    " it, and put model-access keys (env, apiKeyHelper, ...) in your Claude"
-    " Code settings.json: the run copies them."
+    " it. See docs/agent-cli.md for the supported model-access keys in settings.json."
 )
 
 
