@@ -1,12 +1,14 @@
+from __future__ import annotations
+
 import asyncio
 import contextlib
 import logging
 import os
 import threading
 import time
-import tkinter as tk
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import kiln_ai.datamodel.strict_mode as datamodel_strict_mode
 import kiln_server.server as kiln_server
@@ -62,6 +64,10 @@ from app.desktop.studio_server.skill_api import connect_skill_api
 from app.desktop.studio_server.smell_check_api import connect_smell_check_api
 from app.desktop.studio_server.tool_api import connect_tool_servers_api
 from app.desktop.studio_server.webhost import connect_webhost
+
+if TYPE_CHECKING:
+    import tkinter as tk
+
 
 logger = logging.getLogger(__name__)
 
