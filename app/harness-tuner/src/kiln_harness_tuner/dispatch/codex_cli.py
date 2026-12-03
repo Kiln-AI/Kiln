@@ -651,14 +651,13 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
             *DISABLED_FEATURES,
             "shell_snapshot",
             "hooks",
-            "code_mode_host",
             "skill_search",
             "multi_agent_v2",
             "view_image",
             "goals",
         ]
         if not job.connection:
-            disabled += ["shell_tool", "unified_exec"]
+            disabled += ["code_mode_host", "shell_tool", "unified_exec"]
         for feature in disabled:
             options += ["--disable", feature]
         for key, value in config.items():
