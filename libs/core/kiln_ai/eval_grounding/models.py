@@ -196,7 +196,11 @@ class GroundingResult(BaseModel):
         except json.JSONDecodeError:
             return f"{INPUT_SCHEMA_MISMATCH} The input isn't valid JSON."
         try:
-            validate_schema_with_value_error(parsed, eval_context.input_schema)
+            # A task's input schema needn't be an object with properties (an array,
+            # a $ref or an anyOf are valid), as the task's own input checks allow.
+            validate_schema_with_value_error(
+                parsed, eval_context.input_schema, require_object=False
+            )
         except ValueError as e:
             return f"{INPUT_SCHEMA_MISMATCH} {e}"
         return None

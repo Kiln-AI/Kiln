@@ -116,6 +116,32 @@ def test_a_single_turn_input_must_match_the_task_schema(input, fits):
         assert problem is not None and problem.startswith(INPUT_SCHEMA_MISMATCH)
 
 
+@pytest.mark.parametrize(
+    ("schema", "input"),
+    [
+        ({"type": "array", "items": {"type": "string"}}, '["order 1"]'),
+        ({"type": "object", "additionalProperties": True}, '{"q": "hi"}'),
+        (
+            {
+                "$ref": "#/$defs/Q",
+                "$defs": {
+                    "Q": {"type": "object", "properties": {"q": {"type": "string"}}}
+                },
+            },
+            '{"q": "hi"}',
+        ),
+        (
+            {"anyOf": [{"type": "object", "properties": {"q": {"type": "string"}}}]},
+            '{"q": "hi"}',
+        ),
+    ],
+)
+def test_a_single_turn_input_fits_any_valid_task_schema(schema, input):
+    context = SINGLE_TURN.model_copy(update={"input_schema": json.dumps(schema)})
+    result = GroundingResult.model_validate(_single_turn_result(input=input))
+    assert result.problem_for(context) is None
+
+
 def test_a_case_has_its_whole_user_or_none():
     assert GroundingCase(scenario="s").mode == "single_turn"
     assert (
