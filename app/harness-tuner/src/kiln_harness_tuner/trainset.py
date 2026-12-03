@@ -36,7 +36,6 @@ from kiln_harness_tuner.quarantine import (
     _children,
     _split_refs,
     looks_held_out,
-    membership,
     task_dirs,
 )
 
@@ -138,7 +137,15 @@ def _select(filter_id: str, pool: dict[str, dict[str, Any]], where: str) -> set[
     )
 
 
-def _compute_task(task_dir: Path) -> TrainSet:
+@dataclass(frozen=True)
+class TrainRecord:
+    source: str
+    id: str
+    doc: dict[str, Any]
+    eval_ids: set[str]
+
+
+def _task_snapshot(task_dir: Path) -> tuple[TrainSet, list[TrainRecord]]:
     inputs = {
         str(d.get("id")): d
         for _p, d in _children(task_dir / "eval_inputs", "eval_input.kiln")
@@ -170,14 +177,14 @@ def _compute_task(task_dir: Path) -> TrainSet:
                 train.setdefault(eval_id, set()).update(members)
             else:
                 held |= members
-    # The exclusion tags are the quarantine's one shared held-out tag set
-    # (non-train split tags whatever the split's name, and every tag whose
-    # name says held out, minus the tags a train split uses) — so the two
-    # never disagree about what is held out.
-    # (A filter the quarantine cannot evaluate raises QuarantineError, with
-    # its own fix line — a start-up refusal like ours.)
-    heldout_tags = set(membership(task_dir)[0].heldout_tags)
-    heldout_tags |= split_tags - train_tags  # the same definition, twice
+    named = {
+        tag
+        for pool in (inputs, runs)
+        for row in pool.values()
+        for tag in _tags(row)
+        if looks_held_out(tag)
+    }
+    heldout_tags = (split_tags | named) - train_tags
 
     def excluded(key: tuple[str, str]) -> bool:
         kind, item = key
@@ -188,13 +195,38 @@ def _compute_task(task_dir: Path) -> TrainSet:
         e: frozenset(i for k, i in members if not excluded((k, i)))
         for e, members in train.items()
     }
-    kept = {k for members in train.values() for k in members if not excluded(k)}
+    owners: dict[tuple[str, str], set[str]] = {}
+    for eval_id, members in train.items():
+        for key in members:
+            if not excluded(key):
+                owners.setdefault(key, set()).add(eval_id)
+    records = [
+        TrainRecord(
+            kind, item_id, (inputs if kind == "eval_input" else runs)[item_id], eval_ids
+        )
+        for (kind, item_id), eval_ids in sorted(owners.items())
+    ]
     return TrainSet(
-        eval_inputs=frozenset(i for k, i in kept if k == "eval_input"),
-        task_runs=frozenset(i for k, i in kept if k == "task_run"),
+        eval_inputs=frozenset(i for k, i in owners if k == "eval_input"),
+        task_runs=frozenset(i for k, i in owners if k == "task_run"),
         per_eval=per_eval,
         heldout_tags=frozenset(heldout_tags),
-    )
+    ), records
+
+
+def eligible_records(
+    project_root: Path, task_id: str, frozen: TrainSet | None
+) -> Iterable[TrainRecord]:
+    """Yield eligible records from the same disk snapshot used to decide membership."""
+    for task_dir in task_dirs(project_root, task_id):
+        _, records = _task_snapshot(task_dir)
+        for record in records:
+            if frozen is None or record.id in (
+                frozen.eval_inputs
+                if record.source == "eval_input"
+                else frozen.task_runs
+            ):
+                yield record
 
 
 def compute(project_root: Path, task_id: str) -> TrainSet:
@@ -206,7 +238,7 @@ def compute(project_root: Path, task_id: str) -> TrainSet:
             " the train set cannot be computed.\nfix: check --project-path and"
             " --task-id."
         )
-    parts = [_compute_task(d) for d in dirs]
+    parts = [_task_snapshot(d)[0] for d in dirs]
     return merge(parts)
 
 

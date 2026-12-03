@@ -803,7 +803,11 @@ async def test_a_data_question_is_answered_from_stored_rows(tmp_path):
 
     ctx = probe_ctx(tmp_path)
     ctx.kiln.results[("eval_1", "rc_base", "train")] = [
-        {**make_run(f"t{n}", accuracy=1.0), "output": '{"a": 1}' if n else "oops"}
+        {
+            **make_run(f"t{n}", accuracy=1.0),
+            "subject_evidence_withheld": False,
+            "output": '{"a": 1}' if n else "oops",
+        }
         for n in range(4)
     ]
     check_ = ProbeCheck(count="json_valid", source="stored", rule="all")

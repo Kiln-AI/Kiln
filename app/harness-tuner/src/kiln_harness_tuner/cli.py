@@ -24,12 +24,11 @@ import shutil
 import signal
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, Protocol, TextIO
-from urllib.parse import urlsplit
 
 from rich.console import Console
 
@@ -127,7 +126,7 @@ from kiln_harness_tuner.restrictions import (
     Restrictions,
     parse_id_list,
 )
-from kiln_harness_tuner.schemas import TargetBlock
+from kiln_harness_tuner.schemas import TargetBlock, is_local_kiln_origin
 from kiln_harness_tuner.setup import (
     EvalSplitAuditError,
     SetupDescribeError,
@@ -164,6 +163,15 @@ DISPATCHERS: dict[str, tuple[type[ClaudeCliDispatcher], str]] = {
     "codex": (CodexCliDispatcher, "codex_bin"),
     "opencode": (OpenCodeCliDispatcher, "opencode_bin"),
 }
+
+
+def resolve_executable(agent_cli: AgentCli) -> AgentCli:
+    executable = shutil.which(agent_cli.bin)
+    if executable is None:
+        raise PreflightError(
+            f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install the CLI or supply its full path."
+        )
+    return replace(agent_cli, bin=str(Path(executable).absolute()))
 
 
 def make_dispatcher(
@@ -311,17 +319,16 @@ def build_parser() -> _Parser:
     parser.add_argument(
         "--no-progress",
         action="store_true",
-        help="plain log lines instead of the run screen during the run",
+        help="show plain logs and leave owner questions open. Use the interactive run screen to answer them",
     )
     parser.add_argument(
         "--budget-usd",
         type=_budget,
         default=DEFAULT_BUDGET_USD,
         metavar="USD",
-        help="cost ceiling for the task's model calls (the agent sessions are"
-        " not counted); at the ceiling the run"
-        " exits, one projected wave short of it the next wave is the wrap-up"
-        f" (default {number_text(DEFAULT_BUDGET_USD)}; none = no ceiling)",
+        help="stop starting waves once measured task-model spend reaches this amount."
+        " Setup and in-flight calls can exceed it. Agent sessions use your CLI account separately"
+        f" (default {number_text(DEFAULT_BUDGET_USD)}, none disables the threshold)",
     )
     parser.add_argument(
         "--coverage-floor",
@@ -643,13 +650,11 @@ def _id_list(text: str) -> list[str]:
 def _kiln_host(text: str) -> str:
     """`--kiln-host`: a whole http or https URL. Without the scheme, the Kiln
     check says that Kiln is not running, and that is not the problem."""
-    host = text.strip()
-    url = urlsplit(host)
-    if url.scheme not in ("http", "https") or not url.netloc:
+    if not is_local_kiln_origin(text):
         raise argparse.ArgumentTypeError(
-            f"{text!r}: give the whole URL, like {DEFAULT_KILN_HOST}"
+            f"{text!r}: give a local Kiln origin, like {DEFAULT_KILN_HOST}"
         )
-    return host
+    return text
 
 
 def _coverage_floor(text: str) -> float:
@@ -890,6 +895,7 @@ def build_ctx(
         quarantine_root=state.quarantine(target.project_id, target.task_id),
         train_set_path=run_dir / "train_set.json",
     )
+    dispatch.workflows.book_sample_usage = ctx.book_sample_usage
     dispatch.prepare_trace_stats = TraceStatsPreparer(ctx).prepare
     dispatch.native_memory_feed = NativeMemoryFeed(ctx.memory, lambda: ctx.log)
     return ctx
@@ -1096,10 +1102,7 @@ async def _run(
         raise PreflightError(
             "Kiln MCP accepts only model and effort options in --agent-cli.\nfix: remove the other client options."
         )
-    if shutil.which(agent_cli.bin) is None:
-        raise PreflightError(
-            f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install the CLI or supply its full path."
-        )
+    agent_cli = resolve_executable(agent_cli)
     candidate = await CandidateRun.discover(target)
     policy = load_model_policy(args.model_policy)
     restrictions = Restrictions.from_args(args)

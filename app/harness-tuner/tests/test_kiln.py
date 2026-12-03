@@ -45,6 +45,39 @@ def make_client(handler, **kwargs):
     return client, sleeps
 
 
+@pytest.mark.parametrize(
+    "host,direct",
+    [
+        ("http://localhost:8757", True),
+        ("http://127.0.0.2", True),
+        ("http://[::1]", True),
+        ("https://remote.example", False),
+    ],
+)
+async def test_client_selects_direct_loopback_transport(host, direct, monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:80")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:80")
+    monkeypatch.setenv("NO_PROXY", "")
+
+    def fake_transport(direct):
+        return httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"direct": direct})
+        )
+
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "_init_transport",
+        lambda *args, **kwargs: fake_transport(True),
+    )
+    monkeypatch.setattr(
+        httpx.AsyncClient,
+        "_init_proxy_transport",
+        lambda *args, **kwargs: fake_transport(False),
+    )
+    async with KilnClient(host) as client:
+        assert await client.call("GET", "/ping") == {"direct": direct}
+
+
 async def test_get_sends_method_path_and_query_params():
     handler = Recorder([httpx.Response(200, json={"ok": True})])
     client, _ = make_client(handler)

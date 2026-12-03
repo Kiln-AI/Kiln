@@ -480,9 +480,9 @@ def test_gate_the_full_room_exception_does_not_apply_at_val():
     assert gate_unverified(table, ["eval_1"]) is not None
 
 
-def test_gate_a_nominal_gain_at_the_minimum_still_goes_to_the_agent():
+def test_gate_a_nominal_gain_at_the_minimum_has_no_winner():
     table = _table(val(LIMIT, ci=(-0.1, 0.3)))
-    assert decide_single_candidate(table, {}, ["eval_1"]) is None
+    assert decide_single_candidate(table, {}, ["eval_1"]).winner_rc_id is None
     assert gate_unverified(table, ["eval_1"]) is None
     assert val_rejection_reason(table, ["eval_1"], judge_gain=True) == ValRejection(
         ValRejectionKind.GAIN_NOT_CLEAR
@@ -903,3 +903,31 @@ async def test_wave_the_verdict_line_survives_an_analyzer_text_at_its_room():
     assert "\nverdict: unverified: primary target eval_1" in record["content"]
     assert record["content"].count("x") >= request.content_budget - 1
     assert record["overview"].endswith(" — UNVERIFIED")
+
+
+def test_score_target_limits_gains_and_leaves_every_regression_as_a_guard():
+    from kiln_harness_tuner.schemas import EvalTarget
+
+    accuracy = [EvalTarget(eval_id="eval_1", scores=["Accuracy"])]
+    format_win = val(12, ci=_UP, significant=True).model_copy(
+        update={"score_key": "format"}
+    )
+    flat = _table(val(0), format_win)
+    assert decide_single_candidate(flat, {}, accuracy).winner_rc_id is None
+    assert (
+        val_rejection_reason(flat, accuracy, judge_gain=True).kind
+        == ValRejectionKind.NO_GAIN
+    )
+    thin = _table(val(1), format_win)
+    assert gate_unverified(thin, accuracy)
+    assert (
+        decide_single_candidate(flat, {}, [EvalTarget(eval_id="eval_1")]).winner_rc_id
+        == flat.rc_id
+    )
+    loss = val(0, 8, ci=(-0.7, -0.1)).model_copy(update={"score_key": "format"})
+    assert (
+        decide_single_candidate(
+            _table(val(12, ci=_UP, significant=True), loss), {}, accuracy
+        ).winner_rc_id
+        is None
+    )

@@ -111,10 +111,35 @@ def lines(app) -> list[str]:
 
 async def test_a_guided_start_runs_in_the_app_to_the_start_of_the_run():
     start = Start(RouteKiln(one_project_routes()), [*EVERY_FLAG, *ANSWERED])
-    async with start.app.run_test(size=SIZE) as pilot:
+    async with start.app.run_test(size=(80, 24)) as pilot:
         await answer(pilot, ADVANCED_PROMPT, "enter")
         await until(pilot, lambda: pilot.app.screen.query(".-summary"))
         await until(pilot, lambda: not pilot.app.screen.query(BusyLine))
+        await prompted(pilot, ActionMenu)
+        await pilot.pause()
+        view = " ".join(
+            " ".join(
+                strip.text for strip in pilot.app.screen._compositor.render_strips()
+            ).split()
+        )
+        for visible in (
+            "Python tools",
+            "local account",
+            "files, credentials",
+            "network",
+            "remain executable",
+            "Start tuning",
+        ):
+            assert visible in view
+        transcript = pilot.app.screen.transcript
+        before = transcript.scroll_y
+        await pilot.press("pageup")
+        assert transcript.scroll_y < before
+        scrolled_view = " ".join(
+            strip.text for strip in pilot.app.screen._compositor.render_strips()
+        )
+        assert "local account" in scrolled_view and "Start tuning" in scrolled_view
+        await pilot.press("pagedown")
         shown = lines(pilot.app)
         summary = pilot.app.screen.query_one(".-summary .body")
         context = pilot.app.screen.query_one(TitleBar).query_one(".title-context")
@@ -127,7 +152,10 @@ async def test_a_guided_start_runs_in_the_app_to_the_start_of_the_run():
     (report,) = start.reports
     body = str(summary.render())
     assert body.startswith("Task         Moderate posts (424242783061)")
-    assert "To run this again with the same answers and no questions:" in body
+    assert any(
+        "To run this again with the same answers and no questions:" in row
+        for row in shown
+    )
     assert report.task_name == "Moderate posts"
     assert str(context.render()) == "Moderate posts"
 

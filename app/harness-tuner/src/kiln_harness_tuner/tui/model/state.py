@@ -450,9 +450,6 @@ class ExperimentsView:
     done: DoneView | None
 
 
-# ---- the details panel and the picker (functional spec 7.9) ----
-
-
 @dataclass(frozen=True)
 class DetailField:
     """One labelled row at the top of the details panel. A value of more

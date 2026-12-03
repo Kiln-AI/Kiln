@@ -62,6 +62,7 @@ the search tool is called in the trace of one stored train row
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -70,10 +71,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from kiln_ai.adapters.rag.checked_inputs import MAX_CHECKED_INDEX_BYTES
+
 from kiln_harness_tuner import unmeasured
 from kiln_harness_tuner.integrity import QUOTE_NGRAM, _trace, _words, strings_in
+from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.levers import LeverVerdict
 from kiln_harness_tuner.model_policy import ModelPolicy
+from kiln_harness_tuner.sub_agents import Call, reachable_tool_paths, verified_tool_ids
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx
@@ -82,14 +87,8 @@ logger = logging.getLogger(__name__)
 
 # The lever's name: what the planner writes in `technique`.
 LEVER = "rag"
-# Why an arm that adds or replaces a RAG tool is not measured under the
-# speed or the cost objective. Kiln counts neither the embedding call nor
-# the reranker call of a search in a run's usage, and a run's latency is
-# the time of its model calls, so it leaves out the search. Such an arm
-# would win on numbers that are too low. An arm that keeps its parent's
-# RAG tools is measured: the left-out searches are in both arms.
-# The rule and its wording are shared with the sub-agent lever
-# (`kiln_harness_tuner.unmeasured`).
+# Added RAG tools omit embedding and reranking costs. Their execution time
+# is included when Kiln records subject elapsed time.
 NOT_MEASURED = unmeasured.RAG.end_reason
 RAG_TOOL_PREFIX = "kiln_tool::rag::"
 # The kinds of the records `create_rag_config` writes in the run's registry
@@ -110,7 +109,7 @@ MAX_CREATED_PER_RUN = 6
 # The most extracted text one create sends to the embedding model, in
 # bytes. English text is about four bytes a token, so this is about five
 # million tokens.
-INDEX_MAX_BYTES = 20_000_000
+INDEX_MAX_BYTES = MAX_CHECKED_INDEX_BYTES
 # The most extracted text the document check reads. Past it the check says
 # that it is not complete.
 SCAN_MAX_BYTES = 80_000_000
@@ -183,6 +182,7 @@ class ScopeDocument:
     text_path: Path | None
     text_bytes: int
     extraction_dir: Path | None
+    extraction_id: str | None
 
     def text(self) -> str | None:
         if self.text_path is None:
@@ -211,7 +211,7 @@ class Scope:
 
 def _extraction(
     doc_dir: Path, extractor_id: str
-) -> tuple[Path | None, int, Path | None]:
+) -> tuple[Path | None, int, Path | None, str | None]:
     """The extracted text of a document for one extractor config: its path,
     its size and the extraction's directory. The first extraction with a
     file that can be read."""
@@ -228,10 +228,10 @@ def _extraction(
             continue
         path = folder / rel
         try:
-            return path, path.stat().st_size, folder
+            return path, path.stat().st_size, folder, record.get("id")
         except OSError:
             continue
-    return None, 0, None
+    return None, 0, None, None
 
 
 def library_inventory(
@@ -269,7 +269,7 @@ def read_scope(
         doc_tags = tuple(str(t) for t in record.get("tags") or [])
         if wanted and not wanted & set(doc_tags):
             continue
-        path, size, extraction_dir = _extraction(folder, extractor_id)
+        path, size, extraction_dir, extraction_id = _extraction(folder, extractor_id)
         found.append(
             ScopeDocument(
                 id=str(record.get("id") or folder.name.partition(" - ")[0]),
@@ -283,6 +283,7 @@ def read_scope(
                 text_path=path,
                 text_bytes=size,
                 extraction_dir=extraction_dir,
+                extraction_id=extraction_id,
             )
         )
     return Scope(tuple(found))
@@ -323,6 +324,8 @@ class IndexPlan:
     text_bytes: int
     paid_documents: int
     paid_bytes: int
+    needs_chunking: set[str]
+    needs_embedding: set[str]
 
     def refusal(self) -> str | None:
         if self.paid_bytes <= INDEX_MAX_BYTES:
@@ -345,12 +348,18 @@ def index_plan(
 ) -> IndexPlan:
     """`chunker_id` / `embedding_id`: None for a config that the create
     makes new, so no document has records for it."""
+    needs_chunking: set[str] = set()
+    needs_embedding: set[str] = set()
     paid_documents = paid_bytes = 0
     for doc in scope.documents:
         if doc.extraction_dir is None:
             continue
         chunked = _chunked(doc.extraction_dir, chunker_id) if chunker_id else []
         embedded = bool(chunked and embedding_id and _embedded(chunked, embedding_id))
+        if not chunked:
+            needs_chunking.add(doc.id)
+        if not embedded:
+            needs_embedding.add(doc.id)
         passes = (0 if embedded else 1) + (1 if semantic and not chunked else 0)
         if passes:
             paid_documents += 1
@@ -360,6 +369,8 @@ def index_plan(
         text_bytes=scope.text_bytes,
         paid_documents=paid_documents,
         paid_bytes=paid_bytes,
+        needs_chunking=needs_chunking,
+        needs_embedding=needs_embedding,
     )
 
 
@@ -526,6 +537,7 @@ class DocumentFindings:
 
     item_documents: dict[str, int] = field(default_factory=dict)
     reference_documents: dict[str, int] = field(default_factory=dict)
+    text_sha256: dict[str, str] = field(default_factory=dict)
     scanned: int = 0
     unread: int = 0
     complete: bool = True
@@ -630,6 +642,11 @@ def scan_documents(
         if text is None:
             findings.unread += 1
             continue
+        data = text.encode()
+        if len(data) > doc.text_bytes or doc.id in findings.text_sha256:
+            findings.complete = False
+            break
+        findings.text_sha256[doc.id] = hashlib.sha256(data).hexdigest()
         read += doc.text_bytes
         findings.scanned += 1
         words = _words(_JSON_ESCAPE_RE.sub(" ", text))
@@ -863,17 +880,105 @@ def created_rag_configs(run_dir: Path | None) -> list[str]:
     return list(created_rag_indexes(run_dir))
 
 
+async def reachable_retrieval(call: Call, project_id: str, props: Any) -> set[str]:
+    return {
+        path[-1]
+        async for path in reachable_tool_paths(
+            call, project_id, verified_tool_ids(props), expand_agents=True
+        )
+        if path[-1].startswith(RAG_TOOL_PREFIX)
+    }
+
+
+async def retrieval_graph(
+    call: Call, project_id: str, props: Any
+) -> frozenset[str] | None:
+    """Reachable retrieval IDs, or None when any part of the graph is unreadable."""
+    try:
+        return frozenset(await reachable_retrieval(call, project_id, props))
+    except (KilnError, ValueError):
+        return None
+
+
+def retrieval_cost_reason(
+    parent: frozenset[str] | None, candidate: frozenset[str] | None
+) -> str | None:
+    if parent is None or candidate is None:
+        return "cost not measured: reachable retrieval tools could not be verified for the comparison"
+    if candidate - parent:
+        return unmeasured.RAG.line
+    return None
+
+
+async def config_cost_reason(
+    call: Call, project_id: str, parent: Any, candidate: Any
+) -> str | None:
+    before, after = await asyncio.gather(
+        retrieval_graph(call, project_id, parent),
+        retrieval_graph(call, project_id, candidate),
+    )
+    return retrieval_cost_reason(before, after)
+
+
+async def saved_cost_reason(
+    call: Call, project_id: str, task_id: str, parent_id: str, candidate_id: str
+) -> str | None:
+    from kiln_harness_tuner.probes import run_config_rows
+
+    try:
+        rows = run_config_rows(
+            await call("GET", f"/api/projects/{project_id}/tasks/{task_id}/run_configs")
+        )
+    except KilnError:
+        rows = []
+    props = {str(row["id"]): row.get("run_config_properties") for row in rows}
+    return await config_cost_reason(
+        call, project_id, props.get(parent_id), props.get(candidate_id)
+    )
+
+
+async def project_rag_attachments(
+    call: Call, project_id: str, subject_task_id: str, run_dir: Path | None
+) -> dict[str, list[str]]:
+    """Resolve every saved task's retrieval tools before archiving a project index."""
+    from kiln_harness_tuner.probes import run_config_rows
+
+    project = f"/api/projects/{project_id}"
+    tasks = await call("GET", f"{project}/tasks")
+    if not isinstance(tasks, list) or not all(
+        isinstance(task, dict)
+        and isinstance(task.get("id"), str)
+        and re.fullmatch(r"[A-Za-z0-9_-]+", task["id"])
+        for task in tasks
+    ):
+        raise ValueError("Could not verify the project's task listing.")
+    task_ids = {task["id"] for task in tasks}
+    if subject_task_id not in task_ids:
+        raise ValueError("The project's task listing is incomplete.")
+    attached = await asyncio.to_thread(subagent_rag_attachments, run_dir)
+    for task_id in sorted(task_ids):
+        configs = run_config_rows(
+            await call("GET", f"{project}/tasks/{task_id}/run_configs")
+        )
+        for row in configs:
+            for tool_id in await reachable_retrieval(
+                call, project_id, row.get("run_config_properties")
+            ):
+                owners = attached.setdefault(tool_id, [])
+                if row["id"] not in owners:
+                    owners.append(row["id"])
+    return attached
+
+
 async def close_rag_configs(ctx: Ctx) -> int:
     """The run-end step for the RAG configs this run created: say which run
-    configs of the task attach each one, and archive each one that NO run
+    configs in the project attach each one, and archive each one that NO run
     config attaches. Nothing can call the search tool of such a config. A
     config that a run config attaches is never archived, promoted or not,
     so every run config this run measured still runs. Nothing is deleted:
     Kiln has no delete for a RAG config, its parts or its index. One
     `rag_configs` event carries the records, for the report. Best-effort: a
     failure is logged, never fatal. Returns how many configs it archived."""
-    from kiln_harness_tuner.kiln import KilnError
-    from kiln_harness_tuner.probes import task_run_configs
     from kiln_harness_tuner.schemas import RagConfigRecord
 
     created = created_rag_configs(ctx.run_dir)
@@ -881,20 +986,20 @@ async def close_rag_configs(ctx: Ctx) -> int:
         return 0
     project = f"/api/projects/{ctx.target.project_id}"
     try:
-        rows: list[dict[str, Any]] | None = await task_run_configs(ctx)
-    except KilnError as exc:
+        attached = await project_rag_attachments(
+            ctx.kiln.call, ctx.target.project_id, ctx.target.task_id, ctx.run_dir
+        )
+    except (ValueError, OSError, KilnError) as exc:
         ctx.log.event("rag_configs_unread", error=repr(exc)[:200])
-        rows = None
-    attached = await asyncio.to_thread(subagent_rag_attachments, ctx.run_dir)
-    for row in rows or []:
-        for tool_id in rag_tool_ids(row.get("run_config_properties")):
-            attached.setdefault(tool_id, []).append(str(row.get("id")))
+        attached = None
     records: list[RagConfigRecord] = []
     archived = 0
     for rag_id in created:
         tool_id = f"{RAG_TOOL_PREFIX}{rag_id}"
         record = RagConfigRecord(
-            id=rag_id, tool_id=tool_id, attached_by=attached.get(tool_id, [])
+            id=rag_id,
+            tool_id=tool_id,
+            attached_by=attached.get(tool_id, []) if attached is not None else None,
         )
         records.append(record)
         try:
@@ -906,9 +1011,7 @@ async def close_rag_configs(ctx: Ctx) -> int:
             record.tool_name = config.get("tool_name")
             record.summary = describe(config)
             record.archived = config.get("is_archived") is True
-        # `rows is None`: the run configs could not be listed, so nothing is
-        # known to be unattached, and nothing is archived.
-        if rows is None or record.attached_by or record.archived:
+        if attached is None or record.attached_by or record.archived:
             continue
         try:
             await ctx.kiln.call(

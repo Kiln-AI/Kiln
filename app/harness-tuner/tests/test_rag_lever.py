@@ -477,6 +477,7 @@ class Library:
     def routes(self) -> dict[tuple[str, str], Any]:
         rags = self.rags
         return {
+            ("GET", f"{P}/tasks"): [{"id": TASK}],
             ("GET", f"{P}/extractor_configs"): [
                 {
                     "id": EXTRACTOR,
@@ -517,7 +518,7 @@ class Library:
             ("POST", f"{P}/rag_configs/create_rag_config"): self.post(
                 "create_rag_config", NEW_RAG
             ),
-            ("GET", f"{P}/rag_configs/{NEW_RAG}/run"): self.index(NEW_RAG),
+            ("POST", f"{P}/rag_configs/{NEW_RAG}/run_checked"): self.index(NEW_RAG),
             ("POST", f"{P}/rag_configs/progress"): lambda _q, body: {
                 rid: self.progress for rid in body["rag_config_ids"]
             },
@@ -564,6 +565,23 @@ class TestCreateRagConfig:
         # Every new byte goes to the embedding model: the chunker is new.
         assert made["paid_documents"] == 1 and made["paid_bytes"] > 0
         assert "no eval item's input is in a document" in made["document_check"]
+        import hashlib
+
+        checked = next(
+            body
+            for method, path, _, body in _kiln.calls
+            if method == "POST" and path.endswith("/run_checked")
+        )
+        assert checked["documents"] == {
+            "d1": {
+                "extraction_id": "xd1",
+                "text_sha256": hashlib.sha256(
+                    b"Water tomatoes at the base in the morning."
+                ).hexdigest(),
+                "allow_chunking": True,
+                "allow_embedding": True,
+            }
+        }
         routes = [r for r, _b in lib.posts]
         assert routes == ["chunker", "search", "create_rag_config"]
         rag_body = lib.posts[-1][1]
@@ -679,7 +697,7 @@ class TestCreateRagConfig:
         def refused(_q, _b):
             raise KilnAPIError("GET", "run", 422, {"detail": "archived"})
 
-        routes[("GET", f"{P}/rag_configs/{NEW_RAG}/run")] = refused
+        routes[("POST", f"{P}/rag_configs/{NEW_RAG}/run_checked")] = refused
         service, _kiln = workflows(tmp_path, routes)
         add_document(service.s.project_path, "d1", "Water at the base.")
         lib.progress = {}
@@ -854,6 +872,8 @@ def test_the_run_end_archives_what_no_run_config_attaches(tmp_path):
     assert "in the final baseline `rc_new`" in section
     assert "archived: no run config attaches it" in section
     assert "Kiln reports no cost for an embedding call" in section
+    assert "subject elapsed time includes search" in section
+    assert "design tie" in section
 
 
 def test_no_rag_config_no_section():
@@ -929,7 +949,7 @@ class TestTheFixesOfTheReview:
         service, kiln, _root = _library_workflows(tmp_path, lib)
 
         async def slow(method, path, query_params=None, body=None, **options):
-            if path.endswith("/run"):
+            if path.endswith("/run_checked"):
                 await asyncio.sleep(5)
             return await kiln(method, path, query_params, body, **options)
 
@@ -970,24 +990,11 @@ class TestTheFixesOfTheReview:
         line = {"id": f"rag_config:{NEW_RAG}", "kind": "rag_config", "split": "meta"}
         (ctx.run_dir / levers.CREATED_FILE).write_text(json.dumps(line) + "\n")
 
-        async def failing():
-            raise KilnError("down")
-
-        import kiln_harness_tuner.probes as probes
-
-        original = probes.task_run_configs
-        probes.task_run_configs = lambda _ctx: failing()
-        try:
-            assert asyncio.run(rag_lever.close_rag_configs(ctx)) == 0
-        finally:
-            probes.task_run_configs = original
-        assert kiln.rag_config_patches == []
+        assert asyncio.run(rag_lever.close_rag_configs(ctx)) == 0
 
 
 class TestTheSpeedAndCostGuard:
-    """Kiln counts neither the embedding call, the reranker call nor the
-    time of a RAG search in a run's usage. Under speed or cost, an arm that
-    adds or replaces a RAG tool would win on numbers that are too low."""
+    """Kiln measures elapsed search time but omits embedding and reranking cost."""
 
     TOOL = f"kiln_tool::rag::{NEW_RAG}"
 
@@ -1021,18 +1028,24 @@ class TestTheSpeedAndCostGuard:
 
         return asyncio.run(go()), ctx, kiln
 
-    @pytest.mark.parametrize("objective", ["speed", "cost"])
-    def test_an_arm_that_adds_a_rag_tool_is_not_measured(self, tmp_path, objective):
-        outcome, ctx, kiln = self._run_item(tmp_path, objective, [])
+    def test_cost_arm_that_adds_a_rag_tool_is_not_measured(self, tmp_path):
+        outcome, ctx, kiln = self._run_item(tmp_path, "cost", [])
         assert outcome is not None and outcome.status == "dead_end"
         record = kiln.memories[outcome.experiment_memory_id]
-        assert "cost and latency not measured" in record["overview"]
+        assert "cost not measured" in record["overview"]
         states = [f["state"] for k, f in ctx.log.events if k == "item_state"]
         assert "measuring" not in states
         (event,) = [
             f for k, f in ctx.log.events if k == "rag" and f["status"] == "not_measured"
         ]
-        assert "cannot win on cost or speed" in event["line"]
+        assert "cannot win on cost" in event["line"]
+
+    def test_speed_arm_that_adds_a_rag_tool_reaches_measurement(self, tmp_path):
+        _, ctx, _ = self._run_item(tmp_path, "speed", [])
+        assert any(
+            k == "item_state" and f["state"] == "measuring" for k, f in ctx.log.events
+        )
+        assert not any(k == "not_measured" for k, _ in ctx.log.events)
 
     def test_an_arm_that_keeps_its_parents_rag_tool_is_measured(self, tmp_path):
         # A baseline with a RAG tool does not block every candidate: the
@@ -1192,3 +1205,138 @@ async def test_retrieval_inventory_scans_all_extractors_off_the_event_loop(
         EXTRACTOR: 1,
         second: 1,
     }
+
+
+async def test_prewrite_inventory_failure_retries_but_ambiguous_write_is_not_replayed(
+    tmp_path, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from kiln_harness_tuner.dispatch import build_workflows
+    from kiln_harness_tuner.native_lever_models import WorkflowRequest
+    from kiln_harness_tuner.trainset import FILE_NAME
+
+    lib = Library()
+    service, kiln, _ = _library_workflows(tmp_path, lib)
+    service.s.train.write(service.s.run_dir / FILE_NAME)
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    monkeypatch.setattr(build_workflows, "KilnClient", lambda _: client)
+    target = TargetBlock(
+        kiln_host="http://localhost:8757",
+        project_path=str(service.s.project_path),
+        project_id=PROJECT,
+        task_id=TASK,
+    )
+    run = build_workflows.RunWorkflows()
+    req = WorkflowRequest(workflow="build_retrieval", arguments=CREATE)
+
+    async def execute(label):
+        return json.loads(
+            await run.execute(
+                "create_experiment_rc", label, target, service.s.run_dir, req
+            )
+        )
+
+    client.call = AsyncMock(side_effect=KilnError("transient inventory failure"))
+    assert "transient inventory" in (await execute("recover"))["error"]
+    client.call = kiln
+    assert (await execute("recover"))["index"]["complete"]
+
+    async def lost_write(method, path, **kwargs):
+        if method == "POST":
+            raise KilnError("create may have run")
+        return await kiln(method, path, **kwargs)
+
+    client.call = lost_write
+    assert "may have run" in (await execute("ambiguous"))["error"]
+    client.call = AsyncMock(side_effect=AssertionError("ambiguous create replayed"))
+    assert "may have run" in (await execute("ambiguous"))["error"]
+
+
+async def test_wrapped_retrieval_blocks_measurement_and_survives_cleanup(tmp_path):
+    ctx, kiln = _loop_ctx(
+        tmp_path, {NEW_RAG: _rag_row(NEW_RAG)}, [], ["kiln_tool::code::outer"]
+    )
+    ctx.run_dir = tmp_path
+    service, _ = workflows(tmp_path, {})
+    service.s.run_dir = tmp_path
+    service.s.record(f"rag_config:{NEW_RAG}", rag_lever.RAG_CONFIG_KIND, "meta")
+    service.s.record(f"rag_index:{NEW_RAG}", rag_lever.INDEX_PENDING, "meta")
+    original = kiln.call
+
+    async def call(method, path, **kwargs):
+        if path.endswith("/code_tools/outer"):
+            return {"tool_allowlist": ["kiln_tool::code::inner"]}
+        if path.endswith("/code_tools/inner"):
+            return {"tool_allowlist": [f"kiln_tool::rag::{NEW_RAG}"]}
+        if path.endswith("/rag_configs/progress"):
+            return {NEW_RAG: DONE}
+        return await original(method, path, **kwargs)
+
+    kiln.call = call
+    candidate = kiln.run_configs[1]["run_config_properties"]
+    with pytest.raises(levers.LeverError, match="no complete index"):
+        await levers.check_saved_levers(ctx, {}, candidate)
+    service.s.record(f"rag_index:{NEW_RAG}", rag_lever.INDEX_READY, "meta")
+    await levers.check_saved_levers(ctx, {}, candidate)
+    assert await rag_lever.close_rag_configs(ctx) == 0
+    record = next(f for k, f in ctx.log.events if k == "rag_configs")
+    assert record["rag_configs"][0]["attached_by"] == ["rc_new"]
+
+
+@pytest.mark.parametrize("sibling_record", ["wrapped", "unreadable", "incomplete"])
+async def test_project_retrieval_used_by_sibling_survives_both_archive_paths(
+    tmp_path, sibling_record
+):
+    from types import SimpleNamespace
+
+    from kiln_harness_tuner.native_lever_models import Archive
+
+    lib = Library()
+    service, kiln, _ = _library_workflows(tmp_path, lib)
+    service.s.record(f"rag_config:{NEW_RAG}", rag_lever.RAG_CONFIG_KIND, "meta")
+    lib.rags[NEW_RAG] = _rag_row(NEW_RAG)
+    kiln.routes[("GET", f"{P}/tasks")] = [{"id": TASK}, {"id": "sibling"}]
+    kiln.routes[("GET", f"{service.s.base}/run_configs")] = []
+    kiln.routes[("GET", f"{P}/tasks/sibling/run_configs")] = [
+        {
+            "id": "owner-config",
+            "run_config_properties": {
+                "tools_config": {"tools": ["kiln_tool::code::owner"]}
+            },
+        }
+    ]
+
+    def unreadable(_query, _body):
+        raise KilnError("unreadable owner config")
+
+    if sibling_record == "unreadable":
+        kiln.routes[("GET", f"{P}/tasks/sibling/run_configs")] = unreadable
+    elif sibling_record == "incomplete":
+        kiln.routes[("GET", f"{P}/tasks/sibling/run_configs")] = [
+            {"id": "owner-config"}
+        ]
+    kiln.routes[("GET", f"{P}/code_tools/owner")] = {
+        "tool_allowlist": [f"kiln_tool::rag::{NEW_RAG}"]
+    }
+    with pytest.raises((ValueError, KilnError), match=r"attached|unreadable|verify"):
+        await service.archive_rag_config(Archive(id=NEW_RAG))
+    ctx = make_ctx()
+    ctx.target = ctx.target.model_copy(update={"project_id": PROJECT, "task_id": TASK})
+    ctx.run_dir = service.s.run_dir
+    ctx.kiln = SimpleNamespace(call=kiln)
+    assert await rag_lever.close_rag_configs(ctx) == 0
+    assert not any(method == "PATCH" for method, *_ in kiln.calls)
+    event = next(f for k, f in ctx.log.events if k == "rag_configs")
+    tracker = make_tracker()
+    tracker.event("rag_configs", **event)
+    appendix = render_rag_appendix(tracker.snapshot())
+    if sibling_record == "wrapped":
+        assert event["rag_configs"][0]["attached_by"] == ["owner-config"]
+        assert "`owner-config`" in appendix
+    else:
+        assert any(k == "rag_configs_unread" for k, _ in ctx.log.events)
+        assert event["rag_configs"][0]["attached_by"] is None
+        assert "attachments unverified" in appendix
+        assert "not attached" not in appendix

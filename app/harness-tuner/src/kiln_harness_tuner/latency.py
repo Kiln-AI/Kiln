@@ -5,20 +5,9 @@ must not get meaningfully worse. What counts is **stable
 wall-clock time per request** — never throughput or token counts. A strong
 model that finishes in fewer tokens is fast even at a low token rate.
 
-The metric is per-item `usage.total_llm_latency_ms`: the sum of the task
-run's LLM call latencies, which for a single-turn task is the wall-clock time
-of the call. Eval results carry it as `task_run_usage.total_llm_latency_ms`
-(the server resolves it from the scored task run).
-
-**A sub-agent's time is never in that number.** The latency above is the
-time of the run's own model calls. When the task calls a sub-agent (a
-`kiln_task::` tool), the time of that call is not in it, on any Kiln. So a
-run config whose drives call a sub-agent has no latency from
-`timed_drives` (`sub_agents.LATENCY_NOT_MEASURED`), and no comparison of
-its latency gives a verdict. Its cost is kept only when every such drive's
-run holds the sub-agent's usage (`sub_agents.cost_measured`). The tuner
-never adds a sub-agent's usage itself. The passive numbers of stored eval
-runs are withheld by the same two tests.
+Kiln times subject execution including tool calls. On older records, model
+latency can stand in for elapsed time when the subject used no tools.
+Cost is eligible when the task run records any sub-agent usage it incurred.
 
 **The comparison is paired.** Latency moves with provider load and with the
 loop's own concurrency, so a new arm is never compared with a number stored
@@ -107,7 +96,7 @@ DRIVE_TIMEOUT_SECS = 600.0
 
 def _latency_in(usage: Any) -> float | None:
     if isinstance(usage, Mapping):
-        value = usage.get("total_llm_latency_ms")
+        value = usage.get("subject_elapsed_ms") or usage.get("total_llm_latency_ms")
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             if value > 0:
                 return float(value)
@@ -132,9 +121,7 @@ def latency_of_eval_run(run: Mapping[str, Any]) -> float | None:
 def task_cost_of_eval_run(run: Mapping[str, Any]) -> float | None:
     """An EVAL run's task-call provider cost in USD: `task_run_usage.cost`
     and nothing else (the judge's cost is `eval_usage`, never read here)."""
-    usage = run.get("task_run_usage")
-    value = usage.get("cost") if isinstance(usage, Mapping) else None
-    return float(value) if isinstance(value, (int, float)) else None
+    return _usage_cost(run.get("task_run_usage"))
 
 
 def item_latencies(runs: Iterable[Mapping[str, Any]]) -> dict[str, float]:
@@ -174,6 +161,8 @@ def percentile(values: Sequence[float], q: float) -> float:
     pos = (len(ordered) - 1) * q
     lo = math.floor(pos)
     hi = math.ceil(pos)
+    if lo == hi or ordered[lo] == ordered[hi]:
+        return ordered[lo]
     return ordered[lo] + (ordered[hi] - ordered[lo]) * (pos - lo)
 
 
@@ -187,6 +176,15 @@ def sign_test_p(faster: int, slower: int) -> float:
     return min(1.0, 2 * tail)
 
 
+def paired_ratio(candidate: float, baseline: float) -> float:
+    """Equal zeros are a tie, a rise from zero is unbounded."""
+    return candidate / baseline if baseline else (1.0 if candidate == 0 else math.inf)
+
+
+def _finite_ratio(ratio: float | None) -> float | None:
+    return ratio if ratio is not None and math.isfinite(ratio) else None
+
+
 def _p90_ratio_ci(
     pairs: Sequence[tuple[float, float]], resamples: int, seed: int
 ) -> tuple[float, float]:
@@ -197,7 +195,7 @@ def _p90_ratio_ci(
         sample = [pairs[rng.randrange(n)] for _ in range(n)]
         base = percentile([a for a, _b in sample], 0.9)
         cand = percentile([b for _a, b in sample], 0.9)
-        ratios.append(cand / base)
+        ratios.append(paired_ratio(cand, base))
     return percentile(ratios, 0.025), percentile(ratios, 0.975)
 
 
@@ -242,7 +240,8 @@ def compare_latencies(
     items = sorted(
         i
         for i in set(baseline) & set(candidate)
-        if baseline[i] > 0 and candidate[i] > 0
+        if min(baseline[i], candidate[i]) > 0
+        or (metric == "cost_usd" and min(baseline[i], candidate[i]) == 0)
     )
     pairs = [(baseline[i], candidate[i]) for i in items]
     n = len(pairs)
@@ -260,7 +259,7 @@ def compare_latencies(
             note=(
                 incomplete_note(0, planned, dropped)
                 if incomplete and planned
-                else "no item carries a latency on both sides"
+                else f"no item carries {metric} on both sides"
             ),
             metric=metric,
             planned_items=planned,
@@ -269,7 +268,7 @@ def compare_latencies(
         )
     base = [a for a, _b in pairs]
     cand = [b for _a, b in pairs]
-    ratios = [b / a for a, b in pairs]
+    ratios = [paired_ratio(b, a) for a, b in pairs]
     faster = sum(1 for a, b in pairs if b < a)
     slower = sum(1 for a, b in pairs if b > a)
     p = sign_test_p(faster, slower)
@@ -308,13 +307,14 @@ def compare_latencies(
         candidate_p90_ms=p90_cand,
         baseline_iqr_ms=percentile(base, 0.75) - percentile(base, 0.25),
         candidate_iqr_ms=percentile(cand, 0.75) - percentile(cand, 0.25),
-        median_ratio=median_ratio,
+        median_ratio=_finite_ratio(median_ratio),
+        median_ratio_unbounded=math.isinf(median_ratio),
         faster_items=faster,
         slower_items=slower,
         sign_test_p=p,
-        p90_ratio=p90_cand / p90_base,
-        p90_ratio_ci_low=ci_low,
-        p90_ratio_ci_high=ci_high,
+        p90_ratio=_finite_ratio(paired_ratio(p90_cand, p90_base)),
+        p90_ratio_ci_low=_finite_ratio(ci_low),
+        p90_ratio_ci_high=_finite_ratio(ci_high),
         clearly_faster=clearly_faster,
         p90_regressed=p90_regressed,
         note=note,
@@ -465,11 +465,15 @@ def clearly_slower(c: LatencyComparison | None) -> bool:
         c is not None
         and not c.incomplete
         and c.n_items >= MIN_PAIRS
-        and c.median_ratio is not None
-        and c.median_ratio > PARENT_SLOWER_MIN_RATIO
+        and c.measured_median_ratio is not None
+        and c.measured_median_ratio > PARENT_SLOWER_MIN_RATIO
         and c.slower_items > c.faster_items
         and sign_test_p(c.faster_items, c.slower_items) < SIGNIFICANCE_ALPHA
     )
+
+
+def _ratio_text(value: float | None) -> str:
+    return f"{value:.2f}" if value is not None else "unbounded"
 
 
 def slower_than_parent_verdict(c: LatencyComparison) -> str:
@@ -477,7 +481,7 @@ def slower_than_parent_verdict(c: LatencyComparison) -> str:
     sign p=0.0078"."""
     _better, worse = BETTER_WORSE[c.metric]
     return (
-        f"clearly {worse} than its parent: median ratio {c.median_ratio:.2f} over"
+        f"clearly {worse} than its parent: median ratio {c.median_ratio_text} over"
         f" {c.n_items} items, sign p={sign_test_p(c.faster_items, c.slower_items):.2g}"
     )
 
@@ -489,15 +493,15 @@ def not_faster_verdict(c: LatencyComparison | None) -> str:
     if c is None:
         return "unmeasured: no train input to drive" + tail
     better, _worse = BETTER_WORSE[c.metric]
-    if c.incomplete or c.median_ratio is None or c.sign_test_p is None:
+    if c.incomplete or c.measured_median_ratio is None or c.sign_test_p is None:
         return c.note + tail
     if c.p90_regressed:
         return (
-            f"not {better}: median ratio {c.median_ratio:.2f} but the p90 is worse"
-            f" (ratio {c.p90_ratio:.2f})" + tail
+            f"not {better}: median ratio {c.median_ratio_text} but the p90 is worse"
+            f" (ratio {_ratio_text(c.p90_ratio)})" + tail
         )
     return (
-        f"not {better}: median ratio {c.median_ratio:.2f}, sign"
+        f"not {better}: median ratio {c.median_ratio_text}, sign"
         f" p={c.sign_test_p:.2g}" + tail
     )
 
@@ -506,7 +510,7 @@ def latency_line(label: str, c: LatencyComparison | None) -> str:
     """One human line — for the logs, the memory record and the report."""
     if c is None:
         return f"{label}: no latency measured"
-    if c.n_items == 0 or c.median_ratio is None:
+    if c.n_items == 0 or c.measured_median_ratio is None:
         return f"{label}: {c.note}"
     ci = (
         f" [{c.p90_ratio_ci_low:.2f}..{c.p90_ratio_ci_high:.2f}]"
@@ -522,9 +526,9 @@ def latency_line(label: str, c: LatencyComparison | None) -> str:
         p90 = f"{c.baseline_p90_ms:.0f}→{c.candidate_p90_ms:.0f} ms"
     return (
         f"{label} ({c.split}, {c.method}, n={c.n_items}): median {med},"
-        f" per-item ratio {c.median_ratio:.2f}, {better} on {c.faster_items}"
+        f" per-item ratio {c.median_ratio_text}, {better} on {c.faster_items}"
         f" {worse} on {c.slower_items} (sign p={c.sign_test_p:.3g}); p90"
-        f" {p90}, ratio {c.p90_ratio:.2f}{ci} — {c.note}"
+        f" {p90}, ratio {_ratio_text(c.p90_ratio)}{ci} — {c.note}"
     )
 
 
@@ -532,7 +536,12 @@ def latency_line(label: str, c: LatencyComparison | None) -> str:
 
 
 def split_inputs(
-    project_path: str, task_id: str, split: str, eval_ids: Iterable[str] | None = None
+    project_path: str,
+    task_id: str,
+    split: str,
+    eval_ids: Iterable[str] | None = None,
+    *,
+    frozen_path: Path | None = None,
 ) -> list[Any]:
     """The drivable eval inputs in `split` of the named evals (every eval
     when None), read from disk by the orchestrator's code — never by an
@@ -542,9 +551,21 @@ def split_inputs(
 
     from kiln_harness_tuner.probes import input_from_doc
     from kiln_harness_tuner.quarantine import membership, task_dirs
+    from kiln_harness_tuner.trainset import TrainSet, eligible_records
 
     wanted = set(eval_ids) if eval_ids is not None else None
     out: dict[str, Any] = {}
+    if split == "train":
+        frozen = TrainSet.load(frozen_path) if frozen_path else None
+        for record in eligible_records(Path(project_path), task_id, frozen):
+            owners = record.eval_ids if wanted is None else wanted & record.eval_ids
+            if (
+                record.source == "eval_input"
+                and owners
+                and (inp := input_from_doc(record.doc))
+            ):
+                out[record.id] = replace(inp, eval_id=min(owners))
+        return [out[i] for i in sorted(out)]
     for task_dir in task_dirs(Path(project_path), task_id):
         member, loaded = membership(task_dir)
         for eval_id, splits in sorted(member.by_eval.items()):
@@ -596,13 +617,17 @@ def compare_arms(
     """(latency, cost) of `candidate` against `reference` on `item_ids`,
     each knowing its planned count and why every missing pair is missing."""
     ids = set(item_ids)
-    dropped = {
-        item: reference.failures.get(item)
-        or candidate.failures.get(item)
-        or "no latency on the returned run"
-        for item in item_ids
-        if item not in reference.latencies or item not in candidate.latencies
-    }
+
+    def missing(
+        baseline: Mapping[str, float], challenger: Mapping[str, float], metric: str
+    ) -> dict[str, str]:
+        return {
+            item: reference.failures.get(item)
+            or candidate.failures.get(item)
+            or f"no {metric} on the returned run"
+            for item in item_ids
+            if item not in baseline or item not in challenger
+        }
 
     def only(values: Mapping[str, float]) -> dict[str, float]:
         return {k: v for k, v in values.items() if k in ids}
@@ -613,7 +638,7 @@ def compare_arms(
         method="paired_drive",
         split=split,
         planned=len(item_ids),
-        dropped=dropped,
+        dropped=missing(reference.latencies, candidate.latencies, "latency"),
     )
     cost = compare_latencies(
         only(reference.costs),
@@ -621,7 +646,7 @@ def compare_arms(
         method="paired_drive",
         split=split,
         planned=len(item_ids),
-        dropped=dropped,
+        dropped=missing(reference.costs, candidate.costs, "cost"),
         metric="cost_usd",
     )
     return latency, cost
@@ -658,9 +683,8 @@ async def paired_drive_pass(
     latency: dict[str, LatencyComparison] = {}
     cost: dict[str, LatencyComparison] = {}
     ids = [i.id for i in inputs]
-    # A baseline that calls a sub-agent is compared by its lower bounds: a
-    # candidate that beats them beats the baseline. A candidate that calls
-    # one stays withheld (`timed_drives`).
+    # Incomplete baseline metrics are lower bounds. Candidate metrics
+    # require complete coverage from the drives.
     reference = ArmTimings(
         latencies=drives.reference_latencies(baseline_rc_id),
         costs=drives.reference_costs(baseline_rc_id),
@@ -671,9 +695,11 @@ async def paired_drive_pass(
         },
     )
     for rc in candidate_rc_ids:
-        latency[rc], cost[rc] = compare_arms(
+        latency[rc], candidate_cost = compare_arms(
             reference, timings_of(drives, rc), ids, split
         )
+        if drives.retrieval_cost_reason(baseline_rc_id, rc) is None:
+            cost[rc] = candidate_cost
     return PairedPass(latency, cost, drives.cost)
 
 
@@ -705,6 +731,15 @@ class DrivePass:
     # the reference's lower bound beats the reference.
     lower_latencies: dict[str, dict[str, float]] | None = None
     lower_costs: dict[str, dict[str, float]] | None = None
+
+    rag_tools: dict[str, frozenset[str] | None] = field(default_factory=dict)
+
+    def retrieval_cost_reason(self, reference: str, candidate: str) -> str | None:
+        from kiln_harness_tuner.rag_lever import retrieval_cost_reason
+
+        return retrieval_cost_reason(
+            self.rag_tools.get(reference), self.rag_tools.get(candidate)
+        )
 
     def reference_latencies(self, rc_id: str) -> dict[str, float]:
         """`rc_id`'s latencies as the reference side of a comparison: its
@@ -749,21 +784,11 @@ async def timed_drives(
     the task run the job drove. The job's errors carry the provider's
     text, so no diagnosis job follows.
 
-    A run config with a drive that may have called a sub-agent has NO
-    latency in the result, on any item (`unmeasured_latency`): the latency
-    of a run leaves the sub-agent's time out. A call that failed, and a
-    call of a code tool that can call a sub-agent, count
-    (`sub_agents.latency_measured`). Each of its items has the reason in
-    `failures`. It has no cost either (`unmeasured_cost`) when the run of
-    one such drive does not hold the usage of each such call
-    (`sub_agents.cost_measured`). One drive is enough: the other items
-    would be the requests that call no sub-agent, and so a biased sample.
-    A drive with no trace, of a run config that can call a sub-agent, is
-    withheld too: it cannot show that it called none. The withheld values
-    are kept as lower bounds (`lower_latencies`, `lower_costs`), for the
-    reference side of a comparison only. The usage of the sub-agents'
-    calls is read for information (`sub_agents`), and it is never added to
-    a drive's.
+    Tool execution requires subject elapsed time for a complete latency.
+    Sub-agent spend needs a usage record on each call. A missing measurement
+    withholds that metric for the whole arm so completed items cannot bias
+    the comparison. The reference side can keep a lower bound. Sub-agent
+    usage is read for information and is never added to the drive's usage.
 
     Quota and billing failures stop the run (`ProviderQuotaError`): a drive
     error whose text names one raises at once, never retried. The studio
@@ -780,6 +805,7 @@ async def timed_drives(
         ProviderQuotaError,
         classify_provider_message,
     )
+    from kiln_harness_tuner.rag_lever import retrieval_graph
     from kiln_harness_tuner.schemas import ErrorInfo
     from kiln_harness_tuner.sub_agents import (
         LATENCY_NOT_MEASURED as NOT_MEASURED,
@@ -816,13 +842,7 @@ async def timed_drives(
     held: dict[str, dict[str, float]] = {rc: {} for rc in arms}
 
     async def partial(rc: str, run: dict[str, Any]) -> bool:
-        """May the drive have called a sub-agent? Its latency is then not
-        the request's (`sub_agents.latency_measured`). Its cost is not
-        either, unless the run holds the usage of each such call
-        (`sub_agents.cost_measured`). A failed call, and a call through a
-        code tool, count. A drive with no trace, of a run config that can
-        call a sub-agent, may have called one: neither is measured. What
-        the drive shows of the sub-agents' usage is kept for information."""
+        """Track incomplete timing and sub-agent cost coverage for each arm."""
         timed = latency_measured(run, reach[rc])
         costed = cost_measured(run, reach[rc])
         info = await read_sub_agent_usage(
@@ -857,15 +877,15 @@ async def timed_drives(
         if outcome.run is None:
             text = outcome.error or "the eval job returned no drive"
             stop_on_quota(rc, inp, text)
-            return None, outcome.overhead_cost, text
-        return outcome.run, outcome.overhead_cost, ""
+            return None, outcome.book_spend(ctx.analyzer), text
+        return outcome.run, outcome.book_spend(ctx.analyzer), ""
 
     async def drive_once(rc: str, inp: Any) -> tuple[float | None, float, str]:
         if via_jobs:
-            run, overhead, text = await run_by_job(rc, inp)
+            run, spend, text = await run_by_job(rc, inp)
             if run is None:
-                return None, overhead, text
-            return record(rc, inp, run, overhead, await partial(rc, run))
+                return None, spend, text
+            return record(rc, inp, run, spend, await partial(rc, run))
         body: dict[str, Any] = {
             "run_config_properties": props[rc],
             "tags": [LATENCY_RUN_TAG, f"{LATENCY_RUN_TAG}_{label}"],
@@ -888,28 +908,28 @@ async def timed_drives(
             stop_on_quota(rc, inp, text, cause=exc)
             return None, 0.0, text
         run = run if isinstance(run, dict) else {}
-        return record(rc, inp, run, 0.0, await partial(rc, run))
+        return record(rc, inp, run, run_cost(run), await partial(rc, run))
 
     def record(
-        rc: str, inp: Any, run: dict[str, Any], overhead: float, partial: bool
+        rc: str, inp: Any, run: dict[str, Any], spend: float, partial: bool
     ) -> tuple[float | None, float, str]:
         """Keep one drive's output, evidence and per-request cost. The
-        spend is the task call's cost plus `overhead` (a synthetic user's
-        or a judge's), which is never the per-request metric. A `partial`
-        drive (it calls a sub-agent) keeps its output, its evidence and its
+        spend includes previously unbooked subject and synthetic-user usage. A `partial`
+        drive with incomplete elapsed timing keeps its output, its evidence and its
         cost, and no latency. Its cost goes too, after the pass, when the
         run config is in `no_cost`."""
         value = latency_of_task_run(run)
         outputs[rc][inp.id] = run_output(run)
         evidence[rc][inp.id] = lever_evidence(run, reach[rc])
-        if run_cost(run) > 0:
-            costs[rc][inp.id] = run_cost(run)
+        observed_cost = _usage_cost(run.get("usage"))
+        if observed_cost is not None:
+            costs[rc][inp.id] = observed_cost
         if partial:
             if value:
                 held[rc][inp.id] = value
-            return None, run_cost(run) + overhead, NOT_MEASURED
+            return None, spend, NOT_MEASURED
         why = "" if value else "no latency on the returned run"
-        return value, run_cost(run) + overhead, why
+        return value, spend, why
 
     async def drive(rc: str, inp: Any) -> None:
         nonlocal cost
@@ -974,11 +994,25 @@ async def timed_drives(
         frozenset(no_cost),
         lower_latencies or None,
         lower_costs or None,
+        {
+            rc: await retrieval_graph(ctx.kiln.call, ctx.target.project_id, p)
+            for rc, p in props.items()
+        },
     )
 
 
 def run_cost(run: Mapping[str, Any]) -> float:
     """A task run's provider cost from its own `usage`."""
-    usage = run.get("usage")
+    return _usage_cost(run.get("usage")) or 0.0
+
+
+def _usage_cost(usage: Any) -> float | None:
     value = usage.get("cost") if isinstance(usage, Mapping) else None
-    return float(value) if isinstance(value, (int, float)) else 0.0
+    return (
+        float(value)
+        if isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value >= 0
+        and math.isfinite(value)
+        else None
+    )

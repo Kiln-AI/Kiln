@@ -31,7 +31,7 @@ DEFAULT_CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 # Codex features the permission profile does not govern, each a way around
 # the file fence or out of the session: connectors, plugins, the browser,
 # Computer Use, sub-agents, installs. Off by name; `--strict-config` fails
-# the session if a Codex release no longer knows one.
+# the session if the installed Codex release rejects any name.
 DISABLED_FEATURES = (
     "apps",
     "plugins",
@@ -331,6 +331,7 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
                 fs[str(job.scratch)] = "read"
             server = {
                 "url": job.endpoint,
+                **({"http_headers": job.probe_headers} if job.probe_headers else {}),
                 "enabled_tools": list(JOB_TOOLS),
                 "required": True,
                 "default_tools_approval_mode": "approve",

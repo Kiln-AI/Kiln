@@ -401,6 +401,7 @@ def test_subagent_retrieval_rechecks_documents_and_index_on_attach(tmp_path, wra
                 "type": "kiln_task",
                 "properties": {"task_id": SUB_TASK, "run_config_id": SUB_RC},
             },
+            ("GET", f"{P}/tasks"): [{"id": TASK}, {"id": SUB_TASK}],
             ("GET", f"{BASE}/run_configs"): [],
         }
     )
@@ -435,3 +436,22 @@ def test_subagent_retrieval_rechecks_documents_and_index_on_attach(tmp_path, wra
         asyncio.run(levers.check_saved_levers(ctx, {}, candidate))
     with pytest.raises(levers.LeverError, match=SUB_RC):
         run_workflow(service, "archive_retrieval", id=NEW_RAG)
+
+
+def test_nested_saved_wrapper_rejects_owner_lock_before_subagent_creation(tmp_path):
+    from kiln_harness_tuner.restrictions import ToolLock
+
+    routes = _sub_agent_routes({})
+    routes[("GET", f"{P}/code_tools/c1")] = {"tool_allowlist": ["kiln_tool::code::c2"]}
+    routes[("GET", f"{P}/code_tools/c2")] = {"tool_allowlist": ["owner_tool"]}
+    service, kiln = workflows(tmp_path, routes)
+    service.s.tool_lock = ToolLock(locked=("owner_tool",))
+    args = _sub_agent_args(
+        run_config_properties={
+            **SUB_PROPS,
+            "tools_config": {"tools": ["kiln_tool::code::c1"]},
+        }
+    )
+    with pytest.raises(levers.LeverError, match="the owner locked owner_tool"):
+        run_workflow(service, "build_sub_agent", **args)
+    assert all(method == "GET" for method, *_ in kiln.calls)

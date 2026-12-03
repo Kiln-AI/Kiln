@@ -6,9 +6,12 @@ import asyncio
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from kiln_ai.adapters.rag.checked_inputs import CheckedExtraction, CheckedIndexInputs
 
 from kiln_harness_tuner import native_lever_models as m
 from kiln_harness_tuner import output_modes, rag_lever
@@ -34,7 +37,6 @@ from kiln_harness_tuner.kiln_names import kiln_name
 from kiln_harness_tuner.model_policy import ModelPolicy
 from kiln_harness_tuner.rag_lever import RAG_TOOL_PREFIX
 from kiln_harness_tuner.restrictions import (
-    CODE_TOOL_PREFIX,
     ToolLock,
 )
 from kiln_harness_tuner.sub_agents import (
@@ -46,10 +48,11 @@ from kiln_harness_tuner.sub_agents import (
     Call,
     created_sub_agents,
     prompt_reads_runs,
+    reachable_tool_paths,
     read_sub_agent,
-    sub_agent_props_lock_refusal,
     sub_agent_tool_ids,
     tool_ids_of,
+    verified_tool_ids,
 )
 from kiln_harness_tuner.trainset import TrainSet, TrainSetError
 
@@ -153,12 +156,15 @@ class BuildState:
 
 
 class BuildWorkflows:
-    def __init__(self, call: Call, state: BuildState):
+    def __init__(
+        self,
+        call: Call,
+        state: BuildState,
+        before_write: Callable[[], None] | None = None,
+    ):
+        self.before_write = before_write
         self.call = call
         self.s = state
-
-    async def _run_configs(self) -> list[dict[str, Any]]:
-        return _rows(await self.call("GET", f"{self.s.base}/run_configs"))
 
     async def get_rag_config(self, req: m.ById) -> m.RagConfigView:
         rag_id = req.id.removeprefix(RAG_TOOL_PREFIX)
@@ -326,32 +332,20 @@ class BuildWorkflows:
         """The template rendered on every train input on disk that one call
         can drive (`input_transform.render_on_inputs`)."""
         from kiln_harness_tuner.probes import input_from_doc
-        from kiln_harness_tuner.quarantine import task_dirs
+        from kiln_harness_tuner.trainset import eligible_records
 
         inputs: dict[str, Any] = {}
-        for task in task_dirs(self.s.project_path, self.s.task_id):
-            for folder, filename, wanted in (
-                ("eval_inputs", "eval_input.kiln", self.s.train.eval_inputs),
-                ("runs", "task_run.kiln", self.s.train.task_runs),
-            ):
-                for path in (task / folder).glob(f"*/{filename}"):
-                    item_id = path.parent.name.partition(" - ")[0]
-                    if item_id not in wanted:
-                        continue
-                    row = json.loads(path.read_text())
-                    if not isinstance(row, dict) or str(row.get("id")) != item_id:
-                        continue
-                    if folder == "runs":
-                        if isinstance(row.get("input"), str):
-                            inputs[item_id] = row["input"]
-                    elif (
-                        inp := input_from_doc(row)
-                    ) is not None and not inp.multi_turn:
-                        inputs[item_id] = (
-                            inp.structured
-                            if inp.structured is not None
-                            else inp.plaintext
-                        )
+        for record in eligible_records(
+            self.s.project_path, self.s.task_id, self.s.train
+        ):
+            row = record.doc
+            if record.source == "task_run":
+                if isinstance(row.get("input"), str):
+                    inputs[record.id] = row["input"]
+            elif (inp := input_from_doc(row)) is not None and not inp.multi_turn:
+                inputs[record.id] = (
+                    inp.structured if inp.structured is not None else inp.plaintext
+                )
         if sample_id is not None and sample_id not in inputs:
             raise LeverError(f"{sample_id} is not a train item this run can read")
         return render_on_inputs(template, inputs, sample_id)
@@ -465,14 +459,8 @@ class BuildWorkflows:
             self.s.project_path,
             self.s.run_dir,
             props,
+            self.s.tool_lock,
         )
-        # The owner's tool lock: the sub-agent may not call a locked tool,
-        # directly or through a code tool.
-        refusal = await sub_agent_props_lock_refusal(
-            self.call, self.s.project_id, self.s.tool_lock, props
-        )
-        if refusal is not None:
-            raise LeverError(f"a sub-agent's run config: {refusal}")
         notes = await self._sub_agent_mode(props, req.output_json_schema is not None)
         run = self.s.run_dir.name
         note = (
@@ -494,6 +482,8 @@ class BuildWorkflows:
             task_body["input_json_schema"] = json.dumps(req.input_json_schema)
         if req.output_json_schema is not None:
             task_body["output_json_schema"] = json.dumps(req.output_json_schema)
+        if self.before_write:
+            self.before_write()
         task = await self.call("POST", f"{self.s.project}/tasks", body=task_body)
         task_id = str((task if isinstance(task, dict) else {}).get("id") or "")
         if not task_id:
@@ -640,7 +630,9 @@ class BuildWorkflows:
             note=note,
         )
 
-    async def _index_rag_config(self, rag_id: str) -> m.RagIndexView:
+    async def _index_rag_config(
+        self, rag_id: str, checked: CheckedIndexInputs
+    ) -> m.RagIndexView:
         """Run Kiln's index of one RAG config and wait for it, at most
         `INDEX_WAIT_TIMEOUT_SECS`. Kiln skips every step a document already
         went through, so a second run goes on from the first."""
@@ -655,8 +647,9 @@ class BuildWorkflows:
             # client's read timeout: the bound on the whole wait is here.
             body = await asyncio.wait_for(
                 self.call(
-                    "GET",
-                    f"{self.s.project}/rag_configs/{rag_id}/run",
+                    "POST",
+                    f"{self.s.project}/rag_configs/{rag_id}/run_checked",
+                    body=checked.model_dump(mode="json"),
                     timeout_secs=rag_lever.INDEX_WAIT_TIMEOUT_SECS,
                     retries=False,
                 ),
@@ -699,7 +692,7 @@ class BuildWorkflows:
         chunker_id: str | None,
         embedding_id: str | None,
         semantic: bool,
-    ) -> tuple[rag_lever.IndexPlan, rag_lever.DocumentFindings]:
+    ) -> tuple[rag_lever.IndexPlan, rag_lever.DocumentFindings, CheckedIndexInputs]:
         root = self.s.project_path
         scope = rag_lever.read_scope(root, extractor_id, tags)
         if not scope.documents:
@@ -734,7 +727,25 @@ class BuildWorkflows:
         if findings.block is not None:
             raise LeverError(findings.block)
 
-        return plan, findings
+        approvals = {}
+        for doc in scope.documents:
+            if not doc.extraction_id or doc.id not in findings.text_sha256:
+                raise LeverError(
+                    "Could not verify the identity and contents of every extraction."
+                )
+            approvals[doc.id] = CheckedExtraction(
+                extraction_id=doc.extraction_id,
+                text_sha256=findings.text_sha256[doc.id],
+                allow_chunking=doc.id in plan.needs_chunking,
+                allow_embedding=doc.id in plan.needs_embedding,
+            )
+        return (
+            plan,
+            findings,
+            CheckedIndexInputs(
+                documents=approvals, max_embedding_bytes=rag_lever.INDEX_MAX_BYTES
+            ),
+        )
 
     async def index_rag_config(self, req: m.ById) -> m.RagIndexView:
         """Run the index of a RAG config this run created again, and give
@@ -751,7 +762,7 @@ class BuildWorkflows:
                 "Cannot verify the saved retrieval components before indexing."
             )
         # Documents matching a tag can change after the config's first index.
-        await asyncio.to_thread(
+        _, _, checked = await asyncio.to_thread(
             self._index_inputs,
             config.extractor.id,
             config.tags,
@@ -759,21 +770,16 @@ class BuildWorkflows:
             config.embedding.id,
             config.chunker.chunker_type == "semantic",
         )
-        return await self._index_rag_config(rag_id)
+        return await self._index_rag_config(rag_id, checked)
 
     async def archive_rag_config(self, req: m.Archive) -> m.RagConfigView:
         rag_id = self._own_rag_config(req.id, "this operation archives")
         if req.archived:
             tool_id = f"{RAG_TOOL_PREFIX}{rag_id}"
-            attached = [
-                str(r.get("id"))
-                for r in await self._run_configs()
-                if tool_id in rag_lever.rag_tool_ids(r.get("run_config_properties"))
-            ]
-            nested = await asyncio.to_thread(
-                rag_lever.subagent_rag_attachments, self.s.run_dir
+            attachments = await rag_lever.project_rag_attachments(
+                self.call, self.s.project_id, self.s.task_id, self.s.run_dir
             )
-            attached.extend(nested.get(tool_id, ()))
+            attached = attachments.get(tool_id, [])
             if attached:
                 raise LeverError(
                     f"{tool_id} is attached by run config(s)"
@@ -905,7 +911,7 @@ class BuildWorkflows:
             refusal = rag_lever.model_refusal(self.s.policy, in_use, role, *pair)
             if refusal is not None:
                 raise LeverError(refusal)
-        plan, findings = await asyncio.to_thread(
+        plan, findings, checked = await asyncio.to_thread(
             self._index_inputs,
             req.extractor_config_id,
             req.tags,
@@ -922,6 +928,8 @@ class BuildWorkflows:
         made: dict[str, str] = {}
 
         async def create(part: str, route: str, body: dict[str, Any]) -> str:
+            if self.before_write:
+                self.before_write()
             try:
                 row = await self.call("POST", f"{project}/{route}", body=body)
             except KilnAPIError as exc:
@@ -1011,6 +1019,8 @@ class BuildWorkflows:
         }
         if req.provenance is not None:
             rag_body["provenance"] = req.provenance
+        if self.before_write:
+            self.before_write()
         try:
             row = await self.call(
                 "POST", f"{project}/rag_configs/create_rag_config", body=rag_body
@@ -1026,7 +1036,7 @@ class BuildWorkflows:
         self.s.record(
             f"{rag_lever.RAG_CONFIG_KIND}:{rag_id}", rag_lever.RAG_CONFIG_KIND, "meta"
         )
-        index = await self._index_rag_config(rag_id)
+        index = await self._index_rag_config(rag_id, checked)
         return m.RagConfigCreated(
             tool_id=f"{RAG_TOOL_PREFIX}{rag_id}",
             rag_config=await self.get_rag_config(m.ById(id=rag_id)),
@@ -1082,38 +1092,29 @@ async def _check_subagent_tools(
     root: Path,
     run_dir: Path,
     props: dict[str, Any],
+    lock: ToolLock,
 ) -> set[str]:
     """Inspect the pinned tools, including retrieval reached through a code tool's allowlist."""
-    paths = [(tool,) for tool in tool_ids_of(props)]
-    seen: set[str] = set()
     retrieval: set[str] = set()
-    while paths:
-        path = paths.pop()
-        tool = path[-1]
-        if tool in seen:
-            continue
-        seen.add(tool)
-        if _state_tool(tool) or tool.startswith(KILN_TASK_TOOL_PREFIX):
-            raise LeverError(
-                f"a sub-agent cannot attach {' -> '.join(path)}: no nested agents or tools that read or write Kiln state"
-            )
-        if tool.startswith(RAG_TOOL_PREFIX):
-            retrieval.add(rag_lever.rag_config_id(tool))
-        if tool.startswith(CODE_TOOL_PREFIX):
-            record_id = tool.removeprefix(CODE_TOOL_PREFIX)
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", record_id):
-                raise LeverError("Invalid code-tool record ID.")
-            row = await call(
-                "GET", f"/api/projects/{project_id}/code_tools/{record_id}"
-            )
-            if not isinstance(row, dict):
-                raise LeverError(f"Could not verify the allowlist of {tool}")
-            inner_tools = row.get("tool_allowlist") or []
-            if not isinstance(inner_tools, list) or not all(
-                isinstance(inner, str) for inner in inner_tools
-            ):
-                raise LeverError(f"Could not verify the allowlist of {tool}")
-            paths.extend((*path, inner) for inner in inner_tools)
+    if lock.broken:
+        raise LeverError("The owner's tool lock could not be read.")
+    try:
+        async for path in reachable_tool_paths(
+            call, project_id, verified_tool_ids(props), expand_agents=False
+        ):
+            tool = path[-1]
+            if tool in lock.locked:
+                raise LeverError(
+                    f"the owner locked {tool}: a sub-agent may not call it via {' -> '.join(path)}"
+                )
+            if _state_tool(tool) or tool.startswith(KILN_TASK_TOOL_PREFIX):
+                raise LeverError(
+                    f"a sub-agent cannot attach {' -> '.join(path)}: no nested agents or tools that read or write Kiln state"
+                )
+            if tool.startswith(RAG_TOOL_PREFIX):
+                retrieval.add(rag_lever.rag_config_id(tool))
+    except ValueError as exc:
+        raise LeverError(str(exc)) from exc
     await _check_new_indexes(call, project_id, run_dir, retrieval)
     for rag_id in sorted(retrieval):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", rag_id):
@@ -1134,11 +1135,24 @@ async def check_saved_levers(
     ctx: Ctx, parent: dict[str, Any], candidate: dict[str, Any]
 ) -> None:
     """Verify newly attached indexes and the exact saved template before measurement."""
-    added = {
-        rag_lever.rag_config_id(tool)
-        for tool in rag_lever.added_tools(parent, candidate)
-    }
-    await _check_new_indexes(ctx.kiln.call, ctx.target.project_id, ctx.run_dir, added)
+    new_tools = set(tool_ids_of(candidate)).difference(tool_ids_of(parent))
+    if new_tools and await asyncio.to_thread(
+        rag_lever.created_rag_indexes, ctx.run_dir
+    ):
+        try:
+            reachable = await rag_lever.reachable_retrieval(
+                ctx.kiln.call,
+                ctx.target.project_id,
+                {"tools_config": {"tools": sorted(new_tools)}},
+            )
+        except ValueError as exc:
+            raise LeverError(str(exc)) from exc
+        await _check_new_indexes(
+            ctx.kiln.call,
+            ctx.target.project_id,
+            ctx.run_dir,
+            {rag_lever.rag_config_id(tool) for tool in reachable},
+        )
     subagents = set(sub_agent_tool_ids(candidate)).difference(
         sub_agent_tool_ids(parent)
     )
@@ -1166,6 +1180,7 @@ async def check_saved_levers(
                 Path(ctx.target.project_path),
                 ctx.run_dir,
                 saved.properties,
+                ctx.tool_lock,
             )
     transform = transform_of(candidate)
     if transform == transform_of(parent) or transform is None:

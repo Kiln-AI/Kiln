@@ -531,9 +531,7 @@ def test_a_guided_start_answered_in_the_app_goes_on_to_the_run(
 def test_with_no_interaction_the_start_asks_nothing(monkeypatch, tmp_path):
     start = FakeStart()
     loop = FakeLoop(run_dir_of(tmp_path))
-    code, _ = run_with(
-        monkeypatch, start, loop, close_on_done, argv=[*ARGS, "--no-interaction"]
-    )
+    code, _ = run_with(monkeypatch, start, loop, argv=[*ARGS, "--no-interaction"])
     assert code == 0
     assert start.kwargs["terminal"].interactive is False
     # The run never waits for a person: it asks the owner nothing.

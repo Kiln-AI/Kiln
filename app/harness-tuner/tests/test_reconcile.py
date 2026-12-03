@@ -53,7 +53,7 @@ class Disk:
             },
         )
 
-    def task_run(self, run_id, minutes, cost, *, tags=()):
+    def task_run(self, run_id, minutes, cost, *, tags=(), **fields):
         _write(
             self.p.task / "runs" / run_id / "task_run.kiln",
             {
@@ -61,6 +61,7 @@ class Disk:
                 "created_at": _at(minutes),
                 "usage": {"cost": cost},
                 "tags": list(tags),
+                **fields,
             },
         )
 
@@ -225,3 +226,105 @@ def test_the_line_is_printed_by_both_displays():
     from kiln_harness_tuner.ui import SETUP_LINE_EVENTS
 
     assert "spend_reconciled" in SETUP_LINE_EVENTS
+
+
+async def test_native_probe_receipt_charges_its_actual_drives_at_wave_boundary(
+    tmp_path,
+):
+    from kiln_server.access.drive_attribution import probe_session_fingerprint
+
+    from kiln_harness_tuner.comparison_evidence import record_session
+
+    ctx, disk, _ = _ctx(tmp_path, booked=1.0)
+    ctx.run_dir = tmp_path / "tuner"
+    token = "d" * 32
+    record_session(ctx.run_dir, "probe", "probe1", "ok", None, trial_id=token)
+    for run_id, session, cost in (("own", token, 1.25), ("unrelated", "e" * 32, 9.0)):
+        disk.task_run(
+            run_id,
+            5,
+            cost,
+            synthetic_user_usage={"cost": 0.75},
+            eval_source={
+                "source_type": "eval_input",
+                "source_id": "item",
+                "drive_job_id": "job-" + run_id,
+                "probe_session": probe_session_fingerprint(session),
+            },
+        )
+    seed_baseline(ctx.kiln)
+    ctx.budget_usd = 3
+    assert await orchestrate(ctx, "g", timeout_mins=180) == "budget_exhausted"
+    assert ctx.spend.total == pytest.approx(3)
+    assert not ctx.dispatch.calls_to("batch_plan")
+
+    assert ctx.analyzer.fresh_runs_cost(
+        [
+            {
+                "id": "later_score",
+                "scored_run_id": "own",
+                "task_run_usage": {"cost": 1.25},
+                "eval_usage": {"cost": 0.1},
+            }
+        ]
+    ) == pytest.approx(0.1)
+    assert reconcile(ctx, when="exit").gap == 0
+
+
+async def test_failed_read_of_accepted_drive_is_recovered_before_reused_judgment(
+    tmp_path,
+):
+    from kiln_harness_tuner.job_drives import driver_for
+    from kiln_harness_tuner.kiln import KilnTransportError
+
+    ctx, disk, _ = _ctx(tmp_path)
+    ctx.kiln.evals["e1"] = {"id": "e1", "current_config_id": "ec1"}
+    call = ctx.kiln.call
+
+    async def lose_trace_response(method, path, **kwargs):
+        if method == "GET" and "/runs/" in path:
+            raise KilnTransportError("lost trace response")
+        reply = await call(method, path, **kwargs)
+        if path == "/api/jobs/wait":
+            trace_id = reply[0]["result"]["driven_runs"][0]["task_run_id"]
+            trace = ctx.kiln.task_runs[trace_id]
+            disk.task_run(
+                trace_id,
+                5,
+                0.75,
+                synthetic_user_usage={"cost": 0.20},
+                eval_source=trace["eval_source"],
+            )
+        return reply
+
+    ctx.kiln.call = lose_trace_response
+    outcome = await driver_for(ctx).drive("rc_cand", "item", "e1")
+    assert outcome.run is None and outcome.error == "lost trace response"
+    assert ctx.spend.total == 0.0
+    assert reconcile(ctx, when="next wave").gap == pytest.approx(0.95)
+    assert reconcile(ctx, when="next wave again").gap == 0.0
+
+    [trace_id] = ctx.kiln.task_runs
+    disk.eval_run("grade", 6, judge=0.10, scored=trace_id)
+    judgment = {
+        "id": "grade",
+        "scored_run_id": trace_id,
+        "task_run_usage": {"cost": 0.75},
+        "eval_usage": {"cost": 0.10},
+    }
+    judge_cost = ctx.analyzer.fresh_runs_cost([judgment])
+    assert judge_cost == pytest.approx(0.10)
+    ctx.log.event("spend", source="eval_jobs", lane="provider", cost_usd=judge_cost)
+    assert reconcile(ctx, when="exit").gap == 0.0
+    assert ctx.spend.total == pytest.approx(1.05)
+
+
+def test_unsaved_python_sample_does_not_mask_an_unbooked_trace(tmp_path):
+    from kiln_ai.utils.usage import MessageUsage
+
+    ctx, disk, _ = _ctx(tmp_path)
+    ctx.book_sample_usage(MessageUsage(cost=0.7))
+    disk.eval_run("graded", 2, judge=0.2)
+    assert reconcile(ctx, when="wave").gap == pytest.approx(0.2)
+    assert reconcile(ctx, when="exit").gap == 0
+    assert ctx.spend.total == pytest.approx(0.9)

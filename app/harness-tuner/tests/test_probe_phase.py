@@ -61,6 +61,13 @@ def write_input(root: Path, item_id: str, text: str, tags: list[str]) -> None:
 
 
 def project_with_train_inputs(tmp_path: Path, n: int = 3) -> Path:
+    evals = tmp_path / "tasks" / "t1 - Fake task" / "evals" / "eval_1 - E"
+    evals.mkdir(parents=True)
+    splits = {
+        n: {"source": "eval_input", "filter_id": f"tag::{n}"}
+        for n in ("train", "val", "test")
+    }
+    (evals / "eval.kiln").write_text(json.dumps({"id": "eval_1", "splits": splits}))
     for i in range(n):
         write_input(
             tmp_path, f"in_{i}", json.dumps({"q": "x" * (10 * (i + 1))}), ["train"]
@@ -121,6 +128,16 @@ def probe_ctx(tmp_path: Path):
             ],
         }
     ]
+
+    def drive(rc, item, split):
+        run = (
+            ctx.kiln.run_responses.pop(0)
+            if ctx.kiln.run_responses
+            else make_probe_run()
+        )
+        return "error:failed to drive" if run == "http500" else run
+
+    ctx.kiln.drive_handler = drive
     return ctx
 
 
@@ -172,7 +189,9 @@ def test_count_metric_reads_the_trace_and_the_output():
     assert count_metric(run, "output_chars") == 8.0
     assert count_metric(run, "json_valid") == 1.0
     assert count_metric(make_probe_run(output="not json"), "json_valid") == 0.0
-    assert count_metric({}, "tool_calls") == 0.0
+    assert count_metric({}, "tool_calls") is None
+    assert count_metric({"output": {"output": "available"}}, "tool_calls") is None
+    assert count_metric({"trace": run["trace"]}, "json_valid") is None
 
 
 def test_decide_any_all_and_compare():
@@ -277,12 +296,14 @@ async def test_code_probe_forks_drives_counts_and_answers_without_an_agent(tmp_p
         "kiln_tool::code::tool_1"
     ]
     assert fork["run_config_properties"]["structured_output_mode"] == "json_schema"
-    # the drives: train items, structured input, pinned to the fork, tagged
-    assert len(ctx.kiln.run_posts) == 3
-    post = ctx.kiln.run_posts[0]
-    assert post["task_run_config_id"] == "rc_probe_1"
-    assert post["structured_input"] == {"q": "x" * 10}
-    assert "tuner_probe" in post["tags"]
+    assert ctx.kiln.job_drives == [("rc_probe_1", f"in_{i}", "train") for i in range(3)]
+    assert not ctx.kiln.run_posts
+    assert all(role == "tuner_build" for _, _, role in ctx.kiln.role_calls)
+    assert {path for _, path, _ in ctx.kiln.role_calls} >= {
+        "/api/jobs/evals/run",
+        "/api/jobs/wait",
+        "/api/projects/p1/tasks/t1/runs/tr_1",
+    }
     # provider-lane spend from the drives' usage cost
     spend = [
         f for k, f in ctx.log.events if k == "spend" and f.get("source") == "probe"
@@ -296,6 +317,67 @@ async def test_code_probe_forks_drives_counts_and_answers_without_an_agent(tmp_p
     assert ctx.probe_answers[-1].item_id == "w1-1"
     assert ctx.probe_answers[-1].answer == "yes"
     assert ctx.probe_answers[-1].for_idea == "reference cards into a skill"
+
+
+async def test_code_probe_drives_only_frozen_and_current_train_inputs(tmp_path):
+    from kiln_harness_tuner.trainset import compute
+
+    ctx = probe_ctx(tmp_path)
+    ctx.train_set_path = tmp_path / "train_set.json"
+    compute(tmp_path, "t1").write(ctx.train_set_path)
+    task = tmp_path / "tasks" / "t1 - Fake task"
+    other = task / "evals" / "second"
+    other.mkdir()
+    (other / "eval.kiln").write_text(
+        json.dumps(
+            {
+                "id": "second",
+                "splits": {
+                    "test": {"source": "eval_input", "filter_id": "tag::other_eval"}
+                },
+            }
+        )
+    )
+    write_input(tmp_path, "in_0", "private overlap", ["train", "other_eval"])
+    write_input(tmp_path, "new", "new after snapshot", ["train"])
+    ctx.kiln.run_responses = [make_probe_run(tool_calls=1) for _ in range(2)]
+    outcome = await execute_plan_item(
+        ctx,
+        code_probe(ProbeCheck(count="tool_calls")),
+        BaselineRef(rc_id="rc_base"),
+        ["rc_base"],
+        wave=1,
+    )
+    assert outcome.probe and outcome.probe.drives == 2
+    assert "in_0" not in outcome.probe.evidence
+    assert "in_1" in outcome.probe.evidence and "in_2" in outcome.probe.evidence
+    assert all(
+        "private overlap" not in str(post) and "new after snapshot" not in str(post)
+        for post in ctx.kiln.run_posts
+    )
+
+
+async def test_fresh_code_probe_discards_an_unrelated_trace(tmp_path):
+    ctx = probe_ctx(tmp_path)
+    ctx.kiln.drive_handler = lambda rc, item, split: {
+        **make_probe_run(tool_calls=1),
+        "eval_source": {
+            "source_type": "eval_input",
+            "source_id": "other",
+            "drive_job_id": "old",
+        },
+    }
+    outcome = await execute_plan_item(
+        ctx,
+        code_probe(ProbeCheck(count="tool_calls")),
+        BaselineRef(rc_id="rc_base"),
+        ["rc_base"],
+        wave=1,
+    )
+    assert outcome.probe and outcome.probe.answer == "unclear"
+    assert outcome.probe.drives == 0
+    assert "other" not in outcome.probe.evidence
+    assert not ctx.kiln.run_posts
 
 
 async def test_code_probe_with_overrides_and_parent_comparison(tmp_path):
@@ -323,7 +405,7 @@ async def test_code_probe_with_overrides_and_parent_comparison(tmp_path):
     assert fork["structured_output_mode"] == "json_instructions"
     assert "tools_config" in fork
     assert ctx.kiln.code_trust_posts == 0  # nothing attached
-    pinned = [p["task_run_config_id"] for p in ctx.kiln.run_posts]
+    pinned = [rc for rc, _, _ in ctx.kiln.job_drives]
     assert pinned == ["rc_probe_1", "rc_probe_1", "rc_base", "rc_base"]
     assert "parent rc_base on the same items" in outcome.probe.evidence
 
@@ -395,13 +477,6 @@ async def test_the_probe_agent_is_handed_train_inputs_and_nothing_else(tmp_path)
     from kiln_harness_tuner.schemas import ProbeResult
 
     ctx = probe_ctx(tmp_path)
-    evals = tmp_path / "tasks" / "t1 - Fake task" / "evals" / "eval_1 - E"
-    evals.mkdir(parents=True)
-    splits = {
-        n: {"source": "eval_input", "filter_id": f"tag::{n}"}
-        for n in ("train", "val", "test")
-    }
-    (evals / "eval.kiln").write_text(json.dumps({"id": "eval_1", "splits": splits}))
     item = code_probe(ProbeCheck(count="json_valid")).model_copy(
         update={"check": None, "method": "agent reads the traces"}
     )
@@ -612,7 +687,7 @@ async def test_under_speed_a_code_probe_drives_no_parent_and_times_nothing(
     )
     assert outcome.probe is not None
     assert "latency" not in type(outcome.probe).model_fields
-    assert all(p["task_run_config_id"] != "rc_base" for p in ctx.kiln.run_posts)
+    assert all(rc != "rc_base" for rc, _, _ in ctx.kiln.job_drives)
 
 
 async def test_recon_is_off_unless_asked():

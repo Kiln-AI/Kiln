@@ -270,6 +270,7 @@ def _json_inputs(tmp_path, *, drop_question_on_tr2: bool = False) -> None:
     from test_quarantine import Project
 
     project = Project(tmp_path / "proj")
+    project.eval("e1", "a")
     second = (
         {"depot": "B"} if drop_question_on_tr2 else {"depot": "B", "question": "q2"}
     )
@@ -300,6 +301,50 @@ class TestTransformPreview:
             "note": None,
         }
         assert ("POST", VALIDATE, None, {"template": KEEP_TWO}) in kiln.calls
+
+    @pytest.mark.parametrize("source", ["eval_input", "task_run"])
+    def test_renamed_record_and_current_split_control_samples_and_failures(
+        self, tmp_path, source
+    ):
+        from test_quarantine import Project
+
+        from kiln_harness_tuner.trainset import compute
+
+        service, _ = workflows(tmp_path, _routes())
+        _json_inputs(tmp_path)
+        project = Project(tmp_path / "proj")
+        original = project.task / "eval_inputs" / "tr1"
+        original.rename(original.with_name("renamed training record"))
+        project.eval(
+            "datasets",
+            "data",
+            {
+                split: {"source": "task_run", "filter_id": f"tag::{split}_data"}
+                for split in ("train", "test")
+            },
+        )
+        project.task_run(
+            "data", tags=["train_data"], input='{"depot":"D","question":"q"}'
+        )
+        service.s.train = compute(project.root, TASK)
+        if source == "eval_input":
+            project.eval_input("tr2", ["train_a", "test_a"], text="private")
+            hidden = "tr2"
+        else:
+            project.task_run("data", tags=["test_data"], input="private")
+            hidden = "data"
+        result = run_workflow(
+            service, "preview_transform", template=KEEP_TWO, item_id="tr1"
+        )
+        assert (
+            result["sample_item_id"] == "tr1"
+            and result["sample"] == "Depot: A\nQuestion: q1"
+        )
+        assert result["render_failures"] == [] and result["train_items_rendered"] == 2
+        with pytest.raises(levers.LeverError, match="not a train item"):
+            run_workflow(
+                service, "preview_transform", template=KEEP_TWO, item_id=hidden
+            )
 
     def test_validate_shows_the_rendered_text_of_a_named_train_item(self, tmp_path):
         service, _ = workflows(tmp_path, _routes())
@@ -916,7 +961,14 @@ async def test_saved_transform_requires_all_frozen_inputs_including_legacy_datas
 
     service, kiln = workflows(tmp_path, _routes())
     project = Project(service.s.project_path)
-    project.task_run("legacy", input='{"depot":"B","question":"q"}')
+    project.eval(
+        "legacy_dataset",
+        "legacy",
+        {"train": {"source": "task_run", "filter_id": "tag::included"}},
+    )
+    legacy_dir = project.task_run(
+        "legacy", tags=["included"], input='{"depot":"B","question":"q"}'
+    )
     project.task_run("heldout", input="private input")
     _json_inputs(tmp_path)
     ctx = make_ctx()
@@ -933,7 +985,9 @@ async def test_saved_transform_requires_all_frozen_inputs_including_legacy_datas
     frozen = TrainSet(eval_inputs=frozenset({"tr1"}), task_runs=frozenset({"legacy"}))
     frozen.write(ctx.train_set_path)
     await levers.check_saved_levers(ctx, props(), props(KEEP_TWO))
-    (project.task / "runs" / "legacy" / "task_run.kiln").unlink()
+    renamed = legacy_dir.rename(legacy_dir.with_name("renamed dataset record"))
+    await levers.check_saved_levers(ctx, props(), props(KEEP_TWO))
+    (renamed / "task_run.kiln").unlink()
     with pytest.raises(levers.LeverError, match="1 of 2 frozen train inputs"):
         await levers.check_saved_levers(ctx, props(), props(KEEP_TWO))
     # Inheriting or removing the parent's template needs no new render.

@@ -15,3 +15,13 @@ env-access:^app/mcp/kiln_mcp_server/skill_checks/api_reference\.py\tenv = \{\*\*
 
 # The dedicated jq worker clears inherited variables before compiling the job's filter.
 env-access:^libs/core/kiln_ai/sandbox/jq_filter\.py\tos\.environ\.clear\(\)$
+
+# The wheel smoke removes inherited variables that would load packages from outside its fresh install.
+env-access:^app/harness-tuner/tests/packaging/smoke_installed_wheel\.py\tfor name, value in os\.environ\.items\(\)$
+
+# The pseudo-terminal fixture removes inherited Textual settings from the child process.
+env-access:^app/harness-tuner/tests/tui/ptyharness\.py\tchild_env = \{k: v for k, v in os\.environ\.items\(\) if not k\.startswith\("TEXTUAL"\)\}$
+
+# A display address or SSH endpoint is a string whose presence selects a terminal capability.
+bool-env:^app/harness-tuner/src/kiln_harness_tuner/tui/opener\.py\treturn bool\(os\.environ\.get\("DISPLAY"\) or os\.environ\.get\("WAYLAND_DISPLAY"\)\)$
+bool-env:^app/harness-tuner/src/kiln_harness_tuner/tui/opener\.py\treturn bool\(os\.environ\.get\("SSH_CONNECTION"\) or os\.environ\.get\("SSH_TTY"\)\)$

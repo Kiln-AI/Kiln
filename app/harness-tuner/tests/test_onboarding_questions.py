@@ -421,9 +421,9 @@ def test_the_objective_rows_and_the_hints():
         " suggest frontier quality (Opus, Fable, etc). Other to type a model"
         " name: an alias or a full name.",
         "How much each agent reasons before it answers.",
-        "The most this run may spend on the task's model calls, in USD. The"
-        " tuner's agents run on your agent CLI's account and are not counted."
-        " No wave starts past it. Type none for no cap.",
+        "Stop starting waves once measured task-model spend reaches this amount in USD."
+        " Setup and in-flight calls can exceed it. Agent sessions use your agent CLI's account"
+        " separately. Type none to disable the threshold.",
         "At least 10m. The limit is approximate: no new wave starts after it, but"
         " the wave in flight and one wrap-up wave finish, so the run can end"
         " later.",
@@ -734,9 +734,9 @@ def test_the_budget_never_counts_the_agents(agent_cli):
     terminal = ScriptedTerminal(["50"])
     ask_all(answers(agent_cli=agent_cli), context(terminal), given=BUDGET_ONLY)
     assert terminal.asked[0].hint == (
-        "The most this run may spend on the task's model calls, in USD. The"
-        " tuner's agents run on your agent CLI's account and are not counted."
-        " No wave starts past it. Type none for no cap."
+        "Stop starting waves once measured task-model spend reaches this amount in USD."
+        " Setup and in-flight calls can exceed it. Agent sessions use your agent CLI's account"
+        " separately. Type none to disable the threshold."
     )
 
 

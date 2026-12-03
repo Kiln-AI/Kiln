@@ -55,6 +55,10 @@ Card {
     height: auto;
     max-width: 128;
 }
+#confirmation {
+    height: auto;
+    & > .prompt { padding: 0 2; }
+}
 #welcome {
     width: 68;
     max-width: 100%;

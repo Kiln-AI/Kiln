@@ -1794,8 +1794,8 @@ class BaselineView:
 # report's section (`report.render_fix_elsewhere_appendix`) read it back.
 
 DEFECT_OVERVIEW_LEAD = "FIX ELSEWHERE: "
-# The owner puts this prefix on the overview after the fix (or deletes the
-# record). A resolved record blocks nothing and is not in the report.
+# The owner can mark a resolved defect with this prefix or delete its record.
+# Resolved defects stay out of the report and cannot block a run.
 DEFECT_RESOLVED_PREFIX = "RESOLVED: "
 DEFECT_KINDS: dict[str, str] = {
     "broken_tool": "broken tool",

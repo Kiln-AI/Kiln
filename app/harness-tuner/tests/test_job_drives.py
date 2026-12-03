@@ -333,13 +333,49 @@ def _plain(item_id: str):
 async def test_a_probe_drives_through_train_jobs(tmp_path):
     ctx = _ctx(tmp_path)
     inputs = split_inputs(ctx.target.project_path, "t1", "train")[:3]
-    out = await drive_set(
-        ctx, "rc_base", {}, "w1-1", inputs, "tool_calls", via_jobs=True
-    )
+    from kiln_harness_tuner.job_drives import probe_driver
+
+    out = await drive_set(ctx, probe_driver(ctx), "rc_base", inputs, "tool_calls")
     assert out.item_ids == [i.id for i in inputs]
     assert out.cost_usd == pytest.approx(3 * (0.002 + 0.01))
     assert {s for _rc, _i, s in ctx.kiln.job_drives} == {"train"}
     assert not ctx.kiln.run_posts
+
+
+@pytest.mark.parametrize("via_probe", [False, True], ids=["timing", "code-probe"])
+async def test_judging_a_previously_booked_drive_pays_only_the_judge(
+    tmp_path, via_probe
+):
+    from kiln_harness_tuner.job_drives import probe_driver
+    from kiln_harness_tuner.orchestrator import SpendMeter
+
+    ctx = _ctx(tmp_path)
+    inputs = split_inputs(ctx.target.project_path, "t1", "train")[:1]
+    if via_probe:
+        probe = await drive_set(ctx, probe_driver(ctx), "rc_base", inputs, "tool_calls")
+        assert probe.item_ids == [inputs[0].id]
+        paid = probe.cost_usd
+    else:
+        timed = await timed_drives(ctx, ["rc_base"], inputs, "timing")
+        assert timed.costs["rc_base"][inputs[0].id] == pytest.approx(0.002)
+        paid = timed.cost
+
+    meter = SpendMeter()
+    meter.event("spend", lane="provider", cost_usd=paid)
+    assert meter.provider_total == pytest.approx(0.012)
+    [trace] = ctx.kiln.task_runs.values()
+    judgment = {
+        "id": "grade",
+        "scored_run_id": trace["id"],
+        "task_run_usage": trace["usage"],
+        "eval_usage": {"cost": 0.003},
+    }
+    meter.event(
+        "spend", lane="provider", cost_usd=ctx.analyzer.fresh_runs_cost([judgment])
+    )
+    assert meter.provider_total == pytest.approx(0.015)
+    assert ctx.analyzer.fresh_runs_cost([judgment]) == 0.0
+    assert ctx.analyzer.book_task_usage(trace["id"], 0.002, 0.01) == 0.0
 
 
 # ------------------------------------------------------------ the gateway
@@ -501,3 +537,120 @@ class TestTheRouteSeesThroughSubAgents:
         ctx.kiln.run_handler = lambda body: _run_of(400.0, 0.002)
         await timed_drives(ctx, ["rc_base"], [plain], "t")
         assert ctx.kiln.run_posts and not ctx.kiln.job_drives
+
+
+@pytest.mark.parametrize("interrupted", ["cancelled", "transport", "nonterminal"])
+async def test_inconclusive_drive_cancels_before_releasing_slot(interrupted):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from kiln_harness_tuner.kiln import KilnTransportError
+
+    events = []
+    waiting = asyncio.Event()
+
+    @asynccontextmanager
+    async def slot():
+        try:
+            yield
+        finally:
+            events.append("released")
+
+    async def call(method, path, **kwargs):
+        if path.endswith("/evals/e"):
+            return {"current_config_id": "judge"}
+        if path.endswith("/evals/run"):
+            return {"job_id": "paid"}
+        if path.endswith("/wait"):
+            waiting.set()
+            if interrupted == "transport":
+                raise KilnTransportError("stream lost")
+            if interrupted == "nonterminal":
+                return [{"id": "paid", "status": "running"}]
+            await asyncio.Future()
+        assert path == "/api/jobs/paid/cancel"
+        events.append("cancelled")
+
+    driver = EvalJobDriver(call, "p", "t", slot=slot)
+    task = asyncio.create_task(driver.drive("rc", "item", "e"))
+    await waiting.wait()
+    if interrupted == "cancelled":
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        assert (await task).run is None
+    assert events == ["cancelled", "released"]
+    assert driver.accepted_jobs == {"paid"}
+
+
+async def test_a_slow_tool_does_not_win_the_speed_gate(tmp_path):
+    from kiln_harness_tuner.latency import compare_arms, timings_of
+    from kiln_harness_tuner.probes import TrainInput
+
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [_rc("base"), _rc("tool")]
+
+    def run(body):
+        tool = body["task_run_config_id"] == "tool"
+        return {
+            "usage": {
+                "total_llm_latency_ms": 5 if tool else 20,
+                "subject_elapsed_ms": 55 if tool else 20,
+                "cost": 0 if tool else 0.1,
+            },
+            "trace": [{"role": "tool", "content": "result"}]
+            if tool
+            else [{"role": "assistant", "content": "done"}],
+            "output": {"output": "done"},
+        }
+
+    ctx.kiln.run_handler = run
+    inputs = [
+        TrainInput(id=str(i), structured=None, plaintext="test", size=4)
+        for i in range(8)
+    ]
+    drives = await timed_drives(ctx, ["base", "tool"], inputs, "tools")
+    speed, cost = compare_arms(
+        timings_of(drives, "base"),
+        timings_of(drives, "tool"),
+        [i.id for i in inputs],
+        "val",
+    )
+    assert not speed.clearly_faster and speed.slower_items == 8
+    assert cost.clearly_faster and cost.median_ratio == 0
+
+
+@pytest.mark.parametrize("has_elapsed", [True, False], ids=["elapsed", "provider-only"])
+async def test_added_rag_search_uses_observed_wall_clock_and_omits_search_cost(
+    has_elapsed,
+):
+    from kiln_harness_tuner.probes import TrainInput
+
+    ctx = make_ctx()
+    base, candidate = _rc("base"), _rc("candidate")
+    candidate["run_config_properties"]["tools_config"] = {
+        "tools": ["kiln_tool::rag::search"]
+    }
+    ctx.kiln.run_configs = [base, candidate]
+
+    def run(body):
+        searching = body["task_run_config_id"] == "candidate"
+        trace = _run_of(1 if searching else 50, 0.001)
+        if searching:
+            trace["trace"].append({"role": "tool", "content": "search result"})
+        if has_elapsed:
+            trace["usage"]["subject_elapsed_ms"] = 10 if searching else 50
+        return trace
+
+    ctx.kiln.run_handler = run
+    inputs = [
+        TrainInput(id=str(i), structured=None, plaintext="query", size=5)
+        for i in range(8)
+    ]
+    paired = await paired_drive_pass(ctx, "base", ["candidate"], inputs, "val", "gate")
+    speed = paired.latency["candidate"]
+    assert speed.clearly_faster is has_elapsed
+    assert speed.n_items == (8 if has_elapsed else 0)
+    assert "candidate" not in paired.cost
+    assert paired.spend == pytest.approx(0.016)

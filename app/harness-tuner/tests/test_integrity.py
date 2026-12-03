@@ -561,10 +561,15 @@ class TestTheLastGuard:
         return ok_, applied, blocked
 
     def _table(self, **kw):
+        from test_thin_evidence import val
+
         from kiln_harness_tuner.schemas import CandidateValTable
 
         return CandidateValTable(
-            rc_id="rc_cand", experiment_memory_id="m", per_eval=[], **kw
+            rc_id="rc_cand",
+            experiment_memory_id="m",
+            per_eval=[val(8, significant=True)],
+            **kw,
         )
 
     async def test_a_clean_checked_table_is_applied(self, monkeypatch):
@@ -790,6 +795,14 @@ def _train_for_transform(ctx, tmp_path):
     from kiln_harness_tuner.trainset import TrainSet
 
     project = Project(tmp_path / "project")
+    project.eval(
+        "eval_1",
+        "x",
+        splits={
+            name: {"source": "eval_input", "filter_id": f"tag::{name}"}
+            for name in ("train", "val", "test")
+        },
+    )
     project.eval_input(
         "tr1", ["train"], text='{"depot":"A","question":"Where?","is_open":true}'
     )

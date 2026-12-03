@@ -645,21 +645,22 @@ SUMMARY = f"\n{SUMMARY_HEADING}\n  Improve      Quality\n  Limits       $50.00"
 RERUN = f"\n{RERUN_HEADING}\n  harness-tuner \\\n    --objective quality\n"
 
 
-async def test_the_summary_card_holds_the_rerun_command():
+async def test_the_rerun_command_precedes_the_summary_card():
     def summary(terminal):
         terminal.say(SUMMARY)
         terminal.say(RERUN)
 
-    assert await show(lambda app: card_text(app, ".-summary"), summary) == (
-        SUMMARY_HEADING,
-        "",
-        "Improve      Quality\n"
-        "Limits       $50.00\n"
-        "\n"
-        f"{RERUN_HEADING}\n"
-        "harness-tuner \\\n"
-        "  --objective quality",
-    )
+    def visible_order(app):
+        return [
+            widget
+            for widget in app.screen.column.children
+            if widget.has_class("said") or widget.has_class("-summary")
+        ]
+
+    command, card = await show(visible_order, summary)
+    assert RERUN_HEADING in str(command.render())
+    assert plain(card.border_title) == SUMMARY_HEADING
+    assert card.text.plain == "Improve      Quality\nLimits       $50.00"
 
 
 async def test_a_rerun_command_with_no_summary_before_it_stands_alone():

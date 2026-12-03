@@ -958,6 +958,25 @@ def test_train_documents_read_the_train_set_only(tmp_path):
     ]
 
 
+def test_generality_review_reads_only_frozen_and_still_visible_examples(tmp_path):
+    from kiln_harness_tuner.generality import train_input_lines
+    from kiln_harness_tuner.trainset import compute
+
+    project = _train_project(tmp_path)
+    ctx = make_ctx()
+    _on_project(ctx, project)
+    ctx.train_set_path = tmp_path / "train_set.json"
+    compute(project.root, TASK).write(ctx.train_set_path)
+    project.eval("other", "other")
+    project.eval_input(
+        "424242500001", ["train_a", "test_other"], text="private overlap"
+    )
+    project.eval_input("new", ["train_a"], text="added after snapshot")
+    assert [d.id for d in train_documents(ctx)] == ["424242500002"]
+    [line] = train_input_lines(ctx, ["424242500001", "new"])
+    assert line.startswith("424242500002: ")
+
+
 def test_train_documents_that_cannot_be_read_leave_the_check_going():
     ctx = make_ctx()  # its project path does not exist
     assert train_documents(ctx) == []

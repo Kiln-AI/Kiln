@@ -231,8 +231,6 @@ KIND_WORDS = {
     "remeasure": "re-measure",
     "repeat": "repeat",
 }
-# What a card's title says after the item id, per kind (functional spec
-# 7.6): a fix names its target eval.
 CARD_KINDS = {**KIND_WORDS, "eval": "new eval"}
 # Why a build is made again (the check whose finding forced it).
 FINDINGS = {
@@ -312,8 +310,6 @@ def fixed_broke(fixed: int, broke: int) -> tuple[str, str]:
 def stopping_detail(live: int) -> str:
     return f"cancelling {plural(live, 'experiment')}"
 
-
-# ---- the details panel and the experiment picker (functional spec 7.9) ----
 
 # On an experiment card's bottom border, before its spend: a click on the
 # card opens the panel. Not "↗", which opens the browser.
@@ -410,7 +406,6 @@ def picker_group(wave: int, probe_phase: bool) -> str:
     return f"WAVE {wave} · probes" if probe_phase else f"WAVE {wave}"
 
 
-# The stop dialog (functional spec section 9, ui_design section 9).
 STOP_TITLE = "Stop tuning?"
 KEEP_TUNING = "Keep tuning"
 STOP_TUNING = "Stop tuning"
@@ -738,7 +733,6 @@ WRITING_REPORT = "writing the report…"
 MEASURED_ON_VAL = "measured on val"
 KEPT_START = "no promotion: the starting point stays best"
 
-# The Done card's next steps (functional spec 7.6, Done mode).
 NEXT_STEPS = "Next steps"
 NEXT_STEP_BULLET = " · "
 GRAPH_STEP = "Visualize Experiment Graph in Kiln"
@@ -805,7 +799,6 @@ RESULTS = "RESULTS"
 EXPERIMENTS = "EXPERIMENTS"
 LOG = "LOG"
 
-# The links and the keys (functional spec 7.8, ui_design 10).
 COMPARE_LINK = "Compare in Kiln"
 GRAPH_KEY = "Experiment graph"
 REPORT_LINK = "Report"

@@ -102,7 +102,9 @@ def rank_survivors(results: list[ScreenResult], objective: str) -> None:
         net = r.net if r.net is not None else -9.0
         if is_efficiency(objective):
             c = decisive(r, objective)
-            ratio = c.median_ratio if c is not None and c.median_ratio else 9.0
+            ratio = (
+                c.median_ratio if c is not None and c.median_ratio is not None else 9.0
+            )
             bound = r.loss_bound if r.loss_bound is not None else 1.0
             return (round(ratio / SPEED_BAND), bound, -net)
         return (0.0, 0.0, -net)

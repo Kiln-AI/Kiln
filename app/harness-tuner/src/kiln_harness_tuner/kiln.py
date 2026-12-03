@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -29,6 +31,19 @@ RETRY_BACKOFF_SECS: tuple[float, ...] = (2.0, 5.0, 10.0)
 KILN_MESSAGE_MAX_CHARS = 500
 # What pydantic puts before a validator's own message, as Kiln passes it on.
 _MESSAGE_PREFIXES = (": ", "Value error, ")
+
+
+def is_loopback_host(url: str) -> bool:
+    host = urlsplit(url).hostname
+    if not host:
+        return False
+    if host.rstrip(".").lower() == "localhost":
+        return True
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback
 
 
 def _clean_message(message: object) -> str:
@@ -131,7 +146,9 @@ class KilnClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
         self.kiln_host = kiln_host.rstrip("/")
-        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(60.0))
+        self._client = client or httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0), trust_env=not is_loopback_host(kiln_host)
+        )
         self._retry_backoff_secs = retry_backoff_secs
         self._sleep = sleep
 
@@ -144,6 +161,7 @@ class KilnClient:
         *,
         timeout_secs: float | None = None,
         retries: bool | None = None,
+        role: str | None = None,
     ) -> Any:
         """Perform one Kiln API call; returns the parsed JSON body (None when
         the response is empty). Raises KilnAPIError on 4xx immediately and on
@@ -170,7 +188,12 @@ class KilnClient:
         while True:
             try:
                 response = await self._client.request(
-                    method.upper(), url, params=query_params, json=body, timeout=timeout
+                    method.upper(),
+                    url,
+                    params=query_params,
+                    json=body,
+                    timeout=timeout,
+                    headers={"X-Kiln-Role": role} if role else None,
                 )
             except httpx.HTTPError as exc:
                 if attempt < len(backoffs):

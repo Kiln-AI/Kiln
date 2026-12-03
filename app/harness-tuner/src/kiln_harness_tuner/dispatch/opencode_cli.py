@@ -287,18 +287,21 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
                 raise CandidateUnavailable(
                     "OpenCode cannot scope a file permission to this path."
                 )
-            readable = [p for d in dirs for p in path_patterns(d, None)]
+            worktree = _worktree(job.cwd)
+            readable = [p for d in dirs for p in path_patterns(d, worktree)]
+            readable.extend(tool_output_patterns(worktree, self._candidate_env(job)))
             permission["read"] = {"*": "deny", **dict.fromkeys(readable, "allow")}
             permission["external_directory"] = permission["read"]
             if job.job in {"create_experiment_rc", "probe"}:
                 permission["edit"] = {
                     "*": "deny",
-                    **dict.fromkeys(path_patterns(job.scratch, None), "allow"),
+                    **dict.fromkeys(path_patterns(job.scratch, worktree), "allow"),
                 }
             permission.update({f"kiln_{tool}": "allow" for tool in JOB_TOOLS})
             servers["kiln"] = {
                 "type": "remote",
                 "url": job.endpoint,
+                **({"headers": job.probe_headers} if job.probe_headers else {}),
                 "enabled": True,
                 "oauth": False,
                 "timeout": MCP_TIMEOUT_MS,

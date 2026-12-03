@@ -6,9 +6,9 @@ the app's queue, and the app's drain hands each one to `show`. A line or a
 card stays. A prompt stays until it is answered; its step line, which the
 flow writes next, then takes its place. The newest part is always in view.
 
-The words are the flow's own. Two texts get a card of their own, by their
-first line (`bridge.said_kind`): the summary, and the rerun command, which
-goes in the summary's card.
+The summary and rerun command are recognized by their first lines. The
+command appears above the summary so the local Python disclosure stays
+beside the start action.
 """
 
 from __future__ import annotations
@@ -16,15 +16,18 @@ from __future__ import annotations
 import logging
 import re
 import textwrap
-from typing import Any
+from typing import Any, ClassVar
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.content import Content
 from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Footer, Static
 
+from kiln_harness_tuner.onboarding.summary import LOCAL_PYTHON_NOTICE
+from kiln_harness_tuner.onboarding.terminal import ActionKind
 from kiln_harness_tuner.tui import bridge
 from kiln_harness_tuner.tui.screens.prompts import (
     ActionMenu,
@@ -118,7 +121,7 @@ class ProblemCard(_TextCard):
 
 
 class SummaryCard(_TextCard):
-    """ "Ready to start": the summary lines, then the rerun command, muted."""
+    """The run settings beside the start action."""
 
     def __init__(self, heading: str, lines: str) -> None:
         super().__init__(
@@ -126,14 +129,41 @@ class SummaryCard(_TextCard):
         )
 
 
+class _StartMenu(ActionMenu):
+    def compose(self) -> ComposeResult:
+        yield Static(
+            Content.assemble(
+                Content.styled("Python tools  ", "bold"), LOCAL_PYTHON_NOTICE
+            )
+        )
+        yield from super().compose()
+
+
 class StartupScreen(Screen[None]):
-    def __init__(self) -> None:
+    BINDINGS: ClassVar = [
+        Binding("pageup", "page(-1)", "Scroll up", priority=True),
+        Binding("pagedown", "page(1)", "Scroll down", priority=True),
+    ]
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "page":
+            return (
+                isinstance(self._last, ActionMenu) and self.transcript.max_scroll_y > 0
+            )
+        return super().check_action(action, parameters)
+
+    def action_page(self, direction: int) -> None:
+        self.transcript.scroll_relative(
+            y=self.transcript.size.height * direction, animate=False
+        )
+
+    def __init__(self, *, interactive: bool = True) -> None:
         super().__init__()
+        self._interactive = interactive
         # Requests that came before the screen was mounted.
         self._backlog: list[bridge.Request] = []
         self._ready = False
-        # The newest part: a warning right after a problem goes in its card,
-        # and a rerun command right after the summary in the summary's card.
+        # Warnings belong to the preceding problem card.
         self._last: Widget | None = None
         self._busy: BusyLine | None = None
         # The parts in the transcript, in order, and each mark's place among
@@ -147,6 +177,7 @@ class StartupScreen(Screen[None]):
         # The prompt in it keeps the focus: Tab never moves it away.
         transcript.can_focus = False
         yield transcript
+        yield Vertical(id="confirmation")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -207,6 +238,14 @@ class StartupScreen(Screen[None]):
                 self._add(Picker(request))
             case bridge.PickMany():
                 self._add(MultiPicker(request))
+            case bridge.Act() if any(
+                action.kind is ActionKind.START for action in request.actions
+            ):
+                menu = _StartMenu(request)
+                self.query_one("#confirmation").mount(menu)
+                self._parts.append(menu)
+                self._last = menu
+                self.call_after_refresh(self.transcript.anchor)
             case bridge.Act():
                 self._add(ActionMenu(request))
             case bridge.Text():
@@ -216,8 +255,8 @@ class StartupScreen(Screen[None]):
             case bridge.Rewind(token=token):
                 self._rewind(self._marks.get(token, len(self._parts)))
 
-    def _add(self, part: Widget) -> None:
-        self.column.mount(part)
+    def _add(self, part: Widget, *, before: Widget | None = None) -> None:
+        self.column.mount(part, before=before)
         self._parts.append(part)
         self._last = part
         self._scroll()
@@ -259,14 +298,15 @@ class StartupScreen(Screen[None]):
         kind = bridge.said_kind(text)
         heading, rest = _heading_and_rest(text)
         if kind == "summary":
+            if self._interactive:
+                rest = rest.removesuffix(f"\nPython tools {LOCAL_PYTHON_NOTICE}")
             self._add(SummaryCard(heading, rest))
         elif kind == "rerun":
             rerun = Content.styled(f"{heading}\n{rest}", "$text-muted")
-            if isinstance(self._last, SummaryCard):
-                self._last.add(Content.assemble("\n", rerun))
-                self._scroll()
-            else:
-                self._add(Static(rerun, classes="said"))
+            self._add(
+                Static(rerun, classes="said"),
+                before=self._last if isinstance(self._last, SummaryCard) else None,
+            )
         else:
             self._add(Static(linked(text.strip("\n")), classes="said"))
 

@@ -224,7 +224,7 @@ class TestSurvey:
         assert heldout_item_ids(project.root, TASK) == {"va1", "te1"}
 
 
-def test_the_orchestrator_checks_the_splits_before_any_dispatch(
+async def test_the_orchestrator_checks_the_splits_before_any_dispatch(
     project, tmp_path, caplog
 ):
     """The pass runs first in the loop: the two checks have their lists
@@ -241,7 +241,15 @@ def test_the_orchestrator_checks_the_splits_before_any_dispatch(
     run_quarantine(ctx)
     assert dispatcher.preflight_calls == 0
     assert list(project.task.rglob("er_te1"))
-    assert ctx.analyzer.heldout_ids == {"va1", "te1"}
+    assert ctx.analyzer.heldout_ids == {"va1", "te1", "overlap"}
+    path = ("e1", "rc", "train")
+    ctx.kiln.results[path] = [
+        {"eval_input_id": item} for item in ("tr1", "overlap", "free")
+    ]
+    rows = await ctx.analyzer.stored_results("e1", "ec1", "rc", "train")
+    assert [r["eval_input_id"] for r in rows] == ["tr1"]
+    project.eval_input("tr1", ["train_a", "test_b"])
+    assert await ctx.analyzer.stored_results("e1", "ec1", "rc", "train") == []
     train = json.loads(ctx.train_set_path.read_text())
     assert train["eval_inputs"] == ["tr1"]
     assert "1 item(s) match both train and val/test splits" in caplog.text

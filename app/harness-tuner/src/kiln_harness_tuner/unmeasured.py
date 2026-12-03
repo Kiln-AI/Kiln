@@ -1,40 +1,12 @@
-"""One rule for a metric that a lever makes Kiln leave out of a run.
+"""Metrics that an added lever omits even when the drive reports usage.
 
-Two levers add work that a run's `usage` does not hold in full:
-
-- **RAG** (`kiln_harness_tuner.rag_lever`). Kiln counts neither the
-  embedding call nor the reranker call of a search, and a run's latency is
-  the time of its model calls, so it leaves out the search. Cost and
-  latency are both left out, on every run.
-- **Sub-agent** (`kiln_harness_tuner.sub_agents`). A run's latency leaves
-  out the sub-agent's time, on every Kiln. Its cost holds the sub-agent's
-  spend when Kiln wrote it on each tool message (Kiln-AI/Kiln#2077), which
-  only a run can show (`sub_agents.cost_measured`).
-
-So one rule, for an arm that adds or replaces such a tool against its
-parent (an arm that keeps its parent's tools is measured, and a baseline
-that calls a sub-agent is a lower bound):
-
-1. **Before any spend.** Under `--objective speed` or `cost`, when the
-   lever always leaves out the objective's metric, the arm cannot win: it
-   ends as a dead end with the reason (`ends_arm`). RAG ends under both
-   objectives. A sub-agent ends under `speed`. Under `cost` it is measured,
-   and the per-run test withholds the cost of a run that does not hold the
-   sub-agent's spend.
-2. **On the record and in the analysis table.** Under `quality` the arm is
-   measured. A metric that the lever leaves out has no number on the rows
-   and the bundle, and the record has the line (`Unmeasured.line`).
-3. **At a promotion on a tie.** The tie test needs "not worse" on cost
-   and on latency. A candidate that adds or replaces such a tool against
-   the baseline is refused before the paired pass
-   (`tie.unmeasured_reasons`, `orchestrator._settle_tie`).
-
-The wording is the same for both levers: "<metrics> not measured: <why>".
+RAG search omits embedding and reranking costs. This blocks an added RAG
+lever for a cost objective or a design tie. Speed uses the observed subject
+elapsed time. Sub-agent cost and elapsed coverage are checked on each run.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 # The objective that each metric decides.
@@ -73,22 +45,10 @@ class Unmeasured:
 
 RAG = Unmeasured(
     lever="rag",
-    metrics=("cost", "latency"),
+    metrics=("cost",),
     why=(
-        "Kiln does not count the embedding call, the reranker call or the"
-        " time of a RAG search in a run's usage"
+        "Kiln does not count the embedding and reranker calls of a RAG search"
+        " in a run's cost"
     ),
     what="a RAG tool",
 )
-SUB_AGENT = Unmeasured(
-    lever="sub_agent",
-    metrics=("latency",),
-    why="the latency of a run leaves out a sub-agent's time",
-    what="a sub-agent",
-)
-
-
-def ends_arm(objective: str, levers: Sequence[Unmeasured]) -> Unmeasured | None:
-    """The first lever of the arm that leaves out the metric `objective`
-    decides on, or None. Under `quality`, none ends an arm."""
-    return next((lever for lever in levers if lever.decides(objective)), None)

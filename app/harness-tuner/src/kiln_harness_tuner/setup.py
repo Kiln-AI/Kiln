@@ -1216,6 +1216,9 @@ def _leave_out_unloadable_evals(ctx: Ctx, plan: SyncPlan) -> None:
     ctx.unloadable_eval_ids = frozenset(
         view.id for view in plan.evals if view.unloadable is not None
     )
+    ctx.expected_active_evals = {
+        view.id for view in plan.evals if view.in_run and view.current_config_id
+    }
     ctx.unloadable_evals = plan.unloadable
     for eval_id, (name, reason) in ctx.unloadable_evals.items():
         ctx.log.event(

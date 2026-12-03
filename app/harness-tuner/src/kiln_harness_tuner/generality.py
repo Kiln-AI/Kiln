@@ -204,7 +204,12 @@ def train_input_lines(ctx: Ctx, first_ids: list[str]) -> list[str]:
     item's named targets first, then a fixed sample of the train split.
     Train only — no expected output, no score, no trace."""
     try:
-        inputs = split_inputs(ctx.target.project_path, ctx.target.task_id, "train")
+        inputs = split_inputs(
+            ctx.target.project_path,
+            ctx.target.task_id,
+            "train",
+            frozen_path=ctx.train_set_path,
+        )
     except Exception as exc:  # the review then judges the text alone
         ctx.log.event("generality_inputs_unavailable", error=repr(exc)[:200])
         return []
@@ -400,44 +405,31 @@ def _strings(value: Any) -> Iterable[str]:
             yield from _strings(v)
 
 
-def _train_ids(ctx: Ctx, project: Path) -> frozenset[str]:
-    """The run's train item set — frozen at startup —
-    or, with no run directory, the same set computed from disk."""
-    from kiln_harness_tuner.trainset import TrainSet, compute
-
-    path = ctx.train_set_path
-    if path is not None and Path(path).is_file():
-        return TrainSet.load(Path(path)).eval_inputs
-    return compute(project, ctx.target.task_id).eval_inputs
-
-
 def train_documents(ctx: Ctx) -> list[TrainDoc]:
     """Every train eval input, from disk, by CODE. [] when the project or
     the train set cannot be read; the check then goes on without it."""
-    from kiln_harness_tuner.quarantine import _children, task_dirs
+    from kiln_harness_tuner.trainset import TrainSet, eligible_records
 
     try:
         project = Path(ctx.target.project_path).expanduser()
-        train = _train_ids(ctx, project)
+        frozen = TrainSet.load(ctx.train_set_path) if ctx.train_set_path else None
         docs: list[TrainDoc] = []
-        for task_dir in task_dirs(project, ctx.target.task_id):
-            for _p, doc in _children(task_dir / "eval_inputs", "eval_input.kiln"):
-                item_id = str(doc.get("id"))
-                if item_id not in train:
-                    continue
-                data = doc.get("data")
-                if isinstance(data, str):
-                    try:
-                        data = json.loads(data)
-                    except ValueError:
-                        pass
-                docs.append(
-                    TrainDoc(
-                        id=item_id,
-                        input_text="\n".join(_strings(data)),
-                        reference=doc.get("reference"),
-                    )
+        for record in eligible_records(project, ctx.target.task_id, frozen):
+            if record.source != "eval_input":
+                continue
+            data = record.doc.get("data")
+            if isinstance(data, str):
+                try:
+                    data = json.loads(data)
+                except ValueError:
+                    pass
+            docs.append(
+                TrainDoc(
+                    id=record.id,
+                    input_text="\n".join(_strings(data)),
+                    reference=record.doc.get("reference"),
                 )
+            )
     except Exception as exc:  # the check then goes on without them
         ctx.log.event("generality_train_unavailable", error=repr(exc)[:200])
         return []

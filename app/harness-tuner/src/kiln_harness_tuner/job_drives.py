@@ -24,10 +24,13 @@ arms still run back to back, in the order the caller rotates.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -139,6 +142,14 @@ class EvalJobDrive:
     overhead_cost: float = 0.0
     job_id: str | None = None
 
+    def book_spend(self, analyzer: Any) -> float:
+        """The new provider spend for this trace, including its synthetic user."""
+        if self.run is None:
+            return self.overhead_cost
+        return analyzer.book_task_usage(
+            self.run["id"], _cost_in(self.run.get("usage")), self.overhead_cost
+        )
+
 
 class EvalJobDriver:
     """Drives (run config, item) pairs as one-item eval jobs.
@@ -153,12 +164,15 @@ class EvalJobDriver:
         *,
         slot: Slot | None = None,
         wait_timeout_secs: float = JOB_DRIVE_TIMEOUT_SECS,
+        cancel_call: Call | None = None,
     ):
         self._call = call
+        self._cancel_call = cancel_call or call
         self.project_id = project_id
         self.task_id = task_id
         self._slot = slot
         self.wait_timeout_secs = wait_timeout_secs
+        self.accepted_jobs: set[str] = set()
         self._multi_turn: bool | None = None
         self._config_ids: dict[str, str] = {}
         # `kiln_task::` tool id -> does the sub-agent behind it reach an
@@ -268,7 +282,16 @@ class EvalJobDriver:
             config_id = await self._config_id(eval_id)
             async with self._held_slot():
                 job_id = await self._start(eval_id, config_id, rc_id, item_id, split)
-                record = await self._wait(job_id)
+                self.accepted_jobs.add(job_id)
+                try:
+                    record = await self._wait(job_id)
+                    if record.get("status") not in {"succeeded", "failed", "cancelled"}:
+                        raise KilnError(
+                            f"Judge-free drive {job_id} returned no terminal status"
+                        )
+                except BaseException:
+                    await asyncio.shield(self._cancel(job_id))
+                    raise
         except KilnError as exc:
             return EvalJobDrive(
                 run=None, error=f"Judge-free drive failed: {error_text(exc)}"
@@ -278,6 +301,14 @@ class EvalJobDriver:
         if outcome.run is None and outcome.error is None:
             outcome.error = await self._job_error(job_id, record, item_id)
         return outcome
+
+    async def _cancel(self, job_id: str) -> None:
+        try:
+            await self._cancel_call("POST", f"/api/jobs/{job_id}/cancel", retries=False)
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "Could not cancel judge-free job %s", job_id, exc_info=True
+            )
 
     async def _start(
         self,
@@ -382,6 +413,19 @@ def driver_for(ctx: Any) -> EvalJobDriver:
             slot=ctx.analyzer.job_slot,
         )
         ctx.eval_job_driver = driver
+    return driver
+
+
+def probe_driver(ctx: Any) -> EvalJobDriver:
+    """Read and execute with the builder's subject guard. The loop owns cancellation."""
+    driver = EvalJobDriver(
+        partial(ctx.kiln.call, role="tuner_build"),
+        ctx.target.project_id,
+        ctx.target.task_id,
+        slot=ctx.analyzer.job_slot,
+        cancel_call=ctx.kiln.call,
+    )
+    driver.accepted_jobs = driver_for(ctx).accepted_jobs
     return driver
 
 

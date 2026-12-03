@@ -7,12 +7,13 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from fake_kiln import FakeKiln
 
 from conftest import baseline_record
 from kiln_harness_tuner import memory as memory_module
-from kiln_harness_tuner.kiln import KilnAPIError, KilnTransportError
+from kiln_harness_tuner.kiln import KilnAPIError, KilnClient, KilnTransportError
 from kiln_harness_tuner.memory import (
     BASELINE_RULE_MOST_RECENT,
     BASELINE_RULE_TASK_DEFAULT,
@@ -470,30 +471,38 @@ async def test_promote_chain_over_cap_keeps_newest_lineage():
     assert "rc_699" not in lineage  # oldest gone, and no marker read as an id
 
 
-async def test_fake_rejects_over_cap_writes_with_real_422():
-    # The fake serves the REAL write-side caps — BOTH fields —
-    # so any future unclamped write path fails the suite
-    # instead of green-lighting.
-    kiln = FakeKiln()
-    mem = kiln.add_memory("x", "task::t1", ["issue"])
-    over_content = {"content": "z" * (CONTENT_MAX_CHARS + 1)}
-    over_overview = {"overview": "o" * (OVERVIEW_MAX_CHARS + 1)}
-    for field, cap, patch_body in [
-        ("content", "4000", over_content),
-        ("overview", "280", over_overview),
-    ]:
-        post_body = {"overview": "o", "scope": "task::t1", "tags": [], **patch_body}
-        for method, path, body in [
-            ("PATCH", f"/api/projects/p1/memories/{mem}", patch_body),
-            ("POST", "/api/projects/p1/memories", post_body),
-        ]:
-            with pytest.raises(KilnAPIError) as exc:
-                await kiln.call(method, path, body=body)
-            assert exc.value.status_code == 422
-            [detail] = exc.value.body["detail"]
-            assert detail["type"] == "string_too_long"
-            assert detail["loc"] == ["body", field]
-            assert detail["ctx"] == {"max_length": cap}
+@pytest.mark.parametrize(
+    "field,cap", [("content", CONTENT_MAX_CHARS), ("overview", OVERVIEW_MAX_CHARS)]
+)
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+async def test_memory_validation_contract(field, cap, method):
+    from fastapi import FastAPI
+    from kiln_server.custom_errors import connect_custom_errors
+    from kiln_server.memory_api import connect_memory_api
+
+    app = FastAPI()
+    connect_memory_api(app)
+    connect_custom_errors(app)
+    fake = FakeKiln()
+    mem = fake.add_memory("x", "task::t1", ["issue"])
+    path = "/api/projects/p1/memories"
+    body = {"overview": "o", "scope": "task::t1"} if method == "POST" else {}
+    body[field] = "z" * (cap + 1)
+    if method == "PATCH":
+        path += "/" + mem
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+        client = KilnClient(client=http)
+        with pytest.raises(KilnAPIError) as real:
+            await client.call(method, path, body=body)
+        with pytest.raises(KilnAPIError) as simulated:
+            await fake.call(method, path, body=body)
+    assert simulated.value.status_code == real.value.status_code == 422
+    assert simulated.value.body == real.value.body
+    assert (
+        simulated.value.kiln_message
+        == real.value.kiln_message
+        == f"{field.capitalize()}: String should have at most {cap} characters"
+    )
 
 
 async def test_overview_282_chars_clamped_before_fake_422():

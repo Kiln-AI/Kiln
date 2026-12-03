@@ -2749,3 +2749,56 @@ def test_every_score_type_with_a_domain_has_a_pass_line():
 def test_an_unmapped_score_type_has_no_pass_line():
     with pytest.raises(UnsupportedScoreTypeError):
         passes(1.0, spec(type="custom"))
+
+
+async def test_passive_comparisons_yield_to_the_event_loop(monkeypatch):
+    from threading import Event
+
+    from kiln_harness_tuner import analysis
+    from kiln_harness_tuner.latency import compare_eval_run_costs, compare_eval_runs
+
+    release = {name: Event() for name in ("latency", "cost")}
+    loop = asyncio.get_running_loop()
+
+    def checked(name, compare):
+        def run(*args):
+            loop.call_soon_threadsafe(release[name].set)
+            assert release[name].wait(2), f"{name} comparison stalled the event loop"
+            return compare(*args)
+
+        return run
+
+    monkeypatch.setattr(
+        analysis, "compare_eval_runs", checked("latency", compare_eval_runs)
+    )
+    monkeypatch.setattr(
+        analysis, "compare_eval_run_costs", checked("cost", compare_eval_run_costs)
+    )
+
+    def side(v):
+        return [
+            {
+                **make_run(str(i), accuracy=1),
+                "task_run_usage": {"cost": v, "total_llm_latency_ms": v},
+            }
+            for i in range(8)
+        ]
+
+    base, candidate = side(10), side(5)
+    kiln = FakeKiln()
+    kiln.run_configs = [
+        {"id": rc, "run_config_properties": {}} for rc in ("base", "candidate")
+    ]
+    analyzer, *_ = make_analyzer(kiln)
+    rows, _ = await analyzer.compare_rows(
+        eval_id="eval_1",
+        specs=expand_targets(make_eval(), EvalTarget(eval_id="eval_1")),
+        candidate_runs=candidate,
+        baseline_runs=base,
+        baseline_rc_id="base",
+        candidate_rc_id="candidate",
+        compared_to="parent",
+        split="val",
+    )
+    assert rows[0].latency == compare_eval_runs(base, candidate, "val")
+    assert rows[0].cost == compare_eval_run_costs(base, candidate, "val")

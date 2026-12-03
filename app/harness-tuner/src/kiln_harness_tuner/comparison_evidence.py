@@ -10,6 +10,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from kiln_server.access.drive_attribution import probe_session_fingerprint
+
 from kiln_harness_tuner.cli_output import write_line
 from kiln_harness_tuner.schemas import Usage
 from kiln_harness_tuner.trace_files import write_atomic
@@ -28,6 +30,25 @@ JOB_PROFILES = {
     "report_writer": "tuner_val",
 }
 GATEWAY_JOBS = frozenset((*JOB_PROFILES, "eval_build"))
+
+
+def probe_sessions(run_dir: Path | None) -> frozenset[str]:
+    if run_dir is None:
+        return frozenset()
+    fingerprints = set()
+    for path in (run_dir / "job_evidence").glob("*.json"):
+        try:
+            receipt = json.loads(path.read_text())
+        except (ValueError, OSError):
+            continue
+        if (
+            isinstance(receipt, dict)
+            and receipt.get("job") == "probe"
+            and receipt.get("trial_id") == path.stem
+        ):
+            if fingerprint := probe_session_fingerprint(path.stem):
+                fingerprints.add(fingerprint)
+    return frozenset(fingerprints)
 
 
 def record_session(
@@ -59,6 +80,8 @@ def record_session(
             + "\n",
         )
     except OSError:
+        if job == "probe" and status == "started":
+            raise
         logger.exception("Cannot save %s comparison evidence", job)
 
 

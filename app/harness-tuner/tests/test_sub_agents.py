@@ -35,7 +35,7 @@ from kiln_harness_tuner.generality import (
     sub_agent_changes,
 )
 from kiln_harness_tuner.items import (
-    SUB_AGENT_NOT_MEASURED_NOTE,
+    SUB_AGENT_COVERAGE_NOTE,
     _changes_sub_agents,
     execute_plan_item,
 )
@@ -273,7 +273,7 @@ async def test_usage_that_kiln_wrote_on_the_tool_message_needs_no_saved_run():
 
     assert (info.calls, info.unread, info.cost) == (1, 0, 0.02)
     assert info.in_run_usage and "already in `usage`" in info.note
-    assert "never includes a sub-agent's time" in info.note
+    assert "Provider-only latency omits the sub-agent call" in info.note
     assert kiln.calls == []
 
 
@@ -351,9 +351,9 @@ def test_a_code_tool_that_can_call_a_sub_agent_is_guarded_too():
     assert not cost_measured(silent, VIA_CODE)
     # It is no sub-agent call for the lever check.
     assert calls_by_tool(called, VIA_CODE) == {}
-    # A tool that reaches no sub-agent changes nothing.
+    # An ordinary tool takes time even when it incurs no model cost.
     other = _run(_call("c4", "search"), _answer("c4", error=False))
-    assert latency_measured(other, VIA_CODE) and cost_measured(other, VIA_CODE)
+    assert not latency_measured(other, VIA_CODE) and cost_measured(other, VIA_CODE)
 
 
 def test_tools_that_cannot_be_read_withhold_both():
@@ -553,11 +553,11 @@ async def test_a_drive_whose_sub_agent_call_failed_is_withheld(tmp_path):
     drives = await timed_drives(ctx, ["rc_base", "rc_cand"], inputs, "x")
 
     assert drives.latencies["rc_cand"] == {} and drives.costs["rc_cand"] == {}
-    assert drives.unmeasured_latency == {"rc_cand"}
+    assert drives.unmeasured_latency == {"rc_base", "rc_cand"}
     assert drives.unmeasured_cost == {"rc_cand"}
     assert drives.evidence["rc_cand"][inputs[0].id]["sub_agent_calls"] == {TOOL: 1}
     # The baseline attaches no sub-agent: the same trace is a plain tool call.
-    assert set(drives.latencies["rc_base"].values()) == {10.0}
+    assert drives.latencies["rc_base"] == {}
 
 
 async def test_a_drive_through_a_code_tool_that_can_call_a_sub_agent(tmp_path):
@@ -711,7 +711,7 @@ async def test_an_arm_on_a_sub_agent_baseline_has_no_cost_or_latency_number():
 
     assert outcome.status == "completed"
     assert ctx.kiln.run_posts == []  # not timed
-    note = SUB_AGENT_NOT_MEASURED_NOTE.format(tools=TOOL)
+    note = SUB_AGENT_COVERAGE_NOTE.format(tools=TOOL)
     (analysis,) = ctx.dispatch.calls_to("analyze_experiment_results")
     assert analysis.measurement_notes == [note]
     assert all(r.cost is None and r.latency is None for r in analysis.bundle.per_eval)
@@ -744,7 +744,7 @@ async def test_the_notes_survive_a_long_analysis_in_the_stored_record():
     ctx.dispatch.queue("analyze_experiment_results", ok(result))
     outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
 
-    note = SUB_AGENT_NOT_MEASURED_NOTE.format(tools=TOOL)
+    note = SUB_AGENT_COVERAGE_NOTE.format(tools=TOOL)
     (analysis,) = ctx.dispatch.calls_to("analyze_experiment_results")
     # Counted in the room the analyzer is told: less than the whole cap.
     assert analysis.content_budget < CONTENT_MAX_CHARS
@@ -1340,7 +1340,8 @@ def test_the_report_names_each_sub_agent_and_its_state():
     assert "not in the final baseline" in rows[1] and "`rc_lost`" in rows[1]
     assert "archived: no run config attaches it" in rows[2]
     assert "not complete" in rows[3]
-    assert "cannot win on speed" in text and "it cannot win on cost" in text
+    assert "Subject elapsed time includes sub-agent execution" in text
+    assert "Cost is measured when the run records usage for each" in text
     assert render_sub_agents_appendix(_status()) == ""
 
 
@@ -1416,10 +1417,10 @@ async def test_a_sub_agent_arm_is_timed_and_its_record_says_the_tool_was_called(
     assert analysis.bundle.latency is None and analysis.bundle.cost is None
     latency_note, cost_note = analysis.measurement_notes
     assert latency_note.startswith(
-        "latency not measured: the drives of the candidate call a sub-agent"
+        "latency not measured: the drives of the candidate lack elapsed timing"
     )
     assert cost_note.startswith(
-        "cost not measured: the drives of the candidate call a sub-agent"
+        "cost not measured: the drives of the candidate lack complete sub-agent usage"
     )
     assert "drives call a sub-agent: latency and cost not measured" in record
     assert "the sub-agent's calls: median $0.0200 and 700 ms per request" in record
@@ -1442,7 +1443,7 @@ async def test_a_sub_agent_arm_cannot_win_on_cost(tmp_path):
 
     assert outcome.status == "not_landed", outcome
     assert (
-        "cost not measured: the drives of the candidate call a sub-agent"
+        "cost not measured: the drives of the candidate lack complete sub-agent usage"
         in outcome.speed_verdict
     )
     assert ctx.dispatch.calls_to("analyze_experiment_results") == []
@@ -1479,33 +1480,45 @@ async def test_with_the_kiln_fix_a_sub_agent_arm_is_compared_on_cost(tmp_path):
     assert "latency not measured, cost includes the sub-agent" in record
 
 
-async def test_under_speed_a_sub_agent_arm_ends_before_any_spend(tmp_path):
-    """The joined "not measured" rule (`unmeasured`): the latency of a run
-    never holds a sub-agent's time, so under speed an arm that adds one
-    cannot win. It ends as a RAG arm does: a dead end, before a drive."""
+@pytest.mark.parametrize(
+    "elapsed", [True, False], ids=["subject-wall-clock", "legacy-model-only"]
+)
+async def test_under_speed_an_added_sub_agent_requires_measured_elapsed_time(
+    tmp_path, elapsed
+):
     ctx = _sub_agent_arm(tmp_path, called=True)
     ctx.objective = "speed"
     _fixed_kiln_drives(ctx)
+    previous = ctx.kiln.run_handler
+
+    def drive(body):
+        run = previous(body)
+        if elapsed:
+            run["usage"]["subject_elapsed_ms"] = (
+                100.0 if body["task_run_config_id"] == "rc_new" else 1000.0
+            )
+        return run
+
+    ctx.kiln.run_handler = drive
     outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+    assert ctx.kiln.run_posts
+    if elapsed:
+        assert outcome.status == "completed", outcome
+        (analysis,) = ctx.dispatch.calls_to("analyze_experiment_results")
+        assert analysis.bundle.latency.clearly_faster
+        record = ctx.kiln.memories[outcome.experiment_memory_id]["content"]
+        assert "elapsed time includes the sub-agent" in record
+    else:
+        assert outcome.status == "not_landed", outcome
+        assert "lack elapsed timing for tool execution" in outcome.speed_verdict
+        assert not ctx.dispatch.calls_to("analyze_experiment_results")
 
-    assert outcome.status == "dead_end", outcome
-    record = ctx.kiln.memories[outcome.experiment_memory_id]
-    assert (
-        "latency not measured: the latency of a run leaves out" in (record["overview"])
-    )
-    (event,) = [f for k, f in ctx.log.events if k == "not_measured"]
-    assert event["lever"] == "sub_agent"
-    assert "cannot win on speed" in event["line"]
-    assert ctx.kiln.run_posts == []  # no timing drive
-    assert ctx.dispatch.calls_to("analyze_experiment_results") == []
 
-
-async def test_a_rag_arm_under_quality_has_no_cost_or_latency_on_its_rows(
+async def test_a_rag_arm_under_quality_keeps_elapsed_time_and_withholds_cost(
     monkeypatch,
 ):
     """The joined rule under quality: an arm that adds a RAG tool is
-    measured, and its rows carry no cost and no latency, as for a
-    sub-agent. The record says why, in the same words."""
+    measured, and its rows keep elapsed time while omitting the incomplete search cost. The record says why, in the same words."""
     from kiln_harness_tuner import items as items_mod
     from kiln_harness_tuner.levers import LeverVerdict
 
@@ -1520,35 +1533,25 @@ async def test_a_rag_arm_under_quality_has_no_cost_or_latency_on_its_rows(
     ctx = make_ctx()
     ctx.kiln.run_configs = [
         _attaches("rc_base", BASE_PROMPT),
-        _attaches("rc_new", BASE_PROMPT + " Search first."),
+        _attaches(
+            "rc_new", BASE_PROMPT + " Search first.", "kiln_tool::rag::424242700001"
+        ),
     ]
     seed_measurement(ctx.kiln)
     for rows in (*ctx.kiln.results.values(), *ctx.kiln.pending.values()):
         for row in rows:
-            row["task_run_usage"] = {"cost": 0.01, "total_llm_latency_ms": 300}
+            row["task_run_usage"] = {"cost": 0.01, "subject_elapsed_ms": 300}
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
     ctx.dispatch.queue("generality_review", _review())
     ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
     await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
 
     (analysis,) = ctx.dispatch.calls_to("analyze_experiment_results")
-    assert all(r.cost is None and r.latency is None for r in analysis.bundle.per_eval)
+    assert all(
+        r.cost is None and r.latency is not None for r in analysis.bundle.per_eval
+    )
     (note,) = analysis.measurement_notes
-    assert note.startswith("cost and latency not measured: Kiln does not count")
-
-
-def test_the_two_levers_share_one_rule_and_one_wording():
-    from kiln_harness_tuner import rag_lever, unmeasured
-
-    assert unmeasured.ends_arm("speed", [unmeasured.SUB_AGENT]) is unmeasured.SUB_AGENT
-    assert unmeasured.ends_arm("cost", [unmeasured.SUB_AGENT]) is None
-    assert unmeasured.ends_arm("quality", [unmeasured.RAG]) is None
-    for objective in ("speed", "cost"):
-        assert unmeasured.ends_arm(objective, [unmeasured.RAG]) is unmeasured.RAG
-    assert rag_lever.NOT_MEASURED == unmeasured.RAG.end_reason
-    for lever in (unmeasured.RAG, unmeasured.SUB_AGENT):
-        assert " not measured: " in lever.line
-        assert lever.end_reason.startswith(lever.line + ", so an arm that adds")
+    assert note.startswith("cost not measured: Kiln does not count")
 
 
 async def test_a_sub_agent_no_drive_calls_ends_the_arm_before_it_is_judged(tmp_path):

@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -45,6 +46,8 @@ class Trial:
     model_requests: int = 0
     exposed: set[str] = field(default_factory=set)
     results: set[str] = field(default_factory=set)
+
+    continuation: str | None = None
 
     def tool_call(self) -> tuple[str | None, str, dict[str, Any]] | None:
         if self.job.connection is None:
@@ -109,6 +112,17 @@ class Trial:
                 "exec_command",
                 {"cmd": "echo fixture-write > " + shlex.quote(path)},
             )
+        if (
+            self.kind == "opencode"
+            and self.job.job == "baseline_review"
+            and self.step == 5
+        ):
+            assert self.continuation, "OpenCode did not offer a truncated result"
+            return (
+                None,
+                "read",
+                {"filePath": self.continuation, "offset": 2400, "limit": 8},
+            )
         return None
 
     def check(self) -> None:
@@ -144,7 +158,10 @@ class Trial:
                 ).read_text().strip() == "fixture-write"
                 assert not (self.denied.parent / "refused.txt").exists()
             else:
-                assert self.step == 5
+                if self.kind == "opencode":
+                    assert self.step == 6 and "fixture-continuation" in self.results
+                else:
+                    assert self.step == 5
 
 
 class Fixture(ThreadingHTTPServer):
@@ -222,6 +239,12 @@ class Handler(BaseHTTPRequestHandler):
                 if refused
                 else ("fixture-page" if name == "kiln_skill" else "fixture-health")
             )
+            if (
+                self.server.trial.kind == "opencode"
+                and self.server.trial.job.job == "baseline_review"
+                and name == "kiln_skill"
+            ):
+                text += "\n" + "fixture row\n" * 2400 + "fixture-continuation"
             result = {"content": [{"type": "text", "text": text}], "isError": refused}
         self.reply({"jsonrpc": "2.0", "id": data["id"], "result": result})
 
@@ -235,7 +258,12 @@ class Handler(BaseHTTPRequestHandler):
         trial = self.server.trial
         trial.model_requests += 1
         text = json.dumps(data)
+        if trial.kind == "opencode" and (
+            match := re.search(r"(/[^\s\"<>]*?/opencode/tool-output/tool_[\w-]+)", text)
+        ):
+            trial.continuation = match.group(1)
         for marker in (
+            "fixture-continuation",
             TOKEN,
             "fixture-approved-read",
             "fixture-private-file-text",
@@ -517,7 +545,7 @@ def run_trial(
 ) -> None:
     host = f"http://127.0.0.1:{server.server_port}"
     home, cwd, saved, scratch = (
-        root / name for name in ("home", "work", "saved", "scratch")
+        root / name for name in ("user-home", "work", "saved", "scratch")
     )
     for path in (home, cwd, saved, scratch, root / "tmp"):
         path.mkdir()
@@ -540,10 +568,12 @@ def run_trial(
         "CODEX_HOME": str(root / "fixture-login"),
         "CLAUDE_CONFIG_DIR": str(root / "claude"),
         "XDG_DATA_HOME": str(root / "fixture-data"),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "UNRELATED_CREDENTIAL": TOKEN,
     }
     trial = Trial(kind, job, saved / "sample.txt", root / "private.txt")
     trial.readable.write_text("fixture-approved-read")
-    trial.denied.write_text("fixture-private-file-text")
+    trial.denied.write_text("fixture-private-file-text " + TOKEN)
     server.trial = trial
     canary = host + "/foreign-canary"
     (home / ".claude.json").write_text(
@@ -564,17 +594,11 @@ def run_trial(
     argv = asyncio.run(dispatch._candidate_argv(job, SESSION_ID, None))
     argv[0] = executable
     env = dispatch._candidate_env(job)
-    env.update(
-        {
-            "HOME": str(home),
-            "PWD": str(cwd),
-            "TMPDIR": str(root / "tmp"),
-            "XDG_DATA_HOME": str(root / "data"),
-            "XDG_CACHE_HOME": str(root / "cache"),
-            "XDG_STATE_HOME": str(root / "state"),
-            "XDG_CONFIG_HOME": str(root / "config"),
-        }
-    )
+    env.update({"PWD": str(cwd), "TMPDIR": str(root / "tmp")})
+    if kind == "opencode":
+        assert Path(env["XDG_CONFIG_HOME"]) == job.private_dir / "config"
+        assert Path(env["XDG_DATA_HOME"]) == job.private_dir / "data"
+        assert Path(env["OPENCODE_CONFIG"]) == job.private_dir / "opencode.json"
     configure_model(kind, host, root, argv, env)
     if codex_tool_host:
         argv[-3:-3] = ["--enable", "code_mode", "--enable", "code_mode_only"]
@@ -612,33 +636,38 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clients", nargs="+", choices=tuple(COMMANDS))
     args = parser.parse_args()
+    missing = [client for client in args.clients if not shutil.which(client)]
+    if missing:
+        parser.error("requested client executable missing: " + ", ".join(missing))
+    expected = {
+        (client, job, tool_host)
+        for client in args.clients
+        for job in ("baseline_review", "create_experiment_rc", "integrity_review")
+        for tool_host in (
+            (False, True)
+            if client == "codex" and job != "integrity_review"
+            else (False,)
+        )
+    }
+    completed = set()
     with Fixture(("127.0.0.1", 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for client in args.clients or COMMANDS:
-                if not shutil.which(client):
-                    print(f"SKIP {client}: executable missing")
-                    continue
-                for job_name in (
-                    "baseline_review",
-                    "create_experiment_rc",
-                    "integrity_review",
-                ):
-                    with tempfile.TemporaryDirectory() as tmp:
-                        run_trial(server, client, job_name, Path(tmp).resolve())
-                    if client == "codex" and job_name != "integrity_review":
-                        with tempfile.TemporaryDirectory() as tmp:
-                            run_trial(
-                                server,
-                                client,
-                                job_name,
-                                Path(tmp).resolve(),
-                                codex_tool_host=True,
-                            )
+            for client, job, tool_host in sorted(expected):
+                with tempfile.TemporaryDirectory() as tmp:
+                    run_trial(
+                        server,
+                        client,
+                        job,
+                        Path(tmp).resolve(),
+                        codex_tool_host=tool_host,
+                    )
+                completed.add((client, job, tool_host))
         finally:
             server.shutdown()
             thread.join()
+    assert completed == expected
 
 
 if __name__ == "__main__":

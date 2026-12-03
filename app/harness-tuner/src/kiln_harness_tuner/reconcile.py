@@ -18,13 +18,14 @@ included) AND:
   (`latency.LATENCY_RUN_TAG`), the code probes' (`probes.PROBE_RUN_TAG`),
   the gateway's drives' (`gateway.ops."kiln_harness_tuner_gateway"`), the model
   preflight's test calls (`model_preflight.MODEL_PREFLIGHT_RUN_TAG`) — or it
-  is the scored task run of an attributed eval run.
+  is the scored task run of an attributed eval run. A judge-free trace also
+  qualifies by its accepted drive job ID or its native probe session receipt.
 
 A record created before the run (a stored row the run reused) is outside
 the window. Another loop run on the same task cannot overlap (the run lock).
 A timestamp that cannot be read is not attributed.
 
-Pricing, once per record id: a task run's `usage.cost` (the task call) and
+Pricing, once per record id: a task run's `usage.cost` and `synthetic_user_usage.cost`, and
 an eval run's `eval_usage.cost` (the judge). Eval runs on disk carry
 `task_run_usage: null`, so an eval run's task cost is its scored task run's
 `usage.cost`; the eval run's own `task_run_usage.cost` only when no scored
@@ -41,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from kiln_harness_tuner.analysis import FRESH_RUN_GRACE
+from kiln_harness_tuner.comparison_evidence import probe_sessions
 from kiln_harness_tuner.latency import LATENCY_RUN_TAG
 from kiln_harness_tuner.model_preflight import MODEL_PREFLIGHT_RUN_TAG
 from kiln_harness_tuner.probes import PROBE_RUN_TAG
@@ -102,6 +104,8 @@ class Found:
 
     task_runs: dict[str, float] = field(default_factory=dict)  # id -> usd
     eval_runs: dict[str, float] = field(default_factory=dict)  # id -> judge usd
+    probe_usage: dict[str, tuple[float, float]] = field(default_factory=dict)
+    accepted_drive_usage: dict[str, tuple[float, float]] = field(default_factory=dict)
 
     @property
     def total(self) -> float:
@@ -113,6 +117,8 @@ def records_spend(
     task_id: str,
     started_at: datetime,
     started_jobs: dict[tuple[str, str, str], datetime],
+    probe_sessions: frozenset[str] = frozenset(),
+    drive_job_ids: frozenset[str] = frozenset(),
 ) -> Found:
     """This run's provider spend, read from the records on disk (see the
     module doc for the attribution and the pricing)."""
@@ -168,8 +174,20 @@ def records_spend(
             created = _created(data)
             if created is None or created < floor:
                 continue
-            if run_id in scored or _loop_tagged(data.get("tags")):
-                found.task_runs[run_id] = _cost(data.get("usage"))
+            source = data.get("eval_source") or {}
+            probe = (
+                source.get("drive_job_id")
+                and source.get("probe_session") in probe_sessions
+            )
+            accepted = source.get("drive_job_id") in drive_job_ids
+            if run_id in scored or probe or accepted or _loop_tagged(data.get("tags")):
+                subject = _cost(data.get("usage"))
+                user = _cost(data.get("synthetic_user_usage"))
+                found.task_runs[run_id] = subject + user
+                if probe:
+                    found.probe_usage[run_id] = (subject, user)
+                elif accepted:
+                    found.accepted_drive_usage[run_id] = (subject, user)
     return found
 
 
@@ -195,7 +213,7 @@ def reconcile(ctx: Any, *, when: str, quiet: bool = False) -> Reconciliation | N
     analyzer = getattr(ctx, "analyzer", None)
     started_at = getattr(analyzer, "run_started_at", None)
     meter = getattr(ctx, "spend", None)
-    if started_at is None or meter is None:
+    if analyzer is None or started_at is None or meter is None:
         return None
     try:
         found = records_spend(
@@ -203,14 +221,38 @@ def reconcile(ctx: Any, *, when: str, quiet: bool = False) -> Reconciliation | N
             ctx.target.task_id,
             started_at,
             dict(getattr(analyzer, "started_jobs", {}) or {}),
+            probe_sessions(getattr(ctx, "run_dir", None)),
+            frozenset(
+                getattr(getattr(ctx, "eval_job_driver", None), "accepted_jobs", ())
+            ),
         )
     except Exception as exc:  # the ledger stands as booked
         ctx.log.event("spend_reconcile_failed", when=when, error=repr(exc)[:300])
         return None
-    booked = meter.provider_total
-    gap = found.total - booked
+    probe_cost = sum(
+        analyzer.book_task_usage(run_id, *usage)
+        for run_id, usage in found.probe_usage.items()
+    )
+    if probe_cost:
+        ctx.log.event(
+            "spend",
+            source="probe",
+            lane="provider",
+            cost_usd=probe_cost,
+            evidence_cost_usd=probe_cost,
+        )
+    # Python authoring samples suppress TaskRun saves. Their provider spend
+    # counts against the budget but has no corresponding trace to reconcile.
+    booked = meter.provider_total - meter.unsaved_sample_cost
+    recovered = sum(
+        analyzer.book_task_usage(run_id, *usage)
+        for run_id, usage in found.accepted_drive_usage.items()
+    )
+    gap = found.total - booked - recovered
     result = Reconciliation(
-        booked=booked, found=found.total, gap=gap if gap >= MIN_GAP_USD else 0.0
+        booked=booked,
+        found=found.total,
+        gap=recovered + (gap if gap >= MIN_GAP_USD else 0.0),
     )
     if result.gap:
         ctx.log.event(

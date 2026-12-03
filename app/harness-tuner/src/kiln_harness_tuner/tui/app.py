@@ -88,6 +88,7 @@ class Session:
     uninterruptible: Callable[[], bool] = _never
     # Where the run config names come from; None looks nothing up.
     lookup_names: NamesLookup | None = None
+    interactive: bool = True
 
 
 class TunerApp(App[None]):
@@ -122,7 +123,7 @@ class TunerApp(App[None]):
         self.session = session
         self.phase: Phase = "startup"
         self.model: RunModel | None = None
-        self.startup_screen = StartupScreen()
+        self.startup_screen = StartupScreen(interactive=session.interactive)
         self.run_screen: RunScreen | None = None
         # The app closed itself: a stop, the end, or the person. False after
         # a crash.
@@ -196,8 +197,6 @@ class TunerApp(App[None]):
     def now(self) -> float:
         """The run's clock, which the run screen's views read."""
         return self._clock()
-
-    # ---- the details panels (functional spec 7.9) ----
 
     def show_item(self, key: ItemKey, *, from_picker: bool = False) -> None:
         """A click on an experiment card, or Enter in the picker."""
@@ -308,7 +307,7 @@ class TunerApp(App[None]):
         stop began, or once a second: the elapsed times and the gauges move
         with no event. Each widget still updates only when its text did."""
         model, screen = self.model, self.run_screen
-        # Not yet mounted in the drain that switched to it: the next one shows.
+        # Mounting can finish between drains. The next drain can render the screen.
         if model is None or screen is None or not screen.is_mounted:
             return
         stopping = self.session.run.stopping
@@ -390,6 +389,8 @@ class TunerApp(App[None]):
         if isinstance(self.screen, StopDialog):
             self.pop_screen()
         self._set_phase("done")
+        if not self.session.interactive:
+            self.close_app()
 
     # ---- stopping ----
 

@@ -19,6 +19,7 @@ from kiln_harness_tuner.orchestrator import (
     baseline_is_covered,
     orchestrate,
 )
+from kiln_harness_tuner.probes import record_probe_config
 from kiln_harness_tuner.schemas import ProbeItem, ProbeResult
 
 
@@ -264,18 +265,46 @@ def _eval_run_for(project: Path, rc_id: str) -> None:
 
 
 async def test_probe_rcs_are_archived_and_measured_ones_are_kept(tmp_path):
+    from kiln_server.access.drive_attribution import (
+        probe_session_fingerprint,
+        stamp_probe_owner,
+    )
+
+    from kiln_harness_tuner.comparison_evidence import record_session
+
     project = _project(tmp_path)
     ctx = make_ctx()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.quarantine_root = tmp_path / "q"
+    ctx.run_dir = tmp_path / "run"
+    record_probe_config(ctx.run_dir, "rc_p1")
+    (project / "tasks" / "t1 - T" / "task.kiln").write_text(json.dumps({"id": "t1"}))
+    for owned in ("rc_pin", "rc_measured", "rc_base"):
+        record_probe_config(ctx.run_dir, owned)
+    pin = project / "external_tool_servers" / "s" / "external_tool_server.kiln"
+    pin.parent.mkdir(parents=True)
+    pin.write_text(
+        json.dumps({"type": "kiln_task", "properties": {"run_config_id": "rc_pin"}})
+    )
     ctx.policy_exempt_rcs = {"rc_base"}
     folders = {
         "rc_p1": _write_rc(project, "rc_p1", "PROBE w1-1 - thinking none"),
         "rc_p2": _write_rc(project, "rc_p2", "PROBE r0-4: json"),
         "rc_measured": _write_rc(project, "rc_measured", "PROBE w1-2 - measured"),
         "rc_base_probe": _write_rc(project, "rc_base", "PROBE mislabelled baseline"),
+        "rc_owner": _write_rc(project, "rc_owner", "PROBE routing"),
+        "rc_pin": _write_rc(project, "rc_pin", "PROBE now pinned"),
         "rc_arm": _write_rc(project, "rc_arm", "arm w1-3"),
     }
+    token = "5a" * 16
+    record_session(ctx.run_dir, "probe", "w1", "ok", None, trial_id=token)
+    stamp_probe_owner(
+        folders["rc_p2"] / "task_run_config.kiln",
+        ctx.target.project_id,
+        ctx.target.task_id,
+        "rc_p2",
+        probe_session_fingerprint(token),
+    )
     _eval_run_for(project, "rc_measured")
     ctx.kiln.run_configs = [
         {"id": "rc_p1", "name": "PROBE w1-1 - thinking none"},
@@ -286,7 +315,7 @@ async def test_probe_rcs_are_archived_and_measured_ones_are_kept(tmp_path):
     ]
     assert await archive_probe_run_configs(ctx) == 2
     assert not folders["rc_p1"].exists() and not folders["rc_p2"].exists()
-    for kept in ("rc_measured", "rc_base_probe", "rc_arm"):
+    for kept in ("rc_measured", "rc_base_probe", "rc_arm", "rc_owner", "rc_pin"):
         assert folders[kept].exists(), kept
     archived = list(
         (tmp_path / "q" / "archived_run_configs").rglob("task_run_config.kiln")
@@ -309,6 +338,8 @@ async def test_the_task_default_rc_is_never_archived(tmp_path):
     ctx = make_ctx()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.quarantine_root = tmp_path / "q"
+    ctx.run_dir = tmp_path / "run"
+    record_probe_config(ctx.run_dir, "rc_p1")
     folder = _write_rc(project, "rc_p1", "PROBE w1-1")
     ctx.kiln.run_configs = [{"id": "rc_p1", "name": "PROBE w1-1"}]
     assert await archive_probe_run_configs(ctx) == 0
@@ -322,8 +353,11 @@ async def test_the_loop_archives_at_wave_end(tmp_path):
     ctx = make_ctx(gate_agent="auto")
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.quarantine_root = tmp_path / "q"
+    ctx.run_dir = tmp_path / "run"
+    record_probe_config(ctx.run_dir, "rc_p1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
+    (project / "tasks" / "t1 - T" / "task.kiln").write_text(json.dumps({"id": "t1"}))
     _write_rc(project, "rc_p1", "PROBE r0-1")
     ctx.kiln.run_configs = [_rc("rc_base"), {"id": "rc_p1", "name": "PROBE r0-1"}]
     ctx.dispatch.queue(
@@ -414,3 +448,53 @@ async def test_a_baseline_the_policy_denies_is_still_measured_and_timed(tmp_path
     (plan_input,) = ctx.dispatch.calls_to("batch_plan")
     models = {(m["provider"], m["model"]) for m in plan_input.allowed_models}
     assert models == {("gemini_api", "gemini_3_8_flash"), ("cerebras", "qwen_3p8_27b")}
+
+
+async def test_unreadable_tool_pin_preserves_owned_probe(tmp_path):
+    project = _project(tmp_path)
+    task_dir = project / "tasks" / "t1 - T"
+    (task_dir / "task.kiln").write_text(json.dumps({"id": "t1"}))
+    server = project / "external_tool_servers" / "damaged"
+    server.mkdir(parents=True)
+    (server / "external_tool_server.kiln").write_text("{")
+    ctx = make_ctx()
+    ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
+    ctx.run_dir = tmp_path / "run"
+    ctx.quarantine_root = tmp_path / "q"
+    record_probe_config(ctx.run_dir, "owned")
+    folder = _write_rc(project, "owned", "PROBE")
+    assert await archive_probe_run_configs(ctx) == 0
+    assert folder.is_dir()
+
+
+@pytest.mark.parametrize("source", ["saved", "embedded", "missing", "malformed"])
+async def test_probe_cleanup_preserves_frozen_prompt_lineage(tmp_path, source):
+    project = _project(tmp_path)
+    task = project / "tasks" / "t1 - T"
+    (task / "task.kiln").write_text(json.dumps({"id": "t1"}))
+    ctx = make_ctx()
+    ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
+    ctx.run_dir = tmp_path / "run"
+    ctx.quarantine_root = tmp_path / "archive"
+    record_probe_config(ctx.run_dir, "owned")
+    folder = _write_rc(project, "owned", "PROBE")
+    prompt = {
+        "prompt": "frozen instructions",
+        "generator_id": f"task_run_config::{ctx.target.project_id}::t1::owned",
+    }
+    if source == "embedded":
+        owner = _write_rc(project, "owner", "Owner clone")
+        (owner / "task_run_config.kiln").write_text(
+            json.dumps({"id": "owner", "prompt": prompt})
+        )
+    else:
+        clone = task / "prompts" / "renamed clone"
+        clone.mkdir(parents=True)
+        if source != "missing":
+            (clone / "prompt.kiln").write_text(
+                json.dumps({"id": "owner-prompt", **prompt})
+                if source == "saved"
+                else "{"
+            )
+    assert await archive_probe_run_configs(ctx) == 0
+    assert folder.exists()

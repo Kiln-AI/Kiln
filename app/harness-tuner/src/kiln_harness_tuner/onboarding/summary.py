@@ -71,6 +71,10 @@ SET_BY_START = frozenset(
 )
 
 SUMMARY_HEADING = "Ready to start"
+LOCAL_PYTHON_NOTICE = (
+    "New task tools run as your local account and can access files, credentials and the network. "
+    "Saved tools remain executable in Kiln."
+)
 RERUN_HEADING = "To run this again with the same answers and no questions:"
 SUMMARY_LABEL_WIDTH = 12
 
@@ -180,14 +184,10 @@ def summary_lines(
         *stated,
         ("Guidance", guidance_text(answers.guidance)),
         *policy,
-        (
-            "Python tools",
-            "New task tools run as your local account and can access files, credentials and the network. "
-            "Saved tools remain executable in Kiln.",
-        ),
         ("Agents", agents_text(answers.agent_cli)),
         ("Limits", limits),
         ("Advanced", advanced_changes(answers, defaults)),
+        ("Python tools", LOCAL_PYTHON_NOTICE),
     ]
 
 

@@ -130,6 +130,8 @@ def main() -> int:
     ):
         argv = ["--project-path", str(WORK), "--project-id", "424242975950"]
         argv += ["--task-id", "424242783061"]
+        if BEHAVIOR == "unattended":
+            return cli.main([*argv, "--no-interaction"])
         if BEHAVIOR == "ask":
             return cli.main(argv)
         parser = cli.build_parser()

@@ -955,6 +955,7 @@ async def _measure(
                     ctx.target.task_id,
                     "train",
                     list(queue.targets),
+                    frozen_path=ctx.train_set_path,
                 )
             }
         except Exception:
@@ -1205,9 +1206,8 @@ async def _measure(
                 )
                 s.evidence_seen.update((drives.evidence or {}).get(s.cand.rc_id) or {})
                 s.sub_agent_drives += (drives.sub_agents or {}).get(s.cand.rc_id, [])
-                # A candidate whose drives call a sub-agent has no latency,
-                # and no cost when its runs do not hold the sub-agent's
-                # usage. That holds for every chunk, so the earlier values
+                # A drive with tool calls needs elapsed timing; sub-agent cost
+                # needs usage from every call. That holds for every chunk, so the earlier values
                 # go too. A withheld parent only ends the check against the
                 # parent. A withheld reference stays, as a lower bound.
                 for metric, word, withheld_rcs, own_values, parents in (
@@ -1229,6 +1229,12 @@ async def _measure(
                         parents.clear()
                     if spec.reference_rc_id in withheld_rcs:
                         s.lower_bound.add(word)
+                retrieval_reason = drives.retrieval_cost_reason(
+                    ref, s.cand.rc_id
+                ) or drives.retrieval_cost_reason(s.cand.parent_rc_id, s.cand.rc_id)
+                if retrieval_reason:
+                    ev.cost.clear()
+                    ev.unmeasured["cost_usd"] = retrieval_reason
                 if not s.lever_checked:
                     s.lever_checked = True
                     parent_ev = (drives.evidence or {}).get(s.cand.parent_rc_id) or {}
@@ -1536,15 +1542,15 @@ def measured_body(m: Measured) -> str:
         lo, hi = m.estimate.ci()
         parts.append(f"net {m.estimate.net:+.2f} [{lo:+.2f}..{hi:+.2f}]")
     for name, c in (("latency", m.latency), ("cost", m.cost)):
-        if c is not None and c.median_ratio is not None:
+        if c is not None and c.measured_median_ratio is not None:
             parts.append(
-                f"{name} {c.median_ratio:.2f}× ({c.faster_items}/{c.n_items}"
+                f"{name} {c.median_ratio_text}× ({c.faster_items}/{c.n_items}"
                 f" {'faster' if name == 'latency' else 'cheaper'})"
             )
     for name, c in (("latency", m.vs_parent), ("cost", m.vs_parent_cost)):
-        if c is not None and c.median_ratio is not None and name in _shown(m):
+        if c is not None and c.measured_median_ratio is not None and name in _shown(m):
             parts.append(
-                f"{name} vs its parent {c.median_ratio:.2f}× ({c.faster_items}/"
+                f"{name} vs its parent {c.median_ratio_text}× ({c.faster_items}/"
                 f"{c.n_items} {'faster' if name == 'latency' else 'cheaper'})"
             )
     if m.lever_note:

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from kiln_ai.datamodel import Project
+    from kiln_ai.utils.usage import MessageUsage
 
 from kiln_harness_tuner.kiln_names import agent_provenance
 from kiln_harness_tuner.native_lever_models import PythonToolBuild, PythonToolBuilt
@@ -25,9 +27,12 @@ async def build_python_tool(
     run_id: str,
     lock: ToolLock,
     call: Call,
+    before_sample: Callable[[], None] | None = None,
+    book_usage: Callable[[MessageUsage], None] | None = None,
 ) -> PythonToolBuilt:
     """Validate, run one sample, and save the same source if its result matches."""
     # Lazy imports keep the normal CLI startup out of the model adapter stack.
+    from kiln_ai.adapters.errors import take_usage_before_cancel
     from kiln_ai.datamodel import Project, Task
     from kiln_ai.datamodel.code_tool import CodeTool
     from kiln_ai.datamodel.json_schema import validate_schema_with_value_error
@@ -36,7 +41,10 @@ async def build_python_tool(
     from kiln_ai.tools.code_tool import PythonCodeTool
     from kiln_ai.tools.mcp_session_manager import mcp_session_scope
     from kiln_ai.tools.openenv_reach import single_openenv_server_id
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
     from kiln_ai.tools.tool_registry import validate_unique_allowlist_tool_names
+    from kiln_server.access.eval_access import SubjectAccessFactory
+    from kiln_server.access.roles import ROLES
 
     path = (project_path.expanduser() / "project.kiln").resolve()
     row = await call("GET", f"/api/projects/{project_id}")
@@ -75,18 +83,49 @@ async def build_python_tool(
     validate_schema_with_value_error(
         request.params, json.dumps(tool.parameters_schema), "Invalid sample arguments."
     )
-    async with mcp_session_scope():
-        await validate_unique_allowlist_tool_names(tool.tool_allowlist, project, task)
-        await asyncio.to_thread(single_openenv_server_id, project, tool.tool_allowlist)
-        runner = PythonCodeTool(tool, project, task)
-        result = await runner.run(ToolCallContext(allow_saving=False), **request.params)
+    access = SubjectAccessFactory(ROLES["tuner_build"])
+    token = rag_search_guard.set(access)
+    try:
+        async with mcp_session_scope():
+            await validate_unique_allowlist_tool_names(
+                tool.tool_allowlist, project, task
+            )
+            await asyncio.to_thread(
+                single_openenv_server_id, project, tool.tool_allowlist
+            )
+            runner = PythonCodeTool(tool, project, task)
+            if before_sample:
+                before_sample()
+            try:
+                result = await runner.run(
+                    ToolCallContext(allow_saving=False), **request.params
+                )
+            except asyncio.CancelledError as cancelled:
+                if book_usage and (spent := take_usage_before_cancel(cancelled)):
+                    book_usage(spent)
+                raise
+            if book_usage and result.usage:
+                book_usage(result.usage)
+        if not await asyncio.to_thread(access.sources_still_visible):
+            raise ValueError("The sample's evidence sources changed during execution.")
+    finally:
+        rag_search_guard.reset(token)
     if result.is_error:
         raise ValueError(f"The Python sample failed: {result.output[:2000]}")
     if result.output != request.expected_output:
         raise ValueError(
             f"The Python sample did not match expected_output. It returned {result.output[:2000]!r}."
         )
-    tool.save_to_file()
+    from kiln_server.tested_tool_handoff import stage_tested_tool
+
+    async with stage_tested_tool(project, tool) as token:
+        saved = await call(
+            "POST",
+            f"/api/projects/{project_id}/code_tools/save_tested",
+            body={"token": token},
+        )
+    if not isinstance(saved, dict) or saved.get("id") != tool.id:
+        raise ValueError("Kiln did not confirm saving the tested Python tool.")
     return PythonToolBuilt(tool_id=await runner.id(), sample_output=result.output)
 
 

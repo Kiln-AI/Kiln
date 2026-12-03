@@ -190,3 +190,56 @@ class TestClearlySlowerThanTheParent:
             parent, arm, method="paired_drive", split="train", planned=30
         )
         assert c.incomplete and not clearly_slower(c)
+
+
+def test_missing_latency_and_cost_pairs_are_reported_separately():
+    from kiln_harness_tuner.latency import ArmTimings, compare_arms
+
+    reference = ArmTimings({"a": 1, "b": 1}, {"a": 1, "b": 1})
+    candidate = ArmTimings({"a": 1}, {"b": 0})
+    speed, cost = compare_arms(reference, candidate, ["a", "b"], "val")
+    assert speed.n_items == cost.n_items == 1
+    assert speed.dropped_items == {"b": "no latency on the returned run"}
+    assert cost.dropped_items == {"a": "no cost on the returned run"}
+
+
+@pytest.mark.parametrize(
+    "baseline,candidate,expected_ratio,cheaper",
+    [
+        ([1] * 8, [0] * 8, 0.0, True),
+        ([0] * 8, [0] * 8, 1.0, False),
+        ([0] * 8, [1] * 8, None, False),
+        ([0] + [1] * 7, [1] + [0] * 7, 0.0, False),
+    ],
+)
+def test_zero_cost_is_an_observed_pair(baseline, candidate, expected_ratio, cheaper):
+    from kiln_harness_tuner.latency import (
+        ArmTimings,
+        compare_arms,
+        compare_eval_run_costs,
+    )
+
+    ids = [str(i) for i in range(8)]
+
+    def arm(values):
+        return ArmTimings(
+            dict.fromkeys(ids, 10.0), dict(zip(ids, values, strict=True)), {}
+        )
+
+    def records(values):
+        return [
+            {"eval_input_id": i, "task_run_usage": {"cost": cost}}
+            for i, cost in zip(ids, values, strict=True)
+        ]
+
+    _, active = compare_arms(arm(baseline), arm(candidate), ids, "val")
+    stored = compare_eval_run_costs(records(baseline), records(candidate), "val")
+    for comparison in (active, stored):
+        assert comparison.n_items == 8
+        assert comparison.incomplete is False
+        assert comparison.median_ratio == expected_ratio
+        assert comparison.clearly_faster is cheaper
+        assert comparison.faster_items == sum(
+            b > c for b, c in zip(baseline, candidate, strict=True)
+        )
+        assert "Infinity" not in comparison.model_dump_json()

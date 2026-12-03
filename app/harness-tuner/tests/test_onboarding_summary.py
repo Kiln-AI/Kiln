@@ -217,7 +217,7 @@ def test_the_rerun_command_parses_back_to_the_same_answers():
         noise_check=4,
         no_restrictions=True,  # the rerun states that there are none
     )
-    argv = ["--kiln-host", "http://k:1", "--guidance", "old", "--no-recon"]
+    argv = ["--kiln-host", "http://localhost:9000", "--guidance", "old", "--no-recon"]
     command = rerun_command(
         PROG, argv, option_dests=OPTIONS, selection=SELECTION, answers=changed
     )
@@ -229,7 +229,7 @@ def test_the_rerun_command_parses_back_to_the_same_answers():
         str(FOLDER),
     )
     assert (parsed.kiln_host, parsed.no_recon, parsed.no_interaction) == (
-        "http://k:1",
+        "http://localhost:9000",
         True,
         True,
     )
@@ -255,7 +255,7 @@ def test_a_posix_shell_reads_the_command_as_its_tokens(indent):
     guidance = 'It\'s "quoted" $HOME,\n  on two lines'
     command = rerun_command(
         PROG,
-        ["--kiln-host", "http://k:1"],
+        ["--kiln-host", "http://localhost:9000"],
         option_dests=OPTIONS,
         selection=SELECTION,
         answers=answers(guidance=guidance),
@@ -271,7 +271,12 @@ def test_a_posix_shell_reads_the_command_as_its_tokens(indent):
     ).stdout.decode()
     args = printed.split("\0")[:-1]
     assert args[args.index("--guidance") + 1] == guidance
-    assert args == tokens(rerun(["--kiln-host", "http://k:1"], guidance=guidance))[1:]
+    assert (
+        args
+        == tokens(rerun(["--kiln-host", "http://localhost:9000"], guidance=guidance))[
+            1:
+        ]
+    )
 
 
 # ---- the summary ----
@@ -291,11 +296,11 @@ def test_the_summary_names_the_task_the_baseline_and_every_answer():
         "  Models       keep the task's model (deepseek_4_1_flash_1017 on Fireworks"
         " AI)\n"
         '  Guidance     "Improve the moderation decisions. Keep the output format."\n'
-        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
-        "Saved tools remain executable in Kiln.\n"
         "  Agents       Claude Code (claude -p) · opus\n"
         "  Limits       $50.00 on the task's model calls · about 12 hours\n"
-        "  Advanced     defaults"
+        "  Advanced     defaults\n"
+        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+        "Saved tools remain executable in Kiln."
     )
 
 
@@ -308,10 +313,10 @@ def test_with_no_baseline_the_starts_from_line_is_left_out():
         "Improve",
         "Models",
         "Guidance",
-        "Python tools",
         "Agents",
         "Limits",
         "Advanced",
+        "Python tools",
     ]
 
 

@@ -52,6 +52,7 @@ from collections.abc import (
 )
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Literal, Protocol
@@ -237,6 +238,7 @@ class KilnApi(Protocol):
         *,
         timeout_secs: float | None = None,
         retries: bool | None = True,
+        role: str | None = None,
     ) -> Any: ...
 
 
@@ -538,17 +540,7 @@ def success_by_rule(
         reasons.append("item names no evaluation target")
         primary_rows: list[PerEvalResult] = []
     else:
-        wanted = (
-            None
-            if primary.scores is None
-            else {score_json_key(s) for s in primary.scores}
-        )
-        primary_rows = [
-            r
-            for r in rows
-            if r.eval_id == primary.eval_id
-            and (wanted is None or r.score_key in wanted)
-        ]
+        primary_rows = [r for r in rows if primary.matches(r.eval_id, r.score_key)]
         if not primary_rows:
             reasons.append(
                 f"primary target {primary.eval_id} has no measured row (hole)"
@@ -1138,6 +1130,7 @@ class Analyzer:
         # HeldOutLeakError — the property itself, checked on the data, so a
         # moved split boundary cannot slip val/test rows to an agent.
         self.heldout_ids: frozenset[str] = frozenset()
+        self.train_visibility: Callable[[], set[tuple[str, str]]] | None = None
         # Awaited with every rc before it is measured; raises
         # ModelPolicyRefused for a model outside the policy. The one choke
         # point every eval job passes through. None = no policy.
@@ -1145,6 +1138,8 @@ class Analyzer:
         # Record ids already costed this run (`fresh_runs_cost`): each
         # record's spend is booked once, by whoever reads it first.
         self._booked: set[str] = set()
+        self._booked_subject_cost: dict[str, float] = {}
+        self._booked_synthetic_cost: dict[str, float] = {}
         # (eval, config, rc) -> when this run first started an
         # eval job on it — which eval runs spend reconciliation attributes
         # to this run (`kiln_harness_tuner.reconcile`).
@@ -1272,10 +1267,17 @@ class Analyzer:
         return config_id
 
     async def stored_results(
-        self, eval_id: str, eval_config_id: str, rc_id: str, split: str
+        self,
+        eval_id: str,
+        eval_config_id: str,
+        rc_id: str,
+        split: str,
+        *,
+        role: str | None = None,
     ) -> list[dict[str, Any]]:
         """Free read of the EvalRun cache (measured once, read forever)."""
-        response = await self._kiln.call(
+        call = partial(self._kiln.call, role=role) if role else self._kiln.call
+        response = await call(
             "GET",
             f"{self._eval_path(eval_id)}/eval_config/{eval_config_id}"
             f"/run_config/{rc_id}/results",
@@ -1283,6 +1285,14 @@ class Analyzer:
         )
         rows = response.get("results") if isinstance(response, dict) else response
         runs = [flatten_result_row(row) for row in rows or []]
+        if split == "train" and self.train_visibility is not None:
+            allowed = await asyncio.to_thread(self.train_visibility)
+            return [
+                row
+                for row in runs
+                if ("task_run", row.get("dataset_id")) in allowed
+                or ("eval_input", row.get("eval_input_id")) in allowed
+            ]
         if split == "train" and self.heldout_ids:
             leaked = sorted(
                 {i for run in runs if (i := _item_id(run)) in self.heldout_ids}
@@ -1297,6 +1307,22 @@ class Analyzer:
         return runs
 
     # ---- eval-job driving ----
+
+    def book_task_usage(
+        self, task_run_id: str, subject: float, synthetic_user: float = 0.0
+    ) -> float:
+        """Return the newly observed spend on a trace shared by a drive and its judges."""
+        subject_delta = max(
+            0.0, subject - self._booked_subject_cost.get(task_run_id, 0.0)
+        )
+        user_delta = max(
+            0.0, synthetic_user - self._booked_synthetic_cost.get(task_run_id, 0.0)
+        )
+        if subject_delta:
+            self._booked_subject_cost[task_run_id] = subject
+        if user_delta:
+            self._booked_synthetic_cost[task_run_id] = synthetic_user
+        return subject_delta + user_delta
 
     def fresh_runs_cost(self, runs: Iterable[dict[str, Any]]) -> float:
         """Provider spend over the rows THIS run paid for (`run_is_fresh`),
@@ -1318,7 +1344,13 @@ class Analyzer:
                 if record_id in self._booked:
                     continue
                 self._booked.add(str(record_id))
-            total += _run_cost(run)
+            subject_id = run.get("scored_run_id")
+            if subject_id:
+                task_cost = float((run.get("task_run_usage") or {}).get("cost") or 0)
+                judge_cost = float((run.get("eval_usage") or {}).get("cost") or 0)
+                total += self.book_task_usage(str(subject_id), task_cost) + judge_cost
+            else:
+                total += _run_cost(run)
         return total
 
     async def ensure_measured(
@@ -1747,6 +1779,7 @@ class Analyzer:
         candidate_runs: Sequence[dict[str, Any]],
         baseline_runs: Sequence[dict[str, Any]],
         baseline_rc_id: str,
+        candidate_rc_id: str | None = None,
         compared_to: Literal["parent", "prior_baseline"],
         split: str,
         candidate_health: JobHealth | None = None,
@@ -1820,17 +1853,17 @@ class Analyzer:
         # Per-item latency of the same two sides, read off the
         # same records — passive (the sides may be hours apart), so it is
         # information on every row and never a speed verdict by itself.
-        latency: LatencyComparison | None = compare_eval_runs(
-            baseline_runs, candidate_runs, split
+        latency: LatencyComparison | None = await asyncio.to_thread(
+            compare_eval_runs, baseline_runs, candidate_runs, split
         )
         # The per-request cost of the task call on the same
         # records. With no per-request ceiling, this and `latency` are how an
         # arm's cost and speed stay visible without timing drives.
-        cost: LatencyComparison | None = compare_eval_run_costs(
-            baseline_runs, candidate_runs, split
+        cost: LatencyComparison | None = await asyncio.to_thread(
+            compare_eval_run_costs, baseline_runs, candidate_runs, split
         )
-        # A stored run that calls a sub-agent carries the latency of its own
-        # model calls only, and its cost holds the sub-agent's only when
+        # A stored tool call requires subject elapsed time for full timing,
+        # and its cost holds a sub-agent's only when
         # Kiln wrote that usage in the run (`kiln_harness_tuner.sub_agents`).
         # A candidate's such number would show a delegating arm as cheap and
         # fast, so the rows carry none. A baseline's is a lower bound: a
@@ -1841,6 +1874,21 @@ class Analyzer:
             latency = None
         if not all(cost_measured(run, reach) for run, reach in runs):
             cost = None
+        if cost is not None:
+            from kiln_harness_tuner.rag_lever import saved_cost_reason
+
+            if candidate_rc_id is None:
+                ids = {run.get("task_run_config_id") for run in candidate_runs}
+                if len(ids) == 1:
+                    candidate_rc_id = ids.pop()
+            if not candidate_rc_id or await saved_cost_reason(
+                self._kiln.call,
+                self.project_id,
+                self.task_id,
+                baseline_rc_id,
+                candidate_rc_id,
+            ):
+                cost = None
         rows = []
         for spec, values_a, values_b in paired:
             rows.append(
@@ -2005,6 +2053,7 @@ class Analyzer:
                     eval_config_id=eval_config_id,
                     specs=specs,
                     candidate_runs=candidate_runs,
+                    candidate_rc_id=candidate_rc_id,
                     candidate_health=candidate_health,
                     parent_rc_id=parent_rc_id,
                     baseline_lineage=baseline_lineage,
@@ -2036,6 +2085,7 @@ class Analyzer:
         specs: Sequence[ScoreSpec],
         candidate_runs: Sequence[dict[str, Any]],
         candidate_health: JobHealth | None,
+        candidate_rc_id: str,
         parent_rc_id: str,
         baseline_lineage: Sequence[str],
     ) -> tuple[list[PerEvalResult], list[ErrorInfo]]:
@@ -2058,6 +2108,7 @@ class Analyzer:
                 eval_id=eval_id,
                 specs=specs,
                 candidate_runs=candidate_runs,
+                candidate_rc_id=candidate_rc_id,
                 baseline_runs=stored,
                 baseline_rc_id=parent_rc_id,
                 compared_to="parent",
@@ -2081,6 +2132,7 @@ class Analyzer:
                 eval_id=eval_id,
                 specs=specs,
                 candidate_runs=candidate_runs,
+                candidate_rc_id=candidate_rc_id,
                 baseline_runs=reference_runs,
                 baseline_rc_id=reference_rc_id,
                 compared_to="prior_baseline",
@@ -2112,6 +2164,7 @@ class Analyzer:
             eval_id=eval_id,
             specs=specs,
             candidate_runs=candidate_runs,
+            candidate_rc_id=candidate_rc_id,
             baseline_runs=parent_runs,
             baseline_rc_id=parent_rc_id,
             compared_to="parent",

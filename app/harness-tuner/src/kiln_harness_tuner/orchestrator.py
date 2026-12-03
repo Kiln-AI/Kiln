@@ -33,6 +33,9 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, NamedTuple, Protocol
 
+from kiln_ai.utils.usage import MessageUsage
+from kiln_server.access.drive_attribution import is_session_probe
+
 from kiln_harness_tuner import tie, unmeasured
 from kiln_harness_tuner.analysis import (
     BINARY_SCORE_TYPES,
@@ -59,6 +62,7 @@ from kiln_harness_tuner.budget import (
     measurement_prices,
     remaining_run_budget,
 )
+from kiln_harness_tuner.comparison_evidence import probe_sessions
 from kiln_harness_tuner.concurrency import first_error_or_done
 from kiln_harness_tuner.detectability import (
     run_detectability_check,
@@ -77,7 +81,6 @@ from kiln_harness_tuner.integrity import (
 )
 from kiln_harness_tuner.items import (
     LOOP_DISPATCH_BACKOFFS,
-    adds_sub_agent,
     apply_defect_guard,
     call_with_retries,
     drop_eval_building_items,
@@ -169,8 +172,7 @@ from kiln_harness_tuner.quarantine import (
     task_dirs,
 )
 from kiln_harness_tuner.quarantine import eval_ids as quarantine_eval_ids
-from kiln_harness_tuner.rag_lever import added_tools as added_rag_tools
-from kiln_harness_tuner.rag_lever import close_rag_configs
+from kiln_harness_tuner.rag_lever import close_rag_configs, config_cost_reason
 from kiln_harness_tuner.rc_inherit import InheritError, check_frozen
 from kiln_harness_tuner.reconcile import reconcile
 from kiln_harness_tuner.restrictions import (
@@ -233,9 +235,9 @@ from kiln_harness_tuner.sub_agents import (
     MAX_USAGE_DEPTH,
     created_sub_agents,
     read_sub_agent,
-    sub_agent_lock_refusal,
     sub_agent_tool_ids,
     tool_ids_of,
+    wrapped_tool_lock_refusal,
 )
 from kiln_harness_tuner.thin_evidence import (
     TargetEvidence,
@@ -244,6 +246,7 @@ from kiln_harness_tuner.thin_evidence import (
     unverified_reason,
 )
 from kiln_harness_tuner.trainset import compute as compute_train_set
+from kiln_harness_tuner.trainset import eligible_records
 from kiln_harness_tuner.viability import (
     drop_settled_rescreens,
     initial_screen_request,
@@ -304,6 +307,7 @@ class SpendMeter:
         # The provider lane alone — what spend reconciliation
         # compares with the records (`kiln_harness_tuner.reconcile`).
         self.provider_total = 0.0
+        self.unsaved_sample_cost = 0.0
 
     def event(self, kind: str, **fields: object) -> None:
         if kind != "spend":
@@ -319,6 +323,8 @@ class SpendMeter:
             self.total += float(cost)
             if lane == PROVIDER_LANE:
                 self.provider_total += float(cost)
+                if fields.get("source") == "python_tool_sample":
+                    self.unsaved_sample_cost += float(cost)
 
 
 # Coverage floor default: a val fill
@@ -424,6 +430,8 @@ class Ctx:
     #   (an agent built it, perhaps through a spec) is checked once before it
     #   is measured (`quarantine.new_eval_split_problem`). None = no check.
     startup_eval_ids: frozenset[str] | None = None
+    expected_active_evals: set[str] = field(default_factory=set)
+    missing_active_evals: set[str] = field(default_factory=set)
     checked_evals: dict[str, str | None] = field(default_factory=dict)
     # The active evals whose config Kiln can't load (eval id -> its name and
     # Kiln's reason), set by setup: the whole run leaves them out.
@@ -591,6 +599,15 @@ class Ctx:
     owner_questions_rc_id: str | None = None
     use_train_labels_for_open_questions: bool = False
     policy_train_ids: frozenset[str] = frozenset()
+
+    def book_sample_usage(self, usage: MessageUsage) -> None:
+        self.log.event(
+            "spend",
+            source="python_tool_sample",
+            lane=PROVIDER_LANE,
+            cost_usd=usage.cost or 0.0,
+            tokens=usage.total_tokens or 0,
+        )
 
     def may_test_open_policy(self, baseline_rc_id: str) -> bool:
         return (
@@ -887,14 +904,8 @@ async def _run_loop(
         baseline = BaselineRef(rc_id=ctx.memory.baseline_rc_id(record))
         lineage = ctx.memory.baseline_lineage(record)
         ctx.policy_exempt_rcs.update([baseline.rc_id, *lineage])
-        # The smell detectors, then the baseline reviewer, once for each
-        # baseline: at wave 1, and on the wave after a promotion. It never
-        # raises, apart from a quota error. A wrap-up wave runs the detectors
-        # only: no planner after it would read the review. The step also
-        # closes the open smell issues of the earlier baselines of `lineage`
-        # that this baseline no longer shows. The time limit is
-        # not checked again after the review: it is checked at wave
-        # boundaries only, and the review is part of this wave.
+        # A wrap-up wave has no planner to read a review. Detectors still run
+        # to close issues from the lineage that the current baseline resolves.
         await ensure_baseline_reviewed(ctx, baseline, wrap_up=wrap_up, lineage=lineage)
         # What only the owner can decide, from the review and from the
         # earlier runs on the task: asked before wave 1 when the display can
@@ -1530,12 +1541,11 @@ class GateCandidate:
     outcome: ItemOutcome
 
 
-def _target_eval_ids(candidate: GateCandidate) -> list[str]:
+def _evaluation_targets(candidate: GateCandidate) -> list[EvalTarget]:
     """The evals the candidate's experiment set out to move — the code rule's
     targets; every other active eval is a guard."""
     item = candidate.outcome.item
-    targets = getattr(item, "evaluation_target", None) or []
-    return [t.eval_id for t in targets]
+    return item.evaluation_target if isinstance(item, ExperimentItem) else []
 
 
 async def maybe_promote(
@@ -1617,19 +1627,34 @@ async def _maybe_promote(
         )
 
 
+def _defer_missing_guards(
+    ctx: Ctx, tables: list[CandidateValTable], baseline_rc_id: str
+) -> bool:
+    if not ctx.missing_active_evals:
+        return False
+    write_val_summary(ctx, tables)
+    _emit_val_tables(ctx, baseline_rc_id, tables)
+    ctx.log.event(
+        "gate_eval_listing_incomplete", eval_ids=sorted(ctx.missing_active_evals)
+    )
+    _emit_pooled(ctx, {t.rc_id for t in tables})
+    return True
+
+
 async def _run_promotion_gate(
     ctx: Ctx, candidates: list[GateCandidate], record: MemoryRecord
 ) -> PromotionDecision | None:
     baseline = BaselineRef(rc_id=ctx.memory.baseline_rc_id(record))
     assembly = await _assemble_val_tables(ctx, candidates, baseline.rc_id)
     tables = assembly.tables
-    policies = {
-        c.rc_id: c.outcome.item.policy_hypotheses
-        for c in candidates
-        if isinstance(c.outcome.item, ExperimentItem)
-    }
+    by_rc = {candidate.rc_id: candidate for candidate in candidates}
     for table in tables:
-        table.policy_hypotheses = policies[table.rc_id]
+        candidate = by_rc[table.rc_id]
+        if isinstance(candidate.outcome.item, ExperimentItem):
+            table.policy_hypotheses = candidate.outcome.item.policy_hypotheses
+        table.evaluation_target = _evaluation_targets(candidate)
+    if _defer_missing_guards(ctx, tables, baseline.rc_id):
+        return None
     await _mark_tie_candidates(ctx, candidates, tables)
     # The fill and coverage holes. Read here, before the integrity checks,
     # because a quote block also sets `ineligible`, and a block is a
@@ -1637,6 +1662,8 @@ async def _run_promotion_gate(
     fill_holed = {t.rc_id for t in tables if t.ineligible}
     write_val_summary(ctx, tables)
     await apply_integrity_checks(ctx, tables, baseline.rc_id)
+    if _defer_missing_guards(ctx, tables, baseline.rc_id):
+        return None
     await _record_gate_blocks(ctx, candidates, tables)
     if is_efficiency(ctx.objective):
         await _speed_val_pass(ctx, tables, baseline.rc_id)
@@ -1715,7 +1742,7 @@ async def _run_promotion_gate(
         # candidates must be RANKED against each other.
         issues = await ctx.memory.issues_by_eval()
         decision = decide_single_candidate(
-            tables[0], issues, _target_eval_ids(candidates[0])
+            tables[0], issues, _evaluation_targets(candidates[0])
         )
         ctx.log.event(
             "promotion_rule",
@@ -1763,9 +1790,6 @@ async def _run_promotion_gate(
             if not await _apply_checked(ctx, decision, candidates, record, tables):
                 return None
             return decision
-        # The numbers do not decide (a nominal, not-significant improvement
-        # on the target, or the target was not compared): the agent weighs
-        # the headline and the cost, as its skill says.
         logger.info(
             "promotion gate: code rule undecided for %s — dispatching promote_best",
             tables[0].rc_id,
@@ -2038,11 +2062,8 @@ def _tie_only(table: CandidateValTable) -> bool:
 async def _tie_unmeasured_reasons(
     ctx: Ctx, baseline_rc_id: str, rc_id: str
 ) -> list[str]:
-    """Why the tie test cannot judge the cost or the latency of `rc_id`:
-    against the baseline, it adds or replaces a RAG tool (cost and latency
-    leave out each search) or a sub-agent (latency leaves out its time).
-    Empty when it adds neither. Fails closed: when the run configs cannot
-    be read, the tie is refused."""
+    """An added RAG tool omits retrieval cost. Sub-agent coverage is checked
+    on the paired drives. If the configs cannot be read, refuse the tie."""
     try:
         rows = {str(r.get("id")): r for r in await task_run_configs(ctx)}
     except KilnError as exc:
@@ -2050,14 +2071,18 @@ async def _tie_unmeasured_reasons(
         return [f"cost and latency: the run configs could not be read ({exc})"[:300]]
     if rc_id not in rows:
         return ["cost and latency: the candidate's run config is not listed"]
-    baseline = (rows.get(baseline_rc_id) or {}).get("run_config_properties")
+    if baseline_rc_id not in rows:
+        return ["cost and latency: the baseline's run config is not listed"]
+    baseline = rows[baseline_rc_id].get("run_config_properties")
     candidate = rows[rc_id].get("run_config_properties")
-    levers: list[unmeasured.Unmeasured] = []
-    if added_rag_tools(baseline, candidate):
-        levers.append(unmeasured.RAG)
-    if await adds_sub_agent(ctx, baseline_rc_id, rc_id):
-        levers.append(unmeasured.SUB_AGENT)
-    return tie.unmeasured_reasons(levers)
+    if not isinstance(baseline, dict) or not isinstance(candidate, dict):
+        return ["cost and latency: the run config properties could not be read"]
+    reason = await config_cost_reason(
+        ctx.kiln.call, ctx.target.project_id, baseline, candidate
+    )
+    if reason == unmeasured.RAG.line:
+        return tie.unmeasured_reasons([unmeasured.RAG])
+    return [f"cost: {reason}"] if reason else []
 
 
 async def _settle_tie(
@@ -2082,7 +2107,7 @@ async def _settle_tie(
        sample (`_speed_val_pass`, the pass of the speed objective), paid
        only for the candidates that passed 1 (`tie.metric_reasons`). A
        candidate that adds or replaces, against the baseline, a tool whose
-       work a run's usage leaves out (a RAG tool, a sub-agent:
+       cost a run's usage leaves out (a RAG tool:
        `kiln_harness_tuner.unmeasured`) is refused before that pass
        (`tie.unmeasured_reasons`): its numbers on that metric are too low.
 
@@ -2212,6 +2237,15 @@ async def _apply_checked(
             "integrity flags not addressed in the rationale (an 'Integrity:' line)"
         )
         reasons += table.integrity_flags
+    if (
+        table is not None
+        and decision.grounds == "evidence"
+        and not is_efficiency(ctx.objective)
+    ):
+        if not _proven_wins(_targeted_rows(table.per_eval, table.evaluation_target)):
+            reasons.append("no demonstrated gain on a targeted val score")
+        if _proven_regressions(table.per_eval):
+            reasons.append("a directional val score regressed beyond doubt")
     if reasons:
         ctx.log.event(
             "promotion_blocked", winner_rc_id=decision.winner_rc_id, reasons=reasons
@@ -2245,15 +2279,7 @@ def _policy_review_refusal(
     item = candidate.outcome.item
     if not isinstance(item, ExperimentItem):
         return "missing policy experiment"
-    targeted = [
-        row
-        for row in table.per_eval
-        if any(
-            target.eval_id == row.eval_id
-            and (target.scores is None or row.score_key in target.scores)
-            for target in item.evaluation_target
-        )
-    ]
+    targeted = _targeted_rows(table.per_eval, item.evaluation_target)
     if not _proven_wins(targeted) or _proven_regressions(table.per_eval):
         return "a provisional policy needs a verified targeted quality gain with no proven regression"
     return None
@@ -2305,6 +2331,16 @@ async def apply_integrity_checks(
             )
     allowed += await task_instructions(ctx)
     active = await _active_evals(ctx)
+    if ctx.missing_active_evals:
+        for table in tables:
+            table.ineligible = True
+            table.errors.append(
+                ErrorInfo(
+                    error_class="provider_error",
+                    detail="Incomplete active eval listing during integrity review",
+                )
+            )
+        return
     # One reader with the build-time judge-copy check, so both
     # compare against the same eval text.
     evals = await read_eval_texts(ctx, active)
@@ -2660,6 +2696,9 @@ async def _speed_val_pass(
     for table in tables:
         table.latency = paired.latency.get(table.rc_id)
         table.cost = paired.cost.get(table.rc_id)
+        if table.rc_id not in paired.cost:
+            for row in table.per_eval:
+                row.cost = None
         ctx.log.event(
             "speed_result",
             rc_id=table.rc_id,
@@ -2757,7 +2796,7 @@ def decide_speed_gate(
     eligible = [
         t
         for t in tables
-        if not t.ineligible and comp(t) is not None and comp(t).median_ratio  # type: ignore[union-attr]
+        if not t.ineligible and comp(t) is not None and comp(t).median_ratio is not None  # type: ignore[union-attr]
     ]
 
     if not eligible:
@@ -2782,7 +2821,7 @@ def decide_speed_gate(
         tied,
         key=lambda t: (
             -round(pooled_net(t, weights), 6),
-            comp(t).p90_ratio if comp(t) and comp(t).p90_ratio else 9.9,  # type: ignore[union-attr]
+            comp(t).p90_ratio if comp(t) and comp(t).p90_ratio is not None else 9.9,  # type: ignore[union-attr]
             t.rc_id,
         ),
     )[0]
@@ -2815,12 +2854,20 @@ def decide_speed_gate(
 
 
 def _targeted_rows(
-    rows: list[PerEvalResult], target_eval_ids: Iterable[str]
+    rows: list[PerEvalResult], target_eval_ids: Iterable[EvalTarget | str]
 ) -> list[PerEvalResult]:
     """The rows of the evals the experiment set out to move. With no
     declared target every row is a target."""
-    targets = set(target_eval_ids)
-    return [r for r in rows if r.eval_id in targets] if targets else list(rows)
+    targets = [
+        EvalTarget(eval_id=target) if isinstance(target, str) else target
+        for target in target_eval_ids
+    ]
+    return [
+        row
+        for row in rows
+        if not targets
+        or any(target.matches(row.eval_id, row.score_key) for target in targets)
+    ]
 
 
 def _proven_regressions(rows: list[PerEvalResult]) -> list[PerEvalResult]:
@@ -2845,7 +2892,7 @@ def _proven_wins(rows: list[PerEvalResult]) -> list[PerEvalResult]:
 
 
 def gate_unverified(
-    table: CandidateValTable, target_eval_ids: Iterable[str]
+    table: CandidateValTable, target_eval_ids: Iterable[EvalTarget | str]
 ) -> str | None:
     """The reason when this candidate's val table shows no win and no loss
     under the quality objective, because too few val items differ on its
@@ -2875,7 +2922,7 @@ def _mark_unverified(
     pooled. Under speed and cost, `apply_speed_eligibility` sets it."""
     if is_efficiency(ctx.objective):
         return
-    target_ids = {c.rc_id: _target_eval_ids(c) for c in candidates}
+    target_ids = {c.rc_id: _evaluation_targets(c) for c in candidates}
     for table in tables:
         thin = (
             None
@@ -2913,7 +2960,7 @@ def unverified_decision(tables: list[CandidateValTable]) -> PromotionDecision:
 
 def val_rejection_reason(
     table: CandidateValTable | None,
-    target_eval_ids: Iterable[str],
+    target_eval_ids: Iterable[EvalTarget | str],
     *,
     judge_gain: bool,
 ) -> ValRejection:
@@ -2966,15 +3013,14 @@ def val_rejection_reason(
 def decide_single_candidate(
     table: CandidateValTable,
     issues_by_eval: dict[str, list[str]],
-    target_eval_ids: Iterable[str] = (),
+    target_eval_ids: Iterable[EvalTarget | str] = (),
 ) -> PromotionDecision | None:
     """The code rule for a one-candidate gate.
 
     `target_eval_ids` names the evals the experiment set out to move (its
     `evaluation_target`); every other row is a guard. Returns None when the
     rule does NOT decide — the table is ineligible (a fill failed, coverage
-    sits below the floor, no rows), no targeted row was compared, or the
-    targeted improvement is nominal only. The caller blocks an ineligible
+    sits below the floor, no rows), or no targeted row was compared. The caller blocks an ineligible
     candidate and hands the rest to the promote agent. Otherwise:
 
     - any row, target or guard, regressed beyond doubt (CI entirely below
@@ -2988,10 +3034,7 @@ def decide_single_candidate(
       the train win did not replicate on val;
     - at least one targeted row improved beyond doubt (`significant`, or a
       CI entirely above zero) and nothing regressed beyond doubt → promote.
-      A positive delta with a CI straddling zero is what a no-op change
-      shows at n=25 most of the time, so it never promotes by itself — the
-      agent weighs that case with the headline and the cost, as its skill
-      says.
+      A nominal gain alone gives no winner.
     - rows that fell nominally (delta < 0, CI straddling zero) become the
       metric-free `regressed_issues` flags via the issue↔eval binding, so a
       FIXED issue that slipped does not keep reading as fixed.
@@ -3005,7 +3048,7 @@ def decide_single_candidate(
     rows = table.per_eval
     targeted = _targeted_rows(rows, target_eval_ids)
     if not targeted:
-        return None  # the target was not compared — nothing to decide on
+        return None
 
     def label(r) -> str:
         return f"{r.eval_id}/{r.score_key}"
@@ -3056,7 +3099,12 @@ def decide_single_candidate(
             regressed_issues=[],
         )
     if not proven_wins:
-        return None  # nominal only: the agent decides
+        return PromotionDecision(
+            winner_rc_id=None,
+            winner_experiment_memory_id=None,
+            rationale=f"code rule: no winner — no targeted gain beyond doubt. Rows: {summary}."
+            + skipped,
+        )
     regressed = [
         RegressedIssue(
             issue_memory_id=issue_id,
@@ -3135,7 +3183,28 @@ async def _assemble_val_tables(
     # with its reason on every candidate's table, never a crash — a crash
     # would land AFTER every val fill was paid for.
     skipped: list[str] = []
-    for eval_def, eval_config_id in await _active_evals(ctx):
+    active = await _active_evals(ctx)
+    if ctx.missing_active_evals:
+        hole = ErrorInfo(
+            error_class="provider_error",
+            detail="Active evals missing from partial listing: "
+            + ", ".join(sorted(ctx.missing_active_evals)),
+        )
+        return ValAssembly(
+            [
+                CandidateValTable(
+                    rc_id=c.rc_id,
+                    experiment_memory_id=c.experiment_memory_id,
+                    per_eval=[],
+                    errors=[hole],
+                    ineligible=True,
+                )
+                for c in candidates
+            ],
+            {c.rc_id for c in candidates},
+            True,
+        )
+    for eval_def, eval_config_id in active:
         eval_id = eval_def["id"]
         try:
             specs = expand_targets(eval_def, EvalTarget(eval_id=eval_id))
@@ -3296,6 +3365,7 @@ async def _assemble_val_tables(
                     candidate_runs=candidate_runs,
                     baseline_runs=baseline_runs,
                     baseline_rc_id=baseline_rc_id,
+                    candidate_rc_id=outcome.rc_id,
                     compared_to="prior_baseline",
                     split="val",
                     candidate_health=candidate_health,
@@ -3467,12 +3537,20 @@ async def _active_evals(ctx: Ctx) -> list[tuple[dict[str, Any], str]]:
     # A reshaped body must fail, not read as "no specs": that would count
     # every archived eval as active.
     specs = _require_rows(f"{base}/specs", await ctx.kiln.call("GET", f"{base}/specs"))
-    return [
+    active = [
         (eval_def, config_id)
         for eval_def, config_id in measurable_evals(evals, specs)
         if str(eval_def["id"]) not in ctx.unloadable_evals
         and not _new_eval_refused(ctx, str(eval_def["id"]))
     ]
+    listed = {str(row["id"]) for row in evals}
+    ctx.missing_active_evals = (
+        ctx.expected_active_evals - listed if eval_load_errors else set()
+    )
+    ctx.expected_active_evals = ctx.missing_active_evals | {
+        str(row["id"]) for row, _ in active
+    }
+    return active
 
 
 def _new_eval_refused(ctx: Ctx, eval_id: str) -> bool:
@@ -3792,7 +3870,12 @@ async def ensure_baseline_speed(ctx: Ctx, rc_id: str) -> LatencyComparison | Non
         return ctx.baseline_speed[rc_id]
     try:
         inputs = sample_inputs(
-            split_inputs(ctx.target.project_path, ctx.target.task_id, "train")
+            split_inputs(
+                ctx.target.project_path,
+                ctx.target.task_id,
+                "train",
+                frozen_path=ctx.train_set_path,
+            )
         )
     except (QuarantineError, OSError):
         inputs = []
@@ -3845,55 +3928,87 @@ async def ensure_baseline_speed(ctx: Ctx, rc_id: str) -> LatencyComparison | Non
 PROBE_RC_PREFIX = "PROBE "
 
 
-def _measured_rc_ids(project_root: Path, task_id: str) -> set[str]:
-    """Every run config id that a stored eval run in the project names — a
-    measured config is never archived."""
-    measured: set[str] = set()
-    for task_dir in task_dirs(project_root, task_id):
-        for path in task_dir.glob("evals/*/configs/*/runs/*/eval_run.kiln"):
-            try:
-                rc = json.loads(path.read_text()).get("task_run_config_id")
-            except (OSError, ValueError):
-                continue
-            if rc:
-                measured.add(str(rc))
-    return measured
+def _probe_references(project_root: Path, task_dir: Path) -> set[str]:
+    def read(path: Path) -> dict[str, Any]:
+        row = json.loads(path.read_text())
+        if not isinstance(row, dict):
+            raise ValueError(f"Invalid record at {path}")
+        return row
 
-
-async def archive_probe_run_configs(ctx: Ctx) -> int:
-    """Move every `PROBE …` run config out of the project into the
-    quarantine tree (`archived_run_configs/<stamp>/`, paths kept, so it can
-    be put back): the API has no archive flag and no delete for run configs,
-    and the probes piled up in the compare page. Never a measured config,
-    never one in the baseline chain, never the task's default. Best-effort:
-    a failure is logged, never fatal. Returns how many moved."""
-    if ctx.quarantine_root is None:
-        return 0
-    try:
-        rows = await task_run_configs(ctx)
-    except KilnError:
-        return 0
-    probe_ids = {
-        str(r.get("id"))
-        for r in rows
-        if str(r.get("name") or "").startswith(PROBE_RC_PREFIX)
-    }
-    if not probe_ids:
-        return 0
-    project_root = Path(ctx.target.project_path).expanduser().resolve()
-    keep = set(ctx.policy_exempt_rcs) | _measured_rc_ids(
-        project_root, ctx.target.task_id
-    )
-    dirs = task_dirs(project_root, ctx.target.task_id)
-    for task_dir in dirs:
+    def folders(path: Path) -> list[Path]:
         try:
-            default = json.loads((task_dir / "task.kiln").read_text()).get(
-                "default_run_config_id"
-            )
-        except (OSError, ValueError):
-            default = None
-        if default:
-            keep.add(str(default))
+            return [child for child in path.iterdir() if child.is_dir()]
+        except FileNotFoundError:
+            return []
+
+    keep: set[str] = set()
+
+    def keep_prompt_source(generator: object, own_config: str | None = None) -> None:
+        if generator is None:
+            return
+        if not isinstance(generator, str):
+            raise ValueError("Cannot verify a prompt generator.")
+        if generator.startswith("task_run_config::"):
+            parts = generator.split("::")
+            if len(parts) != 4 or not all(parts):
+                raise ValueError("Cannot verify a frozen prompt source.")
+            if parts[3] != own_config:
+                keep.add(parts[3])
+
+    default = read(task_dir / "task.kiln").get("default_run_config_id")
+    if default:
+        keep.add(default)
+    for folder in folders(task_dir / "prompts"):
+        saved = read(folder / "prompt.kiln")
+        if not saved.get("id") or not isinstance(saved.get("prompt"), str):
+            raise ValueError("Cannot verify a saved prompt.")
+        keep_prompt_source(saved.get("generator_id"))
+    for config in folders(task_dir / "run_configs"):
+        row = read(config / "task_run_config.kiln")
+        keep.update((row.get("provenance") or {}).get("derived_from_ids") or [])
+        keep_prompt_source(
+            (row.get("run_config_properties") or {}).get("prompt_id"), row["id"]
+        )
+        if (embedded := row.get("prompt")) is not None:
+            if not isinstance(embedded, dict) or not isinstance(
+                embedded.get("prompt"), str
+            ):
+                raise ValueError("Cannot verify a frozen prompt.")
+            keep_prompt_source(embedded.get("generator_id"), row["id"])
+    for eval_dir in folders(task_dir / "evals"):
+        for judge in folders(eval_dir / "configs"):
+            for run in folders(judge / "runs"):
+                rc_id = read(run / "eval_run.kiln").get("task_run_config_id")
+                if rc_id:
+                    keep.add(rc_id)
+    for folder in folders(project_root / "external_tool_servers"):
+        server = read(folder / "external_tool_server.kiln")
+        if server.get("type") not in {"kiln_task", "local_mcp", "remote_mcp"}:
+            raise ValueError("Cannot verify a tool server's type.")
+        if server["type"] == "kiln_task":
+            pinned = server["properties"]["run_config_id"]
+            if not isinstance(pinned, str) or not pinned:
+                raise ValueError("Cannot verify a tool server's pinned run config.")
+            keep.add(pinned)
+    return keep
+
+
+def _archive_probe_folders(
+    run_dir: Path, quarantine_root: Path, target_task: TargetBlock, keep: set[str]
+) -> list[str]:
+    owned = run_dir / "probe_run_configs"
+    probe_ids = {path.name for path in owned.glob("*") if path.is_file()}
+    sessions = probe_sessions(run_dir)
+    if not probe_ids and not sessions:
+        return []
+    project_root = Path(target_task.project_path).expanduser().resolve()
+    dirs = task_dirs(project_root, target_task.task_id)
+    try:
+        for task_dir in dirs:
+            keep.update(_probe_references(project_root, task_dir))
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        logger.warning("Could not verify probe run config references: %s", exc)
+        return []
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     moved: list[str] = []
     for task_dir in dirs:
@@ -3903,10 +4018,18 @@ async def archive_probe_run_configs(ctx: Ctx) -> int:
             except (OSError, ValueError):
                 continue
             rc_id = str(data.get("id"))
-            if rc_id not in probe_ids or rc_id in keep:
+            if rc_id in keep:
+                continue
+            try:
+                owned_config = rc_id in probe_ids or is_session_probe(
+                    folder, target_task.project_id, target_task.task_id, rc_id, sessions
+                )
+            except (ValueError, OSError):
+                continue
+            if not owned_config:
                 continue
             target = (
-                ctx.quarantine_root
+                quarantine_root
                 / "archived_run_configs"
                 / stamp
                 / folder.relative_to(project_root)
@@ -3918,6 +4041,20 @@ async def archive_probe_run_configs(ctx: Ctx) -> int:
                 logger.warning("could not archive probe rc %s: %s", rc_id, exc)
                 continue
             moved.append(rc_id)
+    return moved
+
+
+async def archive_probe_run_configs(ctx: Ctx) -> int:
+    """Quarantine unreferenced run configs whose creation this run observed."""
+    if ctx.quarantine_root is None or ctx.run_dir is None:
+        return 0
+    moved = await asyncio.to_thread(
+        _archive_probe_folders,
+        ctx.run_dir,
+        ctx.quarantine_root,
+        ctx.target,
+        set(ctx.policy_exempt_rcs),
+    )
     if moved:
         ctx._rc_pairs.clear()
         ctx._rc_sub_agent_tools.clear()
@@ -4069,6 +4206,14 @@ def run_quarantine(ctx: Ctx) -> None:
     if ctx.train_set_path is not None:
         train = compute_train_set(project_root, ctx.target.task_id)
         train.write(ctx.train_set_path)
+
+        def visible_train_keys() -> set[tuple[str, str]]:
+            return {
+                (record.source, record.id)
+                for record in eligible_records(project_root, ctx.target.task_id, train)
+            }
+
+        ctx.analyzer.train_visibility = visible_train_keys
         if ctx.use_train_labels_for_open_questions:
             ctx.policy_train_ids = train.ids
         ctx.log.event(
@@ -4213,21 +4358,13 @@ async def tool_lock_refusal(ctx: Ctx, rc_id: str) -> str | None:
         return "the run config was not found, so the tool lock cannot be checked"
     tools = run_config_tool_ids(row.get("run_config_properties"))
     refusal = lock.dropped(tools)
-    for tool_id in [] if refusal is not None else lock.new_code_tools(tools):
-        try:
-            tool = await ctx.kiln.call(
-                "GET", f"/api/projects/{ctx.target.project_id}/code_tools/{tool_id}"
-            )
-        except KilnError as exc:
-            return f"code tool {tool_id} could not be read ({exc})"
-        wraps = lock.wraps(tool.get("tool_allowlist") if isinstance(tool, dict) else [])
-        if wraps is not None:
-            refusal = f"code tool {tool_id}: {wraps}"
-            break
     if refusal is None:
-        refusal = await sub_agent_lock_refusal(
-            ctx.kiln.call, ctx.target.project_id, lock, tools
-        )
+        try:
+            refusal = await wrapped_tool_lock_refusal(
+                ctx.kiln.call, ctx.target.project_id, lock, tools
+            )
+        except (KilnError, ValueError) as exc:
+            return f"the saved tools could not be read ({exc}), so the tool lock cannot be checked"
     ctx._rc_lock_refusals[rc_id] = refusal
     return refusal
 
@@ -4807,7 +4944,7 @@ def _rejection_reason(
         )
     return val_rejection_reason(
         table,
-        _target_eval_ids(candidate),
+        _evaluation_targets(candidate),
         judge_gain=not is_efficiency(ctx.objective),
     )
 

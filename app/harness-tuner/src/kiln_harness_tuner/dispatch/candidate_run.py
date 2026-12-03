@@ -13,10 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
+from kiln_server.access.drive_attribution import PROBE_SESSION_HEADER
 from mcp import ClientSession
 from mcp.types import TextContent
 
+from kiln_harness_tuner import __version__
 from kiln_harness_tuner.comparison_evidence import JOB_PROFILES, record_session
+from kiln_harness_tuner.dispatch.gate_evidence import candidate_evidence
 from kiln_harness_tuner.dispatch.role_evidence import RoleEvidence
 from kiln_harness_tuner.model_policy import load_policy
 from kiln_harness_tuner.paths import VAL_SUMMARY_FILE
@@ -53,6 +56,10 @@ class CandidateSession:
     run_context: dict = field(default_factory=dict)
     evidence: RoleEvidence = field(default_factory=RoleEvidence)
     trial_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    @property
+    def probe_headers(self) -> dict[str, str]:
+        return {PROBE_SESSION_HEADER: self.trial_id} if self.job == "probe" else {}
 
     @property
     def endpoint(self) -> str:
@@ -177,7 +184,7 @@ class CandidateRun:
                 text = summary.read_text(encoding="utf-8")
                 tables = json.loads(text)["candidates"] if text.strip() else []
                 context["candidates"] = [
-                    CandidateValTable.model_validate(row).model_dump(mode="json")
+                    candidate_evidence(CandidateValTable.model_validate(row))
                     for row in tables
                 ]
             yield CandidateSession(
@@ -227,7 +234,13 @@ async def _verify_candidate(session: CandidateSession) -> dict[str, str]:
         ),
         ClientSession(reader, writer) as client,
     ):
-        await client.initialize()
+        server_version = (await client.initialize()).serverInfo.version
+        if server_version != __version__:
+            raise CandidateUnavailable(
+                f"Harness tuner {__version__} requires Kiln {__version__}. "
+                f"The server at {session.host} reports {server_version}. "
+                "Start the matching Kiln app, or select its port with --kiln-host."
+            )
         names = {tool.name for tool in (await client.list_tools()).tools}
         if names != set(JOB_TOOLS):
             raise CandidateUnavailable(

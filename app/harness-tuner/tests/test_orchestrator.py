@@ -100,6 +100,14 @@ def seed_val(kiln, *rc_ids: str) -> None:
         ]
 
 
+def seed_val_win(kiln, candidate: str) -> None:
+    """Eight paired wins provide a significant targeted gain."""
+    for rc, score in (("rc_base", 0), (candidate, 1)):
+        kiln.pending[("eval_1", rc, "val")] = [
+            make_run(f"v{i}", accuracy=score) for i in range(8)
+        ]
+
+
 def seed_issue(kiln, issue_id: str = "issue_1") -> str:
     return kiln.add_memory(
         f"issue body for {issue_id}", "task::t1", ["issue"], memory_id=issue_id
@@ -136,7 +144,7 @@ async def test_promotion_happy_path():
     kiln.specs.append({"id": "spec_3", "eval_id": "eval_3", "status": "future"})
     seed_issue(kiln)
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
 
     d = ctx.dispatch
     d.queue(
@@ -230,16 +238,16 @@ async def test_head_to_head_two_candidates_only_the_winners_issue_closes():
     assert [t.rc_id for t in promo_req.candidates] == ["rc_w1-1", "rc_w1-2"]
     # The gathered val matrix is content-identical to the sequential path:
     # each candidate's table pairs its own fill against the shared baseline
-    # fill (seed_val: baseline v2=0.5 → pass; candidates v2=1.0 → delta 0).
+    # fill. Only the first candidate fixes the eight baseline failures.
     for table in promo_req.candidates:
         [row] = table.per_eval
         assert row.eval_id == "eval_1"
         assert row.split == "val"
         assert row.compared_to == "prior_baseline"
         assert row.baseline_rc_id == "rc_base"
-        assert row.n_items == 4
-        assert row.delta == pytest.approx(0.0)
-        assert row.n_expected == 4
+        assert row.n_items == 8
+        assert row.delta == (1.0 if table.rc_id == "rc_w1-1" else 0.0)
+        assert row.n_expected == 8
         assert row.coverage == pytest.approx(1.0)
         assert row.missing_item_ids == []
     # Winner's issue closed; the loser's ISSUE record gets no writes (train
@@ -252,6 +260,29 @@ async def test_head_to_head_two_candidates_only_the_winners_issue_closes():
         m["overview"] for m in kiln.memories.values() if "— PROMOTED" in m["overview"]
     ]
     assert len(stamped) == 1
+
+
+async def test_agent_cannot_promote_a_win_only_on_an_unselected_score():
+    from fake_kiln import make_score
+
+    ctx = make_ctx(gate_agent="always")
+    _promotion_scenario(ctx)
+    item = fix_item("w1-1")
+    item.evaluation_target = [EvalTarget(eval_id="eval_1", scores=["accuracy"])]
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    ctx.kiln.evals["eval_1"] = make_eval(scores=[make_score(), make_score("Style")])
+    for rc, style in (("rc_base", 0), ("rc_cand", 1)):
+        ctx.kiln.pending[("eval_1", rc, "val")] = [
+            make_run(f"v{i}", accuracy=0, style=style) for i in range(8)
+        ]
+    ctx.dispatch.queue("promote_best", decision("rc_cand", "Style improved."))
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
+    assert any(
+        "no demonstrated gain" in str(fields.get("reasons"))
+        for kind, fields in ctx.log.events
+        if kind == "promotion_blocked"
+    )
 
 
 async def test_zero_winner_decision_leaves_the_baseline_untouched():
@@ -400,7 +431,7 @@ def _promotion_scenario(ctx):
     seed_active_eval(kiln)
     seed_issue(kiln)
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     d = ctx.dispatch
     d.queue(
         "batch_plan",
@@ -420,7 +451,10 @@ def _two_candidate_scenario(ctx):
     seed_issue(kiln, "issue_2")
     seed_train(kiln, "rc_w1-1")
     seed_train(kiln, "rc_w1-2")
-    seed_val(kiln, "rc_base", "rc_w1-1", "rc_w1-2")
+    seed_val_win(kiln, "rc_w1-1")
+    kiln.pending[("eval_1", "rc_w1-2", "val")] = list(
+        kiln.pending[("eval_1", "rc_base", "val")]
+    )
     d = ctx.dispatch
     d.queue(
         "batch_plan",
@@ -647,7 +681,7 @@ async def test_merge_winner_mixed_issue_writes():
         "FIXED: stale ticket status", "task::t1", ["issue"], memory_id="issue_3"
     )
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     merge_item = ExperimentItem(
         id="w1-1",
         type="experiment",
@@ -721,7 +755,7 @@ async def test_a_fix_item_whose_issue_did_not_land_is_not_marked_fixed():
     seed_active_eval(kiln)
     seed_issue(kiln)
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     d = ctx.dispatch
     d.queue("batch_plan", ok(make_plan(fix_item("w1-1"))), ok(make_plan(loop_exit="d")))
     d.queue("create_experiment_rc", rc_ok("rc_cand"))
@@ -760,7 +794,7 @@ async def test_a_fix_item_without_ingredient_rows_still_closes_its_issue():
     seed_active_eval(kiln)
     seed_issue(kiln)
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     d = ctx.dispatch
     d.queue("batch_plan", ok(make_plan(fix_item("w1-1"))), ok(make_plan(loop_exit="d")))
     d.queue("create_experiment_rc", rc_ok("rc_cand"))
@@ -780,7 +814,7 @@ async def test_a_fix_items_rows_about_other_issues_stay_ignored():
     seed_issue(kiln)
     seed_issue(kiln, "issue_2")
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     d = ctx.dispatch
     d.queue("batch_plan", ok(make_plan(fix_item("w1-1"))), ok(make_plan(loop_exit="d")))
     d.queue("create_experiment_rc", rc_ok("rc_cand"))
@@ -970,6 +1004,7 @@ async def test_zero_winner_gate_stamps_every_candidate():
     # time (no more "CONFIRMED … send to the val gate" after losing it).
     ctx = make_ctx()
     _two_candidate_scenario(ctx)
+    seed_val(ctx.kiln, "rc_base", "rc_w1-1", "rc_w1-2")
     ctx.dispatch.queue("promote_best", decision(None, rationale="neither beat val"))
 
     assert await orchestrate(ctx, "", timeout_mins=180) == "done"
@@ -1261,7 +1296,7 @@ async def test_double_tripwire_exits_after_promotion_runs():
     seed_active_eval(kiln)
     seed_issue(kiln)  # the winner's issue — mark_fixed reads then patches it
     seed_train(kiln, "rc_good")
-    seed_val(kiln, "rc_base", "rc_good")
+    seed_val_win(kiln, "rc_good")
     d = ctx.dispatch
 
     d.queue(
@@ -2024,7 +2059,7 @@ async def test_n1_single_item_waves():
     seed_issue(kiln, "issue_1")
     seed_issue(kiln, "issue_2")
     seed_train(kiln, "rc_cand")
-    seed_val(kiln, "rc_base", "rc_cand")
+    seed_val_win(kiln, "rc_cand")
     # Wave 2's fix flows from the NEW baseline (rc_cand was published to the
     # train cache by wave 1's measurement — the stored-parent compare is free).
     kiln.pending[("eval_1", "rc_2", "train")] = [
@@ -2997,10 +3032,7 @@ async def test_the_readers_failure_notes_are_stored_for_the_cards(tmp_path):
 # ---- hands a nominal-only win to the agent, and never averages mixed units
 
 
-async def test_code_rule_hands_a_nominal_only_val_win_to_the_agent():
-    """A positive delta with a CI straddling zero and p above .05 is what a
-    no-op shows at n=25 most of the time — the code rule never promotes on
-    it; the promote agent weighs headline and cost, as its skill says."""
+async def test_code_rule_rejects_a_nominal_only_val_win():
     ctx = make_ctx(gate_agent="auto")
     _auto_scenario(ctx)
     ctx.kiln.pending[("eval_1", "rc_base", "val")] = [
@@ -3015,10 +3047,9 @@ async def test_code_rule_hands_a_nominal_only_val_win_to_the_agent():
 
     assert result == "done"
     (rule,) = [f for k, f in ctx.log.events if k == "promotion_rule"]
-    assert rule["decision"] is None  # undecided, not blocked
-    assert "promotion_blocked" not in [k for k, _ in ctx.log.events]
-    assert len(ctx.dispatch.calls_to("promote_best")) == 1
-    assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_cand"]
+    assert rule["decision"].winner_rc_id is None
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_base"]
 
 
 async def test_code_rule_rejects_when_the_target_falls_and_a_guard_rises():

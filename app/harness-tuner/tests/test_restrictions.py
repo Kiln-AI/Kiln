@@ -568,3 +568,21 @@ async def test_the_planner_reads_the_restrictions(tmp_path):
     assert plan_input.model_policy["restrictions"] == plan_input.restrictions
     models = [(r["provider"], r["model"]) for r in plan_input.allowed_models]
     assert SMALL not in models and LARGE in models
+
+
+async def test_saved_subagent_with_nested_wrappers_must_resolve_every_locked_dependency(
+    tmp_path,
+):
+    ctx = _ctx(tmp_path, policy=None)
+    ctx.restrictions = Restrictions(locked_tools=(BASE_TOOL,))
+    await lock_baseline_tools(ctx, "rc_base")
+    ctx.kiln.add_sub_agent(
+        "agent", "subtask", "subrc", tools=["kiln_tool::code::outer"]
+    )
+    _add_rc(ctx, "rc_candidate", BASE_TOOL, "kiln_task::agent")
+    _serve_code_tools(ctx, {"outer": ["kiln_tool::code::inner"], "inner": [BASE_TOOL]})
+    refusal = await tool_lock_refusal(ctx, "rc_candidate")
+    assert refusal and "the owner locked" in refusal and BASE_TOOL in refusal
+    _add_rc(ctx, "unverifiable", BASE_TOOL, "kiln_task::agent")
+    ctx.kiln.sub_tasks["subtask"]["run_configs"].clear()
+    assert "could not be read" in (await tool_lock_refusal(ctx, "unverifiable") or "")

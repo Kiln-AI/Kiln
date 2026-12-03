@@ -464,8 +464,18 @@ def rule_text(rule: StopRule, ev: Evidence) -> str:
     return f"eval_metric {name} below {rule.threshold:.2f}{per(ev.quality_looks)}{at}"
 
 
-def _pairs(num: dict[str, float], den: dict[str, float]) -> list[float]:
-    return [num[i] / den[i] for i in num if i in den and den[i] > 0 and num[i] > 0]
+def _pairs(num: dict[str, float], den: dict[str, float], *, cost: bool) -> list[float]:
+    from kiln_harness_tuner.latency import paired_ratio
+
+    return [
+        paired_ratio(num[i], den[i])
+        for i in num.keys() & den.keys()
+        if min(num[i], den[i]) > 0 or (cost and min(num[i], den[i]) == 0)
+    ]
+
+
+def _display_ratio(value: float) -> str:
+    return "unbounded" if math.isinf(value) else f"{value:.2f}"
 
 
 def _check_timing_test(
@@ -484,7 +494,7 @@ def _check_timing_test(
         return Stop(
             rule,
             n,
-            f"{shown} median {mid:.2f} > {rule.threshold:.2f}, {above} of {n} above,"
+            f"{shown} median {_display_ratio(mid)} > {rule.threshold:.2f}, {above} of {n} above,"
             f" p={p:.4f} < {alpha_look:.3g}",
         )
     return None
@@ -534,7 +544,7 @@ def check(rule: StopRule, ev: Evidence) -> Stop | None:
             if k == "latency_ratio"
             else (ev.cost, ev.ref_cost)
         )
-        ratios = _pairs(num, den)
+        ratios = _pairs(num, den, cost=k == "cost_ratio")
         if rule.alpha:
             return _check_timing_test(rule, ev, ratios, k.replace("_", " "))
         n = len(ratios)
@@ -545,7 +555,9 @@ def check(rule: StopRule, ev: Evidence) -> Stop | None:
         value = median(ratios) if rule.stat == "median" else percentile(ratios, 0.9)
         if value > rule.threshold:
             return Stop(
-                rule, n, f"{rule.stat} {k} {value:.2f} > {rule.threshold:.2f} over {n}"
+                rule,
+                n,
+                f"{rule.stat} {k} {_display_ratio(value)} > {rule.threshold:.2f} over {n}",
             )
         return None
     if k == "invalid_output_rate":

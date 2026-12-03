@@ -5,12 +5,14 @@ import json
 import os
 import shutil
 import socket
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+import smoke_candidate_clients
 from fastapi.responses import JSONResponse
 from smoke_candidate_clients import COMMANDS, Fixture, Handler, Trial, configure_model
 
@@ -22,6 +24,17 @@ from kiln_harness_tuner.schemas import (
     IntegrityReviewInput,
     TargetBlock,
 )
+
+
+def test_explicit_acceptance_rejects_a_missing_client(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["smoke", "claude", "codex"])
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/bin/claude" if name == "claude" else None
+    )
+    with pytest.raises(SystemExit) as exc:
+        smoke_candidate_clients.main()
+    assert exc.value.code == 2
+    assert "requested client executable missing: codex" in capsys.readouterr().err
 
 
 class DesktopTrial(Trial):
@@ -136,7 +149,7 @@ async def test_installed_client_on_real_desktop(
     from kiln_ai.datamodel import Project, Task
 
     if not shutil.which(kind):
-        pytest.skip(f"{kind} unavailable")
+        pytest.fail(f"Installed-client acceptance requires {kind}")
     project_path = tmp_path / "project" / "project.kiln"
     project_path.parent.mkdir()
     project = Project(id="424242000001", name="Fixture", path=project_path)

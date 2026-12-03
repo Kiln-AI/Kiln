@@ -386,6 +386,40 @@ class TestTheTimingRules:
         ev = _ev([], {}, latency=cand, ref_latency=ref, timing_look=True)
         assert check(rule, ev) is None
 
+    def test_cost_screen_stops_a_baseline_gain_that_regresses_a_free_parent(self):
+        from kiln_harness_tuner.latency import compare_latencies, latency_line
+        from kiln_harness_tuner.report import _cost_cells
+        from kiln_harness_tuner.schemas import LatencyComparison
+
+        baseline, candidate = self._pairs([0.5] * 8)
+        free = dict.fromkeys(baseline, 0.0)
+        ev = _ev(
+            [],
+            {},
+            objective="cost",
+            cost=candidate,
+            ref_cost=baseline,
+            parent_cost=free,
+            timing_done=True,
+            timing_planned=8,
+        )
+        hit = check(StopRule(kind="not_better"), ev)
+        assert hit and hit.n == 8 and "median ratio unbounded" in hit.numbers
+        seen = compare_latencies(
+            free, candidate, metric="cost_usd", method="paired_drive", split="train"
+        )
+        restored = LatencyComparison.model_validate_json(seen.model_dump_json())
+        assert restored.median_ratio is None and restored.median_ratio_unbounded
+        assert "unbounded" in latency_line("cost", restored)
+        assert "unbounded" in _cost_cells(restored.model_dump())
+        ev.ref_cost = free
+        ev.timing_look = True
+        for alpha in (None, 0.05):
+            hit = check(
+                StopRule(kind="cost_ratio", threshold=1.0, min_n=8, alpha=alpha), ev
+            )
+            assert hit and hit.n == 8 and "unbounded" in hit.numbers
+
     def test_without_alpha_a_kill_line(self):
         rule = StopRule(kind="cost_ratio", threshold=1.0, min_n=3)
         ref, cand = self._pairs([1.2] * 3)

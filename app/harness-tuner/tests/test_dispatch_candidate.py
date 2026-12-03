@@ -1,7 +1,9 @@
 """Shared role selection and agent CLI evidence across a complete session."""
 
+import asyncio
 import json
 import os
+import threading
 import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +12,12 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from kiln_harness_tuner.cli import make_dispatcher, parse_agent_cli
+from kiln_harness_tuner.cli import (
+    build_parser,
+    make_dispatcher,
+    parse_agent_cli,
+    resolve_executable,
+)
 from kiln_harness_tuner.dispatch import candidate_run
 from kiln_harness_tuner.dispatch.candidate_run import (
     CandidateRun,
@@ -398,8 +405,9 @@ async def test_role_discovery(candidate, monkeypatch, failure):
             await CandidateRun.discover(candidate.target)
 
 
-async def test_missing_referenced_document_blocks_preflight(
-    candidate, tmp_path, monkeypatch
+@pytest.mark.parametrize("version_matches", [True, False])
+async def test_preflight_requires_matching_server_release_and_referenced_documents(
+    candidate, tmp_path, monkeypatch, version_matches
 ):
     from types import SimpleNamespace
 
@@ -411,6 +419,7 @@ async def test_missing_referenced_document_blocks_preflight(
     async def transport(*args, **kwargs):
         yield None, None, None
 
+    server_version = candidate_run.__version__ if version_matches else "0.1.0"
     read = []
 
     async def call_tool(name, arguments):
@@ -430,7 +439,11 @@ async def test_missing_referenced_document_blocks_preflight(
     @asynccontextmanager
     async def client(*args):
         yield SimpleNamespace(
-            initialize=AsyncMock(),
+            initialize=AsyncMock(
+                return_value=SimpleNamespace(
+                    serverInfo=SimpleNamespace(version=server_version)
+                )
+            ),
             list_tools=AsyncMock(
                 return_value=SimpleNamespace(
                     tools=[SimpleNamespace(name=t) for t in candidate_run.JOB_TOOLS]
@@ -449,9 +462,15 @@ async def test_missing_referenced_document_blocks_preflight(
         candidate.target.kiln_host,
         candidate.roles["tuner_review"],
     )
-    with pytest.raises(CandidateUnavailable, match=r"references/missing\.md"):
+    with pytest.raises(CandidateUnavailable) as exc:
         await candidate_run.verify_candidate(session)
-    assert procedure("eval_build") not in read
+    if version_matches:
+        assert "references/missing.md" in str(exc.value)
+        assert procedure("eval_build") not in read
+    else:
+        assert candidate_run.__version__ in str(exc.value)
+        assert server_version in str(exc.value)
+        assert read == []
 
 
 @pytest.mark.parametrize("cli", ["claude -p", "codex exec", "opencode run"])
@@ -522,6 +541,7 @@ async def test_native_train_counts_ready_before_agent_cli(
         session = self._job
         assert requests == configs
         assert session is not None and session.job == job
+        session.evidence.skill_reads.append(procedure(job))
         for rc in configs:
             file = Path(session.run_context["train_trace_stats"][rc])
             assert str(file) in prompt and file.is_relative_to(session.scratch)
@@ -946,3 +966,230 @@ async def test_prior_wave_train_notes_reach_connected_planner_and_analyst(
     await dispatch.analyze_experiment_results(req)
     assert calls == ["batch_plan", "batch_plan", "analyze_experiment_results"]
     assert reads == ["prior", "prior", "candidate", "promoted"]
+
+
+async def test_held_out_failures_stay_out_of_both_model_prompts(candidate, tmp_path):
+    from test_dispatch_claude_cli import make_dispatcher
+    from test_thin_evidence import val
+
+    from kiln_harness_tuner.schemas import (
+        BaselineRef,
+        CandidateValTable,
+        ErrorInfo,
+        LatencyComparison,
+        PromotionDecision,
+        PromotionInput,
+        ReportInput,
+        ReportMarkdown,
+        RunStatus,
+    )
+
+    private_id = "withheld-fixture-item"
+    private_error = "429: raw hidden evaluator transcript"
+    timing = LatencyComparison(
+        method="paired_drive",
+        split="val",
+        n_items=1,
+        incomplete=True,
+        dropped_items={private_id: private_error},
+        note=private_error,
+    )
+    table = CandidateValTable(
+        rc_id="candidate",
+        experiment_memory_id="experiment",
+        per_eval=[
+            val(1).model_copy(
+                update={"missing_item_ids": [private_id], "latency": timing}
+            )
+        ],
+        errors=[ErrorInfo(error_class="rate_limit", detail=private_error)],
+        latency=timing,
+    )
+    run = tmp_path / "run"
+    run.mkdir()
+    summary = run / "val_summary.json"
+    summary.write_text(json.dumps({"candidates": [table.model_dump(mode="json")]}))
+    status = RunStatus(
+        project_id="p",
+        task_id="t",
+        guidance="keep accuracy",
+        baseline_history=["base"],
+        waves=[],
+        spend_total_usd=0,
+        time_remaining_secs=0,
+        exit_reason="done",
+        speed_results=[{"rc_id": "candidate", "latency": timing.model_dump()}],
+    )
+    dispatcher, _ = make_dispatcher([])
+    for job, request, output in [
+        (
+            "promote_best",
+            PromotionInput(candidates=[table], baseline=BaselineRef(rc_id="base")),
+            PromotionDecision,
+        ),
+        ("report_writer", ReportInput(run_status=status), ReportMarkdown),
+    ]:
+        async with candidate.session(run, job) as session:
+            dispatcher._job = session
+            prompt = dispatcher._render_prompt(job, request, output)
+            assert private_id not in prompt and private_error not in prompt
+            assert '"missing_count"' in prompt and '"rate_limit"' in prompt
+    assert private_id in summary.read_text() and private_error in summary.read_text()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://kiln.example",
+        "http://localhost/path",
+        "http://localhost:bad",
+        "http://localhost:65536",
+        "http://[::1",
+        "http://user@localhost",
+        "http://localhost:",
+        "http://localhost?",
+        "http://localhost#",
+        "http://local\thost",
+        "http://local\nhost",
+        "http://localhost/\r",
+        " http://localhost",
+        "http://localhost:0",
+        "http://localhost:８０",
+        "http://localhost//",
+    ],
+)
+def test_invalid_origins_stop_before_demo_import(origin, capsys):
+    with pytest.raises(SystemExit) as exc:
+        build_parser().parse_args(["--demo-project", "--kiln-host", origin])
+    assert exc.value.code == 2
+    assert "http://localhost:8757" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost",
+        "https://LOCALHOST:443/",
+        "HTTP://127.0.0.1:00080",
+        "http://[::1]/",
+        "https://[::1]:65535",
+    ],
+)
+def test_local_origins_pass_cli_validation(origin):
+    assert build_parser().parse_args(["--kiln-host", origin]).kiln_host == origin
+
+
+async def test_relative_client_runs_in_private_session(
+    candidate, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    client = tmp_path / "bin" / "codex"
+    client.parent.mkdir()
+    client.write_text("#!/bin/sh\npwd\n")
+    client.chmod(0o700)
+    choice = resolve_executable(parse_agent_cli("./bin/codex exec"))
+    assert choice.text == "./bin/codex exec"
+    dispatcher = make_dispatcher(choice, candidate.target, tmp_path)
+    async with candidate.session(tmp_path / "run", "describe_eval") as job:
+        argv = await dispatcher._candidate_argv(job, "session", None)
+        proc = await dispatcher._runner.run(
+            argv,
+            stdin_text="",
+            cwd=str(job.cwd),
+            timeout_secs=5,
+            session_env=dispatcher._candidate_env(job),
+        )
+        assert proc.returncode == 0 and Path(proc.stdout.strip()) == job.cwd
+
+
+async def test_negative_verdict_after_failed_procedure_read(candidate, tmp_path):
+    req = DescribeEvalInput(eval_id="fixture", eval_name="Example")
+    final = (
+        '```json\n{"status":"failed_expected","data":null,"detail":"No result"}\n```'
+    )
+    output = [
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "1",
+                        "name": "mcp__kiln__kiln_skill",
+                        "input": {"path": procedure("describe_eval")},
+                    }
+                ]
+            },
+        },
+        {
+            "type": "user",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "1",
+                        "is_error": True,
+                        "content": "unavailable",
+                    }
+                ]
+            },
+        },
+        {"type": "result", "session_id": "session", "result": final},
+    ]
+    runner = AsyncMock()
+    runner.run.return_value = SubprocessResult(
+        returncode=0, stdout=json.dumps(output), stderr=""
+    )
+    dispatch = make_dispatcher(
+        parse_agent_cli("claude -p"),
+        candidate.target,
+        tmp_path,
+        runner=runner,
+        candidate_run=candidate,
+        run_dir=tmp_path / "run",
+    )
+    result = await dispatch.describe_eval(req)
+    assert result.status == "failed_infra"
+    assert result.error and procedure("describe_eval") in result.error.detail
+
+
+async def test_export_yields_to_other_sessions(candidate, tmp_path, monkeypatch):
+    from kiln_harness_tuner.dispatch.opencode_cli import OpenCodeCliDispatcher
+
+    req = DescribeEvalInput(eval_id="fixture", eval_name="Example")
+    entered = threading.Event()
+    release = threading.Event()
+
+    def export(self, *args, **kwargs):
+        assert self._job.private_dir.is_dir()
+        entered.set()
+        assert release.wait(3)
+        assert self._job.private_dir.is_dir()
+
+    monkeypatch.setattr(OpenCodeCliDispatcher, "_persist_dispatch_artifacts", export)
+    runner = AsyncMock()
+    runner.run.return_value = SubprocessResult(
+        returncode=1, stdout="", stderr="fixture"
+    )
+    dispatch = make_dispatcher(
+        parse_agent_cli("opencode run"),
+        candidate.target,
+        tmp_path,
+        runner=runner,
+        candidate_run=candidate,
+        run_dir=tmp_path / "run",
+    )
+    dispatch._child_env = {
+        "HOME": str(tmp_path),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+    }
+    pending = asyncio.create_task(dispatch.describe_eval(req))
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        pending.cancel()
+        await asyncio.sleep(0)
+        assert not pending.done()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await pending

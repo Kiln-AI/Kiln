@@ -113,3 +113,9 @@ def test_main_on_a_terminal_starts_the_run_from_the_app(tmp_path):
     assert result.exit_code == 0
     after = scrollback(result.after_app())
     assert after.index(SUMMARY) < after.index("run finished")
+
+
+def test_unattended_success_exits_without_keystrokes(tmp_path):
+    result = start(tmp_path, "unattended", [])
+    assert result.exit_code == 0
+    assert str(tmp_path / "report.md") in result.after_app()

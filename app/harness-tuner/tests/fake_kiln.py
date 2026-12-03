@@ -351,6 +351,7 @@ class FakeKiln:
         # item). `job_drives` records each judge-free (rc, item, split) in
         # the order the jobs ran.
         self.drive_handler: Any = None
+        self.role_calls: list[tuple[str, str, str]] = []
         self.task_runs: dict[str, dict[str, Any]] = {}
         self.job_drives: list[tuple[str, str, str]] = []
         # RAG configs by id, served by `GET …/rag_configs` and
@@ -702,6 +703,7 @@ class FakeKiln:
                 "type": "string_too_long",
                 "loc": ["body", field],
                 "msg": f"String should have at most {cap} characters",
+                "input": body[field],
                 "ctx": {"max_length": str(cap)},
             }
             for field, cap in (("overview", 280), ("content", 4000))
@@ -709,7 +711,17 @@ class FakeKiln:
             and len((body or {})[field]) > cap
         ]
         if detail:
-            raise KilnAPIError(method, url_path, 422, {"detail": detail})
+            messages = [f"{e['loc'][-1].capitalize()}: {e['msg']}" for e in detail]
+            raise KilnAPIError(
+                method,
+                url_path,
+                422,
+                {
+                    "source_errors": detail,
+                    "error_messages": messages,
+                    "message": ".\n".join(messages),
+                },
+            )
 
     def _list_memories(self, query_params: dict | None) -> dict[str, Any]:
         params = query_params or {}
@@ -744,7 +756,10 @@ class FakeKiln:
         *,
         timeout_secs: float | None = None,
         retries: bool | None = True,
+        role: str | None = None,
     ) -> Any:
+        if role:
+            self.role_calls.append((method, url_path, role))
         self.calls.append((method, url_path, query_params, body))
         if self.tool_servers or self.sub_tasks:
             answer = self._sub_agent_route(method.upper(), url_path, body)
@@ -962,6 +977,8 @@ class FakeKiln:
             if m["tool"] not in self.tool_definitions:
                 raise KilnAPIError(method, url_path, 404, {"detail": "no such tool"})
             return dict(self.tool_definitions[m["tool"]])
+        if url_path == "/api/projects/p1/tasks" and method.upper() == "GET":
+            return [{"id": "t1"}]
         if _RUN_CONFIGS_PATH.match(url_path):
             # Rows are copied so a caller can't mutate fake state; a drifted
             # shape a test scripted (None, an envelope dict, a str body) is
@@ -1096,7 +1113,12 @@ class FakeKiln:
             # belong to the judged jobs of the same key.
             self._job_seq += 1
             job_id = f"job_{self._job_seq}"
-            self._jobs[job_id] = {"key": key, "behavior": "drive", "body": dict(body)}
+            self._jobs[job_id] = {
+                "id": job_id,
+                "key": key,
+                "behavior": "drive",
+                "body": dict(body),
+            }
             return {"job_id": job_id, "status": "pending"}
         queue = self.job_behaviors.get(key)
         behavior = queue.pop(0) if queue else "ok"
@@ -1227,6 +1249,16 @@ class FakeKiln:
                 continue
             run = dict(run)
             run["id"] = f"tr_{len(self.task_runs) + 1}"
+            run.setdefault(
+                "eval_source",
+                {
+                    "source_type": "eval_input",
+                    "source_id": item_id,
+                    "drive_job_id": job["id"],
+                },
+            )
+            run["output"] = dict(run.get("output") or {})
+            run["output"].setdefault("source", {"run_config_id": rc_id})
             self.task_runs[run["id"]] = run
             driven.append(
                 {

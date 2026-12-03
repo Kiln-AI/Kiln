@@ -196,16 +196,22 @@ class TargetBlock(BaseModel):
 
     @property
     def is_local_origin(self) -> bool:
-        url = urlsplit(self.kiln_host)
-        return (
-            url.scheme in {"http", "https"}
-            and url.hostname in {"localhost", "127.0.0.1", "::1"}
-            and url.username is None
-            and url.password is None
-            and not url.path.strip("/")
-            and not url.query
-            and not url.fragment
-        )
+        return is_local_kiln_origin(self.kiln_host)
+
+
+def is_local_kiln_origin(origin: str) -> bool:
+    # URL parsers discard some control characters and empty query/fragment delimiters.
+    if not re.fullmatch(
+        r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?/?",
+        origin,
+        re.IGNORECASE | re.ASCII,
+    ):
+        return False
+    try:
+        port = urlsplit(origin).port
+    except ValueError:
+        return False
+    return port is None or port > 0
 
 
 # ---- batch plan (batch-selection agent output) ----
@@ -616,6 +622,12 @@ class EvalTarget(BaseModel):
     scores: ScoreSubset | None = None  # None = all directional scores on the
     #   eval; a list targets a subset of a multi-score eval. informational
     #   scores can't be targeted; they ride along as analyzer context regardless
+
+    def matches(self, eval_id: str, score_key: str) -> bool:
+        return self.eval_id == eval_id and (
+            self.scores is None
+            or any(score_json_key(name) == score_key for name in self.scores)
+        )
 
 
 class PolicyHypothesis(BaseModel):
@@ -1655,6 +1667,7 @@ class LatencyComparison(BaseModel):
     candidate_iqr_ms: float | None = None
     median_ratio: float | None = None  # median over items of cand / base;
     #   below 1 is faster
+    median_ratio_unbounded: bool = False  # positive spend divided by a free parent
     faster_items: int = 0
     slower_items: int = 0
     sign_test_p: float | None = None  # exact two-sided sign test
@@ -1671,6 +1684,20 @@ class LatencyComparison(BaseModel):
     planned_items: int | None = None
     dropped_items: dict[str, str] = {}
     incomplete: bool = False
+
+    @property
+    def measured_median_ratio(self) -> float | None:
+        return float("inf") if self.median_ratio_unbounded else self.median_ratio
+
+    @property
+    def median_ratio_text(self) -> str:
+        if self.median_ratio_unbounded:
+            return "unbounded"
+        return (
+            f"{self.median_ratio:.2f}"
+            if self.median_ratio is not None
+            else "unavailable"
+        )
 
 
 class LabelCount(BaseModel):
@@ -2814,6 +2841,7 @@ class CandidateValTable(BaseModel):
 
     rc_id: str
     experiment_memory_id: str
+    evaluation_target: list[EvalTarget] = []
     per_eval: list[PerEvalResult]
     policy_hypotheses: list[PolicyHypothesis] = []
     errors: list[ErrorInfo] = []
@@ -2964,14 +2992,14 @@ class RagConfigRecord(BaseModel):
     """One RAG config this run created, as the run ends
     (`rag_lever.close_rag_configs`). `summary`: its tool, search type,
     chunker, embedding model, reranker and tags, in one line. `attached_by`:
-    the run configs of the task that attach its search tool."""
+    the project run configs that attach its search tool, or None when the scan failed."""
 
     id: str
     tool_id: str
     name: str | None = None
     tool_name: str | None = None
     summary: str = ""
-    attached_by: list[str] = []
+    attached_by: list[str] | None = []
     archived: bool = False
 
 

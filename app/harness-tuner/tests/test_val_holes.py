@@ -126,6 +126,12 @@ async def test_no_winner_stamps_only_the_candidate_with_complete_evidence():
 async def test_a_winner_still_stamps_the_losers_with_complete_evidence():
     ctx = make_ctx()
     _scenario(ctx, 3, holed=("rc_w1-3",))
+    from test_orchestrator import seed_val_win
+
+    seed_val_win(ctx.kiln, "rc_w1-1")
+    ctx.kiln.pending[("eval_1", "rc_w1-2", "val")] = list(
+        ctx.kiln.pending[("eval_1", "rc_base", "val")]
+    )
     ctx.dispatch.queue("promote_best", decision("rc_w1-1"))
 
     assert await orchestrate(ctx, "", timeout_mins=180) == "done"
@@ -760,3 +766,40 @@ async def test_the_side_of_a_val_hole(
     assert table.ineligible
     assert assembly.baseline_side_only == baseline_side_only
     assert assembly.baseline_holed is baseline_holed
+
+
+async def test_a_partial_gate_inventory_keeps_the_known_guard_and_defers_without_drives():
+    from fake_kiln import make_eval
+
+    from kiln_harness_tuner.setup import run_setup
+
+    ctx = make_ctx()
+    seed_baseline(ctx.kiln)
+    seed_active_eval(ctx.kiln)
+    ctx.kiln.evals["guard"] = make_eval("guard", "guard_config")
+    await run_setup(ctx)
+    assert ctx.expected_active_evals == {"eval_1", "guard"}
+    hidden = ctx.kiln.evals.pop("guard")
+    ctx.kiln.eval_load_error_count = 1
+    outcome = ItemOutcome(
+        item=fix_item("w1-1"),
+        status="completed",
+        rc_id="rc_cand",
+        experiment_memory_id="m",
+        result=make_result(),
+        infra_error=None,
+    )
+    candidate = orchestrator.GateCandidate("rc_cand", "m", outcome)
+    for _ in range(HOLED_GATE_LIMIT + 1):
+        result = await orchestrator._assemble_val_tables(ctx, [candidate], "rc_base")
+        assert (
+            result.tables[0].ineligible and "guard" in result.tables[0].errors[0].detail
+        )
+        assert not ctx.kiln.job_invocations
+    ctx.kiln.evals["guard"] = hidden
+    ctx.kiln.eval_load_error_count = 0
+    assert {row["id"] for row, _ in await orchestrator._active_evals(ctx)} == {
+        "eval_1",
+        "guard",
+    }
+    assert not ctx.missing_active_evals

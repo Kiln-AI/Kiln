@@ -85,11 +85,11 @@ DEFAULT_SUMMARY = (
     "  Improve      Quality\n"
     "  Models       keep the task's model (llama-v3p1-8b-instruct on Fireworks AI)\n"
     "  Guidance     none\n"
-    "  Python tools New task tools run as your local account and can access files, credentials and the network. "
-    "Saved tools remain executable in Kiln.\n"
     "  Agents       Claude Code (claude -p) · opus\n"
     "  Limits       $50.00 on the task's model calls · about 12 hours\n"
-    "  Advanced     defaults"
+    "  Advanced     defaults\n"
+    "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+    "Saved tools remain executable in Kiln."
 )
 
 
@@ -259,11 +259,11 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "  Improve      Speed\n"
         "  Models       any model Kiln offers\n"
         '  Guidance     "Keep the output format."\n'
-        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
-        "Saved tools remain executable in Kiln.\n"
         "  Agents       Codex (codex exec) · gpt-6.1-sol\n"
         "  Limits       $20.00 on the task's model calls · about 90 minutes\n"
-        "  Advanced     defaults",
+        "  Advanced     defaults\n"
+        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+        "Saved tools remain executable in Kiln.",
         f"\n{RERUN_HEADING}\n"
         "  kiln-harness-tuner \\\n"
         "    --project-id 424242975950 --task-id 424242783061 \\\n"
@@ -368,8 +368,9 @@ def test_every_question_answered_by_a_flag_is_skipped():
         3,
     )
     assert "  Models       policy policy.json" in summaries(terminal)[0]
-    assert summaries(terminal)[0].endswith(
+    assert (
         "  Advanced     minimum effect 10% · noise check on 3 items per eval"
+        in summaries(terminal)[0].splitlines()
     )
 
 
@@ -423,7 +424,12 @@ def test_change_an_answer_asks_it_again_and_shows_the_summary_again():
     assert (budget.label, budget.columns) == ("Budget", ("$50.00",))
     assert terminal.asked_about("Budget for this run").default == "50"
     assert terminal.asked_about("Time limit (1h, 24h, 45m)").default == "12h"
-    limits = [s.splitlines()[-2] for s in summaries(terminal)]
+    limits = [
+        line
+        for s in summaries(terminal)
+        for line in s.splitlines()
+        if line.startswith("  Limits ")
+    ]
     assert limits == [
         "  Limits       $50.00 on the task's model calls · about 12 hours",
         "  Limits       $5.00 on the task's model calls · about 12 hours",
@@ -450,8 +456,9 @@ def test_the_time_question_says_the_limit_is_approximate_with_no_warning():
     time_step = terminal.transcript.index("step Time: 45 minutes")
     assert not terminal.transcript[time_step + 1].startswith("warn ")
     assert terminal.err == []
-    assert summaries(terminal)[-1].splitlines()[-2] == (
+    assert (
         "  Limits       $50.00 on the task's model calls · about 45 minutes"
+        in summaries(terminal)[-1].splitlines()
     )
     # The rerun command stays exact.
     assert "--timeout-mins 45" in rerun_commands(terminal)[-1]

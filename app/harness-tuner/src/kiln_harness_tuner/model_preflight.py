@@ -275,7 +275,12 @@ def test_input(
 
 async def shortest_train_input(ctx: Ctx) -> dict[str, Any] | None:
     try:
-        inputs = split_inputs(ctx.target.project_path, ctx.target.task_id, "train")
+        inputs = split_inputs(
+            ctx.target.project_path,
+            ctx.target.task_id,
+            "train",
+            frozen_path=ctx.train_set_path,
+        )
     except Exception as exc:  # the test calls are then skipped, with the reason
         logger.warning("model preflight: train inputs unreadable: %r", exc)
         return None

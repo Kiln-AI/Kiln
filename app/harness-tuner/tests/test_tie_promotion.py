@@ -1324,17 +1324,11 @@ def _metrics(reasons: list[str]) -> list[str]:
 
 
 class TestAToolThatTheUsageLeavesOut:
-    def test_rag_gives_a_reason_for_cost_and_for_latency(self):
+    def test_added_rag_withholds_only_cost(self):
         reasons = tie.unmeasured_reasons([unmeasured.RAG])
-        assert _metrics(reasons) == ["cost", "latency"]
-        assert all("adds or replaces a RAG tool" in r for r in reasons)
-
-    def test_one_reason_for_each_metric_and_none_with_no_lever(self):
+        assert _metrics(reasons) == ["cost"]
+        assert "adds or replaces a RAG tool" in reasons[0]
         assert tie.unmeasured_reasons([]) == []
-        reasons = tie.unmeasured_reasons([unmeasured.RAG, unmeasured.SUB_AGENT])
-        assert _metrics(reasons) == ["cost", "latency"]
-        (latency,) = tie.unmeasured_reasons([unmeasured.SUB_AGENT])
-        assert latency.startswith("latency: latency not measured")
 
 
 async def test_a_keep_candidate_that_adds_a_rag_tool_is_not_a_tie():
@@ -1347,9 +1341,154 @@ async def test_a_keep_candidate_that_adds_a_rag_tool_is_not_a_tie():
     assert await _settle_tie(ctx, [], [_keep_table()], "rc_base", decision) is decision
     (check,) = _events(ctx, "tie_check")
     assert check["not_worse"] is False
-    assert _metrics(check["reasons"]) == ["cost", "latency"]
+    assert _metrics(check["reasons"]) == ["cost"]
     assert all("RAG" in r for r in check["reasons"])
     assert ctx.kiln.run_posts == []
+
+
+@pytest.mark.parametrize("complete_cost", [True, False])
+async def test_added_sub_agent_can_win_on_a_tie_with_complete_paired_metrics(
+    tmp_path, complete_cost
+):
+    from test_sub_agents import _run, _sub_agent_arm, _tool_message
+
+    ctx = _sub_agent_arm(tmp_path, called=True)
+
+    def drive(body):
+        candidate = body["task_run_config_id"] == "rc_new"
+        usage = {"cost": 0.004} if complete_cost else None
+        run = (
+            _run(_tool_message(usage=usage), cost=0.01)
+            if candidate
+            else _run(cost=0.05)
+        )
+        run["usage"]["subject_elapsed_ms"] = 100 if candidate else 200
+        return run
+
+    ctx.kiln.run_handler = drive
+    table = _keep_table().model_copy(update={"rc_id": "rc_new"})
+    decision = await _settle_tie(ctx, [], [table], "rc_base", _no_winner())
+    assert table.latency.clearly_faster
+    assert bool(decision.winner_rc_id) is complete_cost
+    assert table.tie.not_worse is complete_cost
+
+
+@pytest.mark.parametrize(
+    "graph", ["nested", "wrapper", "unknown_candidate", "unknown_parent", "shared"]
+)
+async def test_reachable_retrieval_controls_tie_cost_and_preserves_elapsed_speed(
+    tmp_path, graph
+):
+    from test_sub_agents import (
+        SERVER,
+        SUB_RC,
+        SUB_RUN,
+        SUB_TASK,
+        _run,
+        _sub_agent_arm,
+        _tool_message,
+    )
+
+    from kiln_harness_tuner.analysis import ScoreSpec
+    from kiln_harness_tuner.orchestrator import _speed_val_pass
+
+    ctx = _sub_agent_arm(tmp_path, called=True)
+    wrapper = "kiln_tool::code::search_wrapper"
+    ctx.kiln.code_tools = [{"id": "search_wrapper", "tool_allowlist": [RAG_TOOL]}]
+    ctx.kiln.add_sub_agent(
+        SERVER, SUB_TASK, SUB_RC, tools=[wrapper if graph == "wrapper" else RAG_TOOL]
+    )
+    if graph == "unknown_candidate":
+        ctx.kiln.sub_tasks[SUB_TASK]["run_configs"] = []
+    if graph in ("unknown_parent", "shared"):
+        baseline_tools = (
+            ["kiln_tool::code::missing"] if graph == "unknown_parent" else [RAG_TOOL]
+        )
+        ctx.kiln.run_configs[0]["run_config_properties"]["tools_config"] = {
+            "tools": baseline_tools
+        }
+
+    ctx.kiln.task_runs[SUB_RUN]["trace"] = [
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "s",
+                    "type": "function",
+                    "function": {"name": "search", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": "s", "content": "retrieved document"},
+    ]
+
+    def drive(body):
+        candidate = body["task_run_config_id"] == "rc_new"
+        run = (
+            _run(_tool_message(usage={"cost": 0.004}), cost=0.01)
+            if candidate
+            else _run(cost=0.05)
+        )
+        run["usage"]["subject_elapsed_ms"] = 100 if candidate else 200
+        return run
+
+    ctx.kiln.run_handler = drive
+    table = _keep_table().model_copy(update={"rc_id": "rc_new"})
+    decision = await _settle_tie(ctx, [], [table], "rc_base", _no_winner())
+    if graph == "shared":
+        assert decision.winner_rc_id == "rc_new"
+    else:
+        assert decision.winner_rc_id is None
+        assert not ctx.kiln.run_posts
+        assert _metrics(table.tie.reasons) == ["cost"]
+        assert (
+            "could not be verified" if graph.startswith("unknown") else "RAG"
+        ) in table.tie.reasons[0]
+        await _speed_val_pass(ctx, [table], "rc_base")
+    assert table.latency.clearly_faster
+    assert (table.cost is not None) == (graph == "shared")
+
+    def stored(rc):
+        run = drive({"task_run_config_id": rc})
+        return [
+            {
+                **make_run(str(i), accuracy=1),
+                "task_run_config_id": rc,
+                "task_run_usage": run["usage"],
+                "task_run_trace": run["trace"],
+            }
+            for i in range(8)
+        ]
+
+    rows, holes = await ctx.analyzer.compare_rows(
+        eval_id="eval_1",
+        specs=[
+            ScoreSpec(key="accuracy", type="pass_fail", direction="higher_is_better")
+        ],
+        candidate_runs=stored("rc_new"),
+        baseline_runs=stored("rc_base"),
+        baseline_rc_id="rc_base",
+        compared_to="parent",
+        split="val",
+    )
+    assert not holes and rows[0].latency.n_items == 8
+    assert (rows[0].cost is not None) == (graph == "shared")
+
+
+async def test_cost_objective_stops_before_driving_new_retrieval_in_a_sub_agent(
+    tmp_path,
+):
+    from test_sub_agents import BASELINE, SERVER, SUB_RC, SUB_TASK, _sub_agent_arm
+
+    from kiln_harness_tuner.items import execute_plan_item
+
+    ctx = _sub_agent_arm(tmp_path, called=True)
+    ctx.kiln.add_sub_agent(SERVER, SUB_TASK, SUB_RC, tools=[RAG_TOOL])
+    ctx.objective = "cost"
+    outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+    assert outcome.status == "dead_end"
+    assert "cannot win on cost" in _events(ctx, "not_measured")[0]["line"]
+    assert not ctx.kiln.run_posts
 
 
 async def test_a_rag_tool_that_the_baseline_has_too_is_not_a_reason():

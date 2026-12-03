@@ -110,11 +110,7 @@ from kiln_harness_tuner.stop_rules import (
     merge_rules,
     noise_flip_rate,
 )
-from kiln_harness_tuner.sub_agents import (
-    read_sub_agent_reach,
-    sub_agent_tool_ids,
-    tool_ids_of,
-)
+from kiln_harness_tuner.sub_agents import sub_agent_tool_ids
 from kiln_harness_tuner.trainset import TrainSet
 from kiln_harness_tuner.trainset import compute as compute_train_set
 
@@ -910,9 +906,10 @@ def probe_train_inputs(ctx: Ctx) -> list[ProbeTrainInput]:
     A fixed sample across the active evals' train splits."""
     try:
         train = compute_train_set(Path(ctx.target.project_path), ctx.target.task_id)
+        frozen = TrainSet.load(ctx.train_set_path) if ctx.train_set_path else train
         samples: dict[str, ProbeTrainInput] = {}
         for eval_id, item_ids in sorted(train.per_eval.items()):
-            for item_id in item_ids & train.eval_inputs:
+            for item_id in item_ids & train.eval_inputs & frozen.eval_inputs:
                 samples.setdefault(
                     item_id, ProbeTrainInput(id=item_id, eval_id=eval_id)
                 )
@@ -948,16 +945,9 @@ async def _is_model_swap(ctx: Ctx, parent_rc_id: str, rc_id: str) -> bool:
     return any(parent.get(k) != child.get(k) for k in SWAP_KEYS)
 
 
-# What an arm's record says when it has no timing drives and its run
-# config, or its parent's, attaches a sub-agent. The latency of a run never
-# holds a sub-agent's time, and its cost holds a sub-agent's only when Kiln
-# wrote that usage in the run (`kiln_harness_tuner.sub_agents`).
-SUB_AGENT_NOT_MEASURED_NOTE = (
-    unmeasured.SUB_AGENT.line.replace("{", "{{").replace("}", "}}")
-    + ": a run config of this comparison attaches the sub-agent tool(s)"
-    " {tools}. A row has a cost only when each of its runs holds the usage"
-    " of each sub-agent call: with no cost on a row, the cost is not"
-    " measured either"
+SUB_AGENT_COVERAGE_NOTE = (
+    "This comparison attaches sub-agent tools ({tools}). Tool elapsed time requires"
+    " subject_elapsed_ms, and cost requires usage for each sub-agent call."
 )
 
 
@@ -969,31 +959,6 @@ async def _sub_agent_tools(ctx: Ctx, rc_id: str) -> tuple[str, ...]:
     except Exception as exc:
         ctx.log.event("sub_agent_check_unavailable", rc_id=rc_id, error=repr(exc)[:200])
         return ()
-
-
-async def adds_sub_agent(ctx: Ctx, parent_rc_id: str, rc_id: str) -> bool:
-    """Can the arm call a sub-agent that its parent cannot: a new
-    `kiln_task::` tool, or a new code tool whose allowlist reaches one
-    (`sub_agents.read_sub_agent_reach`)? A run config whose tools cannot be
-    read counts as yes when the arm adds a tool: the rule then fails
-    closed."""
-    try:
-        parent_props = await rc_props(ctx, parent_rc_id)
-        child_props = await rc_props(ctx, rc_id)
-        parent = await read_sub_agent_reach(
-            ctx.kiln.call, ctx.target.project_id, parent_props
-        )
-        child = await read_sub_agent_reach(
-            ctx.kiln.call, ctx.target.project_id, child_props
-        )
-    except Exception as exc:
-        ctx.log.event("sub_agent_check_unavailable", rc_id=rc_id, error=repr(exc)[:200])
-        return True
-    if not child.known:
-        return bool(set(tool_ids_of(child_props)) - set(tool_ids_of(parent_props)))
-    return bool(child.names - parent.names) or bool(
-        set(child.direct.values()) - set(parent.direct.values())
-    )
 
 
 async def _changes_sub_agents(ctx: Ctx, parent_rc_id: str, rc_id: str) -> bool:
@@ -1126,22 +1091,13 @@ async def _execute_plan_item(
         if isinstance(rag, ItemOutcome):
             return rag
 
-    # A lever whose work a run's usage leaves out (`unmeasured`): RAG
-    # (cost and latency) and a sub-agent (latency). Under speed or cost an
-    # arm that adds or replaces one, and whose lever leaves out the
-    # objective's metric, cannot win: it ends before any train spend.
-    if is_efficiency(ctx.objective):
-        left_out = [
-            *([unmeasured.RAG] if rag is not None else []),
-            *(
-                [unmeasured.SUB_AGENT]
-                if await adds_sub_agent(ctx, parent_rc_id, rc_id)
-                else []
-            ),
-        ]
-        ends = unmeasured.ends_arm(ctx.objective, left_out)
-        if ends is not None:
-            return await _not_measured_end(ctx, item, exp_mem, ends, rc_id=rc_id)
+    retrieval_reason = await rag_lever.saved_cost_reason(
+        ctx.kiln.call, ctx.target.project_id, ctx.target.task_id, parent_rc_id, rc_id
+    )
+    if retrieval_reason and unmeasured.RAG.decides(ctx.objective):
+        return await _not_measured_end(
+            ctx, item, exp_mem, rc_id=rc_id, retrieval_reason=retrieval_reason
+        )
     # Promotion on a tie (`kiln_harness_tuner.tie`): the technique document
     # that the plan and the build named, read by code. An arm whose technique
     # says "Keep it." need not show a gain to reach the val gate.
@@ -1247,6 +1203,10 @@ async def _execute_plan_item(
         bundle.latency = measurement.latency  # the engine's paired timing
         bundle.cost = measurement.cost
     bundle.label_spreads = await _label_spreads(ctx, item, rc_id, parent_rc_id, bundle)
+    if retrieval_reason:
+        bundle.cost = None
+        for row in bundle.per_eval:
+            row.cost = None
     ctx.log.event(
         "arm_results",
         item_id=item.id,
@@ -1284,19 +1244,10 @@ async def _execute_plan_item(
         )
         if sub_tools:
             measurement_notes.append(
-                SUB_AGENT_NOT_MEASURED_NOTE.format(tools=", ".join(sub_tools))
+                SUB_AGENT_COVERAGE_NOTE.format(tools=", ".join(sub_tools))
             )
-    if rag is not None:
-        # The joined rule (`unmeasured`), under quality: the arm adds or
-        # replaces a RAG tool, so its cost and latency leave out each
-        # search. The rows and the bundle carry no such number, as for a
-        # sub-agent, and the record says why.
-        bundle.latency = bundle.cost = None
-        for row in bundle.per_eval:
-            row.latency = row.cost = None
-        measurement_notes.append(
-            f"{unmeasured.RAG.line}: the arm adds or replaces a RAG tool"
-        )
+    if retrieval_reason and retrieval_reason not in measurement_notes:
+        measurement_notes.append(retrieval_reason)
 
     # `successful` is the ticket into the val gate, and the code
     # rule is its floor — the analyzer keeps its interpretation and may veto,
@@ -1639,15 +1590,14 @@ async def _not_measured_end(
     ctx: Ctx,
     item: ExperimentItem,
     exp_mem: str,
-    lever: unmeasured.Unmeasured,
     *,
     rc_id: str,
+    retrieval_reason: str,
 ) -> ItemOutcome:
-    """End an arm on the joined "not measured" rule (`unmeasured`): a dead
-    end before any train spend, with the same wording for each lever. One
-    `not_measured` event names the lever. The RAG lever also keeps its own
-    `rag` event."""
-    reason = f"{lever.end_reason} (objective {ctx.objective})"
+    """Record the retrieval cost exclusion before buying any train drives."""
+    lever = unmeasured.RAG
+    detail = lever.end_reason if retrieval_reason == lever.line else retrieval_reason
+    reason = f"{detail} (objective {ctx.objective})"
     ctx.log.event(
         "not_measured",
         item_id=item.id,
@@ -1656,16 +1606,9 @@ async def _not_measured_end(
         objective=ctx.objective,
         line=f"{lever.lever} {rc_id}: {reason}",
     )
-    if lever is unmeasured.RAG:
-        return await _rag_dead_end(
-            ctx, item, exp_mem, reason, rc_id=rc_id, status="not_measured"
-        )
-    reason = f"sub-agent: {reason}"
-    await _experiment_write(
-        ctx, item.id, "mark_dead_end", ctx.memory.mark_dead_end(exp_mem, reason[:200])
+    return await _rag_dead_end(
+        ctx, item, exp_mem, reason, rc_id=rc_id, status="not_measured"
     )
-    ctx.log.event("item_detail", item_id=item.id, detail=f"dead end: {reason}")
-    return _outcome(item, "dead_end", rc_id=rc_id, experiment_memory_id=exp_mem)
 
 
 async def _rag_unchecked(

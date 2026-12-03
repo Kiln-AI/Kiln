@@ -269,6 +269,7 @@ class RouteKiln:
         *,
         timeout_secs: float | None = None,
         retries: bool | None = None,
+        role: str | None = None,
     ) -> Any:
         self.calls.append(
             KilnCall(method, url_path, query_params, body, timeout_secs, retries)

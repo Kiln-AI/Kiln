@@ -309,6 +309,7 @@ def check_commands(
 
 def check_measurement_and_knowledge(tool: Tool, tmp: Path, env: dict[str, str]) -> None:
     probe = """
+from importlib.metadata import version
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -318,6 +319,7 @@ from kiln_harness_tuner.tie import agreed_stance, knowledge_of
 from kiln_harness_tuner.smells.detectors import DETECTORS
 from kiln_mcp_server.skill_checks.knowledge_schema import default_root
 
+assert kiln_harness_tuner.__version__ == version("kiln-harness-tuner")
 for package in (kiln_ai, kiln_server, kiln_mcp_server, kiln_harness_tuner):
     assert Path(package.__file__).resolve().is_relative_to(sys.prefix), package
 knowledge = knowledge_of(SimpleNamespace())

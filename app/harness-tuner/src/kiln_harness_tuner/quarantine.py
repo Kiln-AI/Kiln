@@ -454,7 +454,12 @@ def heldout_item_ids(project_root: Path, task_id: str) -> frozenset[str]:
     ids: set[str] = set()
     for task_dir in task_dirs(project_root, task_id):
         member, _loaded = membership(task_dir)
-        ids.update(item_id for _source, item_id in member.heldout)
+        ids.update(
+            item_id
+            for _source, item_id in member.heldout
+            | member.overlap
+            | member.tagged_heldout
+        )
     return frozenset(ids)
 
 

@@ -47,6 +47,7 @@ async def role_analyzer(ctx: Ctx, host: str, profile: str) -> AsyncIterator[Anal
             client, project_id=ctx.target.project_id, task_id=ctx.target.task_id
         )
         analyzer.heldout_ids = ctx.analyzer.heldout_ids
+        analyzer.train_visibility = ctx.analyzer.train_visibility
         yield analyzer
 
 

@@ -41,9 +41,9 @@ place as before and never adds a sub-agent's usage itself. It trusts the
 cost of a run only when each tool message that answers a call of a
 sub-agent, or of a code tool that can call one, has that key.
 
-**Latency.** `usage.total_llm_latency_ms` is the time of the run's own
-model calls, on every Kiln. The time of a sub-agent is never in it, so the
-latency of a run that calls a sub-agent is never measured.
+**Latency.** `usage.subject_elapsed_ms` includes time spent executing tools
+and sub-agents. On records carrying only provider latency, a tool call
+leaves the subject's elapsed time unknown.
 
 A run config with a drive whose latency or cost is not measured has no
 value of that metric, on any item: no comparison of it gives a verdict.
@@ -52,7 +52,8 @@ value of that metric, on any item: no comparison of it gives a verdict.
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
@@ -245,72 +246,76 @@ async def read_sub_agent_tree(
 # ---- the owner's tool lock ----
 
 
-async def sub_agent_props_lock_refusal(
-    call: Call, project_id: str, lock: ToolLock, props: Any
-) -> str | None:
-    """Why a sub-agent with these run-config properties breaks the owner's
-    tool lock (`restrictions.ToolLock`), or None: it attaches a locked tool,
-    or a code tool whose allowlist names one. The subject model could then
-    call the locked tool through the sub-agent, as through a wrapper. A code
-    tool that cannot be read is refused: the lock is never skipped."""
-    if not lock or lock.broken is not None:
-        return None  # `ToolLock.dropped` refuses a broken lock first
-    tools = tool_ids_of(props)
-    called = [tool for tool in lock.locked if tool in tools]
-    if called:
-        return (
-            f"the owner locked {', '.join(called)}: a sub-agent may not call"
-            " it. A candidate may not move or copy a locked tool into a"
-            " sub-agent"
-        )
-    for tool_id in tools:
-        if not tool_id.startswith(CODE_TOOL):
+def verified_tool_ids(props: Any) -> tuple[str, ...]:
+    if not isinstance(props, dict):
+        raise ValueError("Could not verify saved run config properties.")
+    if props.get("type") == "mcp":
+        ref = props.get("tool_reference")
+        if not isinstance(ref, dict) or not isinstance(ref.get("tool_id"), str):
+            raise ValueError("Could not verify the pinned MCP tool.")
+        return (ref["tool_id"],)
+    config = props.get("tools_config")
+    if config is None:
+        return ()
+    tools = config.get("tools") if isinstance(config, dict) else None
+    if not isinstance(tools, list) or not all(
+        isinstance(tool, str) and tool for tool in tools
+    ):
+        raise ValueError("Could not verify the saved tool IDs.")
+    return tuple(tools)
+
+
+async def reachable_tool_paths(
+    call: Call, project_id: str, tools: Sequence[str], *, expand_agents: bool
+) -> AsyncIterator[tuple[str, ...]]:
+    paths = [(tool,) for tool in tools]
+    seen: set[str] = set()
+    while paths:
+        path = paths.pop()
+        tool = path[-1]
+        if tool in seen:
             continue
-        path = f"/api/projects/{project_id}/code_tools/{tool_id[len(CODE_TOOL) :]}"
-        try:
-            row = await call("GET", path)
-        except KilnError as exc:
-            return f"code tool {tool_id} could not be read ({exc})"
-        wraps = lock.wraps(row.get("tool_allowlist") if isinstance(row, dict) else None)
-        if wraps is not None:
-            return f"code tool {tool_id}: {wraps}"
-    return None
+        seen.add(tool)
+        yield path
+        if tool.startswith(CODE_TOOL):
+            record_id = tool.removeprefix(CODE_TOOL)
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", record_id):
+                raise ValueError("Invalid code-tool record ID.")
+            row = await call(
+                "GET", f"/api/projects/{project_id}/code_tools/{record_id}"
+            )
+            children = row.get("tool_allowlist") if isinstance(row, dict) else None
+            if not isinstance(children, list) or not all(
+                isinstance(c, str) for c in children
+            ):
+                raise ValueError(f"Could not verify the allowlist of {tool}")
+        elif expand_agents and tool.startswith(KILN_TASK_TOOL_PREFIX):
+            sub = await read_sub_agent(call, project_id, tool, with_task=False)
+            if sub is None or sub.run_config is None or not sub.properties:
+                raise ValueError(f"Could not verify the pinned run config of {tool}")
+            children = verified_tool_ids(sub.properties)
+        else:
+            continue
+        paths.extend((*path, child) for child in children)
 
 
-async def sub_agent_lock_refusal(
-    call: Call, project_id: str, lock: ToolLock, tool_ids: Sequence[str]
+async def wrapped_tool_lock_refusal(
+    call: Call, project_id: str, lock: ToolLock, tools: Sequence[str]
 ) -> str | None:
-    """Why the sub-agents among `tool_ids` break the owner's tool lock, or
-    None. A sub-agent that the baseline attached at the start is not new,
-    as for a code tool. Each new one, and each sub-agent of it,
-    `MAX_USAGE_DEPTH` levels down, is checked with
-    `sub_agent_props_lock_refusal`. A tool that cannot be read is refused."""
-    if not lock or lock.broken is not None:
+    """New wrappers and pinned agents must respect the owner's lock at every depth."""
+    if not lock:
         return None
     new = [
-        t
-        for t in dict.fromkeys(tool_ids)
-        if t.startswith(KILN_TASK_TOOL_PREFIX) and t not in lock.baseline_tools
+        tool
+        for tool in tools
+        if tool not in lock.baseline_tools
+        and tool.startswith((CODE_TOOL, KILN_TASK_TOOL_PREFIX))
     ]
-    if not new:
-        return None
-    try:
-        tree = await read_sub_agent_tree(
-            call, project_id, {"tools_config": {"tools": new}}, with_task=False
-        )
-    except KilnError as exc:
-        return (
-            f"the sub-agent tool(s) {', '.join(new)} could not be read ({exc}),"
-            " so the tool lock cannot be checked"
-        )
-    for tool_id, sub in tree.items():
-        if sub is None:
-            return f"{tool_id} could not be read, so the tool lock cannot be checked"
-        refusal = await sub_agent_props_lock_refusal(
-            call, project_id, lock, sub.properties
-        )
-        if refusal is not None:
-            return f"sub-agent tool {tool_id}: {refusal}"
+    async for path in reachable_tool_paths(call, project_id, new, expand_agents=True):
+        if len(path) > 1 and path[-1] in lock.locked:
+            if path[0].startswith(KILN_TASK_TOOL_PREFIX):
+                return f"the owner locked {path[-1]}: a sub-agent may not call it via {' -> '.join(path)}"
+            return f"{' -> '.join(path)}: {lock.wraps([path[-1]])}"
     return None
 
 
@@ -394,6 +399,7 @@ class SubAgentReach:
     direct: Mapping[str, str] = field(default_factory=dict)
     via_code: frozenset[str] = frozenset()
     known: bool = True
+    has_tools: bool = False
 
     @property
     def names(self) -> frozenset[str]:
@@ -454,7 +460,7 @@ async def read_sub_agent_reach(
                     via_code.add(name)
         except KilnError:
             known = False
-    return SubAgentReach(direct, frozenset(via_code), known)
+    return SubAgentReach(direct, frozenset(via_code), known, bool(tool_ids_of(props)))
 
 
 async def rc_reach(
@@ -588,10 +594,7 @@ def calls_by_tool(
 
 # What a number is called when it is withheld, and why. A run config with
 # one such drive has no value of that metric, on any item.
-LATENCY_NOT_MEASURED = (
-    "not measured: a drive of this run config calls a sub-agent, and the"
-    " latency of a run leaves the sub-agent's time out"
-)
+LATENCY_NOT_MEASURED = "not measured: a drive may call a tool or sub-agent, and has no elapsed subject timing"
 
 
 def calls_a_sub_agent(run: Mapping[str, Any], reach: SubAgentReach = NO_REACH) -> bool:
@@ -601,28 +604,17 @@ def calls_a_sub_agent(run: Mapping[str, Any], reach: SubAgentReach = NO_REACH) -
 
 
 def latency_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
-    """Is the run's latency the latency of the whole request?
-    `usage.total_llm_latency_ms` is the time of the run's own model calls,
-    on every Kiln, and Kiln stores no wall-clock time of a run. So it is
-    not, when the run may have called a sub-agent: a tool message with
-    `kiln_task_tool_data` or with `usage` (a tool that spent on models), a
-    call of a tool that `reach` names (a failed sub-agent call leaves only
-    that), a run of a run config whose tools could not be read, or a run
-    with no trace of a run config that can call one."""
-    if calls_no_tool(run):
+    """Provider-only timing is usable for a legacy run only when no tool ran."""
+    usage = run.get("task_run_usage") or run.get("usage")
+    if (
+        isinstance(usage, Mapping)
+        and isinstance(usage.get("subject_elapsed_ms"), (float, int))
+        and usage["subject_elapsed_ms"] > 0
+    ):
         return True
-    trace = _trace_of(run)
-    if trace is None or not reach.known:
-        return not reach.reaches
-    names = reach.names
-    for message in trace:
-        if not isinstance(message, Mapping):
-            continue
-        if message.get("role") == "tool" and (
-            isinstance(message.get(TOOL_DATA_KEY), str) or _usage_of(message)
-        ):
-            return False
-    return not any(name in names for name in _called(trace).values())
+    if _trace_of(run) is not None:
+        return calls_no_tool(run)
+    return not reach.has_tools and not reach.reaches
 
 
 def cost_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
@@ -661,16 +653,14 @@ def cost_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
 
 
 def not_measured_note(who: str, metrics: Sequence[str]) -> str:
-    """The line for a comparison that has no verdict: "cost and latency
-    not measured: the drives of the candidate call a sub-agent, …"."""
+    """Explain a missing request metric using only the arm and measurement category."""
     why = []
     if "latency" in metrics:
-        why.append("the latency of a run leaves the sub-agent's time out")
+        why.append("lack elapsed timing for tool execution")
     if "cost" in metrics:
-        why.append("the runs do not hold the sub-agent's usage")
+        why.append("lack complete sub-agent usage")
     return (
-        f"{' and '.join(metrics)} not measured: the drives of {who} call a"
-        f" sub-agent, and {', and '.join(why)}"
+        f"{' and '.join(metrics)} not measured: the drives of {who} {' and '.join(why)}"
     )
 
 
@@ -690,6 +680,7 @@ class SubAgentUsage:
     latency_ms: float = 0.0
     usage: dict[str, Any] | None = None
     in_run_usage: bool = True
+    elapsed_measured: bool = False
 
     @property
     def note(self) -> str:
@@ -715,7 +706,9 @@ class SubAgentUsage:
             if self.in_run_usage
             else "; it is not in `usage`"
         )
-        return text + ". The latency in `usage` never includes a sub-agent's time"
+        if self.elapsed_measured:
+            return text + ". Subject elapsed time includes the sub-agent call."
+        return text + ". Provider-only latency omits the sub-agent call."
 
 
 def lower_bound_note(metrics: Sequence[str]) -> str:
@@ -739,11 +732,15 @@ def usage_line(infos: Sequence[SubAgentUsage], drives: int) -> str:
         return ""
     head = f"{len(infos)} of {max(drives, len(infos))} drives call a sub-agent"
     counted = all(i.in_run_usage for i in infos)
-    state = (
-        "latency not measured, cost includes the sub-agent"
-        if counted
-        else "latency and cost not measured"
-    )
+    if all(i.elapsed_measured for i in infos):
+        state = "elapsed time includes the sub-agent"
+        state += ", cost includes the sub-agent" if counted else ", cost not measured"
+    else:
+        state = (
+            "latency not measured, cost includes the sub-agent"
+            if counted
+            else "latency and cost not measured"
+        )
     read = [i for i in infos if i.unread < i.calls]
     if not read:
         return f"{head}: {state} (the sub-agent's calls have no usage record)"
@@ -827,4 +824,5 @@ async def read_sub_agent_usage(
         latency_ms=latency,
         usage=summed or None,
         in_run_usage=cost_measured(run, reach),
+        elapsed_measured=latency_measured(run, reach),
     )

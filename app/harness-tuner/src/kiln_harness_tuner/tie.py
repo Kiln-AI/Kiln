@@ -53,14 +53,11 @@ from kiln_harness_tuner.schemas import (
     LatencyComparison,
     PerEvalResult,
     StopRule,
-    score_json_key,
 )
 from kiln_harness_tuner.unmeasured import Unmeasured
 
-# How many promotions on a tie one run makes. Each "not worse" test can miss
-# a small loss, and a chain of ties could add such losses with no eval
-# evidence. With a limit of one, no chain exists inside a run. A higher limit
-# needs the floor of the functional spec, section 8.
+# A non-inferiority check can miss a small loss. A single tie promotion
+# prevents those losses from accumulating across a chain in the same run.
 MAX_TIE_PROMOTIONS = 1
 
 # A paired cost or latency comparison is "not worse" only when its per-item
@@ -318,7 +315,7 @@ def clearly_worse(comparison: LatencyComparison) -> bool:
         comparison.slower_items > comparison.faster_items
         and comparison.sign_test_p is not None
         and comparison.sign_test_p < WORSE_ALPHA
-        and (comparison.median_ratio or 0.0) > 1.0
+        and (comparison.measured_median_ratio or 0.0) > 1.0
     )
 
 
@@ -349,18 +346,18 @@ def metric_reasons(name: str, comparison: LatencyComparison | None) -> list[str]
     3. its per-item median ratio is at most 1 + `TIE_RATIO_BAND`."""
     if comparison is None or comparison.method != "paired_drive":
         return [f"{name}: no paired comparison on val"]
-    if comparison.incomplete or comparison.median_ratio is None:
+    if comparison.incomplete or comparison.measured_median_ratio is None:
         return [f"{name}: the paired comparison is incomplete ({comparison.note})"]
     reasons: list[str] = []
     if clearly_worse(comparison):
         reasons.append(
             f"{name}: clearly worse on val ({comparison.slower_items} items worse,"
             f" {comparison.faster_items} better, median ratio"
-            f" {comparison.median_ratio:.2f})"
+            f" {comparison.median_ratio_text})"
         )
-    elif comparison.median_ratio > 1.0 + TIE_RATIO_BAND + 1e-9:
+    elif comparison.measured_median_ratio > 1.0 + TIE_RATIO_BAND + 1e-9:
         reasons.append(
-            f"{name}: median ratio {comparison.median_ratio:.2f} is above"
+            f"{name}: median ratio {comparison.median_ratio_text} is above"
             f" {1.0 + TIE_RATIO_BAND:.2f}"
         )
     return reasons
@@ -394,15 +391,7 @@ def train_verdict(
     if primary is None:
         reasons.append("item names no evaluation target")
     else:
-        wanted = (
-            None
-            if primary.scores is None
-            else {score_json_key(s) for s in primary.scores}
-        )
-        if not any(
-            r.eval_id == primary.eval_id and (wanted is None or r.score_key in wanted)
-            for r in rows
-        ):
+        if not any(primary.matches(r.eval_id, r.score_key) for r in rows):
             reasons.append(
                 f"primary target {primary.eval_id} has no measured row (hole)"
             )
@@ -441,7 +430,11 @@ def tie_rule_text(technique_id: str) -> str:
 
 
 def _ratio(comparison: LatencyComparison | None) -> float:
-    return comparison.median_ratio if comparison and comparison.median_ratio else 9.9
+    return (
+        comparison.measured_median_ratio
+        if comparison and comparison.measured_median_ratio is not None
+        else 9.9
+    )
 
 
 def pick_winner(
@@ -462,10 +455,10 @@ def pick_winner(
 
 
 def _ratio_text(name: str, comparison: LatencyComparison | None) -> str:
-    if comparison is None or comparison.median_ratio is None:
+    if comparison is None or comparison.measured_median_ratio is None:
         return f"{name} not compared"
     return (
-        f"{name} x{comparison.median_ratio:.2f} (per-item median,"
+        f"{name} x{comparison.median_ratio_text} (per-item median,"
         f" {comparison.n_items} paired items)"
     )
 

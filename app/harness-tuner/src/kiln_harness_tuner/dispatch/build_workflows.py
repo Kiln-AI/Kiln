@@ -5,7 +5,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from kiln_ai.utils.usage import MessageUsage
 
 from pydantic import BaseModel
 
@@ -40,7 +45,10 @@ def allowed_workflows(job: str) -> tuple[str, ...]:
 
 
 async def apply_workflow(
-    job: str, tools: BuildWorkflows, req: m.WorkflowRequest
+    job: str,
+    tools: BuildWorkflows,
+    req: m.WorkflowRequest,
+    book_usage: Callable[[MessageUsage], None] | None = None,
 ) -> BaseModel:
     if req.workflow not in allowed_workflows(job):
         raise LeverError(f"{job} cannot request {req.workflow}")
@@ -65,6 +73,8 @@ async def apply_workflow(
                 run_id=tools.s.run_dir.name,
                 lock=tools.s.tool_lock,
                 call=tools.call,
+                before_sample=tools.before_write,
+                book_usage=book_usage,
             )
             tools.s.record(result.tool_id, "code_tool", "")
             return result
@@ -79,6 +89,7 @@ class RunWorkflows:
 
     def __init__(self) -> None:
         self._lock = asyncio.Lock()
+        self.book_sample_usage: Callable[[MessageUsage], None] | None = None
 
     async def execute(
         self,
@@ -128,11 +139,24 @@ class RunWorkflows:
                                 "This creation is incomplete. Check this run's created objects before retrying."
                             )
                         return value
-                    receipt.touch(exist_ok=False)
+                    started = False
+
+                    def before_write() -> None:
+                        nonlocal started
+                        if not started:
+                            receipt.touch(exist_ok=False)
+                            started = True
+
+                    tools = BuildWorkflows(client.call, state, before_write)
                     try:
-                        result = await apply_workflow(job, tools, req)
+                        result = await apply_workflow(
+                            job, tools, req, self.book_sample_usage
+                        )
                     except (ValueError, KilnError, OSError) as exc:
-                        receipt.write_text(json.dumps({"error": str(exc)}))
+                        if started:
+                            temp = receipt.with_suffix(".tmp")
+                            temp.write_text(json.dumps({"error": str(exc)}))
+                            temp.replace(receipt)
                         raise
                     result_json = result.model_dump_json()
                     temp = receipt.with_suffix(".tmp")

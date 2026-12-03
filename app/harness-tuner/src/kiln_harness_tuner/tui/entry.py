@@ -219,6 +219,7 @@ class _AppRun:
             progress=lambda: cli._RUN_PROGRESS,
             uninterruptible=lambda: self.terminal.copying_demo,
             lookup_names=run_config_rows,
+            interactive=self.terminal.interactive,
         )
         app = TunerApp(
             session,

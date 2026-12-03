@@ -21,8 +21,8 @@ output schema, in every output mode), produce output on the longest inputs.
 Train items are read from the project ON DISK (the studio server has no
 eval-input listing route): `<project>/tasks/<task_id> - */eval_inputs/*/
 eval_input.kiln`, filtered by the tag an active eval's train split names.
-A multi-turn input, or one with an `openenv_reset`, is driven through an eval
-job (`kiln_harness_tuner.job_drives`); every other input through `POST …/run`.
+Each selected input is driven through a judge-free train job with the same
+subject access as the probe agent.
 """
 
 from __future__ import annotations
@@ -30,14 +30,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Any
 
+from kiln_harness_tuner.job_drives import EvalJobDriver, eval_of_input, probe_driver
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.kiln_names import agent_provenance, kiln_name
-from kiln_harness_tuner.latency import latency_of_task_run, run_output
 from kiln_harness_tuner.native_lever_models import PythonToolBuild
 from kiln_harness_tuner.output_modes import MODES, server_default
 from kiln_harness_tuner.provider_errors import (
@@ -52,6 +53,7 @@ from kiln_harness_tuner.schemas import (
     ProbeItem,
     ProbeResult,
 )
+from kiln_harness_tuner.trainset import TrainSet, eligible_records
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx
@@ -77,7 +79,6 @@ PROBE_SKILL_BODY = (
 PROBE_TOOL_CODE = (
     'def run():\n    return "Checklist: follow the task instructions exactly."\n'
 )
-DRIVE_TIMEOUT_SECS = 600.0
 MAX_CONCURRENT_DRIVES = 3
 _RATIO = 1.5
 # A moved count is not a quality verdict (reading "fewer reasoning chars" as
@@ -108,33 +109,19 @@ def _name(text: str, limit: int = 60) -> str:
 # ---------------------------------------------------------------- inputs
 
 
-def _task_dirs(project_path: str, task_id: str) -> list[Path]:
-    return sorted(
-        p for p in Path(project_path).glob(f"tasks/{task_id} - *") if p.is_dir()
-    )
-
-
 def load_train_inputs(
-    project_path: str, task_id: str, train_filter: str
+    project_path: str, task_id: str, train_filter: str, frozen_path: Path | None = None
 ) -> list[TrainInput]:
-    """Every drivable eval input on disk carrying the train split's tag
-    (`tag::<name>` → `<name>`), sorted by id. Structured tasks store the
-    input as a JSON string inside `user_message.text`; it is parsed back
-    when it is an object or array, else sent as plaintext."""
+    """Drivable eval inputs that are still eligible and carry the active train tag."""
+    frozen = TrainSet.load(frozen_path) if frozen_path is not None else None
     tag = train_filter.removeprefix("tag::")
-    out: list[TrainInput] = []
-    for task_dir in _task_dirs(project_path, task_id):
-        for path in sorted(task_dir.glob("eval_inputs/*/eval_input.kiln")):
-            try:
-                doc = json.loads(path.read_text())
-            except (OSError, ValueError):
-                continue
-            if tag not in (doc.get("tags") or []):
-                continue
-            inp = input_from_doc(doc)
-            if inp is not None:
-                out.append(inp)
-    return out
+    return [
+        inp
+        for record in eligible_records(Path(project_path), task_id, frozen)
+        if record.source == "eval_input"
+        and tag in (record.doc.get("tags") or [])
+        and (inp := input_from_doc(record.doc)) is not None
+    ]
 
 
 def input_from_doc(doc: dict[str, Any]) -> TrainInput | None:
@@ -216,9 +203,18 @@ def _rows(response: Any) -> list[dict[str, Any]]:
     )
 
 
+def run_config_rows(response: Any) -> list[dict[str, Any]]:
+    rows = response.get("run_configs") if isinstance(response, dict) else response
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) and row.get("id") for row in rows
+    ):
+        raise KilnError("Kiln did not provide a complete run config listing.")
+    return rows
+
+
 async def task_run_configs(ctx: Ctx) -> list[dict[str, Any]]:
     """Every run config of the run's task, as the API lists them."""
-    return _rows(
+    return run_config_rows(
         await ctx.kiln.call(
             "GET",
             f"/api/projects/{ctx.target.project_id}/tasks/{ctx.target.task_id}/run_configs",
@@ -311,6 +307,7 @@ async def ensure_probe_tool(ctx: Ctx) -> str:
                 run_id=ctx.run_dir.name,
                 lock=ctx.tool_lock,
                 call=ctx.kiln.call,
+                book_usage=ctx.book_sample_usage,
             )
         except (ValueError, OSError, KilnError) as exc:
             raise ProbeSetupError(str(exc)) from exc
@@ -364,6 +361,14 @@ async def fork_props(
     return props
 
 
+def record_probe_config(run_dir: Path, rc_id: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", rc_id):
+        raise ValueError("Invalid probe run config ID")
+    folder = run_dir / "probe_run_configs"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / rc_id).touch()
+
+
 async def create_probe_rc(
     ctx: Ctx, item: ProbeItem, props: dict[str, Any], parent: str
 ) -> str:
@@ -393,32 +398,12 @@ async def create_probe_rc(
     rc_id = created.get("id") if isinstance(created, dict) else None
     if not rc_id:
         raise ProbeSetupError(f"run config create returned no id: {created!r}")
+    if ctx.run_dir is not None:
+        await asyncio.to_thread(record_probe_config, ctx.run_dir, str(rc_id))
     return str(rc_id)
 
 
 # ------------------------------------------------------------------ drives
-
-
-async def drive(
-    ctx: Ctx, rc_id: str, props: dict[str, Any], item_id: str, inp: TrainInput
-) -> dict[str, Any]:
-    body: dict[str, Any] = {
-        "run_config_properties": props,
-        "tags": [PROBE_RUN_TAG, f"probe_{item_id.replace('-', '_')}"],
-        "task_run_config_id": rc_id,
-    }
-    if inp.structured is not None:
-        body["structured_input"] = inp.structured
-    else:
-        body["plaintext_input"] = inp.plaintext or ""
-    run = await ctx.kiln.call(
-        "POST",
-        f"/api/projects/{ctx.target.project_id}/tasks/{ctx.target.task_id}/run",
-        body=body,
-        timeout_secs=DRIVE_TIMEOUT_SECS,
-        retries=False,
-    )
-    return run if isinstance(run, dict) else {}
 
 
 def _tool_calls(msg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -433,7 +418,7 @@ def _fn_name(call: dict[str, Any]) -> str:
     return str(call.get("name") or "")
 
 
-def count_metric(run: dict[str, Any], count: str) -> float:
+def count_metric(run: dict[str, Any], count: str) -> float | None:
     """One trace-level number per drive (see `ProbeCount`)."""
     trace = [m for m in (run.get("trace") or []) if isinstance(m, dict)]
     assistant = [m for m in trace if m.get("role") == "assistant"]
@@ -442,7 +427,8 @@ def count_metric(run: dict[str, Any], count: str) -> float:
         if isinstance(run.get("output"), dict)
         else None
     )
-    output = output if isinstance(output, str) else ""
+    if count in {"tool_calls", "skill_reads"} and not assistant:
+        return None
     if count == "tool_calls":
         return float(sum(len(_tool_calls(m)) for m in assistant))
     if count == "skill_reads":
@@ -452,29 +438,28 @@ def count_metric(run: dict[str, Any], count: str) -> float:
     if count == "reasoning_chars":
         in_trace = sum(len(m.get("reasoning_content") or "") for m in assistant)
         intermediate = run.get("intermediate_outputs")
+        if not assistant and not (
+            isinstance(intermediate, dict)
+            and isinstance(intermediate.get("reasoning"), str)
+        ):
+            return None
         stored = (
             len(str(intermediate.get("reasoning") or ""))
             if isinstance(intermediate, dict)
             else 0
         )
         return float(max(in_trace, stored))
+    if count not in {"output_chars", "json_valid"}:
+        raise ValueError(f"unknown probe count {count!r}")
+    if not isinstance(output, str):
+        return None
     if count == "output_chars":
         return float(len(output))
-    if count == "json_valid":
-        try:
-            json.loads(output)
-        except ValueError:
-            return 0.0
-        return 1.0
-    raise ValueError(f"unknown probe count {count!r}")
-
-
-def _cost(run: dict[str, Any]) -> float:
-    for key in ("cumulative_usage", "usage"):
-        usage = run.get(key)
-        if isinstance(usage, dict) and isinstance(usage.get("cost"), (int, float)):
-            return float(usage["cost"])
-    return 0.0
+    try:
+        json.loads(output)
+    except ValueError:
+        return 0.0
+    return 1.0
 
 
 @dataclass
@@ -483,16 +468,9 @@ class DriveSet:
     item_ids: list[str]
     errors: list[str]
     cost_usd: float = 0.0
-    # Item id -> the drive's task latency (its own `usage`), and
-    # the ids whose drive failed (for the quota diagnosis).
-    latencies: dict[str, float] = field(default_factory=dict)
-    failed_ids: list[str] = field(default_factory=list)
-    outputs: dict[str, Any] = field(default_factory=dict)  # item -> output
 
 
-def _stop_on_quota(
-    rc_id: str, inp: TrainInput, text: str, cause: Exception | None = None
-) -> None:
+def _stop_on_quota(rc_id: str, inp: TrainInput, text: str) -> None:
     error_class = classify_provider_message(text)
     if error_class in ("quota_exhausted", "auth"):
         raise ProviderQuotaError(
@@ -500,72 +478,55 @@ def _stop_on_quota(
                 error_class=error_class,  # type: ignore[arg-type]
                 detail=f"probe drive of rc {rc_id} on {inp.id}: {text}",
             )
-        ) from cause
+        )
 
 
 async def drive_set(
     ctx: Ctx,
+    driver: EvalJobDriver,
     rc_id: str,
-    props: dict[str, Any],
-    item_id: str,
     inputs: list[TrainInput],
     count: str,
-    via_jobs: bool = False,
 ) -> DriveSet:
-    """Drive `rc_id` once on each input and count `count` in each trace.
-    `via_jobs`: each drive is a one-item train eval job
-    (`kiln_harness_tuner.job_drives`) — for a task the run endpoint cannot drive."""
-    from kiln_harness_tuner.job_drives import driver_for, eval_of_input
-
+    """Count only traces from role-checked judge-free train jobs."""
     sem = asyncio.Semaphore(MAX_CONCURRENT_DRIVES)
     out = DriveSet(values=[], item_ids=[], errors=[])
 
-    async def by_job(inp: TrainInput) -> tuple[dict[str, Any] | None, float, str]:
-        eval_id = await eval_of_input(ctx, inp, "train")
-        if eval_id is None:
-            return None, 0.0, f"{inp.id}: in no eval's train split"
-        outcome = await driver_for(ctx).drive(rc_id, inp.id, eval_id, "train")
-        if outcome.run is None:
-            text = outcome.error or "the eval job returned no drive"
-            _stop_on_quota(rc_id, inp, text)
-            return None, outcome.overhead_cost, f"{inp.id}: {text}"[:300]
-        return outcome.run, outcome.overhead_cost, ""
-
     async def one(
         inp: TrainInput,
-    ) -> tuple[str, float | None, float, str | None, float | None]:
+    ) -> tuple[str, float | None, float, str | None]:
         async with sem:
-            overhead = 0.0
-            if via_jobs:
-                found, overhead, text = await by_job(inp)
-                if found is None:
-                    return inp.id, None, overhead, text, None
-                run = found
-            else:
-                try:
-                    run = await drive(ctx, rc_id, props, item_id, inp)
-                except KilnError as exc:
-                    _stop_on_quota(rc_id, inp, str(exc), cause=exc)
-                    return inp.id, None, 0.0, f"{inp.id}: {exc}"[:300], None
-            out.outputs[inp.id] = run_output(run)
-            return (
-                inp.id,
-                count_metric(run, count),
-                _cost(run) + overhead,
-                None,
-                latency_of_task_run(run),
+            eval_id = await eval_of_input(ctx, inp, "train")
+            if eval_id is None:
+                return inp.id, None, 0.0, f"{inp.id}: in no eval's train split"
+            outcome = await driver.drive(rc_id, inp.id, eval_id, "train")
+            run = outcome.run
+            if run is None:
+                text = outcome.error or "the eval job returned no drive"
+                _stop_on_quota(rc_id, inp, text)
+                return inp.id, None, outcome.overhead_cost, f"{inp.id}: {text}"[:300]
+            source = run.get("eval_source") or {}
+            if (
+                source.get("source_type") != "eval_input"
+                or source.get("source_id") != inp.id
+                or source.get("drive_job_id") != outcome.job_id
+                or (run.get("output", {}).get("source") or {}).get("run_config_id")
+                != rc_id
+            ):
+                return inp.id, None, 0.0, f"{inp.id}: unverified drive source"
+            value = count_metric(run, count)
+            error = (
+                f"{inp.id}: no subject evidence for {count}" if value is None else None
             )
+            return inp.id, value, outcome.book_spend(ctx.analyzer), error
 
-    for iid, value, cost, err, ms in await asyncio.gather(*(one(i) for i in inputs)):
+    for iid, value, cost, err in await asyncio.gather(*(one(i) for i in inputs)):
         out.cost_usd += cost
         if err is not None:
             out.errors.append(err)
-            out.failed_ids.append(iid)
             continue
         out.item_ids.append(iid)
         out.values.append(value)  # type: ignore[arg-type]
-        if ms is not None:
-            out.latencies[iid] = ms
     return out
 
 
@@ -629,14 +590,21 @@ async def run_code_probe(
     parent_id = item.parent_rc_id or baseline.rc_id
     if check.source == "stored":
         return await _stored_probe(ctx, item, parent_id), 0.0
-    chosen: list[TrainInput] = []
+
+    async def current_inputs(train_filter: str) -> list[TrainInput]:
+        return await asyncio.to_thread(
+            load_train_inputs,
+            ctx.target.project_path,
+            ctx.target.task_id,
+            train_filter,
+            ctx.train_set_path,
+        )
+
     try:
         train_filter = await train_filter_of(ctx)
         if train_filter is None:
             raise ProbeSetupError("no active eval names a train split")
-        inputs = load_train_inputs(
-            ctx.target.project_path, ctx.target.task_id, train_filter
-        )
+        inputs = await current_inputs(train_filter)
         if not inputs:
             raise ProbeSetupError(
                 f"no drivable eval inputs tagged {train_filter} under"
@@ -654,32 +622,24 @@ async def run_code_probe(
     # A probe answers a mechanism question only: it is never
     # timed — speed and cost are measured by the engine on a screening
     # candidate or an arm. The parent is driven only to compare the count.
-    from kiln_harness_tuner.job_drives import driver_for
-
-    via_jobs = await driver_for(ctx).needed([props, parent_props], chosen)
+    driver = probe_driver(ctx)
+    latest = {inp.id: inp for inp in await current_inputs(train_filter)}
+    chosen = [inp for inp in chosen if latest.get(inp.id) == inp]
     parent: DriveSet | None = None
     if check.compare_to_parent:
         fork, parent = await asyncio.gather(
-            drive_set(ctx, rc_id, props, item.id, chosen, check.count, via_jobs),
-            drive_set(
-                ctx, parent_id, parent_props, item.id, chosen, check.count, via_jobs
-            ),
+            drive_set(ctx, driver, rc_id, chosen, check.count),
+            drive_set(ctx, driver, parent_id, chosen, check.count),
         )
     else:
-        fork = await drive_set(
-            ctx, rc_id, props, item.id, chosen, check.count, via_jobs
-        )
-    failed = [(rc_id, i) for i in fork.failed_ids] + (
-        [(parent_id, i) for i in parent.failed_ids] if parent else []
-    )
-    if failed and not via_jobs:
-        # A failed probe drive shows only the server's generic 500; a
-        # one-item eval job shows the provider's text, and a quota or auth
-        # failure there stops the run. An eval-job drive has
-        # that text already.
-        await ctx.analyzer.diagnose_drive_failure(
-            ctx.target.project_path, failed[0][0], failed[0][1]
-        )
+        fork = await drive_set(ctx, driver, rc_id, chosen, check.count)
+    visible = {inp.id: inp for inp in await current_inputs(train_filter)}
+    if any(visible.get(inp.id) != inp for inp in chosen):
+        return ProbeResult(
+            answer="unclear",
+            evidence="The train inputs changed during the probe.",
+            ephemeral_rc_ids=[rc_id],
+        ), fork.cost_usd + (parent.cost_usd if parent else 0.0)
     answer, sentence = decide(check, fork, parent if check.compare_to_parent else None)
     change = (
         ", ".join(f"{k}={v!r}" for k, v in check.overrides.items()) or "no overrides"
@@ -712,7 +672,6 @@ async def _stored_probe(ctx: Ctx, item: ProbeItem, parent_id: str) -> ProbeResul
     fork, no drive, no Claude session. "How many of the baseline's train
     answers call the tool at all?" is read off the rows the run already
     has."""
-    from kiln_harness_tuner.analysis import _runs_by_item
     from kiln_harness_tuner.orchestrator import _active_evals
 
     check = item.check
@@ -723,16 +682,25 @@ async def _stored_probe(ctx: Ctx, item: ProbeItem, parent_id: str) -> ProbeResul
     for eval_def, config_id in await _active_evals(ctx):
         try:
             rows = await ctx.analyzer.stored_results(
-                str(eval_def["id"]), config_id, parent_id, "train"
+                str(eval_def["id"]), config_id, parent_id, "train", role="tuner_build"
             )
         except KilnError:
             continue
-        for item_id, row in sorted(_runs_by_item(rows).items()):
-            if item_id in seen:
+        counts: dict[str, float] = {}
+        for row in rows:
+            if row.get("subject_evidence_withheld") is not False or row.get(
+                "skipped_reason"
+            ):
                 continue
+            item_id = row.get("dataset_id") or row.get("eval_input_id")
+            if item_id and item_id not in seen:
+                value = count_metric(_as_run(row), check.count)
+                if value is not None:
+                    counts[item_id] = value
+        for item_id, value in sorted(counts.items()):
             seen.add(item_id)
             ids.append(item_id)
-            values.append(count_metric(_as_run(row), check.count))
+            values.append(value)
     if not values:
         return ProbeResult(
             answer="unclear",

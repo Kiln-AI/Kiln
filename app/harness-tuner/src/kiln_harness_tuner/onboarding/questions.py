@@ -597,8 +597,6 @@ def _ask_agents(answers: Answers, ctx: QuestionContext) -> None:
                 continue
             break
     answers.agent_cli = agent_command(agent.kind, model, effort)
-    # One Agents line, after the model: the spec's only-one note (FS §8)
-    # follows the model, which FS §10.1 adds to the same line.
     text = agents_text(answers.agent_cli)
     ctx.terminal.step("ok", "Agents", f"{text} · {note}" if note else text)
 
@@ -772,9 +770,9 @@ def _choose_agent_cli(
 # The agents run on the agent CLI's own account, so the budget never counts
 # them, whichever CLI it is (`orchestrator.SpendMeter`).
 BUDGET_HINT = (
-    "The most this run may spend on the task's model calls, in USD. The"
-    " tuner's agents run on your agent CLI's account and are not counted."
-    " No wave starts past it. Type none for no cap."
+    "Stop starting waves once measured task-model spend reaches this amount in USD."
+    " Setup and in-flight calls can exceed it. Agent sessions use your agent CLI's account"
+    " separately. Type none to disable the threshold."
 )
 
 

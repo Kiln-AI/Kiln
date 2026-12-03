@@ -29,6 +29,10 @@ from kiln_harness_tuner.dispatch.candidate_run import (
     procedure,
     verify_candidate,
 )
+from kiln_harness_tuner.dispatch.gate_evidence import (
+    promotion_evidence,
+    report_evidence,
+)
 from kiln_harness_tuner.dispatch.settings import (
     write_settings,
 )
@@ -835,7 +839,7 @@ class ClaudeCliDispatcher:
         # Session id → the session cost already booked, for resumed rounds.
         self._session_cost: dict[str, float] = {}
         self._run_dir = run_dir
-        self._workflows = RunWorkflows()
+        self.workflows = RunWorkflows()
         self._step_seq = 0  # steps/<seq>-<label>.json, in dispatch order
         self._traces_root = traces_root
         self._claude_projects_dir = claude_projects_dir
@@ -894,6 +898,7 @@ class ClaudeCliDispatcher:
             spec = {
                 "type": "http",
                 "url": job.endpoint,
+                **({"headers": job.probe_headers} if job.probe_headers else {}),
             }
             config = job.private_dir / "mcp.json"
             write_settings(config, {"mcpServers": {"kiln": spec}})
@@ -1067,6 +1072,12 @@ class ClaudeCliDispatcher:
                 f"Available here: {', '.join(permitted)}. See "
                 "references/client_guidance/harness_tuner/recipes/build_workflows.md.\n"
             )
+        if isinstance(req, PromotionInput):
+            model_input = promotion_evidence(req)
+        elif isinstance(req, ReportInput):
+            model_input = report_evidence(req)
+        else:
+            model_input = req.model_dump(mode="json")
         return (
             f"{template.rstrip()}\n\n"
             "## Target\n"
@@ -1077,7 +1088,7 @@ class ClaudeCliDispatcher:
             f"{scratch_block}"
             f"{access_instruction}\n{run_context}\n{workflow_instruction}"
             "## Input\n"
-            f"```json\n{req.model_dump_json(indent=2)}\n```\n\n"
+            f"```json\n{json.dumps(model_input, indent=2, ensure_ascii=False)}\n```\n\n"
             "## Output requirements\n"
             "Your FINAL message must be exactly one fenced ```json code block"
             " containing an object of the form:\n"
@@ -1179,7 +1190,7 @@ class ClaudeCliDispatcher:
                 )
         if (
             session.connection
-            and result.status == "ok"
+            and result.status in {"ok", "failed_expected"}
             and procedure(agent) not in session.evidence.skill_reads
         ):
             result = self._failed_infra(
@@ -1438,7 +1449,7 @@ class ClaudeCliDispatcher:
                 ), usage
             try:
                 async with asyncio.timeout(max(0, deadline - time.monotonic())):
-                    reply = await self._workflows.execute(
+                    reply = await self.workflows.execute(
                         agent, label, self._target, self._run_dir, request
                     )
             except TimeoutError:
@@ -1547,7 +1558,21 @@ class ClaudeCliDispatcher:
         cli = self._parse_cli_output(proc.stdout)
         session_id = cli.session_id if cli is not None else None
         failed = proc.returncode != 0 or cli is None or cli.error is not None
-        self._persist_dispatch_artifacts(label, session_id, proc.stderr, failed=failed)
+        export = asyncio.create_task(
+            asyncio.to_thread(
+                self._persist_dispatch_artifacts,
+                label,
+                session_id,
+                proc.stderr,
+                failed=failed,
+            )
+        )
+        try:
+            await asyncio.shield(export)
+        except asyncio.CancelledError:
+            # The export reads the private session until its subprocess finishes.
+            await export
+            raise
 
         structured_failure = (
             self.READS_ERROR_ON_NONZERO_EXIT

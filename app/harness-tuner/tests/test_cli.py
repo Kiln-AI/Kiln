@@ -206,7 +206,7 @@ def test_a_timeout_under_10_minutes_exits_2(given, capsys):
         ),
         (
             ["--kiln-host", "localhost:8757"],
-            "argument --kiln-host: 'localhost:8757': give the whole URL,"
+            "argument --kiln-host: 'localhost:8757': give a local Kiln origin,"
             " like http://localhost:8757",
         ),
     ],
@@ -230,7 +230,7 @@ def test_a_value_out_of_range_exits_2(argv, message, capsys):
         (["--max-turns", "1"], "max_turns", 1),
         (["--coverage-floor", "0"], "coverage_floor", 0.0),
         (["--coverage-floor", "1"], "coverage_floor", 1.0),
-        (["--kiln-host", "https://kiln.example:8757/"], "kiln_host", None),
+        (["--kiln-host", "https://[::1]:8757/"], "kiln_host", None),
     ],
 )
 def test_a_value_at_the_edge_of_its_range_is_accepted(argv, dest, value):

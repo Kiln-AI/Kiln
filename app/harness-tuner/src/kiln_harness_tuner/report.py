@@ -728,11 +728,13 @@ TRADEOFF_APPENDIX_HEADING = "## Screened candidates: trade-offs (code-computed)"
 
 
 def _ratio(c: LatencyComparison | None) -> float | None:
-    return c.median_ratio if c is not None else None
+    return c.measured_median_ratio if c is not None else None
 
 
 def _ratio_cell(value: float | None) -> str:
-    return "—" if value is None else f"{value:.2f}×"
+    if value is None:
+        return "—"
+    return "unbounded" if value == float("inf") else f"{value:.2f}×"
 
 
 def screen_label(r: ScreenResult) -> str:
@@ -872,7 +874,7 @@ RAG_APPENDIX_HEADING = "## RAG configs (code-computed)"
 
 def render_rag_appendix(status: RunStatus) -> str:
     """The `## RAG configs` section: each RAG config this run created, with
-    its search tool, its parts, the run configs of the task that attach it,
+    its search tool, its parts, the run configs in the project that attach it,
     and its state against the final baseline. Empty string when the run
     created none."""
     if not status.rag_configs:
@@ -891,7 +893,13 @@ def render_rag_appendix(status: RunStatus) -> str:
         "|---|---|---|---|",
     ]
     for record in status.rag_configs:
-        if final is not None and final in record.attached_by:
+        if record.attached_by is None:
+            state = (
+                "archived, attachments unverified"
+                if record.archived
+                else "attachments unverified"
+            )
+        elif final is not None and final in record.attached_by:
             state = f"in the final baseline `{_md(final)}`"
         elif record.archived:
             state = "archived: no run config attaches it"
@@ -899,23 +907,21 @@ def render_rag_appendix(status: RunStatus) -> str:
             state = "not in the final baseline"
         else:
             state = "not attached"
-        attached = ", ".join(f"`{_md(rc)}`" for rc in record.attached_by) or "—"
+        attached = ", ".join(f"`{_md(rc)}`" for rc in (record.attached_by or ())) or "—"
         lines.append(
             f"| `{_md(record.tool_id)}` | {_md(record.summary or record.name or '—')}"
             f" | {attached} | {state} |"
         )
     lines += [
         "",
-        "The spend above leaves out what a RAG config costs. Kiln reports no"
-        " cost for an embedding call or a reranker call. So the index of each"
-        " config, and the query embedding and the reranker call of each"
-        " search, are in no cost figure of this report. The latency of a run"
-        " is the time of its model calls: it leaves out the time of a search."
-        " So under the speed or the cost objective, the cost and the latency of"
-        " an arm that adds or replaces a RAG tool are not measured: the arm"
-        " ends before its measurement, and it cannot win. An arm that keeps"
-        " its parent's RAG tools is measured, because the searches are left"
-        " out of both arms.",
+        "Kiln reports no cost for an embedding call or a reranker call."
+        " Reported spend therefore excludes index embeddings and the embedding"
+        " and reranking work of each search. The tuner compares reachable retrieval"
+        " tools on both arms, including those reached through Python tools and"
+        " sub-agents. Adding or replacing a retrieval tool makes the request cost"
+        " incomplete and rules out a cost win or promotion on a design tie."
+        " An unreadable tool graph also withholds the cost comparison. Recorded"
+        " subject elapsed time includes search and can establish a speed gain.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -1216,14 +1222,10 @@ def render_sub_agents_appendix(status: RunStatus) -> str:
         )
     lines += [
         "",
-        "The latency of a run never includes the time of a sub-agent. So the"
-        " loop does not measure the latency of a run config whose drives call"
-        " a sub-agent, and such a run config cannot win on speed. Its cost is"
-        " measured only when Kiln writes the sub-agent's usage in the run that"
-        " calls it. With a Kiln that does not, its cost is not measured"
-        " either: it cannot win on cost, and the spend above leaves the"
-        " sub-agents' calls out. Each experiment's record says which of the"
-        " two was measured.",
+        "Subject elapsed time includes sub-agent execution. A legacy drive that"
+        " calls a sub-agent and records only model latency cannot establish a"
+        " speed gain. Cost is measured when the run records usage for each"
+        " sub-agent call. The experiment record identifies the measured metrics.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -1442,11 +1444,17 @@ def render_owner_questions_appendix(status: RunStatus) -> str:
 
 
 def _cost_cells(c: dict[str, Any] | None) -> str:
-    if not isinstance(c, dict) or c.get("median_ratio") is None:
+    if not isinstance(c, dict):
+        return " — | — | — |"
+    if c.get("median_ratio_unbounded"):
+        ratio = "unbounded"
+    elif c.get("median_ratio") is not None:
+        ratio = f"{c['median_ratio']:.2f}"
+    else:
         return " — | — | — |"
     return (
         f" ${c['baseline_median_ms']:.4f}→${c['candidate_median_ms']:.4f} |"
-        f" {c['median_ratio']:.2f} | {'yes' if c.get('clearly_faster') else 'no'} |"
+        f" {ratio} | {'yes' if c.get('clearly_faster') else 'no'} |"
     )
 
 
