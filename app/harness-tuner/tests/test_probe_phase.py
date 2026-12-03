@@ -231,15 +231,16 @@ def test_shared_role_probe_receives_eligible_eval_item_pairs(tmp_path):
     ]
 
 
-async def test_shared_role_probe_keeps_existing_owner_code_trust(tmp_path):
+async def test_probe_cannot_create_a_missing_tool_for_a_remote_target(tmp_path):
     ctx = probe_ctx(tmp_path)
+    ctx.run_dir = tmp_path
     ctx.kiln.code_tools.clear()
     item = code_probe(ProbeCheck(attach="probe_tool", count="tool_calls"))
     result = await execute_plan_item(
         ctx, item, BaselineRef(rc_id="rc_base"), ["rc_base"], wave=1
     )
     assert result.probe is not None and result.probe.answer == "unclear"
-    assert "existing owner-trusted" in result.probe.evidence
+    assert "a saved probe tool or a run on local Kiln" in result.probe.evidence
     assert not ctx.kiln.code_tools
 
 
