@@ -491,13 +491,34 @@ class _ModelMisbehaved(Exception):
 _CONTENT_FILTER_PREFIX = CONTENT_FILTER_ERROR_MESSAGE.split("{", 1)[0]
 
 
+_CONTEXT_OVERFLOW_PHRASES = (
+    "context_length_exceeded",
+    "maximum context length",
+    "context window",
+    "prompt is too long",
+)
+
+
+def _is_context_overflow(error: BaseException) -> bool:
+    """Whether a plain bad request is the provider saying the conversation outgrew the
+    model's context. litellm maps only some providers' wording to
+    ContextWindowExceededError; OpenRouter, Fireworks and newer OpenAI models reach
+    Kiln as BadRequestError."""
+    if not isinstance(error, litellm.BadRequestError):
+        return False
+    message = str(error).lower()
+    return any(phrase in message for phrase in _CONTEXT_OVERFLOW_PHRASES)
+
+
 def _model_misbehaviour(error: BaseException) -> _ModelMisbehaved | None:
     """The drop for an error that comes from the case's own conversation, or None for
     any other error. The provider's refusals have their own types; the adapter raises
     the rest as plain ValueError and RuntimeError, so they are told apart by message."""
     message = str(error)
     unusable = "The agent's result could not be used: "
-    if isinstance(error, litellm.ContextWindowExceededError):
+    if isinstance(error, litellm.ContextWindowExceededError) or _is_context_overflow(
+        error
+    ):
         return _ModelMisbehaved(
             DropReason.limit,
             "The agent's conversation grew past the model's context window.",

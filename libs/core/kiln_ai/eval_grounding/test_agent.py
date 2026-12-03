@@ -514,6 +514,34 @@ MISBEHAVIOURS = {
         "context window",
         [_raises(litellm.ContextWindowExceededError("too long", "gpt-4", "openai"))],
     ),
+    "provider reports a too-long prompt as a bad request": (
+        DropReason.limit,
+        "context window",
+        [
+            _raises(
+                litellm.BadRequestError(
+                    "Provider returned error: prompt is too long: 1021000 tokens > "
+                    "1000000 maximum",
+                    "anthropic/claude-sonnet-4.5",
+                    "openrouter",
+                )
+            )
+        ],
+    ),
+    "provider reports context_length_exceeded as a bad request": (
+        DropReason.limit,
+        "context window",
+        [
+            _raises(
+                litellm.BadRequestError(
+                    "Your input exceeds the context window of this model. "
+                    "(code: context_length_exceeded)",
+                    "gpt-5",
+                    "openai",
+                )
+            )
+        ],
+    ),
     "provider refuses the content": (
         DropReason.invalid_output,
         "provider refused the content",
