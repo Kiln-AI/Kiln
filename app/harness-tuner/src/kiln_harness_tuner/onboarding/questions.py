@@ -238,6 +238,7 @@ class Answers:
     exclude_model_families: list[str] | None = None
     zero_data_retention: bool = False
     lock_tool: list[str] | None = None
+    use_train_labels_for_open_questions: bool = False
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> Answers:

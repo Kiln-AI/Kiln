@@ -2345,7 +2345,7 @@ class OwnerQuestion(BaseModel):
     from the design of the agent: the harness texts, never eval text. The
     display adds the answer "Other" with free text, so no option has that
     label. `default` is the index of the conservative option: the one that
-    changes least, which a run takes while it has no answer."""
+    changes least."""
 
     question: str = Field(min_length=8, max_length=300)
     why: str = Field(default="", max_length=400)  # what was seen, and where
@@ -2375,7 +2375,7 @@ class OwnerDecision(BaseModel):
     memory_id: str = ""  # "" when the record could not be written
     status: Literal["answered", "open"] = "open"
     # `answered`: the label of the option the owner chose, or the owner's
-    #   own text. `open`: empty, and the run takes the default option.
+    #   own text. `open`: empty.
     answer: str = ""
     answer_kind: Literal["option", "other"] | None = None
     answered_on: str = ""  # the date, `YYYY-MM-DD`
@@ -2390,6 +2390,7 @@ class OwnerQuestionsStatus(BaseModel):
     asked: bool = False
     reason: str = ""
     decisions: list[OwnerDecision] = []
+    use_train_labels_for_open_questions: bool = False
 
 
 class OwnerAnswer(BaseModel):
@@ -2408,9 +2409,7 @@ class OwnerAnswer(BaseModel):
 
 
 class OpenOwnerQuestion(BaseModel):
-    """One owner question with no answer, as the planner gets it. The run
-    takes `default`, the conservative option, and plans nothing that
-    settles the question another way."""
+    """One unanswered owner question and its conservative fallback for the planner."""
 
     question: str
     why: str = ""
@@ -2501,10 +2500,9 @@ class BatchPlanInput(BaseModel):
     guidance: str  # kickoff human guidance, verbatim, every wave
     # The owner's answers to the questions of this run and of earlier runs
     #   on the task: owner guidance, with the weight of `guidance`.
-    #   `open_owner_questions`: the questions with no answer; the run takes
-    #   the default of each (`owner_questions.settle_owner_questions`).
     owner_answers: list[OwnerAnswer] = []
     open_owner_questions: list[OpenOwnerQuestion] = []
+    use_train_labels_for_open_questions: bool = False
     baseline: BaselineRef
     should_wrap_up: bool  # code's judgment that this is the last wave
     #   (the time limit has passed, or the budget fits one more wave only)

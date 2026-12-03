@@ -165,6 +165,11 @@ def summary_lines(
         if restrictions
         else []
     )
+    policy = []
+    if answers.use_train_labels_for_open_questions:
+        policy.append(
+            ("Open policy", "Test interpretations supported by consistent train labels")
+        )
     return [
         *lines,
         ("Improve", objective_text(answers.objective)),
@@ -174,6 +179,7 @@ def summary_lines(
         ),
         *stated,
         ("Guidance", guidance_text(answers.guidance)),
+        *policy,
         ("Agents", agents_text(answers.agent_cli)),
         ("Limits", limits),
         ("Advanced", advanced_changes(answers, defaults)),

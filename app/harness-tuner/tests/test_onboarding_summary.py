@@ -174,6 +174,20 @@ def test_the_rerun_command_keeps_experimental_eval_building():
     assert parsed.experimental_eval_building is False
 
 
+def test_train_label_permission_is_visible_and_preserved_on_rerun():
+    flag = "--use-train-labels-for-open-questions"
+    opt_in = Answers.from_args(build_parser().parse_args([flag]))
+    assert "Open policy" in dict(summary_lines(SELECTION, opt_in, BASELINE, DEFAULTS))
+    assert "Open policy" not in dict(
+        summary_lines(SELECTION, DEFAULTS, BASELINE, DEFAULTS)
+    )
+    assert (
+        build_parser()
+        .parse_args(tokens(rerun([flag]))[1:])
+        .use_train_labels_for_open_questions
+    )
+
+
 def test_no_cap_and_no_guidance_are_written_out():
     lines = rerun([], budget_usd=None, guidance="").splitlines()
     assert "  --guidance '' \\" in lines

@@ -113,8 +113,8 @@ you return.
      `effect`, what the tuner does under it. No option is "Other": the
      display adds it, for an answer in the owner's own words.
    - `default`: the index of the conservative option, the one that changes
-     least, usually "leave both texts as they are". The run takes it while
-     the owner has not answered.
+     least, usually "leave both texts as they are". Give this fallback even
+     when the planner has permission to test an interpretation.
    At most 5 questions, the most important first. None is a correct
    answer: return an empty list.
 

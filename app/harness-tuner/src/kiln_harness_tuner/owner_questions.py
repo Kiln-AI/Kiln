@@ -17,7 +17,7 @@ apart from `ProviderQuotaError`.
   terminal app, unless `--no-interaction`) shows the open questions one
   time, before wave 1, and waits at most `OWNER_ANSWER_WAIT_SECS`. Every
   other run records each question as open and goes on. A question with no
-  answer takes its default.
+  answer stays open. The run's policy controls how the planner handles it.
 - **Who reads an answer.** Each planner, in `BatchPlanInput.owner_answers`,
   next to the run's guidance. An answer is the owner's policy for the
   agent. It is not eval text, and it is not a measurement.
@@ -255,7 +255,7 @@ def planner_open_questions(
     decisions: Sequence[OwnerDecision],
 ) -> list[OpenOwnerQuestion]:
     """The owner questions with no answer, for the planner, each with the
-    default that the run takes."""
+    conservative fallback."""
     opened = []
     for decision in decisions:
         if decision.status != "open":
@@ -315,9 +315,12 @@ def owner_questions_line(status: OwnerQuestionsStatus) -> str:
         parts.append(f"{len(earlier)} answered in an earlier run")
     if opened:
         why = f" ({status.reason.rstrip('.')})" if status.reason else ""
-        parts.append(
-            f"{len(opened)} with no answer{why}; the run takes the default of each"
+        policy = (
+            "the planner may test a policy supported by consistent train labels"
+            if status.use_train_labels_for_open_questions
+            else "the run takes the default of each"
         )
+        parts.append(f"{len(opened)} with no answer{why}; {policy}")
     return "Questions for the owner: " + "; ".join(parts) + "."
 
 
@@ -339,9 +342,9 @@ async def settle_owner_questions(
     would end the run with no report."""
     if ctx.owner_questions_rc_id == baseline.rc_id:
         return
-    ctx.owner_questions_rc_id = baseline.rc_id
     try:
         await _settle(ctx, baseline.rc_id, wave=wave, wrap_up=wrap_up)
+        ctx.owner_questions_rc_id = baseline.rc_id
     except ProviderQuotaError:
         raise
     except Exception as exc:
@@ -353,8 +356,22 @@ async def settle_owner_questions(
 
 
 async def _settle(ctx: Ctx, rc_id: str, *, wave: int, wrap_up: bool) -> None:
-    decisions = await ctx.memory.owner_decisions()
-    known = {question_key(d.question.question) for d in decisions}
+    records = {
+        question_key(d.question.question): d for d in await ctx.memory.owner_decisions()
+    }
+    for previous in ctx.owner_decisions:
+        if not previous.this_run:
+            continue
+        key = question_key(previous.question.question)
+        stored = records.get(key)
+        if stored is not None and stored.status == "answered":
+            ctx.unsaved_owner_answer_keys.discard(key)
+            stored.this_run = stored.answer == previous.answer
+        elif key in ctx.unsaved_owner_answer_keys:
+            # A reply that failed to save still binds for this run.
+            records[key] = previous
+    decisions = list(records.values())
+    known = set(records)
     kept = 0
     for question in _review_questions(ctx, rc_id):
         key = question_key(question.question)
@@ -402,7 +419,12 @@ async def _settle(ctx: Ctx, rc_id: str, *, wave: int, wrap_up: bool) -> None:
     ctx.owner_decisions = decisions
     if not decisions:
         return
-    status = OwnerQuestionsStatus(asked=asked, reason=reason, decisions=decisions)
+    status = OwnerQuestionsStatus(
+        asked=asked,
+        reason=reason,
+        decisions=decisions,
+        use_train_labels_for_open_questions=ctx.use_train_labels_for_open_questions,
+    )
     ctx.log.event(
         "owner_questions",
         rc=rc_id,
@@ -457,7 +479,7 @@ async def _ask(ctx: Ctx, decisions: list[OwnerDecision], indexes: list[int]) -> 
         except ProviderQuotaError:
             raise
         except Exception as exc:
-            # The answer still holds for this run; a later run asks again.
+            ctx.unsaved_owner_answer_keys.add(question_key(decision.question.question))
             ctx.log.event(
                 "owner_answer_write_failed",
                 question=decision.question.question,

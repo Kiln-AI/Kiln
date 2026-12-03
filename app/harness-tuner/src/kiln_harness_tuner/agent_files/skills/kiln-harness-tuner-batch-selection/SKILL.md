@@ -61,7 +61,8 @@ going looking.
   operations answer from train records only, and the project files are not
   readable.
 - Never ask a human anything. Mid-loop questions become `open_questions`
-  entries: apply a default, keep planning.
+  entries. Keep planning under the conservative default or, with permission,
+  test a general policy hypothesis supported by consistent train labels.
 - Levers exclude **fine-tuning and GEPA-style prompt optimizers** —
   agent-initiated training is out of scope. Only an explicit
   kickoff-guidance directive ("try fine-tuning for tone") makes one a normal
@@ -507,23 +508,21 @@ entry for the eval's owner, never an arm, because no config change fixes
 an eval; an environment failure (a tool server, a provider) and noise get
 nothing until they recur.
 
-**The expected outputs are the owner's policy.** The task's instructions
-can be shorter than the rules its expected outputs follow. Then the expected
-outputs are where the owner's rules are written: they are not a policy
-question for a human. When many failing items of one kind of input have the
-same expected output, and the prompt does not give that rule, the failure is
-a config failure. Write the rule in general words — the kind of input, and
-the decision for it — and make it an arm. A rule of that form is not
-memorisation: the generality check refuses a rule that names a train item,
-copies its text or gives answers case by case, and it accepts a rule that a
-new input of the same kind also follows. The val split then shows whether
-the rule holds on items the build did not see, and the promotion gate
-refuses a rule that does not. Do not hold such an arm back for an
-`open_questions` entry, and do not end the loop on it. An `open_questions`
-entry is correct only when the expected outputs disagree: the same kind of
-input with different expected outputs, or an expected output that the
-instructions forbid. Then name the conflict, and still run the arm for the
-rule that most of the expected outputs follow.
+**Use train labels as evidence.** Compare failing training items with
+similar successes and look for counterexamples. A recurring error under a
+known requirement can support a general fix. If the correct behavior needs
+a policy decision, first check the task requirements, `guidance` and
+`owner_answers`. Follow explicit directions, including a choice to leave
+the policy as written, even if a different rule would score higher.
+
+For a policy question the owner left open, use its conservative default
+unless `use_train_labels_for_open_questions` is true. With permission,
+test a general interpretation when comparable train cases consistently
+support it. State the hypothesis and its train evidence in the plan.
+Describe a rule that applies to new inputs. Keep train text, entities and
+item-specific answers out of the harness. If the labels conflict or there
+is too little evidence, keep the default and the question open. Only the
+owner can answer the question in memory.
 
 **Name the failure class before the lever**. Read `references/planner.md` of
 the `kiln-harness-tuner-knowledge` skill before this step: it lists the
@@ -798,12 +797,13 @@ record with the tag `owner_question`, and gives you what it holds:
   the side that the owner chose), and never plan an arm against it. State
   the requirement in the harness in your own words, with the owner's
   answer as its source: it is not eval text.
-- `open_owner_questions`: each question with no answer, and `default`,
-  the option that the run takes. Plan under the default. Plan nothing that
-  settles the question another way, and do not choose a side because one
-  scores higher on train: an eval does not decide the owner's policy. Do
-  not repeat it in `open_questions`: code already holds it, and the report
-  lists it.
+- `open_owner_questions` gives each unanswered question and its
+  conservative `default`. Use that default unless
+  `use_train_labels_for_open_questions` is true and consistent train labels
+  support a general policy hypothesis within the explicit directions.
+  The permission applies only to unanswered policy questions. It does not
+  change the budget, restrictions, or promotion checks. Leave the question
+  open even if the hypothesis wins. Do not duplicate it in `open_questions`.
 
 Neither list is a memory record you write. Code writes them.
 
@@ -1470,7 +1470,9 @@ its cost. The run then goes straight to the report.
   a guess on a card reads as a fact to the next planner.
 - **`open_questions`** — human-gated unknowns you defaulted around:
   `{question, default_assumed, gates, reask_when}`. Check existing `OPEN:`
-  constraint records first and never re-raise an answered one; when
+  constraint records first. Keep the conservative fallback in `default_assumed`.
+  Put a provisional interpretation in the experiment hypothesis, never in
+  owner guidance or a constraint as an answer. Never re-raise an answered one; when
   re-raising a still-open one, keep the question text verbatim (code dedups
   by exact question text). The orchestrator writes the records. Keep the
   four fields tight — the API caps memory content at 4000 chars; an overrun gets code-clamped

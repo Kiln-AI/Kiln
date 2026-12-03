@@ -333,6 +333,13 @@ def build_parser() -> _Parser:
         " or task is an error, and every option not given takes its default",
     )
     parser.add_argument(
+        "--use-train-labels-for-open-questions",
+        action="store_true",
+        help="let the planner test a general interpretation of unanswered policy"
+        " questions supported by consistent train labels, within your guidance"
+        " and answers (default: use each question's conservative default)",
+    )
+    parser.add_argument(
         "--kiln-host",
         type=_kiln_host,
         default=DEFAULT_KILN_HOST,
@@ -1748,11 +1755,14 @@ async def _run(
                 eval_building=args.experimental_eval_building,
                 model_catalog=catalog,
             )
+            ctx.use_train_labels_for_open_questions = (
+                args.use_train_labels_for_open_questions
+            )
             ctx.restrictions = restrictions
             ctx.model_restrictions = model_restrictions
             # The display that can ask the owner a question and wait: the
             # app, in an interactive run. None: the run records each
-            # question as open and takes its default.
+            # question as open.
             ctx.ask_owner = ask_owner
             _RUN_PROGRESS.spend = ctx.spend
             # The tracker MUST share Ctx.clock's domain — run_start's monotonic

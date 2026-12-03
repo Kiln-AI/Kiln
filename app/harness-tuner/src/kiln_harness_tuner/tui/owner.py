@@ -46,9 +46,17 @@ def dialog_title(number: int, total: int) -> str:
     return f"A question for you ({number} of {total})"
 
 
-def dialog_hint(wait_secs: float) -> str:
+def dialog_hint(
+    wait_secs: float, use_train_labels_for_open_questions: bool = False
+) -> str:
     """What the keys do, and what happens with no answer."""
     minutes = max(round(wait_secs / 60), 1)
+    if use_train_labels_for_open_questions:
+        return (
+            "Enter chooses. Esc leaves the remaining questions open. After "
+            f"{minutes} min the run continues. It may test a policy supported by "
+            "consistent train labels. A later run can ask again."
+        )
     return (
         "Enter chooses. Esc leaves this question and the next ones for later:"
         " the run then takes the default of each, and a later run asks again."
@@ -65,6 +73,7 @@ class OwnerAsk:
     questions: tuple[OwnerQuestion, ...]
     wait_secs: float
     answer: Future[OwnerReplies] = field(default_factory=Future)
+    use_train_labels_for_open_questions: bool = False
 
     def resolve(self, replies: Sequence[OwnerReply | None]) -> None:
         """The owner's replies. An ask that has ended keeps how it ended."""
@@ -84,9 +93,15 @@ class OwnerAsk:
 class AppOwnerAsker:
     """`Ctx.ask_owner` of a run in the app. The call comes from the run
     thread's loop. After `close()`, the open ask and every later one get no
-    answer, so a run that goes on with no app takes the defaults."""
+    answer, so a run that goes on with no app leaves them open."""
 
-    def __init__(self, queue: SimpleQueue[Stamped]):
+    def __init__(
+        self,
+        queue: SimpleQueue[Stamped],
+        *,
+        use_train_labels_for_open_questions: bool = False,
+    ):
+        self.use_train_labels_for_open_questions = use_train_labels_for_open_questions
         self._queue = queue
         self._lock = threading.Lock()
         self._closed = False
@@ -95,7 +110,11 @@ class AppOwnerAsker:
     async def __call__(
         self, questions: Sequence[OwnerQuestion], wait_secs: float
     ) -> OwnerReplies:
-        ask = OwnerAsk(tuple(questions), wait_secs)
+        ask = OwnerAsk(
+            tuple(questions),
+            wait_secs,
+            use_train_labels_for_open_questions=self.use_train_labels_for_open_questions,
+        )
         with self._lock:
             if self._closed:
                 return OwnerReplies.none(len(ask.questions), DISPLAY_CLOSED)

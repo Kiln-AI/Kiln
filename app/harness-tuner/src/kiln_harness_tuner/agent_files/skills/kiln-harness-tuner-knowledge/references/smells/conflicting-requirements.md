@@ -69,5 +69,6 @@ agent followed. An experiment that chooses a side for the owner.
 - [Make conflicting texts agree](../techniques/make-conflicting-texts-agree.md),
   after the owner said which requirement wins, when neither text is
   clearly stale or secondary. The run asks the owner before the first
-  wave, and the planner gets the answer in `owner_answers`. With no
-  answer, both texts stay as they are.
+  wave. With no answer it keeps both texts by default. If the owner
+  enabled train-label hypotheses, Kiln Harness Tuner can test a general
+  interpretation within explicit directions and leave the question open.

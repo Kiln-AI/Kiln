@@ -27,9 +27,11 @@ on, fork or merge one of those run configs unless the arm removes the phrase
 
 Your input's `owner_answers` are the owner's answers to the questions to
 the owner: owner guidance, with the weight of the guidance. Plan with them,
-never against them. `open_owner_questions` have no answer: plan under each
-one's `default`, and settle none of them another way (the skill's "Owner
-answers" section).
+never against them, including when the owner chose the default.
+For unanswered policy questions, use the conservative default unless
+`use_train_labels_for_open_questions` is true and consistent train labels
+support testing a general interpretation within those instructions. Keep
+the question open. Follow the skill's "Owner answers" section.
 
 Hard rules (details in the skill): never query `tags=val` — that record
 is every promotion's val metrics. Never read the `baseline`-tagged memory

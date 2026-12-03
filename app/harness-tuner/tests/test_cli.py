@@ -434,6 +434,21 @@ def test_eval_building_is_off_unless_the_experimental_flag_turns_it_on(
     assert seen["ctx"].eval_building is on
 
 
+@pytest.mark.parametrize(
+    "flags,on", [([], False), (["--use-train-labels-for-open-questions"], True)]
+)
+def test_train_label_permission_reaches_run_context(monkeypatch, flags, on):
+    seen = []
+
+    async def fake_orchestrate(ctx, guidance, timeout_mins):
+        seen.append(ctx.use_train_labels_for_open_questions)
+        return "wrap_up"
+
+    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
+    assert main(ARGS + flags) == 0
+    assert seen == [on]
+
+
 def test_the_ids_and_the_path_are_optional():
     """The start-up checks fill in what is missing (`onboarding.choose`)."""
     args = build_parser().parse_args([])
