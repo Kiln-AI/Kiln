@@ -10,6 +10,7 @@
   import { is_refusal, stream_sse } from "$lib/utils/sse_stream"
   import posthog from "posthog-js"
   import {
+    skipped_items_message,
     skipped_run_configs_message,
     type SkippedRunConfig,
   } from "$lib/utils/openenv"
@@ -62,6 +63,7 @@
   let eval_total_count = 0
   let eval_error_count = 0
   let skipped_run_configs: SkippedRunConfig[] = []
+  let skipped_item_ids: string[] = []
   // The server declined the run before anything ran (a 4xx, such as an eval whose
   // OpenEnv server is gone). Nothing changed, so the trigger stays "Run Eval" and
   // the dialog offers no Re-run, which would only be refused again.
@@ -100,6 +102,7 @@
     eval_total_count = 0
     eval_error_count = 0
     skipped_run_configs = []
+    skipped_item_ids = []
 
     eval_run_error = null
 
@@ -128,6 +131,7 @@
             eval_total_count = parsed.total
             eval_error_count = parsed.errors
             skipped_run_configs = parsed.skipped_run_configs ?? []
+            skipped_item_ids = parsed.skipped_item_ids ?? []
             eval_state = "running"
           }
         } catch (error) {
@@ -283,6 +287,14 @@
       <div class="mt-4 text-left">
         <Warning
           warning_message={skipped_run_configs_message(skipped_run_configs)}
+          warning_color="warning"
+        />
+      </div>
+    {/if}
+    {#if skipped_item_ids.length > 0}
+      <div class="mt-4 text-left">
+        <Warning
+          warning_message={skipped_items_message(skipped_item_ids)}
           warning_color="warning"
         />
       </div>
