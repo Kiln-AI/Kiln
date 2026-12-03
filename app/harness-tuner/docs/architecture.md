@@ -43,7 +43,7 @@ implementation.
 | Agent dispatch | `AgentDispatcher` in [`dispatch/base.py`](../src/kiln_harness_tuner/dispatch/base.py) | `ClaudeCliDispatcher` — one `claude -p` subprocess per call; `CodexCliDispatcher` and `OpenCodeCliDispatcher` the same over `codex exec` and `opencode run`, chosen with `--agent-cli` |
 | Kiln API access | Trusted orchestrator uses `KilnClient`. Connected agents use role-scoped MCP over HTTP. | The local Kiln server measures candidates and enforces its role grants. |
 
-With `--allow-new-python-tools`, the trusted loop also uses the local Kiln SDK to test a proposed subject tool in Kiln's Python worker and save the tested source. It checks the open project's path and task ID. The permission lives in the run's dispatcher. The shared MCP roles cannot submit arbitrary Python or grant project-wide code trust. A saved tool runs normally whenever a configuration uses it. Python has the local account's file, credential and network access, including access outside the agent's train-only view.
+The trusted loop uses the local Kiln SDK to test a proposed subject tool in Kiln's Python worker and save the tested source. It checks the open project's path and task ID. Only builder and probe sessions can request this workflow. The shared MCP roles cannot submit arbitrary Python or grant project-wide code trust. A saved tool runs normally whenever a configuration uses it. Python has the local account's file, credential and network access, including access outside the agent's train-only view.
 
 No module outside `dispatch/` imports an agent CLI's dispatcher except `cli.py`,
 which is the composition root.

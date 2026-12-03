@@ -38,10 +38,11 @@ values they pre-fill, are in [your-own-task.md](your-own-task.md) section 5.2.
 
 ### What the run improves
 
+The tuner can write, test and save Python tools for the task. Kiln’s worker runs them with your account’s file, credential and network access. The startup summary explains this access. Saved tools remain available to Kiln after the run.
+
 | Flag | Default | What it does |
 |---|---|---|
 | `--objective` | `quality` | What the run optimizes: `quality`, `speed` or `cost`. One objective per run. It also sets the default of `--models`. [objectives.md](objectives.md#what-to-optimize---objective) has what each one holds fixed, and when a candidate is promoted. |
-| `--allow-new-python-tools` | off | Allow this run to write, test and save Python tools for the task on the local Kiln project. New code runs as your account and can access your files, credentials and network. Saved tools remain available to Kiln after the run. Existing tools work with the default setting. At the guided start summary choose **New Python task tools**. |
 | `--use-train-labels-for-open-questions` | off | Let the planner test a general interpretation of an unanswered policy question when consistent train labels support it. Explicit guidance and owner answers always bind. Mixed or insufficient labels leave the conservative default in place. The promotion role reviews potential winners against the actual change, owner answers and train evidence. A policy hypothesis must show a verified quality gain. The question stays open in memory. This applies for one run and does not change when the tuner asks. |
 | `--guidance` | empty | Free text for the planner: what to work on, and what not to touch. It goes verbatim to every planner, every wave, and to the promotion gate. [your-own-task.md](your-own-task.md) section 4. |
 | `--models` | not set: `keep` under `quality`, `any` under `speed` and `cost` | Which models the task may use. `keep`: the baseline's model and provider only; the thinking level, the temperature and `top_p` can still change. `any`: every model on the providers that have a key in Kiln, which can move the task to a more expensive model and raise the spend. Enforced in code. Not with `--model-policy`. [objectives.md](objectives.md#which-models-a-run-may-use) |

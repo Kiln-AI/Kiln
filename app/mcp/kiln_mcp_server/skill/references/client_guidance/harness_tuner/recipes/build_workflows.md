@@ -22,4 +22,4 @@ For example, to inventory retrieval components:
 
 If a creation is interrupted, the loop records objects as Kiln creates them. Inspect the reported IDs before retrying. Never switch to broader permissions to complete a refused workflow.
 
-For `build_python_tool`, use `references/client_guidance/harness_tuner/recipes/python_tools.md`. It is available to the build and probe jobs only when the owner enabled new Python task tools for the run.
+For `build_python_tool`, use `references/client_guidance/harness_tuner/recipes/python_tools.md`. Only the build and probe jobs can request it.
