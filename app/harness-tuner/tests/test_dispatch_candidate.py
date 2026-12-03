@@ -1,6 +1,7 @@
 """Shared role selection and agent CLI evidence across a complete session."""
 
 import json
+import os
 import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +19,7 @@ from kiln_harness_tuner.dispatch.candidate_run import (
     procedure,
 )
 from kiln_harness_tuner.dispatch.claude_cli import PreflightError, SubprocessResult
+from kiln_harness_tuner.dispatch.opencode_cli import _catalog_model
 from kiln_harness_tuner.schemas import DescribeEvalInput, TargetBlock
 
 
@@ -93,6 +95,71 @@ async def test_report_reads_only_validated_aggregate_tables(candidate, tmp_path)
         assert "extra_fixture_field" not in session.run_context["candidates"][0]
     async with candidate.session(run, "batch_plan") as session:
         assert not session.run_context
+
+
+@pytest.mark.parametrize("use_xdg", [False, True])
+def test_opencode_imports_selected_model_capabilities(tmp_path, use_xdg):
+    env = {"HOME": str(tmp_path / "home")}
+    cache = Path(env["HOME"]) / ".cache"
+    if use_xdg:
+        cache = tmp_path / "cache"
+        env["XDG_CACHE_HOME"] = os.fspath(cache)
+    path = cache / "opencode" / "models.json"
+    path.parent.mkdir(parents=True)
+    metadata = {
+        "limit": {"context": 1000000, "output": 8192},
+        "cost": {"input": 0, "output": 0},
+        "tool_call": True,
+        "reasoning": True,
+        "interleaved": {"field": "reasoning_content"},
+        "reasoning_options": [
+            {"type": "effort", "values": ["low", "high", "max"]},
+            {"type": "budget_tokens", "min": -1},
+        ],
+        "modalities": {"input": ["text", "image"], "output": ["text"]},
+    }
+    excluded = {
+        "npm": "foreign-adapter",
+        "api": "https://foreign.test",
+        "headers": {"Authorization": "private"},
+        "options": {"apiKey": "private"},
+    }
+    path.write_text(
+        json.dumps(
+            {
+                "p": {
+                    **excluded,
+                    "models": {
+                        "m": {
+                            **excluded,
+                            **metadata,
+                            "id": "another-model",
+                            "limit": {**metadata["limit"], "extra": "foreign"},
+                            "interleaved": {
+                                "field": "reasoning_content",
+                                "plugin": "foreign",
+                            },
+                        },
+                        "other": {"limit": metadata["limit"]},
+                    },
+                }
+            }
+        )
+    )
+    assert _catalog_model("p/m", env) == {"p": {"models": {"m": metadata}}}
+    assert _catalog_model("p/missing", env) == {}
+    assert _catalog_model(None, env) == {}
+
+
+@pytest.mark.parametrize(
+    "contents", [None, b"broken", b"[]", b'{"p":{"models":{"m":{"limit":"bad"}}}}']
+)
+def test_opencode_can_fall_back_to_bundled_catalog(tmp_path, contents):
+    if contents is not None:
+        path = tmp_path / "opencode" / "models.json"
+        path.parent.mkdir()
+        path.write_bytes(contents)
+    assert _catalog_model("p/m", {"XDG_CACHE_HOME": str(tmp_path)}) == {}
 
 
 @pytest.mark.parametrize("cli", ["claude -p", "codex exec", "opencode run"])

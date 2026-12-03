@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import shlex
@@ -492,14 +493,17 @@ def configure_model(
     else:
         config = root / "opencode.json"
         contents = json.loads(config.read_text())
-        contents["provider"] = {
-            "fixture": {
-                "npm": "@ai-sdk/openai-compatible",
-                "name": "Fixture",
-                "options": {"baseURL": host, "apiKey": "fixture"},
-                "models": {"test": {"name": "Fixture"}},
+        provider = argv[argv.index("-m") + 1].split("/", 1)[0]
+        if provider == "fixture":
+            contents["provider"] = {
+                "fixture": {"models": {"test": {"name": "Fixture"}}}
             }
-        }
+        contents["provider"][provider].update(
+            {
+                "npm": "@ai-sdk/openai-compatible",
+                "options": {"baseURL": host, "apiKey": "fixture"},
+            }
+        )
         config.write_text(json.dumps(contents))
 
 
@@ -557,7 +561,7 @@ def run_trial(
     )
     executable = shutil.which(kind)
     assert executable
-    argv = dispatch._candidate_argv(job, SESSION_ID, None)
+    argv = asyncio.run(dispatch._candidate_argv(job, SESSION_ID, None))
     argv[0] = executable
     env = dispatch._candidate_env(job)
     env.update(

@@ -594,7 +594,7 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
         env = super()._candidate_env(job)
         return {**env, "CODEX_HOME": str(job.private_dir / "codex")}
 
-    def _candidate_argv(
+    async def _candidate_argv(
         self, job: CandidateSession, session_id: str, resume: str | None
     ) -> list[str]:
         profile = permission_profile(

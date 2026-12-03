@@ -171,7 +171,28 @@ async def test_installed_client_on_real_desktop(
                     yield bound
 
             monkeypatch.setattr(CandidateRun, "session", observe)
-            cli = parse_agent_cli(COMMANDS[kind])
+            command = COMMANDS[kind]
+            if kind == "opencode":
+                # Newer than the CLI's embedded catalog. The model fixture only
+                # supplies the transport, so the launcher must register the model.
+                command = "opencode run -m zai-coding-plan/fixture-future-model"
+                catalog = tmp_path / "model-cache" / "opencode" / "models.json"
+                catalog.parent.mkdir(parents=True)
+                catalog.write_text(
+                    json.dumps(
+                        {
+                            "zai-coding-plan": {
+                                "models": {
+                                    "fixture-future-model": {
+                                        "limit": {"context": 65536, "output": 4096},
+                                        "tool_call": True,
+                                    },
+                                }
+                            }
+                        }
+                    )
+                )
+            cli = parse_agent_cli(command)
             dispatcher = make_dispatcher(
                 cli,
                 target,
@@ -186,6 +207,7 @@ async def test_installed_client_on_real_desktop(
                 "CODEX_HOME": str(tmp_path / "codex-login"),
                 "CLAUDE_CONFIG_DIR": str(tmp_path / "claude-login"),
                 "XDG_DATA_HOME": str(tmp_path / "opencode-login"),
+                "XDG_CACHE_HOME": str(tmp_path / "model-cache"),
             }
             # Resolve the real executable before the fixture replaces PATH and HOME.
             executable = shutil.which(cli.bin)

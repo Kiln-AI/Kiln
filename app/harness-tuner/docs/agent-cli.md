@@ -693,7 +693,10 @@ provider or an available local login. Custom CLI plugins, remote configuration
 providers and project settings are outside the comparison. Codex uses an
 isolated configuration directory with the operator's file-based login when
 available. OpenCode imports local API or OAuth sign-in data for the selected
-provider into the temporary job directory. The selected model must work with
+provider into the temporary job directory. For an explicitly selected model,
+it reads its capabilities, standard token prices and token limits from
+OpenCode's local `models.json` cache when available. This lets the job use a
+recent model with the CLI's built-in provider. The selected model must work with
 that client's available sign-in; an authentication or configuration failure
 stops the candidate run.
 
