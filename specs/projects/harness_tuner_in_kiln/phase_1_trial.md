@@ -192,6 +192,38 @@ The first promotion fixed 39 validation decisions and broke 16 (+23 net). The se
 
 A separate installed-wheel check used a scripted Claude client with the real desktop MCP server. It read the canonical skill, completed an allowed ping and received a refusal for a project-list request with the gateway launcher unavailable. That check exercises the native connection. The scores above come from live gateway tuning. [Installed-wheel check](../../../app/harness-tuner/tests/packaging/smoke_installed_wheel.py)
 
+### Replay of the November winners under the December rules
+
+The archived training drives for all three November baselines and December run `261203-1319` contain the same recorded system and user messages, input-token counts and model settings on all 252 matched items. Baseline decision scores still differed on 9, 10 and 14 items respectively when each November run was paired with the December run. In the gateway import from standalone `d410c12b` to Kiln `7aff71541`, all 11 role templates match byte for byte. Of 428 tracked files under `agent_files/`, the intentional planner-skill edit is the only difference. The runtime also changed.
+
+Two changes from the standalone tuner affect the six historical winners when replayed offline with the code at `7aff71541`.
+
+| Change | Input replayed | Result |
+|---|---|---|
+| [Minimum evidence for promotion, PR #61](https://github.com/Kiln-AI/harness-tuner/pull/61) | The two saved validation comparison tables for the winners of each November run, with 217 paired items per score. | All three first-wave winners clear the minimum. The last promotion in each Nov 11 run gains two correct decisions and breaks none. The current gain rule marks both unverified. The Nov 19 final gain of 12 fixes and one break clears the minimum. |
+| [Trace-copy and growth checks, PR #56](https://github.com/Kiln-AI/harness-tuner/pull/56) | The six saved parent/candidate prompt pairs, task instructions and each parent's 252 archived train traces. | One eight-word passage in the Nov 19 final prompt matches the subject model's output in a train trace that existed before build review. The present check would request a rebuild. The other five prompts have no trace-copy finding. All six are below the growth limit. |
+
+These replays test individual rules on recorded evidence. The score of any alternative candidate or rebuild is unknown. The three first-wave configurations already reached 93.5%, 97.2% and 98.6% in November. Neither rule explains why those configurations were proposed.
+
+In the December 92.2% run, the initial planner received all 40 baseline failures across two pages of failure cards, with expected outputs, a matching success for each and no clipped fields. It excluded 11 overlapping-rule and three personal-information cases under the guidance and owner-question defaults. After the first promotion, the reviewer also raised a question about an ambiguity in the tuner's own scope edit. The second wave tested model settings. The final validation result had seven correct removals with a different rule from the label and ten missed removals, seven of them labelled personal information. These are aggregate retrospective counts. Even crediting all seven different rules would raise the score only to 207/217. [Failure cards](https://github.com/Kiln-AI/harness-tuner/pull/60) · [Owner questions](https://github.com/Kiln-AI/harness-tuner/pull/68)
+
+The wave-two inputs also differed in how attempts were counted. The Nov 19 planner saw three first-wave prompt attempts under three labels, with one attempt each. The December planner saw four under `prompt`. Its rejection history grouped two failed arms and one win under `prompt + add-the-missing-requirement`, with `dropped: false`. In its plan it cited the two failed prompt edits as a reason to screen model settings. The rule to try a different surface after two failed text edits already existed in November. The December run shows how the labels and failure history can influence that choice even after a prompt win. This was a planner decision.
+
+### Fixed Opus gateway with the historical guidance
+
+Run `261203-1356` used the November kickoff verbatim: “Improve the moderation decisions. Keep the output format.” Against the 200/217 December run, the tuner and server revision (`7aff71541`), Claude Code (2.1.333), Opus 5.5, DeepSeek V4.1 Flash 1017 via OpenRouter, demo seed, frozen train set, all 425 installed skill files and CLI options matched. The two runs used separate projects, state directories and ports, and sampled fresh outputs. November used Claude Code 2.1.286 and a $50 run cap. Both December runs used a $5 cap and a 60-minute allowance.
+
+| Gateway run | Baseline | After wave 1 | Final correct decisions | Final no wrongful removal |
+|---|---:|---:|---:|---:|
+| Fixed planner, December guidance | 165/217 | 188/217 | 200/217 | 217/217 |
+| Fixed planner, November guidance | 172/217 | 197/217 | 197/217 | 217/217 |
+
+The numbered policy rewrite in the control fixed 36 validation decisions and broke 11. Without the December tie-rule instruction, the planner tested a precedence rule for harassment and spam. The initial review independently raised questions about personal information. After the first promotion it added a third question about the scope of the tuner's own garden-buildings rule. All three took the conservative default in this noninteractive run. The planner classified ten of its eleven remaining training failures as dependent on the questions. The Nov 19 planner, with ten training failures left after its first promotion, tried three further prompt changes.
+
+The control instead screened model settings. Its higher-thinking candidate fixed four training decisions and broke three. The baseline repeat also gained one net correct decision. The candidate passed the code's minimum-evidence rule, but the analyzer cited the repeat, offsetting guard outcomes and slower tail latency in its veto. [Repeat-measurement change](https://github.com/Kiln-AI/harness-tuner/pull/64)
+
+The control stopped voluntarily after two waves and wrote its report in 21m 39s total. There were 26 agent sessions, 10,651,176 recorded agent tokens, one failed tool call and $0.385650 in reconciled task spend. Of its 20 validation errors, 12 were missed removals and eight were removed under a different rule from the label. This run did not reproduce November's 213–216 correct. It shows that unanswered reviewer questions constrain the current planner even without the December policy sentences. A single run does not measure how many additional validation cases a different policy for those questions would recover.
+
 ## Inherited conventions findings
 
 The conventions gate flags 32 lines from the pinned import. The move decision preserves these until work on their owning modules. The paths below are relative to `app/harness-tuner/`.
