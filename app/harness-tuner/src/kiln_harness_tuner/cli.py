@@ -1604,6 +1604,7 @@ async def _run(
         if args.experimental_eval_building:
             raise PreflightError(
                 "--experimental-eval-building requires --agent-connection gateway"
+                "\nfix: pass --agent-connection gateway to build evals, or omit --experimental-eval-building to use Kiln MCP."
             )
         candidate = await CandidateRun.discover(target)
         agents_dir = state.agents
