@@ -212,7 +212,6 @@ async def test_shipped_tuner_procedures_and_their_references_are_readable():
         "analyze_experiment_results": "ExperimentResult",
         "promote_best": "PromotionDecision",
         "report_writer": "ReportMarkdown",
-        "eval_build": "--experimental-eval-building",
         "generality_review": "GeneralityReviewResult",
         "integrity_review": "IntegrityReviewResult",
     }

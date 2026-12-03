@@ -63,7 +63,7 @@ The candidate refuses creation and testing of model-authored Python tools and Py
 
 The integration branch includes Kiln main through `67166ab29` and standalone tuner main through `d410c12b`. The owner accepted deferring newly authored Python tools and judges for these comparisons. Use the existing owner-trusted moderation scorer. If a role proposes new Python, record how each run handles the proposal and whether this affects its final report. The cutover decision follows review of all three pairs.
 
-The Claude Code pair finished on December 2–3, 2026 JST. The Codex and OpenCode pairs remain pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
+The historical Claude Code pair finished on December 2–3, 2026 JST. Its candidate used a private connection. Re-run the candidate for all three clients after the shared-role migration. The Codex and OpenCode gateway comparisons remain pending. For each pair use the same integrated revision, fresh copies of the packaged Forum Moderation project, the same task, provider/model, guidance, budget, CLI settings and initial state. Start the local Kiln desktop with `make dev` from the Kiln repository. Substitute a model available through each client's sign-in. Run the commands from the Kiln workspace.
 
 | Client | Gateway baseline | Kiln MCP candidate |
 |---|---|---|
@@ -77,7 +77,9 @@ From the matching checkout, run `uv run python -m kiln_harness_tuner.comparison_
 
 Record the candidate's skill path, permitted call and result, refusals and artifact changes. Compare the two runs' decisions and reports, including empty or incomplete outcomes. The owner reviews all three pairs before switching the default. The launcher trial follows acceptance of the runtime. Publication and retirement of the old repository remain owner decisions.
 
-### Claude Code results
+### Claude Code results on the private job connection
+
+These historical runs predate the shared-role dispatch. Their call counts and scores measure that revision. Verification of the standard four-role candidate uses fresh runs.
 
 Both runs used revision `bd95580e2`, Claude Code 2.1.333 with Sonnet, and DeepSeek V4.1 Flash 1017 on OpenRouter. They started from run config `424242655065` with the same frozen train items, Quality objective, one-hour limit and $50 task-call ceiling. The validation scores below cover 217 items. Claude Code usage is separate from task spend.
 

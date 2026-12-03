@@ -74,7 +74,7 @@ references hold no expected value for it, or code cannot tell which key
 holds it), and a field that code paired with a reference key by its values,
 not by its name: check that pairing before you plan on its row. For a field
 left out, count by hand when the traces suggest a collapse: the outputs from
-`get_train_results`, the expected values from `get_train_expected`.
+the train results route, the expected values from the training item's reference.
 
 ## Smells
 
@@ -181,6 +181,6 @@ When you find such a defect yourself in the failing traces, follow the
 playbook `references/improving_agents/playbooks/a-defect-outside-the-harness.md`
 of the optimization index (`references/improving_agents/index.md`). It says how to tell the
 defect from a harness problem, and what a harness change can still do. Its
-last step is `record_external_defect` (`references/client_guidance/harness_tuner/api_calls.md`). The
+last step is a task-scope external-defect memory (`references/client_guidance/harness_tuner/api_calls.md`). The
 record is the report to the owner: do not repeat it in `open_questions`.
 You cannot change or close a defect record. The owner resolves it.

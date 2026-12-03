@@ -1,27 +1,29 @@
 ---
 name: api_calls
-description: Call the assigned candidate job's native reads and scoped actions with the Kiln API tool.
+description: Use the assigned role and Kiln's documented REST endpoints.
 ---
 
-# Make a job-scoped API call
+# Call Kiln from a tuner role
 
-Read the procedure supplied by dispatch using the advertised skill tool. Its example is an argument object for `call_kiln_api`. Replace sample IDs with the ones from your input or a preceding allowed call. The connection fixes the job, project, task, scratch and model policy. A successful API tool result carries `status_code` and `body`. On a refusal stop that action. The normal desktop catalog describes the underlying app, while your job's grant determines the calls you can make.
+Open the procedure named by the launcher with the skill tool. Use `call_kiln_api` on the connection the tuner configured. The role controls the allowed HTTP methods, routes and eval data. Dispatch supplies the project, task, identifiers, model policy, locks, budget and output schema. Use those inputs throughout the session. The procedure applies to your particular assignment even when another job shares the role.
 
-For an allowed native request, use the method and concrete path from the job procedure. Read its referenced desktop endpoint doc for the input fields. Job responses contain only the fields the job can see. A job uses no query parameters. A private action uses `POST /api/harness_tuner/actions/<operation>` with the operation's fields in `body`. Pass an empty object for a no-argument action. The job fixes the project, task and readable split. Do not add scope parameters to reads. The opt-in eval builder specifies a destination split only when adding new items to its own eval. Read only traces and saved results issued to this job.
+Read `references/knowledge/api_docs/calling_the_kiln_api.md` and the named endpoint page through the skill tool. Substitute IDs in `url_path`, pass the documented inputs in `query_params` or `body`, and specify `split` wherever the endpoint requires it. Kiln supplies the role header. Inspect `status_code` and `body`. A 403 ends that action. For a 422 read `body.detail` and check the endpoint's schema before correcting the call.
 
-## Evidence
+## Four profiles
 
-- `get_train_results` takes `eval_id`, `run_config_id` and optional `item_ids`, `limit` and `offset`. Use `rows` and `next_offset` for pagination. Each readable trace has a `trace_path`. For baseline review, request the supplied sample, in order, and use only its job-specific view.
-- `get_failure_cards` takes the same identifier fields. A card connects a failing train item to its expected output, matching successful example and existing reader note. Only jobs with a failure-card grant can request it.
-- `get_val_summary` takes an empty object. Its `candidates` and `note` come from the trusted gate. Promote and report consume this input without selecting a split. The desktop paired-comparison and trace-text routes are not substitutes for the job action.
-- A response over the size limit can carry a `continuation` and `next_offset`. When present, use `get_answer_part` with that continuation and the requested `offset`. Treat missing evidence as missing. Do not search another job's directory.
+| Profile | Sessions | Actions |
+| --- | --- | --- |
+| `tuner_build` | Builder and probe | Read train evidence, create candidates, drive named train items and record permitted memory. A probe follows its lower drive limit and ephemeral-output rules. |
+| `tuner_plan` | Planner and analyst | Read train evidence and permitted memory, and write issue or experiment notes when your procedure assigns that work. Return a plan for builds or runs. |
+| `tuner_review` | Preflight, eval description and baseline review | Read definitions and assigned train evidence. The baseline reviewer reads its sample without looking at scores or expected answers. |
+| `tuner_val` | Promotion and reporting | Read only aggregate validation evidence and permitted history. The loop supplies the promotion table as input. These sessions make no writes. |
 
-A job that can read training answers may preview a few-shot, multi-shot or repair prompt for its assigned task. The generator selects eligible dataset runs within that job’s training assignment. Eval inputs alone supply no dataset runs. A new config freezes the selected prompt. If an older prompt or subject result cannot be verified for the job, use other permitted evidence. Baseline review cannot request labelled examples.
+Integrity and generality reviewers work offline on the material supplied by dispatch. All other roles avoid individual validation and test examples. Train-side roles avoid validation and test metrics. Use `references/knowledge/train_val_test.md` for split arguments and limits.
 
-## Building
+## Evidence, size and errors
 
-- `create_run_config` takes `name`, `run_config_properties`, and the build's `provenance`, including the parent in `derived_from_ids`. Its response includes the new `id`, `notes` and `carried_properties`. Check the effective properties before using the config. Do not create through the desktop endpoint.
-- `run_task` takes `run_config_id`, `item_id` and optional `tags`. The granted job must supply an eligible train item ID. Code obtains the input from that item and enforces model restrictions.
-- A builder exports an inherited skill with `export_skill_bundle` and `{skill_id, dest_path}`. Make edits under the assigned scratch directory. A builder or probe with the installer grant calls `install_skill_bundle` with `{bundle_path, provenance_notes, derived_from_ids}`. On success attach the returned `tool_id`. A probe cannot export. The general skill folder endpoints and the agent's own skill tool serve different purposes.
+Read the assigned eval for its `current_config_id` (`references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id.md`). Train rows come from `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` with `query_params: {"split":"train"}`. The response has a `results` array. For a small sample, `jq_filter: ".results[:3]"` limits the returned JSON. Use ordinary jq on the successful body after Kiln checks access. A filter selects from data the caller can already read. Validation uses the supplied aggregate table or the documented score summaries with `split=val`.
 
-The dispatch input and its structured result schema are authoritative for the job. If a needed operation or job grant is missing, return the appropriate failure detail. A missing operation never authorizes direct HTTP or access to project files.
+Read a permitted run's plain-text trace via `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_runs_run_id_trace_text.md`. Set `save_to_tmpfile` for long answers and open the returned `body_path` with a permitted file reader. Only read the answer files issued for your work. Retry reads with narrower arguments when needed. If a write reached Kiln and its response could not be used, inspect the created records before attempting it again.
+
+See `references/client_guidance/harness_tuner/recipes/catalog.md` for model and config reads, `references/client_guidance/harness_tuner/recipes/train_evidence.md` for train drives, and `references/client_guidance/harness_tuner/recipes/build_actions.md` for candidate writes.

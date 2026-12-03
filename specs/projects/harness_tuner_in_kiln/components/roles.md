@@ -19,9 +19,9 @@ Words used here:
 
 Path short forms: `LS/` is `libs/server/kiln_server/`. `SS/` is `app/desktop/studio_server/`. `GS/` is `app/desktop/git_sync/`. `MCP/` is `app/mcp/kiln_mcp_server/`. `BASE` is `/api/projects/{project_id}/tasks/{task_id}`. `PROJ` is `/api/projects/{project_id}`.
 
-Route numbers and source lines below refer to the original design on `c05ba31ba`. Kiln `bb66014ae` still exposes 272 operations in the generated desktop schema. Rebuild the map from the actual app as routes change. Phase 3 introduces four tuner-named HTTP profiles while HT still uses its gateway. Before loop dispatch moves in phase 4, enforce the narrower permissions of each job bound to a profile, including the optional eval-building grant. See [operation and job parity](gateway_and_shared_skills.md).
+Route numbers and source lines below refer to the original design on `c05ba31ba`. Rebuild the map from the actual app as routes change. The shared profiles are the tuner’s MCP endpoints. The [workflow mapping](job_operation_mapping.md) describes how individual jobs use them.
 
-**The owner's rule for rules inside a route:** the route map is what limits which routes a role may call, and it is safe by default. Beyond the map, a rule on what a call may ask for or return exists only where it protects the withholding of val and test data. For an ordinary client of a phase 3 profile the other workflow instructions are guidance. Under phase 4, the additional run-specific limits currently enforced by the gateway remain enforced for HT jobs.
+**Route access and held-out data.** The route declaration controls which profiles may call an operation; the shared access helper enforces split visibility. Job procedures convey the assignment within that profile. Trusted loop code owns measurements, promotion and owner decisions.
 
 - The route map is section 3. It follows the functional spec (5.2). It is the map, and not a rule inside a route, that keeps deletes and edits out of the tuner roles.
 - A rule in a handler refuses a call only when its answer would give the caller data of a split that its role withholds. The hidden `val` memory record is such a rule: the record holds val numbers. The memory tags that a role cannot write (1.1) are a decision of their own: the owner decided to keep the gateway's rules of today.
@@ -340,8 +340,8 @@ The counts of section 3.2 follow from the table. `tuner_build` has rows 1 to 37,
 
 Notes:
 
-- The review API profile can read train inputs. When dispatching the baseline reviewer, preserve its narrower restrictions, including expected outputs obtainable through alternate item reads and saved files.
-- The scoped build profile can create configurations and the val profile can read aggregate validation numbers. This table describes the phase 3 public profiles. In phase 4, narrow their permitted calls by job and bind optional eval building separately. Preserve its gated create and train operations without granting them to the regular builder or probe.
+- The review role can read train inputs. Baseline review follows its blind sample and requests traces without score and reference fields. If a trace contains answer labels and cannot be reviewed blind, skip it and report the missing observation.
+- Both builder and probe share the build routes. The probe procedure specifies its smaller work assignment. The gateway retains its experimental eval-building option.
 - **Row 31, retrieval.** For any role withholding item data, check the retrieval corpus before returning content, including on the default chat URL. The endpoint is project-scoped. Check the applicable held-out inputs across the project's tasks and return a refusal if overlap is present or the relevant scope cannot be checked completely. Run the expensive check only when the caller withholds item data. Reuse tested document-overlap logic when possible and keep the gateway's checks on search, create, attach and drive. Cover a clean corpus, an overlapping one and an indeterminate scan through the REST header and default MCP path. Return no protected text in an error.
 
 ### 3.4 The routes that are `NO_MCP`
@@ -819,7 +819,7 @@ class McpInfo(BaseModel):
 - The route reads nothing from disk except the resolution of the real path. It works before any file is saved.
 - `saved_files_folder` is `str(role_tmp_folder(tmp_root, name))`, the same function that `save` uses.
 - `saved_files_folder_real` is there because the temp folder of macOS is behind a symlink (`/var` to `/private/var`), and a sandbox can need the real path.
-- The route is in no role. Trusted clients can use it for discovery. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch uses discovery to configure each sandbox and confines saved evidence to its permitted job and task. An agent cannot call the discovery route.
+- The route is in no role. Trusted clients can use it for discovery. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch uses discovery to configure each sandbox and exposes the role’s saved-response folder and the session’s own scratch. An agent cannot call the discovery route.
 - The route adds one operation, so `api_schema.d.ts` and one file under `annotations/` are generated. It gets no endpoint doc, because it is not in `chat`.
 
 ### 9.3 Tests
@@ -832,7 +832,7 @@ class McpInfo(BaseModel):
 
 ## 10. Eval jobs
 
-Scoped Kiln API callers with the job-start route can start an eval on any split. The role's read rules apply to its results. Test that a successful job start grants no access to withheld rows, traces or scores. On the phase 4 loop path, apply the existing job-specific limits in addition to this profile rule. For example, a probe may drive the permitted train items without a judge.
+A role that can start an eval does not acquire access to withheld rows, traces or scores by starting a job. The builder and probe start only drive-only jobs on assigned training items. Trusted code owns scored measurements. Test job status, result and error paths as well as the data routes.
 
 ## 11. What users and the skill see
 
@@ -952,7 +952,7 @@ Two lines are added to "What to flag in code review" (after `:55`):
 In `.agents/skills/kiln-conventions/references/server_desktop.md`, the first gotcha (`:7`) is replaced by two:
 
 > - **Every API route declares an agent policy and its roles.** Set `openapi_extra=roles(<agent policy>, <groups>)` from `kiln_server.utils.agent_checks`. The agent policy is `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")`. After adding a route or changing its path, method or policy, run `make annotations` against the running dev server on port 8757 and commit the generated files. The test `test_route_declarations.py` rejects a route with no agent policy, no roles, no description, or a missing or outdated annotation. Keep annotations for older endpoints so older clients remain supported. A route change that reaches the OpenAPI document (path, method, parameters, models, summary, description) also changes the Kiln skill's API reference: run `make api_docs` (Python 3.13, no server needed) and commit `app/mcp/kiln_mcp_server/skill/references/knowledge/api_docs/`; `checks.sh` and CI fail when it is stale.
-> - **Choosing a new route's roles.** Start with `CHAT`: every MCP client may call the route. Use `NO_MCP` in its place when no agent may call it over MCP: it handles secrets or provider keys, opens a window or a folder on the user's machine, configures git sync, grants code trust, or is a stream for the UI. Add a `TUNER_*` group only when the scoped HTTP profile requires the route for its job, and never for a route that deletes, edits the task, or changes an eval, a judge, an eval input or a dataset item. If the response can hold an eval input, a dataset run, an eval result row, a trace or a score, add `eval_data=EvalData.<RULE>`, take `access: Annotated[EvalAccess, Depends(eval_access)]`, and call the matching method in the handler, after the load and before any write or return. Never put the call in a loader that a job worker shares, never test a role's name, and never keep the role in a context variable: a job copies the context of the request that started it. The roles, their rules and the tests are in `app/mcp/README.md`.
+> - **Choosing a new route's roles.** Use `CHAT` to permit the default chat and open profiles. Tuner profiles require an explicit tuner group. Use `NO_MCP` in its place when no agent may call it over MCP: it handles secrets or provider keys, opens a window or a folder on the user's machine, configures git sync, grants code trust, or is a stream for the UI. Add a `TUNER_*` group only when the scoped HTTP profile requires the route for its job, and never for a route that deletes, edits the task, or changes an eval, a judge, an eval input or a dataset item. If the response can hold an eval input, a dataset run, an eval result row, a trace or a score, add `eval_data=EvalData.<RULE>`, take `access: Annotated[EvalAccess, Depends(eval_access)]`, and call the matching method in the handler, after the load and before any write or return. Never put the call in a loader that a job worker shares, never test a role's name, and never keep the role in a context variable: a job copies the context of the request that started it. The roles, their rules and the tests are in `app/mcp/README.md`.
 
 ### 13.4 `app/mcp/README.md` (new)
 
@@ -992,7 +992,7 @@ Phase 2 must be merged before step 4: the `split` parameter, the paired comparis
 - How real MCP clients (Claude Code, Codex, OpenCode) show a 404 on the first request to an unknown role URL.
 - That a `Header(...)` parameter in an app-level dependency adds a parameter to each operation. The design avoids it and reads `request.headers`.
 - What the chat session routes (`SS/chat/routes.py:211-295`) can return. They are in `chat` and have no mark.
-- Whether an error text of an eval job (`GET /api/jobs/{id}/errors`) can hold item content. The route is not mitigated, by decision.
+- Whether an error text of an eval job (`GET /api/jobs/{id}/errors`) can hold item content. Raw job error logs are outside the tuner role when logs may contain item content.
 - The exact content of the trace that `POST BASE/run` returns for a prompt generator id.
 - Whether the tags of a multi-turn chain's last run are also on its middle runs (5.2).
 - Which form of the saved-files folder each agent CLI's sandbox needs on macOS: the path as written or the real path (9.2).

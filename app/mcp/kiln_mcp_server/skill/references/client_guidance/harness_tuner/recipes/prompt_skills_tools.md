@@ -10,14 +10,14 @@ description: Create a prompt or change the attached skills and tools.
 Read the mechanism in `references/levers/prompt.md`.
 
 1. Read the prompt that the parent run config runs with:
-   `get_run_config` gives the `prompt_id` and the frozen prompt, and
-   `get_prompt_text` gives the text that a prompt id renders.
-   `list_prompts` lists the task's saved prompts.
+   the run-config list filtered to the parent ID gives the `prompt_id` and the frozen prompt, and
+   the prompt rendering route gives the text that a prompt id renders.
+   the prompt list lists the task's saved prompts.
 2. Write the new text. Start from the parent's text and change only what
    the experiment's hypothesis names.
-3. Save it as a new prompt with `create_prompt` (`name`, `prompt`, and
+3. Save it as a new prompt with the create-prompt endpoint (`name`, `prompt`, and
    `chain_of_thought_instructions` when the parent has them).
-4. Create a new run config with `create_run_config`. Copy every property of
+4. Create a new run config with the create-run-config endpoint. Copy every property of
    the parent, and set `prompt_id` to the new prompt (`id::<id>`).
 
 Rules of the object:
@@ -46,19 +46,14 @@ Rules of the object:
 
 Read the mechanism in `references/levers/skill.md`.
 
-- **Read** the skills: `list_skills`, `get_skill`, and `get_skill_content`
+- **Read** the skills: the skill list, the skill-metadata route, and the skill-content route
   for the `SKILL.md` of one skill.
-- **A new skill** is a bundle that the builder writes in its scratch folder
-  and installs with the scoped `install_skill_bundle` action. The result gives the
-  `tool_id` to attach.
-- **A new version of an inherited skill**: export it with
-  `export_skill_bundle`, change the copy, and install it under a new name,
-  with the old skill's id in `derived_from_ids`. On the new run config,
-  attach the new version and drop the old one.
+- **Create or fork a skill** following `references/client_guidance/harness_tuner/recipes/skill_bundles.md`. Read an inherited skill's files, create a new version with provenance, then attach its tool ID on the new run config.
+
 - **Attach or drop** a skill: create a new run config with
-  `create_run_config`, with the changed `tools_config.tools`.
+  the create-run-config endpoint, with the changed `tools_config.tools`.
 - **A skill that was never attached** and is not needed can be archived
-  with `archive_skill`.
+  with the skill update route.
 
 Rules of the object:
 
@@ -89,12 +84,12 @@ Rules of the object:
 
 Read the mechanism in `references/levers/tool_config.md`.
 
-1. Read the parent's list: `get_run_config` gives `tools_config.tools`.
-2. Read what can be attached: `list_available_tools` gives each tool set
+1. Read the parent's list: the run-config list filtered to the parent ID gives `tools_config.tools`.
+2. Read what can be attached: the available-tools route gives each tool set
    with its `type`, and each tool with its id, name and `function_name`.
-   `get_tool_definition` gives the description and the parameters that
-   the model sees. `list_code_tools` gives the project's code tools.
-3. Create a new run config with `create_run_config`. Copy every property
+   the tool-definition route gives the description and the parameters that
+   the model sees. the code-tool list gives the project's code tools.
+3. Create a new run config with the create-run-config endpoint. Copy every property
    of the parent, and set the changed `tools_config.tools`.
 
 Rules of the object:
@@ -118,7 +113,7 @@ Rules of the object:
   tool with the task it calls is the lever [sub_agent](references/levers/sub_agent.md), and a
   RAG config is the lever [rag](references/levers/rag.md).
 - The documents of a RAG config are checked for the inputs of eval items:
-  the job connection refuses a config whose documents hold one, under this lever
+  the API refuses access to overlapping retrieval evidence, under this lever
   too.
 - When a dropped tool is still named in the prompt or in an attached
   skill, the text points at nothing. Code looks for such names after the

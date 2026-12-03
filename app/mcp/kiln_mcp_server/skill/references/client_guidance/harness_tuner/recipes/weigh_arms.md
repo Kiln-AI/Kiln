@@ -27,12 +27,7 @@ iteration (dominated by input count, more than judge type). A 5-case eval is
 cheap to build *and* run; an existing 200-case judge eval costs more per run
 than building a small eval from scratch. Weigh recurring run cost most
 heavily; treat build cost as an investment amortized over every future
-experiment on that issue. **Anti-starvation rule** (only when
-`eval_building` is `true`): if an issue loses
-selection *mainly on eval-build cost* twice running (track via the
-repeat-deferral counts below), schedule the eval build itself as an
-`eval_only` item — the fresh eval doubles as the issue's cheap-kill
-confirmation and makes the fix cheap to select next wave.
+experiment on that issue. Record important gaps in eval coverage for the owner.
 
 **Detectability, before you commit a `predicted_effect`.** Your input's
 `eval_sizes` gives, per active eval, how many items the baseline actually has
@@ -51,8 +46,7 @@ eval sitting near 0 or 1 moves detectably on fewer items than one sitting at
 half), so this is judgment, never a formula and never a threshold. When the only
 eval for an issue is too small for the effect you expect, the moves are to
 predict a larger effect and say why, to pick a target whose eval can carry the
-question, or (only when `eval_building` is `true`) to schedule an
-`eval_only` item that grows it — and to say which you chose in `rationale`
+question or to flag missing coverage — and to say which you chose in `rationale`
 or `rejected_summary`.
 
 **The floor, per score.** `train_detectability` gives, per

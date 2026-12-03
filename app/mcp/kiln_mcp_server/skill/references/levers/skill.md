@@ -6,6 +6,7 @@ api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md
   - references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md
+  - references/knowledge/api_docs/post_api_projects_project_id_skills_from_bundle.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id.md
   - references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_content.md
@@ -44,11 +45,7 @@ skills too.
   `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md`.
   Read each file as text with
   `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md`.
-- **Create a skill.** Write a folder on the machine that runs Kiln. Pass its
-  absolute path as `folder_path` and any `provenance` to
-  `references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md`.
-  Any client connected to Kiln over MCP can use this call, including for a skill with reference files.
-  Use the returned `tool_id` to attach the skill.
+- **Create a skill.** Submit UTF-8 files in `files` with their relative paths, including `SKILL.md`, plus optional provenance. Read `references/knowledge/api_docs/post_api_projects_project_id_skills_from_bundle.md`. The owner or an authorized chat client can also import a folder already on the Kiln machine using `references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md`. Attach the returned `tool_id`.
 - **Create a new version.** Read the old files, edit a copy in a new folder,
   and create it with the old skill ID in `provenance.derived_from_ids`. A new
   version commonly keeps the name so prompts can still refer to it. Attach its

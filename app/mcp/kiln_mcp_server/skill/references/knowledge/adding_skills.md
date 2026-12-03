@@ -22,6 +22,7 @@ Always load the endpoint doc before calling:
 ```
 
 Key endpoint docs:
+- `references/knowledge/api_docs/post_api_projects_project_id_skills_from_bundle.md` — create a skill by submitting its UTF-8 files
 - `references/knowledge/api_docs/post_api_projects_project_id_skills_from_folder.md` — create a skill with its references and assets
 - `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md` — list the files of a skill and their sizes
 - `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md` — read one file as text
@@ -76,7 +77,7 @@ Skills are immutable. To change a body-only skill, read its content and create a
 
 ## Workflow: create + wire
 
-1. **Create via API** — POST to `/api/projects/{project_id}/skills` with name, description, body. For reference or asset files, write a folder on the machine that runs Kiln and use the create-from-folder endpoint. Any client connected to Kiln over MCP can send its absolute `folder_path` and optional `provenance`. The response gives the `tool_id` to attach.
+1. **Create via API** — POST to `/api/projects/{project_id}/skills` with name, description, body. For a skill with references or text assets, send their complete UTF-8 contents using the bundle endpoint. An authorized user or chat client can also import a folder on the machine that runs Kiln. The response gives the `tool_id` to attach.
 2. **Attach it to a run config** — a skill reaches the agent as a tool: its tool ID is in `GET /api/projects/{project_id}/available_tools` (the "Skills" set; the ID is `kiln_tool::skill::<skill_id>`). A run config cannot be edited (`PATCH .../run_configs/{rcid}` changes the name, starred and prompt name only), so create a new run config whose `tools_config.tools` lists the skill's tool ID, copying the rest of the parent (`references/knowledge/model_create_configs.md`). The user can also add a skill on the Run screen → Advanced → Skills (`http://localhost:8757/run?run_config_id={rcid}`).
 3. **Report back** — after creation confirm: skill ID, name, and the deep-link to the skill detail page (`http://localhost:8757/skills/{project_id}/{sid}`).
 

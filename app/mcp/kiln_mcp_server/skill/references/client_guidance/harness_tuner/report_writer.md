@@ -15,13 +15,13 @@ Read `references/client_guidance/harness_tuner/api_calls.md` before making a job
 
 ## Example call
 
-Read the aggregate validation tables already prepared by trusted code.
+Read permitted run history if the report input lacks context. Substitute the actual memory scope used for the run. Read `references/knowledge/api_docs/get_api_projects_project_id_memories.md`.
 
 ```json
-{"method": "POST", "url_path": "/api/harness_tuner/actions/get_val_summary", "body": {}}
+{"method": "GET", "url_path": "/api/projects/project_example/memories", "query_params": {"scope": "task::task_example", "limit": 5}}
 ```
 
-Label the current gate tables as validation evidence in the report. Response body fields: `candidates`, `note`.
+Use listings and by-ID reads for details. The report input and its exit memories supply the gate history.
 
 Use `references/improving_agents/index.md` and `references/improving_agents/technique_index.md` to explain a measured finding in the report. Follow the experiment record for what actually ran. Describe an idea outside the documented techniques from its evidence.
 

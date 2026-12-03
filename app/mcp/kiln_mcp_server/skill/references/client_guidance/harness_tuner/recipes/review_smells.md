@@ -48,20 +48,14 @@ you return.
 
 1. Read the smell index in `references/improving_agents/index.md` for the
    one-line description of each smell and who can find it.
-2. **Read the baseline.** `get_run_config` with `baseline.rc_id`, then
-   `get_prompt_text` for its prompt. For each attached skill, `get_skill`
-   and `get_skill_content`. For each attached tool, `get_tool_definition`
+2. **Read the baseline.** the run-config list filtered to the parent ID with `baseline.rc_id`, then
+   the prompt rendering route for its prompt. For each attached skill, the skill-metadata route
+   and the skill-content route. For each attached tool, the tool-definition route
    (its name, description and parameters) and, for a code tool,
-   `get_code_tool`. Note the model, the provider, the thinking level, the
+   the code-tool read route. Note the model, the provider, the thinking level, the
    structured output mode and the other settings.
-3. **Read the sampled traces to see how the agent runs.** For each sample,
-   call `get_train_results` with its `eval_id`, `run_config_id` =
-   `baseline.rc_id` and `item_ids` = the item IDs supplied for that eval. Skip
-   an empty sample. Read the returned
-   `trace_path` files in ranges, and `stats_path` if supplied. Check which
-   tools the agent calls, in what order, how large each result is and what
-   it reads. Follow `next_offset` for further pages of the same sample.
-   Keep the supplied order. Do not judge correctness or choose items by score.
+3. **Read the sampled traces.** Project only each assigned baseline sample's trace using `references/client_guidance/harness_tuner/baseline_review.md`. Keep its order. Inspect the tools actually called, resources read and model decisions. Avoid scores, expected outputs and sampling by outcome. A missing trace is unknown evidence.
+
 4. **Check each code detection.** Inspect the named prompt, tool or skill.
    A detection with `scope: train` uses counts from stored baseline runs.
    Read the named trace only if the eval and item belong to the supplied

@@ -47,11 +47,8 @@ The evidence boundary is in `references/knowledge/train_val_test.md`.
 The non-experiment item types are flatter — no build, no `evaluation_
 target`, no promotion:
 
-- **`eval_only`** (`issue_memory_id`, `reason`) — commissions a **new** eval
-  via the eval-build agent for an issue that has none. Experimental and off
-  by default: plan it only when `eval_building` is `true`. Like the item below,
-  it is refused on a **closed** issue: if its agent cannot reproduce the
-  issue it writes `WONT_FIX:`, and the loop never un-closes a `FIXED:` one.
+
+
 - **`measure_issue_baseline`** (`issue_memory_id`, `eval_id`, optional
   `scores`, `reason`) — runs an eval that **already exists** against the
   current baseline to settle an `UNMEASURED:` issue (above). Take `eval_id`

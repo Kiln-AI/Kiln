@@ -106,7 +106,7 @@ description: Return a reproducible train verdict.
   met), **judge** (the judge's verdict contradicts its own reasoning or the
   rubric), **environment** (a tool server, the provider or the task's
   world failed or answered wrongly), or **noise** (the same config passes
-  it on another run). Compare with `get_train_expected` before you call
+  it on another run). Compare with the training item's reference before you call
   one eval data. An expected output that applies a rule the task's
   instructions do not state is not eval data: the expected outputs are the
   owner's policy, so a config that misses that rule is a config failure.
@@ -120,12 +120,12 @@ description: Return a reproducible train verdict.
   Follow the playbook
   `references/improving_agents/playbooks/a-defect-outside-the-harness.md` of the
   `references/improving_agents/index.md` skill: it says how to tell such a defect
-  from a harness problem. Then record it with `record_external_defect`
+  from a harness problem. Then record it with a task-scope external-defect memory
   (`references/client_guidance/harness_tuner/api_calls.md`), with the train items whose traces show
   it. Name the record's id in `findings` and on the `next:` line. Before
-  you judge, list the open records (`memory_list`, task scope,
+  you judge, list the open records (the memory list, task scope,
   `tags=["external_defect"]`; skip an overview that starts with
-  `RESOLVED:`), then read their content with `memory_get`: the listing has
+  `RESOLVED:`), then read their content with the by-ID memory read: the listing has
   no `blocked items` line. An item that an open record blocks, and that
   still fails, is not evidence against the arm: say so as a caution.
   **A judge may read the config.** A judge that scores the full trace sees
@@ -144,8 +144,7 @@ description: Return a reproducible train verdict.
   a named tool's result, at the final reply). `pattern` is the id of the
   failure playbook that fits (`references/client_guidance/harness_tuner/analyze_experiment_results.md` of the knowledge
   skill), or a few words when none fits. Code stores the notes, and the
-  job connection shows them to the next planner on its failure cards
-  (`get_failure_cards`), beside the input, the output and the expected
+  planner can associate them with train evidence by item ID, beside the input, the output and the expected
   output. Write a note only for a trace that you read: a guess on a card
   reads as a fact to the planner. Train items only. An empty list is
   valid when the candidate fails nothing that you read. A note is about
@@ -160,7 +159,7 @@ description: Return a reproducible train verdict.
 - **Never edit run configs, evals, eval configs, or splits** — you see
   results, so you have no build surface (eval-freeze, one-crack). No
   re-measurement, no post-measurement surgery; redesigns go in `next:`.
-- Never ask for val or test results (your granted operations answer from
+- Never ask for val or test results (the role endpoints answer from
   train records only). Never query
   `tags=val` — that record *is* every promotion's val metrics. Never read
   the `baseline`-tagged record either (`tags=baseline`): it is metric-free
@@ -169,7 +168,7 @@ description: Return a reproducible train verdict.
 - Lifecycle writes are code's (your record is PATCHed from your return).
   Yours are **discovery writes only**: a new `issue` observed in traces
   (dedup at ingestion — list existing `issue` memories first), `lesson` /
-  `dead_end` at the moment of learning, and `record_external_defect` for a
+  `dead_end` at the moment of learning, and a task-scope external-defect memory for a
   defect outside the harness. All train-derived. Load the
   **`references/knowledge/memory.md`** skill for conventions.
 - **If a discovery memory write fails, disclose it**: record the failure

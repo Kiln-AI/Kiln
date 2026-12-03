@@ -12,7 +12,7 @@ The [functional spec](functional_spec.md) describes two release points. Kiln `35
 Release A     loop agent → job's stdio gateway → Kiln REST
               loop agent → installed files for its CLI
 
-Release B     loop agent → job-scoped Kiln MCP connection
+Release B     loop agent → shared role on Kiln’s MCP server
                 kiln_skill → packaged role procedure and shared references
                 call_kiln_api → permitted Kiln REST operations
 
@@ -20,7 +20,7 @@ Both          trusted tuner Python → Kiln REST and shared calculations
               chat → Kiln MCP → canonical skill and role-limited Kiln REST
 ```
 
-The gateway supplies the behavioral reference until phase 6. On the new path the Kiln API role guards held-out data. Trusted run context and per-job checks preserve the tighter limits on resources, actions and files. Agents never choose or widen their own run context. Direct REST by trusted loop code and packaged reads by the Python stance reader remain available.
+The gateway supplies the behavioral reference until phase 6. The four shared Kiln roles enforce route and data access. Trusted launcher code configures the assigned role and sandbox. The role procedure and dispatch input carry the individual assignment, model limits and budget. Trusted loop code retains its direct REST reads and shared measurement functions.
 
 ## 2. Phase 1: the move
 
@@ -196,7 +196,7 @@ class EvalAccess:
 ### 4.7 Saved files
 
 - `TmpFileStore.save` takes the role's name and writes into `kiln_mcp/<role>/`. The clean-up walks the sub-folders.
-- Create each role's saved-files folder at startup. The raw `GET /api/mcp/info` describes the running app's paths for callers configuring a sandbox. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch discovers Kiln’s role endpoints and saved-file locations during preflight and confines each job to its own permitted results.
+- Create each role's saved-files folder at startup. The raw `GET /api/mcp/info` describes the running app's paths for callers configuring a sandbox. Release A uses the tuner's existing run folders. In phase 4, trusted dispatch discovers Kiln’s role endpoints and saved-file locations during preflight and confines each session to the configured role’s response folder and its own scratch directory.
 
 ### 4.8 Tests and upkeep
 

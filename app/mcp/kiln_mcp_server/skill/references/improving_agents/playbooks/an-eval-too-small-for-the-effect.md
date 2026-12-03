@@ -63,9 +63,7 @@ eval with no room at all is
 5. When the eval is the limit and no other eval can measure the issue,
    say so in `open_questions`: the eval needs more items, or more items of
    that kind, to steer the tuning. Kiln Harness Tuner does not change an existing
-   eval. Only when `eval_building` is `true`, an `eval_only` item can
-   commission a new eval with more items for an open issue, under the
-   rules of Kiln Harness Tuner's experimental eval-building procedure.
+   eval. Shared tuner roles record the missing coverage for the owner.
 
 ## What not to do yet
 

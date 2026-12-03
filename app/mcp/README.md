@@ -6,7 +6,7 @@ Kiln serves its packaged guidance with `kiln_skill`. The `call_kiln_api` tool ca
 
 The Connect page continues to use `/mcp`. Its default role withholds validation and test items, result rows and traces, and all test scores. An agent can read aggregate validation scores and start an eval job on any split. For a requested test eval, the agent gives the owner the Compare link. The owner reads the result in Kiln. Both run-list routes require `exclude_eval_sets` with `val` and `test` for this connection.
 
-**Shared chat limitation.** Outside a bound tuner job, the stored-example prompt builder can select repaired or highly rated examples from the project's task runs. Those examples may include held-out data. An authorized generated-prompt read does not prove its examples came from train. Verify that path against the released app before claiming full isolation.
+**Stored-example prompts.** The tuner profiles withhold generated examples whose source cannot be verified under their train-data policy. Interactive chat has its own data policy. A generated prompt alone cannot establish how its examples were selected.
 
 ## Connections and scope
 
@@ -21,9 +21,9 @@ The Connect page continues to use `/mcp`. Its default role withholds validation 
 
 Selecting the opt-out allows the agent to see held-out items, traces and scores. A subsequent tuning decision can then be influenced by data reserved for the owner's final measurement. It does not enable routes excluded from MCP. Configure the connection yourself, outside the agent session.
 
-A connection selects its role at startup. The API tool sets `X-Kiln-Role` on its loopback REST request; callers cannot supply another role as a tool argument. A direct REST client can send this header. Unknown role values return 400; a known role calling a route outside its declaration or requesting withheld data receives 403. A REST request without a role keeps its normal app behavior. This is a local data policy, not authentication or a sandbox. Job-specific project/task binding, scratch ownership, budgets and restrictions on other tools are additional dispatcher requirements. A broader HTTP profile alone cannot enforce individual tuner jobs.
+A connection selects its role at startup. The API tool sets `X-Kiln-Role` on its loopback request. Kiln rejects an unknown role or a request outside its route and split permissions. Trusted tuner dispatch installs the role URL in the client configuration before launching the agent. Jobs sharing a profile have the same API permissions. The job input and its procedure specify the assigned resources, model policy and workflow. The role header is a local data policy; it grants no authentication.
 
-For a bound tuner job, `call_kiln_api` runs the supplied `jq_filter` on the JSON the job can read. It uses Kiln's jq evaluator in a worker with an empty environment and no access to host files. The service returns errors and continuation pages in their original shape. A continuation can retrieve the rest of a completed write.
+For tuner profiles, `call_kiln_api` runs ordinary jq on the successful JSON the role may read. The evaluator runs in an isolated worker. Use `query_params` for native route arguments and `save_to_tmpfile` for a large response; the client can read the returned file under the role’s saved-response directory. Errors keep their original details.
 
 ## Declaring routes
 
@@ -41,4 +41,4 @@ Declare the existing Kiln Assistant policy and the intended role groups on every
 
 Use the role-access dependency in the handler, after locating the resource and before a write, stream, count, export or response can reveal it. Call the access rule, rather than testing a role name. Keep shared worker loaders independent of request scope. Ordinary catalog and configuration routes can have role declarations without an eval-data mark. Preserve descriptions, update generated policy annotations and API references, and verify both allowed and denied calls through REST and MCP.
 
-To add a role, define its split and memory policies in `kiln_server/access/roles.py`, grant its group at the relevant decorators, and update declaration, route-inventory and end-to-end policy tests. Each role gets its own expiring response-file directory. Trusted setup discovers those paths from `GET /api/mcp/info`; a client should receive access only to its own files. Role-level separation still requires run/job isolation when two jobs use the same role.
+To add a role, define its split and memory policies in `kiln_server/access/roles.py`, grant its group at the relevant decorators and update route and end-to-end tests. Each role has an expiring response-file directory. Trusted setup discovers these paths via `GET /api/mcp/info`. A session receives access to its role’s responses and has a separate private working and scratch directory. Jobs sharing a profile share its API permissions and response-file directory.

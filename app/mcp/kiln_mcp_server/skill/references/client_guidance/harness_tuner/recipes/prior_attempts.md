@@ -72,11 +72,9 @@ more, emit valid JSON, produce output) is a `check` probe that no agent
 runs; only "did the output change in the named way" needs the agent.
 
 - **Fix experiments** — issue × technique (`prompt | skill | tool_config |
-  new_tool | sub_agent | params | output_mode | input_transform | rag | …`), with `needs_eval: true` when the
-  issue has no eval yet and `eval_building` is `true` (otherwise the issue is not a candidate —
-  Hard rules; a `smell`, `baseline_audit` or `baseline_judge_copy` issue is
+  new_tool | sub_agent | params | output_mode | input_transform | rag | …`), with an existing eval. A fix is
   planned with `needs_eval: false` and an active eval that the change
-  serves). `params` is a run-config-only arm — the model's provider
+  serves. `params` is a run-config-only arm — the model's provider
   parameters (thinking level, temperature, top_p) on a clone of the parent
   with everything else byte-identical. `output_mode` is the same kind of
   arm for `structured_output_mode` alone (the knowledge lever
@@ -104,9 +102,8 @@ runs; only "did the output change in the named way" needs the agent.
   `needs_eval: false` (required together; the schema rejects
   `needs_eval=false` without an `eval_id`).
 - **Merge experiments** — combine pooled unpromoted wins (see Merge timing).
-- **Eval-only items** — the rare exception, and only when `eval_building`
-  is `true`: the anti-starvation valve, or a cheap-kill confirmation without
-  committing to a fix this wave.
+
+
 - **Baseline-measurement items** — settle an `UNMEASURED:` issue against the
   current baseline (see below).
 
