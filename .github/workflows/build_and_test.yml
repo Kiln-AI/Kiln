@@ -84,7 +84,7 @@ jobs:
         working-directory: app/harness-tuner
         run: |
           uv build --out-dir "$RUNNER_TEMP/tuner-dist"
-          ../../.venv/bin/python tests/packaging/smoke_installed_wheel.py --dist "$RUNNER_TEMP/tuner-dist"
+          ../../.venv/bin/python tests/packaging/smoke_installed_wheel.py --dist "$RUNNER_TEMP/tuner-dist" --with-desktop
 
   # The full Python suite on every platform the desktop app ships on. Too slow for every
   # push, so it runs on release and when started by hand from the Actions tab.

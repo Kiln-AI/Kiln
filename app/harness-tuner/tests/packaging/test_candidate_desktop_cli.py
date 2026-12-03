@@ -8,8 +8,10 @@ import socket
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.responses import JSONResponse
 from smoke_candidate_clients import COMMANDS, Fixture, Handler, Trial, configure_model
 
 from kiln_harness_tuner.cli import make_dispatcher, parse_agent_cli
@@ -19,11 +21,6 @@ from kiln_harness_tuner.schemas import (
     DescribeEvalInput,
     IntegrityReviewInput,
     TargetBlock,
-)
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("KILN_TEST_INSTALLED_JOB_CLIS") != "1",
-    reason="requires local sockets and installed agent CLIs",
 )
 
 
@@ -105,6 +102,30 @@ class LocalModelRunner(AsyncioSubprocessRunner):
         )
 
 
+def desktop_for_project(project_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "true")
+    monkeypatch.setenv("KILN_SKIP_REMOTE_MODEL_LIST", "true")
+    from kiln_ai.utils.config import Config
+
+    from app.desktop.desktop_server import ThreadedServer, server_config
+
+    isolated = Config()
+    monkeypatch.setattr(Config, "shared", lambda: isolated)
+    isolated.projects = [str(project_path)]
+    monkeypatch.setattr(
+        "app.desktop.studio_server.kiln_mcp_mount.default_tmp_root",
+        lambda: tmp_path / "public",
+    )
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    return ThreadedServer(server_config(port, "127.0.0.1")), f"http://127.0.0.1:{port}"
+
+
+@pytest.mark.skipif(
+    os.environ.get("KILN_TEST_INSTALLED_JOB_CLIS") != "1",
+    reason="requires local sockets and installed agent CLIs",
+)
 @pytest.mark.parametrize(
     ("kind", "codex_tool_host"),
     [(kind, False) for kind in COMMANDS] + [("codex", True)],
@@ -112,12 +133,7 @@ class LocalModelRunner(AsyncioSubprocessRunner):
 async def test_installed_client_on_real_desktop(
     kind, codex_tool_host, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "true")
-    monkeypatch.setenv("KILN_SKIP_REMOTE_MODEL_LIST", "true")
     from kiln_ai.datamodel import Project, Task
-    from kiln_ai.utils.config import Config
-
-    from app.desktop.desktop_server import ThreadedServer, server_config
 
     if not shutil.which(kind):
         pytest.skip(f"{kind} unavailable")
@@ -132,21 +148,9 @@ async def test_installed_client_on_real_desktop(
         name="Fixture task",
         instruction="Review the form.",
     ).save_to_file()
-    # Config setters may persist. All reads and writes use pytest's temporary home.
-    isolated = Config()
-    monkeypatch.setattr(Config, "shared", lambda: isolated)
-    isolated.projects = [str(project_path)]
-    monkeypatch.setattr(
-        "app.desktop.studio_server.kiln_mcp_mount.default_tmp_root",
-        lambda: tmp_path / "public",
-    )
     run = tmp_path / "run"
     run.mkdir()
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    host = f"http://127.0.0.1:{port}"
-    desktop = ThreadedServer(config=server_config(port, "127.0.0.1"))
+    desktop, host = desktop_for_project(project_path, tmp_path, monkeypatch)
     target = TargetBlock(
         kiln_host=host,
         project_id=project.id,
@@ -259,3 +263,99 @@ async def test_installed_client_on_real_desktop(
         finally:
             await asyncio.to_thread(model.shutdown)
             thread.join()
+
+
+@pytest.mark.skipif(
+    "KILN_TEST_TUNER_WHEEL_PYTHON" not in os.environ,
+    reason="the installed-wheel smoke supplies its isolated interpreter",
+)
+def test_installed_wheel_on_real_desktop(
+    tmp_path, monkeypatch, agent_cli_homes, state_dir
+):
+    from smoke_installed_wheel import (
+        EXAMPLE_PROJECT,
+        PROJECT_ID,
+        TASK_ID,
+        run,
+        write_fake_claude,
+    )
+
+    python = Path(os.environ["KILN_TEST_TUNER_WHEEL_PYTHON"])
+    assert not (python.parent / "harness-tuner-gateway-mcp").exists()
+    project = tmp_path / "project"
+    shutil.copytree(EXAMPLE_PROJECT, project)
+    cwd = tmp_path / "empty"
+    cwd.mkdir()
+    fakebin = tmp_path / "fakebin"
+    write_fake_claude(fakebin, python)
+    env = {
+        "HOME": str(agent_cli_homes),
+        "PATH": str(fakebin),
+        "KILN_HARNESS_TUNER_HOME": str(state_dir),
+        "KILN_SKIP_REMOTE_MODEL_LIST": "true",
+        "LITELLM_LOCAL_MODEL_COST_MAP": "true",
+    }
+    assert shutil.which("harness-tuner-gateway-mcp", path=env["PATH"]) is None
+    desktop, host = desktop_for_project(project / "project.kiln", tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.provider_api.available_models",
+        AsyncMock(
+            return_value=[
+                {
+                    "provider_id": "openrouter",
+                    "provider_name": "OpenRouter",
+                    "models": [],
+                }
+            ]
+        ),
+    )
+    # Stop the loop at setup, before any task model or eval job can start.
+    writes = []
+
+    @desktop.config.app.middleware("http")
+    async def stop_at_first_write(request, call_next):
+        if request.method != "GET" and request.url.path.startswith("/api/"):
+            writes.append(request.url.path)
+            return JSONResponse(
+                status_code=405, content={"detail": "wheel smoke stops at setup"}
+            )
+        return await call_next(request)
+
+    with desktop.run_in_thread():
+        result = run(
+            "shared-role installed-wheel startup",
+            [
+                str(python.parent / "harness-tuner"),
+                "--agent-connection",
+                "kiln-mcp",
+                "--agent-cli",
+                "claude -p",
+                "--kiln-host",
+                host,
+                "--project-id",
+                PROJECT_ID,
+                "--task-id",
+                TASK_ID,
+                "--project-path",
+                str(project),
+                "--no-model-catalog",
+                "--no-interaction",
+                "--no-progress",
+            ],
+            cwd=cwd,
+            env=env,
+            expect=1,
+        )
+    assert writes == [f"/api/projects/{PROJECT_ID}/memories"], result.stderr
+    assert "wheel smoke stops at setup" in result.stderr
+    (receipt,) = (state_dir / "runs").glob("*/job_evidence/*.json")
+    evidence = json.loads(receipt.read_text())
+    assert evidence["status"] == "ok"
+    assert evidence["profile"] == "tuner_review"
+    assert evidence["skill_reads"] == [procedure("preflight")]
+    assert evidence["api_calls"] == [{"method": "GET", "url_path": "/ping"}]
+    assert evidence["total_calls"] == 3 and evidence["failed_calls"] == 1
+    assert not (agent_cli_homes / ".claude" / "skills").exists()
+    assert not list((state_dir / "agents").rglob("*"))
+    assert not list((state_dir / "runs").glob("*/mcp_config*.json"))
+    assert not list(cwd.iterdir())

@@ -2113,6 +2113,14 @@ folder, that the gateway runs on the tool's interpreter, and that nothing was
 written to the current folder, `HOME` or the checkout. It makes the run with
 `KILN_HARNESS_TUNER_HOME` and without it.
 
+With `--with-desktop`, the smoke starts the installed `harness-tuner` with
+`--agent-connection kiln-mcp` in a separate empty folder and home. The
+gateway console script is absent. The scripted Claude reads its preflight
+procedure from the desktop's HTTP review role, gets a successful ping and
+a refusal for the project listing. The smoke stops at the first setup
+write. It checks the session receipt and verifies that the tuner did not
+copy agent skills or render a gateway config.
+
 **What no test covers** is a live run. The rendered settings, the rendered MCP
 configuration and the read fence are proven against a real `claude -p` only by
 running one. The suite covers their construction, not their effect.

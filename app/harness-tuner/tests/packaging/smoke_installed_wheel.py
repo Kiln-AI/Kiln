@@ -19,7 +19,9 @@ and without it.
 
 `--dist` is the folder `uv build` wrote, with one sdist and one wheel in it.
 The script and its fakes are stdlib only and never import `kiln_harness_tuner`:
-the installed copy is what they test. The tool is installed on the interpreter that
+the installed copy is what they test. With `--with-desktop`, run this script
+on the synced workspace interpreter. The script also tests a native HTTP role
+through the installed wheel against the workspace desktop server. The tool is installed on the interpreter that
 runs the script. It needs `uv`, `uvx` and `git` on `PATH`. Each passed check
 prints one `ok:` line. The first failed check stops the script with a message
 that names it.
@@ -657,10 +659,54 @@ def dry_preflight(
     ok(check("nothing written to the cwd, HOME or the checkout"))
 
 
+def check_shared_role(tool: Tool, tmp: Path) -> None:
+    # Only this disposable installation is modified. Both names lead to the
+    # same gateway console script after uv exposes it on the tool bin path.
+    gateway = "harness-tuner-gateway-mcp"
+    (tool.bin / gateway).unlink()
+    (tool.python.parent / gateway).unlink()
+    selected = "app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py::test_installed_wheel_on_real_desktop"
+    native = run(
+        "installed shared-role preflight",
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-o",
+            "addopts=",
+            "-p",
+            "no:cacheprovider",
+            selected,
+        ],
+        cwd=REPO_ROOT.parents[1],
+        env={
+            "HOME": str(tmp / "home"),
+            "PATH": os.defpath,
+            "PYTHON_DOTENV_DISABLED": "1",
+            "KILN_SKIP_MODELS_DEV": "true",
+            "KILN_SKIP_REMOTE_MODEL_LIST": "true",
+            "LITELLM_LOCAL_MODEL_COST_MAP": "true",
+            "KILN_TEST_TUNER_WHEEL_PYTHON": str(tool.python),
+        },
+        timeout=RUN_TIMEOUT_SECS,
+    )
+    if "1 passed" not in native.stdout:
+        fail("installed shared-role preflight", output_of(native))
+    ok(
+        "installed shared-role preflight: canonical skill, allowed ping and denied project listing without a gateway launcher"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument(
         "--dist", type=Path, required=True, help="the folder `uv build` wrote"
+    )
+    parser.add_argument(
+        "--with-desktop",
+        action="store_true",
+        help="also test the wheel with a local desktop server using the synced workspace interpreter",
     )
     args = parser.parse_args(argv)
     print(f"smoke: Python {sys.version.split()[0]} at {sys.executable}", flush=True)
@@ -698,6 +744,8 @@ def main(argv: list[str] | None = None) -> int:
             ),
         ):
             dry_preflight(dry, tool, version, instructions, tmp, env, checkout_before)
+        if args.with_desktop:
+            check_shared_role(tool, tmp)
     print("smoke: passed", flush=True)
     return 0
 
