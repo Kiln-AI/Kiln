@@ -29,6 +29,11 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from kiln_ai.utils.open_ai_types import TASK_RESPONSE_TOOL_NAME
+from kiln_server import trace_text
+from kiln_server.trace_text import parse_trace
+from kiln_server.trace_text import summary_line as summary_line
+
 SCRATCH = "scratch"
 TRACES = "traces"
 TASK_RUNS = "task_runs"
@@ -41,12 +46,6 @@ USAGE_KEYS = ("input_tokens", "output_tokens", "cached_tokens", "cost")
 # The function name of Kiln's skill tool (`kiln_ai.tools.skill_tool`): one
 # tool for all the attached skills, called with the skill's `name`.
 SKILL_FUNCTION = "skill"
-# The tool through which a model gives a structured answer. Kiln does not
-# count it as a tool step (`litellm_adapter.py`), and a repeat of it is the
-# answer of each turn, not a loop.
-ANSWER_FUNCTION = "task_response"
-# The name `_calls` gives to a call that has no function name.
-UNKNOWN_FUNCTION = "?"
 
 
 def traces_dir(run_dir: Path) -> Path:
@@ -81,63 +80,6 @@ def write_atomic(path: Path, text: str) -> bool:
     return True
 
 
-# ---------------------------------------------------------------- parsing
-
-
-def parse_trace(raw: Any) -> tuple[list[dict[str, Any]], list[Any]]:
-    """The messages and the tool definitions of a stored trace.
-
-    Kiln stores the OpenAI message list, as a list or as its JSON text. A
-    trace stored as an object (`{"messages": [...], "tools": [...]}`) is
-    read too, so tool definitions it carries go to the system file."""
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except ValueError:
-            return [{"role": "trace", "content": raw}], []
-    tools: list[Any] = []
-    if isinstance(raw, dict):
-        tools = raw.get("tools") if isinstance(raw.get("tools"), list) else []
-        raw = raw.get("messages")
-    messages = (
-        [m for m in raw or [] if isinstance(m, dict)] if isinstance(raw, list) else []
-    )
-    return messages, tools
-
-
-def _text(content: Any) -> str:
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(
-            str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in content
-        )
-    return json.dumps(content, ensure_ascii=False, default=str)
-
-
-def _calls(message: dict[str, Any]) -> list[tuple[str, str, str]]:
-    """(id, name, arguments) of each tool call of an assistant message."""
-    out = []
-    for call in message.get("tool_calls") or []:
-        if not isinstance(call, dict):
-            continue
-        fn = call.get("function")
-        fn = fn if isinstance(fn, dict) else {}
-        args = fn.get("arguments", "")
-        out.append(
-            (
-                str(call.get("id") or ""),
-                str(fn.get("name") or "?"),
-                args
-                if isinstance(args, str)
-                else json.dumps(args, ensure_ascii=False, default=str),
-            )
-        )
-    return out
-
-
 def _same_call_key(name: str, args: str) -> tuple[str, str]:
     """One key for each distinct call: the tool name and its arguments. JSON
     arguments are written again with sorted keys, so two calls that differ
@@ -166,108 +108,41 @@ def _number(value: Any) -> float | int | None:
     )
 
 
-def _is_error(message: dict[str, Any]) -> bool:
-    return message.get("is_error") is True or bool(message.get("error_message"))
-
-
-# ---------------------------------------------------------------- statistics
-
-
 def trace_stats(
     messages: list[dict[str, Any]], run_usage: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Counts of one trace: turns, tool calls by tool name, tool errors,
-    tool-result sizes, message sizes by role, and the per-turn usage where
-    the trace carries it (Kiln puts `usage` and `latency_ms` on each
-    assistant message; an older trace has neither, and then only the run's
-    usage is given).
-
-    Three more counts serve the smell detectors that read traces
-    (`kiln_harness_tuner.smells`). `same_call_max`: for each tool that made
-    one call two or more times, the largest count of calls with the same
-    arguments. `max_tool_steps_in_turn`: the largest count of tool steps
-    after one user message; a step is one assistant message that asks for
-    one tool call or more, as Kiln counts toward its limit: a step that
-    calls `ANSWER_FUNCTION` is not counted. `same_call_max` reads no call of
-    `ANSWER_FUNCTION` and no call with no name. `skills_opened`:
-    the calls of Kiln's skill tool, by the skill name in their arguments."""
-    names: dict[str, str] = {}
-    tools: dict[str, dict[str, int]] = {}
-    chars: dict[str, int] = {}
-    turns: list[dict[str, Any]] = []
+    """Kiln's trace statistics plus the call patterns used by smell detectors."""
+    stats = trace_text.trace_stats(messages, run_usage)
     same: dict[tuple[str, str], int] = {}
     skills: dict[str, int] = {}
-    assistant = user = calls = errors = 0
-    final_reply = 0
     in_turn = max_in_turn = 0
-    for index, message in enumerate(messages):
-        role = str(message.get("role") or "?")
-        text = _text(message.get("content"))
-        chars[role] = chars.get(role, 0) + len(text)
-        if role == "assistant":
-            assistant += 1
-            made = _calls(message)
-            for call_id, name, args in made:
-                names[call_id] = name
-                entry = tools.setdefault(name, _tool_entry())
-                entry["calls"] += 1
-                calls += 1
-                if name not in (ANSWER_FUNCTION, UNKNOWN_FUNCTION):
-                    key = _same_call_key(name, args)
-                    same[key] = same.get(key, 0) + 1
-                if name == SKILL_FUNCTION and (skill := _skill_name(args)):
-                    skills[skill] = skills.get(skill, 0) + 1
-            # Kiln ends the turn at a step that calls the answer tool, and
-            # does not count that step.
-            if made and all(name != ANSWER_FUNCTION for _id, name, _args in made):
-                in_turn += 1
-            max_in_turn = max(max_in_turn, in_turn)
-            if text.strip() and not made:
-                final_reply = len(text)
-            usage = message.get("usage")
-            if isinstance(usage, dict) or _number(message.get("latency_ms")):
-                usage = usage if isinstance(usage, dict) else {}
-                turns.append(
-                    {
-                        "message": index,
-                        **{k: _number(usage.get(k)) for k in USAGE_KEYS},
-                        "latency_ms": _number(message.get("latency_ms")),
-                        "tool_calls": len(made),
-                    }
-                )
-        elif role == "user":
-            user += 1
+    for message in messages:
+        if message.get("role") == "user":
             in_turn = 0
-        elif role == "tool":
-            name = names.get(str(message.get("tool_call_id") or ""), "?")
-            entry = tools.setdefault(name, _tool_entry())
-            entry["result_chars"] += len(text)
-            entry["max_result_chars"] = max(entry["max_result_chars"], len(text))
-            if _is_error(message):
-                entry["errors"] += 1
-                errors += 1
-    run = {k: _number((run_usage or {}).get(k)) for k in USAGE_KEYS}
-    run["latency_ms"] = _number((run_usage or {}).get("total_llm_latency_ms"))
+        if message.get("role") != "assistant":
+            continue
+        made = list(trace_text.tool_calls(message))
+        for _, name, args in made:
+            if name not in (TASK_RESPONSE_TOOL_NAME, "?"):
+                key = _same_call_key(name, args)
+                same[key] = same.get(key, 0) + 1
+            if name == SKILL_FUNCTION and (skill := _skill_name(args)):
+                skills[skill] = skills.get(skill, 0) + 1
+        # Kiln counts parallel calls as one step and a structured answer as none.
+        if made and all(name != TASK_RESPONSE_TOOL_NAME for _, name, _ in made):
+            in_turn += 1
+            max_in_turn = max(max_in_turn, in_turn)
     same_max: dict[str, int] = {}
     for (name, _args), count in same.items():
         if count > 1:
             same_max[name] = max(same_max.get(name, 0), count)
     return {
-        "assistant_turns": assistant,
-        "user_turns": user,
-        "tool_calls": calls,
-        "tool_errors": errors,
-        "final_reply_chars": final_reply,
-        "tools": dict(sorted(tools.items())),
+        **stats,
+        "tools": dict(sorted(stats["tools"].items())),
+        "chars_by_role": dict(sorted(stats["chars_by_role"].items())),
         "same_call_max": dict(sorted(same_max.items())),
         "max_tool_steps_in_turn": max_in_turn,
         "skills_opened": dict(sorted(skills.items())),
-        "chars_by_role": dict(sorted(chars.items())),
-        "usage_source": "per_turn"
-        if turns
-        else ("per_run_only" if any(v is not None for v in run.values()) else "none"),
-        "turn_usage": turns,
-        "run_usage": run,
     }
 
 
@@ -275,24 +150,12 @@ def _tool_entry() -> dict[str, int]:
     return {"calls": 0, "errors": 0, "result_chars": 0, "max_result_chars": 0}
 
 
-def summary_line(stats: dict[str, Any]) -> str:
-    """The one line an answer carries in place of the trace."""
-    return (
-        f"{stats['assistant_turns']} assistant turns, {stats['user_turns']} user"
-        f" turns, {stats['tool_calls']} tool calls ({stats['tool_errors']} tool"
-        f" errors), final reply {stats['final_reply_chars']} chars"
-    )
-
-
-# ---------------------------------------------------------------- rendering
-
-
 def _system_text(messages: list[dict[str, Any]], tools: list[Any]) -> str:
     parts = []
     for index, message in enumerate(messages):
         if str(message.get("role")) in SYSTEM_ROLES:
             parts.append(
-                f"## [{index}] {message.get('role')}\n\n{_text(message.get('content'))}"
+                f"## [{index}] {message.get('role')}\n\n{trace_text.message_text(message)}"
             )
     if tools:
         parts.append(
@@ -316,7 +179,7 @@ def _messages_text(messages: list[dict[str, Any]], system_path: Path | None) -> 
     turn = 0
     for index, message in enumerate(messages):
         role = str(message.get("role") or "?")
-        text = _text(message.get("content"))
+        text = trace_text.message_text(message)
         if role in SYSTEM_ROLES:
             lines.append(
                 f"## [{index}] {role} (moved out: {len(text)} chars in {system_path})"
@@ -341,16 +204,19 @@ def _messages_text(messages: list[dict[str, Any]], system_path: Path | None) -> 
                 lines += ["", "### reasoning", "", reasoning]
             if text:
                 lines += ["", text]
-            for call_id, name, args in _calls(message):
-                names[call_id] = name
-                lines += ["", f"### tool call {name} (id {call_id})", "", args]
-        elif role == "tool":
-            call_id = str(message.get("tool_call_id") or "")
-            name = names.get(call_id, "?")
-            mark = f" {ERROR_MARK}" if _is_error(message) else ""
+            for call_id, name, args in trace_text.tool_calls(message):
+                identifier = f" (id {call_id})" if call_id is not None else ""
+                if call_id is not None:
+                    names[call_id] = name
+                lines += ["", f"### tool call {name}{identifier}", "", args]
+        elif role in ("tool", "function"):
+            call_id = message.get("tool_call_id")
+            identifier = f"id {call_id}, " if call_id is not None else ""
+            name = trace_text.tool_result_name(message, names)
+            mark = f" {ERROR_MARK}" if trace_text.is_tool_error(message) else ""
             size = f"{len(text)} chars"
             lines.append(
-                f"## [{index}] tool result {name} (id {call_id}, {size}){mark}"
+                f"## [{index}] {role} result {name} ({identifier}{size}){mark}"
             )
             detail = message.get("error_message")
             if isinstance(detail, str) and detail:
@@ -384,7 +250,7 @@ _SECTION_LINES = {
     for name in (JUDGE_SECTION, INPUT_SECTION, OUTPUT_SECTION, MESSAGES_SECTION)
 }
 _BLOCK = re.compile(r"^## \[\d+\] (\w+)")
-_BLOCK_AUTHORS = {"assistant": AGENT, "user": USER, "tool": TOOL}
+_BLOCK_AUTHORS = {"assistant": AGENT, "user": USER, "tool": TOOL, "function": TOOL}
 
 
 def _json_strings(text: str) -> str:

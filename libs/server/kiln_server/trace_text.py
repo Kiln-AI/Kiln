@@ -47,7 +47,7 @@ def _text(content: Any) -> str:
     return json.dumps(content, ensure_ascii=False)
 
 
-def _message_text(message: dict[str, Any]) -> str:
+def message_text(message: dict[str, Any]) -> str:
     text = _text(message.get("content"))
     if message.get("role") != "assistant":
         return text
@@ -70,25 +70,31 @@ def _function_call(
     )
 
 
-def _calls(message: dict[str, Any]) -> Iterable[tuple[str | None, str, str]]:
-    for call in message.get("tool_calls") or []:
-        if isinstance(call, dict):
+def tool_calls(message: dict[str, Any]) -> Iterable[tuple[str | None, str, str]]:
+    calls = message.get("tool_calls")
+    if isinstance(calls, list):
+        for call in calls:
+            if not isinstance(call, dict):
+                continue
             function = call.get("function")
+            call_id = call.get("id")
             yield _function_call(
-                function if isinstance(function, dict) else {}, call.get("id")
+                function if isinstance(function, dict) else {},
+                call_id if isinstance(call_id, str) and call_id else None,
             )
     legacy = message.get("function_call")
     if isinstance(legacy, dict):
         yield _function_call(legacy, None)
 
 
-def _result_name(message: dict[str, Any], names: dict[str, str]) -> str:
+def tool_result_name(message: dict[str, Any], names: dict[str, str]) -> str:
     if message.get("role") == "function":
         return str(message.get("name") or "?")
-    return names.get(str(message.get("tool_call_id") or ""), "?")
+    call_id = message.get("tool_call_id")
+    return names.get(call_id, "?") if isinstance(call_id, str) else "?"
 
 
-def _is_error(message: dict[str, Any]) -> bool:
+def is_tool_error(message: dict[str, Any]) -> bool:
     return message.get("is_error") is True or bool(message.get("error_message"))
 
 
@@ -124,11 +130,11 @@ def trace_stats(
 
     for index, message in enumerate(messages):
         role = str(message.get("role") or "?")
-        text = _message_text(message)
+        text = message_text(message)
         chars[role] = chars.get(role, 0) + len(text)
         if role == "assistant":
             assistant += 1
-            made = list(_calls(message))
+            made = list(tool_calls(message))
             for call_id, name, _ in made:
                 if call_id is not None:
                     names[call_id] = name
@@ -142,10 +148,10 @@ def trace_stats(
         elif role == "user":
             user += 1
         elif role in ("tool", "function"):
-            counts = tool(_result_name(message, names))
+            counts = tool(tool_result_name(message, names))
             counts["result_chars"] += len(text)
             counts["max_result_chars"] = max(counts["max_result_chars"], len(text))
-            if _is_error(message):
+            if is_tool_error(message):
                 counts["errors"] += 1
                 errors += 1
 
@@ -184,7 +190,7 @@ def _messages_text(messages: list[dict[str, Any]]) -> str:
     turn = 0
     for index, message in enumerate(messages):
         role = str(message.get("role") or "?")
-        text = _message_text(message)
+        text = message_text(message)
         heading = f"## [{index}] {role}"
         if role in _SYSTEM_ROLES:
             lines.append(f"{heading} ({len(text)} chars, in the section above)")
@@ -201,7 +207,7 @@ def _messages_text(messages: list[dict[str, Any]]) -> str:
                 lines.extend(["### reasoning", reasoning])
             if text:
                 lines.append(text)
-            for call_id, name, args in _calls(message):
+            for call_id, name, args in tool_calls(message):
                 if call_id is not None:
                     names[call_id] = name
                 identifier = f" (id {call_id})" if call_id is not None else ""
@@ -209,8 +215,8 @@ def _messages_text(messages: list[dict[str, Any]]) -> str:
         elif role in ("tool", "function"):
             call_id = message.get("tool_call_id")
             identifier = f"id {call_id}, " if call_id is not None else ""
-            name = _result_name(message, names)
-            mark = " TOOL_ERROR" if _is_error(message) else ""
+            name = tool_result_name(message, names)
+            mark = " TOOL_ERROR" if is_tool_error(message) else ""
             lines.append(
                 f"{heading} result {name} ({identifier}{len(text)} chars){mark}"
             )

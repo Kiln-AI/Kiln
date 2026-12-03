@@ -1616,12 +1616,13 @@ class Analyzer:
         """Why did a judge-free drive of (rc, item) fail? The studio server
         answers a failed `POST …/run` with a generic 500 and keeps the
         provider's text in its log; an eval job's errors carry it. So the
-        failed item is re-run as a one-item train eval job, and its errors
+        failed item is re-run as a one-item judge-free train job, and its errors
         are classified: a quota or auth failure raises `ProviderQuotaError`
         (the run stops); anything else returns the provider's message (or
         None when the job ran clean — the drive failure was transient).
         A key-limit error can begin on the timing drives, where the loop
         cannot see it otherwise."""
+        from kiln_harness_tuner.job_drives import EvalJobDriver
         from kiln_harness_tuner.quarantine import QuarantineError, train_eval_of
 
         try:
@@ -1630,23 +1631,13 @@ class Analyzer:
             eval_id = None
         if eval_id is None:
             return None
-        try:
-            eval_config_id = self.default_eval_config_id(await self.fetch_eval(eval_id))
-            async with self._job_slot():
-                job_id = await self._start_job(
-                    eval_id, eval_config_id, rc_id, "train", item_ids=[item_id]
-                )
-                record = await self._wait_for_job(job_id)
-        except (KilnAPIError, KilnTransportError, AnalysisError):
+        driver = EvalJobDriver(
+            self._kiln.call, self.project_id, self.task_id, slot=self.job_slot
+        )
+        drive = await driver.drive(rc_id, item_id, eval_id)
+        if drive.error is None:
             return None
-        rows = await self._fetch_job_errors(job_id)
-        messages = [str(r.get("error_message")) for r in rows if r.get("error_message")]
-        job_error = _job_record_error(record)
-        if job_error:
-            messages.append(job_error)
-        if not messages:
-            return None
-        diagnosis = diagnose_job_errors(messages)
+        diagnosis = diagnose_job_errors([drive.error])
         self.log.event(
             "drive_failure_diagnosed",
             rc_id=rc_id,

@@ -6,6 +6,7 @@ they read: each one at and around its reference."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -56,7 +57,13 @@ from kiln_harness_tuner.smells.thresholds import (
     UNUSED_MIN_RUNS_SOURCE,
 )
 from kiln_harness_tuner.smells.traces import item_count, listed
-from kiln_harness_tuner.trace_files import trace_stats
+from kiln_harness_tuner.trace_files import (
+    TOOL,
+    TraceWriter,
+    read_trace_text,
+    trace_stats,
+)
+from kiln_harness_tuner.trace_stats import _eval_counts
 
 BY_ID = {d.id: d for d in DETECTORS}
 TRACE_DETECTORS = (
@@ -73,6 +80,49 @@ def detect(detector_id: str, inputs: DetectorInputs) -> list[Detection]:
 
 
 # ---- the trace counts that the detectors read ----
+
+
+def test_legacy_and_modern_calls_agree_in_snapshot_and_smell_counts(tmp_path):
+    function = {"name": "lookup", "arguments": '{"id": 1}'}
+    messages = [
+        {"role": "assistant", "function_call": function, "latency_ms": 0},
+        {"role": "function", "name": "lookup", "content": "missing", "is_error": True},
+        {"role": "assistant", "tool_calls": [{"id": "c", "function": function}]},
+        {
+            "role": "tool",
+            "tool_call_id": "c",
+            "content": [{"type": "text", "text": "ok"}],
+        },
+        {"role": "assistant", "refusal": "No answer"},
+    ]
+    row = {"task_run_trace": json.dumps({"messages": messages}), "dataset_id": "item"}
+    [snapshot] = _eval_counts("eval", [row])
+    path, counts = TraceWriter(tmp_path).write_result(
+        run_config_id="config",
+        eval_id="eval",
+        eval_config_id="judge",
+        item_id="item",
+        row=row,
+        scores={},
+    )
+    for key, value in snapshot.items():
+        if key not in {"eval_id", "item_id"}:
+            assert counts[key] == value
+    assert counts["tools"]["lookup"] == {
+        "calls": 2,
+        "errors": 1,
+        "result_chars": 9,
+        "max_result_chars": 7,
+    }
+    assert counts["tool_calls"] == 2
+    assert counts["tool_errors"] == 1
+    assert counts["final_reply_chars"] == 9
+    assert counts["turn_usage"][0]["latency_ms"] == 0
+    assert counts["same_call_max"] == {"lookup": 2}
+    assert counts["max_tool_steps_in_turn"] == 2
+    text = path.read_text()
+    assert "function result lookup (7 chars) TOOL_ERROR" in text
+    assert (TOOL, "missing") in read_trace_text(text)[1]
 
 
 def test_trace_stats_counts_the_same_call_by_its_arguments():

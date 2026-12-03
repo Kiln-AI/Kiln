@@ -100,3 +100,20 @@ def test_unstructured_trace_is_a_single_message():
     messages, tools = parse_trace("unstructured trace")
     assert messages == [{"role": "trace", "content": "unstructured trace"}]
     assert tools == []
+
+
+def test_incomplete_tool_calls_leave_unmatched_results_unattributed():
+    stats = trace_stats(
+        [
+            {"role": "assistant", "tool_calls": True},
+            {
+                "role": "assistant",
+                "tool_calls": [None, {"function": {"name": "lookup"}}],
+            },
+            {"role": "tool", "content": "orphan", "is_error": True},
+        ]
+    )
+    assert stats["tool_calls"] == 1
+    assert stats["tool_errors"] == 1
+    assert stats["tools"]["lookup"]["result_chars"] == 0
+    assert stats["tools"]["?"]["result_chars"] == len("orphan")
