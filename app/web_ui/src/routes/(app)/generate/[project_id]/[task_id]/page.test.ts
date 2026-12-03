@@ -175,6 +175,33 @@ describe("generate landing +page.svelte routing", () => {
     expect(mockLoadTask).toHaveBeenCalledTimes(1)
   })
 
+  it("keeps the current task's Data Guide button when an earlier task's answer lands last", async () => {
+    mockLoadTask.mockResolvedValue(single_turn_task)
+    let answer_task1: (value: unknown) => void = () => {}
+    mockClientGET.mockImplementation(
+      (_path: string, options: { params: { path: { task_id: string } } }) =>
+        options.params.path.task_id === "task1"
+          ? new Promise((resolve) => (answer_task1 = resolve))
+          : Promise.resolve({
+              data: { guide: "Task 2's guide." },
+              error: null,
+            }),
+    )
+    const { container } = render(Page)
+    await settle()
+
+    mockPage.set({
+      params: { project_id: "proj1", task_id: "task2" },
+      url: new URL("http://localhost/generate/proj1/task2"),
+    })
+    await settle()
+    expect(container.textContent).toContain("Data Guide")
+
+    answer_task1({ data: null, error: null })
+    await settle()
+    expect(container.textContent).toContain("Data Guide")
+  })
+
   it("retries the load on a subsequent navigation after a failure", async () => {
     mockLoadTask.mockRejectedValueOnce(new Error("network down"))
     const { container } = render(Page)

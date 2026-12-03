@@ -748,7 +748,7 @@
     error = null
     submitting = true
     try {
-      const { error: api_error } = await client.PUT(
+      const { error: api_error } = await client.POST(
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
         {
           params: { path: { project_id, task_id } },
@@ -804,7 +804,7 @@
     title="Set Up Data Guide"
     subtitle="Your Data Guide will help us generate better synthetic inputs."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/synthetic-data-generation"
+    sub_subtitle_link="https://docs.kiln.app/docs/synthetic-data-generation"
     breadcrumbs={[
       {
         label: return_target.label,

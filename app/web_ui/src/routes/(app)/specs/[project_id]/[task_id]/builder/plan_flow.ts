@@ -1,6 +1,7 @@
 // Step 4 plan-flow state logic, extracted pure so the stop screen and the
 // preparing-review gate are unit-testable: the stop banner's wording, the
-// three-tier destructive-action confirms, and the gate's resolved counting.
+// three-tier destructive-action confirms, the gate's resolved counting, and
+// the abort checks between a plan's lookups.
 
 import type { ClaimsBuildState } from "./claim_evidence"
 
@@ -51,6 +52,59 @@ export type DriveStop = {
   preflight?: PreflightFailure | null
 }
 
+// ── Target run config ─────────────────────────────────────────────────────
+
+// The run config a build evaluates: the one the entry page chose, else the
+// task's default, else the first config. A choice that no longer resolves
+// (the config was deleted while the wizard was open) picks nothing: running
+// the default instead would build eval data for an agent this eval does not
+// describe. is_fallback marks the first-config case, which the page names.
+export function pick_target_run_config<C extends { id?: string | null }>(
+  run_configs: C[],
+  target_run_config_id: string | null,
+  default_run_config_id: string | null | undefined,
+): { config: C; is_fallback: boolean } | null {
+  if (target_run_config_id) {
+    const chosen = run_configs.find((c) => c.id === target_run_config_id)
+    return chosen ? { config: chosen, is_fallback: false } : null
+  }
+  const default_match = run_configs.find((c) => c.id === default_run_config_id)
+  if (default_match) return { config: default_match, is_fallback: false }
+  return run_configs.length > 0
+    ? { config: run_configs[0], is_fallback: true }
+    : null
+}
+
+// ── Cases lost upstream ───────────────────────────────────────────────────
+
+// Which cached case lists a re-drive must throw away because the current
+// batch lost cases upstream: every slot is filled, yet the batch is short of
+// what it set out to drive (kiln_server's salvage dropped some). Retrying
+// with the same list would replace the batch with the same shortfall forever;
+// only a fresh generation can supply the missing scenarios. A cache is
+// dropped only when it holds the batch's own cases (the same list), so a set
+// cached since is kept. Dropping the grounded set drops the generated cases it came from too.
+export function stale_case_caches<T>(args: {
+  batch_cases: T[] | null
+  built_slots: readonly unknown[]
+  planned_cases: number
+  generated_cases: T[] | null
+  grounded_cases: T[] | null
+}): { generated: boolean; grounded: boolean } {
+  const { batch_cases, built_slots } = args
+  const lost_upstream =
+    batch_cases !== null &&
+    built_slots.length > 0 &&
+    built_slots.every((s) => s !== null) &&
+    batch_cases.length < args.planned_cases
+  if (!lost_upstream) return { generated: false, grounded: false }
+  const grounded = args.grounded_cases === batch_cases
+  return {
+    grounded,
+    generated: grounded || args.generated_cases === batch_cases,
+  }
+}
+
 // ── Conversation length ───────────────────────────────────────────────────
 
 // The range the multi-turn drive route accepts for its turn count
@@ -85,6 +139,62 @@ export function restore_turns_per_case(
 ): number {
   if (typeof stored !== "number" || !Number.isFinite(stored)) return fallback
   return clamp_turns_per_case(stored)
+}
+
+// ── Judge thinking level ──────────────────────────────────────────────────
+
+// Whether the judge model's details rule out a thinking level, so it must fall
+// back to the model's default. Unknown details (the model list still loading,
+// or the model missing from it) rule nothing out: a level restored from a draft
+// has to survive until there is a list to check it against.
+export function judge_thinking_level_refused(
+  level: string | null,
+  details: { available_thinking_levels?: Record<string, string> | null } | null,
+): boolean {
+  if (level === null || details === null) return false
+  return !Object.values(details.available_thinking_levels ?? {}).includes(level)
+}
+
+// The judge's starting thinking level when its model offers it. A judge that
+// reasons more grades more reliably, and the models' own defaults are often
+// medium, which tends to give bare verdicts.
+export const JUDGE_PREFERRED_THINKING_LEVEL = "high"
+
+// The level a lane starts on: `preferred` when the model offers it, else the
+// model's default. Null when the model has no levels or no default.
+export function starting_thinking_level(
+  details: {
+    available_thinking_levels?: Record<string, string> | null
+    default_thinking_level?: string | null
+  } | null,
+  preferred: string | null = null,
+): string | null {
+  if (details === null) return null
+  const offered = Object.values(details.available_thinking_levels ?? {})
+  if (preferred !== null && offered.includes(preferred)) return preferred
+  return details.default_thinking_level ?? null
+}
+
+// The level the judge dropdown shows, prefilled like the run page's: a blank
+// level takes the starting level (see starting_thinking_level), and so does
+// one the model doesn't offer.
+// `keep_blank` holds a blank the user already committed for this same model:
+// the committed level is part of the grounded cases' cache key, so turning a
+// committed blank into the default would ground every case again.
+export function prefilled_judge_thinking_level(
+  level: string | null,
+  details: {
+    available_thinking_levels?: Record<string, string> | null
+    default_thinking_level?: string | null
+  } | null,
+  keep_blank: boolean,
+  preferred: string | null = null,
+): string | null {
+  if (details === null) return level
+  const fallback = starting_thinking_level(details, preferred)
+  if (judge_thinking_level_refused(level, details)) return fallback
+  if (level === null && !keep_blank) return fallback
+  return level
 }
 
 // ── Top-off drive planning ────────────────────────────────────────────────
@@ -161,6 +271,28 @@ export function plan_drive<T, R>(args: {
       (t) => t !== args.batch_tag,
     ),
     top_off: true,
+  }
+}
+
+// Records a slot's driven case in the batch's save list, which holds each slot
+// once, in the order slots were first driven. A top-off can drive a slot again
+// (its earlier conversation drove but was never judged); the new conversation
+// is a new run, and review grades that run, so it replaces the slot's entry.
+export function record_driven_case<C>(
+  cases: C[],
+  position_of_slot: Map<number, number>,
+  slot: number,
+  driven: C,
+): { cases: C[]; position_of_slot: Map<number, number> } {
+  const position = position_of_slot.get(slot)
+  if (position !== undefined) {
+    const replaced = [...cases]
+    replaced[position] = driven
+    return { cases: replaced, position_of_slot }
+  }
+  return {
+    cases: [...cases, driven],
+    position_of_slot: new Map(position_of_slot).set(slot, cases.length),
   }
 }
 
@@ -253,44 +385,13 @@ export function dominant_failure_message(messages: string[]): string | null {
   return best
 }
 
-// The centred stop screen has room for a few wrapped lines of diagnosis (its
-// column fits roughly 40 characters a line); the full text stays in the
-// console/log. A provider message can run to hundreds of characters, which
-// would push the screen's actions below the fold.
-export const STOP_SCREEN_ERROR_EXCERPT_CHARS = 160
-
-// A short excerpt of the diagnosis, cut to fit the stop screen: the message's
-// first non-blank line without the trailing period the surrounding sentence
-// supplies, shortened to the bound above. A shortened excerpt ends in an
-// ellipsis, which stands in for the text that was dropped.
-function error_excerpt(message: string): string {
-  // Some messages arrive with their newlines still escaped as the two
-  // characters backslash-n. The renderer turns those into real newlines before
-  // it splits into lines, so unescaping here is what keeps the excerpt to one
-  // rendered line instead of quoting the whole message as if it were one.
-  const normalized = message.replace(/\\n/g, "\n")
-  // The first line that has content, not simply the first: a message that opens
-  // with a blank line would otherwise excerpt to nothing and drop the diagnosis
-  // from the screen. The line is trimmed on its own, so an indented one is
-  // quoted without its indent.
-  const first_line = (normalized.split("\n").find((l) => l.trim() !== "") ?? "")
-    .trim()
-    .replace(/[.\s]+$/, "")
-  // Cut by code points, not UTF-16 units: an emoji or other non-BMP character
-  // sliced in half leaves a lone surrogate that renders as a broken glyph.
-  const code_points = Array.from(first_line)
-  return code_points.length > STOP_SCREEN_ERROR_EXCERPT_CHARS
-    ? `${code_points.slice(0, STOP_SCREEN_ERROR_EXCERPT_CHARS).join("")}…`
-    : first_line
-}
-
 // The stop banner's message. Rendered via Warning's markdown+trusted mode
 // so the all-failed variant can carry the run-page deeplink in-message —
 // markdown links open in a new tab by component design, so the wizard tab
-// (and the plan behind it) survive the detour. The recovery sentence is
-// its own PARAGRAPH (blank markdown line): raw error text can be long
-// (full provider messages ride through unfiltered), and the action must
-// never drown in the diagnosis.
+// (and the plan behind it) survive the detour. It never quotes the provider's
+// error: that text is third-party content, shown in full in an Output behind
+// the screen's Error Details link (drive_stop_error_details). The recovery
+// sentence is its own PARAGRAPH (blank markdown line).
 export function drive_stop_banner(
   stop: DriveStop,
   run_config_name: string | null,
@@ -317,7 +418,7 @@ export function drive_stop_banner(
             run_config_model ? `, ${run_config_model}` : ""
           })`
         : ""
-      return `Could not create your eval data. Your run config failed a test call: ${f.message}${clause}.\n\nYou can [test your run config](/run), then start again.`
+      return `Could not create your eval data. Your run config failed a test call${clause}.\n\nYou can [test your run config](/run), then start again.`
     }
     const subject =
       f.lane === "synthetic-user driver"
@@ -329,7 +430,7 @@ export function drive_stop_banner(
     const requirement = f.provider
       ? `Creating your eval data requires your ${f.provider} API key. `
       : ""
-    return `Could not create your eval data. ${subject} failed a test call: ${f.message}${model_clause}.\n\n${requirement}You can [check your model providers](/settings/providers), then try again.`
+    return `Could not create your eval data. ${subject} failed a test call${model_clause}.\n\n${requirement}You can [check your model providers](/settings/providers), then try again.`
   }
   if (stop.aborted_error) {
     // A config-scoped failure aborted the batch mid-drive: the run config
@@ -344,29 +445,25 @@ export function drive_stop_banner(
       stop.survivors > 0
         ? `${stop.survivors} of ${total} completed before the stop. Continue with those, or [test your run config](/run) and run the batch again.`
         : `You can [test your run config](/run), then run the batch again.`
-    return `The run was stopped: ${stop.aborted_error}${abort_config}.\n\n${recovery}`
+    return `The run was stopped by an error${abort_config}.\n\n${recovery}`
   }
   if (stop.survivors === 0) {
     // Every case failed identically — a capability boundary of the run
     // config, not bad luck. Point at the one place it can be verified.
-    return `All ${total} failed: ${
-      stop.dominant_error ?? "no error details"
-    }${config_clause}.\n\nYou can [test your run config](/run), then run the batch again.`
+    return `All ${total} failed${config_clause}.\n\nYou can [test your run config](/run), then run the batch again.`
   }
-  // The partial stop. It asks the question the screen exists to answer in the
-  // first paragraph, and puts the diagnosis in the second: what was already
-  // tried, and a bounded excerpt of the error behind most of the failures.
-  // The excerpt ends the sentence with a period unless it already closes
-  // itself: its own question or exclamation mark, or an ellipsis, whether the
-  // provider's own or the one marking where the text was cut. The two
-  // paragraphs are one newline apart:
-  // a blank markdown line renders a spacer, which would double the gap the
-  // stop screen's own layout already puts between them.
-  const excerpt = stop.dominant_error ? error_excerpt(stop.dominant_error) : ""
-  const common_clause = excerpt
-    ? ` Most common error: ${excerpt}${/[!?…]$/.test(excerpt) ? "" : "."}`
-    : ""
-  return `${stop.failed} of ${total} failed. Continue with only ${stop.survivors}, or run this batch again?\nEach failure was retried.${common_clause}`
+  // The partial stop. It asks the question the screen exists to answer; what
+  // failed, and whether it was retried, is in Error Details.
+  return `${stop.failed} of ${total} failed. Continue with only ${stop.survivors}, or run this batch again?`
+}
+
+// The provider's error behind a stop, for the Error Details dialog, or null
+// when there is none. The same precedence as drive_stop_banner: the preflight
+// check's error, then the abort's, then the error behind most failures.
+export function drive_stop_error_details(stop: DriveStop): string | null {
+  if (stop.preflight) return stop.preflight.message || null
+  if (stop.aborted_error) return stop.aborted_error
+  return stop.dominant_error || null
 }
 
 // A stop that left usable work behind: some cases failed, the batch was never
@@ -422,19 +519,118 @@ export function new_plan_confirm(state: {
     : `Are you sure you want to discard the current ${plan_noun}? This cannot be undone.`
 }
 
+// A single-turn build has no simulated users: its plan items are inputs, and
+// its driven results are test runs.
+function grounding_recheck(is_multi_turn: boolean): string {
+  return is_multi_turn
+    ? "Every item in the new plan gets a new simulated user and is checked against your OpenEnv server again."
+    : "Every input in the new plan is checked against your OpenEnv server again."
+}
+
+// The Refine Plan dialog's warning when it opens because planned items were
+// dropped: from the review's notice, where the driven results and the review
+// go with the plan, or from Step 4 when too much dropped and nothing was
+// driven.
+export function refine_after_drops_confirm(state: {
+  is_multi_turn: boolean
+  has_driven_results: boolean
+  conversations: number
+  plan_edited: boolean
+  plan_noun?: string
+}): string {
+  const recheck = grounding_recheck(state.is_multi_turn)
+  if (state.has_driven_results) {
+    const result_noun = state.is_multi_turn
+      ? "generated conversation"
+      : "generated test run"
+    const results = `${state.conversations} ${result_noun}${
+      state.conversations === 1 ? "" : "s"
+    }`
+    return `Refining the plan discards your ${results} and any review progress. ${recheck} This cannot be undone.`
+  }
+  const plan_noun = state.plan_noun ?? "items"
+  return `Are you sure you want to discard the current ${plan_noun}${
+    state.plan_edited ? ", including the ones you removed" : ""
+  }? ${recheck} This cannot be undone.`
+}
+
+// ── Abortable plan requests ──────────────────────────────────────────────
+
+// Resolves to the work's value, or throws an AbortError when the signal
+// aborted while it ran: a request with no signal of its own still can't let
+// the flow that awaited it carry on after the user left.
+export async function unless_aborted<T>(
+  signal: AbortSignal,
+  work: Promise<T>,
+): Promise<T> {
+  const value = await work
+  throw_if_aborted(signal)
+  return value
+}
+
+export function throw_if_aborted(signal: AbortSignal): void {
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError")
+}
+
+// What a multi-turn plan's guidance reads about the build's OpenEnv server:
+// its id (null on a build without one) and its reset arguments brief.
+export type PlanOpenEnvContext = {
+  openenv_server_id: string | null
+  reset_arguments_brief: string | null
+}
+
+// Looks up the target run config's tools, the OpenEnv server they reach and
+// that server's reset arguments brief, in that order. None of the three
+// lookups takes a signal, so each is checked against it as it settles; an
+// abort throws an AbortError before the next one starts.
+export async function load_plan_openenv_context(
+  load: {
+    tool_ids: () => Promise<string[] | null>
+    openenv_server: (tool_ids: string[]) => Promise<string | null>
+    reset_arguments_brief: (openenv_server_id: string) => Promise<string | null>
+  },
+  signal: AbortSignal,
+): Promise<PlanOpenEnvContext> {
+  throw_if_aborted(signal)
+  const tool_ids = await unless_aborted(signal, load.tool_ids())
+  const openenv_server_id =
+    tool_ids === null
+      ? null
+      : await unless_aborted(signal, load.openenv_server(tool_ids))
+  if (openenv_server_id === null) {
+    return { openenv_server_id: null, reset_arguments_brief: null }
+  }
+  return {
+    openenv_server_id,
+    reset_arguments_brief: await unless_aborted(
+      signal,
+      load.reset_arguments_brief(openenv_server_id),
+    ),
+  }
+}
+
 // What the drive is about to spend, shown on the button that spends it. The
 // multi-turn arm bills per TURN (every case is a whole conversation), so it
 // states the multiplication rather than the case count alone; the single-turn
-// arm runs the task once per input and counts those.
+// arm runs the task once per input and counts those. A build on an OpenEnv
+// server also runs the grounding agent on every case first, on the user's keys,
+// and that can cost more than the run itself.
 export function drive_cost_warning(args: {
   is_multi_turn: boolean
   count: number
   turns_per_case: number
+  grounded: boolean
 }): string {
+  const grounding = args.grounded
+    ? " Before that, an agent checks each case against your OpenEnv server's data, which takes many model calls per case."
+    : ""
   if (!args.is_multi_turn) {
-    return `This will run your task on ${args.count} item${
+    const items = `This will run your task on ${args.count} item${
       args.count === 1 ? "" : "s"
-    } and may use considerable credits.`
+    }`
+    return args.grounded
+      ? `${items}.${grounding} This may use considerable credits.`
+      : `${items} and may use considerable credits.`
   }
   // Spelled out rather than "N x M": the multiplication told the reader the
   // arithmetic but not what was being multiplied. "Up to", because the turn
@@ -443,7 +639,7 @@ export function drive_cost_warning(args: {
     args.count === 1 ? "" : "s"
   } of up to ${args.turns_per_case} turn${
     args.turns_per_case === 1 ? "" : "s"
-  } each. Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.`
+  } each.${grounding} Running multi-turn data generation and evaluation can be expensive. Calculate your costs before proceeding.`
 }
 
 // ── The preparing-review gate ────────────────────────────────────────────
@@ -488,4 +684,75 @@ export function stop_primary_action(stop: DriveStop): "continue" | "rerun" {
     return "rerun"
   }
   return stop.survivors / total >= STOP_CONTINUE_LEADS_AT ? "continue" : "rerun"
+}
+
+// One failed case, as the Error Details dialog groups it. `stage` is where it
+// failed: the conversation (drive), the single-turn run, the judge, or writing
+// the input. `case_number` is 1-based, or null when the failure isn't tied to
+// a planned case.
+export type CaseFailure = {
+  stage: "drive" | "run" | "judge" | "inputs"
+  message: string
+  error_type: string | null
+  case_number: number | null
+}
+
+// One distinct error within a stage, with the cases that hit it.
+export type FailureError = {
+  message: string
+  case_numbers: number[]
+}
+
+// The failures at one stage, as one expandable row in Error Details.
+export type FailureGroup = {
+  title: string
+  badge: string
+  errors: FailureError[]
+}
+
+const STAGE_TITLES: Record<CaseFailure["stage"], string> = {
+  drive: "Conversation Errors",
+  run: "Run Errors",
+  judge: "Judge Errors",
+  inputs: "Input Errors",
+}
+
+function sorted_case_numbers(failures: CaseFailure[]): number[] {
+  return failures
+    .map((f) => f.case_number)
+    .filter((n): n is number => n !== null)
+    .sort((a, b) => a - b)
+}
+
+// Groups by `key`, most common first; ties keep the order first seen.
+function group_by<T>(items: T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const k = key(item)
+    const list = groups.get(k)
+    if (list) list.push(item)
+    else groups.set(k, [item])
+  }
+  return [...groups.values()]
+    .map((list, order) => ({ list, order }))
+    .sort((a, b) => b.list.length - a.list.length || a.order - b.order)
+    .map(({ list }) => list)
+}
+
+// The failures behind a stop, one group per stage, most common first. Within a
+// stage, errors of the same type (or, untyped, the same message) are listed
+// once, showing the first message. The badge counts the stage's failures; the
+// batch size is on the stop screen.
+export function group_case_failures(failures: CaseFailure[]): FailureGroup[] {
+  return group_by(failures, (f) => f.stage).map((stage_failures) => ({
+    title: STAGE_TITLES[stage_failures[0].stage],
+    badge: `${stage_failures.length} ${stage_failures.length === 1 ? "failure" : "failures"}`,
+    errors: group_by(
+      stage_failures,
+      (f) => f.error_type ?? `message:${f.message}`,
+    ).map((list) => ({
+      message: list[0].message,
+      case_numbers: sorted_case_numbers(list),
+    })),
+  }))
 }

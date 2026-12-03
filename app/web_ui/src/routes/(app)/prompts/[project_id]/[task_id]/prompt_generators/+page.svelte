@@ -17,7 +17,7 @@
   $: task_id = $page.params.task_id!
   $: agentInfo.set({
     name: "Prompt Generators",
-    description: `Choose a prompt generation method for project ID ${project_id}, task ID ${task_id}. Options include manual, AI-generated, and optimization-based approaches.`,
+    description: `Choose a prompt generation method for project ID ${project_id}, task ID ${task_id}. Options include prompt generators and writing a custom prompt manually.`,
   })
 
   let has_rated_data = false
@@ -58,13 +58,6 @@
 
   function on_select(template: PromptGeneratorTemplate): () => void {
     return () => {
-      if (template.generator_id === "kiln_prompt_optimizer") {
-        goto(
-          `/prompt_optimization/${project_id}/${task_id}/create_prompt_optimization_job`,
-        )
-        return
-      }
-
       const params = new URLSearchParams()
       const from = $page.url.searchParams.get("from")
       if (from) {
@@ -92,7 +85,7 @@
         disabled: true,
         reason:
           "This prompt generator uses repaired examples from your dataset to help the model learn from common errors. To use it, you'll need to repair at least one response in your dataset first.",
-        docs_link: "https://docs.kiln.tech/docs/repairing-responses",
+        docs_link: "https://docs.kiln.app/docs/repairing-responses",
       }
     }
     if (template.requires_data && !has_rated) {
@@ -100,7 +93,7 @@
         disabled: true,
         reason:
           "This prompt generator uses rated examples from your dataset. To use it, you'll need to rate at least one response in your dataset first.",
-        docs_link: "https://docs.kiln.tech/docs/reviewing-and-rating",
+        docs_link: "https://docs.kiln.app/docs/reviewing-and-rating",
       }
     }
     return { disabled: false }
@@ -123,7 +116,6 @@
           disabled: state.disabled,
           disabled_reason: state.reason,
           disabled_docs_link: state.docs_link,
-          recommended: template.recommended,
         }
       },
     ),
@@ -134,7 +126,7 @@
   <AppPage
     title="Create Prompt"
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/prompts"
+    sub_subtitle_link="https://docs.kiln.app/docs/prompts"
     breadcrumbs={[
       {
         label: "Optimize",

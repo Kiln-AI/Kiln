@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime
 from enum import Enum
@@ -13,6 +14,7 @@ from kiln_ai.datamodel.external_tool_server import (
     ToolServerType,
     tool_server_type_to_string,
 )
+from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.tool_id import (
     MCP_LOCAL_TOOL_ID_PREFIX,
     MCP_REMOTE_TOOL_ID_PREFIX,
@@ -20,8 +22,13 @@ from kiln_ai.datamodel.tool_id import (
     ToolId,
     build_code_tool_id,
     build_kiln_task_tool_id,
+    build_openenv_tool_id,
     build_rag_tool_id,
     build_skill_tool_id,
+)
+from kiln_ai.openenv.session_manager import (
+    OpenEnvSessionManager,
+    shared_session_manager,
 )
 from kiln_ai.tools.kiln_task_tool import KilnTaskTool
 from kiln_ai.tools.mcp_session_manager import (
@@ -31,6 +38,7 @@ from kiln_ai.tools.mcp_session_manager import (
 from kiln_ai.tools.tool_registry import tool_from_id
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
+from kiln_server.custom_errors import not_found_error
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks.policy import (
@@ -42,6 +50,8 @@ from mcp.types import Tool as MCPTool
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+OPENENV_LIST_TOOLS_TIMEOUT_S = 5.0
 
 
 class KilnToolServerDescription(BaseModel):
@@ -196,6 +206,7 @@ class ToolSetType(Enum):
     SKILL = "skill"
     BUILTIN = "builtin"
     CODE = "code"
+    OPENENV = "openenv"
     # Tools that only user-authored sandboxed code can call, over the sandbox
     # bridge (`kiln.tools`). They are not agent tools -- an agent cannot select
     # one and one can never appear in an agent's trace -- so a picker offering
@@ -238,7 +249,7 @@ def tool_server_from_id(project_id: str, tool_server_id: str) -> ExternalToolSer
     if tool_server is not None:
         return tool_server
 
-    raise HTTPException(status_code=404, detail="Tool server not found")
+    raise not_found_error("Tool server", tool_server_id, "project's tool servers")
 
 
 async def available_mcp_tools(
@@ -271,6 +282,55 @@ async def available_mcp_tools(
         ]
 
 
+async def available_openenv_tool_sets(
+    openenv_servers: list[OpenEnvServer],
+    session_manager: OpenEnvSessionManager,
+    timeout_s: float = OPENENV_LIST_TOOLS_TIMEOUT_S,
+) -> list[ToolSetApiDescription]:
+    """One tool set per environment that lists its tools within *timeout_s*.
+
+    OpenEnvServers are asked in parallel. One that is archived, has no url, fails or
+    times out is left out, like an MCP server that is archived or can't be reached.
+    Tools are read fresh so an environment that has gone offline drops out rather than
+    being served from cache.
+    """
+    reachable = [
+        e for e in openenv_servers if e.url and e.id is not None and not e.is_archived
+    ]
+    results = await asyncio.gather(
+        *(
+            asyncio.wait_for(session_manager.list_tools(e, fresh=True), timeout_s)
+            for e in reachable
+        ),
+        return_exceptions=True,
+    )
+    tool_sets: list[ToolSetApiDescription] = []
+    for openenv_server, result in zip(reachable, results):
+        if isinstance(result, BaseException):
+            logger.warning(
+                "Skipping OpenEnv server '%s' in available tools: %r",
+                openenv_server.name,
+                result,
+            )
+            continue
+        tool_sets.append(
+            ToolSetApiDescription(
+                type=ToolSetType.OPENENV,
+                set_name="OpenEnv Server: " + openenv_server.name,
+                tools=[
+                    ToolApiDescription(
+                        id=build_openenv_tool_id(openenv_server.id, tool.name),
+                        name=tool.name,
+                        description=tool.description,
+                        function_name=tool.name,
+                    )
+                    for tool in result
+                ],
+            )
+        )
+    return tool_sets
+
+
 async def validate_tool_server_connectivity(tool_server: ExternalToolServer):
     """
     Validate that the tool server is reachable by attempting to connect.
@@ -299,6 +359,10 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> List[ToolSetApiDescription]:
+        """List every tool the project's tasks can use, grouped by kind.
+
+        The kinds are built-in tools, MCP servers, search tools, Kiln task tools
+        and code tools."""
         project = project_from_id(project_id)
 
         tool_sets = []
@@ -402,6 +466,12 @@ def connect_tool_servers_api(app: FastAPI):
         if len(mcp_tool_sets) > 0:
             tool_sets.extend(mcp_tool_sets)
 
+        openenv_servers = project.openenv_servers(readonly=True)
+        openenv_servers.sort(key=lambda e: e.created_at or datetime.min)
+        tool_sets.extend(
+            await available_openenv_tool_sets(openenv_servers, shared_session_manager())
+        )
+
         skills = project.skills(readonly=True)
         if skills:
             skill_tools = [
@@ -496,6 +566,9 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> List[KilnToolServerDescription]:
+        """List the project's tool servers, with any secrets they are missing.
+
+        Tool servers are remote and local MCP servers and Kiln task tools."""
         project = project_from_id(project_id)
 
         results = []
@@ -526,6 +599,8 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> List[KilnTaskToolDescription]:
+        """List the Kiln tasks the project offers as tools, with each one's tool name
+        and run config."""
         project = project_from_id(project_id)
 
         results = []
@@ -569,6 +644,8 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the tool server.")
         ],
     ) -> ExternalToolServerApiDescription:
+        """Get one tool server and the tools it serves now. Connects to the server to
+        list them."""
         tool_server = tool_server_from_id(project_id, tool_server_id)
 
         # Check if the tool server has missing secrets (e.g. new user syncing existing project)
@@ -675,6 +752,7 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the tool server.")
         ],
     ) -> ExternalToolServerApiDescription:
+        """Get one tool server's saved settings, without connecting to it."""
         tool_server = tool_server_from_id(project_id, tool_server_id)
         return ExternalToolServerApiDescription(
             id=tool_server.id,
@@ -699,6 +777,7 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: ExternalToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Add a remote MCP server (an HTTP URL) to the project as a tool server."""
         project = project_from_id(project_id)
 
         tool_server = ExternalToolServer(
@@ -731,6 +810,8 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: ExternalToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Change a remote MCP tool server's name, description, URL, headers or archived
+        flag."""
         existing_tool_server = tool_server_from_id(project_id, tool_server_id)
         if existing_tool_server.type != ToolServerType.remote_mcp:
             raise HTTPException(
@@ -772,6 +853,8 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: LocalToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Add a local MCP server (a command Kiln starts) to the project as a tool
+        server."""
         project = project_from_id(project_id)
 
         tool_server = ExternalToolServer(
@@ -805,6 +888,8 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: LocalToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Change a local MCP tool server's name, description, command, arguments or
+        environment."""
         existing_tool_server = tool_server_from_id(project_id, tool_server_id)
         if existing_tool_server.type != ToolServerType.local_mcp:
             raise HTTPException(
@@ -841,6 +926,8 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         archive_request: ToolServerArchiveRequest,
     ) -> ExternalToolServer:
+        """Archive or unarchive a tool server. An archived server is hidden from tool
+        pickers."""
         tool_server = tool_server_from_id(project_id, tool_server_id)
 
         tool_server.properties["is_archived"] = archive_request.is_archived
@@ -891,6 +978,8 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: KilnTaskToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Offer a Kiln task as a tool that other tasks' agents can call, through one of
+        its run configs."""
         _validate_kiln_task_tool_task_and_run_config(project_id, tool_data)
 
         project = project_from_id(project_id)
@@ -930,6 +1019,7 @@ def connect_tool_servers_api(app: FastAPI):
         ],
         tool_data: KilnTaskToolServerCreationRequest,
     ) -> ExternalToolServer:
+        """Change a Kiln task tool's name, description, task or run config."""
         _validate_kiln_task_tool_task_and_run_config(project_id, tool_data)
 
         existing_tool_server = tool_server_from_id(project_id, tool_server_id)
@@ -967,6 +1057,7 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the tool server.")
         ],
     ):
+        """Delete a tool server from the project."""
         tool_server = tool_server_from_id(project_id, tool_server_id)
         # Delete the secrets from the settings
         tool_server.delete_secrets()
@@ -975,6 +1066,7 @@ def connect_tool_servers_api(app: FastAPI):
 
     @app.get("/api/demo_tools", tags=["Tools & MCP"], openapi_extra=DENY_AGENT)
     async def get_demo_tools() -> bool:
+        """Check whether Kiln's demo math tools are turned on."""
         return Config.shared().enable_demo_tools
 
     @app.post("/api/demo_tools", tags=["Tools & MCP"], openapi_extra=DENY_AGENT)
@@ -983,6 +1075,7 @@ def connect_tool_servers_api(app: FastAPI):
             bool, Query(description="Whether to enable demo tools.")
         ],
     ) -> bool:
+        """Turn Kiln's demo math tools on or off."""
         Config.shared().enable_demo_tools = enable_demo_tools
         return Config.shared().enable_demo_tools
 
@@ -996,6 +1089,8 @@ def connect_tool_servers_api(app: FastAPI):
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> list[SearchToolApiDescription]:
+        """List the project's search tools: one per RAG config, with its tool name and
+        description."""
         project = project_from_id(project_id)
         return [
             SearchToolApiDescription(

@@ -113,8 +113,8 @@
         {
           label: "Docs & Getting Started",
           icon: BookIcon,
-          detail: "docs.kiln.tech",
-          href: "https://docs.kiln.tech",
+          detail: "docs.kiln.app",
+          href: "https://docs.kiln.app",
           is_external: true,
         },
         {
@@ -140,6 +140,16 @@
         button_href="/settings/check_for_update"
       >
         <div slot="icon"><ArrowUpIcon /></div>
+      </Callout>
+    {:else}
+      <Callout
+        testid="connect-agent-callout"
+        title="Connect to Claude, Codex, and more"
+        description="Use Kiln from your own agent."
+        button_label="Connect"
+        button_href="/settings/connect_agent"
+      >
+        <div slot="icon"><TerminalIcon /></div>
       </Callout>
     {/if}
 

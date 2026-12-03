@@ -2,13 +2,17 @@ import copy
 import json
 from unittest.mock import ANY, AsyncMock, Mock, patch
 
+import httpx
 import litellm
 import pytest
 from litellm.types.utils import (
     ChatCompletionMessageToolCall,
     ChoiceLogprobs,
+    Delta,
     Function,
     ModelResponse,
+    ModelResponseStream,
+    StreamingChoices,
 )
 from litellm.types.utils import Message as LiteLLMMessage
 
@@ -712,6 +716,7 @@ def test_build_extra_body_openrouter_default_provider_order(config, mock_task):
     # Create a mock OpenRouter provider with minimal attributes
     mock_provider = Mock()
     mock_provider.name = ModelProviderName.openrouter
+    mock_provider.model_id = "deepseek/deepseek-chat"
     mock_provider.default_thinking_level = None
     mock_provider.require_openrouter_reasoning = False
     mock_provider.gemini_reasoning_enabled = False
@@ -738,6 +743,30 @@ def test_build_extra_body_openrouter_default_provider_order(config, mock_task):
         "nebius",
     ]
     assert extra_body["provider"]["order"] == expected_order
+
+
+@pytest.mark.parametrize("suffix", [":floor", ":nitro"])
+def test_build_extra_body_openrouter_routing_suffix_skips_default_order(
+    config, mock_task, suffix
+):
+    """Ids with a routing suffix keep OpenRouter's own price/throughput sorting"""
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+
+    mock_provider = Mock()
+    mock_provider.name = ModelProviderName.openrouter
+    mock_provider.model_id = f"deepseek/deepseek-chat{suffix}"
+    mock_provider.default_thinking_level = None
+    mock_provider.require_openrouter_reasoning = False
+    mock_provider.gemini_reasoning_enabled = False
+    mock_provider.anthropic_extended_thinking = False
+    mock_provider.r1_openrouter_options = False
+    mock_provider.logprobs_openrouter_options = False
+    mock_provider.openrouter_skip_required_parameters = False
+    mock_provider.siliconflow_enable_thinking = None
+
+    extra_body = adapter.build_extra_body(mock_provider)
+
+    assert "order" not in extra_body.get("provider", {})
 
 
 def test_build_extra_body_r1_overrides_default_order(config, mock_task):
@@ -793,6 +822,122 @@ def test_build_extra_body_non_openrouter_no_provider_order(config, mock_task):
 
         # Non-OpenRouter providers should not have provider options
         assert "provider" not in extra_body
+
+
+@pytest.mark.parametrize(
+    "provider_name,expects_store_false",
+    [
+        (ModelProviderName.openai, True),
+        (ModelProviderName.openrouter, False),
+        (ModelProviderName.azure_openai, False),
+        (ModelProviderName.openai_compatible, False),
+    ],
+)
+def test_build_extra_body_store_false_only_for_openai(
+    config, mock_task, provider_name, expects_store_false
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    provider = KilnModelProvider(name=provider_name, model_id="gpt-5.4-pro")
+
+    extra_body = adapter.build_extra_body(provider)
+
+    if expects_store_false:
+        assert extra_body["store"] is False
+    else:
+        assert "store" not in extra_body
+
+
+@pytest.mark.parametrize(
+    "summary_mode,setting_on,expected",
+    [
+        ("auto", True, "auto"),
+        ("auto", False, None),
+        (None, True, None),
+        (None, False, None),
+    ],
+)
+def test_build_extra_body_reasoning_summary_needs_field_and_setting(
+    config, mock_task, summary_mode, setting_on, expected
+):
+    config.openai_reasoning_summaries = setting_on
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    provider = KilnModelProvider(
+        name=ModelProviderName.openai,
+        model_id="gpt-5.4",
+        openai_reasoning_summary=summary_mode,
+    )
+
+    extra_body = adapter.build_extra_body(provider)
+
+    if expected is None:
+        assert "reasoning_summary" not in extra_body
+    else:
+        assert extra_body["reasoning_summary"] == expected
+
+
+async def _async_chunks(chunks):
+    for chunk in chunks:
+        yield chunk
+
+
+async def test_acompletion_checking_response_streams_when_summary_requested(
+    config, mock_task
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    chunks = [
+        ModelResponseStream(
+            choices=[StreamingChoices(delta=Delta(reasoning_content="Thinking."))]
+        ),
+        ModelResponseStream(
+            choices=[
+                StreamingChoices(finish_reason="stop", delta=Delta(content="Answer"))
+            ]
+        ),
+    ]
+    with patch(
+        "litellm.acompletion", return_value=_async_chunks(chunks)
+    ) as mock_acompletion:
+        response, choice = await adapter.acompletion_checking_response(
+            model="openai/gpt-5.4", messages=[], reasoning_summary="auto"
+        )
+
+    mock_acompletion.assert_called_once()
+    call_kwargs = mock_acompletion.call_args.kwargs
+    assert call_kwargs["stream"] is True
+    assert call_kwargs["reasoning_summary"] == "auto"
+    assert response.choices[0] is choice
+    assert choice.message.content == "Answer"
+    assert choice.message.reasoning_content == "Thinking."
+
+
+async def test_acompletion_checking_response_without_summary_does_not_stream(
+    config, mock_task
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    model_response = ModelResponse(
+        choices=[{"message": {"role": "assistant", "content": "Answer"}}]
+    )
+    with patch(
+        "litellm.acompletion", AsyncMock(return_value=model_response)
+    ) as mock_acompletion:
+        response, choice = await adapter.acompletion_checking_response(
+            model="openai/gpt-5.4", messages=[]
+        )
+
+    assert "stream" not in mock_acompletion.call_args.kwargs
+    assert response is model_response
+    assert choice.message.content == "Answer"
+
+
+async def test_acompletion_checking_response_rejects_bad_streamed_response(
+    config, mock_task
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    with patch("litellm.acompletion", return_value=_async_chunks([])):
+        with pytest.raises(RuntimeError, match="Expected ModelResponse with Choices"):
+            await adapter.acompletion_checking_response(
+                model="openai/gpt-5.4", messages=[], reasoning_summary="auto"
+            )
 
 
 @pytest.mark.asyncio
@@ -888,6 +1033,60 @@ async def test_build_completion_kwargs(
     # Verify extra body is included
     for key, value in extra_body.items():
         assert kwargs[key] == value
+
+
+@pytest.mark.parametrize(
+    "installed,expected_model",
+    [
+        (["nemotron-3-nano:30b"], "openai/nemotron-3-nano:30b"),
+        (["nemotron-3-nano:latest"], "openai/nemotron-3-nano"),
+        ([], "openai/nemotron-3-nano"),
+    ],
+)
+async def test_build_completion_kwargs_uses_installed_ollama_variant(
+    config, mock_task, ollama_installed, installed, expected_model
+):
+    ollama_installed(*installed)
+    provider = KilnModelProvider(
+        name=ModelProviderName.ollama,
+        model_id="nemotron-3-nano",
+        ollama_model_aliases=["nemotron-3-nano:30b"],
+    )
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+
+    with (
+        patch.object(adapter, "model_provider", return_value=provider),
+        patch.object(adapter, "response_format_options", return_value={}),
+    ):
+        kwargs = await adapter.build_completion_kwargs(
+            provider, [{"role": "user", "content": "Hello"}], None
+        )
+
+    assert kwargs["model"] == expected_model
+
+
+async def test_build_completion_kwargs_falls_back_to_ollama_model_id_when_down(
+    config, mock_task, ollama_api
+):
+    tags = ollama_api.get("/api/tags").mock(side_effect=httpx.ConnectError("refused"))
+    provider = KilnModelProvider(
+        name=ModelProviderName.ollama,
+        model_id="nemotron-3-nano",
+        ollama_model_aliases=["nemotron-3-nano:30b"],
+    )
+
+    for _ in range(2):
+        adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+        with (
+            patch.object(adapter, "model_provider", return_value=provider),
+            patch.object(adapter, "response_format_options", return_value={}),
+        ):
+            kwargs = await adapter.build_completion_kwargs(
+                provider, [{"role": "user", "content": "Hello"}], None
+            )
+        assert kwargs["model"] == "openai/nemotron-3-nano"
+
+    assert tags.call_count == 1
 
 
 @pytest.mark.asyncio
@@ -2170,7 +2369,7 @@ async def test_run_with_prior_trace_uses_multiturn_formatter(mock_task):
     adapter.build_chat_formatter = capturing_build
 
     async def mock_run_model_turn(
-        provider, messages, top_logprobs, skip_response_format
+        provider, messages, top_logprobs, skip_response_format, *_call_maps
     ):
         # Match the real contract: mutate the caller's list in place.
         messages.append({"role": "assistant", "content": "How can I help?"})
@@ -2263,7 +2462,7 @@ async def test_run_with_prior_trace_preserves_tool_calls(mock_task):
     captured_messages = []
 
     async def mock_run_model_turn(
-        provider, messages, top_logprobs, skip_response_format
+        provider, messages, top_logprobs, skip_response_format, *_call_maps
     ):
         captured_messages.extend(messages)
         # Match the real contract: mutate the caller's list in place.
@@ -2347,7 +2546,7 @@ async def test_structured_output_with_return_on_tool_call_and_resume(
     call_count = 0
 
     async def mock_run_model_turn(
-        provider, messages, top_logprobs, skip_response_format
+        provider, messages, top_logprobs, skip_response_format, *_call_maps
     ):
         nonlocal call_count
         call_count += 1
@@ -2781,7 +2980,7 @@ async def test_unmanaged_tools_only_return_on_tool_call_and_resume_mocked(
     call_count = 0
 
     async def mock_run_model_turn(
-        provider, prior_messages, top_logprobs, skip_response_format
+        provider, prior_messages, top_logprobs, skip_response_format, *_call_maps
     ):
         nonlocal call_count
         call_count += 1
@@ -3642,7 +3841,7 @@ class TestUsageTracking:
         adapter = LiteLlmAdapter(config=cfg, kiln_task=mock_task)
 
         async def mock_run_model_turn(
-            provider, prior_messages, top_logprobs, skip_response_format
+            provider, prior_messages, top_logprobs, skip_response_format, *_call_maps
         ):
             from litellm.types.utils import Message as LiteLLMMessage
 

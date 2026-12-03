@@ -18,6 +18,7 @@ from kiln_ai.adapters.ml_model_list import (
     StructuredOutputMode,
     built_in_models,
 )
+from kiln_ai.adapters.ml_provider_list import get_provider_info
 from kiln_ai.adapters.ollama_tools import get_ollama_connection
 from kiln_ai.adapters.user_model_entry import UserModelEntry
 from kiln_ai.datamodel import Finetune, Task
@@ -68,6 +69,10 @@ def get_config_value(key: str):
         return None
 
 
+class ProviderNotConnectedError(ValueError):
+    """A model was asked for on a provider whose keys are not set in Kiln."""
+
+
 def check_provider_warnings(provider_name: ModelProviderName):
     """
     Validates that required configuration is present for a given provider.
@@ -76,14 +81,14 @@ def check_provider_warnings(provider_name: ModelProviderName):
         provider_name: The provider to check
 
     Raises:
-        ValueError: If required configuration keys are missing
+        ProviderNotConnectedError: If required configuration keys are missing
     """
     warning_check = provider_warnings.get(provider_name)
     if warning_check is None:
         return
     for key in warning_check.required_config_keys:
         if get_config_value(key) is None:
-            raise ValueError(warning_check.message)
+            raise ProviderNotConnectedError(warning_check.message)
 
 
 def default_adapter_for_provider(provider_name: ModelProviderName) -> ModelAdapterId:
@@ -517,59 +522,14 @@ def provider_name_from_id(id: str) -> str:
         id: The provider identifier string
 
     Returns:
-        The human-readable name of the provider
+        The human-readable name of the provider, or "Unknown provider: <id>" for an id
+        that is not a ModelProviderName
 
     Raises:
-        ValueError: If the provider ID is invalid or unhandled
+        ValueError: If the provider is missing from built_in_providers
     """
     if id in ModelProviderName.__members__:
-        enum_id = ModelProviderName(id)
-        match enum_id:
-            case ModelProviderName.amazon_bedrock:
-                return "Amazon Bedrock"
-            case ModelProviderName.openrouter:
-                return "OpenRouter"
-            case ModelProviderName.groq:
-                return "Groq"
-            case ModelProviderName.ollama:
-                return "Ollama"
-            case ModelProviderName.openai:
-                return "OpenAI"
-            case ModelProviderName.kiln_fine_tune:
-                return "Fine Tuned Models"
-            case ModelProviderName.fireworks_ai:
-                return "Fireworks AI"
-            case ModelProviderName.kiln_custom_registry:
-                return "Custom Models"
-            case ModelProviderName.openai_compatible:
-                return "OpenAI Compatible"
-            case ModelProviderName.azure_openai:
-                return "Azure OpenAI"
-            case ModelProviderName.gemini_api:
-                return "Gemini API"
-            case ModelProviderName.anthropic:
-                return "Anthropic"
-            case ModelProviderName.huggingface:
-                return "Hugging Face"
-            case ModelProviderName.vertex:
-                return "Gemini Enterprise Agent Platform"
-            case ModelProviderName.together_ai:
-                return "Together AI"
-            case ModelProviderName.siliconflow_cn:
-                return "SiliconFlow"
-            case ModelProviderName.cerebras:
-                return "Cerebras"
-            case ModelProviderName.featherless_ai:
-                return "Featherless AI"
-            case ModelProviderName.cloudflare:
-                return "Cloudflare"
-            case ModelProviderName.docker_model_runner:
-                return "Docker Model Runner"
-            case ModelProviderName.typesafe:
-                return "TypeSafe AI"
-            case _:
-                # triggers pyright warning if I miss a case
-                raise_exhaustive_enum_error(enum_id)
+        return get_provider_info(ModelProviderName(id)).friendly_name
 
     return "Unknown provider: " + id
 
@@ -611,7 +571,7 @@ provider_warnings: Dict[ModelProviderName, ModelProviderWarning] = {
     ),
     ModelProviderName.azure_openai: ModelProviderWarning(
         required_config_keys=["azure_openai_api_key", "azure_openai_endpoint"],
-        message="Attempted to use Azure OpenAI without an API key and endpoint set. Configure these in settings.",
+        message="Attempted to use Azure OpenAI without an API key and endpoint set.",
     ),
     ModelProviderName.huggingface: ModelProviderWarning(
         required_config_keys=["huggingface_api_key"],
@@ -652,6 +612,7 @@ class LiteLlmCoreConfig(BaseModel):
     base_url: str | None = None
     default_headers: Dict[str, str] | None = None
     additional_body_options: Dict[str, Any] | None = None
+    openai_reasoning_summaries: bool = False
 
 
 CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4"
@@ -669,7 +630,9 @@ def cloudflare_headers(gateway_id: str | None) -> Dict[str, str] | None:
 def _cloudflare_core_config() -> LiteLlmCoreConfig:
     account_id = Config.shared().cloudflare_account_id
     if not account_id:
-        raise ValueError(provider_warnings[ModelProviderName.cloudflare].message)
+        raise ProviderNotConnectedError(
+            provider_warnings[ModelProviderName.cloudflare].message
+        )
     return LiteLlmCoreConfig(
         base_url=cloudflare_base_url(account_id),
         default_headers=cloudflare_headers(Config.shared().cloudflare_ai_gateway_id),
@@ -719,6 +682,9 @@ def lite_llm_core_config_for_provider(
                 additional_body_options={
                     "api_key": Config.shared().open_ai_api_key,
                 },
+                openai_reasoning_summaries=(
+                    Config.shared().open_ai_reasoning_summaries is True
+                ),
             )
         case ModelProviderName.groq:
             return LiteLlmCoreConfig(

@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -5,14 +6,16 @@ import logging
 import os
 import shutil
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from kiln_ai.adapters.ml_model_list import ModelProviderName
+from kiln_ai.adapters.ml_model_list import KilnModelProvider, ModelProviderName
 from kiln_ai.adapters.model_adapters.litellm_adapter import LiteLlmAdapter
 from kiln_ai.datamodel import (
     DataSource,
@@ -26,15 +29,22 @@ from kiln_ai.datamodel import (
 )
 from kiln_ai.datamodel.datamodel_enums import TurnMode
 from kiln_ai.datamodel.model_cache import ModelCache
+from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.task_run import EvalItemSource
-from kiln_ai.datamodel.tool_id import KilnBuiltInToolId
+from kiln_ai.datamodel.tool_id import KilnBuiltInToolId, build_openenv_tool_id
+from kiln_ai.openenv.run_session import OpenEnvRunError
+from kiln_ai.openenv.session_manager import OpenEnvSessionManager
+from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.utils.config import Config
+from litellm.types.utils import ModelResponse
 
 from kiln_server.custom_errors import connect_custom_errors
 from kiln_server.run_api import (
     RunSummary,
+    _position_chain_turns,
     connect_run_api,
     deep_update,
+    missing_run_input_text,
     model_provider_from_string,
     parse_splits,
     run_from_id,
@@ -376,6 +386,361 @@ async def test_run_task_task_run_config_id_defaults_to_none(client, task_run_set
     assert captured["task_run_config_id"] is None
 
 
+def _post_run_with_fake_adapter(client, task_run_setup, request_extra, invoke):
+    """Post a run whose adapter is a fake with *invoke*; returns the response and
+    the AdapterConfig the endpoint built."""
+    task = task_run_setup["task"]
+    captured: dict = {}
+
+    def fake_adapter_for_task(task_arg, run_config_properties, base_adapter_config):
+        captured["config"] = base_adapter_config
+        mock_adapter = MagicMock()
+        mock_adapter.invoke = invoke
+        return mock_adapter
+
+    with (
+        patch("kiln_server.run_api.task_from_id", return_value=task),
+        patch(
+            "kiln_server.run_api.adapter_for_task", side_effect=fake_adapter_for_task
+        ),
+    ):
+        response = client.post(
+            f"/api/projects/project-1/tasks/{task.id}/run",
+            json={**task_run_setup["run_task_request"], **request_extra},
+        )
+    return response, captured["config"]
+
+
+@pytest.mark.parametrize(
+    "request_extra, expected",
+    [
+        (
+            {"openenv_reset_kwargs": {"role": "tech", "seats": [1, 2]}},
+            {"role": "tech", "seats": [1, 2]},
+        ),
+        ({}, None),
+    ],
+)
+def test_run_task_forwards_openenv_reset_kwargs(
+    client, task_run_setup, request_extra, expected
+):
+    response, config = _post_run_with_fake_adapter(
+        client,
+        task_run_setup,
+        request_extra,
+        AsyncMock(return_value=task_run_setup["task_run"]),
+    )
+    assert response.status_code == 200
+    assert config.openenv_reset_kwargs == expected
+
+
+@pytest.mark.parametrize(
+    "kind, status",
+    [
+        ("reach", 400),
+        ("kwargs_without_openenv", 400),
+        ("reset_rejected", 400),
+        ("not_found", 404),
+        ("session_ended", 409),
+        ("fork_refused", 409),
+        ("not_started_with_openenv", 409),
+        ("openenv_changed", 409),
+        ("unreachable", 502),
+        ("at_capacity", 503),
+    ],
+)
+def test_run_task_maps_openenv_errors(client, task_run_setup, kind, status):
+    error = OpenEnvRunError(kind, f"OpenEnv Acme: {kind}")
+    response, _ = _post_run_with_fake_adapter(
+        client, task_run_setup, {}, AsyncMock(side_effect=error)
+    )
+    assert response.status_code == status
+    assert response.json() == {
+        "message": {"message": f"OpenEnv Acme: {kind}", "code": f"openenv_{kind}"}
+    }
+
+
+def _model_reply(content=None, note=None):
+    tool_calls = (
+        [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                    "name": "append_note",
+                    "arguments": json.dumps({"note": note}),
+                },
+            }
+        ]
+        if note is not None
+        else None
+    )
+    response = ModelResponse(
+        model="gpt-4",
+        choices=[{"message": {"content": content, "tool_calls": tool_calls}}],
+    )
+    return response, response.choices[0]
+
+
+@dataclass
+class OpenEnvChat:
+    """A multi-turn task whose tools reach the test OpenEnv server, run through the
+    real adapter with only the model call stubbed."""
+
+    client: TestClient
+    task: Task
+    manager: OpenEnvSessionManager
+    replies: list
+    openenv_server_id: str
+
+    def send(
+        self,
+        note: str,
+        parent_id: str | None = None,
+        during_generation: Callable[[], None] | None = None,
+        **extra,
+    ):
+        """Post one turn. `during_generation` runs when the model is first called."""
+        self.replies += [
+            (during_generation, _model_reply(note=note)),
+            (None, _model_reply(content="noted")),
+        ]
+        return self.client.post(
+            f"/api/projects/project-1/tasks/{self.task.id}/run",
+            json={
+                "run_config_properties": {
+                    "model_name": "gpt-4",
+                    "model_provider_name": "openai",
+                    "prompt_id": "simple_prompt_builder",
+                    "structured_output_mode": "json_schema",
+                    "tools_config": {"tools": [self.tool_id]},
+                },
+                "plaintext_input": f"note {note}",
+                "parent_task_run_id": parent_id,
+                **extra,
+            },
+        )
+
+    @property
+    def tool_id(self) -> str:
+        return build_openenv_tool_id(self.openenv_server_id, "append_note")
+
+
+@pytest.fixture
+def openenv_chat(app, task_run_setup_multiturn, request):
+    project = task_run_setup_multiturn["project"]
+    task = task_run_setup_multiturn["task"]
+    # Indirect parametrize with TurnMode.single_turn for a single-turn task.
+    if getattr(request, "param", TurnMode.multiturn) == TurnMode.single_turn:
+        task = Task(name="Single", instruction="keep notes", parent=project)
+        task.save_to_file()
+    provider = KilnModelProvider(name=ModelProviderName.openai, model_id="gpt-4")
+    manager = OpenEnvSessionManager()
+    replies: list = []
+
+    def next_reply(*args, **kwargs):
+        during_generation, reply = replies.pop(0)
+        if during_generation is not None:
+            during_generation()
+        return reply
+
+    with serve_in_thread() as url:
+        openenv_server = OpenEnvServer(name="Acme", parent=project, url=url)
+        openenv_server.save_to_file()
+        assert openenv_server.id is not None
+        with (
+            TestClient(app) as client,
+            patch("kiln_server.run_api.task_from_id", return_value=task),
+            patch(
+                "kiln_ai.adapters.adapter_registry.kiln_model_provider_from",
+                return_value=provider,
+            ),
+            patch(
+                "kiln_ai.openenv.run_session.shared_session_manager",
+                return_value=manager,
+            ),
+            patch(
+                "kiln_ai.openenv.run_session.shared_conversation_sessions",
+                return_value=manager.conversations,
+            ),
+            patch(
+                "kiln_server.run_api.shared_conversation_sessions",
+                return_value=manager.conversations,
+            ),
+            patch.object(LiteLlmAdapter, "model_provider", return_value=provider),
+            patch.object(LiteLlmAdapter, "build_completion_kwargs", return_value={}),
+            patch.object(
+                LiteLlmAdapter,
+                "acompletion_checking_response",
+                side_effect=next_reply,
+            ),
+        ):
+            # One event loop for every request: the held session's socket lives on it.
+            try:
+                yield OpenEnvChat(client, task, manager, replies, openenv_server.id)
+            finally:
+                client.portal.call(manager.shutdown)
+
+
+class TestRunApiConversation:
+    def test_three_turns_share_one_episode(self, openenv_chat):
+        first = openenv_chat.send("one", openenv_reset_kwargs={"fixture_id": "acme"})
+        assert first.status_code == 200, first.text
+        second = openenv_chat.send("two", parent_id=first.json()["id"])
+        assert second.status_code == 200, second.text
+        third = openenv_chat.send("three", parent_id=second.json()["id"])
+        assert third.status_code == 200, third.text
+
+        episodes = [r.json()["openenv_episode"] for r in (first, second, third)]
+        assert len({e["episode_id"] for e in episodes}) == 1
+        assert [e["final_state"]["notes"] for e in episodes] == [
+            ["one"],
+            ["one", "two"],
+            ["one", "two", "three"],
+        ]
+        assert all(
+            e["reset"]["reset_kwargs"] == {"fixture_id": "acme"} for e in episodes
+        )
+
+    @pytest.mark.parametrize("openenv_chat", [TurnMode.single_turn], indirect=True)
+    def test_single_turn_runs_open_and_close_their_own_session(self, openenv_chat):
+        assert openenv_chat.task.turn_mode == TurnMode.single_turn
+        first = openenv_chat.send("one", openenv_reset_kwargs={"fixture_id": "acme"})
+        assert first.status_code == 200, first.text
+        second = openenv_chat.send("two")
+        assert second.status_code == 200, second.text
+
+        first_episode = first.json()["openenv_episode"]
+        second_episode = second.json()["openenv_episode"]
+        assert first_episode["reset"]["reset_kwargs"] == {"fixture_id": "acme"}
+        assert first_episode["final_state"]["notes"] == ["one"]
+        # A fresh session each run, reset with no arguments when none are sent.
+        assert second_episode["episode_id"] != first_episode["episode_id"]
+        assert second_episode["reset"]["reset_kwargs"] == {}
+        assert second_episode["final_state"]["notes"] == ["two"]
+        assert openenv_chat.manager._sessions == {}
+        assert not openenv_chat.manager.conversations.holds_turn(first.json()["id"])
+
+    def test_earlier_turn_is_refused(self, openenv_chat):
+        first = openenv_chat.send("one")
+        openenv_chat.send("two", parent_id=first.json()["id"])
+        fork = openenv_chat.send("fork", parent_id=first.json()["id"])
+        assert fork.status_code == 409
+        assert fork.json()["message"]["code"] == "openenv_fork_refused"
+        assert "only continue from the latest turn" in fork.json()["message"]["message"]
+
+    def test_deleting_the_latest_turn_ends_the_session(self, openenv_chat):
+        first = openenv_chat.send("one").json()
+        response = openenv_chat.client.delete(
+            f"/api/projects/project-1/tasks/{openenv_chat.task.id}/runs/{first['id']}"
+        )
+        assert response.status_code == 200
+        assert openenv_chat.manager._sessions == {}
+
+    def test_delete_failing_on_an_ancestor_still_ends_the_session(self, openenv_chat):
+        first = openenv_chat.send("one").json()
+        second = openenv_chat.send("two", parent_id=first["id"]).json()
+        real_delete = TaskRun.delete
+
+        def delete(run):
+            if run.id == first["id"]:
+                raise OSError("disk full")
+            real_delete(run)
+
+        with (
+            patch.object(TaskRun, "delete", delete),
+            pytest.raises(OSError, match="disk full"),
+        ):
+            openenv_chat.client.delete(
+                f"/api/projects/project-1/tasks/{openenv_chat.task.id}/runs/{second['id']}"
+            )
+        assert openenv_chat.manager._sessions == {}
+
+    def test_bulk_delete_ends_the_session(self, openenv_chat):
+        first = openenv_chat.send("one").json()
+        second = openenv_chat.send("two", parent_id=first["id"]).json()
+        response = openenv_chat.client.post(
+            f"/api/projects/project-1/tasks/{openenv_chat.task.id}/runs/delete",
+            json=[second["id"]],
+        )
+        assert response.status_code == 200
+        assert openenv_chat.manager._sessions == {}
+
+    def test_conversation_deleted_during_generation_ends_the_session(
+        self, openenv_chat
+    ):
+        first = openenv_chat.send("one").json()
+
+        def delete_conversation():
+            run = TaskRun.from_id_and_parent_path(first["id"], openenv_chat.task.path)
+            assert run is not None
+            run.delete()
+
+        response = openenv_chat.send(
+            "two", parent_id=first["id"], during_generation=delete_conversation
+        )
+        assert response.status_code == 409
+        assert "conversation was deleted" in response.json()["message"]
+        assert openenv_chat.manager._sessions == {}
+
+    def test_session_gone_between_turns_is_a_conflict(self, openenv_chat):
+        first = openenv_chat.send("one").json()
+        openenv_chat.client.portal.call(
+            openenv_chat.manager.conversations.release_runs, [first["id"]]
+        )
+        response = openenv_chat.send("two", parent_id=first["id"])
+        assert response.status_code == 409
+        assert response.json()["message"] == {
+            "message": "The OpenEnv session for this conversation ended. Start a "
+            "new conversation to keep using this OpenEnv server.",
+            "code": "openenv_session_ended",
+        }
+
+    def _session_status(self, openenv_chat, run_id):
+        response = openenv_chat.client.get(
+            f"/api/projects/project-1/tasks/{openenv_chat.task.id}/runs/{run_id}"
+            "/openenv_session"
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def test_session_status_is_open_then_ended_with_the_reason(self, openenv_chat):
+        first = openenv_chat.send("one").json()
+        assert self._session_status(openenv_chat, first["id"]) == {
+            "state": "open",
+            "message": None,
+        }
+        conversations = openenv_chat.manager.conversations
+        conversations.record_end(first["id"], "after 30 minutes without a message")
+        openenv_chat.client.portal.call(conversations.release_runs, [first["id"]])
+        expected = (
+            "The OpenEnv session for this conversation ended after 30 minutes without "
+            "a message. Start a new conversation to keep using this OpenEnv server."
+        )
+        assert self._session_status(openenv_chat, first["id"]) == {
+            "state": "ended",
+            "message": expected,
+        }
+        refused = openenv_chat.send("two", parent_id=first["id"])
+        assert refused.status_code == 409
+        assert refused.json()["message"]["message"] == expected
+
+    @pytest.mark.parametrize("openenv_chat", [TurnMode.single_turn], indirect=True)
+    def test_session_status_is_none_for_a_single_turn_task(self, openenv_chat):
+        run = openenv_chat.send("one").json()
+        assert self._session_status(openenv_chat, run["id"]) == {
+            "state": "none",
+            "message": None,
+        }
+
+    def test_session_status_of_a_missing_run_is_not_found(self, openenv_chat):
+        response = openenv_chat.client.get(
+            f"/api/projects/project-1/tasks/{openenv_chat.task.id}/runs/missing"
+            "/openenv_session"
+        )
+        assert response.status_code == 404
+
+
 def test_deep_update_with_empty_source():
     source = {}
     update = {"a": 1, "b": {"c": 2}}
@@ -579,7 +944,7 @@ async def test_update_run(client, tmp_path):
             "task_id": "non_existent_task_id",
             "run_id": run.id,
             "expected_status": 404,
-            "expected_detail": "Task not found. ID: non_existent_task_id",
+            "expected_detail": "Task not found. ID: non_existent_task_id. Check the ID, or list the tasks to find the right one.",
             "updates": {"input": "Updated input"},
         },
         {
@@ -587,7 +952,7 @@ async def test_update_run(client, tmp_path):
             "task_id": task.id,
             "run_id": "non_existent_run_id",
             "expected_status": 404,
-            "expected_detail": "Run not found. ID: non_existent_run_id",
+            "expected_detail": "Run not found. ID: non_existent_run_id. Check the ID, or list the task's runs to find the right one.",
             "updates": {"input": "Updated input"},
         },
         {
@@ -676,7 +1041,9 @@ def test_run_from_id_not_found(test_run):
                 test_run.parent.parent.id, test_run.parent.id, "non_existent_run_id"
             )
         assert exc_info.value.status_code == 404
-        assert exc_info.value.detail == "Run not found. ID: non_existent_run_id"
+        assert exc_info.value.detail.startswith(
+            "Run not found. ID: non_existent_run_id."
+        )
 
 
 async def test_get_run_success(client, test_run):
@@ -833,6 +1200,30 @@ async def test_get_runs_with_limit(client, task_run_setup):
     assert len(result) == 3
     returned_ids = [r["id"] for r in result]
     assert returned_ids == [runs[9].id, runs[8].id, runs[7].id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("limit", "expected_positions"), [(None, [3, 1]), (1, [3])])
+async def test_get_runs_with_run_ids(client, task_run_setup, limit, expected_positions):
+    project = task_run_setup["project"]
+    task = task_run_setup["task"]
+    runs = [
+        _make_run_with_date(task, datetime(2024, 1, i + 1, tzinfo=timezone.utc))
+        for i in range(5)
+    ]
+    params: dict[str, object] = {"run_ids": [runs[1].id, runs[3].id, "missing"]}
+    if limit is not None:
+        params["limit"] = limit
+
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        response = client.get(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs", params=params
+        )
+
+    assert response.status_code == 200
+    assert [r["id"] for r in response.json()] == [
+        runs[i].id for i in expected_positions
+    ]
 
 
 @pytest.mark.asyncio
@@ -1027,7 +1418,9 @@ async def test_delete_run_not_found(client, task_run_setup):
         )
 
     assert response.status_code == 404
-    assert response.json()["message"] == "Run not found. ID: non_existent_run_id"
+    assert response.json()["message"].startswith(
+        "Run not found. ID: non_existent_run_id."
+    )
 
 
 @pytest.mark.asyncio
@@ -1083,6 +1476,7 @@ async def test_update_run_clear_repair_fields(client, task_run_setup):
 def test_run_summary_format_preview():
     assert RunSummary.format_preview(None) is None
     assert RunSummary.format_preview("short text") == "short text"
+    assert RunSummary.format_preview("a" * 100) == "a" * 100
     assert RunSummary.format_preview("a" * 101) == "a" * 100 + "…"
 
 
@@ -1091,6 +1485,7 @@ def test_run_summary_repair_status_display_name():
     run.repair_instructions = None
     run.output = MagicMock()
     run.output.rating = None
+    run.output_preview = "Some output"
     assert RunSummary.repair_status_display_name(run) == "NA"
 
     run.output.rating = TaskOutputRating(value=5.0, type=TaskOutputRatingType.five_star)
@@ -1100,11 +1495,32 @@ def test_run_summary_repair_status_display_name():
     assert RunSummary.repair_status_display_name(run) == "Unknown"
 
     run.output.rating = TaskOutputRating(value=3.0, type=TaskOutputRatingType.five_star)
-    run.output.output = "Some output"
     assert RunSummary.repair_status_display_name(run) == "Repair needed"
+
+    run.output_preview = None
+    assert RunSummary.repair_status_display_name(run) == "No output"
 
     run.output = None
     assert RunSummary.repair_status_display_name(run) == "No output"
+
+
+def test_run_summary_reads_no_large_fields(
+    task_run_setup, model_cache_enabled, evict_large_values, large_field_restores
+):
+    task = task_run_setup["task"]
+    runs = [
+        task_run_setup["task_run"],
+        _make_task_run(task, input_text="i" * 150, output_text=""),
+    ]
+    cached = [TaskRun.load_from_file(run.path, readonly=True) for run in runs]
+    evict_large_values()
+
+    assert [RunSummary.from_run(run) for run in cached] == [
+        RunSummary.from_run(run) for run in runs
+    ]
+    assert RunSummary.from_run(cached[1]).input_preview == "i" * 100 + "…"
+    assert RunSummary.from_run(cached[1]).repair_state == "NA"
+    large_field_restores.assert_not_called()
 
 
 def test_run_summary_from_run(task_run_setup):
@@ -1217,6 +1633,54 @@ async def test_get_runs_summaries_task_not_found(client):
 
     assert response.status_code == 404
     assert response.json()["message"] == "Task not found"
+
+
+@pytest.mark.parametrize("endpoint", ["runs_summaries", "tags"])
+def test_run_scans_read_off_the_event_loop(client, task_run_setup, endpoint):
+    """The task is loaded and scanned in a worker thread, where no event loop is
+    running, so a slow first read doesn't stall other requests."""
+    project = task_run_setup["project"]
+    task = task_run_setup["task"]
+    on_loop: list[bool] = []
+
+    def fake_task_from_id(_project_id, _task_id):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return task
+
+    with patch("kiln_server.run_api.task_from_id", side_effect=fake_task_from_id):
+        response = client.get(f"/api/projects/{project.id}/tasks/{task.id}/{endpoint}")
+
+    assert response.status_code == 200, response.text
+    assert on_loop == [False]
+
+
+def test_get_runs_summaries_reads_again_after_a_torn_read(
+    client, task_run_setup, monkeypatch
+):
+    monkeypatch.setattr("kiln_ai.utils.torn_read.TORN_READ_RETRY_DELAY_SECONDS", 0)
+    project = task_run_setup["project"]
+    task = task_run_setup["task"]
+    task_run = task_run_setup["task_run"]
+    torn_reads_left = [1]
+
+    def task_from_id_torn_once(_project_id, _task_id):
+        if torn_reads_left[0] > 0:
+            torn_reads_left[0] -= 1
+            raise json.JSONDecodeError("Expecting value", "", 0)
+        return task
+
+    with patch("kiln_server.run_api.task_from_id", side_effect=task_from_id_torn_once):
+        response = client.get(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs_summaries"
+        )
+
+    assert response.status_code == 200, response.text
+    assert [summary["id"] for summary in response.json()] == [task_run.id]
+    assert torn_reads_left == [0]
 
 
 def _make_child_run(task, parent_run: TaskRun, **overrides) -> TaskRun:
@@ -3475,3 +3939,135 @@ async def test_bulk_upload_single_turn_response_has_null_conversation_count(
     body = response.json()
     assert body["imported_count"] == 1
     assert body["imported_conversation_count"] is None
+
+
+def test_position_chain_turns_reads_no_large_fields(
+    multiturn_task_run_setup,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    chain = list(_build_three_turn_chain(multiturn_task_run_setup["task"]))
+    cached = [TaskRun.load_from_file(run.path, readonly=True) for run in chain]
+    evict_large_values()
+
+    _, cached_starts, cached_broken = _position_chain_turns(cached, False)
+
+    assert (cached_starts, cached_broken) == ([0, 2, 4], False)
+    assert _position_chain_turns(chain, False)[1:] == (cached_starts, cached_broken)
+    large_field_restores.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_run_endpoints_match_cache_off_after_eviction(
+    client,
+    task_run_setup,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    project = task_run_setup["project"]
+    task = task_run_setup["task"]
+    run = task_run_setup["task_run"]
+    _make_task_run(
+        task,
+        input_text="A long input. " * 20,
+        output_text="A long output. " * 20,
+        trace=[_user_turn("A long input."), _assistant_turn("A long output.")],
+    )
+    base = f"/api/projects/{project.id}/tasks/{task.id}"
+
+    def fetch(path: str) -> object:
+        with patch("kiln_server.run_api.task_from_id", return_value=task):
+            response = client.get(f"{base}{path}")
+        assert response.status_code == 200
+        return response.json()
+
+    endpoints = ["/runs", f"/runs/{run.id}", "/runs_summaries"]
+    model_cache_enabled.set_enabled(False)
+    cache_off = [fetch(path) for path in endpoints]
+    model_cache_enabled.set_enabled(True)
+    list(task.runs(readonly=True))
+    evict_large_values()
+
+    assert fetch("/runs_summaries") == cache_off[2]
+    large_field_restores.assert_not_called()
+    assert [fetch(path) for path in endpoints] == cache_off
+    assert large_field_restores.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_get_chain_reads_only_the_leaf_large_fields(
+    client,
+    multiturn_task_run_setup,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    project = multiturn_task_run_setup["project"]
+    task = multiturn_task_run_setup["task"]
+    _, _, leaf = _build_three_turn_chain(task)
+
+    def fetch_chain() -> object:
+        with patch("kiln_server.run_api.task_from_id", return_value=task):
+            response = client.get(
+                f"/api/projects/{project.id}/tasks/{task.id}/runs/{leaf.id}/chain"
+            )
+        assert response.status_code == 200
+        return response.json()
+
+    model_cache_enabled.set_enabled(False)
+    cache_off = fetch_chain()
+    model_cache_enabled.set_enabled(True)
+    list(task.runs(include_intermediate_runs=True, readonly=True))
+    evict_large_values()
+
+    assert fetch_chain() == cache_off
+    assert large_field_restores.call_count == 1
+    assert large_field_restores.call_args.args[0].path == leaf.path
+
+
+@pytest.mark.asyncio
+async def test_bulk_delete_reads_no_large_fields(
+    client,
+    task_run_setup,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    project = task_run_setup["project"]
+    task = task_run_setup["task"]
+    runs = [
+        _make_task_run(task, input_text=f"input {i}", output_text=f"output {i}")
+        for i in range(3)
+    ]
+    list(task.runs(readonly=True))
+    evict_large_values()
+
+    with patch("kiln_server.run_api.task_from_id", return_value=task):
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs/delete",
+            json=[str(run.id) for run in runs],
+        )
+
+    assert response.status_code == 200
+    assert all(run.path is not None and not run.path.exists() for run in runs)
+    large_field_restores.assert_not_called()
+
+
+def test_missing_run_input_text_names_the_field_the_task_reads():
+    plain = Task(name="Plain", instruction="Reply.")
+    structured = Task(
+        name="Structured",
+        instruction="Reply.",
+        input_json_schema='{"type": "object", "properties": {"a": {"type": "string"}}}',
+    )
+
+    assert missing_run_input_text(plain) == (
+        "No input provided. This task takes plain text input, so its input goes "
+        "in plaintext_input."
+    )
+    assert missing_run_input_text(structured) == (
+        "No input provided. This task has an input schema, so its input goes "
+        "in structured_input, as a JSON object that matches the schema."
+    )

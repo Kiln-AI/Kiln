@@ -29,6 +29,7 @@ from kiln_ai.adapters.fine_tune.vertex_formatter import (
 )
 from kiln_ai.datamodel import (
     DatasetSplit,
+    DatasetSplitDefinition,
     DataSource,
     DataSourceType,
     Task,
@@ -270,6 +271,7 @@ async def test_dataset_formatter_dump_invalid_split(mock_dataset):
         )
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_to_file(mock_dataset, tmp_path):
     formatter = DatasetFormatter(mock_dataset, "system message")
     output_path = tmp_path / "output.jsonl"
@@ -285,7 +287,7 @@ async def test_dataset_formatter_dump_to_file(mock_dataset, tmp_path):
     assert output_path.exists()
 
     # Verify file contents
-    with open(output_path) as f:
+    with open(output_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2  # Should have 2 entries for train split
         for line in lines:
@@ -300,6 +302,7 @@ async def test_dataset_formatter_dump_to_file(mock_dataset, tmp_path):
             assert data["messages"][4]["content"] == '{"test":   "output 你好"}'
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_to_temp_file(mock_dataset):
     formatter = DatasetFormatter(mock_dataset, "system message 你好")
 
@@ -317,7 +320,7 @@ async def test_dataset_formatter_dump_to_temp_file(mock_dataset):
     )
     assert result_path.name.endswith(".jsonl")
     # Verify file contents
-    with open(result_path) as f:
+    with open(result_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2
         # check non-ascii characters are not escaped
@@ -329,6 +332,7 @@ async def test_dataset_formatter_dump_to_temp_file(mock_dataset):
         assert "thinking instructions" not in lines[0]
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_to_file_tool_format(mock_dataset, tmp_path):
     formatter = DatasetFormatter(mock_dataset, "system message")
     output_path = tmp_path / "output.jsonl"
@@ -344,7 +348,7 @@ async def test_dataset_formatter_dump_to_file_tool_format(mock_dataset, tmp_path
     assert output_path.exists()
 
     # Verify file contents
-    with open(output_path) as f:
+    with open(output_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2  # Should have 2 entries for train split
         for line in lines:
@@ -368,6 +372,7 @@ async def test_dataset_formatter_dump_to_file_tool_format(mock_dataset, tmp_path
             assert tool_call["function"]["arguments"] == '{"test": "output 你好"}'
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_with_intermediate_data(
     mock_dataset, mock_intermediate_outputs
 ):
@@ -391,7 +396,7 @@ async def test_dataset_formatter_dump_with_intermediate_data(
         == "test_dataset -- split-train -- format-openai_chat_jsonl -- cot.jsonl"
     )
     # Verify file contents
-    with open(result_path) as f:
+    with open(result_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2
         for line in lines:
@@ -399,6 +404,7 @@ async def test_dataset_formatter_dump_with_intermediate_data(
             assert "thinking instructions" in line
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_with_intermediate_data_r1_style(
     mock_dataset, mock_intermediate_outputs
 ):
@@ -422,7 +428,7 @@ async def test_dataset_formatter_dump_with_intermediate_data_r1_style(
         == "test_dataset -- split-train -- format-openai_chat_jsonl -- cot.jsonl"
     )
     # Verify file contents
-    with open(result_path) as f:
+    with open(result_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2
         for line in lines:
@@ -430,6 +436,7 @@ async def test_dataset_formatter_dump_with_intermediate_data_r1_style(
             assert "</think>" in line
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_with_intermediate_data_custom_instructions(
     mock_dataset, mock_intermediate_outputs
 ):
@@ -451,13 +458,54 @@ async def test_dataset_formatter_dump_with_intermediate_data_custom_instructions
         == "test_dataset -- split-train -- format-openai_chat_jsonl -- cot.jsonl"
     )
     # Verify file contents
-    with open(result_path) as f:
+    with open(result_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2
         for line in lines:
             assert "custom system message 你好" in line
             assert "custom thinking instructions" in line
             assert "thinking output" in line
+
+
+async def test_dataset_formatter_reads_large_fields_of_split_runs_only(
+    tmp_path, model_cache_enabled, evict_large_values, large_field_restores
+):
+    task = Task(name="Test Task", instruction="Test", path=tmp_path / "task.kiln")
+    task.save_to_file()
+    source = DataSource(type=DataSourceType.human, properties={"created_by": "test"})
+    runs = [
+        TaskRun(
+            parent=task,
+            input=f"input {i}",
+            input_source=source,
+            output=TaskOutput(output=f"output {i}", source=source),
+        )
+        for i in range(4)
+    ]
+    for run in runs:
+        run.save_to_file()
+    dataset = DatasetSplit(
+        parent=task,
+        name="test_dataset",
+        splits=[DatasetSplitDefinition(name="train", percentage=1.0)],
+        split_contents={"train": [str(runs[3].id), str(runs[1].id)]},
+    )
+    task.runs(readonly=True)
+    evict_large_values()
+
+    output_path = await DatasetFormatter(dataset, "system message").dump_to_file(
+        "train",
+        DatasetFormat.OPENAI_CHAT_JSONL,
+        data_strategy=ChatStrategy.single_turn,
+        path=tmp_path / "output.jsonl",
+    )
+
+    lines = output_path.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["messages"][1]["content"] for line in lines] == [
+        "input 3",
+        "input 1",
+    ]
+    assert large_field_restores.call_count == 2
 
 
 def test_generate_huggingface_chat_template(mock_training_chat_two_step_plaintext):
@@ -892,6 +940,7 @@ def test_build_training_data_with_repaired_output(mock_task):
     assert final_msg.content == '{"test": "repaired output"}'
 
 
+@pytest.mark.windows_ci
 async def test_dataset_formatter_dump_to_file_json_schema_format(
     mock_dataset, tmp_path
 ):
@@ -909,7 +958,7 @@ async def test_dataset_formatter_dump_to_file_json_schema_format(
     assert output_path.exists()
 
     # Verify file contents
-    with open(output_path) as f:
+    with open(output_path, encoding="utf-8") as f:
         lines = f.readlines()
         assert len(lines) == 2  # Should have 2 entries for train split
         for line in lines:

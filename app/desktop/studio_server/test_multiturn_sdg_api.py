@@ -212,32 +212,24 @@ def _parse_sse(response_text: str) -> list[dict | str]:
 # ───────────────────────── generate_cases ─────────────────────────
 
 
-def test_generate_cases_rejects_single_turn_task_with_400(
+def test_generate_cases_rejects_a_single_turn_task(
     client: TestClient, patch_task_from_id, patch_api_key
 ) -> None:
-    patch_task_from_id.return_value = _single_turn_task()
-
-    resp = client.post(
-        "/api/projects/proj-1/tasks/task-1/multiturn_sdg/generate_cases",
-        json=_generate_cases_body(),
-    )
-
-    assert resp.status_code == 400
-    assert resp.json()["message"]["code"] == "task_not_multiturn"
-
-
-def test_generate_cases_does_not_call_upstream_when_guard_fails(
-    client: TestClient, patch_task_from_id, patch_api_key
-) -> None:
+    """Single-turn builds never generate simulated-user cases, so the paid call is
+    refused before it reaches kiln_server."""
     patch_task_from_id.return_value = _single_turn_task()
     with patch(
         "app.desktop.studio_server.multiturn_sdg_api.SyntheticUserClient"
     ) as MockClient:
-        client.post(
+        MockClient.return_value.generate = AsyncMock(return_value=_sdk_cases(2))
+        resp = client.post(
             "/api/projects/proj-1/tasks/task-1/multiturn_sdg/generate_cases",
-            json=_generate_cases_body(),
+            json=_generate_cases_body(num=2),
         )
-        MockClient.assert_not_called()
+
+    assert resp.status_code == 400, resp.text
+    assert "task_not_multiturn" in resp.text
+    MockClient.return_value.generate.assert_not_called()
 
 
 def test_generate_cases_server_error_surfaces_with_status(
@@ -840,6 +832,32 @@ def test_event_to_payload_raises_on_unregistered_event_type() -> None:
 
     with pytest.raises(RuntimeError, match="Unregistered BatchEvent type"):
         _event_to_payload(_UnregisteredEvent())  # type: ignore[arg-type]
+
+
+def test_case_completed_payload_leaves_out_the_episode() -> None:
+    from kiln_ai.datamodel.openenv import OpenEnvEpisode, OpenEnvReset
+
+    from app.desktop.studio_server.multiturn_sdg_api import _event_to_payload
+
+    episode = OpenEnvEpisode(
+        episode_id="ep_1",
+        openenv_version="env@1",
+        reset=OpenEnvReset(openenv_server_id="srv", reset_kwargs={}),
+        final_state={"notes": ["a"]},
+    )
+    payload = _event_to_payload(
+        CaseCompletedEvent(
+            case_index=0,
+            chain_run_ids=["r1"],
+            leaf_run_id="r1",
+            total_turns=1,
+            total_cost=0.0,
+            openenv_episode=episode,
+        )
+    )
+
+    assert "openenv_episode" not in payload
+    json.dumps(payload)
 
 
 def test_run_cases_batch_jsonable_typeerror_surfaces_as_batch_failed(

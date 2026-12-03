@@ -8,13 +8,17 @@ import pytest
 from pydantic import ValidationError
 
 from kiln_ai.datamodel.code_tool import CodeTool
+from kiln_ai.datamodel.datamodel_enums import TaskOutputRatingType
 from kiln_ai.datamodel.eval import (
+    Eval,
     EvalInput,
+    EvalOutputScore,
     EvalTaskInput,
     SingleTurnEvalInputData,
     UserMessage,
 )
 from kiln_ai.datamodel.openenv import (
+    NamedResetKwargs,
     OpenEnvEpisode,
     OpenEnvReset,
     OpenEnvServer,
@@ -67,6 +71,7 @@ class TestOnDiskLayout:
     def test_openenv_server_defaults(self, openenv_server):
         assert openenv_server.url is None
         assert openenv_server.description is None
+        assert openenv_server.is_archived is False
 
     def test_openenv_server_round_trip(self, project):
         openenv_server = OpenEnvServer(
@@ -82,6 +87,14 @@ class TestOnDiskLayout:
         assert loaded.url == "http://localhost:8123"
         assert loaded.description == "hosted"
 
+    def test_archive_round_trip(self, project):
+        openenv_server = OpenEnvServer(name="Old", parent=project, is_archived=True)
+        openenv_server.save_to_file()
+        assert openenv_server.id is not None
+        loaded = OpenEnvServer.from_id_and_parent_path(openenv_server.id, project.path)
+        assert loaded is not None
+        assert loaded.is_archived is True
+
 
 def test_project_lists_its_openenv_servers(project):
     openenv_server = OpenEnvServer(
@@ -89,6 +102,78 @@ def test_project_lists_its_openenv_servers(project):
     )
     openenv_server.save_to_file()
     assert [saved.id for saved in project.openenv_servers()] == [openenv_server.id]
+
+
+class TestNamedResetKwargs:
+    def test_default_empty(self, openenv_server):
+        assert openenv_server.named_reset_kwargs == []
+
+    def test_round_trip_preserves_order_and_nested_json(self, project):
+        options = [
+            NamedResetKwargs(
+                name="Acme Manager",
+                reset_kwargs={"company": "acme", "user": {"role": "manager"}},
+            ),
+            NamedResetKwargs(
+                name="Beta Tech",
+                description="Beta's tech account",
+                reset_kwargs={"seeds": [1, 2, None]},
+            ),
+            NamedResetKwargs(name="Empty"),
+        ]
+        env = OpenEnvServer(name="Opts", parent=project, named_reset_kwargs=options)
+        env.save_to_file()
+        assert env.id is not None
+        loaded = OpenEnvServer.from_id_and_parent_path(env.id, project.path)
+        assert loaded is not None
+        assert loaded.named_reset_kwargs == options
+        assert loaded.named_reset_kwargs[2].reset_kwargs == {}
+        assert loaded.named_reset_kwargs[1].description == "Beta's tech account"
+        assert loaded.named_reset_kwargs[2].description is None
+
+    def test_duplicate_names_rejected(self):
+        with pytest.raises(
+            ValidationError,
+            match="An Environment Preset named Acme Manager already exists",
+        ):
+            OpenEnvServer(
+                name="E",
+                named_reset_kwargs=[
+                    NamedResetKwargs(name="Acme Manager"),
+                    NamedResetKwargs(name=" Acme Manager  "),
+                ],
+            )
+
+    def test_names_differing_by_case_are_distinct(self):
+        env = OpenEnvServer(
+            name="E",
+            named_reset_kwargs=[
+                NamedResetKwargs(name="acme"),
+                NamedResetKwargs(name="Acme"),
+            ],
+        )
+        assert [o.name for o in env.named_reset_kwargs] == ["acme", "Acme"]
+
+    def test_duplicate_rejected_on_assignment(self, openenv_server):
+        with pytest.raises(ValidationError, match="named Beta already exists"):
+            openenv_server.named_reset_kwargs = [
+                NamedResetKwargs(name="Beta"),
+                NamedResetKwargs(name="Beta"),
+            ]
+
+    @pytest.mark.parametrize("reset_kwargs", [[1, 2], "acme", 3, None])
+    def test_non_object_reset_kwargs_rejected(self, reset_kwargs):
+        with pytest.raises(ValidationError):
+            NamedResetKwargs(name="Acme", reset_kwargs=reset_kwargs)
+
+    @pytest.mark.parametrize("name", ["", "   ", "x" * 121])
+    def test_name_bounds(self, name):
+        with pytest.raises(ValidationError):
+            NamedResetKwargs(name=name)
+
+    def test_name_stored_stripped(self):
+        assert NamedResetKwargs(name="  Acme  ").name == "Acme"
+        assert NamedResetKwargs(name="x" * 120).name == "x" * 120
 
 
 class TestOpenEnvTool:
@@ -245,6 +330,7 @@ class TestResetAndEpisode:
             {"input": "hi", "output": {"output": "hello"}}
         )
         assert legacy_run.openenv_episode is None
+        assert legacy_run.reference is None
 
     def test_task_run_persists_openenv_episode(self, project):
         task = Task(name="t", instruction="i", parent=project)
@@ -292,3 +378,43 @@ class TestResetAndEpisode:
             ),
         )
         assert EvalTaskInput.from_task_run(run).openenv_episode is None
+
+
+class TestGroundedEvalRecords:
+    def test_eval_records_its_openenv_server(self, project, openenv_server):
+        task = Task(name="t", instruction="i", parent=project)
+        task.save_to_file()
+        fields: dict[str, Any] = {
+            "parent": task,
+            "eval_set_filter_id": "tag::eval",
+            "eval_configs_filter_id": "tag::golden",
+            "output_scores": [
+                EvalOutputScore(name="score", type=TaskOutputRatingType.pass_fail)
+            ],
+        }
+        assert Eval(name="plain", **fields).openenv_server_id is None
+        eval_ = Eval(name="grounded", openenv_server_id=openenv_server.id, **fields)
+        eval_.save_to_file()
+        assert eval_.path is not None
+        assert Eval.load_from_file(eval_.path).openenv_server_id == openenv_server.id
+
+    def test_task_run_persists_reference(self, project):
+        task = Task(name="t", instruction="i", parent=project)
+        task.save_to_file()
+        run = TaskRun(
+            parent=task,
+            input="hi",
+            output=TaskOutput(
+                output="out",
+                source=DataSource(
+                    type=DataSourceType.human, properties={"created_by": "me"}
+                ),
+            ),
+            reference={"judge_guidance": "## Starting point\nTwo open jobs."},
+        )
+        run.save_to_file()
+        assert run.path is not None
+        loaded = TaskRun.load_from_file(run.path)
+        assert loaded.reference == {
+            "judge_guidance": "## Starting point\nTwo open jobs."
+        }
