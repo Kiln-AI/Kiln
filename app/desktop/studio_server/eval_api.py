@@ -325,10 +325,12 @@ def task_run_config_from_id(
 async def run_eval_runner_with_status(
     eval_runner: EvalRunner,
     skipped_run_configs: list[SkippedRunConfig] | None = None,
+    skipped_item_ids: list[str] | None = None,
 ) -> StreamingResponse:
     """Stream the runner's progress as server-sent events. Each progress frame carries
     `skipped_run_configs` ({id, name, reason} each) when run configs were left out of the
-    run."""
+    run, and `skipped_item_ids` when items without a starting point in the eval's
+    OpenEnv server were."""
 
     # https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
     async def event_generator():
@@ -342,6 +344,8 @@ async def run_eval_runner_with_status(
                 data["skipped_run_configs"] = [
                     asdict(skipped) for skipped in skipped_run_configs
                 ]
+            if skipped_item_ids:
+                data["skipped_item_ids"] = skipped_item_ids
             yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
         # Send the final complete message the app expects, and uses to stop listening
@@ -3017,6 +3021,26 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             save_context=build_save_context(request),
         )
 
+        # A grounded eval can still hold items with no starting point in its server
+        # (added through Synthetic Data or the API). They're left out for every run
+        # config, so each one scores the same items, and the run says so.
+        skipped_item_ids: list[str] = []
+        if eval.openenv_server_id is not None:
+            skipped_item_ids = eval_runner.openenv_unrunnable_item_ids()
+            if skipped_item_ids:
+                skipped = set(skipped_item_ids)
+                runnable = {
+                    item.id for item in split.items if str(item.id) not in skipped
+                }
+                if not runnable:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="None of this eval's items have a starting point in "
+                        "its OpenEnv server, so a run config using that server's "
+                        "tools can't run them.",
+                    )
+                eval_runner.item_ids = runnable
+
         # Surface drive-config/run-config incompatibilities as one 400 before
         # the SSE stream opens — otherwise each job fails individually and
         # clients only see an anonymous error count. (EventSource consumers
@@ -3033,7 +3057,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-        return await run_eval_runner_with_status(eval_runner, skipped_run_configs)
+        return await run_eval_runner_with_status(
+            eval_runner, skipped_run_configs, skipped_item_ids
+        )
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/set_current_eval_config/{eval_config_id}",

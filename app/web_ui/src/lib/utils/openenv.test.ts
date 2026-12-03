@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import type { OpenEnvServer, RunConfigProperties } from "$lib/types"
 import {
+  skipped_items_message,
   skipped_run_configs_message,
   has_incomplete_fitting_results,
   openenv_misfit,
@@ -504,5 +505,19 @@ describe("has_incomplete_fitting_results", () => {
     expect(
       has_incomplete_fitting_results({ finetune_rc: 0.5 }, [], "server_1"),
     ).toBe(true)
+  })
+})
+
+describe("skipped_items_message", () => {
+  it("names one skipped input", () => {
+    expect(skipped_items_message(["ei_1"])).toBe(
+      "Skipped 1 eval input: it has no starting point in this eval's OpenEnv server.",
+    )
+  })
+
+  it("counts several skipped inputs", () => {
+    expect(skipped_items_message(["ei_1", "ei_2"])).toBe(
+      "Skipped 2 eval inputs: they have no starting point in this eval's OpenEnv server.",
+    )
   })
 })

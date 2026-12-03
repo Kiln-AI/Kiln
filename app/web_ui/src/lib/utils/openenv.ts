@@ -259,6 +259,18 @@ export function skipped_run_configs_message(
 }
 
 /**
+ * The run eval stream's skipped items, as one sentence. A grounded eval's run
+ * leaves out the items with no starting point in its OpenEnv server (added
+ * through Synthetic Data or the API), so every run config scores the same items.
+ */
+export function skipped_items_message(skipped_item_ids: string[]): string {
+  const count = skipped_item_ids.length
+  return count === 1
+    ? "Skipped 1 eval input: it has no starting point in this eval's OpenEnv server."
+    : `Skipped ${count} eval inputs: they have no starting point in this eval's OpenEnv server.`
+}
+
+/**
  * Whether a picker keeps a selected OpenEnv tool that available_tools doesn't
  * list. An offline server's tools stay selected, so the run reports the server
  * can't be reached. An archived server's tools are dropped, as an archived MCP

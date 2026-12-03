@@ -862,35 +862,11 @@ class EvalRunner:
         Raises one ValueError with one sentence per problem: project-level problems
         first, then one per run config and kind, each naming its items.
         """
-        if self.eval_run_type != "task_run_eval" or self.split is None:
+        checks = self._openenv_item_checks()
+        if checks is None:
             return
-        from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
-
-        if not any(has_v2_eval_adapter(config) for config in self.eval_configs):
-            return
-
+        mismatched, items_by_openenv_server = checks
         run_configs = self.run_configs or []
-        mismatched: dict[tuple[int, _OpenEnvToolMismatch], list[str]] = {}
-        # An ordered set per environment: several run configs can name one item.
-        items_by_openenv_server: dict[str, dict[str, None]] = {}
-        for item in self.split.items:
-            if self.item_ids is not None and item.id not in self.item_ids:
-                continue
-            if _skip_before_openenv_lane(item, "task_run_eval") is not None:
-                continue
-            openenv_reset = item.openenv_reset if isinstance(item, EvalInput) else None
-            for index, run_config in enumerate(run_configs):
-                reached = self._reached_openenv_server_ids(run_config)
-                mismatch = _openenv_tool_mismatch(reached, item, openenv_reset)
-                if mismatch is not None:
-                    mismatched.setdefault((index, mismatch), []).append(str(item.id))
-                    continue
-                uses_openenv = bool(reached)
-                if _resolves_openenv(run_config, openenv_reset, uses_openenv):
-                    assert openenv_reset is not None
-                    items_by_openenv_server.setdefault(
-                        openenv_reset.openenv_server_id, {}
-                    )[str(item.id)] = None
 
         problems: list[str] = []
         if items_by_openenv_server:
@@ -938,6 +914,63 @@ class EvalRunner:
                 "Cannot run this eval's items in their OpenEnv servers. "
                 + " ".join(f"{problem}." for problem in problems)
             )
+
+    def openenv_unrunnable_item_ids(self) -> list[str]:
+        """The selected items that at least one run config can't run in an OpenEnv
+        server, in split order: an item with no openenv_reset (a stored TaskRun
+        included) or one whose openenv_reset names another server, given a run config
+        whose tools reach an OpenEnv server. Leaving them out with `item_ids` lets every
+        run config score the same items. Empty where `validate_openenv_readiness`
+        checks nothing."""
+        checks = self._openenv_item_checks()
+        if checks is None:
+            return []
+        unrunnable = {item_id for ids in checks[0].values() for item_id in ids}
+        assert self.split is not None
+        return [str(item.id) for item in self.split.items if str(item.id) in unrunnable]
+
+    def _openenv_item_checks(
+        self,
+    ) -> (
+        tuple[
+            dict[tuple[int, _OpenEnvToolMismatch], list[str]],
+            dict[str, dict[str, None]],
+        ]
+        | None
+    ):
+        """For the selected items: the ones each run config can't run, by run config
+        index and kind, and the ones each OpenEnv server will run. None when the runner
+        never reaches the environment lane (not a task_run_eval, or no V2 judge)."""
+        if self.eval_run_type != "task_run_eval" or self.split is None:
+            return None
+        from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
+
+        if not any(has_v2_eval_adapter(config) for config in self.eval_configs):
+            return None
+
+        run_configs = self.run_configs or []
+        mismatched: dict[tuple[int, _OpenEnvToolMismatch], list[str]] = {}
+        # An ordered set per environment: several run configs can name one item.
+        items_by_openenv_server: dict[str, dict[str, None]] = {}
+        for item in self.split.items:
+            if self.item_ids is not None and item.id not in self.item_ids:
+                continue
+            if _skip_before_openenv_lane(item, "task_run_eval") is not None:
+                continue
+            openenv_reset = item.openenv_reset if isinstance(item, EvalInput) else None
+            for index, run_config in enumerate(run_configs):
+                reached = self._reached_openenv_server_ids(run_config)
+                mismatch = _openenv_tool_mismatch(reached, item, openenv_reset)
+                if mismatch is not None:
+                    mismatched.setdefault((index, mismatch), []).append(str(item.id))
+                    continue
+                uses_openenv = bool(reached)
+                if _resolves_openenv(run_config, openenv_reset, uses_openenv):
+                    assert openenv_reset is not None
+                    items_by_openenv_server.setdefault(
+                        openenv_reset.openenv_server_id, {}
+                    )[str(item.id)] = None
+        return mismatched, items_by_openenv_server
 
     def _reached_openenv_server_ids(self, run_config: TaskRunConfig) -> list[str]:
         """The OpenEnv servers `run_config` reaches. Every job's run config is one the

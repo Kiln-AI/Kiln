@@ -9897,6 +9897,46 @@ class TestRunComparisonOpenEnvFit:
             if line and line != "data: complete"
         ]
 
+    def test_run_all_leaves_out_inputs_without_a_starting_point(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        # Added through Synthetic Data or the API: no starting point in the server.
+        ungrounded = _tagged_eval_input(task, "v2_eval_set")
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        self._run_config(task, "plain", [])
+        selected: list[set | None] = []
+
+        async def one_progress(runner):
+            selected.append(runner.item_ids)
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", new=one_progress):
+            response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 200, response.text
+        (frame,) = self._frames(response)
+        assert frame["skipped_item_ids"] == [ungrounded.id]
+        # Every run config scores the same items: the grounded one.
+        assert selected == [{grounded_input.id}]
+
+    def test_refuses_a_run_when_no_input_has_a_starting_point(
+        self, client, task, openenv_server, grounded_eval
+    ):
+        _tagged_eval_input(task, "v2_eval_set")
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+
+        response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 400
+        assert (
+            "None of this eval's items have a starting point"
+            in (response.json()["message"])
+        )
+
     def test_runs_a_hand_picked_run_config_without_openenv_tools(
         self, client, task, grounded_eval, grounded_input
     ):

@@ -1929,6 +1929,26 @@ def test_openenv_readiness_ignores_an_openenv_no_job_resolves(task, eval_):
     _readiness_runner(eval_, [bare]).validate_openenv_readiness()
 
 
+def test_unrunnable_items_are_the_ones_an_openenv_run_config_cannot_run(
+    task, offline_openenv_server, offline_run_config, eval_
+):
+    _input(task, "a", _reset(offline_openenv_server, "a"), id="ei_a")
+    _input(task, "plain", id="ei_plain")
+    plain_run_config = _run_config(task, [])
+
+    assert _readiness_runner(
+        eval_, [plain_run_config, offline_run_config]
+    ).openenv_unrunnable_item_ids() == ["ei_plain"]
+    # A run config with no OpenEnv tools runs every item against project tools.
+    assert (
+        _readiness_runner(eval_, [plain_run_config]).openenv_unrunnable_item_ids() == []
+    )
+    # Once left out, the rest pass the readiness check.
+    _readiness_runner(
+        eval_, [offline_run_config], item_ids={"ei_a"}
+    ).validate_openenv_readiness()
+
+
 def test_openenv_readiness_checks_only_the_selected_items(
     task, offline_openenv_server, offline_run_config, eval_
 ):
