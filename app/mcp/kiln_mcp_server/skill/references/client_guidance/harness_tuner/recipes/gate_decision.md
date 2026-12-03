@@ -11,7 +11,7 @@ description: Return the promotion decision and its rationale.
   table, or both `null`).
 - **`blocked_on`** — the OPEN constraint memory id when you escalated
   (winner `null`); `null` when the candidates lost on their numbers. It
-  decides which stamp code writes: HELD (resubmittable once answered) or
+  decides which stamp code writes: HELD (resubmittable when the hold is resolved) or
   REJECTED AT VAL (never resubmitted unchanged).
 - **`rationale`** — lands verbatim in the **`val` stats record's content**,
   as the tail of one lineage line

@@ -1314,7 +1314,9 @@ successful on train.
    ranked (section 7.3). Under speed and
    cost, `decide_speed_gate` decides in code whatever the number of
    candidates (section 16), and a winner with integrity flags goes to
-   `promote_best`. `--gate-agent always` dispatches the agent every time.
+   `promote_best`. With `--use-train-labels-for-open-questions`, automatic
+winning candidates also go to the reviewer to check their policy.
+`--gate-agent always` dispatches the agent every time.
    **Then the tie step — code** (`_settle_tie`,
    [`tie.py`](../src/kiln_harness_tuner/tie.py)). Under quality only, when
    the decision has no winner and no `blocked_on`: a candidate whose plan
@@ -1403,7 +1405,13 @@ missing stamp.
 
 When the gate escalates on an open constraint instead of judging the numbers,
 the candidates are stamped `— HELD` rather than rejected, and the planner may
-resubmit them unchanged once the question is answered.
+resubmit them unchanged once the question is answered. An opt-in run can
+also reconsider an unresolved policy hold with sufficient train evidence
+for each underlying interpretation. The promotion role gets the same
+permission, guidance and real owner answers as the planner. It checks
+each candidate's declared hypotheses against the actual change and train
+evidence. A provisional interpretation needs a verified targeted quality
+gain. A tie cannot promote it. The owner question stays open.
 
 ## 10. Errors
 

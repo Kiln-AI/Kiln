@@ -15,6 +15,10 @@ the planner's failure cards. When your input
 has `tie_rule`, the arm's technique says "Keep it.": follow the skill's
 section for it.
 
+For each provisional `policy_hypotheses` entry, record whether comparable
+train cases support its interpretation. Note counterexamples and gaps in the
+experiment verdict. Keep the evidence separate from actual owner answers.
+
 Train-side only: never query `tags=val` (that record is every promotion's
 val metrics) and never read the `baseline`-tagged one either, never pass
 `split=val|test` to eval APIs, and never edit configs or evals. Discovery

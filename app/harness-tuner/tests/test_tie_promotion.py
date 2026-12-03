@@ -37,6 +37,7 @@ from kiln_harness_tuner.schemas import (
     MergeWork,
     NoiseRow,
     PerEvalResult,
+    PolicyHypothesis,
     PromotionDecision,
     RcBuildResult,
     TieCheck,
@@ -430,6 +431,7 @@ def _tie_ctx(
     gate_agent: str = "auto",
     project: Path | None = None,
     planned: str | None = "same",
+    policy_hypotheses: list[PolicyHypothesis] | None = None,
 ):
     """One wave under the quality objective: a fix arm whose build names
     `technique_id`, measured on train, then the val gate. `cand_val`: the
@@ -478,15 +480,9 @@ def _tie_ctx(
 
     kiln.run_handler = handler
     d = ctx.dispatch
-    d.queue(
-        "batch_plan",
-        ok(
-            make_plan(
-                _planned_item("w1-1", technique_id if planned == "same" else planned)
-            )
-        ),
-        ok(make_plan(loop_exit="done")),
-    )
+    item = _planned_item("w1-1", technique_id if planned == "same" else planned)
+    item.policy_hypotheses = policy_hypotheses or []
+    d.queue("batch_plan", ok(make_plan(item)), ok(make_plan(loop_exit="done")))
     d.queue(
         "create_experiment_rc",
         ok(
@@ -682,6 +678,181 @@ async def test_a_real_gain_is_promoted_on_evidence_as_before(tmp_path):
     assert not _events(ctx, "tie_check") and ctx.tie_promotions == 0
     # A promotion on evidence closes the issue of the fix.
     assert ctx.kiln.memories["issue_1"]["overview"].startswith("FIXED:")
+
+
+def _policy_hypothesis(
+    question="Which receipt format applies?", ids=("train0", "train1")
+):
+    return PolicyHypothesis(
+        question=question,
+        interpretation="Group receipts by delivery date.",
+        train_evidence="Comparable delivered and cancelled cases distinguish the date used.",
+        train_item_ids=list(ids),
+    )
+
+
+def _policy_ctx(tmp_path, hypotheses, *, gain=True):
+    ctx = _tie_ctx(
+        tmp_path, cand_val=GAIN_VAL if gain else TIE_VAL, policy_hypotheses=hypotheses
+    )
+    ctx.use_train_labels_for_open_questions = True
+    ctx.policy_train_ids = frozenset({"train0", "train1"})
+    if gain:
+        ctx.kiln.pending[("eval_1", "rc_base", "val")] = [
+            make_run(f"v{n}", accuracy=v) for n, v in enumerate([0.0] * 5 + [1.0] * 3)
+        ]
+    return ctx
+
+
+@pytest.mark.parametrize(
+    "status, promoted",
+    [
+        ("supported", True),
+        ("conflicts_with_owner", False),
+        ("insufficient_evidence", False),
+        (None, False),
+    ],
+)
+async def test_provisional_policy_winner_requires_review_of_every_question(
+    tmp_path, status, promoted
+):
+    first = _policy_hypothesis()
+    second = _policy_hypothesis("Which timezone controls the delivery date?")
+    ctx = _policy_ctx(tmp_path, [first, second])
+    reviews = {first.question: "supported"}
+    if status:
+        reviews[second.question] = status
+    ctx.dispatch.queue("promote_best", decision("rc_cand", policy_reviews=reviews))
+    await orchestrate(ctx, "Keep all receipt fields.", timeout_mins=180)
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    assert request.use_train_labels_for_open_questions
+    assert request.guidance == "Keep all receipt fields."
+    assert request.candidates[0].policy_hypotheses == [first, second]
+    assert _promoted(ctx) is promoted
+    assert not [m for m in ctx.kiln.memories.values() if "owner_question" in m["tags"]]
+
+
+@pytest.mark.parametrize(
+    "opt_in, ids",
+    [
+        (False, ("train0", "train1")),
+        (True, ("train0", "v0")),
+        (True, ("train0", "train0")),
+    ],
+)
+@pytest.mark.parametrize("promotion_candidate", [False, True])
+async def test_policy_experiment_needs_permission_and_distinct_train_sources(
+    tmp_path, opt_in, ids, promotion_candidate
+):
+    ctx = _policy_ctx(tmp_path, [_policy_hypothesis(ids=ids)])
+    plan = ctx.dispatch.queues["batch_plan"][0].data
+    plan.items[0].promotion_candidate = promotion_candidate
+    ctx.use_train_labels_for_open_questions = opt_in
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert not _promoted(ctx)
+    assert _events(ctx, "policy_experiment_dropped")
+    assert not ctx.dispatch.calls_to("create_experiment_rc")
+    assert not ctx.dispatch.calls_to("analyze_experiment_results")
+    assert not [m for m in ctx.kiln.memories.values() if "experiment" in m["tags"]]
+
+
+async def test_direct_item_execution_cannot_build_an_unauthorized_policy_hypothesis(
+    tmp_path,
+):
+    from kiln_harness_tuner.items import execute_plan_item
+    from kiln_harness_tuner.schemas import BaselineRef
+
+    ctx = _policy_ctx(tmp_path, [_policy_hypothesis()])
+    ctx.use_train_labels_for_open_questions = False
+    item = ctx.dispatch.queues["batch_plan"][0].data.items[0]
+    item.promotion_candidate = False
+    outcome = await execute_plan_item(ctx, item, BaselineRef(rc_id="rc_base"), [], 1)
+    assert outcome.status == "abandoned"
+    assert not ctx.dispatch.calls_to("create_experiment_rc")
+    assert not [m for m in ctx.kiln.memories.values() if "experiment" in m["tags"]]
+
+
+async def test_policy_refusal_keeps_unrelated_experiments(tmp_path):
+    ctx = _policy_ctx(tmp_path, [_policy_hypothesis(ids=("train0", "v0"))])
+    plan = ctx.dispatch.queues["batch_plan"][0].data
+    plan.items.append(_planned_item("w1-2", "t-keep"))
+    ctx.dispatch.queue("promote_best", decision(None))
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert [r.item.id for r in ctx.dispatch.calls_to("create_experiment_rc")] == [
+        "w1-2"
+    ]
+    assert [r.item.id for r in ctx.dispatch.calls_to("analyze_experiment_results")] == [
+        "w1-2"
+    ]
+
+
+async def test_a_tie_cannot_promote_an_unanswered_policy_experiment(tmp_path):
+    ctx = _policy_ctx(tmp_path, [_policy_hypothesis()], gain=False)
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert not _promoted(ctx)
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert ctx.tie_promotions == 0
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+async def test_promotion_receives_the_same_saved_answers_and_open_questions_as_planning(
+    tmp_path, opt_in
+):
+    from test_owner_questions import question
+
+    from kiln_harness_tuner.schemas import OwnerDecision
+
+    ctx = _policy_ctx(tmp_path, [])
+    ctx.gate_agent = "always"
+    ctx.use_train_labels_for_open_questions = opt_in
+    await ctx.memory.record_owner_answer(
+        OwnerDecision(
+            question=question(),
+            status="answered",
+            answer="Leave both texts as they are",
+            answer_kind="option",
+        )
+    )
+    await ctx.memory.record_owner_question(
+        question("Which timezone controls the delivery date?")
+    )
+    ctx.dispatch.queue("promote_best", decision(None, blocked_on="unanswered"))
+    await orchestrate(ctx, "Keep all receipt fields.", timeout_mins=180)
+    (gate,) = ctx.dispatch.calls_to("promote_best")
+    planner = ctx.dispatch.calls_to("batch_plan")[0]
+    assert gate.use_train_labels_for_open_questions is opt_in
+    assert gate.owner_answers == planner.owner_answers
+    assert gate.owner_answers[0].answer == "Leave both texts as they are"
+    assert gate.open_owner_questions == planner.open_owner_questions
+    assert (
+        gate.open_owner_questions[0].question
+        == "Which timezone controls the delivery date?"
+    )
+    assert not _promoted(ctx)
+
+
+async def test_a_declared_hypothesis_cannot_replace_an_existing_owner_answer(tmp_path):
+    from test_owner_questions import question
+
+    from kiln_harness_tuner.schemas import OwnerDecision
+
+    prior = question()
+    ctx = _policy_ctx(tmp_path, [_policy_hypothesis(prior.question)])
+    await ctx.memory.record_owner_answer(
+        OwnerDecision(
+            question=prior,
+            status="answered",
+            answer="Leave both texts as they are",
+            answer_kind="option",
+        )
+    )
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert not _promoted(ctx)
+    assert "already answered" in _events(ctx, "policy_experiment_dropped")[0]["reason"]
+    assert not ctx.dispatch.calls_to("create_experiment_rc")
+    assert not ctx.dispatch.calls_to("analyze_experiment_results")
 
 
 async def test_a_promotion_on_a_tie_closes_no_issue(tmp_path):

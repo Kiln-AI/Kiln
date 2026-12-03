@@ -12,6 +12,7 @@ import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_run
 from test_orchestrator import (
+    decision,
     rc_ok,
     seed_active_eval,
     seed_baseline,
@@ -369,6 +370,16 @@ async def test_a_clearly_faster_candidate_with_quality_held_is_promoted(tmp_path
     # The verdict record carries the code-composed latency line.
     exp = [m for m in ctx.kiln.memories.values() if "experiment" in m["tags"]]
     assert "latency (train, paired_drive" in exp[0]["content"]
+
+
+async def test_automatic_speed_winner_in_opt_in_run_respects_policy_hold(tmp_path):
+    ctx = _speed_ctx(tmp_path, cand_ms=400.0)
+    ctx.use_train_labels_for_open_questions = True
+    ctx.dispatch.queue("promote_best", decision(None, blocked_on="unanswered_policy"))
+    assert await orchestrate(ctx, "go fast", timeout_mins=180) == "done"
+    (review,) = ctx.dispatch.calls_to("promote_best")
+    assert review.objective == "speed" and review.use_train_labels_for_open_questions
+    assert "rc_rc_cand" not in ctx.kiln.memories["mem_baseline"]["tags"]
 
 
 async def test_a_faster_candidate_that_loses_quality_on_val_is_not_promoted(tmp_path):

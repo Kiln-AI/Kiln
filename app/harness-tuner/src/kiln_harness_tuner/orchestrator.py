@@ -142,6 +142,8 @@ from kiln_harness_tuner.owner_questions import (
     OwnerAsker,
     planner_open_questions,
     planner_owner_answers,
+    policy_evidence_refusal,
+    policy_item_refused,
     settle_owner_questions,
 )
 from kiln_harness_tuner.paths import VAL_SUMMARY_FILE
@@ -596,6 +598,13 @@ class Ctx:
     unsaved_owner_answer_keys: set[str] = field(default_factory=set)
     owner_questions_rc_id: str | None = None
     use_train_labels_for_open_questions: bool = False
+    policy_train_ids: frozenset[str] = frozenset()
+
+    def may_test_open_policy(self, baseline_rc_id: str) -> bool:
+        return (
+            self.use_train_labels_for_open_questions
+            and self.owner_questions_rc_id == baseline_rc_id
+        )
 
 
 async def orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int = 180) -> str:
@@ -1156,9 +1165,8 @@ async def _dispatch_plan(
                 guidance=user_guidance,
                 owner_answers=planner_owner_answers(ctx.owner_decisions),
                 open_owner_questions=planner_open_questions(ctx.owner_decisions),
-                use_train_labels_for_open_questions=(
-                    ctx.use_train_labels_for_open_questions
-                    and ctx.owner_questions_rc_id == baseline.rc_id
+                use_train_labels_for_open_questions=ctx.may_test_open_policy(
+                    baseline.rc_id
                 ),
                 baseline=baseline,
                 should_wrap_up=wrap_up,
@@ -1255,6 +1263,11 @@ async def _dispatch_plan(
         kept = drop_eval_building_items(ctx, result.data.items, wave)
         # Before the defect guard: a shortened id must not pass it.
         kept = resolve_item_ids(ctx, kept, wave)
+        kept = [
+            item
+            for item in kept
+            if not policy_item_refused(ctx, baseline.rc_id, item, wave)
+        ]
         if any(isinstance(i, ExperimentItem) for i in kept):
             # Read again: this planner can have recorded a defect itself.
             kept = apply_defect_guard(ctx, kept, wave, await _external_defects(ctx))
@@ -1578,8 +1591,11 @@ async def _maybe_promote(
     # A candidate outside the model policy never reaches the val
     # pass, however it was measured on train.
     allowed: list[GateCandidate] = []
+    baseline_rc_id = ctx.memory.baseline_rc_id(record)
     for candidate in candidates:
-        refusal = await policy_refusal(ctx, candidate.rc_id)
+        refusal = policy_evidence_refusal(ctx, baseline_rc_id, candidate.outcome.item)
+        if refusal is None:
+            refusal = await policy_refusal(ctx, candidate.rc_id)
         if refusal is None:
             allowed.append(candidate)
             continue
@@ -1629,6 +1645,13 @@ async def _run_promotion_gate(
     baseline = BaselineRef(rc_id=ctx.memory.baseline_rc_id(record))
     assembly = await _assemble_val_tables(ctx, candidates, baseline.rc_id)
     tables = assembly.tables
+    policies = {
+        c.rc_id: c.outcome.item.policy_hypotheses
+        for c in candidates
+        if isinstance(c.outcome.item, ExperimentItem)
+    }
+    for table in tables:
+        table.policy_hypotheses = policies[table.rc_id]
     await _mark_tie_candidates(ctx, candidates, tables)
     # The fill and coverage holes. Read here, before the integrity checks,
     # because a quote block also sets `ineligible`, and a block is a
@@ -1679,7 +1702,9 @@ async def _run_promotion_gate(
         )
         # A winner with integrity flags goes to the promotion agent, whose
         # rationale must address them.
-        if rule_decision is not None and not _flagged_winner(tables, rule_decision):
+        if rule_decision is not None and not _winner_needs_review(
+            ctx, tables, rule_decision
+        ):
             decision = rule_decision
             ctx.log.event("promotion_rule", decision=decision, objective=ctx.objective)
             ctx.log.event(
@@ -1735,11 +1760,9 @@ async def _run_promotion_gate(
                 "; ".join(reasons) or "no rows",
             )
             return None
-        if decision is not None and _flagged_winner(tables, decision):
-            # The numbers decide, but the winner carries integrity flags: a
-            # judgment has to address them.
+        if decision is not None and _winner_needs_review(ctx, tables, decision):
             logger.info(
-                "promotion gate: %s carries integrity flags — dispatching promote_best",
+                "promotion gate: %s requires review — dispatching promote_best",
                 tables[0].rc_id,
             )
         elif decision is not None:
@@ -1810,6 +1833,11 @@ async def _run_promotion_gate(
             candidates=ranked,
             baseline=baseline,
             guidance=ctx.guidance,
+            owner_answers=planner_owner_answers(ctx.owner_decisions),
+            open_owner_questions=planner_open_questions(ctx.owner_decisions),
+            use_train_labels_for_open_questions=ctx.may_test_open_policy(
+                baseline.rc_id
+            ),
             objective=ctx.objective,  # type: ignore[arg-type]
         ),
         backoffs=LOOP_DISPATCH_BACKOFFS,
@@ -1836,6 +1864,17 @@ async def _run_promotion_gate(
         )
         return None
     decision = decision_result.data
+    reviewed = next((t for t in ranked if t.rc_id == decision.winner_rc_id), None)
+    if reviewed is not None and (reviewed.policy_hypotheses or decision.policy_reviews):
+        candidate = next(c for c in candidates if c.rc_id == reviewed.rc_id)
+        refusal = _policy_review_refusal(
+            ctx, baseline.rc_id, candidate, reviewed, decision
+        )
+        if refusal:
+            ctx.log.event(
+                "promotion_blocked", winner_rc_id=reviewed.rc_id, reasons=[refusal]
+            )
+            return None
     # No agent promotes on a tie: whatever the agent returned in these two
     # fields, its decision rests on the evidence. Then the gate's last step:
     # with no winner on the evidence, code may promote a candidate on a tie.
@@ -1962,7 +2001,11 @@ async def _mark_tie_candidates(
             technique_id=stance.technique_id, stance=stance.stance, note=stance.note
         )
         if stance.keep:
-            table.tie.blocked = await _owner_block(ctx, work.issue_memory_id)
+            table.tie.blocked = (
+                "a provisional policy interpretation needs a gain on val"
+                if table.policy_hypotheses
+                else await _owner_block(ctx, work.issue_memory_id)
+            )
 
 
 async def _owner_block(ctx: Ctx, issue_id: str) -> str:
@@ -2203,6 +2246,48 @@ async def _apply_checked(
         return False
     await _apply_promotion(ctx, decision, candidates, record)
     return True
+
+
+def _policy_review_refusal(
+    ctx: Ctx,
+    baseline_rc_id: str,
+    candidate: GateCandidate,
+    table: CandidateValTable,
+    decision: PromotionDecision,
+) -> str | None:
+    if not ctx.may_test_open_policy(baseline_rc_id) or decision.blocked_on is not None:
+        return (
+            "a provisional policy cannot override an owner hold or missing permission"
+        )
+    questions = {h.question for h in table.policy_hypotheses}
+    if questions != set(decision.policy_reviews) or any(
+        verdict != "supported" for verdict in decision.policy_reviews.values()
+    ):
+        return "each unanswered policy needs a supported review against train evidence and owner directions"
+    item = candidate.outcome.item
+    if not isinstance(item, ExperimentItem):
+        return "missing policy experiment"
+    targeted = [
+        row
+        for row in table.per_eval
+        if any(
+            target.eval_id == row.eval_id
+            and (target.scores is None or row.score_key in target.scores)
+            for target in item.evaluation_target
+        )
+    ]
+    if not _proven_wins(targeted) or _proven_regressions(table.per_eval):
+        return "a provisional policy needs a verified targeted quality gain with no proven regression"
+    return None
+
+
+def _winner_needs_review(
+    ctx: Ctx, tables: list[CandidateValTable], decision: PromotionDecision
+) -> bool:
+    if not decision.winner_rc_id:
+        return False
+    # A numeric win alone cannot tell whether the built config chose an open policy.
+    return ctx.use_train_labels_for_open_questions or _flagged_winner(tables, decision)
 
 
 def _flagged_winner(
@@ -4009,6 +4094,8 @@ def run_quarantine(ctx: Ctx) -> None:
     if ctx.train_set_path is not None:
         train = compute_train_set(project_root, ctx.target.task_id)
         train.write(ctx.train_set_path)
+        if ctx.use_train_labels_for_open_questions:
+            ctx.policy_train_ids = train.ids
         ctx.log.event(
             "train_set",
             line=(

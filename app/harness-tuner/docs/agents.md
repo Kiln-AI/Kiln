@@ -396,10 +396,19 @@ With `auto`:
   candidates. The agent decides only when the rule's winner carries
   integrity flags.
 
+With `--use-train-labels-for-open-questions`, a potential automatic winner
+also goes to the reviewer to check the actual change against owner policy.
+
 **Given** `PromotionInput` — one `CandidateValTable` per candidate (rows are
 candidate against the *current* baseline on `split=val`, computed by code),
 each carrying its own `errors`, `skipped` and `ineligible` fields; the baseline
-reference; and the kickoff guidance verbatim.
+reference, kickoff guidance, actual owner answers and open questions.
+For a provisional interpretation the reviewer receives the candidate's
+`policy_hypotheses` and this run's `use_train_labels_for_open_questions`.
+It checks the cited train evidence against the experiment and names each
+question's verdict in `policy_reviews`. Missing or conflicting evidence
+holds the candidate. A policy hypothesis requires a verified quality gain.
+A promotion leaves its question open.
 
 **Must return** `PromotionDecision` — `winner_rc_id` and
 `winner_experiment_memory_id`, or both null, which is a valid outcome; a

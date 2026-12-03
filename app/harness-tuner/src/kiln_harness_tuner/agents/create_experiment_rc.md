@@ -19,6 +19,10 @@ after a dangling reference" section. For a rebuild after a growth refusal
 (`growth_findings` set), follow its "A rebuild after a growth refusal"
 section.
 
+For a supplied `policy_hypotheses` entry, implement only its general
+interpretation. Keep training evidence and item IDs out of the harness.
+Treat it as an experiment and leave the owner question open.
+
 Build ONE new run config implementing the item's hypothesis — additive,
 never mutating the parent (new objects; the parent's skills and tools are
 still yours to rewrite as new versions); stamp provenance at creation; check the

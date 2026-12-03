@@ -5,6 +5,10 @@ description: Compare the experiment with its targeted train outcomes and prepare
 
 # Analyze train results
 
+For each provisional `policy_hypotheses` entry, record whether comparable
+train cases support its interpretation. Note counterexamples and gaps in the
+experiment verdict. Keep the evidence separate from actual owner answers.
+
 Read `references/knowledge/train_val_test.md`, `references/knowledge/memory.md`, `references/improving_agents/index.md` and the technique. Use the label-free bundle, target and at-risk items, train_repeats, speed_rule and tie_rule when supplied. Compare paired coverage, evidence counts and gaps per eval. Repeated observations of one item do not become independent cases. Give explicit caution for thin or incomplete evidence.
 
 Keep the baseline- and val-tagged memory outside this job. Read only the train evidence specified in your assignment. For every examined failure, identify the decision point before, with or after a tool call, the tool and the failure class. Put one note per examined failing item in failure_notes for the planner's cards. Distinguish a harness failure from a broken dependency or wrong eval expectation. Record confirmed external causes as task-scope issue evidence. For a merge also read `references/client_guidance/harness_tuner/merging.md`.
