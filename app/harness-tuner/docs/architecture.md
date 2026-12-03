@@ -508,7 +508,9 @@ The full path:
    point at nothing the run config attaches:
    - a skill name in the prompt or in an attached skill's text, when the
      run config does not attach that skill. Only the names of the skills
-     in the project (`skills/` on disk) and on the parent are looked for.
+     in the project and on the parent are looked for. Shared-role runs read
+     names and archive flags from the project skills route. Gateway runs
+     read them from the project directory.
      A finding names an archived project skill as archived;
    - a tool function name in the prompt or in an attached skill's text,
      when the parent attaches that tool and the build does not.
@@ -1525,6 +1527,14 @@ way.
   wrote in this run (`RunStatus.recorded_defects`, folded from the
   `memory_written` events). The section does not depend on the report
   agent: the agent gets the same records and only points at it.
+  In native Kiln MCP runs, the display infers memory creation from the
+  project and task listings at the end of each connected session. It
+  excludes IDs created by this loop and reports each remaining new ID
+  once. If sessions overlap at creation time, the displayed role is
+  empty. Other people or tuners writing during the same window can appear
+  in this feed. Edits to old records and writes seen only by a cancelled
+  session are omitted. A listing failure leaves the tuning run running.
+
   "## Design review" (`render_smells_appendix`) is there when a baseline of the
   run had a detection or a finding, or a review that was not done. For
   each baseline it gives the review's status line, the detections table
@@ -1627,7 +1637,17 @@ reads a list: it takes the last `"type": "result"` event.
    Allowed: the run's scratch, and the `.claude/skills` and `CLAUDE.md` that
    the run installs for Claude Code in the agents folder.
 
-   **The trace folder.** The roles that read traces —
+   **Native Kiln MCP trace counts.** Before baseline review or experiment
+   analysis, trusted code reads train result rows with the receiving Kiln
+   role. A withheld trace contributes no counts. The run archive keeps
+   `scratch/traces/<run_config_id>/_stats.md`, `_stats.json` and
+   `_stats/<eval_id>/<item_id>.json`. Each CLI receives its own read-only
+   copy in private scratch. Its prompt names the Markdown paths under
+   `train_trace_stats`. The reviewer sees counts for its blind sample and
+   the analyst sees counts for the measured config and its parent. The
+   role’s API provides the trace messages.
+
+   **The gateway trace folder.** The roles that read traces —
    `TRACE_READER_ROLES` in `gateway/ops.py`: the planner, the builder, the
    probe, the analyst, the eval builder and the baseline reviewer — also
    get an explicit allow
@@ -1760,6 +1780,12 @@ reads a list: it takes the last `"type": "result"` event.
      code forks of a screening round copy the parent's whole properties
      and run the same checks (`rc_inherit.check_fork`). A probe may not
      override a frozen property.
+     With Kiln's shared MCP roles the builder submits the whole config.
+     For each new build, reuse and rebuild, the loop reads the saved
+     candidate and the parent selected by the plan. Before review or train
+     measurement it checks the candidate's type, model policy, tool lock
+     and frozen properties. An omitted frozen value counts as unset.
+     The builder can drop other properties deliberately.
    - **Traces in files, and a cap on every answer**
      ([`gateway/trace_files.py`](../src/kiln_harness_tuner/gateway/trace_files.py)).
      Claude Code does not give an agent an MCP answer over about 25,000
@@ -2760,7 +2786,15 @@ The loop agents choose models and providers. The model catalogue
 the data to choose with: price, context window, release date, Kiln's notes
 for agents, and tags.
 
-**The two outside hosts.** At the start of each run, after the policy copy
+In shared-role mode the orchestrator reads all pages of `GET /api/model_info/models`
+and the provider list at `GET /api/model_info/providers` from its Kiln server.
+It includes deprecated and unavailable entries so family and weight restrictions
+cover all models. Guided onboarding and the run share these facts in memory.
+Kiln can use cached models.dev facts when refreshing fails. Missing facts
+make restrictions that need them fail at startup. The agents query Kiln through
+their MCP role. `--no-model-catalog` skips the orchestrator reads.
+
+**Gateway mode.** At the start of each gateway run, after the policy copy
 and before the rendered per-run configuration (section 3.1, step 2),
 `fetch_catalog` gets two public files at the same time:
 

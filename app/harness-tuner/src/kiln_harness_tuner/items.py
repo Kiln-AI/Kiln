@@ -30,6 +30,7 @@ from kiln_harness_tuner import input_transform, rag_lever, tie, unmeasured
 from kiln_harness_tuner.analysis import (
     AnalysisError,
     MeasurementFailed,
+    ModelPolicyRefused,
     SuccessVerdict,
     expand_targets,
     pairable_item_count,
@@ -1222,6 +1223,9 @@ async def _execute_plan_item(
     parent_rc_id = baseline.rc_id
     if isinstance(item.work, FixWork) and item.work.parent_rc_id:
         parent_rc_id = item.work.parent_rc_id
+    refused = await _check_built_rc(ctx, item, exp_mem, parent_rc_id, rc.data.rc_id)
+    if refused is not None:
+        return refused
     # The RAG lever (`kiln_harness_tuner.rag_lever`): an arm that names it
     # must attach a RAG tool its parent does not, and no arm attaches a new
     # RAG tool whose documents hold an eval item. Code reads the two run
@@ -1523,6 +1527,7 @@ async def _execute_plan_item(
     res = await call_with_retries(
         ctx.dispatch.analyze_experiment_results,
         AnalysisInput(
+            parent_rc_id=parent_rc_id,
             item=item,
             rc_id=rc_id,
             bundle=bundle,
@@ -1736,6 +1741,30 @@ async def _rag_dead_end(
     )
     ctx.log.event("item_detail", item_id=item.id, detail=f"dead end: {reason}")
     return _outcome(item, "dead_end", rc_id=rc_id, experiment_memory_id=exp_mem)
+
+
+async def _check_built_rc(
+    ctx: Ctx, item: ExperimentItem, exp_mem: str, parent_rc_id: str, rc_id: str
+) -> ItemOutcome | None:
+    if not ctx.shared_tuner_roles:
+        return None
+    from kiln_harness_tuner.orchestrator import require_built_rc
+
+    try:
+        await require_built_rc(ctx, item.id, rc_id, parent_rc_id)
+    except ModelPolicyRefused as exc:
+        error = _measurement_error(exc)
+        await _experiment_write(
+            ctx, item.id, "mark_failed", ctx.memory.mark_failed(exp_mem, error)
+        )
+        return _outcome(
+            item,
+            "failed_infra",
+            rc_id=rc_id,
+            experiment_memory_id=exp_mem,
+            infra_error=error,
+        )
+    return None
 
 
 async def _not_measured_end(
@@ -2519,6 +2548,9 @@ async def _review_build(
         return await _infra_outcome(ctx, item, rebuilt, exp_mem, rc_id=built.rc_id)
     await _record_build(ctx, item, exp_mem, rebuilt.data, rebuild=True)
     new_rc = rebuilt.data.rc_id
+    refused = await _check_built_rc(ctx, item, exp_mem, parent_rc_id, new_rc)
+    if refused is not None:
+        return refused
     growth2 = await _check_growth(ctx, item, new_rc, parent_rc_id)
     copies2 = await _check_copies(ctx, item, new_rc, baseline.rc_id)
     second = await _check(

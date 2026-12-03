@@ -629,6 +629,8 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
             fs[str(job.connection.saved_files_dir.resolve())] = "read"
             if job.job in {"create_experiment_rc", "probe"}:
                 fs[str(job.scratch)] = "write"
+            elif "train_trace_stats" in job.run_context:
+                fs[str(job.scratch)] = "read"
             server = {
                 "url": job.endpoint,
                 "enabled_tools": list(JOB_TOOLS),

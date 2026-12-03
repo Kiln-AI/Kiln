@@ -6,6 +6,17 @@ status: draft
 
 The starting point is a tuner agent using its job's stdio gateway and copied CLI skills. The destination is a tuner agent reading canonical guidance through `kiln_skill` and acting through `call_kiln_api` on Kiln’s role-specific MCP connection. Trusted orchestration continues to fetch data over REST, import shared calculations and make promotion decisions. Keep the starting path runnable during the comparison. Retire it after phase 6.
 
+In shared-role mode the trusted loop reads every page of `GET /api/model_info/models`
+and the provider list from the configured Kiln server. Guided restrictions reuse those
+facts at startup. An unavailable source, failed page or incomplete list prevents applying
+a restriction that needs the missing information. `--no-model-catalog` disables the
+loop's model facts. Gateway mode retains its public downloads and per-run snapshot.
+
+For generality, integrity and reference checks, the shared-role loop reads the project
+skill list, skill metadata, bundle manifest and text files through Kiln REST. This
+includes the skills attached to a nested agent. A failed read marks the affected text
+unreadable. Both connections omit binary assets and assets over 256 KiB.
+
 ## 1. Inventory and destinations
 
 Use Kiln `350342a88` and HT `d410c12b` as the comparison pair. Kiln's canonical skill root is `app/mcp/kiln_mcp_server/skill/`. In the tuner, start with the entire `src/kiln_harness_tuner/agent_files/` tree, the role templates in `agents/`, the knowledge loader and schema, and the runtime consumers of each. The following counts are Markdown component IDs under the respective references folders, excluding generated indexes.

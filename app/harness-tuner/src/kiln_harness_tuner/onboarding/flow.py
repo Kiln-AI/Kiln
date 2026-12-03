@@ -23,6 +23,7 @@ from kiln_harness_tuner import __version__
 from kiln_harness_tuner.analysis import KilnApi
 from kiln_harness_tuner.kiln import KilnClient
 from kiln_harness_tuner.model_catalog import Catalog, fetch_catalog
+from kiln_harness_tuner.model_facts import read_model_facts
 from kiln_harness_tuner.model_policy import ModelPolicy
 from kiln_harness_tuner.onboarding.choose import Selection, select
 from kiln_harness_tuner.onboarding.console import PlainTerminal
@@ -170,8 +171,9 @@ def prepare_start(
     start returns, and never when it stops or fails. `policy_dir` is where
     the Models question saves a pick: the state folder's `policies/` by
     default. `catalog` reads the model catalogue for the Restrictions
-    question, only when the user sets restrictions: by default it fetches
-    it, unless `args.no_model_catalog` is set.
+    question only when the user sets restrictions. Shared-role starts read
+    from Kiln, and gateway starts fetch the public catalogue. Both honor
+    `args.no_model_catalog`.
 
     Raises `OnboardingError` for a problem that can't be asked about (not
     guided, or an unknown ID); a guided start also shows it as a block.
@@ -232,9 +234,7 @@ def prepare_start(
                 offered=lambda: run(_available_models),
                 policy_dir=policy_dir,
                 baseline_tools=() if baseline is None else baseline.tools,
-                catalog=catalog
-                if catalog is not None
-                else _catalog_reader(not getattr(args, "no_model_catalog", False)),
+                catalog=catalog if catalog is not None else _catalog_reader(args, run),
             )
             _ask_until_started(
                 answers, context, given=given, keys=keys, summary=summary, rerun=rerun
@@ -318,14 +318,23 @@ def _ask_until_started(
         keys.check_if_changed(answers.model_policy)
 
 
-def _catalog_reader(enabled: bool) -> Callable[[], Catalog]:
-    """Reads the model catalogue once, in its own `asyncio.run`, for the
-    Restrictions question. The run fetches its own snapshot later."""
+def _catalog_reader(args: argparse.Namespace, run: KilnRunner) -> Callable[[], Catalog]:
+    """Reuse the same native facts for guided restrictions and the ensuing run."""
     read: list[Catalog] = []
 
     def catalog() -> Catalog:
         if not read:
-            read.append(asyncio.run(fetch_catalog(enabled=enabled)))
+            enabled = not getattr(args, "no_model_catalog", False)
+            if getattr(args, "agent_connection", None) == "kiln-mcp":
+                facts = (
+                    run(read_model_facts)
+                    if enabled
+                    else Catalog.unavailable("turned off")
+                )
+                args.kiln_model_facts = facts
+            else:
+                facts = asyncio.run(fetch_catalog(enabled=enabled))
+            read.append(facts)
         return read[0]
 
     return catalog

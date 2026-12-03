@@ -5,17 +5,12 @@ Two readers need it: the integrity checks at the promotion gate and the
 generality check before the train measurement (`kiln_harness_tuner.generality`). One
 reader, so they agree on what "the instructions" of a run config are.
 
-A skill is attached as a `kiln_tool::skill::<id>` tool. Its text is read
-from the project's `skills/<id> - <name>/` directory on disk: `SKILL.md`,
-every file under `references/` and every text file under `assets/` — what
-the subject model can read. The Kiln API serves only `SKILL.md`
-(`/skills/{id}/content`), never the other files, so disk is the one
-complete source. A skill that is not on disk, or whose `SKILL.md` or a
-reference file is not UTF-8 text, makes the run config's skill text
-unreadable (None), and each reader says what it then did without it. An
-asset may be binary (the installer allows it): a binary asset is left out,
-so no reader sees a change to one. An asset over `ASSET_MAX_BYTES` is left
-out too.
+A skill is attached as a `kiln_tool::skill::<id>` tool. The shared-role
+connection reads its metadata, file list and UTF-8 files through Kiln's
+skill routes. The gateway reads the installed bundle from the project
+directory. Both include SKILL.md, references and text assets up to
+ASSET_MAX_BYTES. Missing files or an unreadable reference make the skill
+unreadable. Binary assets are omitted.
 
 A code tool is attached as a `kiln_tool::code::<id>` tool. Its
 text is read from `code_tools/<id> - <name>/` on disk: every text file of its
@@ -50,11 +45,12 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from kiln_harness_tuner.input_transform import WHERE as TRANSFORM_WHERE
 from kiln_harness_tuner.input_transform import template_of
 from kiln_harness_tuner.integrity import strings_in
-from kiln_harness_tuner.kiln import KilnError
+from kiln_harness_tuner.kiln import KilnAPIError, KilnError
 from kiln_harness_tuner.skill_installer.bundle import installed_skill_dir
 from kiln_harness_tuner.sub_agents import (
     SubAgent,
@@ -253,6 +249,70 @@ def read_skill(project_path: str | Path, skill_id: str) -> SkillText | None:
     return SkillText(skill_id=skill_id, name=name, files=files, derived_from=derived)
 
 
+def _binary_asset_error(error: KilnAPIError, path: str) -> bool:
+    if error.status_code != 422 or not isinstance(error.body, dict):
+        return False
+    expected = f"{path} is not UTF-8 text"
+    return (
+        error.body.get("message") == expected
+        or error.body.get("detail") == expected
+        or error.body.get("error_messages") == [expected]
+    )
+
+
+async def _attached_skill(ctx: Ctx, skill_id: str) -> SkillText | None:
+    if not ctx.shared_tuner_roles:
+        return read_skill(ctx.target.project_path, skill_id)
+    if not skill_id or skill_id in (".", "..") or "/" in skill_id or "\\" in skill_id:
+        return None
+    base = f"/api/projects/{ctx.target.project_id}/skills/{quote(skill_id, safe='')}"
+    try:
+        record = await ctx.kiln.call("GET", base)
+        manifest = await ctx.kiln.call("GET", f"{base}/files")
+        if (
+            not isinstance(record, dict)
+            or record.get("id") != skill_id
+            or not isinstance(record.get("name"), str)
+            or not isinstance(manifest, dict)
+            or not isinstance(manifest.get("files"), list)
+        ):
+            return None
+        files: dict[str, str] = {}
+        seen: set[str] = set()
+        for entry in manifest["files"]:
+            if not isinstance(entry, dict):
+                return None
+            path, size = entry.get("path"), entry.get("size_bytes")
+            if (
+                not isinstance(path, str)
+                or path in seen
+                or any(part in ("", ".", "..") for part in path.split("/"))
+                or "\\" in path
+                or not (path == SKILL_MD or path.startswith(("assets/", "references/")))
+                or type(size) is not int
+                or size < 0
+            ):
+                return None
+            seen.add(path)
+            asset = path.startswith("assets/")
+            if asset and size > ASSET_MAX_BYTES:
+                continue
+            try:
+                content = await ctx.kiln.call("GET", f"{base}/files/{quote(path)}")
+            except KilnAPIError as exc:
+                if asset and _binary_asset_error(exc, path):
+                    continue
+                raise
+            if not isinstance(content, str):
+                return None
+            files[path] = content
+    except KilnError:
+        return None
+    if SKILL_MD not in files:
+        return None
+    return SkillText(skill_id, record["name"], files, _derived_from(record))
+
+
 @dataclass(frozen=True)
 class CodeToolText:
     """One code tool's text: `files` maps each text file of its directory
@@ -395,7 +455,7 @@ async def read_sub_agent_text(ctx: Ctx, sub: SubAgent) -> SubAgentText | None:
             output_schema, indent=2, ensure_ascii=False
         )
     for skill_id in rc_skill_ids(sub.run_config):
-        skill = read_skill(ctx.target.project_path, skill_id)
+        skill = await _attached_skill(ctx, skill_id)
         if skill is None:
             return None
         for path, text in skill.files.items():
@@ -463,7 +523,7 @@ async def rc_texts(
         skill_ids = rc_skill_ids(row)
         for skill_id in skill_ids:
             if skill_id not in cache:
-                cache[skill_id] = read_skill(ctx.target.project_path, skill_id)
+                cache[skill_id] = await _attached_skill(ctx, skill_id)
         read = {i: cache[i] for i in skill_ids}
         tool_ids = rc_code_tool_ids(row)
         for tool_id in tool_ids:

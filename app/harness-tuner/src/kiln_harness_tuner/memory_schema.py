@@ -91,6 +91,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -143,15 +144,22 @@ class MemorySummary:
     tags: list[str]
     scope: str
     content_length: int
+    created_at: datetime | None = None
 
     @classmethod
     def from_listing(cls, raw: dict[str, Any]) -> MemorySummary:
+        created = raw.get("created_at")
+        try:
+            at = datetime.fromisoformat(created) if isinstance(created, str) else None
+        except ValueError:
+            at = None
         return cls(
             id=str(raw["id"]),
             overview=raw.get("overview") or "",
             tags=list(raw.get("tags") or []),
             scope=raw.get("scope") or "",
             content_length=int(raw.get("content_length") or 0),
+            created_at=at if at and at.tzinfo else None,
         )
 
 

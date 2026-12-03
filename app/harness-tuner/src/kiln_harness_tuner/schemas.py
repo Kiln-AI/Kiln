@@ -2700,6 +2700,9 @@ class ProbeInput(BaseModel):
 
 
 class AnalysisInput(BaseModel):
+    parent_rc_id: str | None = (
+        None  # The actual fork parent, including a baseline default.
+    )
     item: ExperimentItem  # incl. the hypothesis + predicted effect
     rc_id: str
     bundle: AnalysisBundle  # the train-side numbers table

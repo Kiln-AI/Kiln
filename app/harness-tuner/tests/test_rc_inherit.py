@@ -13,6 +13,7 @@ from kiln_harness_tuner.rc_inherit import (
     FROZEN_KEYS,
     InheritError,
     check_fork,
+    check_frozen,
     inherit,
 )
 from kiln_harness_tuner.schemas import ProbeCheck
@@ -104,6 +105,14 @@ def test_the_routing_does_not_follow_a_child_off_openrouter():
     # Named by a child that copied the view and changed the provider: removed.
     child, _ = inherit(_props("openrouter", **ZDR), _props(**ZDR), RC_PROP_KEYS)
     assert "openrouter_routing" not in child
+
+
+def test_stored_candidate_on_another_model_can_unset_seed_but_keeps_openrouter_retention():
+    parent = _props("openrouter", seed=3, **ZDR)
+    child = _props("openrouter", model_name="other_model")
+    with pytest.raises(InheritError, match="zero data retention"):
+        check_frozen(parent, child)
+    check_frozen(parent, {**child, **ZDR})
 
 
 def test_a_frozen_property_may_be_unset_on_another_model():

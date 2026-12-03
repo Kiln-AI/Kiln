@@ -11,6 +11,8 @@ Use the supplied train trace samples in their assigned order to see which tools 
 
 Return BaselineReviewResult. Give each detection one detection_checks entry with holds true, false or null and a reason. Give each earlier issue one issue_checks entry with shows true, false or null. Each finding names a known smell ID, evidence, locations and confidence. Put an unmatched design issue in notes. For a decision that only the owner can settle, give two to four options with effects, unless the supplied questions already cover it. Cite at most twelve locations per finding. Return a separate finding for a confirmed code detection only when there is additional evidence. An earlier issue can close only after you inspect its location and establish it is gone. If it persists, also return a current finding. Rank at most five owner questions. Include the conflicting passages, their locations and the index of the conservative default. Trusted code writes and closes issues and queues owner questions. Review makes no writes.
 
+The `train_trace_stats` entry in Run context gives the Markdown summary for your assigned blind sample. Its Items and Tools tables show counts and sizes. The sibling `_stats.json` and `_stats/<eval_id>/<item_id>.json` carry the same counts in JSON. Use the trace route for the actual messages.
+
 Read `references/client_guidance/harness_tuner/api_calls.md` before making a job call.
 
 ## Example call

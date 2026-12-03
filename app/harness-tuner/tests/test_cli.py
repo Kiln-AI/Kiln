@@ -2084,13 +2084,30 @@ def test_shared_role_rejects_eval_building_before_startup(capsys):
 
 
 @pytest.mark.parametrize("command", ["claude -p", "codex exec", "opencode run"])
+@respx.mock
 def test_candidate_start_skips_gateway_and_local_skills(
     monkeypatch, state_dir, command
 ):
+    models = respx.get("http://localhost:8757/api/model_info/models").respond(
+        json={
+            "models": [{"model": "m", "display_name": "Model", "providers": []}],
+            "total": 1,
+            "sources": {
+                "kiln_model_list": {"origin": "built_in"},
+                "models_dev": {"state": "unavailable"},
+            },
+        }
+    )
+    providers = respx.get("http://localhost:8757/api/model_info/providers").respond(
+        json={"providers": [{"provider": "vendor"}]}
+    )
+
     async def discover(target):
         return kiln_harness_tuner.cli.CandidateRun(target, {})
 
     async def run(ctx, *_):
+        assert ctx.model_catalog.model("m").display_name == "Model"
+        assert ctx.model_catalog.provider("vendor") is not None
         assert ctx.dispatch._candidate_run is not None
         return "done"
 
@@ -2100,6 +2117,8 @@ def test_candidate_start_skips_gateway_and_local_skills(
         )
 
     monkeypatch.setattr(kiln_harness_tuner.cli.CandidateRun, "discover", discover)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "fetch_catalog", forbidden)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "sweep_staging", forbidden)
     monkeypatch.setattr(kiln_harness_tuner.cli, "check_agent_cli", forbidden)
     monkeypatch.setattr(kiln_harness_tuner.cli, "install_for_run", forbidden)
     monkeypatch.setattr(kiln_harness_tuner.cli, "render_run_configs", forbidden)
@@ -2108,6 +2127,8 @@ def test_candidate_start_skips_gateway_and_local_skills(
         kiln_harness_tuner.cli.shutil, "which", lambda name: "/fixture/" + name
     )
     assert main([*ARGS, "--agent-connection", "kiln-mcp", "--agent-cli", command]) == 0
+    assert models.call_count == providers.call_count == 1
+    assert not list((state_dir / "runs").rglob(CATALOG_FILE))
     assert not list((state_dir / "runs").rglob("mcp_config*.json"))
     assert (
         json.loads(
