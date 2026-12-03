@@ -48,6 +48,8 @@ The Kiln source is `350342a88`. The tuner source is `d410c12b`. The previous com
 
 The [source manifest](agent_content_manifest.tsv) records the path and Git blob at donor revision `d410c12b99aabf77db0294cab74c6ca76fce58f7` for all 428 files below `agent_files/`, all 11 dispatch templates in `agents/`, the five contributor maintenance files, and the six knowledge-loader modules. Each row names a disposition and one or more destinations. Paths starting with `references/` resolve in the installed Kiln skill. Other targets resolve at the Kiln repository root. Component IDs are file stems and skill IDs are bundle directory names.
 
+For an agent file or dispatch template that Kiln changes in gateway mode, the optional final field `gateway_git_blob` pins the packaged bytes. Rows that omit this field use the donor blob.
+
 | Donor material | What the reader or runtime uses |
 |---|---|
 | Role entry points and working procedures | Dispatch selects one page under `references/client_guidance/harness_tuner/`. The seven operational roles link to the sections they need from 34 recipe pages. The planner can open its measurement, backlog, budget or proposal rules independently. The offline reviewers receive their procedure with the supplied material. Job input and output types still come from the dispatcher. |

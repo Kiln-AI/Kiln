@@ -99,11 +99,16 @@ Per experiment item:
   `— NOT LANDED` arm still counts as one failure of its idea for the
   three-failures rule (Step 1): after two, make the third build differ in
   more than its words.
-- **`at_risk_items`, and the grade of your prediction.** A fix arm is one
-  failure pattern on one surface: the `hypothesis` names the one cause that
-  the arm fixes, and `technique` names the one lever that it changes. An
-  arm for two causes cannot be graded: when it fails, you do not know which
-  half failed. The items make the prediction checkable. `target_items` are
+- **`at_risk_items`, and the grade of your prediction.** Test independent
+  fixes in separate arms, even when they target the same goal or eval.
+  A single arm can test a rewrite or changes across surfaces when train
+  traces point to a specific shared cause or show how one change depends
+  on another. This candidate can take the wildcard slot on its potential
+  gain. Record the primary issue and lever. In `hypothesis`, name the
+  shared cause or dependency and the trace evidence for it. Predict which
+  items the whole candidate should fix and which it could break. The grade
+  measures their combined effect. To learn what one part contributed, test
+  it separately. `target_items` are
   the train items that the change should fix. `at_risk_items` are the train
   items that the parent PASSES and that the change could break: the items
   nearest to the new rule (the same tool, the same type of request, a

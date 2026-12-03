@@ -190,7 +190,8 @@ def test_tuner_content_manifest_covers_reference_assets_and_resolves_targets():
         ):
             data = source.read_bytes()
             blob = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-            assert blob == entry["donor_git_blob"], source
+            expected_blob = entry["gateway_git_blob"] or entry["donor_git_blob"]
+            assert blob == expected_blob, source
         for target in entry["targets"].split(" | "):
             root = skill if target.startswith("references/") else REPO_ROOT
             assert (root / target).exists(), target
