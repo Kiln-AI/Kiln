@@ -257,12 +257,7 @@ tempCodeRunnerFile.py
 /examples/*/*/tasks/**/runs/
 /src/kiln_harness_tuner/demo_project/*/tasks/**/runs/
 
-# A person's own Claude Code skills and settings: what
-# `harness-tuner-install-agents --agent-cli claude` writes when its `--dest`
-# is this folder, and any local Claude Code configuration. They do not belong
-# in the repository. The root `AGENTS.md` and `CLAUDE.md` are the tracked
-# contributor guide. `.agents/skills/` is tracked: it holds the maintenance
-# skill of the knowledge system.
+# Keep personal Claude Code skills, settings and MCP configuration local.
 /.claude/skills/
 /.claude/settings.json
 /.mcp.json
@@ -270,5 +265,3 @@ tempCodeRunnerFile.py
 # Spec-driven development: per-user state and local review artifacts.
 /.specs_skill_state/
 /reviews/
-
-!src/kiln_harness_tuner/agent_files/claude/.mcp.json
