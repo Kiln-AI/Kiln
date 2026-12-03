@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+VAL_SUMMARY_FILE = "val_summary.json"
 STATE_HOME_ENV = "KILN_HARNESS_TUNER_HOME"
 DEFAULT_STATE_HOME = "~/.kiln_ai/harness_tuner"
 

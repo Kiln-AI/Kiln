@@ -52,12 +52,7 @@ tunes the agent toward the judge, not toward the task.
    only grow, so that it keeps catching regressions. The old eval is
    archived only when the user agrees. An experiment does not change an
    existing eval. When the eval does
-   not measure the failure that an issue names, report that too. Only
-   when `eval_building` is `true`, an `eval_only` item can commission a
-   new eval for the issue, under the rules of Kiln Harness Tuner for
-   that item (`references/client_guidance/harness_tuner/eval_building.md`). It is the rare exception, not a routine step. Commission
-   none for a closed issue. When the new eval cannot reproduce the issue,
-   close the issue as won't fix, and never reopen an issue that is fixed.
+   not measure the failure that an issue names, report the gap and the cases an owner could use.
 5. Take the config failures that remain to their playbook:
    [ordering work](references/improving_agents/playbooks/ordering-work.md).
 

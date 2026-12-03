@@ -52,9 +52,9 @@ The reason is one of:
   error), or in it (a tool that fails on some inputs, a model with a
   smaller context window or output limit). Look for a cause in the change
   with train data only: read the rc's train results
-  (`get_train_results`) for runs with errors or a `skipped_reason`, and
+  (the train results route) for runs with errors or a `skipped_reason`, and
   compare the `context_window` and `max_output_tokens` of its model with
-  the baseline's (`get_model_details`). When you find a cause, fix it in a
+  the baseline's (the model-details endpoint). When you find a cause, fix it in a
   new arm. When you find none, the win stays an eligible ingredient.
 - `not promoted at val; details in the run report.` — code could not tell
   the reason.
@@ -137,8 +137,7 @@ its cost. The run then goes straight to the report.
   wrong, and what came before it (before any tool call, with a call to a
   named tool, after a named tool's result, at the final reply). `pattern`
   is the id of the failure playbook that fits, or a few words. Train items
-  only. Code stores the notes, and the job connection shows them on the failure
-  cards of the next planner. Write a note only for a trace that you read:
+  only. Code stores the notes, and the planner can join them to the same train items of the next planner. Write a note only for a trace that you read:
   a guess on a card reads as a fact to the next planner.
 - **`open_questions`** — human-gated unknowns you defaulted around:
   `{question, default_assumed, gates, reask_when}`. Check existing `OPEN:`

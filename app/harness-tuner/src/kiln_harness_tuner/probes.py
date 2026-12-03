@@ -284,6 +284,10 @@ async def ensure_probe_tool(ctx: Ctx) -> str:
             "is_archived"
         ):
             return str(row["id"])
+    if ctx.shared_tuner_roles:
+        raise ProbeSetupError(
+            "This probe requires an existing owner-trusted probe tool in Kiln MCP mode."
+        )
     await ctx.kiln.call("POST", f"/api/projects/{pid}/add_code_trust")
     description = (
         "Kiln Harness Tuner probe artifact: fixed-string tool for counting calls."

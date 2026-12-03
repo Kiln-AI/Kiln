@@ -13,6 +13,7 @@ from kiln_ai.datamodel.prompt_type import prompt_type_label
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance
 from pydantic import BaseModel, Field, field_validator
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.custom_errors import not_found_error
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.task_api import task_from_id
@@ -265,7 +266,8 @@ def connect_prompt_api(app: FastAPI):
         tags=["Prompts"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
-    async def get_prompts(
+    def get_prompts(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -281,12 +283,15 @@ def connect_prompt_api(app: FastAPI):
 
         prompts: list[ApiPrompt] = []
         for prompt in parent_task.prompts():
-            prompts.append(api_prompt_from_prompt(prompt))
+            if access.stored_prompt_visible(parent_task, prompt, frozen=False):
+                prompts.append(api_prompt_from_prompt(prompt))
 
         # Add any task run config prompts to the list
         task_run_configs = parent_task.run_configs()
         for task_run_config in task_run_configs:
-            if task_run_config.prompt:
+            if task_run_config.prompt and access.stored_prompt_visible(
+                parent_task, task_run_config.prompt, frozen=True
+            ):
                 prompt_id = (
                     f"task_run_config::{project_id}::{task_id}::{task_run_config.id}"
                 )

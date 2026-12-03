@@ -503,6 +503,10 @@ def connect_run_api(app: FastAPI):
         """Get one run (dataset item): input, output, ratings, tags and trace."""
         run = run_from_id(project_id, task_id, run_id)
         access.require_item(lambda: task_from_id(project_id, task_id), run)
+        if access.protects_subject_evidence:
+            await asyncio.to_thread(
+                access.require_run_evidence, task_from_id(project_id, task_id), run
+            )
         return run
 
     @app.get(
@@ -534,6 +538,7 @@ def connect_run_api(app: FastAPI):
         def read() -> str:
             task, run = task_and_run_from_id(project_id, task_id, run_id)
             access.require_item(task, run)
+            access.require_run_evidence(task, run)
             return task_run_trace_text(run)
 
         return await to_thread_retrying_torn_read(read)

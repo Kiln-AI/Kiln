@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -17,6 +17,7 @@ from kiln_ai.tools.built_in_tools import (
     KilnApiResponseError,
     prepare_api_request,
 )
+from kiln_server.access import TUNER_ALL
 from kiln_server.access.guard import ROLE_HEADER
 from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
@@ -25,7 +26,6 @@ from kiln_mcp_server.api_tool import messages
 from kiln_mcp_server.api_tool.policy import scope_for_request
 from kiln_mcp_server.api_tool.progress import ProgressSender, run_with_progress
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError
-from kiln_mcp_server.job_audit import operation_refused
 
 if TYPE_CHECKING:
     from kiln_mcp_server.api_tool.tool import ApiToolDeps
@@ -91,8 +91,6 @@ async def run_api_call(
     jq_filter: str | None,
     body_limit: int,
     save_to_tmpfile: bool,
-    job_scoped: bool = False,
-    observe_response: Callable[[KilnApiResponse], None] | None = None,
 ) -> CallToolResult:
     """Run one call. Every refusal and failure is returned as an error result
     with a text for the agent; a non-2xx API answer is returned as data."""
@@ -114,15 +112,15 @@ async def run_api_call(
         logger.debug("call_kiln_api refused, unknown endpoint: %s %s", method, url_path)
         return _error(messages.unknown_endpoint(method, url_path))
 
-    job_filter = jq_filter if job_scoped else None
-    if job_filter and method != "GET":
+    scope = scope_for_request(request)
+    isolated_filter = jq_filter if scope.role in TUNER_ALL else None
+    if isolated_filter and method != "GET":
         try:
-            await asyncio.to_thread(run_job_jq, job_filter)
+            await asyncio.to_thread(run_job_jq, isolated_filter)
         except ValueError as e:
             return _error(str(e))
     params = coerce_query_params(query_params)
 
-    scope = scope_for_request(request)
     tool = KilnApiCallTool(
         deps.api_base_url, deps.transport, headers={ROLE_HEADER: scope.role}
     )
@@ -133,7 +131,7 @@ async def run_api_call(
                 url_path=url_path,
                 body=prepared.body_str,
                 query_params=params,
-                jq_filter=None if job_scoped else jq_filter,
+                jq_filter=None if isolated_filter else jq_filter,
             ),
             send_progress,
             label=f"{method} {url_path}",
@@ -156,8 +154,6 @@ async def run_api_call(
         logger.exception("call_kiln_api failed: %s %s", method, url_path)
         return _error(messages.unexpected_error(e))
 
-    if observe_response is not None:
-        observe_response(response)
     try:
         return await asyncio.to_thread(
             _shape_result,
@@ -167,7 +163,7 @@ async def run_api_call(
             body_limit,
             save_to_tmpfile,
             scope.role,
-            job_filter,
+            isolated_filter,
         )
     except RecursionError:
         return _error(
@@ -186,34 +182,22 @@ def _shape_result(
     body_limit: int,
     save_to_tmpfile: bool,
     role: str,
-    job_filter: str | None = None,
+    isolated_filter: str | None = None,
 ) -> CallToolResult:
     is_2xx = 200 <= response.status_code < 300
-    if is_2xx and job_filter:
-        if operation_refused(response.body):
-            # The scoped service returned a typed refusal with a 2xx status.
-            # The agent needs the full reason even when it asked for one field.
-            return _text_result(
-                _compact_json(
-                    {"status_code": response.status_code, "body": response.body}
-                ),
-                is_error=False,
+    if is_2xx and isolated_filter:
+        try:
+            text = run_job_jq(isolated_filter, response.body_text)
+            response = KilnApiResponse.from_body_text(
+                response.status_code, response.content_type, response.is_sse, text
             )
-        # The service already split an oversized operation result into pages.
-        # Keep its cursor and fragment together, including when the page is saved.
-        if deps.is_continuation is None or not deps.is_continuation(response.body):
-            try:
-                text = run_job_jq(job_filter, response.body_text)
-                response = KilnApiResponse.from_body_text(
-                    response.status_code, response.content_type, response.is_sse, text
-                )
-            except ValueError as exc:
-                detail = str(exc)
-                if method == "GET":
-                    detail += " Request a smaller page or save the response without a filter and read the issued file."
-                return _error(
-                    messages.response_unusable(detail, method, response.status_code)
-                )
+        except ValueError as exc:
+            detail = str(exc)
+            if method == "GET":
+                detail += " Request a smaller page or save the response without a filter and read the issued file."
+            return _error(
+                messages.response_unusable(detail, method, response.status_code)
+            )
     # The agent needs an API error in full, so a non-2xx is never saved or cut.
     if is_2xx and save_to_tmpfile:
         try:

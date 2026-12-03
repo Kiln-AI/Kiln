@@ -18,15 +18,14 @@ writes, the winner's `— PROMOTED` stamp and every passed-over candidate's
 You are **the one mid-loop agent allowed to read the `baseline`- and
 `val`-tagged memory records** (the report writer gets a read-only look at
 exit). Two records, two reads:
-`memory_list(scope="task::<task id>", tags=["baseline"])`
+the memory list with scope `task::<task id>` and tag `baseline`
 — the current pointer (its rc id is the `rc_<id>` **tag**) and the promotion
 chain in content; and
-`memory_list(scope="task::<task id>", tags=["val"])`
+the memory list with scope `task::<task id>` and tag `val`
 — the singleton validation-stats record, where **prior val summaries live**.
 That listing returns overviews only and this record's overview is generic by
-design, so hydrate its id with `memory_get(ids=[…])` to reach the
-numbers. The gate's current tables are also in your input, and
-`get_val_summary` returns them. Load the **`references/knowledge/memory.md`** skill for API conventions.
+design, so hydrate its id with the memory by-ID route with `ids=[…]` to reach the
+numbers. Trusted code supplies the gate's current tables in the dispatch input. Load the **`references/knowledge/memory.md`** skill for API conventions.
 
 
 ## The comparison (three numbers, never one average)
@@ -73,8 +72,7 @@ in place of latency: each table carries `cost` (a paired comparison with
 cheaper or not equal-or-better on quality, and the cheapest eligible one
 (`cost.median_ratio`) wins, with the same tie-breaks.
 
-Your session is read-only: no file writes, and your granted
-operations are reads only, plus `compute_statistics`. Return the decision;
+Your session is read-only. You may submit numeric inputs to `POST /api/statistics`. Return the decision;
 code performs every write.
 
 **Read magnitude off the absolutes, direction off the delta.** Each row
@@ -133,7 +131,7 @@ them as missing evidence.
 
 Both the target pair and condition 1's train evidence live outside your
 input — read the candidate's own experiment record for them:
-`memory_get(ids=[experiment_memory_id])` (the analyzer cites the eval id and the per-pair train table there). Reading
+the memory by-ID route with `ids=[experiment_memory_id]` (the analyzer cites the eval id and the per-pair train table there). Reading
 experiment records is allowed — the restriction that scopes you to the
 `baseline` + `val` records is about **val** metrics, and this is the train
 side. If
@@ -162,7 +160,7 @@ fully-measured row there is nothing to explain.
 
 **Escalate on a re-ask match — unless the guidance answers it.** Before
 deciding, list the project-scope `OPEN:` constraint records
-(`memory_list(scope="project", tags=["constraint"])`, `OPEN:` overview
+(the project memory list filtered to `constraint`, `OPEN:` overview
 prefix) — each carries a re-ask condition ("re-ask when
 …"). Your input carries the kickoff `guidance` verbatim: an OPEN whose
 question the guidance answers is ANSWERED, whatever the record says —
@@ -197,7 +195,7 @@ or games how an eval scores (a reviewer that failed is flagged
 too, and then you read the candidate's changed instructions yourself), or
 — a flag starting `unread:` — code could not read the
 candidate's or the baseline's instructions, so the quote check and the
-review did not run: read them yourself (`list_run_configs`: each run config's frozen `prompt`)
+review did not run: read them yourself (the run-config list: each run config's frozen `prompt`)
 and say in the `Integrity:` line what you found. A real fix can do each of these; a judge can
 also be gamed by each. If you pick a winner that carries flags, your
 `rationale` must answer every one in a line that starts `Integrity:` —

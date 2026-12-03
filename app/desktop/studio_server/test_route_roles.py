@@ -112,15 +112,12 @@ BUILD = {
     ("GET", PROJECT + "/skills/{skill_id}/files/{path:path}"),
     ("POST", "/api/jobs/wait"),
     ("GET", "/api/jobs/{id}"),
-    ("GET", "/api/jobs/{id}/errors"),
     ("POST", TASK + "/run_configs"),
     ("PATCH", TASK + "/run_configs/{run_config_id}"),
     ("POST", TASK + "/prompts"),
-    ("POST", PROJECT + "/code_tools"),
     ("POST", PROJECT + "/code_tools/{code_tool_id}/archive"),
-    ("POST", PROJECT + "/test_code_tool"),
     ("PATCH", PROJECT + "/skills/{skill_id}"),
-    ("POST", PROJECT + "/skills/from_folder"),
+    ("POST", PROJECT + "/skills/from_bundle"),
     ("POST", "/api/jobs/evals/run"),
 }
 VAL = {

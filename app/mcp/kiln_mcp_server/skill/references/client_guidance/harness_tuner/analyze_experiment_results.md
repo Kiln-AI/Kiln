@@ -7,7 +7,7 @@ description: Compare the experiment with its targeted train outcomes and prepare
 
 Read `references/knowledge/train_val_test.md`, `references/knowledge/memory.md`, `references/improving_agents/index.md` and the technique. Use the label-free bundle, target and at-risk items, train_repeats, speed_rule and tie_rule when supplied. Compare paired coverage, evidence counts and gaps per eval. Repeated observations of one item do not become independent cases. Give explicit caution for thin or incomplete evidence.
 
-Keep the baseline- and val-tagged memory outside this job. Use only assigned train evidence and the permitted trace/read operations. For every examined failure, identify the decision point before, with or after a tool call, the tool and the failure class. Put one note per examined failing item in failure_notes for the planner's cards. Distinguish a harness failure from a broken dependency or wrong eval expectation. Use the trusted defect recorder for confirmed external causes. For a merge also read `references/client_guidance/harness_tuner/merging.md`.
+Keep the baseline- and val-tagged memory outside this job. Read only the train evidence specified in your assignment. For every examined failure, identify the decision point before, with or after a tool call, the tool and the failure class. Put one note per examined failing item in failure_notes for the planner's cards. Distinguish a harness failure from a broken dependency or wrong eval expectation. Record confirmed external causes as task-scope issue evidence. For a merge also read `references/client_guidance/harness_tuner/merging.md`.
 
 Judge success against the stated targets and priority, with guardrail losses, cost and latency. When a trusted quality tie rule applies, explain whether the candidate regressed. A veto needs a concrete veto_reason. Code may still submit a qualifying candidate to validation. A measured loss is status ok with successful false. Use failed_expected with detail only when no judgment is possible.
 
@@ -17,15 +17,13 @@ Read `references/client_guidance/harness_tuner/api_calls.md` before making a job
 
 ## Example call
 
-Read only the candidate train items being investigated.
+Inspect an assigned training item on the candidate, then read the matching item on its parent. Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md`.
 
 ```json
-{"method": "POST", "url_path": "/api/harness_tuner/actions/get_train_results", "body": {"eval_id": "eval_example", "run_config_id": "candidate_example", "item_ids": ["train_example"]}}
+{"method": "GET", "url_path": "/api/projects/project_example/tasks/task_example/evals/eval_example/eval_config/judge_example/run_config/candidate_example/results", "query_params": {"split": "train"}, "jq_filter": "[.results[] | select((.eval_run.eval_input_id // .eval_run.dataset_id) == \"train_example\") | {output, scores:.eval_run.scores}]"}
 ```
 
-Match each returned train row to the targeted item and identify holes before drawing a conclusion. Response body fields: `rows[].item_id`, `rows[].scores`, `next_offset`.
-
-Name the matching failure-pattern or eval-problem playbook from `references/improving_agents/index.md` in `memory_content` when the trace shows its situation. State the failing decision and where it occurred. When none fits, describe the observed failure in ordinary terms.
+Use the supplied comparison bundle for aggregate counts and repeat evidence.
 
 ## Detailed procedures
 

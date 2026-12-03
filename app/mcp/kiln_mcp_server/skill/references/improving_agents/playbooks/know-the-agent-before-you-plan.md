@@ -43,10 +43,7 @@ traces. Record these facts:
   and how many train items it can pair.
 - **Restrictions.** What the user asked and the model policy do not allow.
 
-When the task has no eval for an issue, Kiln Harness Tuner does not
-write one unless its run turned eval building on
-(`references/client_guidance/harness_tuner/eval_building.md`); its report then sends
-the user to the eval builder in the Kiln app. Other agents: when the user
+When the task has no eval for an issue, Kiln Harness Tuner records the gap for the owner (`references/client_guidance/harness_tuner/eval_building.md`). Other agents: when the user
 asks for an eval, build it with `references/knowledge/create_eval.md`.
 
 ## What to try, in order

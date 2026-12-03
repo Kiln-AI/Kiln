@@ -1,4 +1,4 @@
-"""Run the normal jq evaluator on a job's scoped JSON in a private process."""
+"""Run the normal jq evaluator on a tuner role's JSON in a private process."""
 
 import ctypes
 import json
@@ -19,8 +19,6 @@ _TIMEOUT_SECONDS = 5
 
 def _evaluate(sender: Connection, expression: str, body_text: str | None) -> None:
     try:
-        # Job connections use Unix domain sockets. Import the POSIX-only
-        # resource module here so the public MCP remains portable.
         import resource
 
         with open(os.devnull, "rb+") as devnull:
@@ -63,9 +61,9 @@ def _darwin_memory_bytes(pid: int) -> int | None:
 
 
 def run_job_jq(expression: str, body_text: str | None = None) -> str:
-    """Compile a job's jq filter, or evaluate it when given a JSON body."""
+    """Compile a tuner role's jq filter, or evaluate it when given a JSON body."""
     if os.name != "posix":
-        raise ValueError("Job jq filtering requires POSIX process limits.")
+        raise ValueError("Tuner jq filtering requires POSIX process limits.")
     context = multiprocessing.get_context("spawn")
     reader, writer = context.Pipe(duplex=False)
     child = context.Process(

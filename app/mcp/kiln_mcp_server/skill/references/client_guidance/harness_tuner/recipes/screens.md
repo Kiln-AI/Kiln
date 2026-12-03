@@ -19,7 +19,7 @@ carry items.
 
 A candidate that changes the model or the provider and names no
 `structured_output_mode` gets the mode of the new pair, set by code: Kiln's
-default for the pair (`get_model_details` gives it; `allowed_models` does
+default for the pair (the model-details endpoint gives it; `allowed_models` does
 not), or the parent's mode when the default is absent, `default` or
 `unknown`. So leave the mode out of a swap, unless the candidate tests the
 output mode: a mode that `overrides` name is kept. On a parent that

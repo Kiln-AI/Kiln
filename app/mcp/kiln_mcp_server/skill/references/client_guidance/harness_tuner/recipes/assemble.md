@@ -123,7 +123,7 @@ Per experiment item:
   change `successful`. Your input's `graded_predictions` lists this run's
   graded arms, oldest first, with the item ids. Read it before you plan:
   - `breaks not predicted` shows a risk that you did not see. Read those
-    traces (`get_train_results` with `item_ids` on that rc) before the next
+    traces (train results projected to those item IDs on that rc) before the next
     arm on the same idea, and name those items in its `at_risk_items`.
   - `fix check: FLAG` with `clearly above noise` is the failure of
     `references/improving_agents/playbooks/fix-breaks-passing-items.md` in the knowledge skill. With
@@ -160,8 +160,7 @@ Per experiment item:
   whole-prompt rewrite or a new surface that should move many items a
   little rather than the failing ones. A stopped arm is listed in your
   next input's `residual_misses`: its rc, the items still failing and the
-  guards it broke, per eval. Read those traces (`get_train_results` with
-  `item_ids` on that rc, then read the returned trace paths in ranges)
+  guards it broke, per eval. Read those traces (train results projected to those item IDs on that rc, then read the returned trace paths in ranges)
   and plan a different build for them; never
   resubmit the same rc. Named `target_items` replace this rule for that
   arm and keep their stricter one (every named item must flip).

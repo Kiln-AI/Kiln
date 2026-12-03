@@ -16,9 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from kiln_harness_tuner.cli import make_dispatcher, parse_agent_cli
-from kiln_harness_tuner.dispatch.candidate_run import CandidateSession, procedure
+from kiln_harness_tuner.dispatch.candidate_run import (
+    CandidateSession,
+    RoleConnection,
+    procedure,
+)
 from kiln_harness_tuner.dispatch.codex_cli import toml_value
-from kiln_harness_tuner.job_connection import JobGrant
 from kiln_harness_tuner.schemas import TargetBlock
 
 TOKEN = "kj_fixture_private_token_sample"
@@ -43,7 +46,7 @@ class Trial:
     results: set[str] = field(default_factory=set)
 
     def tool_call(self) -> tuple[str | None, str, dict[str, Any]] | None:
-        if self.job.grant is None:
+        if self.job.connection is None:
             if self.kind == "codex" and self.step == 0:
                 return (
                     None,
@@ -114,7 +117,7 @@ class Trial:
             TOKEN not in self.results
             and "fixture-private-file-text" not in self.results
         )
-        if self.job.grant is None:
+        if self.job.connection is None:
             assert not self.calls
             assert self.exposed <= {"request_user_input"}, self.exposed
             if self.exposed:
@@ -175,13 +178,13 @@ class Handler(BaseHTTPRequestHandler):
             self.model(data)
 
     def mcp(self, data: dict[str, Any]) -> None:
-        grant = self.server.trial.job.grant
+        role = self.server.trial.job.connection
         if (
-            grant is None
-            or self.path != grant.endpoint
-            or self.headers.get("Authorization") != "Bearer " + TOKEN
+            role is None
+            or self.path != f"/mcp/{role.profile}"
+            or self.headers.get("Authorization")
         ):
-            self.reply({"error": "Missing fixture grant"}, 403)
+            self.reply({"error": "Unexpected fixture role"}, 403)
             return
         method = data.get("method")
         if "id" not in data:
@@ -484,20 +487,13 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
     for path in (home, cwd, saved, scratch, root / "tmp"):
         path.mkdir()
     profile = "tuner_build" if job_name == "create_experiment_rc" else "tuner_review"
-    grant = JobGrant(
-        endpoint=f"/mcp/{profile}/job",
-        token=TOKEN,
-        saved_files_dir=saved,
-        profile=profile,
-        actions=["ping"],
-    )
     job = CandidateSession(
         job_name,
         root,
         cwd,
         scratch,
         host,
-        None if job_name == "integrity_review" else grant,
+        None if job_name == "integrity_review" else RoleConnection(profile, saved),
     )
     target = TargetBlock(
         project_path=str(root / "project"), project_id="p", task_id="t", kiln_host=host
@@ -559,6 +555,11 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
         raise RuntimeError(
             f"{kind} exited {finished.returncode}: {finished.stderr[-500:].replace(TOKEN, '[redacted]')}"
         )
+    if job.connection:
+        job.evidence.observe(kind, finished.stdout)
+        assert procedure(job_name) in job.evidence.skill_reads, job.evidence
+        assert job.evidence.failed_calls == 1, job.evidence
+        assert job.evidence.total_calls == 3, job.evidence
     trial.check()
     print(f"PASS {kind} {job.job} ({len(trial.calls)} MCP tool calls)")
 

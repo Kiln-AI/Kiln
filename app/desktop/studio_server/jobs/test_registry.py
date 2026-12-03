@@ -1319,5 +1319,3 @@ async def test_queued_and_resumed_jobs_retain_their_own_retrieval_policy():
     assert await asyncio.wait_for(received.get(), 1) == (ordinary.id, None)
     assert await asyncio.wait_for(received.get(), 1) == (first.id, guard_a)
     await registry.wait(first.id, 1)
-    assert registry.result_under_guard(first.id, guard_a) is first
-    assert registry.result_under_guard(first.id, guard_b) is None

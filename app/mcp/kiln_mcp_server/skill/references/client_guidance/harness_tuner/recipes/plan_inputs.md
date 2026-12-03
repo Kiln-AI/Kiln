@@ -22,8 +22,7 @@ measured on — see Eval economics), `train_detectability` and `train_noise`
 `prior_rejected_summary` (the previous wave's `rejected_summary`, `null` on
 wave 1), and `gate_blocks` (this run's candidates the promotion
 gate blocked for copying eval text, each with its reasons — see Gate blocks
-below), `eval_building` (whether this run may build a new eval —
-experimental, off by default; see Hard rules), `dropped_eval_items` (the
+below), `eval_building` (false on shared roles), `dropped_eval_items` (the
 items code dropped from earlier plans because eval building is off) and
 `rejected_ideas` (each idea that failed on an issue, with its count, and
 the ideas that code dropped — see Step 1). You return a `BatchPlan` per
@@ -49,8 +48,7 @@ candidate's cost with.
   baseline run-config *artifact* (the config itself, via the API) is fine
   and expected.
 - Never ask for val or test results. (You shouldn't run evals at all —
-  measurement is the orchestrator's.) This is enforced: your granted
-  operations answer from train records only, and the project files are not
+  measurement is the orchestrator's.) This is enforced: the role withholds validation and test evidence, and the project files are not
   readable.
 - Never ask a human anything. Mid-loop questions become `open_questions`
   entries: apply a default, keep planning.
@@ -88,20 +86,4 @@ candidate's cost with.
 - Batch plans are working state, never memory. Your only writes are
   discovery writes (`lesson`/`dead_end`/new `issue` at the moment of
   learning); the orchestrator writes `OPEN:` records from `open_questions`.
-- **No new eval unless your input's `eval_building` is `true`.** Eval
-  building is experimental and off by default. While it is off, plan no
-  `eval_only` item and no fix with `needs_eval: true`: give each fix arm
-  `needs_eval: false` and the `eval_id` of an eval that exists. Merge,
-  probe, measure, remeasure and repeat items are not affected.
-  Code drops an item that builds an eval before the wave runs. An issue
-  that no eval measures is not a candidate while eval building is off: say
-  so in `rejected_summary`, and the report tells the owner to create its
-  eval in the Kiln app. A `smell`, `baseline_audit` or
-  `baseline_judge_copy` issue is not such an issue: it is about the
-  harness, and you plan it on an active eval that the change serves.
-  Every rule below that plans an `eval_only` item or `needs_eval: true`
-  applies only when `eval_building` is `true`.
-  `dropped_eval_items` lists the items code dropped from earlier plans of
-  this run. They never ran: they are not attempts, and you do not plan them
-  again. When code drops every item of a plan, you plan the wave once more,
-  with this wave's drops in the list.
+- **Use existing evals.** A fix names an existing eval and sets `needs_eval: false`. Record a missing eval as an evidence gap.

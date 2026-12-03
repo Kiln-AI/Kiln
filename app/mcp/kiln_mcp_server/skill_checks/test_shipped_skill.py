@@ -625,7 +625,7 @@ MEMORY_RULES = (
     "exempt from any length budget on that field",
     "Other agents: tell the user the finding once.",
     # A missing eval: the loop's path, then the case of other agents.
-    "the loop's `eval_only` item build the eval and bind the issue via `link_eval`",
+    "on the shared-role path the issue stays unbound",
     "It never guesses a binding.",
     "build it only when the user agrees (`references/knowledge/create_eval.md`)",
     # Priorities.

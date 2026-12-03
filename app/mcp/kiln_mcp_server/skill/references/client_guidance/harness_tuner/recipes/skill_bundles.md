@@ -1,21 +1,15 @@
 ---
 name: skill_bundles
-description: Build, export and install a project skill in job scratch.
+description: Build and fork a project skill in job scratch.
 ---
 
-# Build, export and install a project skill in job scratch
+# Build and fork a project skill in job scratch
 
 The evidence boundary is in `references/knowledge/train_val_test.md`.
 
 How to build the skill artifact when the item's lever is `skill`.
 
-Every project skill that a builder or probe creates goes through the `install_skill_bundle` action. This applies to
-a flat skill (one instruction page) and to a skill with `references/` or
-`assets/`. A flat skill is a bundle that holds only `SKILL.md`. Author the
-bundle under your `scratch_dir`, then install it. You have no tool that sends
-`POST /skills`: the job connection has no create-skill operation for your role.
-Do not write skill files into the project tree. Every file tool is denied
-there, and the installer is the only way into `skills/`.
+Create a new project skill by sending its complete text bundle to Kiln. Keep edits in the scratch directory assigned to this build or probe.
 
 ## 1. Author the bundle in scratch
 
@@ -26,11 +20,11 @@ Layout, under any directory inside your `scratch_dir` (e.g.
 skill_bundle/
   SKILL.md                    # required, at the root
   references/…                # optional; nested subdirs fine; UTF-8 text only
-  assets/…                    # optional; binary allowed
+  assets/…                    # optional; UTF-8 text only
 ```
 
 Do NOT write a `skill.kiln` — the installer mints the id and writes the
-sidecar itself. Caps: 512 KB per file, 2 MB per bundle. No symlinks.
+sidecar itself. See the bundle endpoint for size limits. No symlinks.
 
 Create the bundle under the assigned scratch directory with your client’s file-writing tool. Create parent directories in scratch as needed.
 
@@ -89,10 +83,7 @@ instructions) makes the FIRST arm structural, not a rewrite of the text.
    measures every eval before a promotion. Step 4 lowers the risk to the
    other evals.
 
-**Lint before install, for free.** `install_skill_bundle` validates the
-whole bundle and returns every error at once with nothing written; a
-rejected call costs seconds. Call it as soon as the bundle is on disk, fix
-the list, call again — do not proof-read the frontmatter by hand first.
+Inspect validation messages returned by Kiln. A failed validation creates no skill. Fix the named fields or paths in your scratch copy.
 
 ## 3. The SKILL.md contract
 
@@ -128,17 +119,7 @@ filenames.
 
 ## 4. Cloning or rewriting an existing skill
 
-Only the builder can export. A probe may install a bundle from its scratch directory. If it needs an export, return the missing capability in the probe result.
-
-The project tree is not readable in your session (it also holds every
-split's eval inputs and results). Get the parent skill's files with the
-builder’s scoped export: `export_skill_bundle(skill_id=<id>, dest_path=<a new
-directory inside your scratch dir>)` copies its `SKILL.md`, `references/`
-and `assets/` there. Use the client’s permitted file tools to compare the exported files in scratch, edit the copies into your bundle, then apply the item's
-hypothesized change. Copy **content only — never `skill.kiln`**
-(identity is minted at install). Rename (name collision is enforced), update
-the frontmatter description's name/index to match, and cite the source skill
-id in `derived_from_ids`.
+List the files using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md` and read each file using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md`. Copy the text files into scratch, give the new version a new name and cite its parent in provenance.
 
 ### Rewriting an inherited skill
 
@@ -149,7 +130,7 @@ comes from an inherited skill — it is wrong, stale, monolithic, contradicts
 the task, or carries data shaped like test cases — rewrite it instead of
 adding prompt rules around it:
 
-1. Export it (`export_skill_bundle`), as above.
+1. Read and copy its text files as above.
 2. Change it the way the item says. **Split** a monolithic body into topic
    files with a map; **merge** skills that cover one subject; **restructure**
    it into progressive disclosure; **scrub** it — remove names, ids, numbers
@@ -168,27 +149,7 @@ file per section, and the lookup tool dropped on the same run config.
 
 ## 5. Install
 
-```json
-{"method":"POST","url_path":"/api/harness_tuner/actions/install_skill_bundle","body":{"bundle_path":"<absolute path in scratch>","provenance_notes":"<hypothesis and evidence>","derived_from_ids":["<parent run config or source skill id>"]}}
-```
-
-- Success: `{"ok": true, "skill_id", "skill_name", "tool_id"}`. Wire
-  `tool_id` (`kiln_tool::skill::<id>`) into the new run config's
-  `tools_config.tools`, then sanity-smoke as usual. For a skill with
-  reference files, a smoke turn that reads one reference file proves the
-  resource lane end-to-end. Read the `trace_path` returned by `run_task`
-  in ranges and verify the subject requested the reference by name. For a
-  flat skill, verify that the subject called its skill tool by name.
-- Rejection: `{"ok": false, "errors": [...]}` lists **every** problem at
-  once and **nothing was written** — fix the bundle in scratch and call
-  again. No cleanup needed, no half-created skill exists.
-- The install is atomic (staged, single rename): the skill appears fully
-  formed or not at all, and it is **immutable after install** — there is no
-  update path, by design (drive fingerprints do not cover skill files, so a
-  mutated skill would silently invalidate stored traces). A body typo or a
-  description fix means a new bundle under a new name; note the dead
-  predecessor in `build_notes` and archive it with the job connection's
-  `archive_skill` operation only if this run owns it and no config attaches it.
+Send `POST /api/projects/{project_id}/skills/from_bundle` with `files` mapping relative names to UTF-8 contents. Include `SKILL.md` and the resources the skill references. Supply `provenance` with `origin: "agent"`, notes and parent skill IDs. Read `references/knowledge/api_docs/post_api_projects_project_id_skills_from_bundle.md` before sending the body. Attach the returned `tool_id` on the new candidate. A binary inherited asset cannot be copied via this text route. Report such a gap before forking. Confirm in a train trace that the subject actually opened the intended resources.
 
 ## 6. Prohibitions
 

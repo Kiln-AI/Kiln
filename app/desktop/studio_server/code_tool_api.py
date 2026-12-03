@@ -241,7 +241,6 @@ def connect_code_tool_api(app: FastAPI):
                 "Allow agent to create and save a code tool (Python that runs on your machine)?"
             ),
             CHAT,
-            TUNER_BUILD,
         ),
     )
     async def create_code_tool(
@@ -298,7 +297,6 @@ def connect_code_tool_api(app: FastAPI):
                 "Allow agent to run Python code on your machine? It may call your tools, with side effects."
             ),
             CHAT,
-            TUNER_BUILD,
         ),
     )
     async def test_code_tool(

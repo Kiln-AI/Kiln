@@ -42,6 +42,7 @@ from kiln_harness_tuner.analysis import (
 )
 from kiln_harness_tuner.failure_notes import append_notes
 from kiln_harness_tuner.gateway.trainset import TrainSet
+from kiln_harness_tuner.gateway.trainset import compute as compute_train_set
 from kiln_harness_tuner.generality import GeneralityCheck, check_generality
 from kiln_harness_tuner.growth import GrowthCheck, check_growth
 from kiln_harness_tuner.judge_copy import JudgeCopyCheck, check_judge_copies
@@ -957,6 +958,15 @@ def probe_train_inputs(ctx: Ctx) -> list[ProbeTrainInput]:
     the agents read no project file, and no item outside train reaches them.
     A fixed sample across the active evals' train splits."""
     try:
+        if ctx.shared_tuner_roles:
+            train = compute_train_set(Path(ctx.target.project_path), ctx.target.task_id)
+            samples: dict[str, ProbeTrainInput] = {}
+            for eval_id, item_ids in sorted(train.per_eval.items()):
+                for item_id in item_ids & train.eval_inputs:
+                    samples.setdefault(
+                        item_id, ProbeTrainInput(id=item_id, eval_id=eval_id)
+                    )
+            return sample_inputs(list(samples.values()), PROBE_TRAIN_INPUTS)
         inputs = split_inputs(ctx.target.project_path, ctx.target.task_id, "train")
     except Exception as exc:  # the probe then says it had nothing to drive
         ctx.log.event("probe_inputs_unavailable", error=repr(exc))

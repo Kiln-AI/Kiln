@@ -36,53 +36,14 @@ you do not build the arm. Your output is `ProbeResult`:
 
 ## Procedure
 
-1. Read the input: `item.question`, `item.method`, `item.max_drives`, and
-   the parent — `item.parent_rc_id`, else `baseline.rc_id`. Read that run
-   config (`get_run_config`) so the fork is exact.
-2. Build the ephemeral config the method describes — a clone of the parent
-   with ONE thing changed (a tool attached, a skill attached, the output
-   mode switched, a parameter set). Name it `PROBE <item id>: <what>` so
-   nobody forks or measures it. Stamp provenance like a build would
-   (`derived_from_ids`, notes = the question). Never edit the parent.
-   Give a disposable skill a unique lowercase slug such as `probe-invoice-routing-7`
-   for the scoped bundle installer. Reserve the `PROBE <item id>: …` format
-   for the run config. A probe can attach an eligible existing tool. If the
-   question depends on a new Python tool, return `unclear` with the missing
-   capability.
-3. Pick up to `max_drives` items from `train_inputs` in your input — code
-   read them from the train split for you. They are the only items you may
-   drive: the project files are not readable in your session, and the API
-   refuses any split but train. Prefer items whose content exercises the
-   mechanism (a tool-use question wants inputs where the tool would matter).
-   An empty `train_inputs` is an `unclear` answer that says so.
-4. Drive each through the ephemeral config with `run_task`
-   (`run_config_id` = the ephemeral config, `item_id` = the train input's id,
-   tag `probe`) — the job connection takes the input from the item itself. The run config's model
-   must be one the run's model policy allows — a refused model is blocked at
-   the call. Keep the parent's model, provider, thinking level and sampling:
-   a probe answers a mechanism question, and a variant of those (which
-   model, which level, which temperature) is a candidate that code screens
-   against the real evals, never a probe. A probe answers no speed or cost
-   question either: nothing times your fork, and you do not time drives
-   yourself (speed is measured by the loop's measurement engine, paired
-   with the baseline). Read the trace: `run_task` answers with a
-   `trace_summary` (turns, tool calls, tool errors) and a `trace_path`, and
-   the full trace is in the returned file
-   (`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
-   "Traces are files"). Read it in ranges and count the tool name
-   (`### tool call <name>`), skill filename or `TOOL_ERROR`. Read the
-   lines around each occurrence for the arguments, result and final output.
-   When the question is about a parameter or
-   a mode, drive the PARENT on the same items too and compare.
-5. Answer. Two of three drives with a tool call is `yes`; zero of three is
-   `no`; one of three is `unclear` unless the question was "ever". Put the
-   counts in `evidence`. Return the fenced JSON envelope.
+1. Read the parent config, model policy and locked settings. Build an ephemeral fork only for the assigned change; mark its name as a probe and include its parent and question in provenance.
+2. Choose the smallest useful sample from the supplied train items. Use the drive-only call in `references/client_guidance/harness_tuner/probe.md`. Retain the job ID and inspect each saved task run and trace.
+3. Count the actual tool calls, resources opened, turns or output shape named by the question. For a comparison drive both configurations on the same items within the cap. Stop once the answer is clear. Report missing traces or inconclusive evidence.
 
 ## Hard rules
 
-- No eval jobs, no judges, no val or test data. Your granted operations
-  answer from train records only, and the file fence refuses the project
-  tree.
+- Use only drive-only train jobs with the supplied item IDs.
+
 - Never set the task's default run config; never modify the parent, any
   eval, split, issue or experiment record.
 - Never read the `baseline`-tagged memory record — the rc id is in your

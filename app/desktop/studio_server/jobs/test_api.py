@@ -1700,6 +1700,11 @@ async def test_role_can_start_held_out_eval_and_only_read_allowed_traces(
                 json={"ids": [resp.json()["job_id"]], "timeout": 10},
                 headers=headers,
             )
+        if role == "tuner_build":
+            assert waited.status_code == 403 and item.id not in waited.text
+            waited = await api.post(
+                "/api/jobs/wait", json={"ids": [resp.json()["job_id"]]}
+            )
         assert waited.status_code == 200
         [job] = waited.json()
         assert job["status"] == "succeeded" and job["result"]["success"] == 1, job
@@ -1726,3 +1731,169 @@ async def test_role_can_start_held_out_eval_and_only_read_allowed_traces(
                 json={"ids": [judged.json()["job_id"]], "timeout": 10},
                 headers=headers,
             )
+
+
+def test_shared_job_view_limits_background_payloads_to_eval_data(split_eval):
+    from fastapi import HTTPException
+    from kiln_server.access import ROLES
+    from kiln_server.access.eval_access import EvalAccess
+
+    from app.desktop.studio_server.jobs.api import _visible_job
+    from app.desktop.studio_server.jobs.models import JobRecord
+
+    access = EvalAccess(ROLES["tuner_build"])
+    job = JobRecord(
+        id="job",
+        type=EvalJobWorker.type_name,
+        status=BackgroundJobStatus.SUCCEEDED,
+        params=_eval_params(split="train"),
+        result={"total": 1, "success": 1, "error": 0},
+        properties={"private": "worker description"},
+        metadata={"private": "extra"},
+    )
+    seen = _visible_job(job, access)
+    assert seen.result["success"] == 1
+    assert seen.metadata == {} and seen.properties is None
+    for restricted in (
+        job.model_copy(update={"type": "other"}),
+        job.model_copy(update={"params": _eval_params(split="test")}),
+    ):
+        with pytest.raises(HTTPException) as error:
+            _visible_job(restricted, access)
+        assert error.value.status_code == 403
+
+
+async def test_shared_roles_read_a_fresh_guarded_tool_trace(registry, split_eval):
+    from kiln_ai.adapters.eval.base_eval import TaskRunGenerator
+    from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+
+    from app.desktop.desktop_server import make_app
+
+    item = _make_split_item(split_eval, "train_set")
+    _make_split_item(split_eval, "eval_set")
+    task = split_eval.parent_task()
+    config = TaskRunConfig.from_id_and_parent_path("rc_split", task.path)
+    config.run_config_properties.tools_config = ToolsRunConfig(
+        tools=["kiln_tool::add_numbers"]
+    )
+    config.save_to_file()
+
+    async def generate(self, eval_job_item, run_config_id):
+        assert rag_search_guard.get() is not None
+        prompt_builder_from_id("simple_prompt_builder", task, for_subject=True)
+        return TaskRun(
+            parent=task,
+            input=eval_job_item.input,
+            output=TaskOutput(
+                output="42",
+                source=DataSource(
+                    type=DataSourceType.synthetic,
+                    run_config_id=run_config_id,
+                    properties={
+                        "model_name": "test",
+                        "model_provider": "test",
+                        "adapter_name": "test",
+                    },
+                ),
+            ),
+            trace=[
+                {"role": "user", "content": "Add the numbers."},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": "sum",
+                            "function": {"name": "add_numbers", "arguments": "{}"},
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "sum", "content": "42"},
+                {"role": "assistant", "content": "42"},
+            ],
+        )
+
+    headers = {"X-Kiln-Role": "tuner_build"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        with patch.object(TaskRunGenerator, "run_task", new=generate):
+            started = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="train", judge=False, item_ids=[item.id]),
+                headers=headers,
+            )
+            assert started.status_code == 201, started.text
+            job_id = started.json()["job_id"]
+            waited = await api.post(
+                "/api/jobs/wait", json={"ids": [job_id], "timeout": 10}, headers=headers
+            )
+        assert waited.status_code == 200, waited.text
+        [job] = waited.json()
+        assert job["status"] == "succeeded", job
+        run_id = job["result"]["driven_runs"][0]["task_run_id"]
+        base = f"/api/projects/p_split/tasks/t_split/runs/{run_id}"
+        for role, suffix in (("tuner_build", ""), ("tuner_review", "/trace_text")):
+            read = await api.get(base + suffix, headers={"X-Kiln-Role": role})
+            assert read.status_code == 200 and "42" in read.text, read.text
+        from kiln_ai.adapters.eval.v2_eval_code_eval import add_code_trust
+        from kiln_ai.datamodel.eval import CodeEvalProperties, EvalConfigType
+
+        add_code_trust(str(task.parent_project().path))
+        scorer = EvalConfig(
+            parent=split_eval,
+            name="Saved Python scorer",
+            config_type=EvalConfigType.v2,
+            properties=CodeEvalProperties(
+                code="def score(output=None, trace=None, reference_data=None, task_input=None):\n    return {'accuracy': 1.0 if output == '42' else 0.0}"
+            ),
+        )
+        scorer.save_to_file()
+        scored = await api.post(
+            _EVAL_RUN_PATH,
+            json=_eval_params(
+                split="train", judge=True, item_ids=[item.id], eval_config_id=scorer.id
+            ),
+            headers=headers,
+        )
+        assert scored.status_code == 201, scored.text
+        finished = await api.post(
+            "/api/jobs/wait",
+            json={"ids": [scored.json()["job_id"]], "timeout": 30},
+            headers=headers,
+        )
+        assert (
+            finished.status_code == 200 and finished.json()[0]["result"]["success"] == 1
+        ), finished.text
+        results_path = f"/api/projects/p_split/tasks/t_split/evals/e_split/eval_config/{scorer.id}/run_config/rc_split/results"
+        visible = await api.get(
+            results_path,
+            params={"split": "train"},
+            headers={"X-Kiln-Role": "tuner_plan"},
+        )
+        assert (
+            visible.status_code == 200
+            and visible.json()["results"][0]["output"] == "42"
+        ), visible.text
+        await registry.delete(job_id)
+        assert (await api.get(base + "/trace_text", headers=headers)).status_code == 403
+
+        partial = await api.get(
+            results_path,
+            params={"split": "train"},
+            headers={"X-Kiln-Role": "tuner_plan"},
+        )
+        assert partial.status_code == 200, partial.text
+        [row] = partial.json()["results"]
+        assert row["eval_run"]["scores"] == {"accuracy": 1}
+        assert (
+            row["input"] == item.input
+            and row["output"] is None
+            and row["task_run_trace"] is None
+        )
+        assert (
+            row["eval_run"]["output"] is None
+            and row["eval_run"]["task_run_trace"] is None
+        )

@@ -383,7 +383,7 @@ def build_parser() -> _Parser:
         "--agent-connection",
         choices=("gateway", "kiln-mcp"),
         default="gateway",
-        help="use the gateway baseline or a local Kiln server's role-bound MCP job connections",
+        help="use the gateway baseline or a local Kiln server's shared tuner role endpoints",
     )
     parser.add_argument(
         "--agent-cli",
@@ -642,6 +642,8 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
     # Before the start: a bad agent command or role is a typing error, so it
     # stops at once, not after every question and every Kiln check. `_run`
     # checks the same again, on the answers that the start gives.
+    if args.agent_connection == "kiln-mcp" and args.experimental_eval_building:
+        parser.error("--experimental-eval-building requires --agent-connection gateway")
     try:
         command = parse_agent_cli(args.agent_cli)
         if args.agent_connection == "kiln-mcp" and command.options:
@@ -1378,6 +1380,7 @@ def build_ctx(
         noise_check_items=noise_check_items,
         model_preflight=model_preflight,
         eval_building=eval_building,
+        shared_tuner_roles=candidate_run is not None,
         opening_screen=True,
         objective=objective,
         model_policy=model_policy,
@@ -1598,9 +1601,11 @@ async def _run(
             raise PreflightError(
                 f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install this CLI or give its full executable path."
             )
-        candidate = await CandidateRun.discover(
-            target, args.max_concurrent_evals or None, args.experimental_eval_building
-        )
+        if args.experimental_eval_building:
+            raise PreflightError(
+                "--experimental-eval-building requires --agent-connection gateway"
+            )
+        candidate = await CandidateRun.discover(target)
         agents_dir = state.agents
     else:
         try:

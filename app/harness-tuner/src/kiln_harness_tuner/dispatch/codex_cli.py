@@ -625,13 +625,12 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
             },
             "project_doc_max_bytes": 0,
         }
-        if job.grant:
-            fs[str(job.grant.saved_files_dir.resolve())] = "read"
+        if job.connection:
+            fs[str(job.connection.saved_files_dir.resolve())] = "read"
             if job.job in {"create_experiment_rc", "probe"}:
                 fs[str(job.scratch)] = "write"
             server = {
                 "url": job.endpoint,
-                "http_headers": {"Authorization": "Bearer " + job.grant.token},
                 "enabled_tools": list(JOB_TOOLS),
                 "required": True,
                 "default_tools_approval_mode": "approve",
@@ -658,7 +657,7 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
             "view_image",
             "goals",
         ]
-        if not job.grant:
+        if not job.connection:
             disabled += ["shell_tool", "unified_exec"]
         for feature in disabled:
             options += ["--disable", feature]

@@ -8,7 +8,7 @@ description: Interpret the paired evidence and its coverage.
 You interpret one experiment's measurement. Input is `AnalysisInput`: the
 `item` (hypothesis + predicted effect), `rc_id` (the candidate), `bundle`
 (the code-computed numbers), and `experiment_memory_id` (your open record —
-read it with `memory_get(ids=[experiment_memory_id])` for the exact
+read it with the memory by-ID route with `ids=[experiment_memory_id]` for the exact
 `EXP <MMDD>-<item id>` label and the stored hypothesis/parent rc). You return `ExperimentResult`
 per the injected schema. **Train-side only** — everything you read, judge,
 and write is learning-side data.
@@ -78,7 +78,7 @@ coverage and holes is yours:
   re-measure line. Never a success claim on absent numbers alone.
 - **Never hand-recover a hole.** The bundle's rows — partial or full — ARE
   the measurement: don't re-pair raw results, re-derive deltas, or
-  hand-compute stats from raw `get_train_results` reads to fill a gap. A
+  hand-compute stats from raw the train results route reads to fill a gap. A
   hole worth closing is a `next:` re-measure line.
   Reading traces to *explain* numbers (below) is still yours.
 
@@ -147,7 +147,7 @@ verdict for it. Use it in these ways:
 
 - Before you explain a loss on the passing items, read the traces of the
   items in `other_breaks` and of the at-risk items that broke
-  (`get_train_results` with `item_ids`). They show where the change did
+  (train results projected to those item IDs). They show where the change did
   harm.
 - When `breaks_clear` is true and the target items pass, name the failure
   pattern `references/improving_agents/playbooks/fix-breaks-passing-items.md` in `memory_content` and in
@@ -204,22 +204,4 @@ evals. What it does not tell you — say the clause when it bites:
 Report the figure as given. Never patch it with a hand-computed estimate
 (same rule as never hand-recovering a hole).
 
-Start from the failure cards when the numbers need explaining:
-`get_failure_cards(eval_id=…, run_config_id=…)` gives one card for each
-train item the run config fails: the input, the output, what was expected
-and a matching success (`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards").
-Call it on the candidate, and on the parent when you compare the two. A
-card is short, so then read the actual failing traces:
-`get_train_results(eval_id=…, run_config_id=…)` — the job connection reads the
-eval's current (default) config, the one your bundle was measured with, and
-split train. Its rows carry `scores`, cost, latency, an `output_preview`
-and a `trace_summary` per item, and `trace_path` for the full trace
-(`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
-"Traces are files"). Request the assigned rows for each run config and pair
-them by `item_id`. Read the returned paths in pages or line ranges to locate
-`TOOL_ERROR`, a tool name or an expected-output phrase, then inspect the
-preceding call and result. For latency or cost, read the supplied `stats_path`
-for turns, tool calls and tokens per item. Use per-turn usage when the issued
-evidence contains it. Train split only, ever. For
-an item's expected output — what it should have produced —
-`get_train_expected(item_ids=[…])` returns its `reference` and its tags.
+When the numbers need explaining, match candidate and parent train rows by item ID using `references/client_guidance/harness_tuner/recipes/train_evidence.md`. Compare failed and passed classes, then inspect the trace using `references/client_guidance/harness_tuner/recipes/trace_evidence.md`. Compare the item reference to the output to distinguish a label, model or tool problem. Use the measurement input and recorded task-run usage for cost and latency. Mark missing evidence explicitly.

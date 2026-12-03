@@ -3874,6 +3874,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/skills/from_bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Skill From Bundle
+         * @description Create a project skill from supplied UTF-8 text files. Include SKILL.md
+         *     with a name, description and body. Optional resources go under references/
+         *     and assets/. Each file may contain up to 4 MiB, and all files together up
+         *     to 25 MiB. Attach the returned tool_id to a run configuration.
+         */
+        post: operations["create_skill_from_bundle_api_projects__project_id__skills_from_bundle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/skills/{skill_id}/files": {
         parameters: {
             query?: never;
@@ -10858,7 +10881,6 @@ export interface components {
             default_url_path: string;
             /** Roles */
             roles: components["schemas"]["McpRoleInfo"][];
-            tuner_jobs?: components["schemas"]["TunerJobInfo"] | null;
         };
         /** McpRoleInfo */
         McpRoleInfo: {
@@ -13930,6 +13952,18 @@ export interface components {
              */
             files: components["schemas"]["SkillFileEntry"][];
         };
+        /** SkillFromBundleRequest */
+        SkillFromBundleRequest: {
+            /**
+             * Files
+             * @description UTF-8 file contents by relative path, including SKILL.md.
+             */
+            files: {
+                [key: string]: string;
+            };
+            /** @description Why this skill exists and what it was derived from. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+        };
         /** SkillFromFolderRequest */
         SkillFromFolderRequest: {
             /**
@@ -15733,16 +15767,6 @@ export interface components {
             name: string;
             /** Arguments */
             arguments: string;
-        };
-        /** TunerJobInfo */
-        TunerJobInfo: {
-            /**
-             * Version
-             * @default 1
-             */
-            version: number;
-            /** Control Socket */
-            control_socket: string;
         };
         /**
          * TurnMode
@@ -23929,6 +23953,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SkillFromFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFromFolderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_skill_from_bundle_api_projects__project_id__skills_from_bundle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillFromBundleRequest"];
             };
         };
         responses: {

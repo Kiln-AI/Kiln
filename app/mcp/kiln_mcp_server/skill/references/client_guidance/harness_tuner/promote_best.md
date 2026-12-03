@@ -15,13 +15,13 @@ Read `references/client_guidance/harness_tuner/api_calls.md` before making a job
 
 ## Example call
 
-Read the aggregate validation tables already prepared by trusted code.
+If necessary, resolve a candidate name from the task configurations. The trusted input already contains the gate tables. Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md`.
 
 ```json
-{"method": "POST", "url_path": "/api/harness_tuner/actions/get_val_summary", "body": {}}
+{"method": "GET", "url_path": "/api/projects/project_example/tasks/task_example/run_configs", "jq_filter": "map({id,name})"}
 ```
 
-Compare the candidate tables assembled for the gate. Read the note when no candidate is available. Response body fields: `candidates`, `note`.
+Decide from the supplied paired aggregate evidence. Looking up names adds no measurement.
 
 ## Detailed procedures
 

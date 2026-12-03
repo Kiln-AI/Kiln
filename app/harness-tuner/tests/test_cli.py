@@ -2074,14 +2074,21 @@ class TestSigterm:
         assert "harness-tuner: interrupted (SIGHUP)" in capsys.readouterr().err
 
 
+def test_shared_role_rejects_eval_building_before_startup(capsys):
+    with pytest.raises(SystemExit):
+        main(["--agent-connection", "kiln-mcp", "--experimental-eval-building"])
+    assert (
+        "--experimental-eval-building requires --agent-connection gateway"
+        in capsys.readouterr().err
+    )
+
+
 @pytest.mark.parametrize("command", ["claude -p", "codex exec", "opencode run"])
 def test_candidate_start_skips_gateway_and_local_skills(
     monkeypatch, state_dir, command
 ):
-    async def discover(target, concurrency, eval_building):
-        return kiln_harness_tuner.cli.CandidateRun(
-            Path("/unused.sock"), target, concurrency, eval_building
-        )
+    async def discover(target):
+        return kiln_harness_tuner.cli.CandidateRun(target, {})
 
     async def run(ctx, *_):
         assert ctx.dispatch._candidate_run is not None

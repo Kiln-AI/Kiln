@@ -17,7 +17,7 @@ skill): the `baseline` record (allowed here — exit-time, human-facing; the
 current rc id is its `rc_<id>` tag, the promotion chain is its content), the
 `val` record (also allowed here, and the **only** place promotion val
 summaries live — its overview is generic by design, so hydrate the content
-with `memory_get(ids=[…])`;
+with the memory by-ID route with `ids=[…]`;
 label its numbers val-grade in the report), `issue` records
 (what got `FIXED:`/`WONT_FIX:`/reopened), `OPEN:` constraint records (open
 unknowns + unconfirmed assumptions), and experiment records for detail the

@@ -2,9 +2,7 @@
 
 These rules apply if you have the `call_kiln_api` tool. If you do not, you need not read them.
 
-The catalog describes the public Kiln API. The MCP connection supplies the role Kiln uses for authorization (`X-Kiln-Role`). There is no headers argument. On public eval-result reads that require a split, pass it in `query_params`, e.g. `{"split":"train"}`. The endpoint checks the role for that split.
-
-For a bound Harness Tuner job, follow `references/client_guidance/harness_tuner/api_calls.md` for the granted methods, request and response schemas, and filtering. These jobs select training rows or validation aggregates by operation and accept no query parameters. For large reads, choose a smaller page, select the fields you need with jq, or inspect a saved response with the job's permitted file reader.
+The catalog describes the public Kiln API. A candidate Harness Tuner job also reads the private operations described by its assigned procedure. A job may call only the operations in its grant.
 
 `call_kiln_api` takes `method`, `url_path`, and optionally `body`, `query_params`, `jq_filter`, `body_limit` and `save_to_tmpfile`.
 
@@ -13,7 +11,7 @@ For a bound Harness Tuner job, follow `references/client_guidance/harness_tuner/
 - **`method` and `url_path` are the two things you look up.** Take them from the catalogue row exactly as printed, substituting ids inline: `call_kiln_api(method="GET", url_path="/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"exclude_eval_sets": ["val", "test"]})`.
 - **Query arguments go in `query_params`**, never as `?key=value` in `url_path`: `call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"limit": 50, "exclude_eval_sets": ["val", "test"]})`. App links in your reply still use `?` normally.
 - **`body` is the request body**, a dict shaped by the endpoint doc. Do not guess a body from an endpoint's name.
-- **`jq_filter` applies to the successful response body** before it is wrapped with `status_code` or saved. Public and job-bound connections accept ordinary jq. On a tuner job the filter sees only the fields and rows its grant permits.
+- **`jq_filter` is raw jq** applied to the response — see below.
 - **A non-2xx answer is data.** A result with a `status_code` of 400 or more is the API's own error. Read the body and act on it; it is not a failure of the tool. A 403 that names the role or begins `Refused:` is final for that request. Follow its alternative and `references/knowledge/train_val_test.md`. Do not retry the same call or seek the withheld data through another route.
 - **An event stream that ends does not mean the work succeeded.** A streaming endpoint returns when its stream ends. Then read the status of the job or the resource, and its errors.
 

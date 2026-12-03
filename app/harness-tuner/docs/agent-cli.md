@@ -645,10 +645,12 @@ What else differs:
 
 The default connection is `gateway`. Select `--agent-connection kiln-mcp` for a
 comparison run against a local Kiln server with the candidate implementation.
-Start that server with `KILN_ENABLE_TUNER_JOB_CONNECTIONS=true make dev` from
-the Kiln repository. It advertises the protocol version and a private control
-socket at `GET /api/mcp/info`. The tuner and server must run under the same
-local user. Startup checks the role files and tools before the model preflight.
+Start the server with `make dev` from the Kiln repository. The tuner reads
+the shared role URLs and their saved-file directories from `GET /api/mcp/info`.
+It chooses the role in code before each agent session. The agent reads its
+procedure with `kiln_skill` and calls the standard routes with `call_kiln_api`.
+The candidate supports existing evals and owner-trusted Python. To use
+`--experimental-eval-building`, select the gateway.
 
 For a no-spend test of your installed clients, run this from the Kiln checkout.
 It runs a temporary loopback MCP server and a model fixture. It checks an
@@ -662,8 +664,8 @@ uv run --package kiln-harness-tuner python app/harness-tuner/tests/packaging/smo
 The desktop integration test boots a real local server with a temporary
 project. Each installed client uses a deterministic loopback model, reads its
 role through the actual Kiln tool, fetches the assigned task and submits a
-request outside its grant. The test checks the server's receipts and reuses
-each revoked bearer to verify that Kiln refuses it.
+request outside its role. The test checks the calls observed in the CLI's
+structured output, including a successful procedure read and a refused request.
 
 ```
 KILN_TEST_INSTALLED_JOB_CLIS=1 uv run python -m pytest -q app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py
@@ -691,9 +693,12 @@ provider into the temporary job directory. The selected model must work with
 that client's available sign-in; an authentication or configuration failure
 stops the candidate run.
 
-Each agent session gets a fresh directory and grant. Repair and resume rounds
-keep both. The builder and probe can edit their own scratch. Other connected
-jobs can read their own saved answers. The preflight, every tool-using job and
+Each session gets a fresh working directory. Repair and resume rounds reuse
+that directory and role. A builder and a probe connect to `/mcp/tuner_build`.
+The planner and analyst use `/mcp/tuner_plan`. Baseline review, eval description
+and preflight use `/mcp/tuner_review`. Promotion and reporting use
+`/mcp/tuner_val`. Each connected agent can read its role's saved responses.
+Only the builder and probe can write to their own scratch. The preflight, every tool-using job and
 the two offline reviews use the canonical procedures. Trusted preflight reads
 the two offline procedures and includes their text in the review prompts.
 Offline Codex 0.162.1 advertises `request_user_input` but refuses it in

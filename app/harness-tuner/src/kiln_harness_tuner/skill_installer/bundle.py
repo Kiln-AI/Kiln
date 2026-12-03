@@ -31,10 +31,8 @@ import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 import yaml
-from typing_extensions import TypedDict
 
 # Kiln basemodel.py ports (FORBIDDEN_CHARS_REGEX + string_to_valid_name).
 _FORBIDDEN_CHARS_REGEX = r"[/\\?%*:|\"<>.,;=\n]"
@@ -45,24 +43,6 @@ MAX_BUNDLE_BYTES = 2 * 1024 * 1024
 
 _ALLOWED_ROOT_DIRS = ("references", "assets")
 _MINT_ATTEMPTS = 100
-
-
-class BundleError(TypedDict):
-    ok: Literal[False]
-    errors: list[str]
-
-
-class InstalledBundle(TypedDict):
-    ok: Literal[True]
-    skill_id: str
-    skill_name: str
-    tool_id: str
-
-
-class ExportedBundle(TypedDict):
-    ok: Literal[True]
-    path: str
-    files: list[str]
 
 
 class InstallError(RuntimeError):
@@ -327,7 +307,7 @@ def install_bundle(
     project_path: Path,
     provenance_notes: str,
     derived_from_ids: list[str],
-) -> InstalledBundle | BundleError:
+) -> dict:
     """Validate → stage → atomic rename. Returns `{"ok": True, skill_id,
     skill_name, tool_id}` or `{"ok": False, "errors": [...]}` — never raises
     for agent-fixable problems, and a rejected bundle writes nothing."""
@@ -336,7 +316,7 @@ def install_bundle(
         bundle_path, scratch_root, skills_dir, provenance_notes, derived_from_ids
     )
     if errors:
-        return BundleError(ok=False, errors=errors)
+        return {"ok": False, "errors": errors}
 
     bundle_real = bundle_path.resolve()
     raw = (bundle_real / "SKILL.md").read_text(encoding="utf-8")
@@ -383,14 +363,14 @@ def install_bundle(
         os.rename(staging, dest)
     except Exception as exc:
         shutil.rmtree(staging, ignore_errors=True)
-        return BundleError(ok=False, errors=[f"install failed: {exc}"])
+        return {"ok": False, "errors": [f"install failed: {exc}"]}
 
-    return InstalledBundle(
-        ok=True,
-        skill_id=skill_id,
-        skill_name=name,
-        tool_id=f"kiln_tool::skill::{skill_id}",
-    )
+    return {
+        "ok": True,
+        "skill_id": skill_id,
+        "skill_name": name,
+        "tool_id": f"kiln_tool::skill::{skill_id}",
+    }
 
 
 def sweep_staging(project_path: Path) -> int:
@@ -427,7 +407,7 @@ EXPORT_MAX_BYTES = 4 * 1024 * 1024
 
 def export_bundle(
     skill_id: str, dest_path: Path, scratch_root: Path, project_path: Path
-) -> ExportedBundle | BundleError:
+) -> dict:
     """Copy an installed skill's `SKILL.md`, `references/` and `assets/` into
     a NEW directory inside the scratch tree. The project tree is
     read-denied to agents — it also holds every split's eval inputs and
@@ -438,10 +418,10 @@ def export_bundle(
     Returns `{"ok": True, "path", "files"}` or `{"ok": False, "errors"}`."""
     errors: list[str] = []
     if not isinstance(skill_id, str) or not re.fullmatch(r"[0-9A-Za-z_-]+", skill_id):
-        return BundleError(ok=False, errors=["skill_id must be a bare skill id"])
+        return {"ok": False, "errors": ["skill_id must be a bare skill id"]}
     source = installed_skill_dir(project_path / "skills", skill_id)
     if source is None:
-        return BundleError(ok=False, errors=[f"no installed skill with id {skill_id}"])
+        return {"ok": False, "errors": [f"no installed skill with id {skill_id}"]}
     scratch_real = scratch_root.resolve()
     dest = dest_path.resolve() if dest_path.is_absolute() else dest_path
     if (
@@ -470,7 +450,7 @@ def export_bundle(
     if not (source / "SKILL.md").is_file():
         errors.append("the installed skill has no SKILL.md")
     if errors:
-        return BundleError(ok=False, errors=errors)
+        return {"ok": False, "errors": errors}
     files: list[str] = []
     for path in wanted:
         relative = path.relative_to(source)
@@ -481,4 +461,4 @@ def export_bundle(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
         files.append(str(relative))
-    return ExportedBundle(ok=True, path=str(dest), files=files)
+    return {"ok": True, "path": str(dest), "files": files}

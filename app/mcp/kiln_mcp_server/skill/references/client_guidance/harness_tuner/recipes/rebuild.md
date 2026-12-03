@@ -7,25 +7,8 @@ description: Handle train labels, copied text, growth and dangling references.
 
 ## Train labels, and what you may not copy from them
 
-`get_failure_cards` gives one card for each train item a run config
-fails on an eval: the input, the output, what was expected, a matching
-success and, when a reader left one, a note on the step that lost it
-(`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards"). Call it with the item's
-`target_items` as `item_ids` to see what the arm is built to fix.
-`get_train_expected` returns a train item's expected output (the eval
-input's `reference`, what a code eval compares against) and its tags. Read
-it beside `get_train_results` to see what a failing item should have
-produced — that is how you find the rule the model misses.
-Read each issued `trace_path` in pages or line ranges. Look for `TOOL_ERROR`
-or the relevant tool name and inspect the surrounding call and result.
-For a speed or cost lever, read the returned `stats_path` when supplied
-for turns, calls by tool, tokens and the largest tool
-results per item. Write the RULE
-into the prompt, a skill, a code tool or an input transform's template,
-never the value: no train item's
-id, number, sentence or expected value, in any of the four. Code searches
-every build for exact copies of those before the train measurement, and a
-copy is a leak (next section). An example in your text uses invented values.
+Read the supplied findings and target item IDs. Use `references/client_guidance/harness_tuner/recipes/train_evidence.md` to compare inputs, actual outputs, references and permitted traces. Identify the rule the model missed or the failing tool decision. Use measured usage for cost and speed hypotheses. Keep the observed examples separate from the general rule you write.
+
 
 ## Text you add
 

@@ -156,7 +156,7 @@ uv run harness-tuner --help
 The last command prints the usage block. A failure here is almost always
 section 1: an interpreter below the floor, or `uv` not on `PATH`.
 
-Gateway runs load bundled agent files from the tuner package. For a Kiln MCP comparison, start the development server with tuner job connections enabled. The agents then read their role files from Kiln with `kiln_skill`. See [Compare the gateway and Kiln MCP](agent-cli.md#compare-the-gateway-and-kiln-mcp) for setup and verification.
+Gateway runs load bundled agent files from the tuner package. For a Kiln MCP comparison, start the local Kiln development server. The agents then read their role files from Kiln with `kiln_skill`. See [Compare the gateway and Kiln MCP](agent-cli.md#compare-the-gateway-and-kiln-mcp) for setup and verification.
 
 ## 3. A running Kiln studio server
 

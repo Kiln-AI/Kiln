@@ -1,10 +1,26 @@
 import asyncio
+import hashlib
+import json
 from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends, HTTPException, Request
-from kiln_ai.datamodel import Project, Task
+from kiln_ai.adapters.prompt_builders import (
+    BasePromptBuilder,
+    FineTunePromptBuilder,
+    MultiShotPromptBuilder,
+    PromptAccessError,
+    SavedPromptBuilder,
+    TaskRunConfigPromptBuilder,
+    prompt_builder_from_id,
+)
+from kiln_ai.datamodel import Project, PromptGenerators, Task, TaskRun
+from kiln_ai.datamodel.prompt import BasePrompt
 from kiln_ai.datamodel.rag import RagConfig
+from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 
 from kiln_server.access import messages
@@ -16,10 +32,92 @@ if TYPE_CHECKING:
     from kiln_ai.adapters.vector_store.base_vector_store_adapter import SearchResult
 
 
+@dataclass(frozen=True)
+class SubjectAccessFactory:
+    """Each retrieval keeps its own corpus. Nested tools and queued evals inherit the role."""
+
+    role: Role
+    prompts: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
+    retrievals: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
+
+    def __call__(self) -> "EvalAccess":
+        return EvalAccess(self.role, observed=self.prompts, retrievals=self.retrievals)
+
+    def sources_still_visible(self) -> bool:
+        try:
+            for path, prompt_id, fingerprint in self.prompts:
+                task = Task.load_from_file(path, readonly=True)
+                if fingerprint != _prompt_fingerprint(
+                    prompt_builder_from_id(prompt_id, task)
+                ):
+                    return False
+            for project_path, config_id, expected in self.retrievals:
+                project = Project.load_from_file(project_path, readonly=True)
+                config = RagConfig.from_id_and_parent_path(
+                    config_id, project.path, readonly=True
+                )
+                if (
+                    config is None
+                    or _corpus_fingerprint(
+                        checked_retrieval_corpus(
+                            project, config, self.role.withheld_item_splits
+                        )
+                    )
+                    != expected
+                ):
+                    return False
+        except Exception:
+            return False
+        return True
+
+
+def _corpus_fingerprint(corpus: CheckedCorpus | None) -> str:
+    if corpus is None:
+        return ""
+    digest = hashlib.sha256()
+    for group in (
+        sorted(sorted(parts) for parts in corpus.withheld_inputs),
+        sorted(corpus.texts_by_document.items()),
+    ):
+        for item in group:
+            digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+            digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def _prompt_fingerprint(builder: BasePromptBuilder) -> str:
+    content = json.dumps(
+        [builder.build_base_prompt(), builder.chain_of_thought_prompt()],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+_DATASET_GENERATORS = frozenset(
+    {
+        PromptGenerators.FEW_SHOT,
+        PromptGenerators.MULTI_SHOT,
+        PromptGenerators.REPAIRS,
+        PromptGenerators.FEW_SHOT_CHAIN_OF_THOUGHT,
+        PromptGenerators.MULTI_SHOT_CHAIN_OF_THOUGHT,
+    }
+)
+
+
 class EvalAccess:
     """The caller's split filters, shared by the reads within one request."""
 
-    def __init__(self, role: Role):
+    def __init__(
+        self,
+        role: Role,
+        *,
+        checked_drive: Callable[[Task, TaskRun, Role], bool] | None = None,
+        observed: set[tuple[Path, str, str]] | None = None,
+        retrievals: set[tuple[Path, str, str]] | None = None,
+    ):
+        self._checked_drive = checked_drive
+        self._observed = observed
+        self._retrievals = retrievals
         self._role = role
         self._corpus: CheckedCorpus | None = None
         self._filters: dict[str | None, WithheldItems] = {}
@@ -35,6 +133,125 @@ class EvalAccess:
             )
         return self._filters[task.id]
 
+    @property
+    def protects_subject_evidence(self) -> bool:
+        return self._role.protect_subject_evidence
+
+    def constrain_prompt(
+        self, prompt_id: str, builder: BasePromptBuilder, *, for_subject: bool
+    ) -> None:
+        task = builder.task
+        if isinstance(builder, MultiShotPromptBuilder):
+            withheld = self._withheld(task)
+            builder.example_runs = [
+                run
+                for run in task.runs(readonly=True)
+                if run.eval_source is None and not withheld.contains(task, run)
+            ]
+        elif isinstance(builder, FineTunePromptBuilder):
+            raise PromptAccessError(
+                "The source examples in this fine-tune prompt cannot be verified."
+            )
+        elif isinstance(builder, (SavedPromptBuilder, TaskRunConfigPromptBuilder)):
+            frozen = isinstance(builder, TaskRunConfigPromptBuilder)
+            prompt = (
+                builder.frozen_prompt
+                if isinstance(builder, TaskRunConfigPromptBuilder)
+                else builder.prompt_model
+            )
+            if not self.stored_prompt_visible(task, prompt, frozen=frozen):
+                raise PromptAccessError(
+                    "This stored prompt can contain held-out examples."
+                )
+
+        if for_subject and task.path and self._observed is not None:
+            self._observed.add((task.path, prompt_id, _prompt_fingerprint(builder)))
+
+    def stored_prompt_visible(
+        self, task: Task, prompt: BasePrompt, *, frozen: bool
+    ) -> bool:
+        if not self.protects_subject_evidence:
+            return True
+        generator = prompt.generator_id
+        if (generator or "").startswith("fine_tune_prompt::"):
+            return False
+        if generator is None and frozen:
+            generator = (
+                PromptGenerators.SIMPLE
+                if prompt.chain_of_thought_instructions is None
+                else PromptGenerators.SIMPLE_CHAIN_OF_THOUGHT
+            )
+        elif generator not in _DATASET_GENERATORS:
+            return True
+        try:
+            builder = prompt_builder_from_id(generator, task)
+            return (builder.build_base_prompt(), builder.chain_of_thought_prompt()) == (
+                prompt.prompt,
+                prompt.chain_of_thought_instructions,
+            )
+        except Exception:
+            return False
+
+    def visible_config(self, task: Task, config: TaskRunConfig) -> TaskRunConfig:
+        if config.prompt and not self.stored_prompt_visible(
+            task, config.prompt, frozen=True
+        ):
+            return config.model_copy(update={"prompt": None})
+        return config
+
+    def require_historical_config(
+        self, task: Task, config: TaskRunConfig | None, traces: Sequence[str | None]
+    ) -> None:
+        """Stored subjects may predate split-aware prompt and retrieval checks."""
+        if not self.protects_subject_evidence:
+            return
+        props = config.run_config_properties if config else None
+        if isinstance(props, KilnAgentRunConfigProperties):
+            if props.prompt_id not in _DATASET_GENERATORS:
+                try:
+                    prompt_builder_from_id(props.prompt_id, task)
+                except PromptAccessError:
+                    raise HTTPException(
+                        403, "Cannot verify the stored subject prompt."
+                    ) from None
+                if (
+                    not props.tools_config
+                    or not props.tools_config.tools
+                    or all(_tool_free_trace(t) for t in traces)
+                ):
+                    return
+        project = task.parent_project()
+        if project and all(
+            not (withheld.runs or withheld.inputs)
+            for candidate in project.tasks(readonly=True)
+            for withheld in [self._withheld(candidate)]
+        ):
+            return
+        raise HTTPException(
+            403,
+            "The sources used by this stored subject cannot be verified against held-out data.",
+        )
+
+    def require_run_evidence(
+        self, task: Task, run: TaskRun, config: TaskRunConfig | None = None
+    ) -> None:
+        if not self.protects_subject_evidence:
+            return
+        if self._checked_drive and self._checked_drive(task, run, self._role):
+            return
+        source = run.output.source
+        config_id = source.run_config_id if source else None
+        if not config_id and run.eval_source is None and not run.trace:
+            return
+        config = config or (
+            TaskRunConfig.from_id_and_parent_path(config_id, task.path, readonly=True)
+            if config_id
+            else None
+        )
+        self.require_historical_config(
+            task, config, [json.dumps(run.trace) if run.trace else None]
+        )
+
     async def require_safe_retrieval(
         self, project: Project, rag_config: RagConfig
     ) -> None:
@@ -45,6 +262,9 @@ class EvalAccess:
             self._corpus = await to_thread_retrying_torn_read(
                 lambda: checked_retrieval_corpus(project, rag_config, splits)
             )
+            if self._retrievals is not None and project.path and rag_config.id:
+                fingerprint = await asyncio.to_thread(_corpus_fingerprint, self._corpus)
+                self._retrievals.add((project.path, rag_config.id, fingerprint))
         except Exception:
             # A validation or read error can quote protected text from the project.
             raise HTTPException(403, messages.retrieval()) from None
@@ -74,11 +294,16 @@ class EvalAccess:
         if split in self._role.withheld_number_splits:
             raise HTTPException(403, messages.numbers(self._role, split))
 
+    def item_visible(self, task: Task, item: ItemRef) -> bool:
+        return not self.withholds_item_data or not self._withheld(task).contains(
+            task, item
+        )
+
     def require_item(self, task: Task | Callable[[], Task], item: ItemRef) -> None:
         if not self._role.withheld_item_splits:
             return
         task = task() if callable(task) else task
-        if self._withheld(task).contains(task, item):
+        if not self.item_visible(task, item):
             kind, item_id = (
                 item if isinstance(item, tuple) else (type(item).__name__, item.id)
             )
@@ -118,8 +343,32 @@ class EvalAccess:
             raise HTTPException(403, messages.unwritable_tag(min(protected), memory_id))
 
 
+def _tool_free_trace(trace: str | None) -> bool:
+    if not trace:
+        return False
+    try:
+        messages = json.loads(trace)
+    except ValueError:
+        return False
+    return (
+        isinstance(messages, list)
+        and bool(messages)
+        and any(isinstance(m, dict) and m.get("role") == "assistant" for m in messages)
+        and all(
+            isinstance(m, dict)
+            and m.get("role") in {"user", "assistant", "system", "developer"}
+            and not m.get("tool_calls")
+            and not m.get("function_call")
+            for m in messages
+        )
+    )
+
+
 async def eval_access(request: Request) -> EvalAccess:
-    return EvalAccess(getattr(request.state, "role", NO_ROLE))
+    return EvalAccess(
+        getattr(request.state, "role", NO_ROLE),
+        checked_drive=getattr(request.app.state, "verified_eval_drive", None),
+    )
 
 
 EvalAccessDep = Annotated[EvalAccess, Depends(eval_access)]

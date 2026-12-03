@@ -31,43 +31,7 @@ suffixes decide how a win may be reused: see Merge timing), project-scope
 `external_defects` lists the open defect records: see "Defects outside the
 harness" below before you choose target items.
 
-**Start from the failure cards. Never plan from a score alone.** Call
-`get_failure_cards` on the baseline for each eval you plan against
-(`references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards"). A card gives, for one
-failing train item: the input, the output, what was expected, a matching
-success (an item of the same kind that the baseline passes), and, when a
-reader left a note, the step that lost the item (`lost_at`) and the kind
-of the failure (`failure_kind`, `failure_pattern`). The page's `kinds`
-counts the failing items by kind, with `unread` for the items that no one
-has read. Use the cards this way:
-
-- Group the failing items by what the cards show: the same expected
-  output, the same kind of failure, the same step.
-- Compare a failing item with its matching success. What the two inputs
-  share is not the cause. Look for what is different.
-- A card with `failure_kind` other than `config` does not get a fix arm
-  ("Only config failures become fix arms" below).
-- A note with a `read_on_run_config_id` that is not the baseline is about
-  the same item on another run config. Check it against the baseline's
-  trace before you plan on it.
-- Put the items that an arm is built to fix in its `target_items`.
-- A card's matching success passes on the baseline and is of the same
-  kind as the failing item. When the change could break it, name it in the
-  arm's `at_risk_items`.
-
-**Then read the failing traces, not only the prompt.** A card is short.
-For the items you plan an arm on, and for each group of `unread` items
-that you plan on, read the trace. Each card has a `trace_path`, and
-`get_train_results` on the baseline gives each train row's scores and a
-`trace_path`. Read the issued trace in pages or line ranges
-(`references/client_guidance/harness_tuner/recipes/trace_evidence.md`,
-"Traces are files"). Look for `TOOL_ERROR`, a tool name or a phrase from the
-expected output. Read the lines around the event. Name the decision point you
-saw in the trace in your hypothesis. For each failing item whose trace you
-read, return a note in `failure_notes` (Returning the plan): the next
-planner then gets it on the card and does not read the trace again. For a speed or cost arm, use the returned `stats_path` first,
-when supplied, for turns, tool calls,
-tokens per item and the largest tool results. Read the relevant issued trace paths.
+**Start from matched train evidence.** Compare the baseline's failing and successful items using `references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards". Match failures to a comparable success. Read the inputs, outputs, reference and previous notes. Identify the decision that diverged. Inspect an actual trace for each targeted failure class, then record a concise observation in `failure_notes` keyed by eval, run config and item. For cost and latency use task-run usage and the supplied measurements. A missing trace limits the diagnosis.
 
 **The generality check on every arm.** Before the train
 measurement, a reviewer reads what a build added to its parent's prompt, to
@@ -99,7 +63,7 @@ candidate that copies an eval, after its val pass.
 **The input transform lever is for single-turn tasks.** An arm with
 `technique: input_transform` changes the template that renders the task
 input into the first user message (the knowledge lever
-`references/levers/input_transform.md`). `get_task` gives the task's `turn_mode`. On
+`references/levers/input_transform.md`). the task read route gives the task's `turn_mode`. On
 a multi-turn task code ends such an arm `— DEAD END (input transform: …)`
 before its build, so do not plan one there. Code also checks that the
 lever was applied: an arm that names the lever and keeps its parent's
@@ -127,13 +91,12 @@ memory list or search names one of them; a call with no scope returns EVERY
 task's records, and another task's scope is evidence from a different
 baseline and corpus. A planner that reads it can predict a magnitude this
 task cannot reach, and write levers off on dead ends that are not this
-task's. The job connection's memory operations accept only these two scopes; a
-refusal names them. Another task's history reaches you only through a
+task's. Limit your reads to these scopes. Another task's history reaches you only through a
 project-scope `lesson` someone wrote on purpose.
 
-Then read **the baseline run-config itself** (`get_run_config` with
-`baseline.rc_id`, or `list_run_configs`; its prompt text with
-`get_prompt_text`): its prompt, tools, and skills drive cost, technique, and
+Then read **the baseline run-config itself** (the run-config list filtered to the parent ID with
+`baseline.rc_id`, or the run-config list; its prompt text with
+the prompt rendering route): its prompt, tools, and skills drive cost, technique, and
 cohesion judgments — a candidate branches from this config.
 Use the builder’s available operations when selecting the lever. An arm can rewrite, split, merge, scrub or detach an attached
 skill, attach an eligible existing tool, drop a tool, or change permitted

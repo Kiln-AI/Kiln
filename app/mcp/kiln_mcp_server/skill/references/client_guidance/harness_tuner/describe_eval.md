@@ -5,7 +5,7 @@ description: Read the assigned eval's current judge and optional spec to describ
 
 # Describe an eval
 
-Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id.md` and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals.md`. These describe the underlying resources. In the job call the scoped get_eval action with {"id": "<assigned id>"} and use list_evals with {} for the collection fallback. If the individual resource is unavailable, select its exact ID from the permitted collection. A permission refusal is final. Use current_config_id and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id.md` for the judge definition. Use the get_eval_config action with the eval ID and its current_config_id. A superseded judge describes a different requirement.
+Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id.md` and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals.md`. Read the assigned eval; its current_config_id selects the judge at `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id.md`. A superseded judge describes a different requirement.
 
 When the eval names a spec, use `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_specs_spec_id.md` and the collection fallback `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_specs.md`. A missing optional spec belongs in detail. Describe the criterion from the current judge when possible.
 
@@ -15,13 +15,13 @@ Read `references/client_guidance/harness_tuner/api_calls.md` before making a job
 
 ## Example call
 
-Use the assigned eval ID and its current judge ID.
+Use the assigned eval and its current judge. Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id.md`.
 
 ```json
-{"method": "POST", "url_path": "/api/harness_tuner/actions/get_eval_config", "body": {"eval_id": "eval_example", "eval_config_id": "judge_example"}}
+{"method": "GET", "url_path": "/api/projects/project_example/tasks/task_example/evals/eval_example/eval_config/judge_example"}
 ```
 
-Read the current judge type and criteria from the returned judge. Response body fields: `config_type`, `properties`.
+Read the current judge definition and criteria.
 
 ## Detailed procedures
 
