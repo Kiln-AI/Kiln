@@ -112,7 +112,9 @@ questions it wants a person to answer later.
 An `experiment` item carries one of two kinds of **work**, and the distinction
 runs through the whole loop:
 
-- **fix work** — one hypothesis about one issue, one lever, one change.
+- **fix work** — a candidate with a primary issue, a lever and a
+  prediction. A fix can combine related changes when the hypothesis explains
+  why they work together. The experiment measures their combined effect.
 - **merge work** — a combination of wins from earlier experiments, which is
   always a promotion candidate. Dividing the problem is only useful if the
   fixes can be put back together, so merge work is where that is confirmed.
