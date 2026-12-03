@@ -2,7 +2,7 @@
 
 These rules apply if you have the `call_kiln_api` tool. If you do not, you need not read them.
 
-The catalog describes the public Kiln API. A candidate Harness Tuner job also reads the private operations described by its assigned procedure. A job may call only the operations in its grant.
+On a Kiln MCP connection, Harness Tuner agents use the same Kiln API endpoints and schema docs as other callers. Each agent’s MCP role determines which endpoints and evaluation data it can access.
 
 `call_kiln_api` takes `method`, `url_path`, and optionally `body`, `query_params`, `jq_filter`, `body_limit` and `save_to_tmpfile`.
 
