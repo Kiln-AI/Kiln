@@ -11,9 +11,17 @@ On a Kiln MCP connection, Harness Tuner agents use the same Kiln API endpoints a
 - **`method` and `url_path` are the two things you look up.** Take them from the catalogue row exactly as printed, substituting ids inline: `call_kiln_api(method="GET", url_path="/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"exclude_eval_sets": ["val", "test"]})`.
 - **Query arguments go in `query_params`**, never as `?key=value` in `url_path`: `call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs", query_params={"limit": 50, "exclude_eval_sets": ["val", "test"]})`. App links in your reply still use `?` normally.
 - **`body` is the request body**, a dict shaped by the endpoint doc. Do not guess a body from an endpoint's name.
-- **`jq_filter` is raw jq** applied to the response — see below.
+- **`jq_filter` sees the successful response body** after Kiln applies the connection's access rules. Filtering happens before the tool wraps the body with `status_code` or saves it. When `save_to_tmpfile` is true, read the returned `body_path` with a file reader allowed by your client.
 - **A non-2xx answer is data.** A result with a `status_code` of 400 or more is the API's own error. Read the body and act on it; it is not a failure of the tool. A 403 that names the role or begins `Refused:` is final for that request. Follow its alternative and `references/knowledge/train_val_test.md`. Do not retry the same call or seek the withheld data through another route.
 - **An event stream that ends does not mean the work succeeded.** A streaming endpoint returns when its stream ends. Then read the status of the job or the resource, and its errors.
+
+For example, chat and `tuner_val` can read a task's aggregate validation scores. The connection sets `X-Kiln-Role` automatically. Select the split with `query_params`, then select the score table with jq. Substitute the project and task IDs in the path.
+
+```json
+{"method":"GET","url_path":"/api/projects/{project_id}/tasks/{task_id}/eval_results_summary","query_params":{"split":"val"},"jq_filter":".scores_by_run_config_by_eval"}
+```
+
+For a 422 validation error, read `body.detail` for the field and reason. Check the endpoint's request schema before correcting the call.
 
 **Finding the endpoint:**
 
