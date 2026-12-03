@@ -24,6 +24,7 @@ import {
   unless_aborted,
   pick_target_run_config,
   plan_drive,
+  record_driven_case,
   resolved_selected_count,
   restore_turns_per_case,
   stale_case_caches,
@@ -705,6 +706,38 @@ describe("missing_slot_indices", () => {
     expect(missing_slot_indices(["a", null, "b", null])).toEqual([1, 3])
     expect(missing_slot_indices([])).toEqual([])
     expect(missing_slot_indices([null])).toEqual([0])
+  })
+})
+
+describe("record_driven_case", () => {
+  it("appends each slot once, in the order slots first drove", () => {
+    let state = { cases: [] as string[], position_of_slot: new Map() }
+    state = record_driven_case(state.cases, state.position_of_slot, 2, "c2")
+    state = record_driven_case(state.cases, state.position_of_slot, 0, "c0")
+    expect(state.cases).toEqual(["c2", "c0"])
+  })
+
+  it("a re-driven slot takes the new run in its original place", () => {
+    // A top-off re-drives slot 1, whose first conversation drove but was
+    // never judged: review grades the new run, so save must carry it.
+    let state = { cases: [] as string[], position_of_slot: new Map() }
+    for (const [slot, run] of [
+      [0, "run1_case0"],
+      [1, "run1_case1"],
+      [2, "run1_case2"],
+    ] as const) {
+      state = record_driven_case(state.cases, state.position_of_slot, slot, run)
+    }
+    const before = state
+    state = record_driven_case(
+      state.cases,
+      state.position_of_slot,
+      1,
+      "run2_case1",
+    )
+    expect(state.cases).toEqual(["run1_case0", "run2_case1", "run1_case2"])
+    // The previous list is untouched, so a nothing-driven rollback can restore it.
+    expect(before.cases).toEqual(["run1_case0", "run1_case1", "run1_case2"])
   })
 })
 

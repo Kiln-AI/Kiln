@@ -274,6 +274,28 @@ export function plan_drive<T, R>(args: {
   }
 }
 
+// Records a slot's driven case in the batch's save list, which holds each slot
+// once, in the order slots were first driven. A top-off can drive a slot again
+// (its earlier conversation drove but was never judged); the new conversation
+// is a new run, and review grades that run, so it replaces the slot's entry.
+export function record_driven_case<C>(
+  cases: C[],
+  position_of_slot: Map<number, number>,
+  slot: number,
+  driven: C,
+): { cases: C[]; position_of_slot: Map<number, number> } {
+  const position = position_of_slot.get(slot)
+  if (position !== undefined) {
+    const replaced = [...cases]
+    replaced[position] = driven
+    return { cases: replaced, position_of_slot }
+  }
+  return {
+    cases: [...cases, driven],
+    position_of_slot: new Map(position_of_slot).set(slot, cases.length),
+  }
+}
+
 // Whether the current batch was produced under the same drive settings this
 // attempt would run with. A changed judge — or, on multi-turn, a changed
 // synthetic-user model or conversation-length ceiling — forces a fresh batch

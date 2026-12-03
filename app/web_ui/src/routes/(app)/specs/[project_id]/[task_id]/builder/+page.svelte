@@ -206,6 +206,7 @@
     refine_after_drops_confirm,
     throw_if_aborted,
     plan_drive,
+    record_driven_case,
     resolved_selected_count,
     is_partial_stop,
     stale_case_caches,
@@ -1342,10 +1343,10 @@
   let batch_cases: SyntheticUserCaseWire[] | null = null
   let batch_inputs: SingleTurnItem[] | null = null
   let built_by_case: (TraceClaims | null)[] = []
-  // Slots whose conversation was successfully driven. Guards driven_cases
-  // against a duplicate append when a top-off re-drives a case that drove
-  // but failed a later stage — its case must reach save exactly once.
-  let driven_slots = new Set<number>()
+  // Each driven slot's position in driven_cases. A top-off can re-drive a
+  // case that drove but failed a later stage: its case must reach save
+  // exactly once, carrying the run the re-drive produced.
+  let driven_slots = new Map<number, number>()
   // The synthetic-user model driven_cases actually ran with, captured at
   // batch commit. Save stamps THIS onto the minted items — the live
   // su_driver picker can change after the drive (Advanced dialog), and the
@@ -2325,7 +2326,7 @@
     batch_grounding_drops = 0
     batch_inputs = null
     built_by_case = []
-    driven_slots = new Set()
+    driven_slots = new Map()
     // Calibration rounds calibrated the discarded results' judge.
     reset_calibration_state()
     generation_phase = "planning"
@@ -2480,7 +2481,7 @@
     batch_grounding_drops = 0
     batch_inputs = null
     built_by_case = []
-    driven_slots = new Set()
+    driven_slots = new Map()
     reset_pipeline_counters()
     // The loop's rounds belong to the discarded results.
     reset_calibration_state()
@@ -3105,7 +3106,7 @@
         trace_reviews = []
         selected_trace_indices = []
         driven_cases = []
-        driven_slots = new Set()
+        driven_slots = new Map()
         batch_cases = cases
         batch_grounding_drops = drive_grounding_drops
         // Salvage can drop cases upstream: the batch's slot count is what
@@ -3196,21 +3197,17 @@
           any_case_driven = true
           // This case's conversation exists on disk — it belongs in the
           // saved eval slice even if a later stage (judge/claims) fails.
-          // The slot guard keeps a case in the slice exactly once: a
-          // top-off can re-drive a case whose earlier attempt drove but
-          // never judged.
+          // A top-off can re-drive a case whose earlier attempt drove but
+          // never judged; its entry then takes the new run, the one review
+          // grades. The run id comes from the event, not the case's
+          // position: driven_cases is in event order.
           const slot = drive_plan.slot_of_stream_index[event.case_index]
-          if (slot !== undefined && !driven_slots.has(slot)) {
-            driven_slots.add(slot)
-            // The run id comes from the event, not the case's position:
-            // driven_cases is appended in event order.
-            driven_cases = [
-              ...driven_cases,
-              {
+          if (slot !== undefined) {
+            ;({ cases: driven_cases, position_of_slot: driven_slots } =
+              record_driven_case(driven_cases, driven_slots, slot, {
                 ...drive_plan.items[event.case_index],
                 leaf_run_id: event.leaf_run_id,
-              },
-            ]
+              }))
           }
           // Chains exist on disk under this batch's tag from here on —
           // record it immediately so an abort can't orphan the batch.
