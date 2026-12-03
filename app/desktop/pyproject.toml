@@ -24,6 +24,9 @@ dependencies = [
     # pygit2 1.21.0 ships OpenSSL 3.5.9.
     "pygit2>=1.21.0,<2",
     "sentry-sdk>=2.0.0",
+    # Trusts the OS certificate store (corporate and proxy root CAs). It patches
+    # `ssl` process-wide, so it belongs to the app only, never to libs/core or libs/server.
+    "truststore>=0.10.0",
 ]
 
 [tool.uv]
