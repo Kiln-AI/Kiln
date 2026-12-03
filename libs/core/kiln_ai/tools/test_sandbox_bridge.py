@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from kiln_ai.adapters.errors import KilnRunError
 from kiln_ai.datamodel.project import Project
 from kiln_ai.sandbox.worker import child_main
 from kiln_ai.tools import sandbox_bridge
@@ -36,6 +37,7 @@ from kiln_ai.tools.sandbox_bridge import (
     describe_crash,
     run_bridged_child,
 )
+from kiln_ai.utils.usage import MessageUsage
 
 REGISTRY_PATH = "kiln_ai.tools.tool_registry.tool_from_id_and_project"
 
@@ -83,6 +85,19 @@ class _FakeTool(KilnToolInterface):
 
     async def run(self, context=None, **kwargs) -> ToolCallResult:
         return self._result
+
+
+class _FailingRunTool(_FakeTool):
+    """A tool that is a model run and fails after it spent."""
+
+    async def run(self, context=None, **kwargs) -> ToolCallResult:
+        spent: MessageUsage = MessageUsage(input_tokens=7, cost=0.07)
+        raise KilnRunError(
+            message="sub-task failed",
+            partial_trace=[{"role": "assistant", "content": "x", "usage": spent}],
+            original=RuntimeError("sub-task failed"),
+            usage=spent,
+        )
 
 
 class _CollectingResponses:
@@ -529,3 +544,106 @@ class TestRunBridgedChild:
         }
         assert result.timed_out is False
         assert result.crashed is False
+
+
+class TestNestedToolServerUsage:
+    @pytest.mark.asyncio
+    async def test_sums_the_usage_tools_report_and_a_failed_run_spent(self, tmp_path):
+        project = _make_project(tmp_path)
+        paid = _FakeTool(
+            "kiln_tool::add_numbers",
+            "paid",
+            result=ToolCallResult(
+                output="42", usage=MessageUsage(input_tokens=10, cost=0.01)
+            ),
+        )
+        failing = _FailingRunTool("kiln_tool::subtract_numbers", "failing")
+        free = _FakeTool("kiln_tool::multiply_numbers", "free")
+        tools = {t._id: t for t in (paid, failing, free)}
+        server = NestedToolServer(
+            allowlist=list(tools),
+            project=project,
+            task=None,
+            context=None,
+        )
+        assert server.usage is None
+
+        with patch(REGISTRY_PATH, side_effect=lambda tool_id, *a, **k: tools[tool_id]):
+            for call_id, name in enumerate(["paid", "paid", "failing", "free"]):
+                await server.serve(
+                    {
+                        "type": "tool_call",
+                        "call_id": call_id,
+                        "tool_name": name,
+                        "arguments": {},
+                    },
+                    _CollectingResponses(),
+                )
+
+        assert server.usage is not None
+        assert server.usage.input_tokens == 27
+        assert server.usage.cost == pytest.approx(0.09)
+
+
+class _StubbornServer(NestedToolServer):
+    """Serves every request by waiting; on cancellation it keeps the bridge in
+    its grace wait until `release` is set."""
+
+    def __init__(self, tmp_path):
+        super().__init__(
+            allowlist=[], project=_make_project(tmp_path), task=None, context=None
+        )
+        self.serving = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def serve(self, msg, responses) -> None:
+        self.serving.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            await self.release.wait()
+            raise
+
+
+@pytest.mark.asyncio
+async def test_a_second_cancellation_during_the_grace_wait_still_kills_the_child(
+    tmp_path,
+):
+    server = _StubbornServer(tmp_path)
+    started: list = []
+    real_start = sandbox_bridge.start_process_with_light_main
+
+    def start_and_keep(p) -> None:
+        started.append(p)
+        real_start(p)
+
+    with patch.object(sandbox_bridge, "start_process_with_light_main", start_and_keep):
+        bridge = asyncio.create_task(
+            run_bridged_child(
+                target=child_main,
+                args=(
+                    "from kiln import tools\ndef run(x):\n    return tools.anything()\n",
+                    {"x": "a"},
+                ),
+                timeout_s=30,
+                server=server,
+            )
+        )
+        await asyncio.wait_for(server.serving.wait(), timeout=30)
+        bridge.cancel()
+        # The bridge is now in its grace wait for the call that ignores the cancel.
+        await asyncio.sleep(0.2)
+        assert not bridge.done()
+        bridge.cancel()
+        await asyncio.wait([bridge])
+
+    (child,) = started
+    try:
+        await asyncio.to_thread(child.join, 5)
+        assert child.exitcode is not None, "The sandbox child is still running"
+    finally:
+        if child.is_alive():
+            child.kill()
+            await asyncio.to_thread(child.join, 5)
+        server.release.set()
+        await asyncio.sleep(0)

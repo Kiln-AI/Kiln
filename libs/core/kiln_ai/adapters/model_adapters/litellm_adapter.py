@@ -4,7 +4,7 @@ import inspect
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Tuple
 
 import jsonschema
@@ -24,7 +24,12 @@ from openai.types.chat.chat_completion_message_tool_call_param import (
 import kiln_ai.datamodel as datamodel
 from kiln_ai.adapters.chat import ChatCompletionMessageIncludingLiteLLM
 from kiln_ai.adapters.chat.chat_formatter import chat_message_to_dict
-from kiln_ai.adapters.errors import EMPTY_RESPONSE_ERROR_MESSAGE
+from kiln_ai.adapters.errors import (
+    EMPTY_RESPONSE_ERROR_MESSAGE,
+    KilnRunError,
+    record_usage_before_cancel,
+    take_usage_before_cancel,
+)
 from kiln_ai.adapters.litellm_utils.litellm_streaming import StreamingCompletion
 from kiln_ai.adapters.litellm_utils.tool_calls import (
     MISSING_TOOL_NAME_ERROR,
@@ -48,6 +53,7 @@ from kiln_ai.adapters.model_adapters.base_adapter import (
     Usage,
 )
 from kiln_ai.adapters.model_adapters.litellm_config import LiteLlmConfig
+from kiln_ai.adapters.ollama_tools import ensure_ollama_tags_fresh
 from kiln_ai.adapters.retry_classification import is_run_ending_tool_error
 from kiln_ai.datamodel.datamodel_enums import InputType
 from kiln_ai.datamodel.json_schema import (
@@ -77,6 +83,8 @@ from kiln_ai.utils.open_ai_types import (
 
 MAX_CALLS_PER_TURN = 10
 MAX_TOOL_CALLS_PER_TURN = 100
+# OpenRouter model id suffixes that pick the provider by price or throughput
+OPENROUTER_ROUTING_SUFFIXES = (":floor", ":nitro")
 
 # Cerebras validates assistant messages strictly and rejects the reasoning fields
 # LiteLLM attaches to responses from reasoning models, so prior assistant turns are
@@ -243,6 +251,31 @@ def _validate_unmanaged_tools(tools: list[KilnToolInterface]) -> None:
 
 
 @dataclass
+class _RunRecords:
+    """Per-call latency and usage of one run, keyed by index in its messages.
+
+    Filled in place, so what was spent survives an exception or a cancellation.
+    """
+
+    latency: dict[int, int] = field(default_factory=dict)
+    usage: dict[int, MessageUsage] = field(default_factory=dict)
+    # Index of the first message this run added: earlier ones are seeded.
+    first_new_message: int = 0
+
+    def spent(
+        self, messages: list[ChatCompletionMessageIncludingLiteLLM]
+    ) -> MessageUsage:
+        """This run's model calls plus the usage its tool calls reported."""
+        total = MessageUsage()
+        for call_usage in self.usage.values():
+            total += call_usage
+        new_messages = messages[self.first_new_message :]
+        return total + MessageUsage.from_trace(
+            [m for m in new_messages if isinstance(m, dict) and m.get("role") == "tool"]
+        )
+
+
+@dataclass
 class ModelTurnResult:
     assistant_message: str
     all_messages: list[ChatCompletionMessageIncludingLiteLLM]
@@ -286,6 +319,8 @@ class LiteLlmAdapter(BaseAdapter):
         messages: list[ChatCompletionMessageIncludingLiteLLM],
         top_logprobs: int | None,
         skip_response_format: bool,
+        message_latency: dict[int, int] | None = None,
+        message_usage: dict[int, MessageUsage] | None = None,
     ) -> ModelTurnResult:
         """
         Call the model for a single top level turn: from user message to agent message.
@@ -294,15 +329,18 @@ class LiteLlmAdapter(BaseAdapter):
 
         `messages` is the caller-owned list and is mutated in place (append/extend
         only — never rebound) so the partial trace survives any exception
-        escaping this method.
+        escaping this method. `message_latency` and `message_usage`, when
+        given, are filled in place for the same reason.
         """
 
         usage = Usage()
         tool_calls_count = 0
         # Per-LLM-call latency / usage, keyed by index in the messages list.
         # Kept separate because we don't own the LiteLLM message objects.
-        message_latency: dict[int, int] = {}
-        message_usage: dict[int, MessageUsage] = {}
+        if message_latency is None:
+            message_latency = {}
+        if message_usage is None:
+            message_usage = {}
 
         while tool_calls_count < MAX_TOOL_CALLS_PER_TURN:
             completion_kwargs = await self.build_completion_kwargs(
@@ -326,6 +364,10 @@ class LiteLlmAdapter(BaseAdapter):
             usage.total_llm_latency_ms = (
                 usage.total_llm_latency_ms or 0
             ) + call_latency_ms
+            # Keyed by the index the reply takes once appended. Recorded before
+            # the reply is checked: a refused or empty reply was still paid for.
+            message_latency[len(messages)] = call_latency_ms
+            message_usage[len(messages)] = call_usage
 
             # Extract content and tool calls
             if not hasattr(response_choice, "message"):
@@ -339,8 +381,6 @@ class LiteLlmAdapter(BaseAdapter):
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
-            message_latency[len(messages) - 1] = call_latency_ms
-            message_usage[len(messages) - 1] = call_usage
 
             # Process tool calls if any
             if tool_calls and len(tool_calls) > 0:
@@ -372,8 +412,10 @@ class LiteLlmAdapter(BaseAdapter):
                     tool_call_messages,
                 ) = await self.process_tool_calls(tool_calls)
 
-                # Add tool call results to messages
                 messages.extend(tool_call_messages)
+                # A tool that called models (a sub-agent) reports that spend on
+                # its tool message; it is part of what this run cost.
+                usage += MessageUsage.from_trace(tool_call_messages)
 
                 # If task_response tool was called, we're done
                 if assistant_message_from_toolcall is not None:
@@ -419,7 +461,44 @@ class LiteLlmAdapter(BaseAdapter):
         trace_ref: list[ChatCompletionMessageParam],
         prior_trace: list[ChatCompletionMessageParam] | None = None,
     ) -> tuple[RunOutput, Usage | None]:
+        records = _RunRecords()
+        # `trace_ref` holds LiteLLM `Message` objects until it is converted.
+        messages: list[ChatCompletionMessageIncludingLiteLLM] = trace_ref  # type: ignore[assignment]
+        try:
+            return await self._run_turns(input, trace_ref, prior_trace, records)
+        except KilnRunError as e:
+            # A sub-agent's run-ending error passes through this run unchanged,
+            # so a caller that recovers from it (a code tool) counts this run too.
+            e.add_usage_before_failure(records.spent(messages))
+            raise
+        except asyncio.CancelledError as e:
+            # A caller that stopped this run (a code tool's timeout) can still
+            # count what it spent.
+            record_usage_before_cancel(e, records.spent(messages))
+            raise
+        except Exception as e:
+            # A caller (a parent run calling this one as a tool) counts what it
+            # spent; the partial trace keeps the usage of each model call.
+            raise self._run_error(
+                e,
+                lambda: (
+                    self.all_messages_to_trace(messages, records.latency, records.usage)
+                    if messages
+                    else None
+                ),
+                records.spent(messages),
+            ) from e
+
+    async def _run_turns(
+        self,
+        input: InputType,
+        trace_ref: list[ChatCompletionMessageParam],
+        prior_trace: list[ChatCompletionMessageParam] | None,
+        records: _RunRecords,
+    ) -> tuple[RunOutput, Usage | None]:
         usage = Usage()
+        message_latency = records.latency
+        message_usage = records.usage
 
         provider = self.model_provider()
         if not provider.model_id:
@@ -434,12 +513,11 @@ class LiteLlmAdapter(BaseAdapter):
         # mutations don't each need their own suppression.
         messages_internal: list[ChatCompletionMessageIncludingLiteLLM] = trace_ref  # type: ignore[assignment]
         messages_internal.extend(copy.deepcopy(chat_formatter.initial_messages()))
+        records.first_new_message = len(messages_internal)
 
         prior_output: str | None = None
         final_choice: Choices | None = None
         turns = 0
-        message_latency: dict[int, int] = {}
-        message_usage: dict[int, MessageUsage] = {}
 
         # Same loop for both fresh runs and prior_trace continuation.
         # _run_model_turn has its own internal loop for tool calls (model calls tool -> we run it -> model continues).
@@ -467,6 +545,8 @@ class LiteLlmAdapter(BaseAdapter):
                 messages_internal,
                 self.base_adapter_config.top_logprobs if turn.final_call else None,
                 skip_response_format,
+                message_latency,
+                message_usage,
             )
 
             usage += turn_result.usage
@@ -772,17 +852,24 @@ class LiteLlmAdapter(BaseAdapter):
             # OpenRouter will ignore providers that don't support the model.
             # Special cases below (like R1) can override this order.
             # allow_fallbacks is true by default, but we can override it here.
-            provider_options["order"] = [
-                "fireworks",
-                "parasail",
-                "together",
-                "deepinfra",
-                "novita",
-                "groq",
-                "amazon-bedrock",
-                "azure",
-                "nebius",
-            ]
+            # Skipped for ids with an OpenRouter routing suffix (:floor, :nitro): an
+            # explicit order would override the price/throughput sorting they ask for.
+            model_id = provider.model_id
+            has_routing_suffix = isinstance(model_id, str) and model_id.endswith(
+                OPENROUTER_ROUTING_SUFFIXES
+            )
+            if not has_routing_suffix:
+                provider_options["order"] = [
+                    "fireworks",
+                    "parasail",
+                    "together",
+                    "deepinfra",
+                    "novita",
+                    "groq",
+                    "amazon-bedrock",
+                    "azure",
+                    "nebius",
+                ]
 
         if provider.anthropic_extended_thinking and "thinking" not in extra_body:
             extra_body["thinking"] = {"type": "enabled", "budget_tokens": 4000}
@@ -888,6 +975,7 @@ class LiteLlmAdapter(BaseAdapter):
     ) -> dict[str, Any]:
         run_config = as_kiln_agent_run_config(self.run_config)
         extra_body = self.build_extra_body(provider)
+        await ensure_ollama_tags_fresh(provider.name)
 
         # Merge all parameters into a single kwargs dict for litellm
         completion_kwargs = {
@@ -1069,26 +1157,49 @@ class LiteLlmAdapter(BaseAdapter):
             else:
                 standard_tool_calls.append(tool_call)
 
+        # Rejected before any tool runs: the results would be discarded, and a
+        # paid sub-agent call would be on no record.
+        if assistant_output_from_toolcall is not None and standard_tool_calls:
+            raise RuntimeError(
+                "Model asked for impossible combination: task_response tool call and other tool calls were both provided in the same turn. This is not supported as it means the model asked us to both return task_response results (ending the turn) and run new tools calls to send back to the model. If the model makes this mistake often, try a difference structured data model like JSON schema, where this is impossible."
+            )
+
         if standard_tool_calls:
             tools_by_name = {
                 await tool.name(): tool for tool in await self._tools_for_execution()
             }
-            tool_call_response_messages = list(
-                await asyncio.gather(
-                    *(
-                        self._run_tool_call(tool_call, tools_by_name)
-                        for tool_call in standard_tool_calls
+            # What each call spent, for a cancellation that stops the batch:
+            # gather() then returns no results and re-raises at most one call's
+            # CancelledError (on Python 3.10, a new one).
+            finished: list[ChatCompletionToolMessageParamWrapper] = []
+            stopped: list[MessageUsage] = []
+
+            async def run_one(
+                tool_call: ChatCompletionMessageToolCall,
+            ) -> ChatCompletionToolMessageParamWrapper:
+                try:
+                    message = await self._run_tool_call(tool_call, tools_by_name)
+                except asyncio.CancelledError as cancelled:
+                    spent = take_usage_before_cancel(cancelled)
+                    if spent is not None:
+                        stopped.append(spent)
+                    raise
+                finished.append(message)
+                return message
+
+            try:
+                tool_call_response_messages = list(
+                    await asyncio.gather(
+                        *(run_one(tool_call) for tool_call in standard_tool_calls)
                     )
                 )
-            )
-
-        if (
-            assistant_output_from_toolcall is not None
-            and len(tool_call_response_messages) > 0
-        ):
-            raise RuntimeError(
-                "Model asked for impossible combination: task_response tool call and other tool calls were both provided in the same turn. This is not supported as it means the model asked us to both return task_response results (ending the turn) and run new tools calls to send back to the model. If the model makes this mistake often, try a difference structured data model like JSON schema, where this is impossible."
-            )
+            except asyncio.CancelledError as cancelled:
+                spent = MessageUsage.from_trace(finished)
+                for usage in stopped:
+                    spent += usage
+                if not spent.is_empty():
+                    record_usage_before_cancel(cancelled, spent)
+                raise
 
         return assistant_output_from_toolcall, tool_call_response_messages
 
@@ -1155,12 +1266,18 @@ class LiteLlmAdapter(BaseAdapter):
             )
             # The exception text can hold internals (paths, hosts, secrets), and
             # this message is shown to the model and saved in the trace.
-            return _tool_error_message(
+            error_message = _tool_error_message(
                 tool_call.id,
                 f"Error: tool '{tool_name}' failed unexpectedly and couldn't complete this call.",
             )
+            # A tool that is itself a model run (a Kiln task tool) can fail after
+            # it spent; that spend is part of what this run cost.
+            spent = e.usage_before_failure() if isinstance(e, KilnRunError) else None
+            if spent is not None:
+                error_message["usage"] = spent
+            return error_message
 
-        return ChatCompletionToolMessageParamWrapper(
+        tool_message = ChatCompletionToolMessageParamWrapper(
             role="tool",
             tool_call_id=tool_call.id,
             content=result.output,
@@ -1170,6 +1287,9 @@ class LiteLlmAdapter(BaseAdapter):
             is_error=result.is_error if result.is_error else None,
             error_message=result.error_message if result.error_message else None,
         )
+        if result.usage is not None:
+            tool_message["usage"] = result.usage
+        return tool_message
 
     def litellm_message_to_trace_message(
         self,
