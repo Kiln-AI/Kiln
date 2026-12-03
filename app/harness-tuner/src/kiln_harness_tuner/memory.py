@@ -34,6 +34,7 @@ own 3-call/20s ladder in the orchestrator.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Iterable
@@ -573,6 +574,8 @@ class MemoryWriter:
         self.project_id = project_id
         self.task_id = task_id
         self._now = now
+        self._write_lock = asyncio.Lock()
+        self._written_ids: set[str] = set()
         # The EXP label prefix is the RUN START date, frozen at
         # construction: a run crossing midnight must not desync the label the
         # baseline record / mark_fixed citations use to reference the record
@@ -603,6 +606,14 @@ class MemoryWriter:
         return experiment_label_for(self._run_prefix, item_id)
 
     async def _post(
+        self, overview: str, scope: str, content: str | None, tags: list[str]
+    ) -> str:
+        async with self._write_lock:
+            record_id = await self._create(overview, scope, content, tags)
+            self._written_ids.add(record_id)
+            return record_id
+
+    async def _create(
         self, overview: str, scope: str, content: str | None, tags: list[str]
     ) -> str:
         fitted = _fit_overview(overview)
@@ -687,8 +698,22 @@ class MemoryWriter:
             "PATCH", f"{self._memories_path}/{memory_id}", body=body, retries=True
         )
 
+    async def agent_creations_since(self, start: datetime) -> list[MemorySummary]:
+        """Exclude loop writes even when a POST landed before its reply arrived."""
+        async with self._write_lock:
+            found = []
+            for scope in ("project", self.task_scope):
+                rows = await self._list(scope, (), since=start, retries=False)
+                found.extend(row for row in rows if row.id not in self._written_ids)
+            return found
+
     async def _list(
-        self, scope: str, tags: Iterable[str], *, retries: bool | None = None
+        self,
+        scope: str,
+        tags: Iterable[str],
+        *,
+        retries: bool | None = None,
+        since: datetime | None = None,
     ) -> list[MemorySummary]:
         """Full listing for (scope, tags), paged (the API caps at 50/page).
 
@@ -729,10 +754,17 @@ class MemoryWriter:
                     "response shape needs re-verifying against the live API"
                 )
             page = response["listings"] or []
-            summaries.extend(MemorySummary.from_listing(raw) for raw in page)
+            for raw in page:
+                row = MemorySummary.from_listing(raw)
+                if since is not None:
+                    if row.created_at is None:
+                        continue
+                    if row.created_at < since:
+                        return summaries
+                summaries.append(row)
             remaining = int(response["remaining"] or 0)
             matched = int(response["matched"] or 0)
-            if remaining <= 0 or not page or len(summaries) >= matched:
+            if remaining <= 0 or not page or offset + len(page) >= matched:
                 return summaries
             offset += len(page)
 

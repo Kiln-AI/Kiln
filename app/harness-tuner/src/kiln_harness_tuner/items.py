@@ -1527,6 +1527,7 @@ async def _execute_plan_item(
     res = await call_with_retries(
         ctx.dispatch.analyze_experiment_results,
         AnalysisInput(
+            parent_rc_id=parent_rc_id,
             item=item,
             rc_id=rc_id,
             bundle=bundle,

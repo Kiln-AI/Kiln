@@ -1527,6 +1527,14 @@ way.
   wrote in this run (`RunStatus.recorded_defects`, folded from the
   `memory_written` events). The section does not depend on the report
   agent: the agent gets the same records and only points at it.
+  In native Kiln MCP runs, the display infers memory creation from the
+  project and task listings at the end of each connected session. It
+  excludes IDs created by this loop and reports each remaining new ID
+  once. If sessions overlap at creation time, the displayed role is
+  empty. Other people or tuners writing during the same window can appear
+  in this feed. Edits to old records and writes seen only by a cancelled
+  session are omitted. A listing failure leaves the tuning run running.
+
   "## Design review" (`render_smells_appendix`) is there when a baseline of the
   run had a detection or a finding, or a review that was not done. For
   each baseline it gives the review's status line, the detections table
@@ -1629,7 +1637,17 @@ reads a list: it takes the last `"type": "result"` event.
    Allowed: the run's scratch, and the `.claude/skills` and `CLAUDE.md` that
    the run installs for Claude Code in the agents folder.
 
-   **The trace folder.** The roles that read traces —
+   **Native Kiln MCP trace counts.** Before baseline review or experiment
+   analysis, trusted code reads train result rows with the receiving Kiln
+   role. A withheld trace contributes no counts. The run archive keeps
+   `scratch/traces/<run_config_id>/_stats.md`, `_stats.json` and
+   `_stats/<eval_id>/<item_id>.json`. Each CLI receives its own read-only
+   copy in private scratch. Its prompt names the Markdown paths under
+   `train_trace_stats`. The reviewer sees counts for its blind sample and
+   the analyst sees counts for the measured config and its parent. The
+   role’s API provides the trace messages.
+
+   **The gateway trace folder.** The roles that read traces —
    `TRACE_READER_ROLES` in `gateway/ops.py`: the planner, the builder, the
    probe, the analyst, the eval builder and the baseline reviewer — also
    get an explicit allow

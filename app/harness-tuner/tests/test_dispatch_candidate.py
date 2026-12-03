@@ -452,3 +452,292 @@ async def test_missing_referenced_document_blocks_preflight(
     with pytest.raises(CandidateUnavailable, match=r"references/missing\.md"):
         await candidate_run.verify_candidate(session)
     assert procedure("eval_build") not in read
+
+
+@pytest.mark.parametrize("cli", ["claude -p", "codex exec", "opencode run"])
+@pytest.mark.parametrize("job", ["baseline_review", "analyze_experiment_results"])
+async def test_native_train_counts_ready_before_agent_cli(
+    cli, job, candidate, tmp_path, monkeypatch
+):
+    from fake_kiln import FakeKiln
+
+    from conftest import fix_item
+    from kiln_harness_tuner import orchestrator, trace_stats
+    from kiln_harness_tuner.cli import StatePaths, build_ctx
+    from kiln_harness_tuner.dispatch.claude_cli import ClaudeCliDispatcher
+    from kiln_harness_tuner.schemas import (
+        AgentResult,
+        AnalysisInput,
+        BaselineReviewInput,
+    )
+
+    state = StatePaths(tmp_path / "state")
+    run_dir = tmp_path / "run"
+    ctx = build_ctx(
+        candidate.target,
+        FakeKiln(),
+        state=state,
+        agents_dir=tmp_path,
+        run_id="r",
+        run_dir=run_dir,
+        mcp_config_path=None,
+        settings_path=None,
+        candidate_run=candidate,
+        agent_cli=parse_agent_cli(cli),
+    )
+    role = candidate_run.JOB_PROFILES[job]
+    active = AsyncMock(return_value=[({"id": "eval"}, "judge")])
+    monkeypatch.setattr(orchestrator, "_active_evals", active)
+    configs = ["baseline"] if job == "baseline_review" else ["candidate", "parent"]
+    requests = []
+
+    def results(request):
+        assert request.headers["X-Kiln-Role"] == role and dict(request.url.params) == {
+            "split": "train"
+        }
+        rc = request.url.path.split("/")[-2]
+        assert rc in configs
+        requests.append(rc)
+        rows = []
+        for item in ("sample", "unsampled", "redacted"):
+            trace = [{"role": "user", "content": "sensitive subject message"}]
+            rows.append(
+                {
+                    "eval_run": {"eval_input_id": item, "task_run_trace": trace},
+                    "task_run_trace": None if item == "redacted" else trace,
+                }
+            )
+        return httpx.Response(200, json={"results": rows})
+
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(
+        trace_stats.httpx,
+        "AsyncClient",
+        lambda **kw: client_type(transport=httpx.MockTransport(results), **kw),
+    )
+    ctx.dispatch._child_env = {
+        "HOME": str(tmp_path),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+    }
+
+    async def inspect(self, agent, label, prompt, output_model, **kwargs):
+        session = self._job
+        assert requests == configs
+        assert session is not None and session.job == job
+        for rc in configs:
+            file = Path(session.run_context["train_trace_stats"][rc])
+            assert str(file) in prompt and file.is_relative_to(session.scratch)
+            assert "## Items" in file.read_text() and "## Tools" in file.read_text()
+            assert (
+                run_dir / "scratch" / "traces" / rc / "_stats" / "eval" / "sample.json"
+            ).is_file()
+            data = json.loads(file.with_suffix(".json").read_text())
+            assert all(
+                row["chars_by_role"]["user"] == len("sensitive subject message")
+                for row in data["items"]
+            )
+            assert [r["item_id"] for r in data["items"]] == (
+                ["sample"] if job == "baseline_review" else ["sample", "unsampled"]
+            )
+            assert sorted(
+                f.stem for f in (file.parent / "_stats" / "eval").glob("*.json")
+            ) == [r["item_id"] for r in data["items"]]
+            assert all(
+                "sensitive subject message" not in f.read_text()
+                for f in file.parent.rglob("*")
+                if f.is_file()
+            )
+        argv = await self._candidate_argv(session, "test", None)
+        if cli.startswith("claude"):
+            permissions = json.loads(
+                (session.private_dir / "settings.json").read_text()
+            )["permissions"]["allow"]
+            assert (
+                f"Read(/{session.scratch}/**)" in permissions
+                and str(session.scratch) in argv
+            )
+            assert all("Write(" not in rule for rule in permissions)
+        elif cli.startswith("codex"):
+            profile = tomllib.loads(
+                next(arg for arg in argv if arg.startswith("permissions."))
+            )["permissions"]
+            assert (
+                next(iter(profile.values()))["filesystem"][str(session.scratch)]
+                == "read"
+            )
+        else:
+            permission = json.loads(
+                (session.private_dir / "opencode.json").read_text()
+            )["permission"]
+            assert (
+                permission["read"][f"{session.scratch}/**"] == "allow"
+                and "edit" not in permission
+            )
+        return AgentResult(status="failed_expected", detail="done")
+
+    monkeypatch.setattr(ClaudeCliDispatcher, "_dispatch", inspect)
+    if job == "baseline_review":
+        req = BaselineReviewInput(
+            baseline={"rc_id": "baseline"},
+            detections=[],
+            samples=[{"eval_id": "eval", "item_ids": ["sample"]}],
+            known_smells=[],
+        )
+    else:
+        req = AnalysisInput(
+            rc_id="candidate",
+            parent_rc_id="parent",
+            item=fix_item(),
+            bundle={"per_eval": [], "errors": [], "spend_total_usd": 0},
+            experiment_memory_id="memory",
+        )
+    result = await getattr(ctx.dispatch, job)(req)
+    assert result.status == "failed_expected"
+    active.assert_awaited_once()
+
+
+async def test_trace_counts_fail_closed_on_heldout_parent(
+    candidate, tmp_path, monkeypatch
+):
+    from conftest import fix_item, make_ctx
+    from kiln_harness_tuner import orchestrator, trace_stats
+    from kiln_harness_tuner.schemas import AnalysisInput
+
+    ctx = make_ctx()
+    ctx.run_dir = tmp_path / "run"
+    ctx.analyzer.heldout_ids = frozenset({"heldout"})
+    monkeypatch.setattr(
+        orchestrator,
+        "_active_evals",
+        AsyncMock(return_value=[({"id": "eval"}, "judge")]),
+    )
+    requests = []
+
+    def results(request):
+        rc = request.url.path.split("/")[-2]
+        requests.append(rc)
+        item = "train" if rc == "candidate" else "heldout"
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "eval_input_id": item,
+                        "task_run_trace": [{"role": "user", "content": "text"}],
+                    }
+                ]
+            },
+        )
+
+    client_type = httpx.AsyncClient
+    monkeypatch.setattr(
+        trace_stats.httpx,
+        "AsyncClient",
+        lambda **kw: client_type(transport=httpx.MockTransport(results), **kw),
+    )
+    req = AnalysisInput(
+        rc_id="candidate",
+        parent_rc_id="parent",
+        item=fix_item(),
+        bundle={"per_eval": [], "errors": [], "spend_total_usd": 0},
+        experiment_memory_id="memory",
+    )
+    async with candidate.session(ctx.run_dir, "analyze_experiment_results") as session:
+        await trace_stats.TraceStatsPreparer(ctx).prepare(session, req)
+        assert requests == ["candidate", "parent"]
+        assert not (ctx.run_dir / "scratch").exists()
+        assert not list(session.scratch.iterdir()) and not session.run_context
+
+
+async def test_concurrent_snapshots_serialize_archive_and_drain_cancelled_writer(
+    candidate, tmp_path, monkeypatch
+):
+    import asyncio
+    import threading
+
+    from conftest import make_ctx
+    from kiln_harness_tuner import orchestrator, trace_stats
+    from kiln_harness_tuner.schemas import BaselineReviewInput
+
+    ctx = make_ctx()
+    ctx.run_dir = tmp_path / "run"
+    prep = trace_stats.TraceStatsPreparer(ctx)
+    req = BaselineReviewInput(
+        baseline={"rc_id": "baseline"}, samples=[], detections=[], known_smells=[]
+    )
+    monkeypatch.setattr(
+        orchestrator,
+        "_active_evals",
+        AsyncMock(return_value=[({"id": "eval"}, "judge")]),
+    )
+    main_thread = threading.get_ident()
+    rows = [
+        {
+            "eval_input_id": "train",
+            "task_run_trace": [{"role": "user", "content": "abcd"}],
+        }
+    ]
+    monkeypatch.setattr(
+        trace_stats.Analyzer, "stored_results", AsyncMock(return_value=rows)
+    )
+    count = trace_stats._eval_counts
+
+    def check_count(*args):
+        assert threading.get_ident() != main_thread
+        return count(*args)
+
+    monkeypatch.setattr(trace_stats, "_eval_counts", check_count)
+
+    entered = threading.Event()
+    release = threading.Event()
+    active = threading.Lock()
+    archive_calls = []
+    write = trace_stats.TraceWriter.write_count_snapshot
+
+    def check_write(writer, *args):
+        assert threading.get_ident() != main_thread
+        if writer.root.is_relative_to(ctx.run_dir):
+            assert active.acquire(blocking=False), (
+                "overlapping archives wrote concurrently"
+            )
+            try:
+                archive_calls.append(args[0])
+                entered.set()
+                assert release.wait(5)
+                return write(writer, *args)
+            finally:
+                active.release()
+        return write(writer, *args)
+
+    monkeypatch.setattr(trace_stats.TraceWriter, "write_count_snapshot", check_write)
+    async with (
+        candidate.session(ctx.run_dir, "baseline_review") as one,
+        candidate.session(ctx.run_dir, "baseline_review") as two,
+    ):
+        first = asyncio.create_task(prep.prepare(one, req))
+        assert await asyncio.to_thread(entered.wait, 5)
+        started = asyncio.Event()
+        original_to_thread = asyncio.to_thread
+
+        async def watch_write(func, *args):
+            if func is trace_stats._write_snapshots:
+                started.set()
+            return await original_to_thread(func, *args)
+
+        monkeypatch.setattr(asyncio, "to_thread", watch_write)
+        second = asyncio.create_task(prep.prepare(two, req))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            first.cancel()
+            await asyncio.sleep(0)
+            first.cancel()
+            await asyncio.sleep(0)
+            assert not first.done() and not second.done()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        await second
+        assert archive_calls == ["baseline", "baseline"]
+        assert Path(two.run_context["train_trace_stats"]["baseline"]).is_file()
+    assert not one.scratch.exists() and not two.scratch.exists()

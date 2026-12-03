@@ -91,7 +91,7 @@ from kiln_harness_tuner.memory import (
     MemoryWriter,
     MemoryWriteRefused,
 )
-from kiln_harness_tuner.memory_feed import MemoryFeed
+from kiln_harness_tuner.memory_feed import MemoryFeed, NativeMemoryFeed
 from kiln_harness_tuner.memory_schema import RecordKindError
 from kiln_harness_tuner.model_catalog import (
     CATALOG_FILE,
@@ -166,6 +166,7 @@ from kiln_harness_tuner.setup import (
 )
 from kiln_harness_tuner.skill_installer import sweep_staging
 from kiln_harness_tuner.status import RunStatusTracker, make_run_id
+from kiln_harness_tuner.trace_stats import TraceStatsPreparer
 from kiln_harness_tuner.ui import PlainUi
 from kiln_harness_tuner.wave_log import FanoutLog, WaveLog
 
@@ -1334,27 +1335,28 @@ def build_ctx(
     eval_building: bool = False,
     model_catalog: Catalog | None = None,
 ) -> Ctx:
-    return Ctx(
+    dispatch = make_dispatcher(
+        agent_cli or parse_agent_cli(DEFAULT_AGENT_CLI),
+        target,
+        agents_dir,
+        run_id=run_id,
+        run_dir=run_dir,
+        mcp_config_path=mcp_config_path,
+        settings_path=settings_path,
+        traces_root=state.traces,
+        models=models,
+        efforts=efforts,
+        max_concurrent=max_concurrent_agents or None,
+        max_turns=max_turns,
+        readonly_settings_path=settings_path.parent / "settings.readonly.json"
+        if settings_path
+        else None,
+        candidate_run=candidate_run,
+    )
+    ctx = Ctx(
         run_dir=run_dir,
         max_concurrent_agents=max_concurrent_agents or None,
-        dispatch=make_dispatcher(
-            agent_cli or parse_agent_cli(DEFAULT_AGENT_CLI),
-            target,
-            agents_dir,
-            run_id=run_id,
-            run_dir=run_dir,
-            mcp_config_path=mcp_config_path,
-            settings_path=settings_path,
-            traces_root=state.traces,
-            models=models,
-            efforts=efforts,
-            max_concurrent=max_concurrent_agents or None,
-            max_turns=max_turns,
-            readonly_settings_path=settings_path.parent / "settings.readonly.json"
-            if settings_path
-            else None,
-            candidate_run=candidate_run,
-        ),
+        dispatch=dispatch,
         kiln=kiln,
         memory=MemoryWriter(kiln, project_id=target.project_id, task_id=target.task_id),
         analyzer=Analyzer(
@@ -1392,6 +1394,10 @@ def build_ctx(
         quarantine_root=state.quarantine(target.project_id, target.task_id),
         train_set_path=run_dir / "train_set.json",
     )
+    if candidate_run is not None:
+        dispatch.prepare_trace_stats = TraceStatsPreparer(ctx).prepare
+        dispatch.native_memory_feed = NativeMemoryFeed(ctx.memory, lambda: ctx.log)
+    return ctx
 
 
 def _source_text(source: Source) -> str:
@@ -1779,11 +1785,12 @@ async def _run(
                 # The memory records agents write through the gateway, into
                 # the wave log at each session's end. `ctx.log` is read at
                 # call time: `orchestrate` wraps it.
-                feed = MemoryFeed(run_dir / MEMORY_FILE)
-                ctx.memory_feed = feed
-                ctx.dispatch.on_session_end = lambda _agent, label: feed.forward(
-                    ctx.log, label
-                )
+                if candidate is None:
+                    feed = MemoryFeed(run_dir / MEMORY_FILE)
+                    ctx.memory_feed = feed
+                    ctx.dispatch.on_session_end = lambda _agent, label: feed.forward(
+                        ctx.log, label
+                    )
                 report_writer = ReportWriter(tracker, run_id, state.reports)
                 _RUN_PROGRESS.report_path = report_writer.report_path
                 ctx.write_report = report_writer

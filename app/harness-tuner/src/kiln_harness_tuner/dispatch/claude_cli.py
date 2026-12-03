@@ -45,7 +45,7 @@ import signal
 import tempfile
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -68,6 +68,7 @@ from kiln_harness_tuner.dispatch.run_fence import (
     write_settings,
 )
 from kiln_harness_tuner.gateway.ops import NO_EXPECTED_ROLES, ROLE_OPS, role_tools
+from kiln_harness_tuner.memory_feed import NativeMemoryFeed
 from kiln_harness_tuner.provider_errors import (
     ProviderQuotaError,
     classify_provider_message,
@@ -1010,6 +1011,10 @@ class ClaudeCliDispatcher:
         # Called with (agent, label) when a session's step is persisted;
         # cli.py forwards the gateway's memory lines from it
         # (`kiln_harness_tuner.memory_feed`). None = no hook.
+        self.prepare_trace_stats: (
+            Callable[[CandidateSession, BaseModel], Awaitable[None]] | None
+        ) = None
+        self.native_memory_feed: NativeMemoryFeed | None = None
         self.on_session_end: Callable[[str, str], None] | None = None
 
     def _bound_dispatcher(self, session: CandidateSession) -> ClaudeCliDispatcher:
@@ -1251,6 +1256,8 @@ class ClaudeCliDispatcher:
                 if self._job.connection
                 else "Review only the supplied input. You have no tools."
             )
+            if "train_trace_stats" in self._job.run_context:
+                access_instruction += " You can also read the prepared counts at the train_trace_stats paths in Run context."
         run_context = ""
         if self._job is not None and self._job.run_context:
             run_context = (
@@ -1544,6 +1551,10 @@ class ClaudeCliDispatcher:
             if self._run_dir is None:
                 raise CandidateUnavailable("Kiln MCP requires a run directory.")
             async with self._candidate_run.session(self._run_dir, agent) as session:
+                if self.prepare_trace_stats and isinstance(
+                    req, (AnalysisInput, BaselineReviewInput)
+                ):
+                    await self.prepare_trace_stats(session, req)
                 bound = self._bound_dispatcher(session)
                 scratch = (
                     session.scratch
@@ -1552,9 +1563,19 @@ class ClaudeCliDispatcher:
                 )
                 prompt = bound._render_prompt(agent, req, output_model, scratch)
                 session.record(self._run_dir, label, "started", None)
-                result = await bound._dispatch(
-                    agent, label, prompt, output_model, content_budget=content_budget
-                )
+                feed = self.native_memory_feed
+                async with (
+                    feed.session(agent, label)
+                    if feed and session.connection
+                    else contextlib.nullcontext()
+                ):
+                    result = await bound._dispatch(
+                        agent,
+                        label,
+                        prompt,
+                        output_model,
+                        content_budget=content_budget,
+                    )
             if (
                 session.connection
                 and result.status == "ok"

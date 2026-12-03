@@ -710,6 +710,31 @@ class TraceWriter:
                 items.append(json.loads(path.read_text(encoding="utf-8")))
             except (OSError, ValueError):
                 continue
+        return self._write_summary(run_config_id, items)
+
+    def write_count_snapshot(
+        self, run_config_id: str, items: list[dict[str, Any]]
+    ) -> Path:
+        """Replace the statistics for one config, without ever writing trace text."""
+        folder = self._inside(self.root / safe_name(run_config_id) / STATS)
+        current = set()
+        for item in items:
+            path = self._inside(
+                folder
+                / safe_name(item["eval_id"])
+                / f"{safe_name(item['item_id'])}.json"
+            )
+            current.add(path)
+            write_atomic(path, json.dumps(item, indent=1, ensure_ascii=False) + "\n")
+        for path in folder.glob("*/*.json"):
+            if path not in current:
+                self._inside(path).unlink()
+        _, md = self._write_summary(run_config_id, items)
+        return md
+
+    def _write_summary(
+        self, run_config_id: str, items: list[dict[str, Any]]
+    ) -> tuple[Path, Path]:
         tools: dict[str, dict[str, int]] = {}
         for item in items:
             for name, entry in (item.get("tools") or {}).items():

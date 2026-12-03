@@ -567,3 +567,99 @@ async def test_the_plain_path_prints_the_same_with_and_without_the_new_data(
         line + "\n" for line in text.splitlines() if "gate: val fill" not in line
     )
     assert (rest, status) == _plain(_without_new_data(ctx.log.events))
+
+
+async def test_native_memory_feed_paginates_and_attributes_concurrent_creations():
+    from datetime import UTC, timedelta
+    from unittest.mock import AsyncMock
+
+    from kiln_harness_tuner.memory import MemoryWriter
+    from kiln_harness_tuner.memory_feed import NativeMemoryFeed
+
+    store = {}
+    pages = []
+    log = RecordingLog()
+
+    def create(id_, scope, *, old=False):
+        at = datetime.now(UTC) - (timedelta(days=1) if old else timedelta())
+        store[id_] = dict(
+            id=id_,
+            scope=scope,
+            tags=["lesson"],
+            overview=id_,
+            created_at=at.isoformat(),
+        )
+
+    async def call(method, path, query_params=None, body=None, **kwargs):
+        if method == "POST":
+            create("trusted", body["scope"])
+            return {"id": "trusted"}
+        scope = query_params["scope"]
+        offset = query_params["offset"]
+        limit = query_params["limit"]
+        pages.append((scope, offset))
+        rows = sorted(
+            (r for r in store.values() if r["scope"] == scope),
+            key=lambda r: r["created_at"],
+            reverse=True,
+        )
+        return dict(
+            listings=rows[offset : offset + limit],
+            matched=len(rows),
+            remaining=max(0, len(rows) - offset - limit),
+        )
+
+    api = AsyncMock()
+    api.call.side_effect = call
+    memory = MemoryWriter(api, project_id="p", task_id="t")
+    feed = NativeMemoryFeed(memory, lambda: log)
+    for i in range(110):
+        create(f"old{i}", "project", old=True)
+    async with feed.session("plan", "first"):
+        for i in range(51):
+            create(f"a{i}", "project")
+        async with feed.session("probe", "second"):
+            create("shared", memory.task_scope)
+            await memory._post("trusted", memory.task_scope, None, ["lesson"])
+            store["old0"]["overview"] = "edited during session"
+        create("solo", memory.task_scope)
+    rows = {row["id"]: row for _, row in log.events}
+    assert len(rows) == len(log.events) == 53
+    assert rows["shared"]["role"] == "" and rows["shared"]["forwarded_by"] == "second"
+    assert rows["solo"]["role"] == rows["a50"]["role"] == "plan"
+    assert (
+        rows["solo"]["op"] == "create"
+        and rows["solo"]["written_at"] == store["solo"]["created_at"]
+    )
+    assert ("project", 50) in pages and ("project", 100) not in pages
+    api.call.side_effect = RuntimeError("listing unavailable")
+    async with feed.session("plan", "failed-list"):
+        pass
+    assert len(log.events) == 53
+
+
+async def test_native_memory_cancelled_session_only_forwards_via_overlap():
+    from datetime import UTC
+    from unittest.mock import AsyncMock
+
+    from kiln_harness_tuner.memory_feed import NativeMemoryFeed
+    from kiln_harness_tuner.memory_schema import MemorySummary
+
+    memory = AsyncMock()
+    log = RecordingLog()
+    feed = NativeMemoryFeed(memory, lambda: log)
+    async with feed.session("plan", "outer"):
+        with pytest.raises(asyncio.CancelledError):
+            async with feed.session("build", "cancelled"):
+                at = datetime.now(UTC)
+                memory.agent_creations_since.return_value = [
+                    MemorySummary("new", "new", [], "project", 0, at)
+                ]
+                raise asyncio.CancelledError()
+        memory.agent_creations_since.assert_not_awaited()
+    [(kind, fields)] = log.events
+    assert (
+        kind == "memory_written"
+        and fields["role"] == ""
+        and fields["forwarded_by"] == "outer"
+    )
