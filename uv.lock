@@ -1881,13 +1881,11 @@ version = "1.2.1"
 source = { editable = "app/harness-tuner" }
 dependencies = [
     { name = "httpx" },
-    { name = "jq" },
     { name = "kiln-ai" },
     { name = "kiln-mcp-server" },
     { name = "kiln-server" },
     { name = "mcp" },
     { name = "pydantic" },
-    { name = "pyyaml" },
     { name = "rich" },
     { name = "textual" },
 ]
@@ -1895,13 +1893,11 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
-    { name = "jq", specifier = ">=1.11" },
     { name = "kiln-ai", editable = "libs/core" },
     { name = "kiln-mcp-server", editable = "app/mcp" },
     { name = "kiln-server", editable = "libs/server" },
     { name = "mcp", specifier = ">=1.10.1,<2" },
     { name = "pydantic", specifier = ">=2.7" },
-    { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=14.2" },
     { name = "textual", specifier = ">=8.2.8,<9" },
 ]

@@ -17,7 +17,6 @@ from kiln_harness_tuner.prompt_text import (
     ASSET_MAX_BYTES,
     prompt_strings,
     rc_texts,
-    read_skill,
     read_sub_agent_text,
 )
 from kiln_harness_tuner.reference_check import check_references
@@ -70,6 +69,7 @@ def skill_rc(rc_id: str, prompt: str, *skill_ids: str) -> dict:
 
 
 def on_disk(ctx, project: Path) -> None:
+    ctx.kiln.skill_fixture_root = project
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
 
 
@@ -101,7 +101,7 @@ def test_a_frozen_prompt_is_read_by_its_text_not_its_name():
 
 
 class TestSkillText:
-    async def test_a_run_config_reads_its_skills_from_disk(self, tmp_path):
+    async def test_a_run_config_reads_its_served_skills(self, tmp_path):
         ctx = _skill_ctx(tmp_path)
         texts = await rc_texts(ctx, ["rc_base", "rc_missing"])
         base = texts["rc_base"]
@@ -125,57 +125,10 @@ class TestSkillText:
         assert texts["rc_two"].prompt == PROMPT  # the prompt still reads
         assert texts["rc_base"].skills is not None
 
-    def test_a_reference_that_is_not_text_makes_the_skill_unreadable(self, tmp_path):
-        install_skill(tmp_path, "sk9", "binary", skill_md("binary"), {"x.md": b"\xff"})
-        assert read_skill(tmp_path, "sk9") is None
-        assert read_skill(tmp_path, "sk_none") is None
-
-    def test_text_assets_are_read_and_binary_assets_left_out(self, tmp_path):
-        install_skill(tmp_path, "sk4", "assets", skill_md("assets"))
-        assets = tmp_path / "skills" / "sk4 - assets" / "assets"
-        (assets / "img").mkdir(parents=True)
-        (assets / "template.txt").write_text("Dear {name},", encoding="utf-8")
-        (assets / "img" / "logo.png").write_bytes(b"\x89PNG\xff")
-        skill = read_skill(tmp_path, "sk4")
-        assert skill is not None
-        assert set(skill.files) == {"SKILL.md", "assets/template.txt"}
-
-    def test_an_asset_over_the_size_cap_is_left_out(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("kiln_harness_tuner.prompt_text.ASSET_MAX_BYTES", 10)
-        install_skill(tmp_path, "sk4", "assets", skill_md("assets"))
-        assets = tmp_path / "skills" / "sk4 - assets" / "assets"
-        assets.mkdir()
-        (assets / "small.txt").write_text("short", encoding="utf-8")
-        (assets / "big.txt").write_text("x" * 11, encoding="utf-8")
-        skill = read_skill(tmp_path, "sk4")
-        assert skill is not None
-        assert set(skill.files) == {"SKILL.md", "assets/small.txt"}
-
-    def test_a_skills_tree_that_cannot_be_listed_is_unreadable(
-        self, tmp_path, monkeypatch
-    ):
-        def denied(*_a, **_k):
-            raise PermissionError("denied")
-
-        monkeypatch.setattr(
-            "kiln_harness_tuner.prompt_text.installed_skill_dir", denied
-        )
-        assert read_skill(tmp_path, "sk1") is None
-
-    def test_a_skill_without_a_sidecar_takes_its_name_from_the_directory(
-        self, tmp_path
-    ):
-        install_skill(tmp_path, "sk3", "depot-api", skill_md("depot-api"))
-        (tmp_path / "skills" / "sk3 - depot-api" / "skill.kiln").unlink()
-        skill = read_skill(tmp_path, "sk3")
-        assert skill is not None
-        assert skill.name == "depot-api" and skill.derived_from == ()
-
 
 @respx.mock
 async def test_native_checks_read_served_skill_text_and_archived_names(tmp_path):
     ctx = _skill_ctx(tmp_path)
-    ctx.shared_tuner_roles = True
     skills = "http://kiln/api/projects/p1/skills"
     base = f"{skills}/sk1"
     binary_path = "assets/" + "nested-folder/" * 40 + "binary"
@@ -252,7 +205,6 @@ async def test_native_unreadable_file_marks_whole_skill_unreadable_despite_disk_
     tmp_path, path, status
 ):
     ctx = _skill_ctx(tmp_path)
-    ctx.shared_tuner_roles = True
     base = "http://kiln/api/projects/p1/skills/sk1"
     respx.get(base).respond(json={"id": "sk1", "name": "depot-api"})
     respx.get(f"{base}/files").respond(

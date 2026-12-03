@@ -4,6 +4,8 @@ status: draft
 
 # Component: The Move, the Type Check and the Launcher
 
+The historical phases include the gateway baseline. The [cutover record](../phase_5_coherence_record.md) covers the current runtime, parity decisions and release evidence.
+
 This document covers three parts of the project: phase 1 (the move of harness-tuner into the Kiln repository), the type check phase that follows it directly, and phase 7 (the launcher package). It adds detail to the [architecture](../architecture.md), sections 2 and 7. It may not change a decision made there.
 
 Words used here:

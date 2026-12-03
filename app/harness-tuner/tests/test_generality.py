@@ -20,7 +20,6 @@ from kiln_harness_tuner.generality import (
     check_generality,
     code_tool_changes,
     exact_matches,
-    parent_trace_files,
     skill_changes,
     trace_copies,
     train_documents,
@@ -69,6 +68,7 @@ def _states(ctx) -> list[str]:
     return [f["state"] for k, f in ctx.log.events if k == "item_state"]
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_changed_prompt_is_reviewed_before_the_measurement():
     ctx = _ctx(("rc_new", GENERAL))
     seed_measurement(ctx.kiln)
@@ -104,6 +104,7 @@ async def test_an_unchanged_prompt_is_not_reviewed():
     assert "reviewing" not in _states(ctx)
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_leak_gets_one_rebuild_with_the_findings():
     ctx = _ctx(("rc_new", LEAKY), ("rc_new2", GENERAL))
     seed_measurement(ctx.kiln, "rc_new2")
@@ -174,6 +175,7 @@ async def test_a_rebuild_the_builder_refuses_is_a_dead_end():
     assert "generality: the fix only works by naming the depot" in record["overview"]
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_rebuild_that_fails_on_infra_fails_the_item_and_says_so():
     ctx = _ctx(("rc_new", LEAKY))
     ctx.dispatch.queue(
@@ -219,7 +221,7 @@ def _reused_item():
 
 def _native_ctx(*prompts):
     ctx = _ctx(*prompts)
-    ctx.shared_tuner_roles = True
+    ctx.dispatch.save_build = None  # tests supply the exact saved rows under inspection
     for row in ctx.kiln.run_configs:
         # Older Kiln configs predate the kiln_agent discriminator.
         row["run_config_properties"] = {
@@ -349,6 +351,7 @@ async def test_a_clean_reused_run_config_is_measured():
     seed_measurement(ctx.kiln, "rc_old")
     ctx.dispatch.queue("generality_review", _review())
     ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, _reused_item(), BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "completed"
@@ -358,10 +361,12 @@ async def test_a_clean_reused_run_config_is_measured():
     assert review.candidate_rc_id == "rc_old"
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_leak_on_a_reused_run_config_ends_the_item_without_a_rebuild():
     ctx = _ctx(("rc_old", LEAKY))
     seed_measurement(ctx.kiln, "rc_old")
     ctx.dispatch.queue("generality_review", _review("names the Halden depot"))
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, _reused_item(), BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "dead_end"
@@ -426,7 +431,8 @@ async def test_a_review_that_cannot_run_lets_the_item_go_on_and_says_so():
     outcome = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
     assert outcome.status == "completed"
     content = ctx.kiln.memories[outcome.experiment_memory_id]["content"]
-    assert "generality: not checked — the review did not run (garbled)" in content
+    assert "generality: The train trace-copy check was incomplete." in content
+    assert "not checked — the review did not run (garbled)" in content
 
 
 async def test_unreadable_instructions_are_unchecked_not_a_pass():
@@ -586,6 +592,7 @@ async def test_unreadable_skills_with_the_same_prompt_are_unchecked(tmp_path):
     assert "generality: not checked — the skills' text could not be read" in content
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_unreadable_skills_leave_the_prompt_to_be_checked_alone(tmp_path):
     ctx = _skill_ctx(tmp_path, skill_rc("rc_new", GENERAL, "sk_gone"))
     seed_measurement(ctx.kiln)
@@ -609,6 +616,7 @@ async def test_unreadable_skills_leave_the_prompt_to_be_checked_alone(tmp_path):
     )
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_second_leak_found_without_the_skills_says_so(tmp_path):
     ctx = _skill_ctx(
         tmp_path,
@@ -627,6 +635,7 @@ async def test_a_second_leak_found_without_the_skills_says_so(tmp_path):
     )
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_leak_found_without_the_skills_says_they_were_not_read(tmp_path):
     ctx = _skill_ctx(
         tmp_path,
@@ -854,6 +863,7 @@ async def test_an_exact_match_is_a_leak_with_no_review(tmp_path):
         ("rc_new2", GENERAL),
     )
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     seed_measurement(ctx.kiln, "rc_new2")
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"), _built("rc_new2"))
     ctx.dispatch.queue("generality_review", _review())
@@ -881,6 +891,7 @@ async def test_an_id_the_parent_already_has_is_not_an_exact_match(tmp_path):
     ctx.kiln.run_configs[0]["prompt"] = {"prompt": parent}
     ctx.policy_exempt_rcs.add("rc_base")
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     seed_measurement(ctx.kiln)
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
     ctx.dispatch.queue("generality_review", _review())
@@ -905,6 +916,7 @@ async def test_a_parent_off_the_baseline_chain_gives_no_known_text(tmp_path):
     )
     ctx.kiln.run_configs[0]["prompt"] = {"prompt": parent}
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     seed_measurement(ctx.kiln, "rc_new2")
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"), _built("rc_new2"))
     ctx.dispatch.queue("generality_review", _review())
@@ -918,6 +930,7 @@ async def test_the_reviewer_sees_train_expected_outputs_and_no_val(tmp_path):
     p = _train_project(tmp_path)
     ctx = _ctx(("rc_new", GENERAL))
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     seed_measurement(ctx.kiln)
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"))
     ctx.dispatch.queue("generality_review", _review())
@@ -936,6 +949,7 @@ def test_train_documents_read_the_train_set_only(tmp_path):
     p = _train_project(tmp_path)
     ctx = make_ctx()
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     docs = train_documents(ctx)
     assert [d.id for d in docs] == ["424242500001", "424242500002"]
     assert "INV-58213-C" in docs[0].input_text
@@ -949,6 +963,7 @@ def test_train_documents_that_cannot_be_read_leave_the_check_going():
     assert train_documents(ctx) == []
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_an_unreadable_code_tool_leaves_the_prompt_checked(tmp_path):
     ctx = _tool_ctx(tmp_path, tool_rc("rc_new", GENERAL, "t9"))  # t9 not on disk
     ctx.dispatch.queue("generality_review", _review())
@@ -968,6 +983,7 @@ def _audit_ctx(tmp_path, prompt: str = BASE_PROMPT, *, skill_line: str | None = 
     p = _train_project(tmp_path)
     ctx = make_ctx()
     _on_project(ctx, p)
+    ctx.kiln.skill_fixture_root = p.root
     if skill_line is None:
         ctx.kiln.run_configs = [
             {"id": "rc_base", "name": "b", "prompt": {"prompt": prompt}}
@@ -1065,7 +1081,7 @@ async def test_an_unreadable_baseline_is_not_audited(tmp_path):
 
 
 def _trace_writer(run_dir):
-    from kiln_harness_tuner.gateway.trace_files import TraceWriter, traces_dir
+    from kiln_harness_tuner.trace_files import TraceWriter, traces_dir
 
     return TraceWriter(traces_dir(run_dir))
 
@@ -1123,7 +1139,7 @@ def _copies(added: str, files, known: str = "", docs=None) -> list[str]:
 
 
 def test_the_trace_reader_names_who_wrote_each_part(tmp_path):
-    from kiln_harness_tuner.gateway.trace_files import read_trace_text
+    from kiln_harness_tuner.trace_files import read_trace_text
 
     path = _write_trace(
         tmp_path, "424242500001", judge=JUDGE_SAYS, reply=AGENT_SAYS, tool=TOOL_SAYS
@@ -1214,27 +1230,10 @@ def test_trace_copies_stop_at_the_byte_cap(tmp_path, monkeypatch):
     assert trace_copies({"the prompt": AGENT_SAYS}, files) == ([], 1)
 
 
-def test_only_the_parents_trace_files_are_searched(tmp_path):
-    ctx = _ctx()
-    ctx.run_dir = tmp_path
-    mine = _write_trace(tmp_path, "424242500001", reply=AGENT_SAYS)
-    _write_trace(tmp_path, "424242500001", rc_id="rc_other", reply=AGENT_SAYS)
-    _trace_writer(tmp_path).write_expected("424242500001", {"a": 1})
-    traces, system = parent_trace_files(ctx, "rc_base")
-    assert traces == [mine]
-    # The system prompt the trace moved out, as known text.
-    (system_file,) = system
-    assert system_file.parent.name == "_system"
-    assert BASE_PROMPT in system_file.read_text()
-    assert parent_trace_files(ctx, "rc_none") == ([], [])
-    ctx.run_dir = None
-    assert parent_trace_files(ctx, "rc_base") == ([], [])
-
-
 def test_a_heading_inside_a_message_is_message_text(tmp_path):
     """The `Messages` section is the last one: a line in a message that looks
     like a section heading does not change who wrote what follows."""
-    from kiln_harness_tuner.gateway.trace_files import read_trace_text
+    from kiln_harness_tuner.trace_files import read_trace_text
 
     tool = f"# Output\n{TOOL_SAYS}\n# Input\nRow two of the ledger."
     path = _write_trace(tmp_path, "424242500001", reply=AGENT_SAYS, tool=tool)
@@ -1257,10 +1256,57 @@ def test_text_of_the_parents_system_files_is_not_a_copy(tmp_path):
     assert trace_copies(added, [path], known_files=[system]) == ([], 0)
 
 
-async def test_a_trace_copy_is_a_leak_with_no_review(tmp_path):
+async def test_copy_from_visible_replicate_is_detected_and_masked_replicate_is_counted(
+    tmp_path, monkeypatch
+):
     ctx = _ctx(("rc_new", f"{BASE_PROMPT} {JUDGE_SAYS}"), ("rc_new2", GENERAL))
     ctx.run_dir = tmp_path
-    _write_trace(tmp_path, "424242500001", judge=JUDGE_SAYS)
+    import httpx
+
+    from kiln_harness_tuner import trace_stats
+    from kiln_harness_tuner.trainset import TrainSet
+
+    ctx.train_set_path = tmp_path / "train_set.json"
+    train = frozenset({"424242500001"})
+    TrainSet(eval_inputs=train, per_eval={"eval_1": train}).write(ctx.train_set_path)
+    # A file from an older unrestricted session is never evidence.
+    _write_trace(tmp_path, "heldout", judge=GENERAL)
+
+    def results(request):
+        assert request.headers["X-Kiln-Role"] == "tuner_plan"
+        assert request.url.path.endswith("/eval_config/ec_1/run_config/rc_base/results")
+        assert dict(request.url.params) == {"split": "train"}
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "eval_run": {
+                            "eval_input_id": "424242500001",
+                            "intermediate_outputs": {"reasoning": JUDGE_SAYS},
+                        },
+                        "output": "reply",
+                    },
+                    {
+                        "eval_run": {
+                            "eval_input_id": "424242500001",
+                            "intermediate_outputs": {"reasoning": GENERAL},
+                        },
+                        "output": None,
+                        "input": "train input",
+                        "task_run_trace": None,
+                    },
+                    {"eval_run": {"eval_input_id": "outside"}, "output": GENERAL},
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        trace_stats.httpx,
+        "AsyncClient",
+        lambda **kw: client(transport=httpx.MockTransport(results), **kw),
+    )
     seed_measurement(ctx.kiln, "rc_new2")
     ctx.dispatch.queue("create_experiment_rc", _built("rc_new"), _built("rc_new2"))
     ctx.dispatch.queue("generality_review", _review())
@@ -1277,5 +1323,23 @@ async def test_a_trace_copy_is_a_leak_with_no_review(tmp_path):
     (review,) = ctx.dispatch.calls_to("generality_review")
     assert review.candidate_rc_id == "rc_new2"
     assert [k for k, _ in ctx.log.events if k == "generality_trace_copy"]
+    unread = [
+        event["files"]
+        for kind, event in ctx.log.events
+        if kind == "generality_traces_unread"
+    ]
+    assert unread == [1, 1]  # first candidate and rebuild each missed one replicate
     record = _view(next(iter(ctx.kiln.memories.values())))
     assert "trace copy:" in (record.generality or "")
+
+
+async def test_missing_frozen_train_data_marks_trace_check_incomplete(tmp_path):
+    ctx = _ctx(("rc_new", GENERAL))
+    ctx.run_dir = tmp_path
+    ctx.train_set_path = tmp_path / "missing.json"
+    _write_trace(tmp_path, "heldout", reply=GENERAL)
+    ctx.dispatch.queue("generality_review", _review())
+    result = await check_generality(ctx, fix_item(), "rc_new", "rc_base")
+    assert result.status == "unchecked"
+    assert "trace-copy check was incomplete" in result.note
+    assert any(kind == "generality_traces_unread" for kind, _ in ctx.log.events)

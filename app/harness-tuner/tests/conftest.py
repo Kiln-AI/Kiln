@@ -13,7 +13,6 @@ from fake_kiln import FakeKiln
 from kiln_harness_tuner.analysis import Analyzer
 from kiln_harness_tuner.memory import MemoryWriter
 from kiln_harness_tuner.memory_schema import baseline_rc_tag
-from kiln_harness_tuner.model_catalog import Catalog
 from kiln_harness_tuner.orchestrator import Ctx, EventLog
 from kiln_harness_tuner.schemas import (
     BatchPlan,
@@ -122,13 +121,10 @@ def make_ctx(
     dispatcher: FakeDispatcher | None = None,
     clock: FakeClock | None = None,
     gate_agent: str = "always",
-    eval_building: bool = False,
 ) -> RecordingCtx:
     """`gate_agent` defaults to "always" here (production: "auto") so the
     many tests that pin the promote AGENT's mechanics keep scripting it; the
-    code-rule path has its own tests under `gate_agent="auto"`.
-    `eval_building` defaults off, as in production
-    (`--experimental-eval-building`)."""
+    code-rule path has its own tests under `gate_agent="auto"`."""
     kiln = kiln if kiln is not None else FakeKiln()
     # Two SEPARATE recorders: ctx.sleeps sees only the loop's
     # own backoffs (dispatch ladders, tripwire, promotion writes);
@@ -143,8 +139,10 @@ def make_ctx(
     async def record_analyzer_sleep(secs: float) -> None:
         analyzer_sleeps.append(secs)
 
+    fake = dispatcher if dispatcher is not None else FakeDispatcher()
+    fake.save_build = kiln.save_build
     ctx = RecordingCtx(
-        dispatch=dispatcher if dispatcher is not None else FakeDispatcher(),
+        dispatch=fake,
         kiln=kiln,
         memory=MemoryWriter(kiln, project_id="p1", task_id="t1", now=lambda: FIXED_NOW),
         analyzer=Analyzer(
@@ -155,7 +153,6 @@ def make_ctx(
         clock=clock if clock is not None else FakeClock(),
         sleep=record_sleep,
         gate_agent=gate_agent,
-        eval_building=eval_building,
     )
     ctx.sleeps = sleeps
     ctx.analyzer_sleeps = analyzer_sleeps
@@ -266,32 +263,6 @@ def isolate_root_logger():
 
 
 @pytest.fixture(autouse=True)
-def no_agent_cli_check(monkeypatch):
-    """`cli._run` sends one prompt through the real agent CLI before a run
-    starts. The suite never spawns one: every test that reaches `cli.main`
-    gets a check that passes. `tests/test_agent_cli.py` tests the check
-    itself, through its own import of it."""
-
-    async def passes(*_args, **_kwargs) -> None:
-        return None
-
-    monkeypatch.setattr("kiln_harness_tuner.cli.check_agent_cli", passes)
-
-
-@pytest.fixture(autouse=True)
-def no_catalog_fetch(monkeypatch):
-    """`cli._run` fetches the model catalogue from two public hosts. The
-    suite never goes to the network: every test that reaches `cli.main` gets
-    the catalogue that `--no-model-catalog` gives. `tests/test_cli.py` puts
-    the real fetch back on `respx` routes to test the wiring."""
-
-    async def turned_off(*_args, **_kwargs) -> Catalog:
-        return Catalog.unavailable("turned off")
-
-    monkeypatch.setattr("kiln_harness_tuner.cli.fetch_catalog", turned_off)
-
-
-@pytest.fixture(autouse=True)
 def state_dir(monkeypatch, tmp_path):
     """Every test's state folder is its own: a run that reaches `cli.main`
     writes its runs, reports and agents folder here, never in the real
@@ -322,3 +293,15 @@ def agent_cli_homes(monkeypatch, tmp_path):
     ):
         monkeypatch.delenv(name, raising=False)
     return home
+
+
+@pytest.fixture
+def no_parent_trace_copies(monkeypatch):
+    """Isolate reviewer tests that assume the deterministic comparison was clean."""
+    from unittest.mock import AsyncMock
+
+    from kiln_harness_tuner import generality
+
+    monkeypatch.setattr(
+        generality, "_parent_trace_copies", AsyncMock(return_value=([], 0))
+    )

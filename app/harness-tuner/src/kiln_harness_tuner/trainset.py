@@ -1,4 +1,4 @@
-"""The train items that the loop and its gateway can safely use.
+"""Compute the loop’s frozen train membership for each eval.
 
 At startup the loop computes the train set from the evals' split definitions:
 
@@ -17,12 +17,11 @@ At startup the loop computes the train set from the evals' split definitions:
      train split uses.
 
 The result is two sets (eval inputs and dataset task runs) and, per eval,
-the train items of that eval. Records the run creates later on train items
-(its drives, its eval runs) are admitted by the gateway through their link
-to a train item, never by this set.
+the train items of that eval. Kiln independently enforces current role visibility for
+new drives and eval results, including their historical subject data.
 
 It is written to `runs/<run_id>/train_set.json` before the first dispatch;
-the gateway reads that file and nothing else to decide what is train.
+the loop uses it to constrain train evidence and typed build workflows.
 """
 
 from __future__ import annotations

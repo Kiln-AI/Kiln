@@ -103,7 +103,6 @@ questions it wants a person to answer later.
 | Type | What it does | Agents |
 |---|---|---|
 | `experiment` | build one run config implementing one hypothesis, measure it, judge it | build + analysis |
-| `eval_only` | commission a new eval for an issue that has none (experimental, off by default: `--experimental-eval-building`) | eval build |
 | `measure_issue_baseline` | run an existing eval against the baseline to settle whether an `UNMEASURED:` issue is real | none — code |
 | `remeasure` | complete an existing run config's measurement where coverage was lost | none — code |
 | `repeat` | measure an existing run config again on train items it has stored rows for, to see the noise | none — code |
@@ -237,11 +236,7 @@ wave, planned with the first one's verdict in hand.
 never authors the eval that measures it, and the agent that reads the results
 is dispatched afterward, with data and ids rather than with edit surface.
 
-Both start as **sequencing** properties: the order of dispatch makes the
-forbidden writes pointless. The loop gateway also enforces part of each in
-code. Each role gets only its typed operations, only the eval
-builder can write an eval, and it can write only an eval the same run created.
-What still rests on sequencing is in [limitations.md](limitations.md).
+Connected jobs discover their assigned local Kiln MCP role, read their procedure with `kiln_skill`, and use `call_kiln_api` for routes available to that role. The tuner supplies the job identity, project, task and split constraints. Integrity and generality reviewers receive their instructions and evidence in the prompt and run offline.
 
 **Screen-out.** When an arm's parent has never been measured on the targeted
 eval, the loop first compares the arm against the most recent baseline that
@@ -268,7 +263,7 @@ clock.
 ## Where to go next
 
 - [architecture.md](architecture.md) — how these pieces are built and wired.
-- [agents.md](agents.md) — the eleven agents and what each is given.
+- [agents.md](agents.md) — the ten agents and what each is given.
 - [your-own-task.md](your-own-task.md) — what a task needs before the loop can
   work on it.
 - [limitations.md](limitations.md) — what the loop does not do.

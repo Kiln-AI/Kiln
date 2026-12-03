@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from kiln_mcp_server.skill_checks.knowledge_schema import SmellMeta
 
-from kiln_harness_tuner.gateway.trace_files import parse_trace, trace_stats
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.knowledge.runtime import installed_knowledge
 from kiln_harness_tuner.memory_schema import (
@@ -50,6 +49,7 @@ from kiln_harness_tuner.schemas import (
 )
 from kiln_harness_tuner.smells.detectors import DETECTORS
 from kiln_harness_tuner.smells.model import Detector, DetectorInputs, ModelFacts
+from kiln_harness_tuner.trace_files import parse_trace, trace_stats
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx

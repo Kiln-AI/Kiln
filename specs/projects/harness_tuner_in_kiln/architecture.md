@@ -4,6 +4,8 @@ status: draft
 
 # Architecture: Harness Tuner in Kiln
 
+The historical phases include the gateway baseline. The [cutover record](phase_5_coherence_record.md) covers the current runtime, parity decisions and release evidence.
+
 The [functional spec](functional_spec.md) describes two release points. Kiln `350342a88` and HT `d410c12b` are the comparison pair. Older file/line numbers and diagnostic counts in the implementation notes are historical measurements.
 
 ## 1. Runtime and content

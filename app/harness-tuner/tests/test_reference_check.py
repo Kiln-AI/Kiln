@@ -23,7 +23,6 @@ from kiln_harness_tuner.reference_check import (
     ProjectSkills,
     check_references,
     names_in,
-    project_skills,
     reference_findings,
 )
 from kiln_harness_tuner.schemas import GeneralityReviewResult, RcBuildResult
@@ -367,17 +366,6 @@ async def test_an_inherited_dangling_reference_is_clean_on_disk(tmp_path):
     ]
 
 
-def test_project_skills_reads_archived_skills(tmp_path):
-    install_skill(tmp_path, "sk1", "dock-schedule", skill_md("dock-schedule", "x"))
-    sidecar = tmp_path / "skills" / "sk1 - dock-schedule" / "skill.kiln"
-    record = json.loads(sidecar.read_text())
-    sidecar.write_text(json.dumps({**record, "is_archived": True}))
-    install_skill(tmp_path, "sk2", "pallet-flow", skill_md("pallet-flow", "x"))
-    found = project_skills(tmp_path)
-    assert found.names == {"sk1": "dock-schedule", "sk2": "pallet-flow"}
-    assert found.archived == {"dock-schedule"}
-
-
 async def test_an_unreadable_candidate_is_unchecked(tmp_path):
     ctx = _ctx(tmp_path)
     check = await check_references(ctx, "rc_missing", "rc_base")
@@ -524,6 +512,7 @@ async def test_refuse_does_not_rebuild_a_reused_run_config(tmp_path):
     _reviews(ctx)
     item = fix_item()
     item.work.existing_rc_id = "rc_old"
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "dead_end"

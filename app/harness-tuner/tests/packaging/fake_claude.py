@@ -1,41 +1,22 @@
-"""A stand-in for `claude -p`, for the packaging smoke test.
-
-`smoke_installed_wheel.py` writes this file to `<tmp>/fakebin/claude` under a
-`#!<tool python>` line, so it runs on the installed tool's interpreter and
-`mcp` imports. The tuner then starts it as it starts Claude Code. It handles the CLI check and the preflight for the selected connection:
-
-- **the CLI check** (its prompt holds `KILN-HARNESS-TUNER-READY`): it answers
-  with that word;
-- **gateway preflight**: it starts the configured gateway, lists its tools and
-  calls `ping`;
-- **shared-role preflight**: it reads the procedure from the configured HTTP
-  role and emits the allowed and denied REST results as Claude tool events.
-
-Each gateway call appends one JSON line to `$FAKE_CLAUDE_LOG`: the folder it was
-started in, its argv and the start of its prompt, plus the gateway's tools
-and the ping's text (or the error) when it pinged.
-"""
+"""Account-free CLI fixture that calls the installed tuner's native Kiln MCP role."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 import uuid
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
 # The word `dispatch.claude_cli.CLI_CHECK_WORD` asks for. Not imported: the
 # fake must not depend on the code it stands in front of.
 CLI_CHECK_WORD = "KILN-HARNESS-TUNER-READY"
-GATEWAY_SERVER = "kiln_harness_tuner_gateway"
 
 
 def option(argv: list[str], name: str) -> str | None:
@@ -60,23 +41,6 @@ def result(text: str, session_id: str, *, is_error: bool = False) -> dict[str, A
         "total_cost_usd": 0,
         "usage": {"input_tokens": 0, "output_tokens": 0},
     }
-
-
-async def ping_gateway(server: dict) -> tuple[list[str], str]:
-    """Start the gateway the MCP config names, the way Claude Code does, and
-    call its `ping`. Returns the tool names and the ping's text."""
-    params = StdioServerParameters(
-        command=server["command"], args=server["args"], env=dict(os.environ)
-    )
-    async with (
-        stdio_client(params) as (read, write),
-        ClientSession(read, write) as session,
-    ):
-        await session.initialize()
-        tools = await session.list_tools()
-        reply = await session.call_tool("ping", {})
-    text = "".join(part.text for part in reply.content if isinstance(part, TextContent))
-    return [tool.name for tool in tools.tools], text
 
 
 async def role_preflight(endpoint: str, prompt: str, session_id: str) -> list[dict]:
@@ -137,54 +101,20 @@ def main() -> int:
     argv = sys.argv[1:]
     prompt = sys.stdin.read()
     session_id = option(argv, "--session-id") or str(uuid.uuid4())
-    record: dict[str, Any] = {"cwd": os.getcwd(), "argv": argv, "prompt": prompt[:200]}
     config_path = option(argv, "--mcp-config")
     if CLI_CHECK_WORD in prompt:
-        answer, code = result(CLI_CHECK_WORD, session_id), 0
-    elif config_path is not None:
-        servers = json.loads(Path(config_path).read_text(encoding="utf-8"))[
-            "mcpServers"
-        ]
-        if "kiln" in servers:
-            assert set(servers) == {"kiln"} and servers["kiln"]["type"] == "http"
-            print(
-                json.dumps(
-                    asyncio.run(
-                        role_preflight(servers["kiln"]["url"], prompt, session_id)
-                    )
-                )
-            )
-            return 0
-        try:
-            record["tools"], record["ping"] = asyncio.run(
-                ping_gateway(servers[GATEWAY_SERVER])
-            )
-        except Exception as exc:
-            record["error"] = f"{type(exc).__name__}: {exc}"
-            answer = result(
-                f"fake claude: {record['error']}", session_id, is_error=True
-            )
-            code = 1
-        else:
-            envelope = {
-                "status": "ok",
-                "data": {"ping": record["ping"]},
-                "detail": None,
-            }
-            fenced = json.dumps(envelope, ensure_ascii=False)
-            answer = result(f"```json\n{fenced}\n```", session_id)
-            code = 0
-    else:
-        answer = result(
-            "fake claude: no CLI check and no --mcp-config", session_id, is_error=True
+        print(json.dumps(result(CLI_CHECK_WORD, session_id)))
+        return 0
+    if config_path is None:
+        print(
+            json.dumps(result("Missing MCP configuration", session_id, is_error=True))
         )
-        code = 1
-    log_path = os.environ.get("FAKE_CLAUDE_LOG")
-    if log_path:
-        with open(log_path, "a", encoding="utf-8") as log:
-            log.write(json.dumps(record, ensure_ascii=False) + "\n")
-    print(json.dumps(answer, ensure_ascii=False))
-    return code
+        return 1
+    servers = json.loads(Path(config_path).read_text())["mcpServers"]
+    assert set(servers) == {"kiln"} and servers["kiln"]["type"] == "http"
+    events = asyncio.run(role_preflight(servers["kiln"]["url"], prompt, session_id))
+    print(json.dumps(events))
+    return 0
 
 
 if __name__ == "__main__":

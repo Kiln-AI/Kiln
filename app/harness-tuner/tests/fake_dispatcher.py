@@ -53,7 +53,7 @@ def infra(
 
 class FakeDispatcher:
     def __init__(self) -> None:
-        self.on_session_end: Callable[[str, str], None] | None = None
+        self.save_build = None
         self.queues: dict[str, list] = defaultdict(list)
         self.calls: list[tuple[str, BaseModel]] = []
         self.preflight_calls = 0
@@ -100,11 +100,11 @@ class FakeDispatcher:
             return ok(DEFAULT_DESCRIPTION)
         return await self._next("describe_eval", req)
 
-    async def eval_build(self, req):
-        return await self._next("eval_build", req)
-
     async def create_experiment_rc(self, req):
-        return await self._next("create_experiment_rc", req)
+        result = await self._next("create_experiment_rc", req)
+        if result.status == "ok" and result.data and self.save_build:
+            self.save_build(req, result.data.rc_id)
+        return result
 
     async def analyze_experiment_results(self, req):
         return await self._next("analyze_experiment_results", req)

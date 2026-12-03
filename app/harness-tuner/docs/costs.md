@@ -10,7 +10,7 @@ replaces guessing. A number copied from another task would be worse than no
 number, and the rest of this page explains why.
 
 It is a summary of the
-[`kiln-harness-tuner-experiment-costing`](../src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-experiment-costing/SKILL.md)
+[`kiln-harness-tuner-experiment-costing`](../../mcp/kiln_mcp_server/skill/references/knowledge/experiment_costing.md)
 skill, which the loop's own planner is pointed at when it weighs what a wave
 will cost. Read the skill when you are about to spend; read this to know what
 you are about to be asked.
@@ -272,10 +272,10 @@ the ledger lacks as `spend` source `reconciliation`, with one line:
 A record is this run's when it was created inside the run's window and is
 either an eval run on an (eval, config, run config) this run started a job
 on — at or after the first such job — or a task run with a loop-only tag
-(timing drives, code probes, gateway drives) or scored by such an eval run.
+(timing drives, code probes, agent train drives) or scored by such an eval run.
 It is priced once per id: the task run's `usage.cost` plus the eval run's
 `eval_usage.cost` (the judge). So the work in flight at an interrupt, the
-agents' gateway drives, and a drive whose judge call failed reach the
+agents' agent train drives, and a drive whose judge call failed reach the
 ledger, and `--budget-usd` reads the reconciled figure. Still not seen: an
 eval job an agent started (`run_train_eval`), whose rows are on a config
 the loop never started a job on, and work the server finishes after the

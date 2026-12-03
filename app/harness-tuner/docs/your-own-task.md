@@ -223,11 +223,10 @@ The orchestrator's code reads the folder: the split membership of every item,
 the train and val inputs it drives itself, and the stored results on held-out
 items, which it only counts. No agent reads it — the tree holds the eval
 inputs and results of every split, so the read fence denies it whole. Agents
-reach the project through the loop gateway, which answers from the train items
-only.
+reach the project through their assigned Kiln roles.
 
 **Stored val and test results stay in the project.** The loop counts them at
-start-up and moves nothing. The gateway serves agents train items only, and
+start-up and moves nothing. The training roles serve eligible train items, and
 the read fence denies them the project's files. A split filter the split
 check cannot evaluate (anything but `all` and `tag::<name>`)
 stops the run at startup with the fix, and so does a `--project-path` that
@@ -671,7 +670,7 @@ a provider that it refuses, the start shows the problem and does not run.
 `--kiln-host`, `--coverage-floor`, `--agent-model`, `--agent-effort`,
 `--max-turns`, `--gate-agent`, `--reference-check`, `--no-recon`,
 `--no-baseline-audit`, `--no-design-review`, `--allow-underpowered`,
-`--skip-model-preflight`, `--experimental-eval-building` and
+`--skip-model-preflight` and
 `--no-progress`.
 
 ### 5.3 The summary and the start
@@ -764,7 +763,7 @@ long a wave takes.
 what stops the first planner assuming facts about your model. It is not free
 either: it drives real items on the model you are optimizing, so on an expensive
 model it is not trivial. Price it with [costs.md](costs.md) and the
-[`kiln-harness-tuner-experiment-costing`](../src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-experiment-costing/SKILL.md)
+[`kiln-harness-tuner-experiment-costing`](../../mcp/kiln_mcp_server/skill/references/knowledge/experiment_costing.md)
 skill behind it, rather than against a figure from somebody else's task.
 
 **Stopping a run.** In the foreground, Ctrl-C. With plain log lines it stops

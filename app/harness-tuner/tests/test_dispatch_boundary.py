@@ -69,7 +69,7 @@ def test_the_scan_sees_the_modules_it_is_meant_to():
     # A boundary test over an empty file list is a boundary test that passes
     # whatever the code does.
     found = {_label(path) for path in _modules_outside_dispatch()}
-    assert {"cli.py", "orchestrator.py", "gateway/server.py"} <= found
+    assert {"cli.py", "orchestrator.py", "trace_stats.py"} <= found
 
 
 def test_only_the_composition_root_names_an_agent_cli_dispatcher():

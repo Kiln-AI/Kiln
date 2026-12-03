@@ -47,7 +47,6 @@ from kiln_harness_tuner.prompt_text import (
     rc_texts,
     whole_texts,
 )
-from kiln_harness_tuner.skill_installer.bundle import installed_skill_dir
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx
@@ -56,6 +55,19 @@ if TYPE_CHECKING:
 GROWTH_LIMIT_CHARS = 200_000
 # How many places one finding names, largest addition first.
 GROWTH_PLACES = 3
+
+
+def installed_skill_dir(skills_dir: Path, skill_id: str) -> Path | None:
+    """The one `<id> - <name>` directory of an installed skill, or None when
+    there is no such directory or more than one."""
+    if not skills_dir.is_dir():
+        return None
+    matches = [
+        d
+        for d in skills_dir.iterdir()
+        if d.is_dir() and d.name.split(" - ")[0] == skill_id
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _left_out(directory: Path | None, read: dict[str, str], parts: tuple[str, ...]):

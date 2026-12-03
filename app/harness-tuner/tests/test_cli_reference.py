@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from kiln_harness_tuner import cli, install_agents
+from kiln_harness_tuner import cli
 from kiln_harness_tuner.cli import REMOVED_FLAGS
 from kiln_harness_tuner.onboarding.questions import number_text
 
@@ -47,7 +47,6 @@ MAIN_COMMAND = "harness-tuner"
 # The public commands, each with the parser its `main()` parses with.
 PUBLIC_COMMANDS = {
     MAIN_COMMAND: cli.build_parser,
-    "harness-tuner-install-agents": install_agents.build_parser,
 }
 
 # The first cell of a table row, when that cell is nothing but one backticked
@@ -86,7 +85,9 @@ def long_options(parser: argparse.ArgumentParser) -> dict[str, argparse.Action]:
         option: action
         for action in parser._actions
         for option in action.option_strings
-        if option.startswith("--") and option != "--help"
+        if option.startswith("--")
+        and option != "--help"
+        and action.help != argparse.SUPPRESS
     }
 
 

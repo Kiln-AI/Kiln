@@ -207,11 +207,10 @@ class TestMeasureTheBaselineFirst:
             target,
             KilnClient("http://localhost:1"),
             state=state,
-            agents_dir=state.agents / "claude",
+            agents_dir=state.root,
             run_id="r",
             run_dir=run_dir,
-            mcp_config_path=run_dir / "m.json",
-            settings_path=run_dir / "s.json",
+            candidate_run=cli.CandidateRun(target, {}),
         )
         assert ctx.measure_baseline_first is True
 

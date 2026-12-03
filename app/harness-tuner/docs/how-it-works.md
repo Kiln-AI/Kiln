@@ -51,21 +51,11 @@ The eval inputs of the task have three split tags.
 
 | Split | Who reads it | What it is for |
 |---|---|---|
-| `train` | Agents, through the loop gateway, and the measurement code | All design, screening and experiment measurement. |
+| `train` | Agents, through their train-scoped roles, and the measurement code | All design, screening and experiment measurement. |
 | `val` | The promotion gate (code and the promotion agent), and the report writer at the end | The confirmation of a winner before it becomes the baseline. |
 | `test` | Nothing in the loop | Your own final check, after the run. |
 
-The gateway refuses every agent request for an item that is not in train. So an
-agent cannot design against the data that decides a promotion.
-
-Agents read train traces as files. When an agent asks the gateway for train
-results, the gateway writes each train trace to the run's scratch folder
-(`~/.kiln_ai/harness_tuner/runs/<run id>/scratch/traces/` by default) and
-answers with the file paths, a short summary per item, and a per-run-config
-stats file (tool calls, tokens per turn, tool errors). The agent then uses
-`Grep` and `Read` on the files. Only rows the gateway accepts as train are
-written. No gateway answer is larger than a fixed cap; a longer answer comes in
-parts.
+Agents read train examples and traces through their assigned role. The promotion gate and report use code-assembled validation summaries. Saved API responses belong to the role.
 
 ## The path of a run
 
@@ -99,8 +89,7 @@ flowchart TD
 
 ### 1. The start of a run
 
-1. **Preflight.** Code makes sure that the agents can reach Kiln through the
-   gateway.
+1. **Preflight.** Code makes sure that the selected client can read its Kiln procedure and call the API.
 2. **Setup.** Code makes one *issue* memory record for each eval. An issue is
    one thing that the task gets wrong. It is the target of quality work.
 3. **The baseline.** Code reuses the baseline's stored train scores, and
@@ -212,11 +201,7 @@ flowchart TD
       goal. Code writes the verdict to memory.
 
    Other items are smaller: a probe, a measurement of an issue on the
-   baseline, or a re-run of items with no stored result. An eval build for
-   an issue that has no eval is experimental and off by default; only
-   `--experimental-eval-building` turns it on. While it is off, code drops a
-   planned eval build before its wave runs, and the report names the issue
-   so that you can create its eval in the Kiln app.
+   baseline, or a re-run of items with no stored result. The planner uses existing evals. If an issue has no suitable eval, the report names the missing coverage so the owner can add an eval in Kiln.
 5. **The promotion gate.** For each successful experiment that the planner
    marked as a promotion candidate:
    1. Code runs the candidate and the baseline on **every val item** of every
@@ -321,10 +306,7 @@ The goal is higher eval scores.
 - **What the planner works on.** Issues: one failure class of one eval. A fix
   experiment targets one issue's eval. When an issue has no eval that can
   measure it, the planner leaves it, and the report names it so that you can
-  create its eval in the Kiln app. With `--experimental-eval-building`
-  (experimental, off by default), an eval-build item makes the eval first.
-  The eval is frozen before the fix is built, so the fix cannot shape its
-  own test.
+  create its eval in the Kiln app.
 - **What the planner may change.** Everything in the run config. The
   provider parameters (thinking level, temperature, `top_p`) are levers.
   The model and the provider (`model_name`, `model_provider_name`) stay as
@@ -426,9 +408,7 @@ same way as `speed`, with cost in place of latency.
 ## What the loop does not do
 
 - It does not read test.
-- It does not change the evals of a run. With
-  `--experimental-eval-building` (experimental, off by default), an
-  eval-build item can make a new eval before any fix is built.
+- It measures candidates against the owner's existing evals.
 - It does not resume a stopped run.
 - It cannot show a change smaller than the evals can measure. A split of a
   few hundred items or fewer cannot rule out a drop of a few points.

@@ -51,7 +51,6 @@ from kiln_harness_tuner.input_transform import WHERE as TRANSFORM_WHERE
 from kiln_harness_tuner.input_transform import template_of
 from kiln_harness_tuner.integrity import strings_in
 from kiln_harness_tuner.kiln import KilnAPIError, KilnError
-from kiln_harness_tuner.skill_installer.bundle import installed_skill_dir
 from kiln_harness_tuner.sub_agents import (
     SubAgent,
     read_sub_agent,
@@ -206,49 +205,6 @@ def _tree_files(directory: Path) -> list[Path]:
     ]
 
 
-def read_skill(project_path: str | Path, skill_id: str) -> SkillText | None:
-    """The skill's text from `<project>/skills/`, or None when it is not
-    there, its directory cannot be listed or read, or `SKILL.md` or a
-    reference file is not UTF-8 text. Text assets are read too; a binary
-    asset, or one over `ASSET_MAX_BYTES`, is left out."""
-    skills_dir = Path(project_path).expanduser() / "skills"
-    try:
-        directory = installed_skill_dir(skills_dir, skill_id)
-        if directory is None:
-            return None
-        files = {SKILL_MD: (directory / SKILL_MD).read_text(encoding="utf-8")}
-        for path in _tree_files(directory / "references"):
-            files[path.relative_to(directory).as_posix()] = path.read_text(
-                encoding="utf-8"
-            )
-        for path in _tree_files(directory / "assets"):
-            if path.stat().st_size > ASSET_MAX_BYTES:
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
-            files[path.relative_to(directory).as_posix()] = text
-    except (OSError, UnicodeDecodeError):
-        return None
-    name = directory.name.partition(" - ")[2]
-    derived: tuple[str, ...] = ()
-    try:
-        sidecar = json.loads((directory / "skill.kiln").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        sidecar = None
-    if isinstance(sidecar, dict):
-        if isinstance(sidecar.get("name"), str):
-            name = sidecar["name"]
-        provenance = sidecar.get("provenance")
-        if isinstance(provenance, dict):
-            ids = provenance.get("derived_from_ids")
-        else:
-            ids = None
-        derived = tuple(str(i) for i in ids or [] if i)
-    return SkillText(skill_id=skill_id, name=name, files=files, derived_from=derived)
-
-
 def _binary_asset_error(error: KilnAPIError, path: str) -> bool:
     if error.status_code != 422 or not isinstance(error.body, dict):
         return False
@@ -261,8 +217,6 @@ def _binary_asset_error(error: KilnAPIError, path: str) -> bool:
 
 
 async def _attached_skill(ctx: Ctx, skill_id: str) -> SkillText | None:
-    if not ctx.shared_tuner_roles:
-        return read_skill(ctx.target.project_path, skill_id)
     if not skill_id or skill_id in (".", "..") or "/" in skill_id or "\\" in skill_id:
         return None
     base = f"/api/projects/{ctx.target.project_id}/skills/{quote(skill_id, safe='')}"

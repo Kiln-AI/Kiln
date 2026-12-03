@@ -3,7 +3,6 @@
 
 import ast
 import csv
-import hashlib
 import re
 from pathlib import Path
 
@@ -108,42 +107,28 @@ def test_the_generated_blocks_are_current():
 
 
 def test_tuner_component_ids_and_decision_inputs_survive_the_transfer():
-    source = (
+    root = (
         REPO_ROOT
-        / "app/harness-tuner/src/kiln_harness_tuner/agent_files/skills"
-        / "kiln-harness-tuner-knowledge/references"
+        / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
     )
+    with root.open() as stream:
+        inventory = list(csv.DictReader(stream, delimiter="\t"))
     knowledge = load(default_root())
     for kind in COMPONENT_ROOTS:
-        components = sorted((source / kind).glob("*.md"))
-        assert components, kind
-        for path in components:
-            doc = knowledge.get(kind, path.stem)
-            assert doc is not None and doc.meta is not None, path
-            original = read_front_matter(path.read_text())
-            fields = doc.meta.model_dump()
-            for key in (
-                "title",
-                "status",
-                "levers",
-                "cost",
-                "kind",
-                "applies_to",
-                "detected_by",
-                "detectors",
-            ):
-                if key in original.data:
-                    assert fields[key] == original.data[key], (path, key)
+        source_dir = f"kiln-harness-tuner-knowledge/references/{kind}/"
+        donors = (Path(row["donor_path"]) for row in inventory)
+        names = {
+            donor.stem
+            for donor in donors
+            if donor.parent.as_posix().endswith(source_dir.rstrip("/"))
+            and donor.suffix == ".md"
+        }
+        assert names, kind
+        for name in names:
+            doc = knowledge.get(kind, name)
+            assert doc and doc.meta, (kind, name)
             if kind == "techniques":
-                heading = "If it does not move the evals"
-                section = doc.section(heading)
-                assert section is not None
-                old_phrase = (
-                    original.body.split(f"## {heading}\n", 1)[1]
-                    .strip()
-                    .split(".", 1)[0]
-                )
-                assert section.text.strip().startswith(old_phrase + "."), path
+                assert doc.section("If it does not move the evals"), name
 
 
 def test_tuner_recipe_section_references_point_to_the_named_heading():
@@ -169,29 +154,15 @@ def test_tuner_content_manifest_covers_reference_assets_and_resolves_targets():
         entries = list(csv.DictReader(stream, delimiter="\t"))
     paths = {entry["donor_path"] for entry in entries}
     assert len(paths) == len(entries)
-    tuner = REPO_ROOT / "app/harness-tuner"
     skill = REPO_ROOT / "app/mcp/kiln_mcp_server/skill"
-    for folder in (
-        "src/kiln_harness_tuner/agent_files",
-        "src/kiln_harness_tuner/agents",
-        ".agents/skills/knowledge-maintenance",
-    ):
-        actual = {
-            path.relative_to(tuner).as_posix()
-            for path in (tuner / folder).rglob("*")
-            if path.is_file() and "__pycache__" not in path.parts
-        }
-        assert actual == {path for path in paths if path.startswith(folder + "/")}
     for entry in entries:
-        source = tuner / entry["donor_path"]
-        assert source.is_file(), source
-        if entry["donor_path"].startswith(
-            ("src/kiln_harness_tuner/agent_files/", "src/kiln_harness_tuner/agents/")
-        ):
-            data = source.read_bytes()
-            blob = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-            expected_blob = entry["gateway_git_blob"] or entry["donor_git_blob"]
-            assert blob == expected_blob, source
+        assert re.fullmatch("[a-f0-9]{40}", entry["donor_git_blob"])
+        if not entry["targets"]:
+            assert entry["disposition"] in {
+                "historical reference only",
+                "retired experimental eval builder",
+            }
+            continue
         for target in entry["targets"].split(" | "):
             root = skill if target.startswith("references/") else REPO_ROOT
             assert (root / target).exists(), target

@@ -1,24 +1,18 @@
-"""Observed Kiln MCP failures and CLI token usage for the two trial modes."""
+"""Per-role Kiln MCP call evidence and token usage, including historical runs."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import logging
-import tempfile
 import uuid
 from collections import defaultdict
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from mcp import types
-from mcp.server.fastmcp import FastMCP
-
 from kiln_harness_tuner.cli_output import write_line
-from kiln_harness_tuner.gateway.trace_files import write_atomic
 from kiln_harness_tuner.schemas import Usage
+from kiln_harness_tuner.trace_files import write_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -66,88 +60,6 @@ def record_session(
         )
     except OSError:
         logger.exception("Cannot save %s comparison evidence", job)
-
-
-def _baseline_failure(result: types.CallToolResult) -> bool:
-    if result.isError:
-        return True
-    for block in result.content:
-        if isinstance(block, types.TextContent):
-            try:
-                payload = json.loads(block.text)
-            except ValueError:
-                continue
-            if isinstance(payload, dict) and (
-                payload.get("ok") is False
-                or (set(payload) == {"error"} and isinstance(payload["error"], str))
-            ):
-                return True
-    return False
-
-
-@contextmanager
-def gateway_trial_config(
-    base: Path | None, run_dir: Path, job: str, trial_id: str
-) -> Iterator[Path | None]:
-    """Bind every baseline server instance for this dispatch, including repair rounds."""
-    if base is None or job not in GATEWAY_JOBS:
-        yield base
-        return
-    role_path = base.parent / f"mcp_config.{job}.json"
-    source = role_path if role_path.is_file() else base
-    if not source.is_file():
-        yield base
-        return
-    with tempfile.TemporaryDirectory(prefix="kiln-gateway-trial-") as folder:
-        config = json.loads(source.read_text(encoding="utf-8"))
-        for name, server in config.get("mcpServers", {}).items():
-            if name == "kiln_harness_tuner_gateway":
-                server["args"] += ["--trial-session", trial_id]
-            elif name == "skill_installer":
-                server["args"] += [
-                    "--run-dir",
-                    str(run_dir.resolve()),
-                    "--trial-session",
-                    trial_id,
-                ]
-        rendered = Path(folder) / "mcp_config.json"
-        rendered.write_text(json.dumps(config), encoding="utf-8")
-        yield rendered
-
-
-def observe_gateway(mcp: FastMCP, run_dir: Path, trial_id: str, source: str) -> None:
-    """Wrap the MCP protocol handler so schema failures and unknown tools count too."""
-    folder = run_dir / "job_evidence" / "gateway_calls" / uuid.UUID(trial_id).hex
-    receipt = folder / f"{source}-{uuid.uuid4().hex}.jsonl"
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        receipt.touch(exist_ok=False)
-    except OSError:
-        logger.exception("Cannot start %s evidence for session %s", source, trial_id)
-        return
-
-    handlers = mcp._mcp_server.request_handlers
-    original = handlers[types.CallToolRequest]
-
-    async def observed(request: types.CallToolRequest):
-        failed = True
-        try:
-            response = await original(request)
-            if isinstance(response.root, types.CallToolResult):
-                failed = _baseline_failure(response.root)
-            return response
-        finally:
-            # Every subprocess owns its file; concurrent sessions and resumes add
-            # their own receipts. No tool arguments or responses are persisted.
-            try:
-                with receipt.open("a", encoding="utf-8") as stream:
-                    stream.write(json.dumps({"failed": failed}) + "\n")
-            except OSError:
-                logger.exception(
-                    "Cannot save %s tool evidence for session %s", source, trial_id
-                )
-
-    handlers[types.CallToolRequest] = observed
 
 
 def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:

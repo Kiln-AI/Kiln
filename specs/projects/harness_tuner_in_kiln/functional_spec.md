@@ -273,21 +273,19 @@ Done when: the tests of 5.5 pass, and a chat client on `/mcp` can do a one-off e
 
 ## 6. Phase 4. Canonical skills and loop dispatch
 
-Merge the lever, technique, playbook and smell trees and preserve role procedures and structured results. A connected agent reads its procedure with `kiln_skill` and calls native routes with `call_kiln_api`. Experimental eval building remains available through the baseline gateway. Test each CLI with only its selected role and sandbox. Keep the default gateway for the comparison.
-
-Keep the original gateway and local files available for baseline runs during implementation and proof. The [component design](components/gateway_and_shared_skills.md) specifies the operation inventory, session restrictions and the checks before removal.
+Merge the lever, technique, playbook and smell trees and preserve role procedures and structured results. Each connected agent reads its procedure with `kiln_skill` and calls authorized routes with `call_kiln_api`. Trusted code handles measured evals, promotion and multi-step builds. The gateway, local skill copies and experimental eval builder were retired after the comparison stage.
 
 ## 7. Phase 5. Coherence
 
-Compare both source inventories and resolve packaged role paths and references. Exercise each native role workflow, the trusted Python loader and detectors. Account for the gateway capabilities retained only for the baseline. Verify all four route and split policies and saved response files.
+Check canonical paths, role access and each old operation against its replacement or recorded retirement. Historical reports remain readable. See the [coherence record](phase_5_coherence_record.md) and [operation mapping](components/job_operation_mapping.md).
 
 ## 8. Phase 6. Proof and cutover
 
-Compare the gateway baseline and shared-role candidate on Claude Code, Codex and OpenCode. Record failed calls, token usage, response files, permitted native operations, refusals and reports. Prior private-connection trials are historical evidence. The owner reviews differences before switching the default or retiring the gateway.
+Record split boundaries, refused calls, tool use and reports. The original plan called for paired demos on three clients. The owner narrowed paid work to Claude. The [trial log](phase_1_trial.md) contains the historical controls and the real retrieval and delegation smokes. The normal command now uses Kiln MCP exclusively.
 
 ## 9. Phase 7. Launcher and release
 
-The PyPI launcher locates or installs the matching Kiln release and starts its tuner. A clean installation can read the canonical role files through Kiln MCP and complete a demo. Select the packaging mechanism after trials on supported platforms, then verify clean and upgrade installs. The [packaging component](components/move_and_packaging.md) gives the trials and the owner's publication steps.
+The launcher selects a matching desktop release and invokes its bundled tuner command. The [launcher record](phase_7_launcher.md) distinguishes locally verified builds from published release assets. The maintainer owns publishing and the standalone repository transition.
 
 ## 10. Scope
 

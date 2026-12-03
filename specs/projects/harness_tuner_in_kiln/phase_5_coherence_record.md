@@ -1,6 +1,23 @@
 # Phase 5 coherence record
 
-Review of Kiln revision `7aff71541` on December 3, 2026. The [original checklist, §10](https://github.com/Kiln-AI/Kiln/blob/ce20046f833f53ec3d067a0418acbdc7a52a8e4e/specs/projects/harness_tuner_in_kiln/components/ht_on_kiln_mcp.md#L758-L795) assumed the gateway had already been deleted. This branch still offers both connections. **Cutover** rows identify checks that require the release candidate with the old path removed. **Partial** rows name work that remains for the final audit. Owner review is open.
+## Native cutover
+
+Connected jobs run exclusively on four Kiln MCP profiles. Two offline reviewers receive their procedure and inputs without tools. The launcher chooses the profile before the agent starts. Claude Code, Codex and OpenCode resolve procedures from the canonical Kiln knowledge tree. The original stdio gateway, local skill installer and experimental eval builder are retired. Historical run records remain readable.
+
+| Original surface or acceptance item | Current behavior and evidence |
+| --- | --- |
+| 62 typed operations plus two installer operations | The [inventory](components/job_operation_mapping.md) accounts for all 64 names. The build role can request native RAG allocation, indexing and archival, sub-agent construction and transform preview. Trusted code verifies changed saved transforms before measurement. |
+| Evidence across waves | Planners and analysts receive bounded prior notes only when the source eval, item and run configuration qualify under current role access and frozen train membership. Blind reviewers receive no notes. The deterministic copy check reads current role-visible parent train results before candidate measurement and records incomplete reads. |
+| Split and write fences | Shared roles protect held-out rows, historical subject evidence, memories and result files. Typed build workflows check train samples, provenance, ownership and restrictions. [Role boundary tests](../../../app/desktop/studio_server/test_eval_access_rules.py) and [native dispatch tests](../../../app/harness-tuner/tests/test_dispatch_candidate.py). |
+| Eval and Python authoring | By owner decision the tuner uses existing evals and scorers. It no longer creates evals or judges. New Python task tools use Kiln’s worker only after a per-run opt-in disclosing local-account file and network access. |
+| Skill bundles | Native bundles contain UTF-8 text. The separate installer could also copy binary assets. Bundles depending on binary files cannot round-trip through the new route. |
+| Stored-example prompt generators | Default chat can still receive a held-out example embedded in a generated prompt. Tuner profiles separately protect historical subject evidence. [Connection warning](../../../app/mcp/README.md#default-connection-in-the-role-aware-release). |
+| Comparison and smoke trials | The owner narrowed paid comparisons to Claude. The two real [native tool smokes](phase_1_trial.md#native-tool-creation-smoke-trials) each drove the saved tool on 14/14 training runs. The RAG candidate was promoted. The delegated candidate tied an already-perfect baseline and stopped early. These trials verify end-to-end tool use. The original final three-client quality comparison remains unperformed on this cutover revision. |
+| Delivery | The owner selected the existing Kiln executable’s tuner subcommand. Clean-install and frozen-build evidence is in the [launcher record](phase_7_launcher.md). Final published-asset verification, publication and standalone repository disposition belong to release acceptance. |
+
+## Historical pre-cutover review
+
+Review of Kiln revision `7aff71541` on December 3, 2026. The [original checklist, §10](https://github.com/Kiln-AI/Kiln/blob/ce20046f833f53ec3d067a0418acbdc7a52a8e4e/specs/projects/harness_tuner_in_kiln/components/ht_on_kiln_mcp.md#L758-L795) assumed the gateway had already been deleted. That revision offered both connections. **Cutover** rows identify checks that require the release candidate with the old path removed. **Partial** rows name work that remains for the final audit. Owner review is open.
 
 For C1–C8, search tracked text at the revision above with the original checklist's terms (`git grep -I -n`, whole words for operations, case-insensitive for option and catalogue searches). For C5 include the eval-building schema pattern from §8.2. For C6 count the old reference paths only. For C9 the review covered changed files under `app/harness-tuner`, `app/mcp/kiln_mcp_server/skill*` and this spec since donor sync `a2c677cb2`. Links and line numbers below identify representative findings at the reviewed revision.
 

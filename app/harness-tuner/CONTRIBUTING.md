@@ -6,8 +6,7 @@ fix.
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or later. Omit `--with-desktop` to run the packaging and gateway checks
-without the workspace test dependencies.
+You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or later. The installed-wheel smoke uses the synced workspace interpreter to start a local Kiln desktop server.
 
 ```
 git clone https://github.com/Kiln-AI/Kiln.git
@@ -21,9 +20,7 @@ uv run harness-tuner --help
 installed from `src/` in editable mode. `uv run harness-tuner …` then runs the
 loop from your clone. It keeps its state in the same folder as an installed
 tuner, `~/.kiln_ai/harness_tuner/` (or `$KILN_HARNESS_TUNER_HOME`), and writes
-nothing in the clone. A run checks its agents folder against
-`src/kiln_harness_tuner/agent_files/` at every start, so the next run picks up
-a skill you edit.
+nothing in the clone. Agent procedures live in Kiln’s MCP skill. The tuner reads them from the connected desktop server.
 
 The root `AGENTS.md` (loaded by `CLAUDE.md`) is the contributor guide for
 agent sessions in this repository.
@@ -43,9 +40,7 @@ The test suite is offline. It needs no Kiln server and no agent CLI, and it
 spends no model money.
 
 CI also builds the package and tests the installed wheel from an empty folder,
-with a scripted `claude`. The gateway uses a fixture server. The shared-role check
-starts a local desktop server, reads the canonical skill over MCP and checks an
-allowed and a denied request. The suite runs from your clone, so
+with a scripted `claude`. The smoke starts a local desktop server, reads the canonical skill over MCP and checks an allowed and a denied request. It runs with the default state folder and a custom state folder. The suite runs from your clone, so
 only this test finds a package that works from a clone and nowhere else. To
 run it yourself (it installs into a temporary folder and needs `git`):
 
@@ -62,15 +57,10 @@ or later.
 
 ```
 src/kiln_harness_tuner/  the orchestrator: CLI, wave loop, measurement, memory
-  agents/                one prompt template per agent role
-  agent_files/           the agents' skills and instructions (AGENTS.md),
-                         shipped as package data
   dispatch/              the agent CLIs: claude -p, codex exec, opencode run
-  gateway/               the loop gateway: the only way loop agents reach Kiln
-  knowledge/             the knowledge system's code: load, check, index
+  knowledge/             trusted reads of Kiln optimization knowledge
   smells/                the smell detectors and the design review step
   tui/                   the terminal app (Textual) of an interactive run
-src/kiln_api_mcp/        the call_kiln_api MCP server, for interactive sessions
 docs/                    the reference documentation
 examples/                the moderation example and a model policy
 tests/                   the offline test suite
@@ -85,23 +75,13 @@ full.
 - Keep a pull request to one change. Unrelated fixes go in their own.
 - Write tests with the code. The suite stays offline: use the fakes in
   `tests/`, not a live server or a model.
-- **Loop agents read `src/kiln_harness_tuner/agent_files/AGENTS.md` and every
-  skill in `agent_files/skills/`.** Nothing measured on the run's own target,
-  or on the moderation example, goes in them. An agent that reads the answer
-  invalidates the measurement it is asked to make.
-- **General knowledge goes in the knowledge system**, the skill
-  `agent_files/skills/kiln-harness-tuner-knowledge/`: field knowledge, public
-  sources, our own synthetic experiments and anonymised cases from other
-  projects. Change it with the
-  [maintenance skill](.agents/skills/knowledge-maintenance/SKILL.md). A
-  person approves a case study before it is committed, unless it is clearly
-  public.
+- Agent procedures live in [Kiln MCP](../mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/). Results measured on the current task or the moderation demo belong in run evidence.
+- Reusable levers, techniques, playbooks and smells live in Kiln's canonical knowledge tree. Use the [maintenance skill](../../.agents/skills/knowledge-maintenance/SKILL.md) for changes.
 - **Write documentation in Simplified Technical English** (ASD-STE100): short
   sentences, one idea each, no metaphor. Describe what the code does now. Do
   not add dated change notes.
 - **Fence pseudo-code without a language.** `ruff format` rewrites
-  Python-tagged code fences in Markdown, except under
-  `src/kiln_harness_tuner/agent_files/skills/`.
+  Python-tagged code fences in Markdown.
 - **Kiln ids in this repository are invented.** Every twelve-digit id is in
   the `424242……` band, so it can never be mistaken for a resource on a real
   server.

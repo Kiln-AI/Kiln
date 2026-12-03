@@ -23,16 +23,47 @@ commands. This check reads every document a user or a contributor meets.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
-from kiln_harness_tuner.knowledge.load import resolve_link
+
+def resolve_link(base: Path, target: str, inside: Path) -> Path | None:
+    """The path `target` names, read from a file in `base`, when it exists
+    inside `inside` and is spelled EXACTLY as it is on disk. Else None.
+
+    `Path.exists()` asks the filesystem, and some answer case-insensitively,
+    so a link can pass for its author and 404 on a case-sensitive checkout.
+    Each part is checked against its parent's real directory listing instead.
+    A target that climbs out of `inside` resolves for nobody else, so it is
+    refused. `tests/test_docs.py` uses the same rule for the documentation."""
+    current = base.resolve()
+    for part in PurePosixPath(target).parts:
+        if part == ".":
+            continue
+        if part == "..":
+            current = current.parent
+            continue
+        if part.startswith("/"):
+            return None  # an absolute link cannot resolve from a document
+        try:
+            names = os.listdir(current)
+        except OSError:
+            return None
+        if part not in names:
+            return None
+        current = current / part
+    if not current.is_relative_to(inside.resolve()):
+        return None
+    return current
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+KILN_ROOT = REPO_ROOT.parents[1]
 DOCS_ROOT = REPO_ROOT / "docs"
 
 # Inline markdown links. Reference-style links are not used in this tree; if
@@ -48,7 +79,6 @@ EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "//")
 ROOT_DOCS = (
     "README.md",
     "AGENTS.md",
-    "src/kiln_harness_tuner/agent_files/AGENTS.md",
 )
 
 
@@ -96,7 +126,7 @@ def doc_files() -> list[Path]:
 
 def maintenance_files() -> list[Path]:
     """The maintenance skill and the backlog."""
-    return [*sorted(REPO_ROOT.glob(MAINTENANCE_GLOB)), REPO_ROOT / BACKLOG]
+    return [REPO_ROOT / BACKLOG]
 
 
 def linked_files() -> list[Path]:
@@ -143,11 +173,7 @@ def test_the_root_documents_are_link_checked():
     )
     for name in ROOT_DOCS:
         assert (REPO_ROOT / name).is_file(), f"{name} does not exist"
-    for name in (
-        ".agents/skills/knowledge-maintenance/SKILL.md",
-        ".agents/skills/knowledge-maintenance/templates/technique.md",
-        BACKLOG,
-    ):
+    for name in (BACKLOG,):
         assert (REPO_ROOT / name).is_file(), f"{name} does not exist"
         assert (REPO_ROOT / name).resolve() in checked, f"{name} is not link-checked"
 
@@ -169,7 +195,7 @@ def resolve_inside_the_repository(base: Path, target: str) -> Path | None:
     for nobody else. A `../..` link to a file next to the checkout works for
     its author and for no other reader."""
     # The knowledge checks resolve their links with the same rule.
-    return resolve_link(base, target, REPO_ROOT)
+    return resolve_link(base, target, KILN_ROOT)
 
 
 def git_ignored(paths: list[Path]) -> set[Path]:
@@ -180,11 +206,11 @@ def git_ignored(paths: list[Path]) -> set[Path]:
     the clone. A tracked file is never reported, even under an ignored
     pattern, so it stays a valid target. Outside a git checkout no file can
     be ignored, and the answer is empty."""
-    names = "".join(f"{path.relative_to(REPO_ROOT).as_posix()}\0" for path in paths)
+    names = "".join(f"{path.relative_to(KILN_ROOT).as_posix()}\0" for path in paths)
     try:
         result = subprocess.run(
             ["git", "check-ignore", "-z", "--stdin"],
-            cwd=REPO_ROOT,
+            cwd=KILN_ROOT,
             input=names,
             capture_output=True,
             text=True,
@@ -195,7 +221,7 @@ def git_ignored(paths: list[Path]) -> set[Path]:
     # 0: some path is ignored. 1: none is. Anything else: not a git checkout.
     if result.returncode not in (0, 1):
         return set()
-    return {REPO_ROOT / name for name in result.stdout.split("\0") if name}
+    return {KILN_ROOT / name for name in result.stdout.split("\0") if name}
 
 
 def test_git_ignored_reports_ignored_paths_and_not_tracked_ones():
@@ -274,7 +300,7 @@ def test_docs_name_no_retired_command(path: Path):
 
 
 # The summary line `uv tool install .` prints, as `docs/install.md` shows it.
-INSTALLED_LINE_RE = re.compile(r"^Installed (\d+) executables: (.+)$", re.MULTILINE)
+INSTALLED_LINE_RE = re.compile(r"^Installed (\d+) executables?: (.+)$", re.MULTILINE)
 
 
 def test_install_doc_lists_every_console_script():
@@ -360,7 +386,9 @@ def package_directories() -> list[str]:
     return sorted(
         p.name
         for p in PACKAGE_ROOT.iterdir()
-        if p.is_dir() and not p.name.startswith(("__", "."))
+        if p.is_dir()
+        and not p.name.startswith(("__", "."))
+        and any(f.is_file() and "__pycache__" not in f.parts for f in p.rglob("*"))
     )
 
 
@@ -370,7 +398,7 @@ def test_each_package_directory_is_in_the_layout_block(name: str):
     it by hand. A contributor who adds a package then sees no line to
     follow. Each directory of `src/kiln_harness_tuner/` has a line in both
     blocks."""
-    assert len(package_directories()) >= 8, package_directories()
+    assert len(package_directories()) >= 7, package_directories()
     block = layout_block(name)
     missing = [
         d

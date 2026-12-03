@@ -691,12 +691,6 @@ class IssueNote:
         return f"- no longer shown on baseline {rc_id} ({date}): {basis}"
 
     @staticmethod
-    def eval_built(eval_id: str, date: str) -> str:
-        """The durable eval↔issue link, the human-readable twin of
-        the `eval_<id>` tag."""
-        return f"- eval: {eval_id} (built {date}, reproduced)"
-
-    @staticmethod
     def eval_linked(eval_id: str, date: str) -> str:
         return f"- eval: {eval_id} (linked by kiln-harness-tuner setup {date})"
 

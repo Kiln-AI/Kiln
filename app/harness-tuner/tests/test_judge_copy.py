@@ -215,6 +215,7 @@ async def test_a_reused_run_config_is_checked_and_never_rebuilt():
     ctx.dispatch.queue("generality_review", _clean_review())
     item = fix_item()
     item.work.existing_rc_id = "rc_old"
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "dead_end"

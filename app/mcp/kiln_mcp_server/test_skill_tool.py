@@ -1,3 +1,5 @@
+import csv
+import hashlib
 import re
 from pathlib import Path
 
@@ -248,16 +250,20 @@ async def test_shipped_tuner_procedures_and_their_references_are_readable():
         }
         assert recipes and recipes <= visited
 
-        wrappers = (
+        manifest = (
             Path(__file__).resolve().parents[3]
-            / "app/harness-tuner/src/kiln_harness_tuner/agent_files/skills"
-            / "kiln-harness-tuner-code-tool-authoring/references/wrappers"
+            / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
         )
-        sources = sorted(wrappers.glob("*.py"))
-        assert len(sources) == 8
-        for source in sources:
-            body = await read(
-                f"references/knowledge/code_tool_wrappers/{source.stem}.md"
-            )
+        with manifest.open() as stream:
+            wrappers = [
+                r
+                for r in csv.DictReader(stream, delimiter="\t")
+                if r["kind"] == "executable Python template"
+            ]
+        assert len(wrappers) == 8
+        for wrapper in wrappers:
+            body = await read(wrapper["targets"])
             (module,) = re.findall(r"^```python\n(.*?)^```$", body, re.S | re.M)
-            assert module.encode() == source.read_bytes(), source.name
+            data = module.encode()
+            digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+            assert digest == wrapper["donor_git_blob"], wrapper["donor_path"]

@@ -1,4 +1,4 @@
-"""RAG as a lever (`kiln_harness_tuner.rag_lever`): the gateway operations
+"""RAG as a lever (`kiln_harness_tuner.rag_lever`): the service operations
 that create a RAG config from parts and index it, the rules around them
 (the run's limit, the model policy, the extraction, the index budget and
 the document check), the check on a built arm, the check that the search
@@ -13,14 +13,16 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from build_workflow_fixtures import run_workflow, workflows
 from fake_kiln import FakeKiln as LoopKiln
-from test_gateway import PROJECT, _gateway, _run
+from native_helper_fixtures import PROJECT
 from test_quarantine import TASK
 
 from conftest import fix_item, make_ctx, make_tracker
+from kiln_harness_tuner import native_levers as levers
 from kiln_harness_tuner import rag_lever
-from kiln_harness_tuner.gateway import ops as gw
 from kiln_harness_tuner.items import RagChange, _check_rag
+from kiln_harness_tuner.kiln import KilnAPIError, KilnError
 from kiln_harness_tuner.model_policy import ModelPolicy
 from kiln_harness_tuner.report import RAG_APPENDIX_HEADING, render_rag_appendix
 from kiln_harness_tuner.schemas import BaselineRef, RagConfigRecord, TargetBlock
@@ -130,7 +132,10 @@ class TestTheLibrary:
         assert [d.id for d in tagged.documents] == ["d1", "d3"]
         assert tagged.not_extracted == ["d3"]
         assert tagged.documents[0].text() == "one"
-        assert rag_lever.library_tags(tmp_path) == {"": 3, "handbook": 2, "faq": 1}
+        assert rag_lever.library_inventory(tmp_path, {EXTRACTOR}) == (
+            {"": 3, "handbook": 2, "faq": 1},
+            {EXTRACTOR: 2},
+        )
 
     def test_an_extraction_of_another_extractor_does_not_count(self, tmp_path):
         add_document(tmp_path, "d1", "text", extractor="424242609999")
@@ -347,7 +352,7 @@ def test_the_index_stream_and_its_state():
         ' "logs": [{"level": "error", "message": "rate limit"}]}\n\n'
     )
     last = rag_lever.stream_progress(stream)
-    assert rag_lever.index_complete(last)
+    assert not rag_lever.index_complete(last)
     assert rag_lever.progress_errors(last) == [
         "rate limit",
         "total_document_embedded_error_count: 1",
@@ -397,7 +402,7 @@ class TestTheLeverCheck:
         assert verdict.status == "unverified"
 
 
-# ------------------------------------------------------------------ the gateway
+# ------------------------------------------------------------------ the service
 
 
 def _rag_row(rag_id: str, **over: Any) -> dict[str, Any]:
@@ -538,19 +543,21 @@ CREATE = {
 }
 
 
-def _library_gateway(tmp_path, lib: Library, policy=None, role="create_experiment_rc"):
-    gateway, kiln = _gateway(tmp_path, lib.routes(), role=role, policy=policy)
-    root = gateway.s.project_path
+def _library_workflows(
+    tmp_path, lib: Library, policy=None, role="create_experiment_rc"
+):
+    service, kiln = workflows(tmp_path, lib.routes(), role=role, policy=policy)
+    root = service.s.project_path
     assert root is not None
     add_document(root, "d1", "Water tomatoes at the base in the morning.")
-    return gateway, kiln, root
+    return service, kiln, root
 
 
 class TestCreateRagConfig:
     def test_a_create_writes_the_parts_indexes_and_registers(self, tmp_path):
         lib = Library()
-        gateway, _kiln, _root = _library_gateway(tmp_path, lib)
-        made = _run(gateway, "create_rag_config", **CREATE)
+        service, _kiln, _root = _library_workflows(tmp_path, lib)
+        made = run_workflow(service, "build_retrieval", **CREATE)
         assert made["tool_id"] == f"kiln_tool::rag::{NEW_RAG}"
         assert made["created_parts"] == {"chunker": NEW_CHUNKER, "search": NEW_STORE}
         assert made["index"]["complete"] is True and lib.index_runs == [NEW_RAG]
@@ -571,42 +578,42 @@ class TestCreateRagConfig:
             "chunk_overlap": 32,
         }
         # The registry names every record, for the run-end step.
-        registry = (gateway.s.run_dir / gw.CREATED_FILE).read_text()
+        registry = (service.s.run_dir / levers.CREATED_FILE).read_text()
         for key in (f"rag_config:{NEW_RAG}", f"rag_chunker_config:{NEW_CHUNKER}"):
             assert key in registry
-        assert rag_lever.created_rag_configs(gateway.s.run_dir) == [NEW_RAG]
+        assert rag_lever.created_rag_configs(service.s.run_dir) == [NEW_RAG]
 
     def test_only_the_build_agent_creates(self, tmp_path):
         lib = Library()
         for role in ("probe", "batch_plan", "analyze_experiment_results"):
-            gateway, _k, _r = _library_gateway(tmp_path / role, lib, role=role)
-            with pytest.raises(gw.GatewayError, match="not available"):
-                _run(gateway, "create_rag_config", **CREATE)
+            service, _k, _r = _library_workflows(tmp_path / role, lib, role=role)
+            with pytest.raises(levers.LeverError, match="cannot request"):
+                run_workflow(service, "build_retrieval", **CREATE)
 
     def test_a_document_with_no_extraction_is_refused(self, tmp_path):
         lib = Library()
-        gateway, _k, root = _library_gateway(tmp_path, lib)
+        service, _k, root = _library_workflows(tmp_path, lib)
         add_document(root, "d2", None)
-        with pytest.raises(gw.GatewayError, match="starts no extraction"):
-            _run(gateway, "create_rag_config", **CREATE)
+        with pytest.raises(levers.LeverError, match="starts no extraction"):
+            run_workflow(service, "build_retrieval", **CREATE)
         assert lib.posts == []
 
     def test_a_document_that_holds_an_eval_input_is_refused(self, tmp_path):
         lib = Library()
-        gateway, _k, root = _library_gateway(tmp_path, lib)
+        service, _k, root = _library_workflows(tmp_path, lib)
         add_eval_input(root, TASK, "te9", ["test_a"], HELD_OUT_INPUT)
         add_document(root, "d2", f"Case 12. {HELD_OUT_INPUT}. Answer: wait.")
-        with pytest.raises(gw.GatewayError, match="document d2") as refused:
-            _run(gateway, "create_rag_config", **CREATE)
+        with pytest.raises(levers.LeverError, match="document d2") as refused:
+            run_workflow(service, "build_retrieval", **CREATE)
         assert "te9" not in str(refused.value)
         assert lib.posts == []
 
     def test_the_index_budget_is_checked_before_any_write(self, tmp_path, monkeypatch):
         monkeypatch.setattr(rag_lever, "INDEX_MAX_BYTES", 5)
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
-        with pytest.raises(gw.GatewayError, match="embedding model"):
-            _run(gateway, "create_rag_config", **CREATE)
+        service, _k, _r = _library_workflows(tmp_path, lib)
+        with pytest.raises(levers.LeverError, match="embedding model"):
+            run_workflow(service, "build_retrieval", **CREATE)
         assert lib.posts == []
 
     def test_a_model_outside_the_policy_is_refused(self, tmp_path):
@@ -614,16 +621,16 @@ class TestCreateRagConfig:
             {"allow": [{"provider": "anthropic", "model": "*"}]}
         )
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib, policy=policy)
+        service, _k, _r = _library_workflows(tmp_path, lib, policy=policy)
         body = dict(CREATE, embedding_config_id=None)
         body["new_embedding"] = {
             "model_provider_name": "together_ai",
             "model_name": "m2-bert",
         }
         with pytest.raises(
-            gw.GatewayError, match="embedding model together_ai/m2-bert"
+            levers.LeverError, match="embedding model together_ai/m2-bert"
         ):
-            _run(gateway, "create_rag_config", **body)
+            run_workflow(service, "build_retrieval", **body)
         assert lib.posts == []
 
     def test_the_models_the_project_already_uses_are_allowed(self, tmp_path):
@@ -633,36 +640,36 @@ class TestCreateRagConfig:
             {"allow": [{"provider": "anthropic", "model": "*"}]}
         )
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib, policy=policy)
-        made = _run(gateway, "create_rag_config", **CREATE)
+        service, _k, _r = _library_workflows(tmp_path, lib, policy=policy)
+        made = run_workflow(service, "build_retrieval", **CREATE)
         assert made["tool_id"].endswith(NEW_RAG)
-        parts = _run(gateway, "list_rag_parts")
+        parts = run_workflow(service, "retrieval_parts")
         by_model = {o["model_name"]: o for o in parts["embedding_models"]}
         assert by_model["text-embedding-3-small"]["allowed"] is True
         assert by_model["m2-bert"]["allowed"] is False
 
     def test_a_model_kiln_does_not_offer_is_refused(self, tmp_path):
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
+        service, _k, _r = _library_workflows(tmp_path, lib)
         body = dict(CREATE, embedding_config_id=None)
         body["new_embedding"] = {"model_provider_name": "openai", "model_name": "nope"}
-        with pytest.raises(gw.GatewayError, match="offers no embedding model"):
-            _run(gateway, "create_rag_config", **body)
+        with pytest.raises(levers.LeverError, match="offers no embedding model"):
+            run_workflow(service, "build_retrieval", **body)
 
     def test_one_run_creates_at_most_the_limit(self, tmp_path, monkeypatch):
         monkeypatch.setattr(rag_lever, "MAX_CREATED_PER_RUN", 1)
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
-        _run(gateway, "create_rag_config", **CREATE)
-        with pytest.raises(gw.GatewayError, match="already created 1"):
-            _run(gateway, "create_rag_config", **CREATE)
+        service, _k, _r = _library_workflows(tmp_path, lib)
+        run_workflow(service, "build_retrieval", **CREATE)
+        with pytest.raises(levers.LeverError, match="already created 1"):
+            run_workflow(service, "build_retrieval", **CREATE)
 
     def test_a_part_needs_exactly_one_source(self, tmp_path):
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
+        service, _k, _r = _library_workflows(tmp_path, lib)
         with pytest.raises(ValueError, match="exactly one"):
-            _run(
-                gateway, "create_rag_config", **dict(CREATE, chunker_config_id=CHUNKER)
+            run_workflow(
+                service, "build_retrieval", **dict(CREATE, chunker_config_id=CHUNKER)
             )
 
     def test_a_refused_index_run_still_names_the_config(self, tmp_path):
@@ -670,13 +677,13 @@ class TestCreateRagConfig:
         routes = lib.routes()
 
         def refused(_q, _b):
-            raise gw.KilnAPIError("GET", "run", 422, {"detail": "archived"})
+            raise KilnAPIError("GET", "run", 422, {"detail": "archived"})
 
         routes[("GET", f"{P}/rag_configs/{NEW_RAG}/run")] = refused
-        gateway, _kiln = _gateway(tmp_path, routes)
-        add_document(gateway.s.project_path, "d1", "Water at the base.")
+        service, _kiln = workflows(tmp_path, routes)
+        add_document(service.s.project_path, "d1", "Water at the base.")
         lib.progress = {}
-        made = _run(gateway, "create_rag_config", **CREATE)
+        made = run_workflow(service, "build_retrieval", **CREATE)
         assert made["tool_id"].endswith(NEW_RAG)
         assert made["index"]["complete"] is False
         assert "refused the index run" in made["index"]["note"]
@@ -687,131 +694,46 @@ class TestCreateRagConfig:
             "total_document_count": 1,
             "logs": [{"level": "error", "message": "429"}],
         }
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
-        made = _run(gateway, "create_rag_config", **CREATE)
+        service, _k, _r = _library_workflows(tmp_path, lib)
+        made = run_workflow(service, "build_retrieval", **CREATE)
         assert made["index"]["complete"] is False
         assert made["index"]["errors"] == ["429"]
-        props = {"tools_config": {"tools": [made["tool_id"]]}}
-        with pytest.raises(gw.GatewayError, match="not complete"):
-            _run(
-                gateway,
-                "create_run_config",
-                name="rc",
-                run_config_properties=props,
-                provenance=_parent(gateway),
-            )
+        assert rag_lever.created_rag_indexes(service.s.run_dir) == {NEW_RAG: True}
         lib.progress = dict(DONE)
-        assert _run(gateway, "index_rag_config", id=made["tool_id"])["complete"]
+        assert run_workflow(service, "retry_index", id=made["tool_id"])["complete"]
         assert lib.index_runs == [NEW_RAG, NEW_RAG]
+        assert rag_lever.created_rag_indexes(service.s.run_dir) == {NEW_RAG: False}
 
 
-PARENT_RC = "424242600001"
-
-
-def _parent(gateway) -> dict:
-    """What a create reads besides the RAG rules: the parent run config,
-    Kiln's model list and the task. Returns the provenance that names the
-    parent."""
-    routes = gateway.call.routes
-    routes[("GET", f"{gateway.s.base}/run_configs")] = [
-        {
-            "id": PARENT_RC,
-            "run_config_properties": {
-                "type": "kiln_agent",
-                "model_name": "m",
-                "model_provider_name": "p",
-                "structured_output_mode": "json_schema",
-            },
-        }
-    ]
-    routes[("GET", "/api/available_models")] = []
-    routes[("GET", gateway.s.base)] = {"id": gateway.s.task_id}
-    return {"derived_from_ids": [PARENT_RC]}
-
-
-class TestTheRunConfigRules:
-    def _create(self, gateway, tool: str):
-        props = {
-            "type": "kiln_agent",
-            "model_name": "m",
-            "model_provider_name": "p",
-            "structured_output_mode": "json_schema",
-            "tools_config": {"tools": [tool]},
-        }
-        return _run(
-            gateway,
-            "create_run_config",
-            name="rc",
-            run_config_properties=props,
-            provenance=_parent(gateway),
-        )
-
-    def test_an_unknown_rag_tool_is_refused_and_an_archived_one_is_not(self, tmp_path):
-        lib = Library()
-        lib.rags[OLD_RAG]["is_archived"] = True
-        routes = lib.routes()
-
-        def missing(_q, _b):
-            raise gw.KilnAPIError("GET", "x", 404, {"detail": "not found"})
-
-        routes[("GET", f"{P}/rag_configs/424242699999")] = missing
-        routes[("POST", f"{P}/tasks/{TASK}/run_configs")] = lambda _q, body: {
-            **body,
-            "id": "424242600099",
-        }
-        gateway, _kiln = _gateway(tmp_path, routes)
-        add_document(gateway.s.project_path, "d1", "Water at the base.")
-        # Kiln still runs the search tool of an archived config, and a
-        # baseline can attach one.
-        assert self._create(gateway, f"kiln_tool::rag::{OLD_RAG}")["id"]
-        with pytest.raises(gw.GatewayError, match="not a RAG config"):
-            self._create(gateway, "kiln_tool::rag::424242699999")
-
-    def test_a_config_whose_documents_hold_an_eval_item_is_never_reached(
-        self, tmp_path
-    ):
-        """A RAG config of the user, under `tool_config` or a search: the
-        gateway refuses to attach it, to drive it, and to search it."""
-        lib = Library()
-        gateway, _kiln, root = _library_gateway(tmp_path, lib)
-        add_eval_input(root, TASK, "va9", ["val_a"], HELD_OUT_INPUT)
-        add_document(root, "d2", f"Q: {HELD_OUT_INPUT}")
-        tool = f"kiln_tool::rag::{OLD_RAG}"
-        with pytest.raises(gw.GatewayError, match="document d2"):
-            self._create(gateway, tool)
-        with pytest.raises(gw.GatewayError, match="document d2") as refused:
-            _run(gateway, "rag_search", id=tool, query="yellow leaves")
-        assert "va9" not in str(refused.value)
-        assert not any(path.endswith("/search") for _m, path, *_ in _kiln.calls)
-
+class TestRetrievalOwnership:
     def test_only_a_config_this_run_created_is_indexed_or_archived(self, tmp_path):
         lib = Library()
-        gateway, _k, _r = _library_gateway(tmp_path, lib)
-        for op, args in (("index_rag_config", {}), ("archive_rag_config", {})):
-            with pytest.raises(gw.GatewayError, match="not created through"):
-                _run(gateway, op, id=OLD_RAG, **args)
-        _run(gateway, "create_rag_config", **CREATE)
+        service, _k, _r = _library_workflows(tmp_path, lib)
+        for op, args in (("retry_index", {}), ("archive_retrieval", {})):
+            with pytest.raises(levers.LeverError, match="was not created"):
+                run_workflow(service, op, id=OLD_RAG, **args)
+        run_workflow(service, "build_retrieval", **CREATE)
         rcs: list[dict[str, Any]] = [
             {"id": "rc_a", "run_config_properties": {"tools_config": {"tools": []}}}
         ]
-        gateway.call.routes[("GET", f"{gateway.s.base}/run_configs")] = lambda _q, _b: (
+        service.call.routes[("GET", f"{service.s.base}/run_configs")] = lambda _q, _b: (
             rcs
         )
-        view = _run(gateway, "archive_rag_config", id=NEW_RAG)
+        view = run_workflow(service, "archive_retrieval", id=NEW_RAG)
         assert view["is_archived"] is True
         # A config that a run config attaches is never archived.
         rcs[0]["run_config_properties"]["tools_config"]["tools"] = [
             f"kiln_tool::rag::{NEW_RAG}"
         ]
-        with pytest.raises(gw.GatewayError, match="attached by run config"):
-            _run(gateway, "archive_rag_config", id=NEW_RAG)
+        with pytest.raises(levers.LeverError, match="attached by run config"):
+            run_workflow(service, "archive_retrieval", id=NEW_RAG)
 
 
 def test_list_rag_parts_names_the_parts_and_the_limits(tmp_path):
     lib = Library()
-    gateway, _k, root = _library_gateway(tmp_path, lib, role="batch_plan")
+    service, _k, root = _library_workflows(tmp_path, lib, role="batch_plan")
     add_document(root, "d2", None, tags=("faq",))
-    parts = _run(gateway, "list_rag_parts")
+    parts = run_workflow(service, "retrieval_parts")
     assert parts["documents"] == 2
     assert parts["document_tags"] == {"faq": 1, "handbook": 1}
     (extractor,) = parts["extractors"]
@@ -911,7 +833,7 @@ def test_the_run_end_archives_what_no_run_config_attaches(tmp_path):
         {"id": f"rag_config:{i}", "kind": "rag_config", "split": "meta", "eval_id": ""}
         for i in (NEW_RAG, "424242600021")
     ]
-    (ctx.run_dir / gw.CREATED_FILE).write_text(
+    (ctx.run_dir / levers.CREATED_FILE).write_text(
         "".join(json.dumps(line) + "\n" for line in lines)
     )
     archived = asyncio.run(rag_lever.close_rag_configs(ctx))
@@ -966,8 +888,8 @@ class TestTheFixesOfTheReview:
         routes[("GET", "/api/available_reranker_models")] = [
             {"provider_id": "together_ai", "models": [{"id": "rerank-x"}]}
         ]
-        gateway, _kiln = _gateway(tmp_path, routes)
-        add_document(gateway.s.project_path, "d1", "Water at the base.")
+        service, _kiln = workflows(tmp_path, routes)
+        add_document(service.s.project_path, "d1", "Water at the base.")
         body = dict(CREATE, embedding_config_id=None)
         body["new_embedding"] = {
             "model_provider_name": "openai",
@@ -984,7 +906,7 @@ class TestTheFixesOfTheReview:
             "model_name": "rerank-x",
             "top_n": 3,
         }
-        made = _run(gateway, "create_rag_config", **body)
+        made = run_workflow(service, "build_retrieval", **body)
         sent = dict(lib.posts)
         assert sent["embedding"]["properties"] == {"dimensions": 256}
         # The semantic chunker finds its breaks with the new embedding.
@@ -1004,15 +926,15 @@ class TestTheFixesOfTheReview:
         monkeypatch.setattr(rag_lever, "INDEX_WAIT_TIMEOUT_SECS", 0.05)
         lib = Library()
         lib.progress = {"total_document_count": 1}
-        gateway, kiln, _root = _library_gateway(tmp_path, lib)
+        service, kiln, _root = _library_workflows(tmp_path, lib)
 
         async def slow(method, path, query_params=None, body=None, **options):
             if path.endswith("/run"):
                 await asyncio.sleep(5)
             return await kiln(method, path, query_params, body, **options)
 
-        gateway.call = slow
-        made = _run(gateway, "create_rag_config", **CREATE)
+        service.call = slow
+        made = run_workflow(service, "build_retrieval", **CREATE)
         assert made["index"]["complete"] is False
         assert "did not end" in made["index"]["note"]
 
@@ -1022,8 +944,8 @@ class TestTheFixesOfTheReview:
         )
         lib = Library()
         lib.rags.clear()  # no RAG config uses the extractor's model yet
-        gateway, _k, _r = _library_gateway(tmp_path, lib, policy=policy)
-        (extractor,) = _run(gateway, "list_rag_parts")["extractors"]
+        service, _k, _r = _library_workflows(tmp_path, lib, policy=policy)
+        (extractor,) = run_workflow(service, "retrieval_parts")["extractors"]
         assert extractor["allowed"] is False
         assert "extractor model gemini_api/gemini-2.5-flash" in extractor["note"]
 
@@ -1031,7 +953,7 @@ class TestTheFixesOfTheReview:
         ctx, _kiln = _loop_ctx(tmp_path, {}, [], [])
 
         async def failing(_ctx):
-            raise gw.KilnError("down")
+            raise KilnError("down")
 
         import kiln_harness_tuner.probes as probes
 
@@ -1046,10 +968,10 @@ class TestTheFixesOfTheReview:
         ctx.run_dir = tmp_path / "run"
         ctx.run_dir.mkdir()
         line = {"id": f"rag_config:{NEW_RAG}", "kind": "rag_config", "split": "meta"}
-        (ctx.run_dir / gw.CREATED_FILE).write_text(json.dumps(line) + "\n")
+        (ctx.run_dir / levers.CREATED_FILE).write_text(json.dumps(line) + "\n")
 
         async def failing():
-            raise gw.KilnError("down")
+            raise KilnError("down")
 
         import kiln_harness_tuner.probes as probes
 
@@ -1154,3 +1076,119 @@ def test_the_rag_section_follows_fix_elsewhere_in_the_report(tmp_path):
     assert fix < rag
     for heading in (FIX_ELSEWHERE_APPENDIX_HEADING, RAG_APPENDIX_HEADING):
         assert heading.startswith("## ") and heading.endswith("(code-computed)")
+
+
+def test_retry_checks_documents_added_after_create(tmp_path):
+    lib = Library()
+    service, _, root = _library_workflows(tmp_path, lib)
+    made = run_workflow(service, "build_retrieval", **CREATE)
+    add_eval_input(root, TASK, "private-item", ["val_a"], HELD_OUT_INPUT)
+    add_document(root, "d2", f"Q: {HELD_OUT_INPUT}")
+    with pytest.raises(levers.LeverError, match="document d2") as error:
+        run_workflow(service, "retry_index", id=made["tool_id"])
+    assert "private-item" not in str(error.value)
+    assert lib.index_runs == [NEW_RAG]
+
+
+@pytest.mark.parametrize(
+    "index_state", ["incomplete", "missing", "failed", "interrupted"]
+)
+async def test_saved_candidate_refuses_unready_index_on_resume(
+    tmp_path, monkeypatch, index_state
+):
+    from fake_dispatcher import ok
+    from test_items import BASELINE
+
+    from kiln_harness_tuner.items import execute_plan_item
+    from kiln_harness_tuner.schemas import RcBuildResult
+
+    ctx, kiln = _loop_ctx(
+        tmp_path, {NEW_RAG: _rag_row(NEW_RAG)}, [], [f"kiln_tool::rag::{NEW_RAG}"]
+    )
+    for row in kiln.run_configs:
+        row["run_config_properties"].update(model_name="m", model_provider_name="p")
+    ctx.run_dir = tmp_path
+    registry = [{"id": f"rag_config:{NEW_RAG}", "kind": rag_lever.RAG_CONFIG_KIND}]
+    if index_state == "interrupted":
+        registry.append({"id": f"rag_index:{NEW_RAG}", "kind": rag_lever.INDEX_PENDING})
+    (tmp_path / rag_lever.CREATED_FILE).write_text(
+        "".join(json.dumps(row) + "\n" for row in registry)
+    )
+    progress = dict(DONE)
+    if index_state == "incomplete":
+        progress["total_chunk_completed_count"] = 0
+    if index_state == "failed":
+        progress["total_chunks_indexed_error_count"] = 1
+    original = kiln.call
+
+    async def call(method, path, *args, **kwargs):
+        if path.endswith("/rag_configs/progress"):
+            assert kwargs["body"] == {"rag_config_ids": [NEW_RAG]}
+            return {} if index_state == "missing" else {NEW_RAG: progress}
+        return await original(method, path, *args, **kwargs)
+
+    monkeypatch.setattr(kiln, "call", call)
+    ctx.dispatch.queue(
+        "create_experiment_rc", ok(RcBuildResult(rc_id="rc_new", build_notes="built"))
+    )
+    out = await execute_plan_item(ctx, fix_item(), BASELINE, ["rc_base"], 1)
+    assert out.status == "failed_infra"
+    assert f"{NEW_RAG} has no complete index" in out.infra_error.detail
+    assert not any(path == "/api/jobs/evals/run" for _, path, _, _ in kiln.calls)
+
+
+async def test_ready_index_and_owner_index_remain_measurable(tmp_path, monkeypatch):
+    ctx, kiln = _loop_ctx(tmp_path, {}, [], [])
+    ctx.run_dir = tmp_path
+    service, _ = workflows(tmp_path, {})
+    service.s.run_dir = tmp_path
+    service.s.record(f"rag_config:{NEW_RAG}", rag_lever.RAG_CONFIG_KIND, "meta")
+    service.s.record(f"rag_index:{NEW_RAG}", rag_lever.INDEX_PENDING, "meta")
+    service.s.record(f"rag_index:{NEW_RAG}", rag_lever.INDEX_READY, "meta")
+    requested = []
+
+    async def progress(method, path, *, body):
+        requested.append(body["rag_config_ids"])
+        return {NEW_RAG: DONE}
+
+    monkeypatch.setattr(kiln, "call", progress)
+    props = {
+        "tools_config": {
+            "tools": [f"kiln_tool::rag::{OLD_RAG}", f"kiln_tool::rag::{NEW_RAG}"]
+        }
+    }
+    await levers.check_saved_levers(ctx, {}, props)
+    await levers.check_saved_levers(ctx, props, props)
+    assert requested == [[NEW_RAG]]
+
+
+async def test_retrieval_inventory_scans_all_extractors_off_the_event_loop(
+    tmp_path, monkeypatch
+):
+    import threading
+
+    from kiln_harness_tuner.native_lever_models import NoArgs
+
+    lib = Library()
+    routes = lib.routes()
+    second = "424242609999"
+    routes[("GET", f"{P}/extractor_configs")].append({"id": second})
+    service, _ = workflows(tmp_path, routes)
+    add_document(service.s.project_path, "doc1", "policy one")
+    add_document(service.s.project_path, "doc2", "policy two", extractor=second)
+    root_thread = threading.get_ident()
+    original = rag_lever.library_inventory
+    calls = []
+
+    def inventory(root, extractors):
+        assert threading.get_ident() != root_thread
+        calls.append(extractors)
+        return original(root, extractors)
+
+    monkeypatch.setattr(rag_lever, "library_inventory", inventory)
+    result = await service.list_rag_parts(NoArgs())
+    assert calls == [{EXTRACTOR, second}]
+    assert {part.id: part.extracted_documents for part in result.extractors} == {
+        EXTRACTOR: 1,
+        second: 1,
+    }

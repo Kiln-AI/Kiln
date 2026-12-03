@@ -58,11 +58,10 @@ class TestWhereItIs:
 
 def test_the_layout():
     state = StatePaths(Path("/s"))
-    assert (state.runs, state.traces, state.reports, state.agents) == (
+    assert (state.runs, state.traces, state.reports) == (
         Path("/s/runs"),
         Path("/s/traces"),
         Path("/s/reports"),
-        Path("/s/agents"),
     )
     # Today's quarantine naming, under the runs folder the read fence denies.
     assert state.quarantine("p1", "t1") == Path("/s/runs/.quarantine/p1-t1")
@@ -74,11 +73,10 @@ class TestPrepare:
         state = prepare_state(root)
         assert state.root == root
         assert stat.S_IMODE(root.stat().st_mode) & 0o077 == 0
-        for folder in (state.runs, state.traces, state.reports, state.agents):
+        for folder in (state.runs, state.traces, state.reports):
             assert folder.is_dir()
         # The write check leaves nothing behind.
         assert sorted(p.name for p in root.iterdir()) == [
-            "agents",
             "reports",
             "runs",
             "traces",

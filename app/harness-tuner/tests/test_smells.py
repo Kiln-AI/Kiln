@@ -589,10 +589,9 @@ async def test_the_written_report_carries_the_smells_appendix(tmp_path):
 
 
 async def test_an_unreadable_knowledge_skill_keeps_every_detection(monkeypatch):
-    from kiln_harness_tuner.knowledge.load import KnowledgeError
 
     def unreadable():
-        raise KnowledgeError("no references/")
+        raise FileNotFoundError("no references/")
 
     monkeypatch.setattr("kiln_harness_tuner.smells.run.installed_knowledge", unreadable)
     ctx = make_ctx()

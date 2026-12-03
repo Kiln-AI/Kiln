@@ -1,23 +1,9 @@
-"""Failure notes: what a reader saw in a failing train item's trace.
+"""Store short observations about train failures across waves of one tuning run.
 
-A failure card (`gateway.failure_cards`) has parts that code makes: the
-input, the output, the expected output and a matching success. Two parts
-need a reader: the step that lost the item, and the kind of the failure. A
-reader writes them as `FailureNote`s:
-
-- the analyzer, in `ExperimentResult.failure_notes`, for the failing items
-  it read on the candidate run config;
-- the planner, in `BatchPlan.failure_notes`, for the failing items it read
-  on the baseline.
-
-Code stores each note as one JSON line in the run folder,
-`runs/<run_id>/failure_notes.jsonl`. The file is in the run folder, which no
-agent reads: the notes reach an agent only on the cards of the gateway's
-`get_failure_cards`. The gateway joins a note to a card by eval and item,
-and it builds a card only for a train item, so a note that names any other
-item reaches no one.
-
-The notes of a run last for that run. They are not memory records.
+The loop accepts notes on the planner or analyst's current configurations.
+Before another connected planner or analyst sees a note, the loop rechecks
+the source item against frozen train membership and current Kiln role access.
+The private JSONL archive is never mounted in an agent's workspace.
 """
 
 from __future__ import annotations
@@ -127,13 +113,21 @@ def _stored(row: Any) -> StoredNote | None:
     )
 
 
-def load_notes(run_dir: Path | None) -> list[StoredNote]:
+def load_notes(
+    run_dir: Path | None, *, tail_bytes: int | None = None
+) -> list[StoredNote]:
     """Every readable note of the run, oldest first. A line that is not a
     note is skipped. No file: no notes. It never raises."""
     if run_dir is None:
         return []
     try:
-        text = (run_dir / FILE_NAME).read_text(encoding="utf-8")
+        with (run_dir / FILE_NAME).open("rb") as stream:
+            if tail_bytes is not None:
+                size = stream.seek(0, os.SEEK_END)
+                stream.seek(max(0, size - tail_bytes))
+                if size > tail_bytes:
+                    stream.readline()  # the first line might be partial
+            text = stream.read().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return []
     notes: list[StoredNote] = []

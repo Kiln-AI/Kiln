@@ -784,6 +784,23 @@ async def test_a_read_only_sub_agent_adds_no_flag_at_the_gate():
 KEEP_TWO = "Depot: {{ input.depot }}\nQuestion: {{ input.question }}"
 
 
+def _train_for_transform(ctx, tmp_path):
+    from test_quarantine import TASK, Project
+
+    from kiln_harness_tuner.trainset import TrainSet
+
+    project = Project(tmp_path / "project")
+    project.eval_input(
+        "tr1", ["train"], text='{"depot":"A","question":"Where?","is_open":true}'
+    )
+    ctx.target = ctx.target.model_copy(
+        update={"project_path": str(project.root), "task_id": TASK}
+    )
+    ctx.run_dir = tmp_path
+    ctx.train_set_path = tmp_path / "train_set.json"
+    TrainSet(eval_inputs=frozenset({"tr1"})).write(ctx.train_set_path)
+
+
 def _with_template(ctx, template: str, baseline_template: str | None = None) -> None:
     """Give the candidate an input transform (and the baseline, when named)."""
     for row in ctx.kiln.run_configs:
@@ -793,8 +810,9 @@ def _with_template(ctx, template: str, baseline_template: str | None = None) -> 
         )
 
 
-async def test_a_template_that_quotes_the_judge_is_never_promoted():
+async def test_a_template_that_quotes_the_judge_is_never_promoted(tmp_path):
     ctx = _gate_ctx(BASE_PROMPT)
+    _train_for_transform(ctx, tmp_path)
     _with_template(
         ctx, KEEP_TWO + "\nEvery count in the answer matches the manifest exactly."
     )
@@ -807,8 +825,9 @@ async def test_a_template_that_quotes_the_judge_is_never_promoted():
     assert reason.startswith("the candidate's input transform quotes the judge of")
 
 
-async def test_a_changed_template_gets_the_review_with_both_templates():
+async def test_a_changed_template_gets_the_review_with_both_templates(tmp_path):
     ctx = _gate_ctx(BASE_PROMPT)
+    _train_for_transform(ctx, tmp_path)
     _with_template(ctx, KEEP_TWO + "\nOpen: {{ input.is_open }}", KEEP_TWO)
     ctx.dispatch.queue("integrity_review", _review())
     ctx.dispatch.queue("promote_best", decision("rc_cand", "+9% on val."))
@@ -830,8 +849,9 @@ async def test_a_template_the_baseline_has_is_not_reviewed_or_blocked():
     assert _promoted(ctx)
 
 
-async def test_a_changed_template_is_reviewed_when_the_prompt_cannot_be_read():
+async def test_a_changed_template_is_reviewed_when_the_prompt_cannot_be_read(tmp_path):
     ctx = _gate_ctx(BASE_PROMPT)
+    _train_for_transform(ctx, tmp_path)
     _by_id(ctx, BASE_PROMPT)
     ctx.kiln.saved_prompts.clear()  # the candidate's prompt id resolves nowhere
     for row in ctx.kiln.run_configs:

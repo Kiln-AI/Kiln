@@ -6,7 +6,7 @@ runs a person ran by hand, and the task runs those eval runs scored. This
 module does not move them: held-out results stay in the project, because a
 project in git would otherwise show every moved file as deleted. Two fences
 keep them from agents: the
-loop gateway serves agents train items only (`train_set.json`, written from
+training roles expose only eligible train items (`train_set.json`, written from
 this module's split membership), and the read fence (`cli.read_fence_for`)
 denies them the project's files.
 
@@ -422,7 +422,7 @@ def plan_quarantine(task_dir: Path) -> QuarantinePlan:
 def survey_heldout(project_root: Path, task_id: str) -> QuarantineReport:
     """Count the stored results on held-out items, and move nothing:
     held-out results stay in the project. The
-    loop gateway serves agents train items only, and the read fence denies
+    training roles expose only eligible train items, and the read fence denies
     them the project's files, so the results on val and test stay where they
     are. Refuses (QuarantineError) when the split membership cannot be
     decided."""

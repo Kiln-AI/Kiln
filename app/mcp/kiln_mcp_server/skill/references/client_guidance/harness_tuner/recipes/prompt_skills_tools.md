@@ -100,8 +100,9 @@ Rules of the object:
   tool cannot change on the run config. A new description is a new tool: a
   clone of a code tool, or a wrapper of any tool. That is the lever
   [new_tool](references/levers/new_tool.md). For a candidate job, use an
-  eligible existing tool or skill. Defer a change that requires authoring
-  or testing a new Python clone or wrapper.
+  eligible existing tool or skill, or author a pure function using
+  `references/client_guidance/harness_tuner/recipes/python_tools.md`.
+  Declare each wrapped subject tool in the allowlist.
 - **Two tools with one job on one run config** give the model a choice.
   When a new tool replaces an old one, the old id is dropped on the same
   run config.

@@ -13,7 +13,10 @@ import asyncio
 import json
 import re
 import unicodedata
+from copy import deepcopy
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from kiln_harness_tuner.kiln import KilnAPIError, KilnTransportError
 
@@ -314,6 +317,7 @@ class FakeKiln:
         self.saved_prompts: dict[str, dict[str, Any]] = {}
         self.gen_prompt_fails = False  # the render route answers 500
         self.run_configs: Any = []
+        self.skill_fixture_root: Path | None = None
         # `GET …/tools/{tool_id}/definition`: the definition of each tool by
         # its id (`tool_id`, `function_name`, `description`, `parameters`).
         # An id that is not here answers 404.
@@ -467,6 +471,68 @@ class FakeKiln:
         self.ping_response: Any = "pong"
 
     # ---- memory helpers ----
+
+    def save_build(self, req, rc_id):
+        """An unspecialized scripted builder saves its candidate and its inherited config."""
+        parent_id = getattr(req.item.work, "parent_rc_id", None) or req.baseline.rc_id
+        self.seed_saved_candidate(parent_id, rc_id)
+
+    def seed_saved_candidate(self, parent_id, rc_id):
+        rows = {row["id"]: row for row in self.run_configs}
+        for key in (parent_id, rc_id):
+            if key not in rows:
+                row = {"id": key, "name": key}
+                self.run_configs.append(row)
+                rows[key] = row
+            if key == rc_id:
+                inherited = deepcopy(rows[parent_id]["run_config_properties"])
+            else:
+                inherited = {}
+            props = rows[key].setdefault("run_config_properties", inherited)
+            props.setdefault("model_name", "fixture-model")
+            props.setdefault("model_provider_name", "fixture-provider")
+
+    def _fixture_skill(self, path: str):
+        """Serve installed test skill files with the desktop metadata and file response shapes."""
+        root = self.skill_fixture_root
+        if root is None:
+            return NotImplemented
+        matched = re.fullmatch(r"/api/projects/[^/]+/skills(?:/(.+))?", path)
+        if not matched:
+            return NotImplemented
+        rows = []
+        folders = {}
+        for sidecar in sorted((root / "skills").glob("*/skill.kiln")):
+            row = json.loads(sidecar.read_text())
+            rows.append(row)
+            folders[row["id"]] = sidecar.parent
+        suffix = matched[1]
+        if suffix is None:
+            return [*self.skills, *rows]
+        skill_id, _, tail = suffix.partition("/")
+        folder = folders.get(skill_id)
+        if folder is None:
+            raise KilnAPIError("GET", path, 404, {})
+        if not tail:
+            return next(row for row in rows if row["id"] == skill_id)
+        if tail == "files":
+            return {
+                "files": [
+                    {
+                        "path": entry.relative_to(folder).as_posix(),
+                        "size_bytes": entry.stat().st_size,
+                    }
+                    for entry in sorted(folder.rglob("*"))
+                    if entry.is_file() and entry.name != "skill.kiln"
+                ]
+            }
+        filename = unquote(tail.removeprefix("files/"))
+        try:
+            return (folder / filename).read_text()
+        except UnicodeDecodeError:
+            raise KilnAPIError(
+                "GET", path, 422, {"detail": f"{filename} is not UTF-8 text"}
+            )
 
     def add_sub_agent(
         self,
@@ -688,6 +754,12 @@ class FakeKiln:
             if answer is not NotImplemented:
                 return answer
 
+        if method == "GET" and self.skill_fixture_root is not None:
+            skill = self._fixture_skill(url_path)
+            if skill is not NotImplemented:
+                return skill
+        if url_path == "/api/validate_input_transform_template" and method == "POST":
+            return {"valid": True, "error": None}
         if url_path == "/ping":
             return self.ping_response
         if url_path == "/api/available_models":

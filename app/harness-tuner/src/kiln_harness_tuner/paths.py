@@ -10,7 +10,6 @@ whichever folder it is started from:
   runs/.quarantine/<project>-<task>/   archived probe and eval configs
   traces/<project>/<task>/<run_id>/    copied session transcripts
   reports/                         the run reports
-  agents/<cli>/<version>/          the agent files a run's sessions read
 ```
 
 It is `$KILN_HARNESS_TUNER_HOME`, else `~/.kiln_ai/harness_tuner/` (Kiln
@@ -54,10 +53,6 @@ class StatePaths:
         return self.root / "reports"
 
     @property
-    def agents(self) -> Path:
-        return self.root / "agents"
-
-    @property
     def policies(self) -> Path:
         """The model policies the guided start's picker writes. Made when
         the first one is written."""
@@ -91,7 +86,7 @@ def prepare_state(root: Path) -> StatePaths:
     state = StatePaths(root)
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for folder in (state.runs, state.traces, state.reports, state.agents):
+        for folder in (state.runs, state.traces, state.reports):
             folder.mkdir(exist_ok=True)
         fd, probe = tempfile.mkstemp(prefix=".write-check-", dir=root)
         os.close(fd)

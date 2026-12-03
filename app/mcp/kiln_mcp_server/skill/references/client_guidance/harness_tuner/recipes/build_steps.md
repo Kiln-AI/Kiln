@@ -39,7 +39,7 @@ before building.**
    version under a new name, attach it and detach the old one on the new
    run config (`references/client_guidance/harness_tuner/recipes/skill_bundles.md`, "Rewriting an inherited
    skill"). The same holds for the parent's tools: re-describe, wrap,
-   consolidate or drop them on the new config. Check whether a description change requires a new tool. If that means creating or testing a Python tool, return the build as unavailable. Never substitute an unapproved wrapper. When the arm attaches a tool or a skill to a
+   consolidate or drop them on the new config. Check whether a description change requires a new tool. For a pure Python function, follow `references/client_guidance/harness_tuner/recipes/python_tools.md`. When the arm attaches a tool or a skill to a
    parent whose `structured_output_mode` sends the schema as a tool
    (`function_calling`, `function_calling_weak`, or `default` outside
    Ollama and Docker Model Runner), Kiln refuses every call, and
@@ -51,7 +51,7 @@ before building.**
    config in one `POST`; a mistake means another new config, noted in
    `build_notes`.
 
-A retrieval arm can attach an available retrieval tool with a verified corpus. New retrieval infrastructure or a new sub-agent requires owner setup. A parameter or output-mode arm changes only the named property. On a model swap, read the provider's model details, choose the output mode explicitly, and keep the model policy. For unrelated changes, copy the parent's input transform. If a change requires a transform-preview operation unavailable on the role, report the missing validation. Follow `references/client_guidance/harness_tuner/recipes/skill_bundles.md` to create a skill from text files.
+A retrieval arm can attach an available retrieval tool with a verified corpus. For a new retrieval config or sub-agent read `references/client_guidance/harness_tuner/recipes/build_workflows.md`. A parameter or output-mode arm changes only the named property. On a model swap, read the provider's model details, choose the output mode explicitly, and keep the model policy. For unrelated changes, copy the parent's input transform. Preview a changed input template on the frozen train inputs before creating the candidate. Follow `references/client_guidance/harness_tuner/recipes/skill_bundles.md` to create a skill from text files.
 
 3. **Stamp provenance at creation**: `notes` = hypothesis + evidence (cite
    issue/trace ids as prose), `derived_from_ids` = `[parent rc]` (merges:

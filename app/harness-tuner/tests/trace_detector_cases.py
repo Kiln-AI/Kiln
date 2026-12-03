@@ -8,7 +8,6 @@ import json
 from datetime import date
 from typing import Any
 
-from kiln_harness_tuner.gateway.trace_files import trace_stats
 from kiln_harness_tuner.prompt_text import RcText, SkillText
 from kiln_harness_tuner.smells import DetectorInputs, ModelFacts
 from kiln_harness_tuner.smells.detectors.run_near_limit import share_of
@@ -19,6 +18,7 @@ from kiln_harness_tuner.smells.thresholds import (
     SMALL_SKILL_BODY_CHARS,
     UNUSED_MIN_RUNS,
 )
+from kiln_harness_tuner.trace_files import trace_stats
 
 Step = tuple[str, dict[str, Any], str]  # tool name, arguments, result
 

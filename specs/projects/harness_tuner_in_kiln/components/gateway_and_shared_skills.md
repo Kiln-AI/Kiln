@@ -4,6 +4,8 @@ status: draft
 
 # Gateway and shared skills
 
+The historical phases include the gateway baseline. The [cutover record](../phase_5_coherence_record.md) covers the current runtime, parity decisions and release evidence.
+
 The starting point is a tuner agent using its job's stdio gateway and copied CLI skills. The destination is a tuner agent reading canonical guidance through `kiln_skill` and acting through `call_kiln_api` on Kiln’s role-specific MCP connection. Trusted orchestration continues to fetch data over REST, import shared calculations and make promotion decisions. Keep the starting path runnable during the comparison. Retire it after phase 6.
 
 In shared-role mode the trusted loop reads every page of `GET /api/model_info/models`

@@ -64,7 +64,6 @@ from kiln_harness_tuner.memory_schema import (
 from kiln_harness_tuner.schemas import (
     BaselineRef,
     ErrorInfo,
-    EvalBuildReport,
     EvalDescription,
     EvalTarget,
     ExperimentItem,
@@ -420,7 +419,7 @@ async def test_record_verdict_over_cap_succeeds_keeping_ids_and_next():
 
 
 async def test_append_over_cap_keeps_new_line_drops_oldest():
-    # link_eval on a near-cap issue record: the appended line MUST survive;
+    # A verdict on a near-cap issue record: the appended line MUST survive;
     # the OLDEST lines drop first behind the history marker.
     old_lines = [f"- note {i:03d}: " + "y" * 30 for i in range(93)]
     kiln = FakeKiln()
@@ -432,20 +431,11 @@ async def test_append_over_cap_keeps_new_line_drops_oldest():
     )
     assert len("\n".join(old_lines)) <= CONTENT_MAX_CHARS
     writer = make_writer(kiln)
-    rep = EvalBuildReport(
-        eval_id="eval_9",
-        eval_config_id="ec_9",
-        eval_type="llm_judge",
-        case_count=20,
-        reproduced=True,
-        baseline_headline="62% pass",
-        priority="p1",
-    )
-    await writer.link_eval(issue, rep)
+    await writer.mark_wont_fix(issue, "manual triage")
     stored = kiln.memories[issue]["content"]
     assert len(stored) <= CONTENT_MAX_CHARS
     assert stored.startswith("[… earlier history truncated …]")
-    assert stored.endswith("- eval: eval_9 (built 07-22, reproduced)")
+    assert stored.endswith("- WONT_FIX (07-22): manual triage")
     assert "- note 000" not in stored  # oldest dropped first
     assert "- note 092" in stored  # newest history kept
 
@@ -1528,30 +1518,6 @@ async def test_mark_wont_fix_still_closes_an_unmeasured_issue():
     assert kiln.memories[issue]["overview"] == "WONT_FIX: issue: drops retries"
 
 
-async def test_link_eval_appends_line():
-    kiln = FakeKiln()
-    issue = kiln.add_memory(
-        "the client drops 429 retries",
-        "task::t1",
-        ["issue"],
-        content="seen in trace 42",
-    )
-    writer = make_writer(kiln)
-    rep = EvalBuildReport(
-        eval_id="eval_9",
-        eval_config_id="ec_9",
-        eval_type="llm_judge",
-        case_count=20,
-        reproduced=True,
-        baseline_headline="62% pass",
-        priority="p1",
-    )
-    await writer.link_eval(issue, rep)
-    assert kiln.memories[issue]["content"] == (
-        "seen in trace 42\n- eval: eval_9 (built 07-22, reproduced)"
-    )
-
-
 # ---- smell issues ----
 #
 # The two branches pinned here, by the owner's decision: `record_smell`
@@ -2375,28 +2341,6 @@ async def test_record_baseline_measurement_allows_a_second_binding():
         expected_eval_id="424242966189",
     )
     assert kiln.memories[issue]["overview"] == "issue: drops retries"
-
-
-async def test_link_eval_writes_the_binding_tag():
-    # A loop-built eval binds exactly like a seeded one, so
-    # the next startup's coverage pass never seeds a duplicate issue.
-    kiln = FakeKiln()
-    issue = kiln.add_memory(
-        "issue: drops retries", "task::t1", ["issue", "p1"], content="seen in trace 42"
-    )
-    rep = EvalBuildReport(
-        eval_id="424242966189",
-        eval_config_id="424242617422",
-        eval_type="code_eval",
-        case_count=20,
-        reproduced=True,
-        baseline_headline="62% pass",
-        priority="p1",
-    )
-    await make_writer(kiln).link_eval(issue, rep)
-    record = kiln.memories[issue]
-    assert record["tags"] == ["issue", "p1", "eval_424242966189"]
-    assert record["content"].endswith("- eval: 424242966189 (built 07-22, reproduced)")
 
 
 async def test_list_issues_hydrates_content():

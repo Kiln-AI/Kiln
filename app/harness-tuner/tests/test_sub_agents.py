@@ -1104,6 +1104,7 @@ async def test_a_train_value_in_a_sub_agents_prompt_is_a_leak(tmp_path):
     assert ctx.dispatch.calls_to("generality_review") == []  # code found it
 
 
+@pytest.mark.usefixtures("no_parent_trace_copies")
 async def test_a_new_sub_agent_is_reviewed_in_full_when_the_prompt_is_not_changed():
     ctx = make_ctx()
     ctx.kiln.add_sub_agent(SERVER, SUB_TASK, SUB_RC, instruction="You are an expert.")

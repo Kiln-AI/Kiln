@@ -40,3 +40,5 @@ Use the supplied comparison bundle for aggregate counts and repeat evidence.
 - Interpret paged train traces and shared evidence — `references/client_guidance/harness_tuner/recipes/trace_evidence.md`
 - Read eval definitions, failure cards, train items and subject drives — `references/client_guidance/harness_tuner/recipes/train_evidence.md`
 - Read and write the permitted memory formats — `references/client_guidance/harness_tuner/recipes/job_memories.md`
+
+For the run-scoped retrieval inventory or permitted build workflows read `references/client_guidance/harness_tuner/recipes/build_workflows.md`.

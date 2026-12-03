@@ -42,7 +42,6 @@ from kiln_harness_tuner.orchestrator import (
 from kiln_harness_tuner.schemas import (
     BaselineRef,
     CandidateValTable,
-    EvalBuildReport,
     EvalTarget,
     ExperimentItem,
     FailureNote,
@@ -50,6 +49,8 @@ from kiln_harness_tuner.schemas import (
     MergeWork,
     OpenUnknown,
     PerEvalResult,
+    ProbeItem,
+    ProbeResult,
     PromotionDecision,
     RcBuildResult,
     RegressedIssue,
@@ -117,18 +118,6 @@ def decision(winner_rc_id, rationale="+9% mean win rate vs rc_base", **kwargs):
             rationale=rationale,
             **kwargs,
         )
-    )
-
-
-def eval_report(reproduced: bool = True) -> EvalBuildReport:
-    return EvalBuildReport(
-        eval_id="eval_1",
-        eval_config_id="ec_1",
-        eval_type="llm_judge",
-        case_count=20,
-        reproduced=reproduced,
-        baseline_headline="62% pass",
-        priority="p1",
     )
 
 
@@ -1318,33 +1307,43 @@ class _SetClock:
 LIMIT_SECS = 180 * 60  # `timeout_mins=180`
 
 
+def _probe_item(item_id: str) -> ProbeItem:
+    return ProbeItem(
+        type="probe",
+        id=item_id,
+        question="Was the attached tool called?",
+        method="Inspect a training trace.",
+        reason="Verify that the tool is usable.",
+    )
+
+
 async def test_waves_keep_starting_until_the_limit():
     # Old rules stopped here at wave 1: 800s left is under the 15-minute
     # start floor and inside the 30-minute wrap-up window. Now every wave
     # before the limit is a normal wave, however little time is left.
     clock = _SetClock()
-    ctx = make_ctx(clock=clock, eval_building=True)  # type: ignore[arg-type]
+    ctx = make_ctx(clock=clock)  # type: ignore[arg-type]
     seed_baseline(ctx.kiln)
     seed_issue(ctx.kiln)
     d = ctx.dispatch
     d.queue(
         "batch_plan",
-        ok(make_plan(eval_only_item("w1-1"))),
-        ok(make_plan(eval_only_item("w2-1"))),
-        ok(make_plan(eval_only_item("w3-1"))),
+        ok(make_plan(_probe_item("w1-1"))),
+        ok(make_plan(_probe_item("w2-1"))),
+        ok(make_plan(_probe_item("w3-1"))),
         ok(make_plan(loop_exit="nothing pooled to merge")),
     )
 
     def build_at(t: float):
         def respond(req):
             clock.t = t
-            return ok(eval_report())
+            return ok(ProbeResult(answer="yes", evidence="Observed the tool call."))
 
         return respond
 
     # Wave 1 ends with 800s left, wave 2 with 10s left, wave 3 at the limit.
     d.queue(
-        "eval_build",
+        "probe",
         build_at(LIMIT_SECS - 800),
         build_at(LIMIT_SECS - 10),
         build_at(LIMIT_SECS),
@@ -1365,12 +1364,12 @@ async def test_the_wave_in_flight_at_the_limit_completes_then_one_wrap_up():
     # cancelled: the item gets its analysis, the promotion gate measures it
     # on val and promotes it, and then exactly one wrap-up wave runs.
     clock = _SetClock()
-    ctx = make_ctx(gate_agent="auto", clock=clock, eval_building=True)  # type: ignore[arg-type]
+    ctx = make_ctx(gate_agent="auto", clock=clock)  # type: ignore[arg-type]
     _auto_scenario(ctx)
     d = ctx.dispatch
     d.queues["batch_plan"] = [
         ok(make_plan(fix_item("w1-1"))),
-        ok(make_plan(eval_only_item("w2-1"))),  # the wrap-up's work
+        ok(make_plan(_probe_item("w2-1"))),  # the wrap-up's work
     ]
 
     def build_then_jump(req):
@@ -1378,7 +1377,7 @@ async def test_the_wave_in_flight_at_the_limit_completes_then_one_wrap_up():
         return rc_ok("rc_cand")
 
     d.queues["create_experiment_rc"] = [build_then_jump]
-    d.queue("eval_build", ok(eval_report()))
+    d.queue("probe", ok(ProbeResult(answer="yes", evidence="Observed the tool call.")))
 
     result = await orchestrate(ctx, "", timeout_mins=180)
 
@@ -1391,7 +1390,7 @@ async def test_the_wave_in_flight_at_the_limit_completes_then_one_wrap_up():
     assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_cand"]
     plan_inputs = d.calls_to("batch_plan")
     assert [p.should_wrap_up for p in plan_inputs] == [False, True]  # one wrap-up
-    assert len(d.calls_to("eval_build")) == 1  # the wrap-up wave ran its item
+    assert len(d.calls_to("probe")) == 1  # the wrap-up wave ran its item
     (exit_event,) = [f for k, f in ctx.log.events if k == "exit"]
     assert exit_event["reason"] == "timeout"
     assert exit_event["detail"] == "finished wave 1, then the wrap-up"
@@ -1594,7 +1593,7 @@ async def test_planner_hard_fail_exits_after_loop_ladder():
 
 
 async def test_rejected_summary_is_the_one_in_context_carry():
-    ctx = make_ctx(eval_building=True)
+    ctx = make_ctx()
     seed_baseline(ctx.kiln)
     seed_issue(ctx.kiln)
     d = ctx.dispatch
@@ -1602,13 +1601,13 @@ async def test_rejected_summary_is_the_one_in_context_carry():
         "batch_plan",
         ok(
             make_plan(
-                eval_only_item("w1-1"),
+                _probe_item("w1-1"),
                 rejected_summary="passed on mem_84 again — 2nd time, eval-build cost",
             )
         ),
         ok(make_plan(loop_exit="done")),
     )
-    d.queue("eval_build", ok(eval_report()))
+    d.queue("probe", ok(ProbeResult(answer="yes", evidence="Observed the tool call.")))
     await orchestrate(ctx, "", timeout_mins=180)
     plan_inputs = d.calls_to("batch_plan")
     assert plan_inputs[0].prior_rejected_summary is None
@@ -1697,7 +1696,7 @@ async def test_eval_sizes_count_the_train_split_only():
 async def test_eval_sizes_are_refetched_every_wave():
     # An `eval_only` item can build a new eval mid-run, so a wave-1 snapshot
     # would go stale exactly when it matters.
-    ctx = make_ctx(eval_building=True)
+    ctx = make_ctx()
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_issue(kiln)
@@ -1708,14 +1707,14 @@ async def test_eval_sizes_are_refetched_every_wave():
         kiln.evals["eval_2"] = make_eval("eval_2", "ec_2")
         kiln.specs.append({"id": "spec_2", "eval_id": "eval_2", "status": "active"})
         kiln.results[("eval_2", "rc_base", "train")] = [make_run("t1")]
-        return ok(eval_report())
+        return ok(ProbeResult(answer="yes", evidence="Observed the tool call."))
 
     ctx.dispatch.queue(
         "batch_plan",
-        ok(make_plan(eval_only_item("w1-1"))),
+        ok(make_plan(_probe_item("w1-1"))),
         ok(make_plan(loop_exit="done")),
     )
-    ctx.dispatch.queue("eval_build", build_the_second_eval)
+    ctx.dispatch.queue("probe", build_the_second_eval)
     await orchestrate(ctx, "", timeout_mins=180)
     wave1, wave2 = ctx.dispatch.calls_to("batch_plan")
     assert wave1.eval_sizes == {"eval_1": 2}
@@ -1919,15 +1918,13 @@ async def test_eval_building_off_drops_eval_items_and_runs_the_rest(caplog):
     assert result == "done"
     assert d.calls_to("eval_build") == []
     # The planner is told, every wave, that eval building is off.
-    assert [p.eval_building for p in d.calls_to("batch_plan")] == [False, False]
     dropped = dropped_events(ctx)
     assert [(f["item_id"], f["item_kind"], f["issue_memory_id"]) for f in dropped] == [
         ("w1-2", "eval", "issue_2"),
         ("w1-3", "fix", "issue_3"),
     ]
     assert dropped[0]["line"] == (
-        "dropped w1-2: it builds a new eval for issue issue_2, and eval"
-        " building is off (experimental: --experimental-eval-building turns it on)"
+        "dropped w1-2: issue issue_2 needs a new eval. Create it in Kiln before tuning."
     )
     # One log line per dropped item, the same words.
     assert [
@@ -1946,7 +1943,6 @@ async def test_eval_building_off_drops_eval_items_and_runs_the_rest(caplog):
     assert wave_start["plan_headline"] == "1 experiment"
     outcomes = [f["outcome"] for k, f in ctx.log.events if k == "item_outcome"]
     assert [(o.item.id, o.status) for o in outcomes] == [("w1-1", "completed")]
-    assert dict(ctx.log.events)["run_start"]["eval_building"] is False
 
 
 async def test_eval_building_off_a_plan_of_eval_items_only_is_planned_again():
@@ -2017,45 +2013,6 @@ async def test_eval_building_off_the_wave_runner_drops_what_any_path_brings():
     assert [f["item_id"] for f in dropped_events(ctx)] == ["w1-1"]
 
 
-async def test_eval_building_on_runs_eval_items_as_planned():
-    ctx = make_ctx(eval_building=True)
-    seed_baseline(ctx.kiln)
-    seed_active_eval(ctx.kiln)
-    seed_train(ctx.kiln, "rc_cand")
-    seed_issue(ctx.kiln, "issue_1")
-    seed_issue(ctx.kiln, "issue_2")
-    d = ctx.dispatch
-    d.queue(
-        "batch_plan",
-        ok(
-            make_plan(
-                eval_only_item("w1-1", "issue_2"),
-                builds_an_eval_fix("w1-2", "issue_1"),
-            )
-        ),
-        ok(make_plan(loop_exit="done")),
-    )
-    d.queue("eval_build", ok(eval_report()), ok(eval_report()))
-    d.queue("create_experiment_rc", rc_ok("rc_cand"))
-    d.queue("analyze_experiment_results", ok(make_result()))
-
-    result = await orchestrate(ctx, "", timeout_mins=180)
-
-    assert result == "done"
-    assert [p.eval_building for p in d.calls_to("batch_plan")] == [True, True]
-    assert sorted(r.issue_memory_id for r in d.calls_to("eval_build")) == [
-        "issue_1",
-        "issue_2",
-    ]
-    assert dropped_events(ctx) == []
-    outcomes = [f["outcome"] for k, f in ctx.log.events if k == "item_outcome"]
-    assert sorted((o.item.id, o.status) for o in outcomes) == [
-        ("w1-1", "completed"),
-        ("w1-2", "completed"),
-    ]
-    assert dict(ctx.log.events)["run_start"]["eval_building"] is True
-
-
 # ---- the N=1 degenerate case ----
 
 
@@ -2114,13 +2071,14 @@ async def test_n1_single_item_waves():
 
 
 async def test_run_start_and_enriched_wave_start_events():
-    ctx = make_ctx(clock=FakeClock(0.0), eval_building=True)
+    ctx = make_ctx(clock=FakeClock(0.0))
+    ctx.allow_new_python_tools = True
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
     wave_plan = make_plan(
         fix_item("w1-1", promotion_candidate=False),
-        eval_only_item("w1-2", "issue_2"),
+        _probe_item("w1-2"),
     )
     ctx.dispatch.queue(
         "batch_plan",
@@ -2129,12 +2087,15 @@ async def test_run_start_and_enriched_wave_start_events():
     )
     ctx.dispatch.queue("create_experiment_rc", rc_ok("rc_cand"))
     ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
-    ctx.dispatch.queue("eval_build", ok(eval_report()))
+    ctx.dispatch.queue(
+        "probe", ok(ProbeResult(answer="yes", evidence="Observed the tool call."))
+    )
     seed_issue(ctx.kiln, "issue_2")
 
     await orchestrate(ctx, "focus evals X", timeout_mins=180)
 
     run_start = dict(ctx.log.events)["run_start"]
+    assert run_start["allow_new_python_tools"] is True
     assert run_start["timeout_mins"] == 180
     assert run_start["deadline"] == 180 * 60.0  # Ctx.clock units (FakeClock@0)
     # Audit-trail twin: wall-clock ISO, parseable (a raw monotonic float is
@@ -2145,7 +2106,7 @@ async def test_run_start_and_enriched_wave_start_events():
         "wave": 1,
         "should_wrap_up": False,
         "baseline_rc_id": "rc_base",
-        "plan_headline": "1 experiment, 1 eval-only",
+        "plan_headline": "1 experiment, 1 probe",
         "rejected_summary": "nothing else worth it",
     }
     assert [
@@ -2153,7 +2114,11 @@ async def test_run_start_and_enriched_wave_start_events():
         for item in wave_start["items"]
     ] == [
         {"item_id": "w1-1", "kind": "fix", "label": "retry-skill for 429s (issue_1)"},
-        {"item_id": "w1-2", "kind": "eval", "label": "build eval for issue_2"},
+        {
+            "item_id": "w1-2",
+            "kind": "probe",
+            "label": "probe: Was the attached tool called?",
+        },
     ]
     # Each entry also carries the item's details (`status.item_details`).
     assert wave_start["items"] == [item_summary(i) for i in wave_plan.items]
@@ -2172,21 +2137,25 @@ async def test_planning_phase_brackets_every_batch_plan_dispatch():
     # phase_end with elapsed; the wrap-up wave says so. Wave 1's build ends
     # past the time limit, so wave 2 is the wrap-up.
     clock = _SetClock()
-    ctx = make_ctx(clock=clock, eval_building=True)  # type: ignore[arg-type]
+    ctx = make_ctx(clock=clock)  # type: ignore[arg-type]
     seed_baseline(ctx.kiln)
     seed_issue(ctx.kiln)
     d = ctx.dispatch
     d.queue(
         "batch_plan",
-        ok(make_plan(eval_only_item("w1-1"))),
-        ok(make_plan(eval_only_item("w2-1"))),
+        ok(make_plan(_probe_item("w1-1"))),
+        ok(make_plan(_probe_item("w2-1"))),
     )
 
     def build_past_the_limit(req):
         clock.t = LIMIT_SECS
-        return ok(eval_report())
+        return ok(ProbeResult(answer="yes", evidence="Observed the tool call."))
 
-    d.queue("eval_build", build_past_the_limit, ok(eval_report()))
+    d.queue(
+        "probe",
+        build_past_the_limit,
+        ok(ProbeResult(answer="yes", evidence="Observed the tool call.")),
+    )
     await orchestrate(ctx, "", timeout_mins=180)
 
     starts = [f for k, f in ctx.log.events if k == "phase_start"]
@@ -2619,35 +2588,38 @@ async def test_budget_exhausted_exits_before_a_wave():
     assert exit_event["spent_usd"] == pytest.approx(12.0)
 
 
-class _BuildAsKilnSpend:
-    """Books $6 of Kiln spend with each eval build: the budget counts the
+class _ProbeAsKilnSpend:
+    """Books $6 of Kiln spend with each probe: the budget counts the
     Kiln lane only, and this is the cheapest wave with Kiln spend."""
 
     def __init__(self, meter: SpendMeter) -> None:
         self.meter = meter
 
     def event(self, kind: str, **fields: object) -> None:
-        if kind == "spend" and fields.get("source") == "eval_build":
+        if kind == "spend" and fields.get("source") == "probe":
             self.meter.event("spend", source="eval_jobs", lane="provider", cost_usd=6.0)
 
 
 async def test_budget_within_one_projected_wave_forces_wrap_up():
-    ctx = make_ctx(eval_building=True)
+    ctx = make_ctx()
     seed_baseline(ctx.kiln)
     seed_issue(ctx.kiln)
     recording = ctx.log
     meter = SpendMeter()
-    ctx.log = FanoutLog(recording, meter, _BuildAsKilnSpend(meter))
+    ctx.log = FanoutLog(recording, meter, _ProbeAsKilnSpend(meter))
     ctx.analyzer.log = ctx.log
     ctx.spend = meter
     ctx.budget_usd = 10.0
     d = ctx.dispatch
     d.queue(
         "batch_plan",
-        ok(make_plan(eval_only_item("w1-1"))),
+        ok(make_plan(_probe_item("w1-1"))),
         ok(make_plan(loop_exit="stop")),
     )
-    d.queue("eval_build", ok(eval_report(), cost_usd=6.0))
+    d.queue(
+        "probe",
+        ok(ProbeResult(answer="yes", evidence="Observed the tool call."), cost_usd=6.0),
+    )
 
     result = await orchestrate(ctx, "", timeout_mins=180)
 
@@ -3205,7 +3177,7 @@ def test_the_spend_meter_never_counts_the_agent_lane():
 async def test_agent_sessions_leave_the_budget_alone():
     # The wrap-up test's run with the $6 on the agent side: a build session
     # is not budget spend, so wave 2 is not the wrap-up.
-    ctx = make_ctx(eval_building=True)
+    ctx = make_ctx()
     seed_baseline(ctx.kiln)
     seed_issue(ctx.kiln)
     recording = ctx.log
@@ -3217,10 +3189,13 @@ async def test_agent_sessions_leave_the_budget_alone():
     d = ctx.dispatch
     d.queue(
         "batch_plan",
-        ok(make_plan(eval_only_item("w1-1"))),
+        ok(make_plan(_probe_item("w1-1"))),
         ok(make_plan(loop_exit="stop")),
     )
-    d.queue("eval_build", ok(eval_report(), cost_usd=6.0))
+    d.queue(
+        "probe",
+        ok(ProbeResult(answer="yes", evidence="Observed the tool call."), cost_usd=6.0),
+    )
 
     result = await orchestrate(ctx, "", timeout_mins=180)
 

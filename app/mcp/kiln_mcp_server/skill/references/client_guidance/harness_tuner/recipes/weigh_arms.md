@@ -109,8 +109,8 @@ more headroom can be impossible by construction on a near-ceiling baseline.
   skill is the cheapest build and the fastest; copying and editing a skill
   costs several times that; a new wrapper code tool is the most expensive
   build of the three. The candidate builder can attach an eligible existing
-  wrapper, but cannot create or test a new Python wrapper. Leave a new-wrapper
-  build out of the wave. Every measured arm then pays a small fixed amount of budget
+  wrapper or create a new Python function for a computation on its inputs.
+  Leave a new wrapper that must call another tool out of the wave. Every measured arm then pays a small fixed amount of budget
   dollars for its drives, and its analysis session takes the most agent
   tokens and time — so the analysis, not the build, is the floor under a
   cheap arm. A cheap second arm costs a fraction of an

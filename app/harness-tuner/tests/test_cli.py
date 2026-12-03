@@ -10,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import httpx
 import pytest
 import respx
 from rich.console import Console
@@ -20,8 +19,6 @@ from conftest import TtyStream
 from kiln_harness_tuner.analysis import AnalysisError
 from kiln_harness_tuner.cli import (
     ERROR_TITLES,
-    GATEWAY_MODULE,
-    INSTALLER_MODULE,
     PROG,
     ConfigRenderError,
     RunLockError,
@@ -31,23 +28,21 @@ from kiln_harness_tuner.cli import (
     display_mode,
     load_model_policy,
     main,
-    render_run_configs,
     target_from_args,
     title_for,
 )
 from kiln_harness_tuner.contract import ContractPreflightError
 from kiln_harness_tuner.detectability import UnderpoweredEvalsError
+from kiln_harness_tuner.dispatch.candidate_run import CandidateRun
 from kiln_harness_tuner.dispatch.claude_cli import PreflightError
-from kiln_harness_tuner.gateway.ops import MEMORY_FILE
-from kiln_harness_tuner.install_agents import package_version
 from kiln_harness_tuner.kiln import KilnAPIError, KilnError, KilnTransportError
 from kiln_harness_tuner.memory import BaselineRecordMissingError, MemoryWriteRefused
 from kiln_harness_tuner.memory_schema import RecordKindError
-from kiln_harness_tuner.model_catalog import CATALOG_FILE, fetch_catalog, load_catalog
-from kiln_harness_tuner.model_catalog.fetch import KILN_URL, MODELS_DEV_URL
+from kiln_harness_tuner.model_catalog import (
+    Catalog,
+)
 from kiln_harness_tuner.model_preflight import ModelPreflightError
 from kiln_harness_tuner.onboarding import OnboardingError, OnboardingStopped
-from kiln_harness_tuner.onboarding.demo import demo_fence_root
 from kiln_harness_tuner.onboarding.error_screen import RunProgress
 from kiln_harness_tuner.onboarding.summary import OptionInfo
 from kiln_harness_tuner.paths import StatePaths
@@ -81,11 +76,6 @@ def _state(tmp_path) -> StatePaths:
     return StatePaths(tmp_path / "state")
 
 
-def _agents_dir(state: StatePaths, cli: str = "claude") -> Path:
-    """Where `install_for_run` puts a run's agent files."""
-    return state.agents / cli / package_version()
-
-
 def _run_dir(state_dir: Path) -> Path:
     """The one run folder a `main` call made in the per-test state folder."""
     (run_dir,) = [d for d in (state_dir / "runs").iterdir() if d.is_dir()]
@@ -97,6 +87,18 @@ def no_onboarding(monkeypatch):
     """`main` runs the start-up checks against a live Kiln before the run.
     These tests have none: the checks pass the flags through unchanged.
     `tests/test_onboarding_*.py` test the checks on a fake Kiln."""
+
+    async def discover(target):
+        return kiln_harness_tuner.cli.CandidateRun(target, {})
+
+    async def no_catalog(_kiln):
+        return Catalog.unavailable("turned off")
+
+    monkeypatch.setattr(kiln_harness_tuner.cli.CandidateRun, "discover", discover)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "read_model_facts", no_catalog)
+    monkeypatch.setattr(
+        kiln_harness_tuner.cli.shutil, "which", lambda _name: "/bin/true"
+    )
     monkeypatch.setattr(
         kiln_harness_tuner.cli, "prepare_start", lambda args, _argv, **_kwargs: args
     )
@@ -321,11 +323,12 @@ def test_objective_and_model_policy_flags(tmp_path):
         target,
         KilnClient("http://localhost:1"),
         state=state,
-        agents_dir=_agents_dir(state),
+        agents_dir=state.root,
         run_id="r",
         run_dir=run_dir,
-        mcp_config_path=run_dir / "mcp_config.json",
-        settings_path=run_dir / "settings.json",
+        candidate_run=CandidateRun(
+            target_from_args(build_parser().parse_args(ARGS)), {}
+        ),
         objective="speed",
         model_policy=policy,
     )
@@ -368,11 +371,12 @@ def test_detectability_and_noise_flags(tmp_path):
         target_from_args(args),
         KilnClient("http://localhost:1"),
         state=state,
-        agents_dir=_agents_dir(state),
+        agents_dir=state.root,
         run_id="r",
         run_dir=run_dir,
-        mcp_config_path=run_dir / "mcp_config.json",
-        settings_path=run_dir / "settings.json",
+        candidate_run=CandidateRun(
+            target_from_args(build_parser().parse_args(ARGS)), {}
+        ),
         min_effect=args.min_effect,
         allow_underpowered=args.allow_underpowered,
         noise_check_items=args.noise_check,
@@ -399,11 +403,12 @@ def test_the_baseline_audit_and_review_are_on_unless_turned_off(tmp_path):
             target_from_args(build_parser().parse_args(ARGS)),
             KilnClient("http://localhost:1"),
             state=state,
-            agents_dir=_agents_dir(state),
+            agents_dir=state.root,
             run_id="r",
             run_dir=run_dir,
-            mcp_config_path=run_dir / "mcp_config.json",
-            settings_path=run_dir / "settings.json",
+            candidate_run=CandidateRun(
+                target_from_args(build_parser().parse_args(ARGS)), {}
+            ),
             **kwargs,
         )
 
@@ -414,24 +419,6 @@ def test_the_baseline_audit_and_review_are_on_unless_turned_off(tmp_path):
     assert build_parser().parse_args([*ARGS, "--no-design-review"]).no_design_review
     assert ctx_with().baseline_review is True
     assert ctx_with(baseline_review=False).baseline_review is False
-
-
-@pytest.mark.parametrize(
-    "flags,on", [([], False), (["--experimental-eval-building"], True)]
-)
-def test_eval_building_is_off_unless_the_experimental_flag_turns_it_on(
-    monkeypatch, flags, on
-):
-    seen = {}
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        seen["ctx"] = ctx
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    assert build_parser().parse_args(ARGS + flags).experimental_eval_building is on
-    assert main(ARGS + flags) == 0
-    assert seen["ctx"].eval_building is on
 
 
 @pytest.mark.parametrize(
@@ -462,75 +449,6 @@ def _wave_log_events(run_dir: Path) -> list[dict]:
         json.loads(line)
         for line in (run_dir / "wave_log.jsonl").read_text().splitlines()
     ]
-
-
-def test_no_model_catalog_parses_and_defaults_off():
-    assert build_parser().parse_args([]).no_model_catalog is False
-    assert build_parser().parse_args(["--no-model-catalog"]).no_model_catalog
-
-
-@respx.mock
-def test_the_run_writes_the_catalogue_snapshot_and_logs_the_event(
-    monkeypatch, state_dir
-):
-    """The real fetch, on routes: the snapshot is in the run folder before
-    the first session, the context carries it, and the wave log counts it."""
-    seen = {}
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        seen["ctx"] = ctx
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "fetch_catalog", fetch_catalog)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    model = {"name": "m1", "friendly_name": "M1", "providers": []}
-    respx.get(KILN_URL).mock(
-        return_value=httpx.Response(200, json={"model_list": [model]})
-    )
-    respx.get(MODELS_DEV_URL).mock(return_value=httpx.Response(503))
-    assert main(ARGS) == 0
-    run_dir = _run_dir(state_dir)
-    snapshot = load_catalog(run_dir)
-    assert [m.model for m in snapshot.models] == ["m1"]
-    assert snapshot.models_dev.reason == "HTTP 503"
-    ctx = seen["ctx"]
-    assert ctx.model_catalog == snapshot
-    # The one start time: the budget's clock zero is the detector's date.
-    assert ctx.run_started_at is not None
-    assert ctx.run_started_at == ctx.analyzer.run_started_at
-    # The read fence names the snapshot: no agent reads it but the gateway.
-    deny = json.loads((run_dir / "settings.json").read_text())["permissions"]["deny"]
-    assert any(rule.endswith(f"/{CATALOG_FILE})") for rule in deny)
-    events = _wave_log_events(run_dir)
-    (unavailable,) = [e for e in events if e["kind"] == "model_catalog_unavailable"]
-    assert (unavailable["source"], unavailable["reason"]) == ("models_dev", "HTTP 503")
-    (counted,) = [e for e in events if e["kind"] == "model_catalog"]
-    assert counted["kiln"] == "ok" and counted["models_dev"] == "unavailable"
-    assert (counted["models"], counted["release_dates"]) == (1, 0)
-    log_text = (run_dir / "kiln-harness-tuner.log").read_text()
-    assert (
-        "model catalogue: kiln ok, models.dev unavailable (HTTP 503), 1 models"
-        in log_text
-    )
-
-
-@respx.mock
-def test_no_model_catalog_makes_no_request(monkeypatch, state_dir):
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "fetch_catalog", fetch_catalog)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    kiln = respx.get(KILN_URL).mock(return_value=httpx.Response(200, json={}))
-    models_dev = respx.get(MODELS_DEV_URL).mock(return_value=httpx.Response(200))
-    assert main([*ARGS, "--no-model-catalog"]) == 0
-    assert not kiln.called and not models_dev.called
-    run_dir = _run_dir(state_dir)
-    assert load_catalog(run_dir).kiln.reason == "turned off"
-    events = _wave_log_events(run_dir)
-    unavailable = [e for e in events if e["kind"] == "model_catalog_unavailable"]
-    assert [e["source"] for e in unavailable] == ["kiln", "models_dev"]
-    assert {e["reason"] for e in unavailable} == {"turned off"}
 
 
 def test_no_interaction_parses_and_defaults_off():
@@ -702,9 +620,7 @@ def test_main_shows_a_kiln_error_before_the_run_with_nothing_spent(monkeypatch, 
     )
 
 
-def test_main_after_the_agent_cli_check_names_its_one_test_prompt(
-    monkeypatch, capsys, tmp_path
-):
+def test_lock_failure_precedes_any_agent_call(monkeypatch, capsys, tmp_path):
 
     def locked(*_args):
         raise RunLockError("another run (pid 7) is live against task 424242613304.")
@@ -714,8 +630,7 @@ def test_main_after_the_agent_cli_check_names_its_one_test_prompt(
     assert capsys.readouterr().err == (
         "harness-tuner: error: Another run is already using this task\n"
         "  another run (pid 7) is live against task 424242613304.\n"
-        "  The only spend was the agent CLI's one test prompt."
-        " No run folder was created.\n" + CLOSING
+        "  Nothing was spent and no run folder was created.\n" + CLOSING
     )
 
 
@@ -863,42 +778,6 @@ def test_main_runs_orchestrate_with_wired_args(capsys, monkeypatch, state_dir):
     log_text = (run_dir / "kiln-harness-tuner.log").read_text()
     assert f"run {run_dir.name} starting" in log_text
     assert "project 424242748186 task 424242613304" in log_text
-
-
-def test_a_session_end_forwards_the_gateway_memory_lines(monkeypatch, state_dir):
-    """The gateway's memory file exists before the first session, so the
-    read fence names it. At each session's end the run forwards its new
-    lines into the wave log."""
-    line = {
-        "ts": "2026-11-10T14:00:00",
-        "op": "create",
-        "id": "424242500001",
-        "role": "batch_plan",
-        "scope": "project",
-        "tags": ["lesson"],
-        "overview": "LESSON: name the skill to make it read",
-    }
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        memory_file = ctx.run_dir / MEMORY_FILE
-        assert memory_file.read_text() == ""
-        memory_file.write_text(json.dumps(line) + "\n")
-        ctx.dispatch.on_session_end("batch_plan", "batch_plan-w1")
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    assert main(ARGS) == 0
-    run_dir = _run_dir(state_dir)
-    deny = json.loads((run_dir / "settings.json").read_text())["permissions"]["deny"]
-    assert any(rule.endswith(f"/{MEMORY_FILE})") for rule in deny)
-    events = [
-        json.loads(text)
-        for text in (run_dir / "wave_log.jsonl").read_text().splitlines()
-    ]
-    (written,) = [e for e in events if e["kind"] == "memory_written"]
-    assert written["id"] == "424242500001"
-    assert written["record_kind"] == "lesson"
-    assert written["forwarded_by"] == "batch_plan-w1"
 
 
 @pytest.mark.parametrize("flags", [[], ["--no-progress"]])
@@ -1231,538 +1110,6 @@ def _fixture_project(tmp_path, task_id):
     return project
 
 
-class TestRenderRunConfigs:
-    TASK_ID = "424242613304"
-
-    def target(self, tmp_path) -> TargetBlock:
-        return TargetBlock(
-            project_path=str(_fixture_project(tmp_path, self.TASK_ID)),
-            project_id="424242748186",
-            task_id=self.TASK_ID,
-            kiln_host="http://localhost:9999",
-        )
-
-    def make(self, tmp_path, **kwargs):
-        state = _state(tmp_path)
-        run_dir = state.runs / "260731-0900"
-        rendered = render_run_configs(
-            run_dir,
-            self.target(tmp_path),
-            state=state,
-            agents_dir=_agents_dir(state),
-            **kwargs,
-        )
-        return rendered, run_dir
-
-    def test_each_role_gets_the_gateway_and_no_generic_kiln_server(self, tmp_path):
-        """Loop sessions reach Kiln through the loop gateway only.
-        No role's MCP config holds `kiln_api_mcp` (or any server of the
-        committed .mcp.json); each holds the gateway started for that role."""
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        (mcp_path, _), run_dir = self.make(tmp_path)
-        assert mcp_path == run_dir / "mcp_config.json"
-        project_root = _fixture_project(tmp_path, self.TASK_ID).resolve()
-        for role in ROLE_OPS:
-            servers = json.loads((run_dir / f"mcp_config.{role}.json").read_text())[
-                "mcpServers"
-            ]
-            expected = {"kiln_harness_tuner_gateway"} | (
-                {"skill_installer"}
-                if role in ("create_experiment_rc", "probe")
-                else set()
-            )
-            assert set(servers) == expected, role
-            gateway = servers["kiln_harness_tuner_gateway"]
-            # The tuner's own interpreter, with no `uv` and no checkout.
-            assert gateway["command"] == sys.executable
-            args = gateway["args"]
-            assert args[:3] == ["-P", "-m", GATEWAY_MODULE]
-            assert args[args.index("--role") + 1] == role
-            assert args[args.index("--run-dir") + 1] == str(run_dir.resolve())
-            assert args[args.index("--kiln-host") + 1] == "http://localhost:9999"
-            assert args[args.index("--project-path") + 1] == str(project_root)
-            text = json.dumps(servers)
-            assert "kiln_api_mcp" not in text and "call_kiln_api" not in text
-        preflight = json.loads(mcp_path.read_text())["mcpServers"]
-        assert set(preflight) == {"kiln_harness_tuner_gateway"}
-        # No cap given: the gateway gets no cap.
-        assert (
-            "--max-concurrent-evals"
-            not in preflight["kiln_harness_tuner_gateway"]["args"]
-        )
-
-    def test_the_gateway_gets_the_eval_job_cap(self, tmp_path):
-        """The gateway's drives through eval jobs take
-        `--max-concurrent-evals` too."""
-        (mcp_path, _), _ = self.make(tmp_path, max_concurrent_evals=3)
-        args = json.loads(mcp_path.read_text())["mcpServers"][
-            "kiln_harness_tuner_gateway"
-        ]["args"]
-        assert args[args.index("--max-concurrent-evals") + 1] == "3"
-
-    def test_skill_installer_server_rendered(self, tmp_path):
-        # Run-scoped: the tuner's interpreter plus the run's resolved
-        # project + scratch roots — in the builder's and the probe's configs.
-        (_, _s), run_dir = self.make(tmp_path)
-        server = json.loads(
-            (run_dir / "mcp_config.create_experiment_rc.json").read_text()
-        )["mcpServers"]["skill_installer"]
-        assert server["type"] == "stdio"
-        assert server["command"] == sys.executable
-        project_root = _fixture_project(tmp_path, self.TASK_ID).resolve()
-        assert server["args"] == [
-            "-P",
-            "-m",
-            INSTALLER_MODULE,
-            "--project-path",
-            str(project_root),
-            "--scratch-root",
-            str((run_dir / "scratch").resolve()),
-        ]
-
-    def test_settings_deny_project_tree(self, tmp_path):
-        # The Write-tool leak closure: the Kiln
-        # project tree is deny-ruled for ALL file tools; deny beats both the
-        # scratch allow and the implicit cwd grant. Scratch lives under
-        # <state>/runs/, disjoint, so the allow is untouched.
-        (_, settings_path), run_dir = self.make(tmp_path)
-        settings = json.loads(settings_path.read_text())
-        project_root = _fixture_project(tmp_path, self.TASK_ID).resolve()
-        # First rule is the project-tree Edit deny; the read fence and the
-        # web-tool denies follow it.
-        deny_rule = settings["permissions"]["deny"][0]
-        assert deny_rule == f"Edit(//{str(project_root).lstrip('/')}/**)"
-        assert "///" not in deny_rule
-        assert all("///" not in rule for rule in settings["permissions"]["deny"])
-        scratch = (run_dir / "scratch").resolve()
-        assert settings["permissions"]["allow"] == [
-            f"Edit(//{str(scratch).lstrip('/')}/**)"
-        ]
-
-    def test_the_trace_readers_may_read_the_trace_folder(self, tmp_path):
-        """The gateway writes train traces to the run's
-        `scratch/traces/`. Each role that reads traces gets an explicit Read
-        allow on it (Read rules cover Grep and Glob); no other role does,
-        and no file tool may write it — only the gateway does."""
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS, TRACE_READER_ROLES
-
-        assert TRACE_READER_ROLES == {
-            "batch_plan",
-            "create_experiment_rc",
-            "probe",
-            "analyze_experiment_results",
-            "eval_build",
-            "baseline_review",
-        }
-        (_mcp_path, settings_path), run_dir = self.make(tmp_path)
-        traces = (run_dir / "scratch" / "traces").resolve()
-        assert traces.is_dir()
-        body = str(traces).lstrip("/")
-        read_rule, edit_deny = f"Read(//{body}/**)", f"Edit(//{body}/**)"
-        for role in ROLE_OPS:
-            settings = json.loads((run_dir / f"settings.{role}.json").read_text())
-            allow = settings["permissions"]["allow"]
-            assert (read_rule in allow) == (role in TRACE_READER_ROLES), role
-            # Nothing else is widened: the scratch write grant, or nothing.
-            assert set(allow) - {read_rule} <= {
-                f"Edit(//{str((run_dir / 'scratch').resolve()).lstrip('/')}/**)"
-            }, role
-            assert edit_deny in settings["permissions"]["deny"], role
-            args = json.loads((run_dir / f"mcp_config.{role}.json").read_text())[
-                "mcpServers"
-            ]["kiln_harness_tuner_gateway"]["args"]
-            assert args[args.index("--traces-dir") + 1] == str(traces)
-        for shared in (settings_path, run_dir / "settings.readonly.json"):
-            assert (
-                read_rule not in json.loads(shared.read_text())["permissions"]["allow"]
-            )
-
-    def test_the_design_reviewer_may_not_read_expected_outputs(self, tmp_path):
-        """The expected-output files are in the trace folder, which the
-        design reviewer reads. Its settings deny that one folder in both
-        layers: a `Read` deny rule (it beats the trace folder's allow) and
-        a sandbox `denyRead` (the narrower path applies inside the scratch
-        tree that `allowRead` opens). No other role gets the deny."""
-        from kiln_harness_tuner.gateway.ops import (
-            NO_EXPECTED_ROLES,
-            ROLE_OPS,
-            TRACE_READER_ROLES,
-        )
-
-        assert NO_EXPECTED_ROLES == {"baseline_review"}
-        # A role that is denied the files holds no operation that gives it
-        # an expected output, or a path to one.
-        for role in NO_EXPECTED_ROLES:
-            assert role in TRACE_READER_ROLES
-            assert not {"get_train_expected", "get_task_run"} & set(ROLE_OPS[role])
-        (_, _), run_dir = self.make(tmp_path)
-        expected = (run_dir / "scratch" / "traces" / "_expected").resolve()
-        assert expected.is_dir()
-        rule = f"Read(//{str(expected).lstrip('/')}/**)"
-        for role in ROLE_OPS:
-            settings = json.loads((run_dir / f"settings.{role}.json").read_text())
-            filesystem = settings["sandbox"]["filesystem"]
-            denied = role in NO_EXPECTED_ROLES
-            assert (rule in settings["permissions"]["deny"]) == denied, role
-            # No Bash for the role: the bare name removes the tool.
-            assert ("Bash" in settings["permissions"]["deny"]) == denied, role
-            assert (str(expected) in filesystem["denyRead"]) == denied, role
-            # The scratch tree stays the one re-opened tree: the deny is the
-            # narrower path inside it.
-            assert str((run_dir / "scratch").resolve()) in filesystem["allowRead"]
-        for shared in ("settings.json", "settings.readonly.json"):
-            settings = json.loads((run_dir / shared).read_text())
-            assert rule not in settings["permissions"]["deny"], shared
-
-    def test_settings_scope_writes_to_scratch(self, tmp_path):
-        (_, settings_path), run_dir = self.make(tmp_path)
-        settings = json.loads(settings_path.read_text())
-        scratch = (run_dir / "scratch").resolve()
-        # File tools: ONE path-scoped Edit allow rule (Edit rules cover all
-        # file-editing tools incl. Write; path-scoped Write rules are never
-        # consulted). `//` REPLACES the absolute path's leading slash —
-        # `Edit(//home/…)`, never `Edit(///home/…)`. In -p mode everything
-        # else is denied.
-        (edit_rule,) = settings["permissions"]["allow"]
-        assert edit_rule == f"Edit(//{str(scratch).lstrip('/')}/**)"
-        assert "///" not in edit_rule
-        # Bash: OS sandbox on, loud when unavailable, no unsandboxed escape
-        # hatch; the state folder (the cwd's, the agents folder's, every
-        # run's) denied, scratch re-opened.
-        sandbox = settings["sandbox"]
-        assert sandbox["enabled"] is True
-        assert sandbox["failIfUnavailable"] is True
-        assert sandbox["allowUnsandboxedCommands"] is False
-        assert sandbox["filesystem"]["denyWrite"] == [str(_state(tmp_path).root)]
-        assert sandbox["filesystem"]["allowWrite"] == [str(scratch)]
-
-    def test_no_role_may_edit_the_agents_folder(self, tmp_path):
-        """The agents folder is the Claude sessions' working folder, which
-        Claude Code lets the file tools write by default, and every later
-        session reads its skills."""
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        (_, _settings_path), run_dir = self.make(tmp_path)
-        agents = _agents_dir(_state(tmp_path))
-        rule = f"Edit(//{str(agents).lstrip('/')}/**)"
-        for name in ["settings.json", "settings.readonly.json"] + [
-            f"settings.{r}.json" for r in ROLE_OPS
-        ]:
-            settings = json.loads((run_dir / name).read_text())
-            assert rule in settings["permissions"]["deny"], name
-
-    def test_the_val_readers_may_edit_nothing_in_the_state_folder(self, tmp_path):
-        (_, _s), run_dir = self.make(tmp_path)
-        state = _state(tmp_path)
-        for name in ("settings.readonly.json", "settings.promote_best.json"):
-            deny = json.loads((run_dir / name).read_text())["permissions"]["deny"]
-            assert deny[0] == f"Edit(//{str(state.root).lstrip('/')}/**)"
-
-    def test_an_unknown_interpreter_is_refused(self, tmp_path, monkeypatch):
-        from kiln_harness_tuner.cli import ConfigRenderError
-
-        for value in ("", "python3"):
-            monkeypatch.setattr(sys, "executable", value)
-            with pytest.raises(ConfigRenderError) as exc:
-                self.make(tmp_path)
-            assert repr(value) in str(exc.value)
-            assert "fix: run harness-tuner from its installed command." in str(
-                exc.value
-            )
-
-    def test_each_roles_settings_arm_the_gateway_hook_for_that_role(self, tmp_path):
-        """The hook admits only the role's own MCP tools; the
-        shared settings files carry role "none" (no MCP tool at all)."""
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        (_, _settings_path), run_dir = self.make(tmp_path)
-        for name, role in [
-            ("settings.json", "none"),
-            ("settings.readonly.json", "none"),
-        ] + [(f"settings.{r}.json", r) for r in ROLE_OPS]:
-            settings = json.loads((run_dir / name).read_text())
-            (entry,) = settings["hooks"]["PreToolUse"]
-            assert entry["matcher"] == "mcp__.*"
-            (hook,) = entry["hooks"]
-            # The session's working folder stays off the hook's `sys.path`.
-            assert hook["command"].endswith(
-                f" -P -m kiln_harness_tuner.gateway.hook --role {role}"
-            )
-            assert hook["timeout"] == 10
-            assert "mcp__kiln_api_mcp" in settings["permissions"]["deny"]
-
-    def test_no_side_door_in_any_roles_settings(self, tmp_path):
-        """Every role's settings keep the empty network
-        allowlist and the file fence over the project and the run directory
-        — the gateway is the only lane to Kiln."""
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        (_, _s), run_dir = self.make(tmp_path)
-        project = _fixture_project(tmp_path, self.TASK_ID).resolve()
-        for role in ROLE_OPS:
-            settings = json.loads((run_dir / f"settings.{role}.json").read_text())
-            assert settings["sandbox"]["network"] == {
-                "strictAllowlist": True,
-                "allowedDomains": [],
-            }, role
-            deny = settings["sandbox"]["filesystem"]["denyRead"]
-            assert str(project) in deny, role
-            rules = settings["permissions"]["deny"]
-            assert f"Read(//{str(project).lstrip('/')}/**)" in rules, role
-            run = run_dir.resolve()
-            assert any(str(run / "train_set.json") in r for r in rules), role
-
-    def test_every_settings_file_switches_verbose_off(self, tmp_path):
-        # A `"verbose": true` in the user's or the project's Claude Code
-        # settings makes `claude -p --output-format json` print a list of
-        # events. The `--settings` file overrides it.
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        (_, _s), run_dir = self.make(tmp_path)
-        names = ["settings.json", "settings.readonly.json"]
-        names += [f"settings.{role}.json" for role in ROLE_OPS]
-        for name in names:
-            settings = json.loads((run_dir / name).read_text())
-            assert settings["verbose"] is False, name
-
-    def test_readonly_settings_grant_no_write(self, tmp_path):
-        # The val readers run under their own read-only files.
-        (_, settings_path), run_dir = self.make(tmp_path)
-        normal = json.loads(settings_path.read_text())
-        for name in (
-            "settings.readonly.json",
-            "settings.promote_best.json",
-            "settings.report_writer.json",
-        ):
-            readonly = json.loads((run_dir / name).read_text())
-            assert readonly["permissions"]["allow"] == []
-            scratch = (run_dir / "scratch").resolve()
-            assert (
-                f"Edit(//{str(scratch).lstrip('/')}/**)"
-                in readonly["permissions"]["deny"]
-            )
-            assert readonly["sandbox"]["filesystem"]["allowWrite"] == []
-            for rule in normal["permissions"]["deny"]:
-                assert rule in readonly["permissions"]["deny"]
-
-    def test_settings_fence_reads_and_the_network(self, tmp_path):
-        # An agent reads the agents folder's skills and CLAUDE.md, and its
-        # own run scratch — never its Kiln project, other runs, traces,
-        # reports or other Claude sessions' transcripts; no internet, no web
-        # tools.
-        (_, settings_path), run_dir = self.make(tmp_path)
-        settings = json.loads(settings_path.read_text())
-        fs = settings["sandbox"]["filesystem"]
-        state = _state(tmp_path)
-        project = _fixture_project(tmp_path, self.TASK_ID).resolve()
-        # The run's own project is denied WHOLE — it holds the
-        # eval inputs and results of every split.
-        assert fs["denyRead"] == [
-            str(project),
-            str(state.runs),
-            str(state.traces),
-            str(state.reports),
-            str(demo_fence_root().resolve()),
-            str(Path.home() / ".claude" / "projects"),
-        ]
-        # Only the scratch of this run — not its wave log, steps or
-        # snapshots, which carry val tables.
-        agents = _agents_dir(state)
-        assert fs["allowRead"] == [
-            str((run_dir / "scratch").resolve()),
-            str(agents / ".claude" / "skills"),
-            str(agents / "CLAUDE.md"),
-        ]
-        assert settings["sandbox"]["network"] == {
-            "strictAllowlist": True,
-            "allowedDomains": [],
-        }
-        deny = settings["permissions"]["deny"]
-        assert "WebFetch" in deny and "WebSearch" in deny
-        assert any(rule.startswith("Read(//") and "reports" in rule for rule in deny)
-        # The project is one static rule — nothing inside it is
-        # re-opened, so later files are covered too.
-        read_rules = [r for r in deny if r.startswith("Read(//")]
-        assert f"Read(//{str(project).lstrip('/')}/**)" in read_rules
-        # The run directory: every entry but the scratch, files included.
-        run = run_dir.resolve()
-        for entry in ("wave_log.jsonl", "steps", "snapshots", "train_set.json"):
-            assert any(str(run / entry) in rule for rule in read_rules), entry
-        assert not any(str(run / "scratch") in rule for rule in read_rules)
-
-
-def test_read_fence_denies_the_runs_own_project_whole(tmp_path):
-    from kiln_harness_tuner.cli import read_fence_for
-
-    own = tmp_path / "Forum Moderation"
-    (own / "tasks" / "42 - t").mkdir(parents=True)
-    (own / "project.kiln").write_text("v1: 1\n")
-    state = _state(tmp_path)
-    agents = _agents_dir(state)
-    run_dir = state.runs / "260731-0900"
-    fence = read_fence_for(
-        state=state,
-        project_root=own,
-        run_dir=run_dir,
-        agents_dir=agents,
-        home=tmp_path / "home",
-    )
-    assert fence.deny == (
-        own,
-        state.runs,
-        state.traces,
-        state.reports,
-        demo_fence_root().resolve(),
-        tmp_path / "home" / ".claude" / "projects",
-    )
-    assert fence.allow == (
-        run_dir / "scratch",
-        agents / ".claude" / "skills",
-        agents / "CLAUDE.md",
-    )
-    # The run's own project, its own task included, is denied.
-    assert not any(own == a or own in a.parents for a in fence.allow)
-    assert fence.rule_paths()[0] == own
-
-
-def test_read_fence_denies_the_packaged_demo(tmp_path):
-    """The packaged demo holds every split's labels. Once the package is
-    installed it sits outside the repository, where the project scan never
-    looks, so the fence names it by path."""
-    from kiln_harness_tuner.cli import read_fence_for
-
-    state = _state(tmp_path)
-    fence = read_fence_for(
-        state=state,
-        project_root=tmp_path / "Kiln Projects" / "Forum Moderation",
-        run_dir=state.runs / "260731-0900",
-        agents_dir=_agents_dir(state),
-        home=tmp_path / "home",
-    )
-    assert demo_fence_root().resolve() in fence.deny
-    assert demo_fence_root().resolve() in fence.rule_paths()
-
-
-def test_read_fence_rule_paths_open_the_allowed_child(tmp_path):
-    from kiln_harness_tuner.cli import ReadFence
-
-    tasks = tmp_path / "tasks"
-    for name in ("1 - a", "2 - b", "3 - c"):
-        (tasks / name).mkdir(parents=True)
-    fence = ReadFence(deny=(tasks, tmp_path / "reports"), allow=(tasks / "2 - b",))
-    (tasks / ".DS_Store").write_text("")
-    # Files beside the allowed path are fenced too — the wave
-    # log beside a run's scratch is a file.
-    assert fence.rule_paths() == (
-        tasks / ".DS_Store",
-        tasks / "1 - a",
-        tasks / "3 - c",
-        tmp_path / "reports",
-    )
-
-
-def test_read_fence_rule_paths_recurse_down_to_the_allowed_path(tmp_path):
-    """The run's scratch sits two levels under the denied `runs/`: every
-    sibling at each level — the other runs, this run's wave log, steps and
-    snapshots — is fenced, and nothing on the path to the scratch is."""
-    from kiln_harness_tuner.cli import ReadFence
-
-    runs = tmp_path / "runs"
-    run = runs / "260924-0900"
-    (run / "scratch" / "x").mkdir(parents=True)
-    (run / "steps").mkdir()
-    (run / "wave_log.jsonl").write_text("")
-    (runs / "260923-0800").mkdir()
-    (runs / ".quarantine").mkdir()
-    fence = ReadFence(deny=(runs,), allow=(run / "scratch",))
-    assert set(fence.rule_paths()) == {
-        runs / ".quarantine",
-        runs / "260923-0800",
-        run / "steps",
-        run / "wave_log.jsonl",
-    }
-
-
-def test_main_sweeps_stale_staging_dirs(monkeypatch, tmp_path):
-    # Crash debris from a dead run's skill install is reaped at run start
-    # (the run lock guarantees no live install races the sweep).
-    project = tmp_path / "proj"
-    staging = project / "skills" / ".staging-424242999999"
-    staging.mkdir(parents=True)
-    (staging / "junk.txt").write_text("x")
-    keeper = project / "skills" / "424242111111 - keeper"
-    keeper.mkdir()
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    args = [
-        "--project-path",
-        str(project),
-        "--project-id",
-        "424242748186",
-        "--task-id",
-        "424242613304",
-    ]
-    assert main(args) == 0
-    assert not staging.exists()
-    assert keeper.is_dir()
-
-
-def test_main_wires_dispatcher_with_rendered_configs(monkeypatch, state_dir):
-    seen = {}
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        seen["ctx"] = ctx
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    assert main(ARGS) == 0
-    dispatch = seen["ctx"].dispatch
-    run_dir = _run_dir(state_dir)
-    assert dispatch._mcp_config_path == run_dir / "mcp_config.json"
-    assert dispatch._settings_path == run_dir / "settings.json"
-    assert dispatch._run_dir == run_dir
-    assert dispatch._run_id == run_dir.name
-    assert dispatch._traces_root == state_dir / "traces"
-    # Both rendered files exist before any dispatch could run.
-    assert (run_dir / "mcp_config.json").is_file()
-    assert (run_dir / "settings.json").is_file()
-    # Claude sessions run in the agents folder the run installed.
-    agents = _agents_dir(StatePaths(state_dir))
-    assert dispatch._cwd("w1-1") == agents
-    assert (agents / "CLAUDE.md").is_file()
-    assert (
-        agents / ".claude" / "skills" / "kiln-harness-tuner-memory" / "SKILL.md"
-    ).is_file()
-    assert seen["ctx"].quarantine_root == state_dir / "runs" / ".quarantine" / (
-        "424242748186-424242613304"
-    )
-
-
-def test_a_codex_run_installs_the_codex_layout(monkeypatch, state_dir):
-    seen = {}
-
-    async def fake_orchestrate(ctx, guidance, timeout_mins):
-        seen["ctx"] = ctx
-        return "wrap_up"
-
-    monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", fake_orchestrate)
-    assert main([*ARGS, "--agent-cli", "codex exec"]) == 0
-    agents = _agents_dir(StatePaths(state_dir), "codex")
-    assert (agents / "AGENTS.md").is_file()
-    assert (
-        agents / ".agents" / "skills" / "kiln-harness-tuner-memory" / "SKILL.md"
-    ).is_file()
-    assert not (state_dir / "agents" / "claude").exists()
-    workspace = seen["ctx"].dispatch._cwd("w1-1")
-    assert (workspace / ".agents" / "skills").resolve() == agents / ".agents" / (
-        "skills"
-    )
-
-
 def test_main_preflight_error_prints_instructive_error(monkeypatch, capsys, tmp_path):
     async def fake_orchestrate(ctx, guidance, timeout_mins):
         raise PreflightError(
@@ -1903,7 +1250,7 @@ def test_a_run_writes_nothing_where_it_is_started(monkeypatch, tmp_path, state_d
     assert main(ARGS) == 0
     assert list(cwd.iterdir()) == []
     assert list(home.iterdir()) == []
-    assert (_run_dir(state_dir) / "settings.json").is_file()
+    assert (_run_dir(state_dir) / "agent_connection.json").is_file()
 
 
 # ---- role overrides, run lock, unique ids ----
@@ -2093,7 +1440,7 @@ def test_shared_role_rejects_eval_building_before_startup(capsys):
     with pytest.raises(SystemExit):
         main(["--agent-connection", "kiln-mcp", "--experimental-eval-building"])
     assert (
-        "--experimental-eval-building requires --agent-connection gateway"
+        "unrecognized arguments: --experimental-eval-building"
         in capsys.readouterr().err
     )
 
@@ -2103,6 +1450,18 @@ def test_shared_role_rejects_eval_building_before_startup(capsys):
 def test_candidate_start_skips_gateway_and_local_skills(
     monkeypatch, state_dir, command
 ):
+    previous = (
+        state_dir
+        / "agents"
+        / "claude"
+        / "old"
+        / ".claude"
+        / "skills"
+        / "custom"
+        / "SKILL.md"
+    )
+    previous.parent.mkdir(parents=True)
+    previous.write_text("Previously installed skill")
     models = respx.get("http://localhost:8757/api/model_info/models").respond(
         json={
             "models": [{"model": "m", "display_name": "Model", "providers": []}],
@@ -2117,33 +1476,24 @@ def test_candidate_start_skips_gateway_and_local_skills(
         json={"providers": [{"provider": "vendor"}]}
     )
 
-    async def discover(target):
-        return kiln_harness_tuner.cli.CandidateRun(target, {})
-
     async def run(ctx, *_):
         assert ctx.model_catalog.model("m").display_name == "Model"
         assert ctx.model_catalog.provider("vendor") is not None
         assert ctx.dispatch._candidate_run is not None
         return "done"
 
-    def forbidden(*args, **kwargs):
-        pytest.fail(
-            "Kiln MCP started the baseline adapter or installed local agent files."
-        )
+    from kiln_harness_tuner.model_facts import read_model_facts
 
-    monkeypatch.setattr(kiln_harness_tuner.cli.CandidateRun, "discover", discover)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "fetch_catalog", forbidden)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "sweep_staging", forbidden)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "check_agent_cli", forbidden)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "install_for_run", forbidden)
-    monkeypatch.setattr(kiln_harness_tuner.cli, "render_run_configs", forbidden)
+    monkeypatch.setattr(kiln_harness_tuner.cli, "read_model_facts", read_model_facts)
     monkeypatch.setattr(kiln_harness_tuner.cli, "orchestrate", run)
     monkeypatch.setattr(
         kiln_harness_tuner.cli.shutil, "which", lambda name: "/fixture/" + name
     )
-    assert main([*ARGS, "--agent-connection", "kiln-mcp", "--agent-cli", command]) == 0
+    assert main([*ARGS, "--agent-cli", command]) == 0
+    assert list((state_dir / "agents").rglob("SKILL.md")) == [previous]
+    assert previous.read_text() == "Previously installed skill"
     assert models.call_count == providers.call_count == 1
-    assert not list((state_dir / "runs").rglob(CATALOG_FILE))
+    assert not list((state_dir / "runs").rglob("model_catalog.json"))
     assert not list((state_dir / "runs").rglob("mcp_config*.json"))
     assert (
         json.loads(

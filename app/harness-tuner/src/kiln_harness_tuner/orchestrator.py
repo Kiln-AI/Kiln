@@ -115,7 +115,6 @@ from kiln_harness_tuner.memory import (
     MemoryWriter,
     MemoryWriteRefused,
 )
-from kiln_harness_tuner.memory_feed import MemoryFeed
 from kiln_harness_tuner.memory_schema import (
     SMELL_TAG_PREFIX,
     RecordKindError,
@@ -136,6 +135,7 @@ from kiln_harness_tuner.model_policy import (
     with_restrictions,
 )
 from kiln_harness_tuner.model_preflight import flagged_reason, run_model_preflight
+from kiln_harness_tuner.native_levers import check_saved_levers
 from kiln_harness_tuner.noise import run_noise_check
 from kiln_harness_tuner.objective import better_word, decisive, is_efficiency
 from kiln_harness_tuner.owner_questions import (
@@ -215,6 +215,7 @@ from kiln_harness_tuner.schemas import (
     TargetBlock,
     TieCheck,
     TrainDetectability,
+    TuningPlan,
     lane_for_source,
 )
 from kiln_harness_tuner.setup import (
@@ -361,9 +362,6 @@ class Ctx:
     # Where the run's memory snapshots go (runs/<id>/snapshots);
     # None = keep none. The dispatcher keeps its own step records beside them.
     run_dir: Path | None = None
-    # The gateway's memory lines, forwarded as `memory_written` events
-    # (`kiln_harness_tuner.memory_feed`); None = no feed (cli.py sets it).
-    memory_feed: MemoryFeed | None = None
     # Who decides a ONE-candidate gate. "auto" = the code rule
     # (`decide_single_candidate`) — a yes/no question the val table already
     # answers; the promote agent is dispatched only to RANK two or more.
@@ -374,6 +372,8 @@ class Ctx:
     # gate; without it the gate escalates on an OPEN constraint the
     # guidance had answered).
     guidance: str = ""
+    allow_new_python_tools: bool = False
+    probe_tool_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # The dispatcher's agent-session cap (None = unlimited) and, per
     # technique, the (tokens, secs) of every build this run — both go to the
     # planner so it can see idle capacity and price a second arm.
@@ -388,12 +388,12 @@ class Ctx:
     #   `model_policy`: `--model-policy`, loaded; None = every model allowed.
     #   `keep_model`: `--models keep` (the quality default) with no policy
     #   file. At start-up `pin_baseline_model` turns it into a policy of the
-    #   baseline's one pair, here and in the run directory for the gateway.
+    #   baseline's one pair, here and in the run directory for trusted build workflows.
     #   `quarantine_root`: where the start-up quarantine moves stored val/test
     #   results — a tree the read fence denies. cli.py always sets it; None
     #   skips the pass (other unit tests).
     #   `train_set_path`: where the run's TRAIN item set goes for the loop
-    #   gateway (`trainset`) — written before the first dispatch.
+    #   (`trainset`) — written before the first dispatch.
     #   `policy_exempt_rcs`: the baseline chain, measured whatever its model —
     #   it is the operator's starting point, and every promotion after it is
     #   checked. Kept current each wave.
@@ -537,12 +537,6 @@ class Ctx:
     #   measurement (`require_policy`) this run.
     model_preflight: bool = False
     flagged_models: dict[tuple[str, str], str] = field(default_factory=dict)
-    # `--experimental-eval-building`. Off (the default): no item reaches
-    #   the eval-build agent — the planner is told so, and code drops an
-    #   `eval_only` item or a `needs_eval` fix before its wave runs
-    #   (`items.drop_eval_building_items`). On: both run as planned.
-    eval_building: bool = False
-    shared_tuner_roles: bool = False
     # Each drop's line, oldest first: every later planner reads them
     #   (`BatchPlanInput.dropped_eval_items`), so it knows they never ran.
     dropped_eval_lines: list[str] = field(default_factory=list)
@@ -645,8 +639,6 @@ class _ReconcileBeforeExit:
         if kind == "exit" and not self._done:
             self._done = True
             reconcile(self._ctx, when="exit")
-            if self._ctx.memory_feed is not None:
-                self._ctx.memory_feed.forward(self._inner, "exit")
         self._inner.event(kind, **fields)
 
     def __getattr__(self, name: str) -> Any:
@@ -658,6 +650,7 @@ async def _orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int) -> str:
     ctx.guidance = user_guidance
     ctx.log.event(
         "run_start",
+        allow_new_python_tools=ctx.allow_new_python_tools,
         timeout_mins=timeout_mins,
         # `deadline` is in Ctx.clock (monotonic) units — the tracker's input
         # (its clock must share the domain, see RunStatusTracker); the ISO
@@ -668,7 +661,6 @@ async def _orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int) -> str:
         budget_usd=ctx.budget_usd,
         objective=ctx.objective,
         model_policy=ctx.model_policy.summary() if ctx.model_policy else None,
-        eval_building=ctx.eval_building,
         use_train_labels_for_open_questions=ctx.use_train_labels_for_open_questions,
     )
     progress = _RunProgress()
@@ -746,12 +738,8 @@ async def _run_loop(
     # the `baseline` record setup may have just seeded has to be visible to
     # this same run.
     #
-    # Once-per-run MCP-lane preflight: prove the agents'
-    # gateway lane works (its `ping`) BEFORE any paid dispatch — a broken lane fails
-    # the run here with an instructive PreflightError, never three waves in.
-    # Before ANY dispatch — the MCP-lane preflight included —
-    # stored val/test results leave the project, and the train set the
-    # gateway answers from is written.
+    # Quarantine held-out results and freeze train membership before the
+    # first role connection verifies its tools and procedure without model spend.
     run_quarantine(ctx)
     ctx.analyzer.rc_guard = lambda rc_id: require_policy(ctx, rc_id)
     preflight_started = ctx.clock()
@@ -1113,7 +1101,7 @@ async def _dispatch_plan(
     phase: str,
     prior: str | None,
     after_drop: bool = False,
-) -> AgentResult[BatchPlan]:
+) -> AgentResult[TuningPlan]:
     """One planning dispatch (a function of its own so the wave's probe phase
     can call it twice — `plan`, then `replan` with the probe answers).
 
@@ -1162,6 +1150,7 @@ async def _dispatch_plan(
         result = await call_with_retries(
             ctx.dispatch.batch_plan,
             BatchPlanInput(
+                allow_new_python_tools=ctx.allow_new_python_tools,
                 guidance=user_guidance,
                 owner_answers=planner_owner_answers(ctx.owner_decisions),
                 open_owner_questions=planner_open_questions(ctx.owner_decisions),
@@ -1217,7 +1206,6 @@ async def _dispatch_plan(
                 train_detectability=detect_rows,
                 train_noise=list(ctx.train_noise),
                 train_repeats=list(ctx.train_repeats),
-                eval_building=ctx.eval_building,
                 dropped_eval_items=list(ctx.dropped_eval_lines),
                 detections=planner_detections(
                     ctx.detections, ctx.baseline_reviews, ctx.detected_rc_id
@@ -2639,8 +2627,7 @@ def _emit_val_tables(
 
 
 def write_val_summary(ctx: Ctx, tables: list[CandidateValTable]) -> None:
-    """The gate's code-assembled val tables, for the val readers' gateway
-    operation `get_val_summary`: the only val view an agent has.
+    """Persist the gate’s aggregate validation tables for the promotion and report jobs.
     A file in the run directory, which agents cannot read directly."""
     if ctx.run_dir is None:
         return
@@ -3960,8 +3947,7 @@ async def _close_sub_agents_safely(ctx: Ctx) -> None:
 
 
 async def close_sub_agents(ctx: Ctx) -> int:
-    """The run-end step for the sub-agents this run created (the gateway's
-    registry names them): say which run configs of the subject task attach
+    """The run-end step for the sub-agents recorded by this run’s build workflows: say which run configs of the subject task attach
     each one, and archive the tool of each one that NO run config attaches.
     Such a tool is debris of a build: nothing can call it. A tool that a run
     config attaches is never archived, promoted or not, so every run config
@@ -4081,9 +4067,8 @@ async def _baseline_model_row(ctx: Ctx, baseline_rc_id: str) -> list[dict[str, s
 
 def run_quarantine(ctx: Ctx) -> None:
     """Decide the splits (`kiln_harness_tuner.quarantine`), hand the held-out ids to the
-    analyzer's train-read check, and write the TRAIN item set the loop gateway
-    serves agents from. Stored val/test results stay in the
-    project: the gateway and the read fence keep them from agents.
+    analyzer's train-read check, and write the frozen TRAIN item set used by trusted code. Stored val/test
+    results stay in the project; the clients use private role sessions.
     Raises QuarantineError or TrainSetError — start-up refusals — when it
     cannot decide."""
     if ctx.quarantine_root is None:
@@ -4101,7 +4086,7 @@ def run_quarantine(ctx: Ctx) -> None:
             line=(
                 f"train set: {len(train.ids)} train item(s) over"
                 f" {len(train.per_eval)} eval(s) — the only items agents can"
-                " reach (through the loop gateway)"
+                " reach through their Kiln train roles"
             ),
             items=len(train.ids),
         )
@@ -4123,7 +4108,7 @@ def run_quarantine(ctx: Ctx) -> None:
         f"held out: {report.heldout_items} item(s);"
         f" {report.stored_eval_runs} eval run(s) and {report.stored_task_runs}"
         " task run(s) on them stay in the project — agents reach train items"
-        " only (loop gateway, read fence)"
+        " only (Kiln roles and private sessions)"
         + (
             f" ({report.orphan_items} item(s) held out by a val_/test_ tag"
             " no eval uses)"
@@ -4224,9 +4209,7 @@ async def policy_refusal(ctx: Ctx, rc_id: str) -> str | None:
 
 
 async def tool_lock_refusal(ctx: Ctx, rc_id: str) -> str | None:
-    """Why `rc_id` breaks the tool lock, or None. The gateway makes the same
-    check when an agent creates a run config (`Gateway._tool_lock_check`).
-    This one also covers a run config that no gateway of this run created.
+    """Why `rc_id` breaks the tool lock, or None. Check every candidate, including configurations created outside this run.
     A run config or a code tool that cannot be read is refused."""
     lock = ctx.tool_lock
     if not lock:
@@ -4260,8 +4243,7 @@ async def tool_lock_refusal(ctx: Ctx, rc_id: str) -> str | None:
 
 
 async def lock_baseline_tools(ctx: Ctx, rc_id: str) -> None:
-    """Write the run's `restrictions.json`, where each gateway process reads
-    the tool lock, with the tools the baseline attaches: a code tool among
+    """Write the run's `restrictions.json`, with the tool lock and the tools the baseline attaches: a code tool among
     them is not a new wrapper. A locked tool that the baseline does not
     attach stops the start: the lock would refuse every candidate."""
     restrictions = ctx.restrictions
@@ -4300,8 +4282,7 @@ async def lock_baseline_tools(ctx: Ctx, rc_id: str) -> None:
 async def require_policy(ctx: Ctx, rc_id: str) -> None:
     """The analyzer's `rc_guard`: raises before any eval job on a refused rc —
     outside the policy, or on a model the preflight flagged this run
-    (the gateway runs in its own process and does not know the
-    flags, so an agent can still build on such a model)."""
+    (the full run-specific policy is enforced before measurement)."""
     refusal = await policy_refusal(ctx, rc_id)
     if refusal is None and ctx.flagged_models and rc_id not in ctx.policy_exempt_rcs:
         provider, model = await _rc_pair(ctx, rc_id)
@@ -4343,15 +4324,15 @@ async def require_built_rc(
                 f"parent run config {parent_rc_id} has no saved properties in this task"
             )
         check_frozen(parent, props)
-    except (InheritError, KilnError) as exc:
+        await check_saved_levers(ctx, parent, props)
+    except (ValueError, KilnError, OSError) as exc:
         ctx.log.event("built_rc_refused", item_id=item_id, rc_id=rc_id, reason=str(exc))
         raise ModelPolicyRefused(str(exc)) from exc
 
 
 async def pin_baseline_model(ctx: Ctx, rc_id: str) -> None:
     """`--models keep`: the policy of the baseline's one (provider, model),
-    set on `ctx` and written to the run directory, where each gateway
-    process reads it (`gateway.server.POLICY_FILE`). From here on the code
+    set on `ctx` and written to the run directory, for trusted build workflows. From here on the code
     refuses every other model, as for a policy file. A baseline whose pair
     cannot be read pins nothing: the run says so, and the planner still
     gets the baseline's model alone (`_allowed_models`)."""

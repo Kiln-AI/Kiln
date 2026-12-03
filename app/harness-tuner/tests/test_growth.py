@@ -74,13 +74,8 @@ def _rc(prompt: str, **skill_files: str) -> RcText:
 
 
 def test_the_real_limit_refuses_only_a_clear_case(monkeypatch):
-    """The value is the owner's decision. This test holds what the module
-    says about it: it is far above a full-size SKILL.md and far below the
-    skill installer's cap on one bundle."""
-    from kiln_harness_tuner.skill_installer.bundle import MAX_BUNDLE_BYTES
-
     monkeypatch.undo()
-    assert 5 * 20_000 <= growth.GROWTH_LIMIT_CHARS <= MAX_BUNDLE_BYTES // 4
+    assert 5 * 20_000 <= growth.GROWTH_LIMIT_CHARS
 
 
 def test_growth_is_the_net_change_of_the_whole_text():
@@ -240,6 +235,7 @@ async def test_a_reused_run_config_over_the_limit_is_not_rebuilt():
     ctx = _ctx(("rc_old", LONG))
     item = fix_item()
     item.work.existing_rc_id = "rc_old"
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "dead_end"

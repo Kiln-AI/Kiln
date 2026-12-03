@@ -38,11 +38,13 @@ from typing import TYPE_CHECKING, Any
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.kiln_names import agent_provenance, kiln_name
 from kiln_harness_tuner.latency import latency_of_task_run, run_output
+from kiln_harness_tuner.native_lever_models import PythonToolBuild
 from kiln_harness_tuner.output_modes import MODES, server_default
 from kiln_harness_tuner.provider_errors import (
     ProviderQuotaError,
     classify_provider_message,
 )
+from kiln_harness_tuner.python_tools import build_python_tool
 from kiln_harness_tuner.schemas import (
     BaselineRef,
     ErrorInfo,
@@ -274,42 +276,46 @@ class ProbeSetupError(RuntimeError):
 
 
 async def ensure_probe_tool(ctx: Ctx) -> str:
-    """The throwaway zero-argument code tool every tool-call probe attaches,
-    created once per project (reused by function name). Code trust is
-    granted first: without it the create route answers 200 with an empty
-    body and creates nothing."""
+    """Reuse a saved probe or build the fixed probe once under the run's permission."""
     pid = ctx.target.project_id
-    for row in _rows(await ctx.kiln.call("GET", f"/api/projects/{pid}/code_tools")):
-        if row.get("tool_function_name") == PROBE_TOOL_FUNCTION and not row.get(
-            "is_archived"
-        ):
-            return str(row["id"])
-    if ctx.shared_tuner_roles:
-        raise ProbeSetupError(
-            "This probe requires an existing owner-trusted probe tool in Kiln MCP mode."
-        )
-    await ctx.kiln.call("POST", f"/api/projects/{pid}/add_code_trust")
-    description = (
-        "Kiln Harness Tuner probe artifact: fixed-string tool for counting calls."
-    )
-    created = await ctx.kiln.call(
-        "POST",
-        f"/api/projects/{pid}/code_tools",
-        body={
-            "name": PROBE_TOOL_NAME,
-            "description": description,
-            "tool_function_name": PROBE_TOOL_FUNCTION,
-            "tool_description": PROBE_TOOL_DESCRIPTION,
-            "parameters_schema": {"type": "object", "properties": {}, "required": []},
-            "code": PROBE_TOOL_CODE,
-            "timeout_seconds": 10,
-            "provenance": agent_provenance(description, []),
-        },
-    )
-    tool_id = created.get("id") if isinstance(created, dict) else None
-    if not tool_id:
-        raise ProbeSetupError(f"code tool create returned no id: {created!r}")
-    return str(tool_id)
+    async with ctx.probe_tool_lock:
+        for row in _rows(await ctx.kiln.call("GET", f"/api/projects/{pid}/code_tools")):
+            if row.get("tool_function_name") == PROBE_TOOL_FUNCTION and not row.get(
+                "is_archived"
+            ):
+                return str(row["id"])
+        if not ctx.allow_new_python_tools or ctx.run_dir is None:
+            raise ProbeSetupError(
+                "This probe needs an existing owner-trusted probe tool or --allow-new-python-tools."
+            )
+        try:
+            built = await build_python_tool(
+                PythonToolBuild(
+                    name=PROBE_TOOL_NAME,
+                    tool_function_name=PROBE_TOOL_FUNCTION,
+                    tool_description=PROBE_TOOL_DESCRIPTION,
+                    parameters_schema={
+                        "type": "object",
+                        "properties": {},
+                        "required": [],
+                    },
+                    code=PROBE_TOOL_CODE,
+                    timeout_seconds=10,
+                    params={},
+                    expected_output="Checklist: follow the task instructions exactly.",
+                    reason="Fixed checklist probe for counting task tool calls.",
+                ),
+                allowed=ctx.allow_new_python_tools,
+                project_path=Path(ctx.target.project_path),
+                project_id=pid,
+                task_id=ctx.target.task_id,
+                run_id=ctx.run_dir.name,
+                lock=ctx.tool_lock,
+                call=ctx.kiln.call,
+            )
+        except (ValueError, OSError, KilnError) as exc:
+            raise ProbeSetupError(str(exc)) from exc
+        return built.tool_id.removeprefix("kiln_tool::code::")
 
 
 async def ensure_probe_skill(ctx: Ctx) -> str:

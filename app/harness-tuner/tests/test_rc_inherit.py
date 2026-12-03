@@ -5,10 +5,7 @@ the tuner does not know it (`rc_inherit`, through the gateway's
 from __future__ import annotations
 
 import pytest
-from test_gateway import _gateway, _run
 
-from kiln_harness_tuner.gateway import ops as gw
-from kiln_harness_tuner.gateway.ops import RC_PROP_KEYS
 from kiln_harness_tuner.rc_inherit import (
     FROZEN_KEYS,
     InheritError,
@@ -17,6 +14,20 @@ from kiln_harness_tuner.rc_inherit import (
     inherit,
 )
 from kiln_harness_tuner.schemas import ProbeCheck
+
+RC_PROP_KEYS = (
+    "type",
+    "model_name",
+    "model_provider_name",
+    "thinking_level",
+    "prompt_id",
+    "structured_output_mode",
+    "temperature",
+    "top_p",
+    "tools_config",
+    "skills_config",
+    "input_transform",
+)
 
 PARENT_ID = "424242000101"
 NEW_ID = "424242000102"
@@ -148,104 +159,3 @@ def test_a_parent_without_the_properties_changes_nothing():
     request = _props(temperature=0.2)
     child, carried = inherit(_props(), request, RC_PROP_KEYS)
     assert child == request and carried == []
-
-
-# ---- through the gateway ----
-
-
-def _routes(gateway, kiln, parent_props: dict) -> None:
-    kiln.routes[("GET", f"{gateway.s.base}/run_configs")] = [
-        {"id": PARENT_ID, "name": "parent", "run_config_properties": parent_props}
-    ]
-    # The reads of the output-mode check: no default mode, a task with no
-    # output schema.
-    kiln.routes[("GET", "/api/available_models")] = []
-    kiln.routes[("GET", gateway.s.base)] = {"id": gateway.s.task_id}
-    kiln.routes[("POST", f"{gateway.s.base}/run_configs")] = lambda _q, body: {
-        "id": NEW_ID,
-        "name": body["name"],
-        "run_config_properties": body["run_config_properties"],
-    }
-
-
-def _create(gateway, props: dict, derived_from=(PARENT_ID,)):
-    return _run(
-        gateway,
-        "create_run_config",
-        name="candidate",
-        run_config_properties=props,
-        provenance={"derived_from_ids": list(derived_from), "origin": "agent"},
-    )
-
-
-def _posted(kiln) -> dict:
-    (body,) = [call[3] for call in kiln.calls if call[0] == "POST"]
-    return body["run_config_properties"]
-
-
-def test_the_gateway_carries_an_unknown_property_and_says_so(tmp_path):
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props(seed=11, future_knob="on"))
-    view = _create(gateway, _props())
-    assert _posted(kiln)["future_knob"] == "on"
-    assert _posted(kiln)["seed"] == 11
-    assert sorted(view["carried_properties"]) == ["future_knob", "seed"]
-    # The view shows the frozen keys, so an agent can see them.
-    assert view["run_config_properties"]["seed"] == 11
-
-
-def test_the_gateway_refuses_a_child_that_drops_zero_data_retention(tmp_path):
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props("openrouter", **ZDR))
-    with pytest.raises(gw.GatewayError, match="zero data retention"):
-        _create(gateway, _props("openrouter", openrouter_routing={}))
-    assert not [call for call in kiln.calls if call[0] == "POST"]
-
-
-@pytest.mark.parametrize("derived_from", [(), ("424242999999",)])
-def test_a_request_with_no_parent_run_config_is_refused(tmp_path, derived_from):
-    # Without the parent, a hidden setting would be dropped with no check.
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props("openrouter", **ZDR))
-    with pytest.raises(gw.GatewayError, match="derived_from_ids"):
-        _create(gateway, _props("openrouter"), derived_from=derived_from)
-    assert not [call for call in kiln.calls if call[0] == "POST"]
-
-
-def test_a_merge_takes_the_first_run_config_it_names(tmp_path):
-    # A merge names the baseline first, then each ingredient; an id that is
-    # not a run config of the task is skipped.
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props(future_knob="baseline"))
-    kiln.routes[("GET", f"{gateway.s.base}/run_configs")].append(
-        {"id": "424242000105", "run_config_properties": _props(future_knob="x")}
-    )
-    view = _create(
-        gateway, _props(), derived_from=("424242999999", PARENT_ID, "424242000105")
-    )
-    assert _posted(kiln)["future_knob"] == "baseline"
-    assert view["carried_properties"] == ["future_knob"]
-
-
-def test_the_gateway_refuses_a_change_of_a_frozen_property(tmp_path):
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props(seed=11))
-    with pytest.raises(gw.GatewayError, match="'seed' is not a lever"):
-        _create(gateway, _props(seed=12))
-    assert not [call for call in kiln.calls if call[0] == "POST"]
-
-
-def test_a_failed_parent_read_fails_the_create(tmp_path):
-    # Failing closed: a run config made without the parent's settings could
-    # drop one with no message.
-    gateway, kiln = _gateway(tmp_path, {})
-    with pytest.raises(AssertionError, match="unrouted GET"):
-        _create(gateway, _props())
-    assert not [call for call in kiln.calls if call[0] == "POST"]
-
-
-def test_reads_carry_no_carried_properties(tmp_path):
-    gateway, kiln = _gateway(tmp_path, {})
-    _routes(gateway, kiln, _props(future_knob="on"))
-    (row,) = _run(gateway, "list_run_configs")
-    assert "carried_properties" not in row

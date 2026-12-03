@@ -47,7 +47,7 @@ from kiln_harness_tuner.growth import GrowthCheck, check_growth
 from kiln_harness_tuner.judge_copy import JudgeCopyCheck, check_judge_copies
 from kiln_harness_tuner.kiln import KilnAPIError, KilnError
 from kiln_harness_tuner.label_spread import load_setup, log_spreads, run_config_spreads
-from kiln_harness_tuner.latency import latency_line, sample_inputs, split_inputs
+from kiln_harness_tuner.latency import latency_line, sample_inputs
 from kiln_harness_tuner.levers import LeverVerdict
 from kiln_harness_tuner.measure import (
     Candidate,
@@ -77,8 +77,6 @@ from kiln_harness_tuner.schemas import (
     BaselineRef,
     BatchItem,
     ErrorInfo,
-    EvalBuildInput,
-    EvalBuildReport,
     EvalOnlyItem,
     EvalTarget,
     ExperimentItem,
@@ -326,7 +324,7 @@ def store_failure_notes(
 ) -> int:
     """Store a reader's failure notes in the run folder
     (`kiln_harness_tuner.failure_notes`) and log one `failure_notes` event.
-    The gateway joins them to the planner's failure cards. A note names
+    The loop hydrates authorized notes into subsequent planner and analyst sessions. A note names
     the run config whose trace was read: `run_config_id`, or its own
     `run_config_id` when that is in `also_read` (the analyzer reads the
     parent's traces too); any other value falls back to `run_config_id`. A
@@ -363,25 +361,14 @@ def store_failure_notes(
 
 
 def drop_eval_building_items(ctx: Ctx, items: list, wave: int) -> list:
-    """The eval-building guard: eval building is experimental and off
-    unless `--experimental-eval-building` turns it on. While it is off,
-    every item that would reach `_run_eval_build` is dropped here, before
-    any dispatch, with one `eval_item_dropped` event (and log line) each;
-    the rest of the wave runs as planned. The planner is told the setting,
-    so a dropped item is a planner error, not a normal outcome."""
-    if ctx.eval_building:
-        return list(items)
+    """Report missing coverage and keep the measured experiments in this batch."""
     kept = []
     for item in items:
         issue_id = eval_build_issue(item)
         if issue_id is None:
             kept.append(item)
             continue
-        line = (
-            f"dropped {item.id}: it builds a new eval for issue {issue_id},"
-            " and eval building is off (experimental:"
-            " --experimental-eval-building turns it on)"
-        )
+        line = f"dropped {item.id}: issue {issue_id} needs a new eval. Create it in Kiln before tuning."
         ctx.log.event(
             "eval_item_dropped",
             wave=wave,
@@ -573,44 +560,6 @@ def apply_defect_guard(
         logger.warning("%s", line)
         ctx.defect_guard_lines.append(line)
     return kept
-
-
-async def _run_eval_build(
-    ctx: Ctx, item_id: str, issue_memory_id: str, baseline: BaselineRef
-) -> AgentResult:
-    if not ctx.eval_building:
-        # The boundary refuses too, whatever path brought the item here: the
-        # wave runner drops these items, but `execute_plan_item` is public.
-        detail = (
-            f"eval building is off: {item_id} was not dispatched"
-            " (--experimental-eval-building turns it on)"
-        )
-        logger.error("%s", detail)
-        return AgentResult[EvalBuildReport](
-            status="failed_infra",
-            error=ErrorInfo(error_class="provider_error", detail=detail),
-        )
-    # The eval-build boundary — issue id + baseline ONLY
-    # (hypothesis/technique never cross; the eval measures the issue, not the
-    # planned fix).
-    _set_state(ctx, item_id, "building_eval")
-    rep = await call_with_retries(
-        ctx.dispatch.eval_build,
-        EvalBuildInput(issue_memory_id=issue_memory_id, baseline=baseline),
-        backoffs=ITEM_DISPATCH_BACKOFFS,
-        sleep=ctx.sleep,
-        log=ctx.log,
-        source="eval_build",
-        item_id=item_id,
-    )
-    ctx.log.event(
-        "spend",
-        item_id=item_id,
-        source="eval_build",
-        lane=SUBSCRIPTION_LANE,
-        tokens=rep.usage.tokens,
-    )
-    return rep
 
 
 async def execute_plan_item(
@@ -960,25 +909,17 @@ def probe_train_inputs(ctx: Ctx) -> list[ProbeTrainInput]:
     the agents read no project file, and no item outside train reaches them.
     A fixed sample across the active evals' train splits."""
     try:
-        if ctx.shared_tuner_roles:
-            train = compute_train_set(Path(ctx.target.project_path), ctx.target.task_id)
-            samples: dict[str, ProbeTrainInput] = {}
-            for eval_id, item_ids in sorted(train.per_eval.items()):
-                for item_id in item_ids & train.eval_inputs:
-                    samples.setdefault(
-                        item_id, ProbeTrainInput(id=item_id, eval_id=eval_id)
-                    )
-            return sample_inputs(list(samples.values()), PROBE_TRAIN_INPUTS)
-        inputs = split_inputs(ctx.target.project_path, ctx.target.task_id, "train")
+        train = compute_train_set(Path(ctx.target.project_path), ctx.target.task_id)
+        samples: dict[str, ProbeTrainInput] = {}
+        for eval_id, item_ids in sorted(train.per_eval.items()):
+            for item_id in item_ids & train.eval_inputs:
+                samples.setdefault(
+                    item_id, ProbeTrainInput(id=item_id, eval_id=eval_id)
+                )
+        return sample_inputs(list(samples.values()), PROBE_TRAIN_INPUTS)
     except Exception as exc:  # the probe then says it had nothing to drive
         ctx.log.event("probe_inputs_unavailable", error=repr(exc))
         return []
-    return [
-        ProbeTrainInput(
-            id=i.id, structured_input=i.structured, plaintext_input=i.plaintext
-        )
-        for i in sample_inputs(inputs, PROBE_TRAIN_INPUTS)
-    ]
 
 
 # Run-config properties whose change makes an arm a MODEL-LEVEL swap: its
@@ -1071,53 +1012,6 @@ def _set_state(ctx: Ctx, item_id: str, state: str) -> None:
     ctx.log.event("item_state", item_id=item_id, state=state)
 
 
-async def _link_eval(
-    ctx: Ctx, item: BatchItem, issue_id: str, rep: EvalBuildReport
-) -> ItemOutcome | None:
-    """The eval link after a reproduced eval build. The issue id is the
-    planner's, so the same planner-supplied-id faults as
-    `_measure_issue_baseline` (not found, wrong kind, terminal state) end
-    the ITEM as `failed_infra` — never the wave. None when the link landed."""
-    try:
-        await ctx.memory.link_eval(issue_id, rep)
-    except (IssueWriteRefused, MemoryRecordNotFoundError, RecordKindError) as exc:
-        return _outcome(
-            item,
-            "failed_infra",
-            infra_error=ErrorInfo(error_class="provider_error", detail=str(exc)),
-        )
-    return None
-
-
-async def _mark_not_reproduced(
-    ctx: Ctx, item: BatchItem, issue_id: str, rep: AgentResult
-) -> ItemOutcome:
-    """The eval-build agent could not reproduce the issue on the baseline:
-    record it and stop. A CLOSED issue is refused instead — the same
-    `ISSUE_TERMINAL_STATES` doctrine `measure_issue_baseline` enforces, at
-    the loop's other `WONT_FIX:` writer. Enforcing it at one of two writers
-    and not the other is worse than either extreme: the planner supplies the
-    issue id at both, and `mark_wont_fix` would relabel a landed `FIXED:` as
-    a decision and lose the citing rc.
-
-    Both call sites sit BEFORE `open_experiment`, so the refusal is a plain
-    `failed_infra` with no experiment memory to stamp and nothing written."""
-    # Both call sites reach here only through `if not rep.data.reproduced` —
-    # data exists by construction; stated for the type checker.
-    assert rep.data is not None
-    try:
-        await ctx.memory.mark_wont_fix(
-            issue_id, rep.data.not_reproduced_reason or "not reproduced at eval build"
-        )
-    except (IssueWriteRefused, MemoryRecordNotFoundError, RecordKindError) as exc:
-        return _outcome(
-            item,
-            "failed_infra",
-            infra_error=ErrorInfo(error_class="provider_error", detail=str(exc)),
-        )
-    return _outcome(item, "skipped_not_reproduced")
-
-
 async def _execute_plan_item(
     ctx: Ctx,
     item: BatchItem,
@@ -1139,18 +1033,10 @@ async def _execute_plan_item(
     if isinstance(item, ProbeItem):
         return await _probe(ctx, item, baseline)
 
-    if isinstance(item, EvalOnlyItem):
-        rep = await _run_eval_build(ctx, item.id, item.issue_memory_id, baseline)
-        if rep.data is None:
-            return _outcome(item, "failed_infra", infra_error=_error_of(rep))
-        if not rep.data.reproduced:
-            return await _mark_not_reproduced(ctx, item, item.issue_memory_id, rep)
-        if (
-            refused := await _link_eval(ctx, item, item.issue_memory_id, rep.data)
-        ) is not None:
-            return refused
-        # A successful eval_only item ends "completed" with result=None.
-        return _outcome(item, "completed")
+    if isinstance(item, EvalOnlyItem) or (
+        isinstance(item.work, FixWork) and item.work.needs_eval
+    ):
+        return _outcome(item, "abandoned")
 
     # Before any session or spend, and before the experiment record opens:
     # a clone that code made to measure is never built on.
@@ -1162,33 +1048,10 @@ async def _execute_plan_item(
             infra_error=ErrorInfo(error_class="provider_error", detail=refusal),
         )
 
-    if isinstance(item.work, FixWork) and item.work.needs_eval:
-        rep = await _run_eval_build(ctx, item.id, item.work.issue_memory_id, baseline)
-        if rep.data is None:
-            return _outcome(item, "failed_infra", infra_error=_error_of(rep))
-        if not rep.data.reproduced:
-            return await _mark_not_reproduced(ctx, item, item.work.issue_memory_id, rep)
-        item.work.eval_id = rep.data.eval_id
-        if (
-            refused := await _link_eval(ctx, item, item.work.issue_memory_id, rep.data)
-        ) is not None:
-            return refused
-        # An item that commissions its own eval must actually MEASURE it. A
-        # planner might not list the new eval in evaluation_target, and the item
-        # would produce no primary number because the eval did not exist at plan
-        # time. So the commissioned eval always joins the target list.
-        if not any(t.eval_id == rep.data.eval_id for t in item.evaluation_target):
-            item.evaluation_target.append(EvalTarget(eval_id=rep.data.eval_id))
-
     exp_mem = await ctx.memory.open_experiment(item, wave, baseline)
 
     reused = getattr(item.work, "existing_rc_id", None)
     if not reused and _names_transform_lever(item) and await _task_is_multi_turn(ctx):
-        # The lever does not apply to this task: no build session is paid
-        # for. This comes after an item's own eval build (with
-        # `--experimental-eval-building`): the record needs the eval's id,
-        # and an item with no record is planned again. That eval measures
-        # the issue, not the fix, so it stays linked to the issue.
         return await _transform_dead_end(
             ctx, item, exp_mem, input_transform.MULTI_TURN_REFUSAL, status="refused"
         )
@@ -1749,12 +1612,14 @@ async def _rag_dead_end(
 async def _check_built_rc(
     ctx: Ctx, item: ExperimentItem, exp_mem: str, parent_rc_id: str, rc_id: str
 ) -> ItemOutcome | None:
-    if not ctx.shared_tuner_roles:
-        return None
     from kiln_harness_tuner.orchestrator import require_built_rc
 
     try:
         await require_built_rc(ctx, item.id, rc_id, parent_rc_id)
+    except input_transform.MultiTurnTransformError as exc:
+        return await _transform_dead_end(
+            ctx, item, exp_mem, str(exc), status="refused", rc_id=rc_id
+        )
     except ModelPolicyRefused as exc:
         error = _measurement_error(exc)
         await _experiment_write(

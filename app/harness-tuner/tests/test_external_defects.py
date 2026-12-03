@@ -10,14 +10,13 @@ from typing import Any
 
 import pytest
 from fake_dispatcher import ok
-from test_gateway import PROJECT, _gateway, _run
+from native_helper_fixtures import PROJECT
 from test_orchestrator import rc_ok, seed_active_eval, seed_baseline, seed_train
 from test_quarantine import TASK
 from test_status import make_tracker
 from test_ui import capture_console
 
 from conftest import fix_item, make_ctx, make_plan, make_result
-from kiln_harness_tuner.gateway import ops as gw
 from kiln_harness_tuner.items import apply_defect_guard
 from kiln_harness_tuner.kiln import KilnAPIError
 from kiln_harness_tuner.memory_schema import (
@@ -257,52 +256,6 @@ MEMORIES = f"/api/projects/{PROJECT}/memories"
 SCOPE = f"task::{TASK}"
 
 
-class Store:
-    """A memory store behind the gateway's routes."""
-
-    def __init__(self) -> None:
-        self.rows: dict[str, dict[str, Any]] = {}
-
-    def add(self, memory_id: str, overview: str, tags: list[str], content=None) -> None:
-        self.rows[memory_id] = {
-            "id": memory_id,
-            "overview": overview,
-            "tags": tags,
-            "scope": SCOPE,
-            "content": content,
-        }
-
-    def routes(self) -> dict[tuple[str, str], Any]:
-        def listing(query, _body):
-            tags = set(query.get("tags") or [])
-            rows = [r for r in self.rows.values() if tags <= set(r["tags"])]
-            return {"listings": rows, "matched": len(rows), "remaining": 0}
-
-        def by_ids(query, _body):
-            return [self.rows[i] for i in query["ids"] if i in self.rows]
-
-        def post(_query, body):
-            memory_id = f"m{len(self.rows) + 1}"
-            self.rows[memory_id] = {"id": memory_id, **body}
-            return self.rows[memory_id]
-
-        routes: dict[tuple[str, str], Any] = {
-            ("GET", MEMORIES): listing,
-            ("GET", f"{MEMORIES}/by_ids"): by_ids,
-            ("POST", MEMORIES): post,
-        }
-        for memory_id in ("m1", "m2", "old"):
-            routes[("PATCH", f"{MEMORIES}/{memory_id}")] = self._patch(memory_id)
-        return routes
-
-    def _patch(self, memory_id: str):
-        def patch(_query, body):
-            self.rows[memory_id].update(body)
-            return self.rows[memory_id]
-
-        return patch
-
-
 def report(**changes: Any) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "source": "lookup_order",
@@ -313,192 +266,6 @@ def report(**changes: Any) -> dict[str, Any]:
         "blocked_item_ids": ["tr1"],
     }
     return {**fields, **changes}
-
-
-def defect_gateway(tmp_path, store: Store, role: str = "analyze_experiment_results"):
-    return _gateway(tmp_path, store.routes(), role=role)
-
-
-class TestTheGatewayOperation:
-    def test_it_writes_the_record_in_codes_format(self, tmp_path):
-        store = Store()
-        store.add("i1", "issue: orders are wrong", ["issue", "p1"])
-        gateway, kiln = defect_gateway(tmp_path, store)
-
-        out = _run(
-            gateway,
-            "record_external_defect",
-            **report(rc_ids=["424242100003"], issue_ids=["i1"]),
-        )
-
-        (post,) = [c for c in kiln.calls if c[0] == "POST"]
-        body = post[3]
-        assert body["scope"] == SCOPE
-        assert body["tags"] == ["external_defect"]
-        assert body["overview"] == f"FIX ELSEWHERE: lookup_order (broken tool): {SEEN}"
-        written = DefectRecord.parse(body["content"])
-        assert written.item_ids == ("tr1", "tr2")
-        assert written.blocked_item_ids == ("tr1",)
-        # The evals come from the train set, not from the agent: tr1 is a
-        # train item of e1, tr2 of e1 and e2.
-        assert written.eval_ids == ("e1", "e2")
-        assert (written.rc_ids, written.issue_ids) == (("424242100003",), ("i1",))
-        assert (written.role, written.run_id) == ("analyze_experiment_results", "run")
-        assert out["id"] == "m2" and out["merged"] is False
-        assert out["blocked_item_ids"] == ["tr1"] and out["eval_ids"] == ["e1", "e2"]
-
-    def test_the_write_leaves_a_memory_line_for_the_run_log(self, tmp_path):
-        gateway, _ = defect_gateway(tmp_path, Store())
-        _run(gateway, "record_external_defect", **report())
-        (line,) = (tmp_path / "run" / gw.MEMORY_FILE).read_text().splitlines()
-        assert '"tags": ["external_defect"]' in line and '"op": "create"' in line
-
-    @pytest.mark.parametrize("held_out", ["va1", "cross", "nope"])
-    def test_an_item_that_is_not_train_is_refused(self, tmp_path, held_out):
-        gateway, kiln = defect_gateway(tmp_path, Store())
-        with pytest.raises(gw.GatewayError, match="not train items"):
-            _run(
-                gateway,
-                "record_external_defect",
-                **report(item_ids=["tr1", held_out], blocked_item_ids=[]),
-            )
-        assert kiln.calls == []  # refused before any Kiln call
-
-    def test_a_blocked_item_must_be_one_of_the_items(self, tmp_path):
-        gateway, _ = defect_gateway(tmp_path, Store())
-        with pytest.raises(gw.GatewayError, match="blocked_item_ids names"):
-            _run(
-                gateway,
-                "record_external_defect",
-                **report(item_ids=["tr1"], blocked_item_ids=["tr2"]),
-            )
-
-    def test_blocked_item_ids_has_no_default(self, tmp_path):
-        # The reporter decides each time if a harness change can still help.
-        gateway, _ = defect_gateway(tmp_path, Store())
-        fields = report()
-        del fields["blocked_item_ids"]
-        with pytest.raises(Exception, match="blocked_item_ids"):
-            _run(gateway, "record_external_defect", **fields)
-
-    def test_an_issue_id_that_is_not_an_issue_is_refused(self, tmp_path):
-        store = Store()
-        store.add("l1", "LESSON: x", ["lesson"])
-        gateway, kiln = defect_gateway(tmp_path, store)
-        with pytest.raises(gw.GatewayError, match="not issue records"):
-            _run(gateway, "record_external_defect", **report(issue_ids=["l1"]))
-        assert not [c for c in kiln.calls if c[0] == "POST"]
-
-    def test_a_second_report_of_the_same_defect_is_added_to_the_record(self, tmp_path):
-        store = Store()
-        gateway, kiln = defect_gateway(tmp_path, store)
-        _run(gateway, "record_external_defect", **report(item_ids=["tr1"]))
-
-        out = _run(
-            gateway,
-            "record_external_defect",
-            **report(
-                source="Lookup_Order",
-                seen="The same HTTP 500 on the candidate run config.",
-                item_ids=["tr2"],
-                blocked_item_ids=["tr2"],
-            ),
-        )
-
-        assert out["merged"] is True and out["id"] == "m1"
-        assert out["item_ids"] == ["tr1", "tr2"]
-        assert out["blocked_item_ids"] == ["tr1", "tr2"]
-        assert len([c for c in kiln.calls if c[0] == "POST"]) == 1
-        (patch,) = [c for c in kiln.calls if c[0] == "PATCH"]
-        assert set(patch[3]) == {"content"}  # the overview stays the first one
-        assert "The same HTTP 500 on the candidate" in store.rows["m1"]["content"]
-        assert len(store.rows) == 1
-
-    def test_the_record_is_found_past_the_first_page(self, tmp_path):
-        # Many records, the open one of this defect listed last: the listing
-        # is paged and the content is read in parts of at most 50 ids.
-        store = Store()
-        other = a_record(item_ids=("tr1",), blocked_item_ids=())
-        for n in range(70):
-            store.add(f"x{n}", "FIX ELSEWHERE: x", ["external_defect"], None)
-        store.add("m1", other.overview(), ["external_defect"], other.render())
-        routes = store.routes()
-        everything = routes[("GET", MEMORIES)]
-
-        def paged(query, body):
-            rows = everything(query, body)["listings"]
-            start, size = query["offset"], query["limit"]
-            page = rows[start : start + size]
-            left = max(len(rows) - start - len(page), 0)
-            return {"listings": page, "matched": len(rows), "remaining": left}
-
-        routes[("GET", MEMORIES)] = paged
-        gateway, kiln = _gateway(tmp_path, routes, role="batch_plan")
-
-        out = _run(gateway, "record_external_defect", **report())
-
-        assert out["merged"] is True and out["id"] == "m1"
-        listings = [c for c in kiln.calls if c[1] == MEMORIES and c[0] == "GET"]
-        assert len(listings) == 2
-        reads = [c[2]["ids"] for c in kiln.calls if c[1] == f"{MEMORIES}/by_ids"]
-        assert sorted(len(ids) for ids in reads) == [21, 50]
-
-    def test_an_item_of_an_eval_this_run_created_names_that_eval(self, tmp_path):
-        gateway, _ = defect_gateway(tmp_path, Store())
-        gateway.s.record("new1", "eval_item", "train", "e9")
-        out = _run(
-            gateway,
-            "record_external_defect",
-            **report(item_ids=["new1"], blocked_item_ids=[]),
-        )
-        assert out["eval_ids"] == ["e9"]
-
-    def test_the_answer_names_the_items_a_full_record_could_not_keep(self, tmp_path):
-        store = Store()
-        full = a_record(
-            item_ids=tuple(f"a{n}" for n in range(DEFECT_MAX_ITEMS)),
-            blocked_item_ids=(),
-        )
-        store.add("m1", full.overview(), ["external_defect"], full.render())
-        gateway, _ = defect_gateway(tmp_path, store)
-        out = _run(gateway, "record_external_defect", **report())
-        assert out["merged"] is True
-        assert out["not_kept"] == ["tr2"]  # tr1 is blocked, so it is kept
-        assert "tr1" in out["blocked_item_ids"]
-
-    def test_another_kind_or_a_resolved_record_gets_a_new_record(self, tmp_path):
-        store = Store()
-        old = a_record(item_ids=("tr1",), blocked_item_ids=())
-        store.add(
-            "old", "RESOLVED: " + old.overview(), ["external_defect"], old.render()
-        )
-        gateway, _ = defect_gateway(tmp_path, store)
-        first = _run(gateway, "record_external_defect", **report())
-        second = _run(gateway, "record_external_defect", **report(kind="quota"))
-        assert first["merged"] is False and second["merged"] is False
-        assert len(store.rows) == 3
-
-    def test_no_agent_writes_or_changes_a_defect_record_by_hand(self, tmp_path):
-        store = Store()
-        record = a_record(item_ids=("tr1",), blocked_item_ids=("tr1",))
-        store.add("old", record.overview(), ["external_defect"], record.render())
-        gateway, kiln = defect_gateway(tmp_path, store, role="batch_plan")
-        with pytest.raises(gw.GatewayError, match="record_external_defect only"):
-            _run(
-                gateway,
-                "memory_create",
-                overview="FIX ELSEWHERE: x",
-                scope=SCOPE,
-                tags=["external_defect"],
-            )
-        # An agent cannot resolve a record, or unblock its items.
-        with pytest.raises(gw.GatewayError, match="its owner resolves it"):
-            _run(gateway, "memory_update", id="old", overview="RESOLVED: done")
-        assert not [c for c in kiln.calls if c[0] in ("POST", "PATCH")]
-
-    def test_only_the_planner_and_the_analyzer_have_the_operation(self):
-        have = {r for r, ops in gw.ROLE_OPS.items() if "record_external_defect" in ops}
-        assert have == {"batch_plan", "analyze_experiment_results"}
 
 
 # ---- the read ----
@@ -985,51 +752,3 @@ async def test_the_fallback_report_has_the_section_with_no_agent(tmp_path):
 
 
 # ---- the failure cards of #60 ----
-
-
-class TestTheFailureCards:
-    """A card of an item that an open defect record names says so."""
-
-    def _cards(self, tmp_path, records: list[tuple[str, str, DefectRecord]]):
-        from test_failure_cards import ROWS
-        from test_failure_cards import _cards as cards
-        from test_failure_cards import _gateway as card_gateway
-
-        gateway, kiln = card_gateway(tmp_path, ROWS)
-        store = Store()
-        for memory_id, overview, record in records:
-            store.add(memory_id, overview, ["external_defect"], record.render())
-        kiln.routes.update(store.routes())
-        return cards(gateway)["cards"]
-
-    def test_a_card_names_the_records_and_whether_one_blocks_the_item(self, tmp_path):
-        blocks_f1 = a_record(item_ids=("f1", "f2"), blocked_item_ids=("f1",))
-        shows_f2 = a_record(source="rates", item_ids=("f2",), blocked_item_ids=())
-        resolved = a_record(source="old", item_ids=("f2",), blocked_item_ids=("f2",))
-        cards = self._cards(
-            tmp_path,
-            [
-                ("d1", blocks_f1.overview(), blocks_f1),
-                ("d2", shows_f2.overview(), shows_f2),
-                ("d3", "RESOLVED: " + resolved.overview(), resolved),
-            ],
-        )
-        by_item = {c["item_id"]: c for c in cards}
-        assert (by_item["f1"]["defect_ids"], by_item["f1"]["blocked_by_defect"]) == (
-            ["d1"],
-            True,
-        )
-        assert (by_item["f2"]["defect_ids"], by_item["f2"]["blocked_by_defect"]) == (
-            ["d1", "d2"],
-            False,
-        )
-
-    def test_a_card_has_no_defect_fields_when_the_read_fails(self, tmp_path):
-        # The card tests' fake Kiln has no memory route: the read fails.
-        from test_failure_cards import ROWS
-        from test_failure_cards import _cards as cards
-        from test_failure_cards import _gateway as card_gateway
-
-        gateway, _ = card_gateway(tmp_path, ROWS)
-        for card in cards(gateway)["cards"]:
-            assert (card["defect_ids"], card["blocked_by_defect"]) == ([], False)

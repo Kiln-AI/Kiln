@@ -13,7 +13,8 @@ from test_speed_objective import _project
 
 from conftest import make_ctx, make_plan, make_tracker
 from kiln_harness_tuner.analysis import ModelPolicyRefused
-from kiln_harness_tuner.gateway.server import load_policy
+from kiln_harness_tuner.cli import load_model_policy
+from kiln_harness_tuner.dispatch.candidate_run import CandidateRun
 from kiln_harness_tuner.kiln import KilnAPIError, KilnTransportError
 from kiln_harness_tuner.model_policy import ModelPolicy, keep_policy
 from kiln_harness_tuner.model_preflight import (
@@ -535,11 +536,12 @@ def test_the_cli_flag_turns_the_preflight_off(tmp_path):
             target_from_args(args),
             KilnClient("http://localhost:1"),
             state=state,
-            agents_dir=state.agents / "claude",
+            agents_dir=state.root,
             run_id="r",
             run_dir=run_dir,
-            mcp_config_path=run_dir / "mcp_config.json",
-            settings_path=run_dir / "settings.json",
+            candidate_run=CandidateRun(
+                target_from_args(build_parser().parse_args(ARGS)), {}
+            ),
             **kwargs,
         )
 
@@ -558,7 +560,7 @@ async def test_keep_pins_the_baselines_model_in_code(tmp_path):
     assert ctx.model_policy is not None
     assert ctx.model_policy.refusal(*BASE) is None
     assert ctx.model_policy.refusal(*SMALL) is not None
-    gateway = load_policy(tmp_path)
+    gateway = load_model_policy(str(tmp_path / "model_policy.json"))
     assert gateway is not None
     assert gateway.refusal(*BASE) is None
     assert gateway.refusal(*SMALL) is not None

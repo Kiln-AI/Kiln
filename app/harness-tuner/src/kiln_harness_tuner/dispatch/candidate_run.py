@@ -1,4 +1,4 @@
-"""Trusted lifetime of an opt-in, role-bound Kiln MCP dispatch."""
+"""Trusted lifetime of an role-bound Kiln MCP dispatch."""
 
 from __future__ import annotations
 

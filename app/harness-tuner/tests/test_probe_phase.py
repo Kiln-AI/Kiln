@@ -84,6 +84,9 @@ def code_probe(check: ProbeCheck, item_id: str = "w1-1", drives: int = 3) -> Pro
 
 def probe_ctx(tmp_path: Path):
     ctx = make_ctx()
+    ctx.kiln.code_tools.append(
+        {"id": "tool_1", "tool_function_name": "probe_checklist"}
+    )
     ctx.target = TargetBlock(
         project_path=str(project_with_train_inputs(tmp_path)),
         project_id="p1",
@@ -220,7 +223,6 @@ def test_shared_role_probe_receives_eligible_eval_item_pairs(tmp_path):
     project.eval_input("eligible", ["train_first"], "eligible example")
     project.eval_input("held-out", ["train_first", "test_second"], "private example")
     ctx = make_ctx()
-    ctx.shared_tuner_roles = True
     ctx.target = ctx.target.model_copy(
         update={"project_path": str(tmp_path), "task_id": TASK}
     )
@@ -231,7 +233,7 @@ def test_shared_role_probe_receives_eligible_eval_item_pairs(tmp_path):
 
 async def test_shared_role_probe_keeps_existing_owner_code_trust(tmp_path):
     ctx = probe_ctx(tmp_path)
-    ctx.shared_tuner_roles = True
+    ctx.kiln.code_tools.clear()
     item = code_probe(ProbeCheck(attach="probe_tool", count="tool_calls"))
     result = await execute_plan_item(
         ctx, item, BaselineRef(rc_id="rc_base"), ["rc_base"], wave=1
@@ -260,8 +262,8 @@ async def test_code_probe_forks_drives_counts_and_answers_without_an_agent(tmp_p
     ]
     # no agent was dispatched
     assert not ctx.dispatch.calls_to("probe")
-    # the surface: code trust granted, the throwaway tool created once, attached
-    assert ctx.kiln.code_trust_posts == 1 and len(ctx.kiln.code_tools) == 1
+    # the surface: isolated throwaway tool created once, attached
+    assert ctx.kiln.code_trust_posts == 0 and len(ctx.kiln.code_tools) == 1
     fork = ctx.kiln.created_run_configs[0]
     assert fork["name"].startswith("PROBE w1-1 - ")
     # Stamped as the loop's own objects; the fork sits under its parent.
@@ -270,8 +272,6 @@ async def test_code_probe_forks_drives_counts_and_answers_without_an_agent(tmp_p
         "derived_from_ids": ["rc_base"],
         "origin": "agent",
     }
-    assert ctx.kiln.code_tools[0]["provenance"]["origin"] == "agent"
-    assert ctx.kiln.code_tools[0]["provenance"]["derived_from_ids"] == []
     assert fork["run_config_properties"]["tools_config"]["tools"] == [
         "kiln_tool::code::tool_1"
     ]
@@ -410,7 +410,9 @@ async def test_the_probe_agent_is_handed_train_inputs_and_nothing_else(tmp_path)
     await execute_plan_item(ctx, item, BaselineRef(rc_id="rc_base"), ["rc_base"], 1)
     (req,) = ctx.dispatch.calls_to("probe")
     assert sorted(i.id for i in req.train_inputs) == ["in_0", "in_1", "in_2"]
-    assert all(i.structured_input is not None for i in req.train_inputs)
+    assert all(
+        i.eval_id == "eval_1" and i.structured_input is None for i in req.train_inputs
+    )
 
 
 async def test_code_probe_drive_errors_are_counted_not_fatal(tmp_path):

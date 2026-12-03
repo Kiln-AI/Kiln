@@ -140,7 +140,6 @@ from kiln_harness_tuner.owner_questions import (
 from kiln_harness_tuner.schemas import (
     BaselineRef,
     ErrorInfo,
-    EvalBuildReport,
     EvalDescription,
     ExperimentItem,
     ExperimentResult,
@@ -1814,26 +1813,6 @@ class MemoryWriter:
                 "content": _append_content(
                     issue.content, IssueNote.wont_fix(self._date(), reason)
                 ),
-            },
-        )
-
-    async def link_eval(self, issue_id: str, rep: EvalBuildReport) -> None:
-        """The durable eval↔issue link: lets later planners set
-        `eval_id` + `needs_eval=false`, and promotion map a regressed val
-        eval back to its issue.
-
-        Writes the `eval_<id>` binding TAG alongside the content line
-        — the one change that makes an issue the loop
-        discovers mid-run bind exactly like a setup-seeded one, so the next
-        startup's coverage pass doesn't seed a duplicate."""
-        issue = await self._get_issue(issue_id)
-        await self._patch(
-            issue_id,
-            {
-                "content": _append_content(
-                    issue.content, IssueNote.eval_built(rep.eval_id, self._date())
-                ),
-                "tags": tags_with_eval(issue.tags, rep.eval_id),
             },
         )
 

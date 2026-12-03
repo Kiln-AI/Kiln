@@ -6,7 +6,7 @@ status: draft
 
 Bring Harness Tuner, its tests and its optimization knowledge into Kiln. The shipped tuner will run its agents against Kiln’s role-scoped MCP server. Each agent reads its role procedure and references through `kiln_skill` and uses `call_kiln_api` for permitted actions. Trusted Python orchestration continues to read Kiln over REST and to apply the tuning method.
 
-Use Kiln `350342a88` and Harness Tuner `d410c12b` as the comparison pair. The first release retains the working gateway and its packaged local skills. Prove the new execution path against that baseline before retiring either. This restores the [original skill-reading design](https://github.com/Kiln-AI/Kiln/blob/ce20046f833f53ec3d067a0418acbdc7a52a8e4e/specs/projects/harness_tuner_in_kiln/functional_spec.md#L311-L316) with the current tuner's features and a staged cutover.
+The initial comparison used Kiln `350342a88` and Harness Tuner `d410c12b`. The gateway, local skill installer and experimental eval builder have since been retired. All three client adapters launch on their assigned Kiln MCP profile. The [cutover record](phase_5_coherence_record.md) describes the current behavior and [release status](phase_7_launcher.md). [Original design](https://github.com/Kiln-AI/Kiln/blob/ce20046f833f53ec3d067a0418acbdc7a52a8e4e/specs/projects/harness_tuner_in_kiln/functional_spec.md#L311-L316)
 
 ## What moves
 
@@ -15,6 +15,8 @@ Kiln already publishes four kinds of knowledge through its skill. A **lever** de
 Merge the two collections by kind and ID. Import missing knowledge, reconcile different text under the same ID, retain existing Kiln guidance, and regenerate the indexes. Shared Kiln feature instructions, chat procedures and tuner job procedures each have their own place. An agent’s prompt gives the path of its Kiln role file. Both chat and tuning agents can use the shared feature guides. The launcher assigns a shared Kiln profile in the CLI configuration and supplies the job-specific procedure and inputs. The [knowledge and gateway component](components/gateway_and_shared_skills.md) specifies the split, the inventory at the pinned commits and the comparison used to prove the move.
 
 ## Stages and release points
+
+References below to a runnable gateway describe the historical comparison revisions.
 
 1. Import the tuner into `app/harness-tuner/` in one commit. Run its suite, packaging smoke and demo through the existing gateway. Address the workspace type check in a separate behavior-preserving commit (phase 1b).
 2. Provide Kiln REST APIs for measurement, configuration checks, skill bundles and readable traces. Share pure calculations where both callers give equivalent results.

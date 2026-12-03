@@ -77,7 +77,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked --all-extras --dev
-      - name: Test tuner and gateway
+      - name: Test tuner with native Kiln roles
         working-directory: app/harness-tuner
         run: ../../.venv/bin/python -m pytest
       - name: Test installed distribution

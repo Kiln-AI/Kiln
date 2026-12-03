@@ -9,34 +9,30 @@ import re
 import signal
 import sys
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar
+from tempfile import TemporaryDirectory
 
 import pytest
 
-from kiln_harness_tuner.cli import render_run_configs
+from kiln_harness_tuner.comparison_evidence import JOB_PROFILES
 from kiln_harness_tuner.dispatch.base import AgentDispatcher
+from kiln_harness_tuner.dispatch.candidate_run import (
+    OFFLINE_JOBS,
+    CandidateSession,
+    RoleConnection,
+    procedure,
+)
 from kiln_harness_tuner.dispatch.claude_cli import (
     AGENT_MODEL_DEFAULTS,
     AGENT_TIMEOUTS_SECS,
-    CLI_CHECK_WORD,
-    DEFAULT_ALLOWED_TOOLS,
-    DEFAULT_TEMPLATES_DIR,
-    SETTING_SOURCES,
-    USER_MODEL_ACCESS_KEYS,
     AsyncioSubprocessRunner,
     ClaudeCliDispatcher,
     DispatchTimeoutError,
-    PreflightError,
     SubprocessResult,
-    claude_config_dir,
     claude_md_excludes,
-    user_model_access_settings,
-    with_user_model_access,
 )
-from kiln_harness_tuner.dispatch.run_fence import refresh_run_dir_denials
-from kiln_harness_tuner.paths import StatePaths
 from kiln_harness_tuner.schemas import (
     AnalysisBundle,
     AnalysisInput,
@@ -44,16 +40,12 @@ from kiln_harness_tuner.schemas import (
     BatchPlan,
     BatchPlanInput,
     DescribeEvalInput,
-    EvalBuildInput,
     EvalDescription,
     EvalTarget,
     ExperimentItem,
     ExperimentResult,
     FixWork,
-    PromotionDecision,
-    PromotionInput,
     RcBuildInput,
-    RcBuildResult,
     ReportInput,
     ReportMarkdown,
     RunStatus,
@@ -164,7 +156,7 @@ class FakeRunner:
     script: list[SubprocessResult | Exception]
     calls: list[FakeCall] = field(default_factory=list)
 
-    async def run(self, argv, *, stdin_text, timeout_secs, cwd):
+    async def run(self, argv, *, stdin_text, timeout_secs, cwd, session_env=None):
         self.calls.append(FakeCall(argv, stdin_text, timeout_secs, cwd))
         outcome = self.script.pop(0)
         if isinstance(outcome, Exception):
@@ -176,30 +168,49 @@ def ok_proc(stdout: str) -> SubprocessResult:
     return SubprocessResult(returncode=0, stdout=stdout, stderr="")
 
 
-def make_dispatcher(script, **kwargs) -> tuple[ClaudeCliDispatcher, FakeRunner]:
-    runner = FakeRunner(script=list(script))
-    dispatcher = ClaudeCliDispatcher(TARGET, AGENTS_DIR, runner=runner, **kwargs)
-    return dispatcher, runner
+class ScriptedSessions:
+    def __init__(self, root):
+        self.root = root
+
+    @asynccontextmanager
+    async def session(self, run_dir, job):
+        directory = self.root / job
+        directory.mkdir(exist_ok=True, parents=True)
+        profile = JOB_PROFILES.get(job)
+        connection = RoleConnection(profile, directory) if profile else None
+        session = CandidateSession(
+            job, directory, AGENTS_DIR, directory, TARGET.kiln_host, connection
+        )
+        session.evidence.skill_reads.append(procedure(job))
+        yield session
 
 
-def make_wired_dispatcher(
-    tmp_path: Path, script, run_id: str = "260731-0900"
-) -> tuple[ClaudeCliDispatcher, FakeRunner]:
-    """A dispatcher with the full run wiring: run dir, rendered
-    config paths, traces root, and a fake Claude projects dir."""
+def make_dispatcher(script, **kwargs):
     runner = FakeRunner(script=list(script))
+    runner.resources = TemporaryDirectory()
+    root = Path(runner.resources.name)
+    kwargs.setdefault("run_dir", root / "run")
     dispatcher = ClaudeCliDispatcher(
         TARGET,
         AGENTS_DIR,
         runner=runner,
+        candidate_run=ScriptedSessions(root),
+        **kwargs,
+    )
+    dispatcher._offline_procedures = dict.fromkeys(
+        OFFLINE_JOBS, "Review the supplied input."
+    )
+    return dispatcher, runner
+
+
+def make_wired_dispatcher(tmp_path, script, run_id="260731-0900"):
+    return make_dispatcher(
+        script,
         run_id=run_id,
         run_dir=tmp_path / "run",
-        mcp_config_path=tmp_path / "run" / "mcp_config.json",
-        settings_path=tmp_path / "run" / "settings.json",
         traces_root=tmp_path / "traces",
         claude_projects_dir=tmp_path / "projects",
     )
-    return dispatcher, runner
 
 
 def write_transcript(tmp_path: Path, session_id: str, text: str = "{}\n") -> Path:
@@ -238,10 +249,8 @@ class TestSuccessPath:
         assert "-p" in call.argv
         fmt_idx = call.argv.index("--output-format")
         assert call.argv[fmt_idx + 1] == "json"
-        tools_idx = call.argv.index("--allowedTools")
-        assert "mcp__kiln_harness_tuner_gateway__get_task" in call.argv[tools_idx + 1]
-        assert "kiln_api_mcp" not in call.argv[tools_idx + 1]
-        # The agents folder: its `.claude/skills/` and `CLAUDE.md` load.
+        assert "--strict-mcp-config" in call.argv
+        assert "--mcp-config" in call.argv
         assert call.cwd == str(AGENTS_DIR)
 
     def test_transcripts_are_read_from_the_agents_folders_project(self, tmp_path):
@@ -256,7 +265,7 @@ class TestSuccessPath:
         await dispatcher.batch_plan(BATCH_PLAN_INPUT)
         prompt = runner.calls[0].stdin_text
         # template text (thin placeholder names the skill to load)
-        assert "kiln-harness-tuner-batch-selection" in prompt
+        assert procedure("batch_plan") in prompt
         # the standard target block — no agent ever guesses ids
         assert "424242748186" in prompt
         assert "424242613304" in prompt
@@ -270,20 +279,6 @@ class TestSuccessPath:
         assert "failed_expected" in prompt
         assert "BatchPlan" in prompt
         assert "rejected_summary" in prompt  # from model_json_schema()
-
-    @pytest.mark.parametrize("on", [False, True])
-    async def test_planner_prompt_states_the_eval_building_setting(self, on):
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(
-            BATCH_PLAN_INPUT.model_copy(update={"eval_building": on})
-        )
-        prompt = runner.calls[0].stdin_text
-        # The template says what the setting means; the input says which.
-        assert "**Eval building is experimental.**" in prompt
-        assert "plan no `eval_only` item" in prompt
-        assert f'"eval_building": {str(on).lower()}' in prompt
 
     async def test_prompt_schema_rendered_without_ascii_escapes(self):
         # ensure_ascii=False (project standard): the schemas' descriptions carry
@@ -334,22 +329,12 @@ class TestSuccessPath:
 
 
 async def test_failed_expected_passes_through():
-    report_data = {
-        "eval_id": "eval_9",
-        "eval_config_id": "cfg_1",
-        "eval_type": "llm_judge",
-        "case_count": 0,
-        "reproduced": False,
-        "not_reproduced_reason": "cannot trigger the 429 path",
-        "baseline_headline": "n/a",
-        "priority": "p2",
-    }
     dispatcher, _ = make_dispatcher(
         [
             ok_proc(
                 cli_payload(
                     envelope_text(
-                        report_data,
+                        PLAN_DATA,
                         status="failed_expected",
                         detail="issue does not reproduce on the baseline",
                     )
@@ -357,11 +342,8 @@ async def test_failed_expected_passes_through():
             )
         ]
     )
-    result = await dispatcher.eval_build(
-        EvalBuildInput(issue_memory_id="mem_102", baseline=BASELINE)
-    )
+    result = await dispatcher.batch_plan(BATCH_PLAN_INPUT)
     assert result.status == "failed_expected"
-    assert result.data.reproduced is False
     assert result.error is None
     assert result.detail == "issue does not reproduce on the baseline"
 
@@ -697,60 +679,6 @@ class TestProtocolSurface:
         dispatcher, _ = make_dispatcher([])
         assert isinstance(dispatcher, AgentDispatcher)
 
-    async def test_all_methods_dispatch_with_their_output_models(self):
-        rc_data = {"rc_id": "rc_301", "build_notes": "cloned rc_207, prompt v2"}
-        promo_data = {
-            "winner_rc_id": None,
-            "winner_experiment_memory_id": None,
-            "rationale": "no candidate beat the baseline on val",
-            "regressed_issues": [],
-        }
-        dispatcher, runner = make_dispatcher(
-            [
-                ok_proc(cli_payload(envelope_text(rc_data))),
-                ok_proc(cli_payload(envelope_text(promo_data))),
-            ]
-        )
-        item = ExperimentItem(
-            id="w1-1",
-            type="experiment",
-            evaluation_target=[EvalTarget(eval_id="eval_1")],
-            promotion_candidate=True,
-            work=FixWork(
-                issue_memory_id="mem_61",
-                hypothesis="h",
-                technique="prompt",
-                predicted_effect="e",
-                needs_eval=False,
-                eval_id="eval_1",
-            ),
-        )
-        rc_result = await dispatcher.create_experiment_rc(
-            RcBuildInput(item=item, baseline=BASELINE)
-        )
-        assert isinstance(rc_result.data, RcBuildResult)
-        promo_result = await dispatcher.promote_best(
-            PromotionInput(candidates=[], baseline=BASELINE)
-        )
-        assert isinstance(promo_result.data, PromotionDecision)
-        assert promo_result.data.winner_rc_id is None
-        # each role rendered its own template
-        assert "kiln-harness-tuner-experiment-build" in runner.calls[0].stdin_text
-        assert "kiln-harness-tuner-promote" in runner.calls[1].stdin_text
-
-
-def test_templates_exist_for_all_agents():
-    for agent in [
-        "batch_plan",
-        "eval_build",
-        "create_experiment_rc",
-        "analyze_experiment_results",
-        "promote_best",
-        "report_writer",
-    ]:
-        path = DEFAULT_TEMPLATES_DIR / f"{agent}.md"
-        assert path.is_file(), f"missing template {path}"
-
 
 class TestFencedBlockExtraction:
     async def test_final_fenced_block_wins_over_earlier_ones(self):
@@ -901,7 +829,7 @@ async def test_report_writer_dispatch():
     assert isinstance(result.data, ReportMarkdown)
     assert result.data.markdown == "# Kiln Harness Tuner run report\n…"
     assert runner.calls[0].timeout_secs == 15 * 60
-    assert "kiln-harness-tuner-report" in runner.calls[0].stdin_text
+    assert procedure("report_writer") in runner.calls[0].stdin_text
 
 
 async def test_experiment_result_output_model():
@@ -937,267 +865,6 @@ async def test_experiment_result_output_model():
     assert result.status == "ok"
     assert isinstance(result.data, ExperimentResult)
     assert result.data.per_ingredient_outcomes is None
-
-
-class TestCliArgv:
-    async def test_model_and_effort_pinned(self):
-        # Smoke-test issue 8: one pin for every machine.
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        assert argv[argv.index("--model") + 1] == "opus"
-        assert argv[argv.index("--effort") + 1] == "high"
-
-    async def test_mcp_and_settings_flags_when_wired(self, tmp_path):
-        dispatcher, runner = make_wired_dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        mcp_idx = argv.index("--mcp-config")
-        assert argv[mcp_idx + 1] == str(tmp_path / "run" / "mcp_config.json")
-        assert "--strict-mcp-config" in argv
-        assert argv[argv.index("--settings") + 1] == str(
-            tmp_path / "run" / "settings.json"
-        )
-
-    async def test_each_role_gets_its_own_mcp_config_and_settings(
-        self, tmp_path, monkeypatch
-    ):
-        # The role's own files, when rendered, win over the shared
-        # ones — its MCP config holds only its gateway, its hook knows the role.
-        run = tmp_path / "run"
-        run.mkdir()
-        source = {
-            "mcpServers": {
-                "kiln_harness_tuner_gateway": {
-                    "command": "python",
-                    "args": [
-                        "-P",
-                        "-m",
-                        "kiln_harness_tuner.gateway.server",
-                        "--role",
-                        "batch_plan",
-                    ],
-                }
-            }
-        }
-        (run / "mcp_config.json").write_text('{"mcpServers":{"unexpected":{}}}')
-        (run / "mcp_config.batch_plan.json").write_text(json.dumps(source))
-        (run / "settings.batch_plan.json").write_text("{}")
-        dispatcher, runner = make_wired_dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        original = runner.run
-        configs = []
-
-        async def inspect_config(argv, **kwargs):
-            configs.append(
-                json.loads(Path(argv[argv.index("--mcp-config") + 1]).read_text())
-            )
-            return await original(argv, **kwargs)
-
-        monkeypatch.setattr(runner, "run", inspect_config)
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        (config,) = configs
-        original_server = source["mcpServers"]["kiln_harness_tuner_gateway"]
-        rendered = config["mcpServers"]["kiln_harness_tuner_gateway"]
-        assert set(config["mcpServers"]) == {"kiln_harness_tuner_gateway"}
-        assert rendered["command"] == original_server["command"]
-        assert rendered["args"][:-2] == original_server["args"]
-        (receipt,) = (run / "job_evidence").glob("*.json")
-        assert rendered["args"][-2:] == [
-            "--trial-session",
-            json.loads(receipt.read_text())["trial_id"],
-        ]
-        assert argv[argv.index("--settings") + 1] == str(
-            run / "settings.batch_plan.json"
-        )
-
-    async def test_mcp_and_settings_flags_absent_when_unwired(self):
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        assert "--mcp-config" not in argv
-        assert "--strict-mcp-config" not in argv
-        assert "--settings" not in argv
-
-    async def test_uniform_tool_surface_no_bare_write_edit(self):
-        # Smoke-test issue 1 (revised): every role keeps Bash (OS-sandboxed
-        # via settings); bare Write/Edit never ride --allowedTools — that
-        # would be an allow-anywhere grant defeating the scratch confinement.
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        tools = argv[argv.index("--allowedTools") + 1].split(",")
-        assert "Bash" in tools
-        assert "mcp__kiln_harness_tuner_gateway__get_train_results" in tools
-        assert not any("kiln_api_mcp" in t for t in tools)
-        assert "Write" not in tools
-        assert "Edit" not in tools
-
-
-def render_into(tmp_path: Path, target: TargetBlock, **kwargs: Any) -> None:
-    """A real run's render, into `tmp_path / "run"`."""
-    state = StatePaths(tmp_path / "state")
-    render_run_configs(
-        tmp_path / "run",
-        target,
-        state=state,
-        agents_dir=state.agents / "claude",
-        **kwargs,
-    )
-
-
-class TestGrantedMcpToolsExist:
-    """Every `mcp__<server>__<tool>` granted to a role names a server the run
-    actually renders.
-
-    The defect this replaces: three tools of a model-lookup server were
-    granted to every role, on a comment saying the server already shipped in
-    the rendered MCP config. It did not — `.mcp.json` declares the Kiln server
-    alone and sessions run under `--strict-mcp-config` — so every role held
-    entries for tools that could not exist. An allowlist is not a diagnostic,
-    so nothing said so. The grant list and the rendered config are two ends of
-    one contract, and this is the only test holding both at once."""
-
-    def _rendered_servers(self, tmp_path, role: str) -> set[str]:
-        """The server keys a REAL run renders into the role's MCP config."""
-        target = TargetBlock(
-            project_path=str(tmp_path / "proj"),
-            project_id="424242000001",
-            task_id="424242000002",
-            kiln_host="http://localhost:8757",
-        )
-        render_into(tmp_path, target)
-        path = tmp_path / "run" / f"mcp_config.{role}.json"
-        return set(json.loads(path.read_text())["mcpServers"])
-
-    def test_every_granted_mcp_server_is_rendered(self, tmp_path):
-        from kiln_harness_tuner.dispatch.claude_cli import NO_TOOL_ROLES
-
-        for role, tools in DEFAULT_ALLOWED_TOOLS.items():
-            if role in NO_TOOL_ROLES:
-                continue
-            rendered = self._rendered_servers(tmp_path / role, role)
-            granted = {t.split("__")[1] for t in tools if t.startswith("mcp__")}
-            assert granted <= rendered, (role, granted, rendered)
-
-    def test_every_role_gets_its_gateway_operations_and_no_generic_kiln_tool(self):
-        from kiln_harness_tuner.gateway.ops import role_tools
-
-        for role, tools in DEFAULT_ALLOWED_TOOLS.items():
-            assert set(role_tools(role)) <= set(tools), role
-            assert not any("kiln_api_mcp" in t for t in tools), role
-
-    def test_the_reviewers_have_no_gateway_operations(self, tmp_path):
-        # The integrity reviewer and the generality reviewer each read their
-        # input and nothing else — no tool, no gateway, no MCP config of
-        # their own.
-        from kiln_harness_tuner.dispatch.claude_cli import NO_TOOL_ROLES
-        from kiln_harness_tuner.gateway.ops import ROLE_OPS
-
-        assert NO_TOOL_ROLES == {"integrity_review", "generality_review"}
-        target = TargetBlock(
-            project_path=str(tmp_path / "proj"),
-            project_id="424242000001",
-            task_id="424242000002",
-            kiln_host="http://localhost:8757",
-        )
-        render_into(tmp_path, target)
-        for role in NO_TOOL_ROLES:
-            assert DEFAULT_ALLOWED_TOOLS[role] == []
-            assert role not in ROLE_OPS
-            assert not (tmp_path / "run" / f"mcp_config.{role}.json").exists()
-
-    def test_the_baseline_reviewer_reads_through_its_gateway_only(self):
-        from kiln_harness_tuner.dispatch.claude_cli import AGENT_TIMEOUTS_SECS
-        from kiln_harness_tuner.gateway.ops import role_tools
-
-        tools = DEFAULT_ALLOWED_TOOLS["baseline_review"]
-        assert set(role_tools("baseline_review")) <= set(tools)
-        assert {"Read", "Grep", "Glob"} <= set(tools)
-        # No Bash: the read fence on expected outputs rests on permission
-        # rules only (`run_fence.denied_trace_reads`).
-        assert "Bash" not in tools
-        assert "Bash" in DEFAULT_ALLOWED_TOOLS["batch_plan"]
-        assert not [t for t in tools if t.startswith("mcp__skill_installer__")]
-        assert not [t for t in tools if t.endswith(("memory_create", "run_task"))]
-        assert AGENT_TIMEOUTS_SECS["baseline_review"] == 20 * 60
-
-    def test_preflight_has_its_own_list(self):
-        # `preflight` must not inherit the shared list: it proves the Kiln
-        # lane and must not depend on a server whose first spawn pays an env
-        # sync. A tool meant for it is added there deliberately, or not at all.
-        assert (
-            DEFAULT_ALLOWED_TOOLS["preflight"]
-            is not DEFAULT_ALLOWED_TOOLS["batch_plan"]
-        )
-
-
-class TestSkillInstallerGrant:
-    """The skill-bundle installer tool is granted to the roles that STAGE
-    skills — the builder, and the probe ("does this model read a
-    skill file" needs a throwaway one). Every other role has no business
-    writing skills, and preflight must not depend on a server that spawns a
-    uv env sync."""
-
-    STAGING_ROLES = frozenset({"create_experiment_rc", "probe"})
-
-    def test_only_the_staging_roles_have_the_grant(self):
-        tool = "mcp__skill_installer__install_skill_bundle"
-        for role in self.STAGING_ROLES:
-            assert tool in DEFAULT_ALLOWED_TOOLS[role]
-        for role, tools in DEFAULT_ALLOWED_TOOLS.items():
-            if role in self.STAGING_ROLES:
-                continue
-            assert tool not in tools, f"role {role!r} must not have the grant"
-        # The grant must NOT leak into the
-        # shared file-tool list (that would hand every role a write lane).
-        from kiln_harness_tuner.dispatch.claude_cli import _FILE_TOOLS
-
-        assert tool not in _FILE_TOOLS
-
-    async def test_the_grant_reaches_the_rendered_argv(self):
-        rc_data = {"rc_id": "rc_9", "build_notes": "n"}
-        dispatcher, runner = make_dispatcher(
-            [
-                ok_proc(cli_payload(envelope_text(rc_data))),
-                ok_proc(cli_payload(envelope_text(PLAN_DATA))),
-            ]
-        )
-        item = ExperimentItem(
-            id="w1-1",
-            type="experiment",
-            evaluation_target=[EvalTarget(eval_id="eval_1")],
-            promotion_candidate=True,
-            work=FixWork(
-                issue_memory_id="mem_61",
-                hypothesis="h",
-                technique="skill",
-                predicted_effect="e",
-                needs_eval=False,
-                eval_id="eval_1",
-            ),
-        )
-        await dispatcher.create_experiment_rc(
-            RcBuildInput(item=item, baseline=BASELINE)
-        )
-        argv = runner.calls[0].argv
-        tools = argv[argv.index("--allowedTools") + 1].split(",")
-        assert "mcp__skill_installer__install_skill_bundle" in tools
-        # …and not in a non-build role's argv.
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[1].argv
-        tools = argv[argv.index("--allowedTools") + 1].split(",")
-        assert "mcp__skill_installer__install_skill_bundle" not in tools
 
 
 class TestRenderedTargetBlock:
@@ -1236,53 +903,6 @@ class TestRenderedTargetBlock:
         assert TARGET.model_dump()["kiln_host"] == "http://localhost:8757"
 
 
-class TestScratchDir:
-    async def test_created_and_injected_into_prompt(self, tmp_path):
-        dispatcher, runner = make_wired_dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        scratch = tmp_path / "run" / "scratch" / "batch_plan-loop"
-        assert scratch.is_dir()
-        prompt = runner.calls[0].stdin_text
-        assert f"scratch_dir: {scratch}" in prompt
-        assert "you can only write files here" in prompt
-        # Issue-1 guidance rides the shared render, not each template.
-        assert "Reach the project through your gateway operations only" in prompt
-        assert "Avoid writing files unless there's a good reason" in prompt
-
-    async def test_item_dispatch_scratch_named_by_item_id(self, tmp_path):
-        rc_data = {"rc_id": "rc_301", "build_notes": "cloned"}
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(rc_data)))]
-        )
-        item = ExperimentItem(
-            id="w2-3",
-            type="experiment",
-            evaluation_target=[EvalTarget(eval_id="eval_1")],
-            promotion_candidate=False,
-            work=FixWork(
-                issue_memory_id="mem_61",
-                hypothesis="h",
-                technique="prompt",
-                predicted_effect="e",
-                needs_eval=False,
-                eval_id="eval_1",
-            ),
-        )
-        await dispatcher.create_experiment_rc(
-            RcBuildInput(item=item, baseline=BASELINE)
-        )
-        assert (tmp_path / "run" / "scratch" / "create_experiment_rc-w2-3").is_dir()
-
-    async def test_unwired_dispatcher_has_no_scratch_line(self):
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        assert "scratch_dir:" not in runner.calls[0].stdin_text
-
-
 class TestTraceCopy:
     async def test_success_copies_transcript(self, tmp_path):
         write_transcript(tmp_path, "sess-1", '{"turn": 1}\n')
@@ -1294,25 +914,6 @@ class TestTraceCopy:
         assert dest.read_text() == '{"turn": 1}\n'
         # Success leaves no stderr file (issue 9: failures only).
         assert not list(traces_dir(tmp_path).glob("*-stderr.txt"))
-
-    async def test_eval_build_labeled_by_issue_id(self, tmp_path):
-        write_transcript(tmp_path, "sess-1")
-        report_data = {
-            "eval_id": "eval_9",
-            "eval_config_id": "cfg_1",
-            "eval_type": "llm_judge",
-            "case_count": 3,
-            "reproduced": True,
-            "baseline_headline": "40% pass",
-            "priority": "p1",
-        }
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(report_data)))]
-        )
-        await dispatcher.eval_build(
-            EvalBuildInput(issue_memory_id="mem_102", baseline=BASELINE)
-        )
-        assert (traces_dir(tmp_path) / "eval_build-mem_102-sess-1.jsonl").is_file()
 
     async def test_repair_retry_recopies_same_session(self, tmp_path):
         src = write_transcript(tmp_path, "sess-7", "first\n")
@@ -1326,7 +927,9 @@ class TestTraceCopy:
 
         # The transcript grows between rounds; the second copy overwrites.
         class GrowingRunner:
-            async def run(self, argv, *, stdin_text, timeout_secs, cwd):
+            async def run(
+                self, argv, *, stdin_text, timeout_secs, cwd, session_env=None
+            ):
                 result = await runner.run(
                     argv,
                     stdin_text=stdin_text,
@@ -1396,84 +999,6 @@ def preflight_payload(ping=None, status: str = "ok", detail=None) -> str:
     return cli_payload(envelope_text(data, status=status, detail=detail))
 
 
-class TestPreflight:
-    async def test_ok_returns_usage(self, tmp_path):
-        dispatcher, runner = make_wired_dispatcher(
-            tmp_path, [ok_proc(preflight_payload())]
-        )
-        usage = await dispatcher.preflight()
-        assert usage.cost_usd == pytest.approx(0.10)
-        call = runner.calls[0]
-        # The preflight session gets the gateway's ping tool and nothing
-        # else, a 3-min timeout, and the ping instruction (no template).
-        argv = call.argv
-        tools = argv[argv.index("--allowedTools") + 1].split(",")
-        assert tools == ["mcp__kiln_harness_tuner_gateway__ping"]
-        assert call.timeout_secs == 3 * 60
-        assert "`ping` tool" in call.stdin_text
-        assert "--mcp-config" in argv and "--strict-mcp-config" in argv
-
-    async def test_tool_missing_raises_instructive_error(self, tmp_path):
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path,
-            [
-                ok_proc(
-                    preflight_payload(
-                        status="failed_expected", detail="ping tool is not available"
-                    )
-                )
-            ],
-        )
-        with pytest.raises(PreflightError) as exc_info:
-            await dispatcher.preflight()
-        message = str(exc_info.value)
-        assert "ping tool is not available" in message
-        assert str(tmp_path / "run" / "mcp_config.json") in message
-        assert "http://localhost:8757" in message
-        assert "studio server is not running" in message
-
-    async def test_infra_failure_raises(self, tmp_path):
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path,
-            [SubprocessResult(returncode=1, stdout="", stderr="claude not found")],
-        )
-        with pytest.raises(PreflightError) as exc_info:
-            await dispatcher.preflight()
-        assert "agent_crash" in str(exc_info.value)
-
-    @pytest.mark.parametrize(
-        "ping",
-        [
-            "404 not found",
-            "pong",
-            '{"error": "ConnectError: refused"}',
-            '{"ok": false}',
-            {"ok": "yes"},
-            {"status_code": 200, "body": '"pong"'},
-        ],
-    )
-    async def test_anything_but_ok_true_raises(self, tmp_path, ping):
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path, [ok_proc(preflight_payload(ping=ping))]
-        )
-        with pytest.raises(PreflightError) as exc_info:
-            await dispatcher.preflight()
-        assert "unexpected ping response" in str(exc_info.value)
-        assert TARGET.kiln_host in str(exc_info.value)
-
-    async def test_a_parsed_object_passes(self, tmp_path):
-        dispatcher, _ = make_wired_dispatcher(
-            tmp_path, [ok_proc(preflight_payload(ping={"ok": True}))]
-        )
-        assert (await dispatcher.preflight()).cost_usd == pytest.approx(0.10)
-
-    async def test_preflight_trace_copied(self, tmp_path):
-        write_transcript(tmp_path, "sess-1")
-        dispatcher, _ = make_wired_dispatcher(tmp_path, [ok_proc(preflight_payload())])
-        await dispatcher.preflight()
-        assert (traces_dir(tmp_path) / "preflight-loop-sess-1.jsonl").is_file()
-
-
 async def test_analyze_label_uses_item_id_not_memory_id(tmp_path):
     # AnalysisInput carries both `item` and `experiment_memory_id` — the
     # label precedence must pick item.id (getattr-chain order matters).
@@ -1511,7 +1036,6 @@ async def test_analyze_label_uses_item_id_not_memory_id(tmp_path):
     )
     dest = traces_dir(tmp_path) / "analyze_experiment_results-w3-2-sess-1.jsonl"
     assert dest.is_file()
-    assert (tmp_path / "run" / "scratch" / "analyze_experiment_results-w3-2").is_dir()
 
 
 async def test_describe_eval_round_trip_and_per_eval_label(tmp_path):
@@ -1538,10 +1062,10 @@ async def test_describe_eval_round_trip_and_per_eval_label(tmp_path):
     assert isinstance(result.data, EvalDescription)
     assert result.data.overview == "replies drop the <handoff> block"
     assert (traces_dir(tmp_path) / "describe_eval-424242966189-sess-1.jsonl").is_file()
-    assert (tmp_path / "run" / "scratch" / "describe_eval-424242966189").is_dir()
+
     # The template was rendered, with the read-only tool set and its own
     # timeout — a describe session never needs longer than the loop's own.
-    assert "Kiln Harness Tuner describe-eval agent" in runner.calls[0].stdin_text
+    assert procedure("describe_eval") in runner.calls[0].stdin_text
     assert runner.calls[0].timeout_secs == AGENT_TIMEOUTS_SECS["describe_eval"]
 
 
@@ -1891,7 +1415,9 @@ class TestTimeoutRecovery:
         chosen: list[str] = []
 
         class WritesThenTimesOut:
-            async def run(self, argv, *, stdin_text, timeout_secs, cwd):
+            async def run(
+                self, argv, *, stdin_text, timeout_secs, cwd, session_env=None
+            ):
                 session_id = argv[argv.index("--session-id") + 1]
                 chosen.append(session_id)
                 (src_dir / f"{session_id}.jsonl").write_text(transcript)
@@ -1978,7 +1504,9 @@ class TestResumeOnTimeout:
         )
 
         class TimesOutThenFinishes:
-            async def run(self, argv, *, stdin_text, timeout_secs, cwd):
+            async def run(
+                self, argv, *, stdin_text, timeout_secs, cwd, session_env=None
+            ):
                 calls.append(list(argv))
                 if len(calls) == 1:
                     session_id = argv[argv.index("--session-id") + 1]
@@ -2013,7 +1541,9 @@ class TestResumeOnTimeout:
         calls = 0
 
         class TimesOut:
-            async def run(self, argv, *, stdin_text, timeout_secs, cwd):
+            async def run(
+                self, argv, *, stdin_text, timeout_secs, cwd, session_env=None
+            ):
                 nonlocal calls
                 calls += 1
                 (src_dir / "orphan-1.jsonl").write_text("{}\n")
@@ -2112,7 +1642,7 @@ class TestReviewFollowUps:
         )
         assert result.status == "failed_infra"
         assert len(dispatcher._runner.calls) == 1  # no resume of "old-session"
-        assert "create_experiment_rc-w1-1" not in dispatcher._timed_out_sessions
+        assert "--resume" not in dispatcher._runner.calls[0].argv
 
 
 async def test_every_dispatch_leaves_a_step_record(tmp_path):
@@ -2146,452 +1676,6 @@ async def test_every_dispatch_leaves_a_step_record(tmp_path):
     assert record["result"]["status"] == "ok"
     assert record["result"]["data"]["rejected_summary"] == "nothing"
     assert record["elapsed_secs"] >= 0
-
-
-async def test_the_session_end_hook_runs_after_the_step_record(tmp_path):
-    # cli.py forwards the gateway's memory lines from this hook, so it runs
-    # once per session, after the session's step is on disk.
-    dispatcher, _runner = make_wired_dispatcher(
-        tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA), session_id="s1"))]
-    )
-    write_transcript(tmp_path, "s1")
-    seen = []
-
-    def hook(agent: str, label: str) -> None:
-        steps = sorted(p.name for p in (tmp_path / "run" / "steps").glob("*.json"))
-        seen.append((agent, label, steps))
-
-    dispatcher.on_session_end = hook
-    await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-    assert seen == [("batch_plan", "batch_plan-loop", ["001-batch_plan-loop.json"])]
-
-
-async def test_a_failing_session_end_hook_does_not_fail_the_dispatch(caplog):
-    dispatcher, _runner = make_dispatcher(
-        [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-    )
-
-    def hook(agent: str, label: str) -> None:
-        raise RuntimeError("the hook broke")
-
-    dispatcher.on_session_end = hook
-    result = await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-    assert result.status == "ok"
-    assert "session-end hook failed for batch_plan-loop" in caplog.text
-
-
-class TestReadOnlyRoles:
-    """The val readers run under `settings.readonly.json` and get
-    no scratch; every other role keeps the ordinary settings and a scratch."""
-
-    PROMO: ClassVar = {
-        "winner_rc_id": None,
-        "winner_experiment_memory_id": None,
-        "rationale": "none",
-        "regressed_issues": [],
-    }
-
-    def _dispatcher(self, tmp_path, script):
-        runner = FakeRunner(script=list(script))
-        dispatcher = ClaudeCliDispatcher(
-            TARGET,
-            AGENTS_DIR,
-            runner=runner,
-            run_id="260924-0900",
-            run_dir=tmp_path / "run",
-            mcp_config_path=tmp_path / "run" / "mcp_config.json",
-            settings_path=tmp_path / "run" / "settings.json",
-            readonly_settings_path=tmp_path / "run" / "settings.readonly.json",
-            traces_root=tmp_path / "traces",
-            claude_projects_dir=tmp_path / "projects",
-        )
-        return dispatcher, runner
-
-    @staticmethod
-    def _settings(argv: list[str]) -> str:
-        return argv[argv.index("--settings") + 1]
-
-    async def test_the_promotion_agent_is_read_only(self, tmp_path):
-        from kiln_harness_tuner.dispatch.claude_cli import READ_ONLY_ROLES
-
-        assert READ_ONLY_ROLES == {
-            "promote_best",
-            "report_writer",
-            "integrity_review",
-            "generality_review",
-            "baseline_review",
-        }
-        dispatcher, runner = self._dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(self.PROMO)))]
-        )
-        await dispatcher.promote_best(PromotionInput(candidates=[], baseline=BASELINE))
-        (call,) = runner.calls
-        assert self._settings(call.argv).endswith("settings.readonly.json")
-        assert "scratch_dir:" not in call.stdin_text
-        assert not (tmp_path / "run" / "scratch").exists()
-
-    async def test_the_planner_keeps_the_ordinary_settings(self, tmp_path):
-        dispatcher, runner = self._dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        (call,) = runner.calls
-        assert self._settings(call.argv).endswith("/settings.json")
-        assert "scratch_dir:" in call.stdin_text
-
-
-class TestRunDirDeniedByDefault:
-    """An entry of the run directory that did not exist when the
-    settings were rendered — listed in RUN_DIR_ENTRIES or not — is denied
-    before the next session starts. Only scratch/ stays open."""
-
-    def _run_dir(self, tmp_path):
-        run = tmp_path / "run"
-        run.mkdir()
-        for name in ("settings.json", "settings.readonly.json"):
-            (run / name).write_text(json.dumps({"permissions": {"deny": ["WebFetch"]}}))
-        return run
-
-    async def test_a_new_entry_is_denied_before_the_next_session(self, tmp_path):
-        run = self._run_dir(tmp_path)
-        (run / "late_writer.json").write_text("{}")
-        (run / "late_dir").mkdir()
-        dispatcher, _runner = TestReadOnlyRoles()._dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        root = str(run.resolve()).lstrip("/")
-        for name in ("settings.json", "settings.readonly.json"):
-            deny = json.loads((run / name).read_text())["permissions"]["deny"]
-            assert f"Read(//{root}/late_writer.json)" in deny, name
-            assert f"Read(//{root}/late_dir/**)" in deny, name
-            assert not any("/scratch" in rule for rule in deny), name
-            assert deny[0] == "WebFetch"  # the rest of the settings kept
-
-    def test_it_is_idempotent(self, tmp_path):
-        from kiln_harness_tuner.dispatch.run_fence import refresh_run_dir_denials
-
-        run = self._run_dir(tmp_path)
-        (run / "x.json").write_text("{}")
-        files = [run / "settings.json"]
-        assert refresh_run_dir_denials(run, files)
-        assert refresh_run_dir_denials(run, files) == []
-
-
-class TestTheIntegrityReviewer:
-    """The reviewer runs with no MCP server and every built-in
-    tool refused, under the read-only settings and with no scratch."""
-
-    async def test_no_tools_no_mcp_read_only(self, tmp_path):
-        from kiln_harness_tuner.schemas import IntegrityReviewInput
-
-        dispatcher, runner = TestReadOnlyRoles()._dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text({"flags": [], "notes": ""})))]
-        )
-        await dispatcher.integrity_review(
-            IntegrityReviewInput(
-                candidate_rc_id="r",
-                candidate_instructions="c",
-                baseline_instructions="b",
-                judge_texts={"j": "t"},
-            )
-        )
-        (call,) = runner.calls
-        argv = call.argv
-        assert "--mcp-config" not in argv and "--strict-mcp-config" in argv
-        disallowed = argv[argv.index("--disallowedTools") + 1].split(",")
-        assert {"Bash", "Read", "Grep", "Glob", "WebFetch"} <= set(disallowed)
-        assert "--allowedTools" not in argv
-        assert argv[argv.index("--settings") + 1].endswith("settings.readonly.json")
-        assert "scratch_dir:" not in call.stdin_text
-
-
-class TestTheGeneralityReviewer:
-    """It runs like the integrity reviewer — no MCP server,
-    every built-in tool refused, read-only settings, no scratch."""
-
-    @staticmethod
-    def _assert_no_tools(call) -> None:
-        argv = call.argv
-        assert "--mcp-config" not in argv and "--strict-mcp-config" in argv
-        disallowed = argv[argv.index("--disallowedTools") + 1].split(",")
-        assert {"Bash", "Read", "Grep", "Glob", "WebFetch"} <= set(disallowed)
-        assert "--allowedTools" not in argv
-        assert argv[argv.index("--settings") + 1].endswith("settings.readonly.json")
-        assert "scratch_dir:" not in call.stdin_text
-
-    async def test_the_generality_reviewer(self, tmp_path):
-        from kiln_harness_tuner.schemas import GeneralityReviewInput
-
-        dispatcher, runner = TestReadOnlyRoles()._dispatcher(
-            tmp_path, [ok_proc(cli_payload(envelope_text({"leaks": ["x"]})))]
-        )
-        result = await dispatcher.generality_review(
-            GeneralityReviewInput(
-                item_id="w2-3",
-                candidate_rc_id="r",
-                candidate_instructions="c",
-                parent_instructions="p",
-            )
-        )
-        assert result.data is not None and result.data.leaks == ["x"]
-        (call,) = runner.calls
-        self._assert_no_tools(call)
-        # The template leads, and each item's review keeps its own label.
-        assert call.stdin_text.startswith(
-            "# Kiln Harness Tuner generality-review agent"
-        )
-        steps = sorted((tmp_path / "run" / "steps").glob("*.json"))
-        assert steps[-1].name.endswith("generality_review-w2-3.json")
-
-    async def _review_model(self, **kwargs) -> str:
-        from kiln_harness_tuner.schemas import GeneralityReviewInput
-
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text({"leaks": []})))], **kwargs
-        )
-        await dispatcher.generality_review(
-            GeneralityReviewInput(
-                item_id="w2-3",
-                candidate_rc_id="r",
-                candidate_instructions="c",
-                parent_instructions="p",
-            )
-        )
-        argv = runner.calls[0].argv
-        assert argv[argv.index("--effort") + 1] == "high"
-        return argv[argv.index("--model") + 1]
-
-    async def test_it_runs_on_sonnet_by_default(self):
-        assert await self._review_model() == "sonnet"
-
-    async def test_an_agent_model_override_replaces_sonnet(self):
-        models = {"generality_review": "opus"}
-        assert await self._review_model(models=models) == "opus"
-
-    async def test_an_override_for_another_role_keeps_sonnet(self):
-        models = {"batch_plan": "haiku"}
-        assert await self._review_model(models=models) == "sonnet"
-
-    async def test_another_role_still_gets_opus(self):
-        dispatcher, runner = make_dispatcher(
-            [ok_proc(cli_payload(envelope_text(PLAN_DATA)))]
-        )
-        await dispatcher.batch_plan(BATCH_PLAN_INPUT)
-        argv = runner.calls[0].argv
-        assert argv[argv.index("--model") + 1] == "opus"
-
-
-class TestTheUsersOwnSetup:
-    """A loop session loads the agents folder's settings and skills, not the
-    user's: `--setting-sources project`. The user's model-access settings
-    are copied into the run's settings files, so the session still reaches
-    its model as the user's own Claude Code does."""
-
-    USER_SETTINGS: ClassVar[dict[str, object]] = {
-        "env": {"CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_MODEL": "m"},
-        "apiKeyHelper": "/bin/key-helper",
-        "awsAuthRefresh": "aws sso login",
-        "modelOverrides": {"opus": "arn:aws:bedrock:model"},
-        # Not model access: never copied.
-        "enabledPlugins": {"posthog@claude-plugins-official": True},
-        "permissions": {"defaultMode": "auto", "allow": ["Bash"]},
-        "hooks": {"PreToolUse": []},
-        "model": "haiku",
-        "verbose": True,
-    }
-    CARRIED: ClassVar[dict[str, object]] = {
-        "env": {"CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_MODEL": "m"},
-        "apiKeyHelper": "/bin/key-helper",
-        "awsAuthRefresh": "aws sso login",
-        "modelOverrides": {"opus": "arn:aws:bedrock:model"},
-    }
-
-    def _write_user_settings(self, folder: Path, settings: object) -> None:
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "settings.json").write_text(json.dumps(settings))
-
-    @pytest.mark.parametrize(
-        "role", ["batch_plan", "promote_best", "integrity_review", "cli_check"]
-    )
-    def test_every_session_loads_the_project_sources_only(self, tmp_path, role):
-        assert SETTING_SOURCES == "project"
-        for dispatcher, _ in (make_dispatcher([]), make_wired_dispatcher(tmp_path, [])):
-            argv = dispatcher._argv(role, label=role)
-            assert argv[argv.index("--setting-sources") + 1] == "project"
-            # Both turn off more than the user's setup: the run's own
-            # skills, or the CLI's sign-in.
-            assert "--bare" not in argv
-            assert "--disable-slash-commands" not in argv
-
-    def test_the_model_access_keys_are_read(self, agent_cli_homes):
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        assert user_model_access_settings() == self.CARRIED
-
-    def test_claude_config_dir_names_the_folder(self, tmp_path):
-        folder = tmp_path / "elsewhere"
-        self._write_user_settings(folder, self.USER_SETTINGS)
-        environ = {"CLAUDE_CONFIG_DIR": str(folder), "HOME": str(tmp_path / "h")}
-        assert claude_config_dir(environ) == folder
-        assert user_model_access_settings(environ) == self.CARRIED
-
-    def test_the_default_folder_is_in_home(self, agent_cli_homes, monkeypatch):
-        monkeypatch.delenv("CLAUDE_CONFIG_DIR")
-        assert claude_config_dir() == agent_cli_homes / ".claude"
-
-    @pytest.mark.parametrize("content", [None, "not json", "[1, 2]"])
-    def test_no_usable_file_carries_nothing(self, agent_cli_homes, content):
-        if content is not None:
-            folder = agent_cli_homes / ".claude"
-            folder.mkdir(parents=True)
-            (folder / "settings.json").write_text(content)
-        assert user_model_access_settings() == {}
-
-    def test_a_key_the_run_sets_wins(self, agent_cli_homes):
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        merged = with_user_model_access({"env": {"RUN": "1"}, "verbose": False})
-        assert merged["env"] == {"RUN": "1"}
-        assert merged["verbose"] is False
-        assert merged["apiKeyHelper"] == "/bin/key-helper"
-
-    def test_every_rendered_settings_file_carries_them(self, tmp_path, agent_cli_homes):
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        render_into(tmp_path, TARGET)
-        files = sorted((tmp_path / "run").glob("settings*.json"))
-        assert len(files) > 2  # the shared, the read-only and one per role
-        for path in files:
-            settings = json.loads(path.read_text())
-            for key, value in self.CARRIED.items():
-                assert settings[key] == value, (path.name, key)
-            for key in ("enabledPlugins", "model"):
-                assert key not in settings, (path.name, key)
-            # The run's own keys are the run's.
-            assert settings["verbose"] is False
-            assert "defaultMode" not in settings["permissions"]
-            assert "Bash" not in settings["permissions"]["allow"]
-            assert settings["hooks"]["PreToolUse"]
-
-    def test_every_rendered_settings_file_is_the_owners_only(
-        self, tmp_path, agent_cli_homes
-    ):
-        """The copied `env` can hold a key, so no other user reads the
-        files. The read fence rewrites them before each session: the mode
-        stays."""
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        render_into(tmp_path, TARGET)
-        run_dir = tmp_path / "run"
-        files = sorted(run_dir.glob("settings*.json"))
-        (run_dir / "new-entry.txt").write_text("")
-        assert refresh_run_dir_denials(run_dir, files)
-        for path in files:
-            assert path.stat().st_mode & 0o777 == 0o600, path.name
-            assert "Read(//" in path.read_text()
-
-    def test_an_existing_open_settings_file_becomes_the_owners_only(
-        self, tmp_path, agent_cli_homes
-    ):
-        """A run folder can hold settings files from before (a resumed or
-        older run) with mode 0644. The render and the fence rewrite both
-        set 0600 on a file that exists."""
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        run_dir = tmp_path / "run"
-        run_dir.mkdir()
-        names = ("settings.json", "settings.readonly.json", "settings.batch_plan.json")
-        for name in names:
-            (run_dir / name).write_text("{}\n")
-            (run_dir / name).chmod(0o644)
-        render_into(tmp_path, TARGET)
-        files = [run_dir / name for name in names]
-        for path in files:
-            assert path.stat().st_mode & 0o777 == 0o600, path.name
-            path.chmod(0o644)
-        (run_dir / "new-entry.txt").write_text("")
-        assert refresh_run_dir_denials(run_dir, files)
-        for path in files:
-            assert path.stat().st_mode & 0o777 == 0o600, path.name
-
-    @pytest.mark.parametrize("kind", ["codex", "opencode"])
-    def test_another_agent_cli_carries_nothing(self, tmp_path, agent_cli_homes, kind):
-        """Codex and OpenCode read no Claude Code settings file, so the
-        user's Claude Code keys are not copied to disk for them."""
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        render_into(tmp_path, TARGET, agent_cli_kind=kind)
-        for path in sorted((tmp_path / "run").glob("settings*.json")):
-            settings = json.loads(path.read_text())
-            for key in USER_MODEL_ACCESS_KEYS:
-                assert key not in settings, (path.name, key)
-
-    def test_no_user_settings_renders_as_before(self, tmp_path):
-        render_into(tmp_path, TARGET)
-        settings = json.loads((tmp_path / "run" / "settings.json").read_text())
-        for key in USER_MODEL_ACCESS_KEYS:
-            assert key not in settings
-
-    def test_the_cli_check_gets_them_in_a_file_of_its_own(
-        self, tmp_path, agent_cli_homes
-    ):
-        """The check runs before the run directory exists, with no run
-        settings file."""
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        dispatcher, _ = make_dispatcher([])
-        argv = dispatcher._cli_check_argv(tmp_path, "cli-check")
-        path = Path(argv[argv.index("--settings") + 1])
-        assert path.parent == tmp_path
-        check = json.loads(path.read_text())
-        assert check.pop("claudeMdExcludes") == claude_md_excludes(AGENTS_DIR)
-        assert check == self.CARRIED
-        assert path.stat().st_mode & 0o777 == 0o600
-        assert argv[argv.index("--setting-sources") + 1] == "project"
-
-    def test_the_cli_check_without_user_settings_gets_the_excludes(self, tmp_path):
-        """The check reads no memory file that a loop session does not read:
-        a personal `CLAUDE.md` can change its answer."""
-        dispatcher, _ = make_dispatcher([])
-        argv = dispatcher._cli_check_argv(tmp_path, "cli-check")
-        path = Path(argv[argv.index("--settings") + 1])
-        assert json.loads(path.read_text()) == {
-            "claudeMdExcludes": claude_md_excludes(AGENTS_DIR)
-        }
-
-    def test_the_cli_checks_file_is_the_last_settings(self, tmp_path, agent_cli_homes):
-        """Claude Code reads only the last `--settings`. The check's file is
-        last, as the run's file is in a loop session. (`parse_agent_cli`
-        refuses a `--settings` in `--agent-cli`; the dispatcher is given one
-        here directly.)"""
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        dispatcher, _ = make_dispatcher(
-            [], cli_options=["--settings", "/somewhere/own.json"]
-        )
-        argv = dispatcher._cli_check_argv(tmp_path, "cli-check")
-        last = max(i for i, a in enumerate(argv) if a == "--settings")
-        assert argv[last + 1] == str(tmp_path / "settings.json")
-        check = json.loads((tmp_path / "settings.json").read_text())
-        assert check["env"] == self.CARRIED["env"]
-
-    def test_a_wired_cli_check_uses_the_runs_settings(self, tmp_path, agent_cli_homes):
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        dispatcher, _ = make_wired_dispatcher(tmp_path, [])
-        folder = tmp_path / "check"
-        folder.mkdir()
-        argv = dispatcher._cli_check_argv(folder, "cli-check")
-        assert argv.count("--settings") == 1
-        assert argv[argv.index("--settings") + 1] == str(
-            tmp_path / "run" / "settings.json"
-        )
-        assert list(folder.iterdir()) == []
-
-    async def test_the_cli_checks_file_is_deleted_after_the_check(
-        self, agent_cli_homes
-    ):
-        self._write_user_settings(agent_cli_homes / ".claude", self.USER_SETTINGS)
-        answer = json.dumps(
-            {"session_id": "s", "result": CLI_CHECK_WORD, "total_cost_usd": 0.0}
-        )
-        dispatcher, runner = make_dispatcher([ok_proc(answer)])
-        await dispatcher.check_cli("claude -p")
-        (call,) = runner.calls
-        path = Path(call.argv[call.argv.index("--settings") + 1])
-        assert not path.exists()
 
 
 def glob_matches(pattern: str, path: Path) -> bool:
@@ -2720,12 +1804,3 @@ class TestTheUsersMemoryFiles:
         assert len(excludes) == len(set(excludes))
         self._assert_the_runs_own_files_load(excludes, link / agents.name)
         self._assert_the_runs_own_files_load(excludes, agents.resolve())
-
-    def test_every_rendered_settings_file_names_them(self, tmp_path):
-        render_into(tmp_path, TARGET)
-        agents = StatePaths(tmp_path / "state").agents / "claude"
-        expected = claude_md_excludes(agents)
-        assert excluded(expected, Path.home() / ".claude" / "CLAUDE.md")
-        for path in sorted((tmp_path / "run").glob("settings*.json")):
-            settings = json.loads(path.read_text())
-            assert settings["claudeMdExcludes"] == expected, path.name

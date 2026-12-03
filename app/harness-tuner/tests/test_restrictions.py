@@ -6,19 +6,16 @@ Every model, provider and tool id here is invented."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 import pytest
 from fake_dispatcher import ok
-from test_gateway import _gateway, _run
 from test_model_preflight import BASE, LARGE, SMALL, _ctx
 from test_orchestrator import seed_active_eval, seed_baseline
 
 from conftest import make_plan
 from kiln_harness_tuner import cli
-from kiln_harness_tuner.gateway import ops as gw
-from kiln_harness_tuner.gateway.server import load_policy
+from kiln_harness_tuner.cli import load_model_policy
 from kiln_harness_tuner.model_catalog import Catalog, CatalogModel, Source
 from kiln_harness_tuner.model_policy import (
     ModelPolicy,
@@ -325,7 +322,7 @@ def test_a_policy_file_gets_the_restrictions_added(tmp_path):
     assert [rule.name for rule in rules] == ["providers"]
     # The copy in the run directory is what the gateway loads.
     (tmp_path / "model_policy.json").write_text(text)
-    gateway = load_policy(tmp_path)
+    gateway = load_model_policy(str(tmp_path / "model_policy.json"))
     assert gateway is not None
     assert gateway.refusal("groq", "closed_one") is not None
 
@@ -373,7 +370,7 @@ async def test_keep_pins_the_baseline_inside_the_restrictions(tmp_path):
     assert ctx.model_policy is not None
     assert ctx.model_policy.refusal(*BASE) is None
     assert ctx.model_policy.refusal(*SMALL) is not None
-    gateway = load_policy(tmp_path)
+    gateway = load_model_policy(str(tmp_path / "model_policy.json"))
     assert gateway is not None and gateway.restrictions
 
 
@@ -399,7 +396,7 @@ async def test_keep_with_an_unreadable_baseline_still_enforces_the_restrictions(
     assert ctx.model_policy is not None
     assert ctx.model_policy.refusal(*SMALL) is None
     assert ctx.model_policy.refusal(*LARGE) is not None
-    assert load_policy(tmp_path) is not None
+    assert load_model_policy(str(tmp_path / "model_policy.json")) is not None
     # Nothing is pinned, so the planner still gets the baseline's model
     # alone, as without a restriction.
     assert ctx.keep_unpinned
@@ -478,207 +475,8 @@ def _create_routes(gateway, kiln, *parent_tools: str) -> dict:
     return {"derived_from_ids": [PARENT_RC]}
 
 
-def _locked_gateway(tmp_path, routes=None, lock: ToolLock | None = None):
-    gateway, kiln = _gateway(tmp_path, routes or {})
-    gateway.s.tool_lock = lock or ToolLock((LOCKED,), frozenset({OLD_WRAPPER}))
-    return gateway, kiln
-
-
-class TestTheGatewayEnforcesTheToolLock:
-    def test_a_run_config_that_drops_a_locked_tool_is_refused(self, tmp_path):
-        gateway, kiln = _locked_gateway(tmp_path)
-        with pytest.raises(gw.GatewayError, match="drop or replace"):
-            _run(gateway, "create_run_config", name="n", run_config_properties=_props())
-        with pytest.raises(gw.GatewayError, match="drop or replace"):
-            _run(
-                gateway,
-                "create_run_config",
-                name="n",
-                run_config_properties=_props("kiln_tool::code::other"),
-            )
-        assert kiln.calls == []
-
-    def test_a_run_config_that_wraps_a_locked_tool_is_refused(self, tmp_path):
-        tool = f"/api/projects/{gateway_project()}/code_tools/424242000002"
-        gateway, kiln = _locked_gateway(
-            tmp_path,
-            {("GET", tool): {"id": "424242000002", "tool_allowlist": [LOCKED]}},
-        )
-        with pytest.raises(gw.GatewayError, match="may not wrap"):
-            _run(
-                gateway,
-                "create_run_config",
-                name="n",
-                run_config_properties=_props(LOCKED, WRAPPER),
-            )
-        assert [call[0] for call in kiln.calls] == ["GET"]
-
-    def test_a_run_config_that_keeps_the_tool_is_created(self, tmp_path):
-        project = gateway_project()
-        base = f"/api/projects/{project}/tasks"
-        gateway, kiln = _locked_gateway(tmp_path)
-        tool = f"/api/projects/{project}/code_tools/424242000002"
-        kiln.routes[("GET", tool)] = {"id": "424242000002", "tool_allowlist": []}
-        post = next(iter({f"{gateway.s.base}/run_configs"}))
-        assert post.startswith(base)
-        kiln.routes[("POST", post)] = {"id": "424242000009", "name": "n"}
-        old = f"/api/projects/{project}/code_tools/424242000003"
-        kiln.routes[("GET", old)] = {"id": "424242000003", "tool_allowlist": [LOCKED]}
-        provenance = _create_routes(gateway, kiln, LOCKED, OLD_WRAPPER)
-        view = _run(
-            gateway,
-            "create_run_config",
-            name="n",
-            run_config_properties=_props(LOCKED, WRAPPER, OLD_WRAPPER),
-            provenance=provenance,
-        )
-        assert view["id"] == "424242000009"
-        calls = [(c[0], c[1]) for c in kiln.calls]
-        # The lock check reads the new code tool only. The baseline's own
-        # wrapper stays attached, and the lock does not read it again: the
-        # next read is the parent's.
-        assert calls[:2] == [("GET", tool), ("GET", f"{gateway.s.base}/run_configs")]
-        assert calls[-1] == ("POST", post)
-
-    def test_a_code_tool_that_calls_a_locked_tool_is_refused(self, tmp_path):
-        gateway, kiln = _locked_gateway(tmp_path)
-        with pytest.raises(gw.GatewayError, match="may not wrap"):
-            _run(
-                gateway,
-                "create_code_tool",
-                name="wrapper",
-                tool_function_name="search_short",
-                tool_description="search, shorter",
-                parameters_schema={"type": "object", "properties": {}},
-                code="def search_short():\n    return ''\n",
-                tool_allowlist=[LOCKED],
-            )
-        assert kiln.calls == []
-
-    def test_a_locked_code_tool_or_skill_is_not_archived(self, tmp_path):
-        lock = ToolLock(
-            ("kiln_tool::code::424242000004", "kiln_tool::skill::424242000005")
-        )
-        gateway, kiln = _locked_gateway(tmp_path, lock=lock)
-        with pytest.raises(gw.GatewayError, match="may not be archived"):
-            _run(gateway, "archive_code_tool", id="424242000004")
-        with pytest.raises(gw.GatewayError, match="may not be archived"):
-            _run(gateway, "archive_skill", id="424242000005")
-        assert kiln.calls == []
-
-    def test_a_sub_agent_that_calls_a_locked_tool_is_refused(self, tmp_path):
-        """A sub-agent is a wrapper too: the subject would reach the locked
-        tool through it. The create is refused before its first write."""
-        gateway, kiln = _locked_gateway(tmp_path)
-        props = {**_props(LOCKED), "structured_output_mode": "json_schema"}
-        with pytest.raises(gw.GatewayError, match="a sub-agent may not call"):
-            _run(
-                gateway,
-                "create_sub_agent",
-                name="searcher",
-                tool_name="search_for_me",
-                tool_description="Search for the answer.",
-                instruction="Search, then answer.",
-                run_config_properties=props,
-            )
-        assert kiln.calls == []
-
-    def test_a_new_sub_agent_that_wraps_a_locked_tool_is_not_attached(self, tmp_path):
-        """The parent keeps the locked tool. A new `kiln_task::` tool whose
-        sub-agent calls it, through a code tool here, is refused. One that
-        the baseline attached at the start is not new."""
-        project = gateway_project()
-        server = "424242000020"
-        routes = {
-            ("GET", f"/api/projects/{project}/tool_servers/{server}/config"): {
-                "id": server,
-                "type": "kiln_task",
-                "properties": {"task_id": "424242000021", "run_config_id": "rc_s"},
-            },
-            ("GET", f"/api/projects/{project}/tasks/424242000021/run_configs"): [
-                {"id": "rc_s", "run_config_properties": _props(WRAPPER)}
-            ],
-            ("GET", f"/api/projects/{project}/code_tools/424242000002"): {
-                "id": "424242000002",
-                "tool_allowlist": [LOCKED],
-            },
-        }
-        tool = f"kiln_task::{server}"
-        gateway, _kiln = _locked_gateway(tmp_path, routes)
-        with pytest.raises(gw.GatewayError, match=f"sub-agent tool {tool}"):
-            _run(
-                gateway,
-                "create_run_config",
-                name="n",
-                run_config_properties=_props(LOCKED, tool),
-            )
-        from kiln_harness_tuner.sub_agents import sub_agent_lock_refusal
-
-        old = ToolLock((LOCKED,), frozenset({tool}))
-        refused = sub_agent_lock_refusal(gateway.call, project, old, [LOCKED, tool])
-        assert asyncio.run(refused) is None
-
-    def test_an_unreadable_lock_refuses_every_run_config(self, tmp_path):
-        (tmp_path / RESTRICTIONS_FILE).write_text("{bad")
-        gateway, kiln = _locked_gateway(tmp_path, lock=load_tool_lock(tmp_path))
-        with pytest.raises(gw.GatewayError, match="unreadable"):
-            _run(
-                gateway,
-                "create_run_config",
-                name="n",
-                run_config_properties=_props(LOCKED),
-            )
-        assert kiln.calls == []
-
-    def test_a_judge_on_a_refused_provider_is_refused(self, tmp_path):
-        gateway, kiln = _gateway(
-            tmp_path,
-            {},
-            role="eval_build",
-            policy=policy_of(Restrictions(providers=("openai",))),
-        )
-        with pytest.raises(gw.GatewayError, match="judge provider groq"):
-            _run(
-                gateway,
-                "test_judge",
-                eval_id="e1",
-                properties={"type": "llm_judge", "model_provider": "groq"},
-                final_message="an answer",
-            )
-        assert kiln.calls == []
-
-    def test_a_train_eval_on_a_refused_provider_is_refused(self, tmp_path):
-        gateway, kiln = _gateway(
-            tmp_path,
-            {},
-            role="eval_build",
-            policy=policy_of(Restrictions(providers=("openai",))),
-        )
-        groq = {**_props(), "model_provider_name": "groq"}
-        kiln.routes[("GET", f"{gateway.s.base}/run_configs")] = [
-            {"id": "424242000008", "run_config_properties": groq}
-        ]
-        with pytest.raises(gw.GatewayError, match="only these providers"):
-            _run(gateway, "run_train_eval", eval_id="e1", run_config_id="424242000008")
-        assert all(call[0] == "GET" for call in kiln.calls)
-
-    def test_no_lock_checks_nothing(self, tmp_path):
-        gateway, kiln = _gateway(tmp_path, {})
-        kiln.routes[("POST", f"{gateway.s.base}/run_configs")] = {"id": "424242000009"}
-        provenance = _create_routes(gateway, kiln)
-        _run(
-            gateway,
-            "create_run_config",
-            name="n",
-            run_config_properties=_props(),
-            provenance=provenance,
-        )
-        assert kiln.calls[-1][0] == "POST"
-        assert not [call for call in kiln.calls if "/code_tools/" in call[1]]
-
-
 def gateway_project() -> str:
-    from test_gateway import PROJECT
+    from native_helper_fixtures import PROJECT
 
     return PROJECT
 

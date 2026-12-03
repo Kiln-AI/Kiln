@@ -21,25 +21,11 @@ from kiln_harness_tuner.schemas import (
     AgentResult,
     BaselineRef,
     ErrorInfo,
-    EvalBuildReport,
     RcBuildResult,
     Usage,
 )
 
 BASELINE = BaselineRef(rc_id="rc_base")
-
-
-def eval_report(reproduced: bool = True, reason: str | None = None) -> EvalBuildReport:
-    return EvalBuildReport(
-        eval_id="eval_1",
-        eval_config_id="ec_1",
-        eval_type="llm_judge",
-        case_count=20,
-        reproduced=reproduced,
-        not_reproduced_reason=reason,
-        baseline_headline="62% pass",
-        priority="p1",
-    )
 
 
 def seed_measurement(kiln, candidate_rc: str = "rc_new") -> None:
@@ -79,73 +65,10 @@ async def test_with_eval_building_off_the_eval_build_boundary_refuses(item):
 
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
-    assert outcome.status == "failed_infra"
-    assert "eval building is off" in outcome.infra_error.detail
+    assert outcome.status == "abandoned"
     assert ctx.dispatch.calls == []
     assert ctx.kiln.memories == memories_before
     assert [f["state"] for k, f in ctx.log.events if k == "item_state"] == []
-
-
-async def test_eval_only_success_completes_with_no_result():
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    ctx.dispatch.queue("eval_build", ok(eval_report()))
-    outcome = await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-    assert outcome.status == "completed"
-    assert outcome.result is None
-    assert outcome.rc_id is None
-    # The durable eval↔issue link landed on the issue record.
-    assert ctx.kiln.memories["issue_1"]["content"] == (
-        "- eval: eval_1 (built 07-22, reproduced)"
-    )
-    # The eval-build boundary: issue id + baseline ONLY.
-    (req,) = ctx.dispatch.calls_to("eval_build")
-    assert req.model_dump() == {
-        "issue_memory_id": "issue_1",
-        "baseline": BASELINE.model_dump(),
-    }
-
-
-async def test_eval_only_link_on_a_wrong_kind_id_fails_the_item_not_the_wave():
-    # The planner named an experiment record as the issue. The eval build
-    # runs and is paid for; the eval↔issue link then refuses (RecordKindError),
-    # and that ends the ITEM as failed_infra — the same handling as the
-    # not-reproduced branch of the same fork — never the wave.
-    ctx = make_ctx(eval_building=True)
-    ctx.kiln.add_memory(
-        "EXP 0722-w0-1 (prompt): not an issue — RUNNING",
-        "task::t1",
-        ["experiment"],
-        memory_id="issue_1",
-    )
-    before = dict(ctx.kiln.memories["issue_1"])
-    ctx.dispatch.queue("eval_build", ok(eval_report()))
-    outcome = await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-    assert outcome.status == "failed_infra"
-    assert outcome.infra_error is not None
-    assert "not tagged `issue`" in outcome.infra_error.detail
-    assert ctx.kiln.memories["issue_1"] == before  # nothing written
-
-
-async def test_eval_only_not_reproduced_writes_wont_fix():
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    ctx.dispatch.queue(
-        "eval_build", ok(eval_report(reproduced=False, reason="cannot repro on n=12"))
-    )
-    outcome = await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-    assert outcome.status == "skipped_not_reproduced"
-    record = ctx.kiln.memories["issue_1"]
-    assert record["overview"] == "WONT_FIX: the client drops 429 retries"
-    assert "cannot repro on n=12" in record["content"]
-
-
-async def test_eval_only_infra_failure():
-    ctx = make_ctx(eval_building=True)
-    ctx.dispatch.queue("eval_build", *([infra("rate_limit")] * 4))
-    outcome = await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-    assert outcome.status == "failed_infra"
-    assert outcome.infra_error.error_class == "rate_limit"
 
 
 # ---- FixWork ----
@@ -171,39 +94,6 @@ async def test_fix_happy_path_records_verdict():
     assert req.experiment_memory_id == outcome.experiment_memory_id
     assert req.bundle.per_eval[0].compared_to == "parent"
     assert req.bundle.per_eval[0].split == "train"
-
-
-async def test_fix_needs_eval_fills_eval_id_and_links():
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    seed_measurement(ctx.kiln)
-    ctx.dispatch.queue("eval_build", ok(eval_report()))
-    ctx.dispatch.queue(
-        "create_experiment_rc", ok(RcBuildResult(rc_id="rc_new", build_notes=""))
-    )
-    ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
-    item = fix_item(needs_eval=True, eval_id=None)
-    outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
-    assert outcome.status == "completed"
-    assert item.work.eval_id == "eval_1"  # filled from the build report
-    assert (
-        "- eval: eval_1 (built 07-22, reproduced)"
-        in (ctx.kiln.memories["issue_1"]["content"])
-    )
-
-
-async def test_fix_needs_eval_not_reproduced_skips_before_building():
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    ctx.dispatch.queue(
-        "eval_build", ok(eval_report(reproduced=False, reason="not seen"))
-    )
-    outcome = await execute_plan_item(
-        ctx, fix_item(needs_eval=True, eval_id=None), BASELINE, ["rc_base"], 1
-    )
-    assert outcome.status == "skipped_not_reproduced"
-    assert ctx.dispatch.calls_to("create_experiment_rc") == []
-    assert ctx.kiln.memories["issue_1"]["overview"].startswith("WONT_FIX: ")
 
 
 async def test_rc_build_infra_stamps_memory_failed():
@@ -320,22 +210,6 @@ async def test_happy_path_emits_state_spend_and_outcome_events():
     # "replace running status with finding").
     outcomes = [f["outcome"] for k, f in ctx.log.events if k == "item_outcome"]
     assert outcomes == [outcome]
-
-
-async def test_eval_only_emits_building_eval_and_outcome_events():
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    ctx.dispatch.queue("eval_build", ok(eval_report(), cost_usd=2.0, tokens=700))
-    await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-    kinds = [k for k, _ in ctx.log.events]
-    assert kinds == ["item_state", "spend", "item_outcome"]
-    assert ctx.log.events[0][1] == {"item_id": "w1-1", "state": "building_eval"}
-    assert ctx.log.events[1][1] == {
-        "item_id": "w1-1",
-        "source": "eval_build",
-        "lane": "subscription_equivalent",
-        "tokens": 700,  # the CLI's $2.00 is not booked
-    }
 
 
 async def test_infra_failure_still_emits_item_outcome():
@@ -821,52 +695,6 @@ async def test_a_score_measured_on_one_row_never_closes_the_issue():
     assert ctx.kiln.memories["issue_1"]["overview"].startswith("UNMEASURED: ")
 
 
-async def test_an_eval_build_never_reopens_a_closed_issue():
-    # The loop's OTHER WONT_FIX: writer, through the eval_only lane: an
-    # agent that cannot reproduce a FIXED: issue must not relabel the fix as
-    # a decision. Both mark_wont_fix call sites sit before open_experiment,
-    # so the refusal is a plain failed_infra with nothing written.
-    ctx = make_ctx(eval_building=True)
-    ctx.kiln.add_memory(
-        "FIXED: the client drops 429 retries",
-        "task::t1",
-        ["issue"],
-        content="- fixed 07-20 by rc_207, EXP 0720-w3-1",
-        memory_id="issue_1",
-    )
-    ctx.dispatch.queue("eval_build", ok(eval_report(reproduced=False, reason="gone")))
-
-    outcome = await execute_plan_item(ctx, eval_only_item(), BASELINE, ["rc_base"], 1)
-
-    assert outcome.status == "failed_infra"
-    assert "already fixed" in outcome.infra_error.detail
-    assert ctx.kiln.memory_patches == []
-    record = ctx.kiln.memories["issue_1"]
-    assert record["overview"] == "FIXED: the client drops 429 retries"
-    assert record["content"] == "- fixed 07-20 by rc_207, EXP 0720-w3-1"
-
-
-async def test_a_fix_items_eval_build_never_reopens_a_closed_issue():
-    ctx = make_ctx(eval_building=True)
-    ctx.kiln.add_memory(
-        "WONT_FIX: the client drops 429 retries",
-        "task::t1",
-        ["issue"],
-        memory_id="issue_1",
-    )
-    ctx.dispatch.queue("eval_build", ok(eval_report(reproduced=False, reason="gone")))
-
-    outcome = await execute_plan_item(
-        ctx, fix_item(needs_eval=True, eval_id=None), BASELINE, ["rc_base"], 1
-    )
-
-    assert outcome.status == "failed_infra"
-    assert "already wont_fix" in outcome.infra_error.detail
-    # Refused before open_experiment — no experiment memory, no rc build.
-    assert ctx.kiln.memory_posts == []
-    assert ctx.dispatch.calls_to("create_experiment_rc") == []
-
-
 async def test_a_capped_results_read_never_closes_the_issue():
     # The fourth denominator: a CLEAN job ("succeeded", 0 errors) whose
     # progress total outruns what the results route returns. health.clean
@@ -925,6 +753,7 @@ async def test_fix_item_reuses_an_existing_rc_without_a_build():
     item.work.existing_rc_id = "rc_old"
     ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
 
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_old")
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "completed"
@@ -1019,40 +848,6 @@ async def test_remeasure_failure_is_infra_and_names_the_hole():
     assert outcome.status == "failed_infra"
     assert outcome.rc_id == "rc_old"
     assert ctx.kiln.memory_posts == []  # nothing written — retryable for free
-
-
-async def test_commissioned_eval_joins_the_evaluation_target():
-    # An item that commissions its own eval must MEASURE it: the eval does
-    # not exist at plan time, so it must still enter evaluation_target.
-    ctx = make_ctx(eval_building=True)
-    seed_issue(ctx.kiln)
-    seed_measurement(ctx.kiln)  # eval_1 parent stored + candidate pending
-    kiln = ctx.kiln
-    kiln.evals["eval_2"] = make_eval("eval_2", "ec_2")
-    kiln.results[("eval_2", "rc_base", "train")] = [make_run("item_1", accuracy=0.0)]
-    kiln.pending[("eval_2", "rc_new", "train")] = [make_run("item_1", accuracy=1.0)]
-    commissioned = EvalBuildReport(
-        eval_id="eval_2",
-        eval_config_id="ec_2",
-        eval_type="llm_judge",
-        case_count=5,
-        reproduced=True,
-        baseline_headline="40% pass",
-        priority="p1",
-    )
-    ctx.dispatch.queue("eval_build", ok(commissioned))
-    ctx.dispatch.queue(
-        "create_experiment_rc", ok(RcBuildResult(rc_id="rc_new", build_notes=""))
-    )
-    ctx.dispatch.queue("analyze_experiment_results", ok(make_result()))
-    item = fix_item(needs_eval=True, eval_id=None)
-
-    outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
-
-    assert outcome.status == "completed"
-    assert [t.eval_id for t in item.evaluation_target] == ["eval_1", "eval_2"]
-    train_jobs = {j for j in kiln.job_invocations if j[2] == "train"}
-    assert ("eval_2", "rc_new", "train") in train_jobs  # actually measured
 
 
 async def test_analyzer_success_is_vetoed_by_the_code_rule_on_a_flat_delta():

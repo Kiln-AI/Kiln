@@ -20,14 +20,13 @@ for is not a restriction, so each answer has a place where code refuses:
   (`NO_ZERO_RETENTION`), and so
   does the start for a baseline, a judge or a simulated user.
 - **Tools that must not change** (`--lock-tool`): the tool lock
-  (`ToolLock`), in the gateway's `create_run_config`, `create_code_tool`
-  and archive operations, and in the loop before a run config is measured
+  (`ToolLock`), in the trusted loop before a run config is measured
   or promoted.
 
 The model restrictions are written into the run's `model_policy.json` as
 `restrictions`, which the policy checks before its own rules, so an exception
 in a policy file never passes one. The tool lock is the run's
-`restrictions.json`, which each gateway process reads.
+`restrictions.json`, which records the lock and flags for this run.
 
 What code cannot check is said, not hidden (`Restrictions.limits`): the
 summary of the start shows it, and so does the planner's input.
@@ -320,8 +319,7 @@ def _families(excluded: Sequence[str], statement: str, catalog: Catalog) -> Rest
 
 @dataclass(frozen=True)
 class ToolLock:
-    """The tools that must not change, as the gateway and the loop check
-    them. A candidate breaks the lock when it:
+    """The tools that must not change, as enforced before measurement and promotion. A candidate breaks the lock when it:
 
     - **drops or replaces** a locked tool: its run config does not list the
       tool id;

@@ -190,6 +190,10 @@ def applied_verdict(
 # ---- the render check ----
 
 
+class MultiTurnTransformError(RuntimeError):
+    """A saved candidate changed the input transform on a multi-turn task."""
+
+
 class RenderUnavailable(RuntimeError):
     """The installed `kiln-ai` library cannot render this template."""
 

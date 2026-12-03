@@ -1,6 +1,6 @@
 ---
 name: rag_build
-description: Assess an existing eligible retrieval configuration.
+description: Assess or build a retrieval configuration.
 ---
 
 # Retrieval configurations
@@ -11,6 +11,6 @@ Read `references/levers/rag.md`. Use `references/knowledge/api_docs/get_api_proj
 
 ## Limits
 
-Use only existing eligible configurations and tools. The role cannot create, index or archive RAG stages, change document tags or read held-out content. If a proposed fix needs indexing, report what the owner would need to index and how to measure the result.
+Use `references/client_guidance/harness_tuner/recipes/build_workflows.md` to inspect the available components, build and index a configuration, and archive a configuration created during this run. Keep the same train inputs for the comparison.
 
 Read `references/knowledge/train_val_test.md` before inspecting eval evidence.

@@ -54,8 +54,6 @@ openapi2skill = { git = "https://github.com/scosman/openapi2skill", rev = "c7c2c
 src = [".", "src", "app/harness-tuner/src"]
 exclude = [
     ".worktrees",
-    "app/harness-tuner/src/kiln_harness_tuner/agent_files/skills",
-    "app/harness-tuner/.agents/skills",
     # Automatically generated code, so we don't lint it
     "app/desktop/studio_server/api_client/kiln_ai_server_client",
 ]
@@ -64,7 +62,7 @@ exclude = [
 "app/harness-tuner/**" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ty.src]
-exclude = ["app/harness-tuner/src/kiln_harness_tuner/agent_files/**", ".worktrees", "**/test_*.py", "app/desktop/build/**", "app/web_ui/**", "**/.venv", "**/kiln_ai_server_client/**"]
+exclude = [".worktrees", "**/test_*.py", "app/desktop/build/**", "app/web_ui/**", "**/.venv", "**/kiln_ai_server_client/**"]
 
 [tool.ty.environment]
 extra-paths = ["./libs/core/typings"]

@@ -29,9 +29,7 @@ from conftest import (
 )
 from kiln_harness_tuner.analysis import MeasurementFailed
 from kiln_harness_tuner.estimate import FAIL, PASS, Estimate, Judged
-from kiln_harness_tuner.gateway.ops import MEMORY_FILE
 from kiln_harness_tuner.measure import BLOCK_DISC, Measured, arm_estimates, chunk_counts
-from kiln_harness_tuner.memory_feed import MemoryFeed
 from kiln_harness_tuner.orchestrator import orchestrate
 from kiln_harness_tuner.schemas import (
     BatchPlan,
@@ -68,20 +66,6 @@ def events(ctx, kind: str) -> list[dict]:
 
 def kinds(ctx) -> list[str]:
     return [k for k, _fields in ctx.log.events]
-
-
-def memory_line(**fields) -> str:
-    row = {
-        "ts": "2026-11-10T14:00:00",
-        "op": "create",
-        "id": "424242500001",
-        "role": "batch_plan",
-        "scope": "project",
-        "tags": ["lesson"],
-        "overview": "LESSON: name the skill to make it read",
-        **fields,
-    }
-    return json.dumps(row) + "\n"
 
 
 async def quality_run(tmp_path: Path):
@@ -448,65 +432,6 @@ async def test_open_questions_after_a_rescreen(tmp_path):
 # ------------------------------------------------ change 7: memory lines
 
 
-def test_the_feed_forwards_each_complete_line_once(tmp_path):
-    path = tmp_path / MEMORY_FILE
-    feed = MemoryFeed(path)
-    log = RecordingLog()
-    assert feed.forward(log, "batch_plan-w1") == 0  # no file yet
-    first = memory_line()
-    second = memory_line(
-        op="update", id="424242500002", tags=["dead_end"], overview="DEAD END: x"
-    )
-    third = memory_line(id="424242500003", tags=[], overview="OPEN: is a quote a link?")
-    # A gateway can be in the middle of its append.
-    path.write_text(first + second + third[:20])
-    assert feed.forward(log, "batch_plan-w1") == 2
-    assert feed.forward(log, "create_experiment_rc-w1-1") == 0
-    with path.open("a") as f:
-        f.write(third[20:])
-    assert feed.forward(log, "exit") == 1
-    assert [k for k, _f in log.events] == ["memory_written"] * 3
-    rows = [fields for _k, fields in log.events]
-    assert rows[0] == {
-        "id": "424242500001",
-        "op": "create",
-        "role": "batch_plan",
-        "scope": "project",
-        "tags": ["lesson"],
-        "overview": "LESSON: name the skill to make it read",
-        "record_kind": "lesson",
-        "written_at": "2026-11-10T14:00:00",
-        "forwarded_by": "batch_plan-w1",
-    }
-    assert [r["record_kind"] for r in rows] == ["lesson", "dead_end", "constraint"]
-    assert [r["forwarded_by"] for r in rows] == ["batch_plan-w1"] * 2 + ["exit"]
-
-
-def test_the_feed_skips_a_line_that_is_not_a_record(tmp_path, caplog):
-    path = tmp_path / MEMORY_FILE
-    path.write_text("not json\n[1, 2]\n" + memory_line(tags="lesson"))
-    log = RecordingLog()
-    assert MemoryFeed(path).forward(log, "s") == 1
-    (fields,) = [f for _k, f in log.events]
-    assert (fields["tags"], fields["record_kind"]) == ([], "other")
-    assert caplog.text.count("skipped a line that is not a record") == 2
-
-
-async def test_pending_memory_lines_go_out_just_before_the_first_exit(tmp_path):
-    ctx = make_ctx()
-    seed_baseline(ctx.kiln)
-    seed_active_eval(ctx.kiln)
-    ctx.dispatch.queue("batch_plan", ok(make_plan(loop_exit="done")))
-    path = tmp_path / MEMORY_FILE
-    path.write_text(memory_line())
-    ctx.memory_feed = MemoryFeed(path)
-    await orchestrate(ctx, "", timeout_mins=180)
-    (written,) = events(ctx, "memory_written")
-    assert written["forwarded_by"] == "exit"
-    order = kinds(ctx)
-    assert order.index("memory_written") == order.index("exit") - 1
-
-
 # ------------------------------------------------- the plain path
 
 
@@ -552,9 +477,9 @@ async def test_the_plain_path_prints_the_same_with_and_without_the_new_data(
         ok(make_plan(fix_item("w1-1"), open_questions=[QUESTION])),
         ok(make_plan(loop_exit="done")),
     )
-    path = tmp_path / MEMORY_FILE
-    path.write_text(memory_line())
-    ctx.memory_feed = MemoryFeed(path)
+    ctx.log.event(
+        "memory_written", role="batch_plan", overview="Issue recorded", tags=["issue"]
+    )
     await orchestrate(ctx, "go fast", timeout_mins=180)
     assert NEW_KINDS <= set(kinds(ctx))  # every new kind is in the replay
     text, status = _plain(ctx.log.events)

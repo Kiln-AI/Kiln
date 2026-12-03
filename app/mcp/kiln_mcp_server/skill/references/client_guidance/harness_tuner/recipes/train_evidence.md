@@ -5,6 +5,8 @@ description: Read eval definitions, failure cards, train items and subject drive
 
 # Train evidence
 
+For planning and experiment analysis, `prior_failure_notes` in the run context contains up to 24 previously recorded observations on source rows that remain visible in the frozen train set. Each note identifies the eval, item and run configuration where it was observed. Check that configuration’s train evidence before applying a note to a different candidate. Blind baseline review does not receive this history.
+
 ### Failure cards
 
 Build a comparison from the assigned eval, current judge and baseline or candidate. Read `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id.md`, then `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` with `split=train`. For each selected row record the train item ID (`eval_run.eval_input_id` or `eval_run.dataset_id`), scores, output and decision visible in the trace. Read the expected answer for an eligible EvalInput using `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_inputs_eval_input_id.md`. For a dataset-backed item use its authorized task-run data and ratings. Record missing labels explicitly.

@@ -156,7 +156,7 @@ uv run harness-tuner --help
 The last command prints the usage block. A failure here is almost always
 section 1: an interpreter below the floor, or `uv` not on `PATH`.
 
-Gateway runs load bundled agent files from the tuner package. For a Kiln MCP comparison, start the local Kiln development server. The agents then read their role files from Kiln with `kiln_skill`. See [Compare the gateway and Kiln MCP](agent-cli.md#compare-the-gateway-and-kiln-mcp) for setup and verification.
+Agents read their procedures from the local Kiln MCP server through `kiln_skill`.
 
 ## 3. A running Kiln studio server
 
@@ -170,21 +170,7 @@ folder of the project that the server has open. The loop defaults to
 into every agent's MCP configuration, so the orchestrator and its agents always
 agree.
 
-The Kiln workspace includes the studio server. Start it from the repository root with `make dev`, or download the Kiln desktop app from [kiln.app](https://kiln.app). The published `kiln-ai` package also lists the project links:
-
-```
-uvx --from harness-tuner python -c "from importlib.metadata import metadata; \
-print('\n'.join(metadata('kiln-ai').get_all('Project-URL')))"
-```
-
-```
-Homepage, https://kiln.app
-Repository, https://github.com/Kiln-AI/kiln
-Documentation, https://kiln-ai.github.io/Kiln/kiln_core_docs/kiln_ai.html
-Issues, https://github.com/Kiln-AI/kiln/issues
-```
-
-Get Kiln from there and start it. A run needs a project with a task in it:
+The Kiln workspace includes the studio server. Start it from the repository root with `make dev`, or download the Kiln desktop app from [kiln.app](https://kiln.app). A run needs a project with a task in it:
 make one in Kiln, or let the tuner copy and import the demo project
 (`--demo-project`, or `m` when Kiln has no projects; see
 [Try the demo](#try-the-demo) below). You don't have to look the IDs up: when
@@ -192,9 +178,7 @@ make one in Kiln, or let the tuner copy and import the demo project
 Kiln has and asks ([your-own-task.md](your-own-task.md) section 5). Everything
 after this section assumes a server you can reach.
 
-**The minimum version is Kiln v1.3.** The loop uses three server APIs that
-Kiln v1.2 does not have: the memory API, the eval-job API and run-config
-provenance.
+Start the Kiln desktop version that supplies the tuner. The local server must expose the four tuner MCP roles.
 
 **Check.**
 
@@ -328,25 +312,7 @@ The later start-up checks — the project and the task, the readiness of the
 task ([your-own-task.md](your-own-task.md) sections 1 and 5) and the API keys
 (section 5 below) — show their problems the same way.
 
-**Inside a run**, the once-per-run pre-flight checks the server again, this
-time from where the agents stand: it dispatches one small agent session whose
-only job is to call the gateway's `ping` operation. A failure there is fatal,
-and its message names the rendered MCP config file, the host it is using, and
-this document.
-
-**If the server is older than v1.3**, `curl …/ping` passes, because `/ping`
-exists. The start-up check of Kiln's API list then stops the start with the
-`too old for the tuner` card above. The start goes past an old server only
-when that API list can't be read: the check warns and goes on. Then the agent
-CLI check and the gateway `ping` pre-flight each run one short agent session,
-and you pay for them. The first memory read of setup gets HTTP 404, and the
-run stops with exit status 1:
-
-```
-harness-tuner: GET /api/projects/<project-id>/memories -> HTTP 404: …
-```
-
-**Fix.** Upgrade Kiln to v1.3 or later, then run again.
+The preflight reads the procedures from the running Kiln desktop server. One session of the selected CLI must use its review role to read its procedure and call `GET /ping`. A missing role, unreadable procedure or unavailable CLI stops this check.
 
 ## 4. Claude Code, signed in
 
@@ -883,8 +849,6 @@ already there.
                                        configs
   traces/<project>/<task>/<run_id>/    the copied session transcripts
   reports/kiln-harness-tuner-<run_id>.md   the run reports
-  agents/<cli>/<version>/              the skills and instructions this
-                                       agent CLI's sessions read
   policies/picked-<date>-<time>.json   the model policies the guided
                                        start's Pick models writes
 ```
@@ -915,24 +879,7 @@ a stop (Ctrl-C, "Stop tuning" in the app, SIGTERM or SIGHUP) it prints
 `kiln-harness-tuner.log` holds the details. The run log also holds anything
 that was written to stdout or stderr while the app was open.
 
-**The agents folder.** Before its first session, a run checks
-`agents/<cli>/<version>/` against the package's agent files, for its own
-agent CLI and the installed version. It builds the folder when it is missing
-or different, and uses it as it is when it matches. A new version gets a new
-folder, so a live run on the old version is not disturbed. Old version
-folders are not deleted; each is about 2 MB. Claude Code sessions run in this
-folder. Codex and OpenCode sessions run in their own scratch folders, which
-link to it.
-
-**Refusals.** The run stops at start-up, before any agent session, with a
-`fix:` line:
-
-- when the state folder cannot be created or written;
-- when the state folder and the run's Kiln project overlap (one inside the
-  other): the agents may not read the project, and they must write in the
-  state folder;
-- when the package has no agent files (reinstall `harness-tuner`), or the
-  agents folder cannot be built.
+Each agent runs in a fresh private working directory. The role-scoped Kiln MCP server provides its skill and API access. The state folder must be writable and separate from the Kiln project.
 
 **The lock is per state folder.** Two runs on the same task with the same
 state folder cannot run at once. Two runs with different
@@ -946,9 +893,7 @@ move them out of the clone.
 ## Verify the whole install
 
 ```
-uv tool install harness-tuner
-harness-tuner --help
-kiln_api_mcp --help
+uv run harness-tuner --help
 curl -sS http://localhost:8757/ping
 claude auth status
 ```

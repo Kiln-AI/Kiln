@@ -66,11 +66,9 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from kiln_harness_tuner.kiln import KilnError
@@ -165,38 +163,7 @@ class ProjectSkills:
     archived: frozenset[str] = frozenset()
 
 
-def project_skills(project_path: str | Path) -> ProjectSkills:
-    """Every skill directory under the project's `skills/`: its name from
-    `skill.kiln`, else the directory's ` - <name>` part. Empty when the
-    directory cannot be listed."""
-    skills_dir = Path(project_path).expanduser() / "skills"
-    names: dict[str, str] = {}
-    archived: set[str] = set()
-    try:
-        children = sorted(skills_dir.iterdir()) if skills_dir.is_dir() else []
-    except OSError:
-        return ProjectSkills()
-    for child in children:
-        if not child.is_dir():
-            continue
-        skill_id, _, suffix = child.name.partition(" - ")
-        name = suffix
-        try:
-            sidecar = json.loads((child / "skill.kiln").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            sidecar = None
-        if isinstance(sidecar, dict) and isinstance(sidecar.get("name"), str):
-            name = sidecar["name"]
-        if skill_id and name:
-            names[skill_id] = name
-            if isinstance(sidecar, dict) and sidecar.get("is_archived") is True:
-                archived.add(name)
-    return ProjectSkills(names=names, archived=frozenset(archived))
-
-
 async def _project_skill_names(ctx: Ctx) -> ProjectSkills | None:
-    if not ctx.shared_tuner_roles:
-        return await asyncio.to_thread(project_skills, ctx.target.project_path)
     try:
         rows = await ctx.kiln.call(
             "GET", f"/api/projects/{ctx.target.project_id}/skills"

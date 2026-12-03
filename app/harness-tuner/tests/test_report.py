@@ -687,7 +687,7 @@ async def test_the_fallback_path_names_the_issues_with_no_eval(tmp_path):
 
 
 async def test_with_eval_building_on_the_report_reads_no_issues(tmp_path):
-    ctx = make_ctx(eval_building=True)
+    ctx = make_ctx()
     seed_issues(ctx.kiln)
     writer, tracker = make_writer(tmp_path)
     tracker.event("run_start", deadline=100.0, eval_building=True)

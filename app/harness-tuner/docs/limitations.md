@@ -7,6 +7,10 @@ Nothing here is a roadmap. Each entry names the mechanism and, where one
 exists, the constant or the module that holds the behaviour, so a reader can
 check it rather than take it on trust.
 
+## Stored examples in default MCP chat
+
+The regular `/mcp` chat connection can see a held-out example indirectly when a prompt generator selects it from stored runs. The tuner’s four profiles apply additional checks to generated prompts and historical subject evidence. [MCP connection policies](../../mcp/README.md#default-connection-in-the-role-aware-release)
+
 ## Operational
 
 **A crashed wave re-pays its agent sessions.** The only recovery from a
@@ -32,12 +36,7 @@ starts its MCP servers with that interpreter. A cache clean (`uv cache clean`)
 during the run removes them, and the run's later sessions then fail. A
 `uv tool install` has no such window.
 
-**An upgrade during a live run is not supported.** A run installs its agents
-folder once, at its start (`install_agents.install_for_run`). But each
-dispatch reads its role template from the installed package on disk. After
-an upgrade, the templates can name a skill that the run's agents folder does
-not hold, for example a skill that has a new name. Restart the run after you
-upgrade the package.
+**Finish the current run before upgrading.** Connected jobs read procedures from the running Kiln instance. Upgrade the tuner and Kiln together before starting another run.
 
 **The time limit is not a hard stop.** The clock is checked at wave
 boundaries only, and a wave already running is never killed for it. The
@@ -65,17 +64,7 @@ live is coarser: a measured candidate shows its judged items chunk by chunk
 lines show the chunk, for example `chunk 3/9 · 24 judged`. The baseline
 measurement prints items done of total every 30 seconds.
 
-**The loop does not build evals by default.** Eval building — an
-`eval_only` item, or a fix with `needs_eval: true`, which starts the
-`eval_build` agent — is experimental and off by default. It is not well
-tested end to end, and an eval it builds can have no val split (see "The
-eval builder's splits" below). Only `--experimental-eval-building` turns it
-on. While it is off, the planner is told so, and code drops each such item
-before its wave runs, with one log line for each
-(`items.drop_eval_building_items`). The next planner input lists the
-dropped items. When code drops every item of a plan, the planner plans that
-wave once more. An issue that no eval measures is then left alone. The report's "Issues with no eval" section names it, so that
-you can create its eval in the Kiln app.
+**Gaps in eval coverage.** The planner uses existing evals. If an issue has no suitable eval, the report names the missing coverage so the owner can add an eval in Kiln.
 
 **The loop does not fix a defect outside the harness, and does not check
 that one is gone.** When a tool returns wrong data, its data is stale, or a
@@ -305,11 +294,11 @@ section, say what was measured.
 
 **The input transform lever is for single-turn tasks, and its check reads
 one message.** The lever changes the Jinja template that renders the task
-input into the first user message. On a multi-turn task the gateway
+input into the first user message. On a multi-turn task the build workflow
 refuses a new template and the loop ends an arm that changes one: the
 tuner has no evidence for a template that also renders each later user
 message. A screen and a code probe cannot change the template: only a
-build session can. The gateway renders a new template on every train
+build session can. The build workflow renders a new template on every train
 input, with the engine of the installed `kiln-ai` library, and refuses one
 that fails. It reads train inputs only, so a field that only a val or test
 input lacks still fails that item, with no output. A library older than
@@ -340,191 +329,9 @@ answer is judged only for having an `Integrity:` line.
 
 ## Containment
 
-**A scrub is not a score win.** The baseline audit turns train-specific
-text the baseline already carries into a `baseline_audit` issue that asks
-for a scrub. The promotion gate promotes a score gain on val, and a scrub
-can hold the score or lower it: where the copied data helped, it was
-helping. A scrub arm on its own may then never be promoted: a scrub is not
-a technique that says `Keep it.`, so the tie rule does not apply to it.
-The issue tells
-the planner to put the scrub into an arm that rewrites the same text for a
-real fix; failing that, the operator applies the scrub to the baseline by
-hand.
+Loop agents access Kiln through role-scoped MCP on the local Kiln instance. Train-side jobs receive training rows, and the promotion and report jobs use aggregate validation evidence. Trusted loop code handles measurement and decides which data to pass into each job. The test split stays outside tuning.
 
-**Split access depends on the connection.** On the default gateway, four jobs
-can read a train item's expected output with `get_train_expected`. With
-`--agent-connection kiln-mcp`, Kiln checks the assigned role on each route
-and applies split rules to the data returned. All four tuner profiles withhold
-individual validation and test items and test scores. Only `tuner_val` can
-read aggregate validation scores. Trusted loop code measures candidates and
-reads validation evidence for promotion. See [the connection guide](agent-cli.md#compare-the-gateway-and-kiln-mcp).
-
-**Agents read train labels.** A build can copy an
-expected value as well as an input. Three filters stand against it, in
-order: the exact-match pre-check (code, every train item, verbatim copies
-only; with it, the trace-copy pre-check, on the parent's train traces),
-the generality review (a model, a sample of 12 items, paraphrase
-too), and the val gate. A paraphrased copy of an item outside the review's
-sample passes the first two; the val gate is then what stops it gaining
-anything.
-
-**Eval-freeze is structural.** The loop gateway gives
-each role only its typed operations, and only the eval builder has
-operations that create an eval, a judge config or items. The gateway
-accepts those writes only on an eval that it created in the same run; the
-evals the loop measures with get no new items, no new judge config from an
-agent and no change of their current config. Code makes one exception, and
-only under `--noise-check`: a copy of a V2 judge config, never the default,
-run once on N train items and then moved out of the project to the state
-folder's `runs/.quarantine/…/archived_eval_configs/`. A run that dies between
-the two steps leaves the copy, named `NOISE …`, in the eval. The eval
-builder can still run a train eval job on an existing eval
-(`run_train_eval`), which adds results and changes no definition.
-
-**The gateway is loop code between the agents and Kiln.** It answers from a
-train set computed from the evals' own splits and its own record of what
-the run created; a Kiln response shape it does not know (a new wrapper
-around results, say) yields empty answers rather than leaks, but also empty
-answers — an agent sees fewer train records than exist. Its operation set
-is fixed; a legitimate need outside it has no operation until one is
-added. Eval inputs are read from the project
-on disk (the API documents no eval-input route), so `run_task` and
-`list_train_items` cover eval-input items only, not a new eval's dataset
-items.
-
-**Drives through eval jobs.** On a multi-turn task, a run config with an
-OpenEnv tool, or an item with an `openenv_reset`, every drive is a one-item
-eval job ([architecture.md](architecture.md) section 16). These
-limits follow.
-
-- **An older Kiln server times less fairly.** Without judge-free eval jobs
-  the loop uses judged jobs. A judged job reuses a stored trace and skips a
-  scored item, so a timing pair can come from two windows. It also pays
-  for the judge. One log line says so; the timing is not refused.
-- **A legacy default judge has the same effect.** The server drives
-  without judging only through a V2 eval config, so an eval whose default
-  config is a legacy judge gets judged jobs.
-- **Each drive is a whole job.** A one-item job has the job's own set-up
-  cost: the server loads the eval and the run config, and reads the
-  OpenEnv server's tool list again. On many short items this is slower than
-  the run endpoint.
-- **The gateway's cap is per process.** Each gateway process caps its own
-  eval jobs at `--max-concurrent-evals`. Several agent sessions at once can
-  together run more jobs than that number.
-- **A drive through a job carries no caller tags.** The task run is the
-  job's trace, so `run_task`'s `tags` do not reach it.
-
-**Code that an agent writes runs on the Kiln server.** The builder, the
-probe and the eval builder have `test_code_tool` and `create_code_tool`,
-and `run_task` runs a run config with the tools the builder wired into it.
-That code runs in the Kiln server's code-tool runtime, outside the agent
-sandbox, and its output comes back to the agent. The gateway does not read
-the code. If that runtime can read the project directory or reach the Kiln
-API, an agent can get held-out records through its own tool. The loop does
-not test what the runtime can reach; that is a Kiln server property.
-
-**The eval builder's splits.** These apply only with
-`--experimental-eval-building`. `create_eval` sets the new eval's test set
-(`eval_set_filter_id`) and train set (`train_set_filter_id`) to tags the
-gateway chooses; the documented API offers no way to set a val split, so an
-eval built this way has no val split for the promotion gate. Its items are
-dataset task runs (`add_eval_items`), not eval inputs. Its val and test
-items are never readable back, but the eval builder writes their CONTENT
-in the first place — it chooses them, and nothing stops it from writing a
-train item that repeats a val item's text.
-
-**The split discipline is enforced, with named holes**
-([architecture.md](architecture.md) sections 6 and 12). What is not closed:
-
-- **The `val`-tagged memory record, by id.** A task-scope listing must name
-  a tag and never `val`, which keeps the record's id and its
-  content out of every listing an agent can make. A `by_ids` read of its id
-  is still allowed: the id reaches an agent only through a channel the
-  fences close (a listing, a file, the report).
-- **Held-out items with no split-like tag.** The split check decides "held
-  out" from the evals' split filters and from any
-  `val`/`test`/`val_*`/`test_*`/`holdout*`/`heldout*` tag (any case) even when no eval uses it. An item held
-  out under a tag with another name that no current eval uses (`held_out`,
-  `eval_set`) is not recognised. The fences still keep agents off it: the
-  project files are denied and the task-run listing is blocked.
-- **A task run fetched by its id — the ones the split check did not see.**
-  `…/runs/{id}` is refused for every held-out item id the split check found.
-  A drive on a held-out input that the split check could not
-  place (made after start-up by code, or with an input text that differs)
-  is not in that list; its id reaches an agent only by a channel the fences
-  close.
-- **Evals created through a spec — between creation and the next check.**
-  The hook checks a new eval's train split when the request body names it.
-  An eval whose splits the server derives from another record is checked by
-  code instead, from disk, the first time the loop lists the active evals:
-  a train split that holds a held-out item, or that the
-  split check cannot evaluate, keeps the eval out of every measurement. An
-  agent that created such an eval could still read its definition in the
-  same session; the definition names filters, not items.
-- **An entry created in the run directory while a session runs.** The read
-  deny over the state folder's `runs/<run_id>/` names its entries one by one.
-  The dispatcher re-reads the run directory before every session and denies
-  every entry but `scratch/`, listed in `RUN_DIR_ENTRIES` or not
-  (`dispatch/run_fence.py`). A session that is already running keeps the
-  rules it started with, so a file created during it is readable to its
-  `Read` tool (not to Bash, whose sandbox denies the whole tree).
-- **What the probe agent drives.** The probe gets train items in its input,
-  and the API refuses any split but train, but `POST …/run` takes any input
-  text. An agent that already knew a held-out input could drive it; the
-  fences are what keep it from knowing one.
-
-**The Claude read fence is a deny list.** It denies by resolved path: the run's
-own Kiln project whole, the state folder's `runs/` (except this run's scratch),
-`traces/` and `reports/`, the demo project that ships in the package, and
-other Claude sessions' transcripts. A path nobody names is readable to a
-Claude loop agent. That includes:
-
-- **other Kiln projects** on the machine;
-- **`~/.kiln_ai/settings.yaml`**, where Kiln keeps the provider API keys;
-- **any clone of this repository.** Its `examples/` is the answer key of the
-  moderation example: `posts.jsonl` holds the label and the split of every
-  post, and the scorer and the README state the house rules. A Claude agent
-  in a run on the example can read them. A clone used before the state folder
-  existed can also hold old `runs/`, `traces/` and `reports/`, with the val
-  tables of the tasks it ran on: delete them or move them out
-  ([install.md](install.md#where-the-tuner-keeps-its-files)).
-
-The Codex and OpenCode fences are allow lists, so they do not have these gaps
-([agent-cli.md](agent-cli.md) sections 10 and 11).
-
-**The pre-tool hook checks tool names only.** It admits the role's gateway
-operations and refuses every other MCP tool; what a gateway operation may do
-is the gateway's code, not the hook's.
-
-**The model policy covers the subject's run configs, not the judges.** Eval
-configs keep whatever model they have. And the baseline chain is measured
-whatever its model; only arms are refused. The policy also covers the
-sub-agents that a run config attaches, and their own sub-agents. Under
-`--models keep`, a new sub-agent can run only on the baseline's model, or
-on the model of a sub-agent that the baseline attaches; the task itself
-keeps the baseline's model.
-
-**Write containment has one sanctioned hole, and two roles hold it.** File
-writes are denied outside the run's scratch tree, and the skill-installer MCP
-server is the single exception: trusted code doing atomic installs into the
-project's skills directory. It is granted to the builder and to the probe, both
-of which stage skills — so two roles, not one, can change the subject task's
-skill surface.
-
-## Testing and reference
-
-**No test covers a live run.** The rendered settings, the rendered MCP
-configuration and the read fence are built from paths, and the suite covers
-their construction, not their effect. They are proven only by running the loop
-for real.
-
-**The Kiln API reference can go stale silently.** Loop agents do not use
-it: they reach Kiln through the gateway's typed operations, and the contract
-pre-flight checks the response shapes the loop reads. The
-`kiln-harness-tuner-api` skill serves interactive sessions. It records the
-spec version and hash it was generated from, which tells you *afterwards*
-which document it was cut from. Nothing notices when the server moves past
-it.
+The client runs in a private working directory with access to the role's saved response files. The builder and probe also have scratch space. The two offline reviews run without an MCP connection. Kiln and its tuner run under the owner's account. Consult the [agent CLI guide](agent-cli.md) for session setup and the [role procedures](../../mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/) for each job.
 
 ## Not built
 
@@ -566,7 +373,7 @@ it.
 
 This repository quotes no measured cost figure. [costs.md](costs.md) is the
 method for estimating a run before starting it.
-[`kiln-harness-tuner-experiment-costing`](../src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-experiment-costing/SKILL.md)
+[`kiln-harness-tuner-experiment-costing`](../../mcp/kiln_mcp_server/skill/references/knowledge/experiment_costing.md)
 is the skill behind it. It covers the six spend lanes and the formulas, and
 its first rule is the one that matters most here — never scale a cost across
 models by a list-price ratio.

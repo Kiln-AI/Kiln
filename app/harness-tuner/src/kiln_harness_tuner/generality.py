@@ -56,11 +56,11 @@ The check has four further parts:
   not added. A match is a leak with no review: it costs nothing, and it is
   certain where the review is a judgment.
 - **The trace-copy pre-check** (`trace_copies`), in code, with the
-  exact-match pre-check. Agents read the parent's train traces as files, so
-  a build can copy a passage from one. The exact-match pre-check reads the
+  exact-match pre-check. Agents can read the parent's train traces through their
+  Kiln role and copy a passage from one. The exact-match pre-check reads the
   train items, not the traces: it does not see what the agent, the judge or
-  a synthetic user wrote. This pre-check searches the trace files of the
-  PARENT run config, in the run's trace folder, for each eight-word run of
+  a synthetic user wrote. This pre-check renders current role-visible traces of the
+  parent, scoped to frozen train membership, and searches them for each eight-word run of
   the added text. It reads three parts of a trace: the judge's reason, the
   agent's output and reasoning, and the user turns. A match is a leak with
   no review. Four kinds of run are not a copy: a run that the parent's
@@ -107,18 +107,9 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Literal
 
-from kiln_harness_tuner.gateway.trace_files import (
-    AGENT,
-    JUDGE,
-    SYSTEM,
-    TOOL,
-    USER,
-    read_trace_text,
-    safe_name,
-    traces_dir,
-)
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.latency import sample_inputs, split_inputs
 from kiln_harness_tuner.memory_schema import BASELINE_JUDGE_COPY_TAG
@@ -138,6 +129,15 @@ from kiln_harness_tuner.schemas import (
     ExperimentItem,
     FixWork,
     GeneralityReviewInput,
+)
+from kiln_harness_tuner.trace_files import (
+    AGENT,
+    JUDGE,
+    SYSTEM,
+    TOOL,
+    USER,
+    TraceWriter,
+    read_trace_text,
 )
 
 if TYPE_CHECKING:
@@ -401,7 +401,7 @@ def _strings(value: Any) -> Iterable[str]:
 
 
 def _train_ids(ctx: Ctx, project: Path) -> frozenset[str]:
-    """The run's train item set — the one the gateway serves agents from —
+    """The run's train item set — frozen at startup —
     or, with no run directory, the same set computed from disk."""
     from kiln_harness_tuner.trainset import TrainSet, compute
 
@@ -614,29 +614,6 @@ _TRACE_AUTHORS = {
 }
 
 
-def parent_trace_files(ctx: Ctx, parent_rc_id: str) -> tuple[list[Path], list[Path]]:
-    """The files the gateway wrote in this run for the parent run config:
-    its train traces (`<trace folder>/<rc>/<eval>/<item>.md`), and its
-    `_system/` files (the system prompt and the tool definitions that the
-    traces share). Not the `_stats` entries. Both empty with no run
-    directory."""
-    if ctx.run_dir is None:
-        return [], []
-    folder = traces_dir(Path(ctx.run_dir)) / safe_name(parent_rc_id)
-    if not folder.is_dir():
-        return [], []
-    files = [
-        p for p in sorted(folder.rglob("*.md")) if p.is_file() and not p.is_symlink()
-    ]
-    traces = [
-        p
-        for p in files
-        if not any(part.startswith("_") for part in p.relative_to(folder).parts)
-    ]
-    system = [p for p in files if p.relative_to(folder).parts[0] == SYSTEM]
-    return traces, system
-
-
 def _read_known(files: list[Path], budget: int) -> tuple[str, int]:
     """The text of `files` while it fits in `budget` bytes, and the bytes
     left. A file that cannot be read is skipped."""
@@ -745,17 +722,86 @@ def trace_copies(
     return findings, unread
 
 
-def _parent_trace_copies(
-    ctx: Ctx,
-    parent_rc_id: str,
+def _check_train_rows(
+    rows: list[tuple[str, str, str, dict[str, Any]]],
+    parent: str,
     added: dict[str, str],
     known: str,
     docs: list[TrainDoc],
 ) -> tuple[list[str], int]:
-    """`trace_copies` over the parent's files: run in a worker thread, as
-    it reads and splits up to `TRACE_COPY_MAX_BYTES` of text."""
-    traces, system = parent_trace_files(ctx, parent_rc_id)
-    return trace_copies(added, traces, known, docs, known_files=system)
+    # Run-local archive files can predate source redaction. Render only this
+    # role read, in private temporary storage never mounted into a CLI. One
+    # folder per replicate keeps earlier outputs for the same item searchable.
+    with TemporaryDirectory(prefix="kiln-trace-check-") as temp:
+        root = Path(temp)
+        files = []
+        budget = TRACE_COPY_MAX_BYTES
+        unread = 0
+        for index, (eval_id, judge, item, row) in enumerate(rows):
+            size = len(json.dumps(row, ensure_ascii=False).encode())
+            if size > budget:
+                unread += 1
+                continue
+            budget -= size
+            writer = TraceWriter(root / str(index))
+            path, _ = writer.write_result(
+                run_config_id=parent,
+                eval_id=eval_id,
+                eval_config_id=judge,
+                item_id=item,
+                row=row,
+                scores={},
+            )
+            files.append(path)
+        systems = list(
+            {
+                path.name: path for path in sorted(root.glob(f"*/*/{SYSTEM}/*.md"))
+            }.values()
+        )
+        matches, skipped = trace_copies(added, files, known, docs, known_files=systems)
+        return matches, unread + skipped
+
+
+async def _parent_trace_copies(
+    ctx: Ctx, parent: str, added: dict[str, str], known: str, docs: list[TrainDoc]
+) -> tuple[list[str], int]:
+    from kiln_harness_tuner.orchestrator import _active_evals
+    from kiln_harness_tuner.trace_stats import role_analyzer, visible_train_item
+    from kiln_harness_tuner.trainset import TrainSet
+
+    if ctx.train_set_path is None:
+        return [], 1
+    train = await asyncio.to_thread(TrainSet.load, ctx.train_set_path)
+    rows = []
+    unread = 0
+    async with role_analyzer(ctx, ctx.target.kiln_host, "tuner_plan") as analyzer:
+        for definition, judge in await _active_evals(ctx):
+            eval_id = str(definition["id"])
+            allowed = train.per_eval.get(eval_id, frozenset()) & train.ids
+            if not allowed:
+                continue
+            try:
+                results = await analyzer.stored_results(eval_id, judge, parent, "train")
+            except Exception:
+                unread += 1
+                continue
+            seen = set()
+            for row in results:
+                item = row.get("dataset_id") or row.get("eval_input_id")
+                if item not in allowed:
+                    continue
+                seen.add(item)
+                if visible_train_item(row, allowed) is None:
+                    unread += 1
+                else:
+                    rows.append((eval_id, judge, item, row))
+            unread += len(allowed - seen)
+    if not rows:
+        return [], max(unread, 1)
+    matches, skipped = await asyncio.to_thread(
+        _check_train_rows, rows, parent, added, known, docs
+    )
+    return matches, skipped + unread
 
 
 async def check_generality(
@@ -859,16 +905,23 @@ async def check_generality(
             ctx.log.event("generality_parent_known", item_id=item.id, matches=passed)
     # The trace-copy pre-check: the parent's own text is always known here.
     # The agent that made the parent's traces read it, and can repeat it.
-    copies, unread_traces = await asyncio.to_thread(
-        _parent_trace_copies,
-        ctx,
-        parent_rc_id,
-        added,
-        "\n".join([instructions, *whole_texts(parent_text).values()]),
-        docs,
-    )
+    try:
+        copies, unread_traces = await _parent_trace_copies(
+            ctx,
+            parent_rc_id,
+            added,
+            "\n".join([instructions, *whole_texts(parent_text).values()]),
+            docs,
+        )
+    except Exception:
+        # With no verified source, never fall back to old traces or a
+        # privileged read. Keep the exact-match and offline reviews useful.
+        copies, unread_traces = [], 1
     if unread_traces:
         ctx.log.event("generality_traces_unread", item_id=item.id, files=unread_traces)
+        note = " ".join(
+            filter(None, [note, "The train trace-copy check was incomplete."])
+        )
     if matches or copies:
         if matches:
             ctx.log.event(
@@ -887,7 +940,15 @@ async def check_generality(
     if not review:
         return GeneralityCheck(
             "unchecked",
-            note="not reviewed — the growth limit already refuses this build",
+            note=" ".join(
+                filter(
+                    None,
+                    [
+                        note,
+                        "not reviewed — the growth limit already refuses this build",
+                    ],
+                )
+            ),
         )
     work = item.work
     targets = list(work.target_items) if isinstance(work, FixWork) else []
@@ -929,11 +990,16 @@ async def check_generality(
     if result.data is None:
         why = result.error.detail if result.error else (result.detail or "no answer")
         return GeneralityCheck(
-            "unchecked", note=f"not checked — the review did not run ({why[:160]})"
+            "unchecked",
+            note=" ".join(
+                filter(
+                    None, [note, f"not checked — the review did not run ({why[:160]})"]
+                )
+            ),
         )
     leaks = [leak.strip() for leak in result.data.leaks if leak.strip()]
     return GeneralityCheck(
-        "leaked" if leaks else "clean",
+        "leaked" if leaks else ("unchecked" if unread_traces else "clean"),
         leaks=leaks,
         note=note,
         review_notes=result.data.notes.strip(),

@@ -34,7 +34,6 @@ from trace_detector_cases import (
 )
 
 from conftest import make_ctx
-from kiln_harness_tuner.gateway.trace_files import trace_stats
 from kiln_harness_tuner.memory_schema import IssueState
 from kiln_harness_tuner.prompt_text import SkillText
 from kiln_harness_tuner.schemas import BaselineReviewResult, Detection
@@ -57,6 +56,7 @@ from kiln_harness_tuner.smells.thresholds import (
     UNUSED_MIN_RUNS_SOURCE,
 )
 from kiln_harness_tuner.smells.traces import item_count, listed
+from kiln_harness_tuner.trace_files import trace_stats
 
 BY_ID = {d.id: d for d in DETECTORS}
 TRACE_DETECTORS = (

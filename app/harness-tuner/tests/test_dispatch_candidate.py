@@ -480,8 +480,6 @@ async def test_native_train_counts_ready_before_agent_cli(
         agents_dir=tmp_path,
         run_id="r",
         run_dir=run_dir,
-        mcp_config_path=None,
-        settings_path=None,
         candidate_run=candidate,
         agent_cli=parse_agent_cli(cli),
     )
@@ -741,3 +739,210 @@ async def test_concurrent_snapshots_serialize_archive_and_drain_cancelled_writer
         assert archive_calls == ["baseline", "baseline"]
         assert Path(two.run_context["train_trace_stats"]["baseline"]).is_file()
     assert not one.scratch.exists() and not two.scratch.exists()
+
+
+async def test_builder_resumes_after_trusted_preview(candidate, tmp_path, monkeypatch):
+    from conftest import fix_item
+    from kiln_harness_tuner.dispatch import build_workflows
+    from kiln_harness_tuner.schemas import BaselineRef, RcBuildInput
+    from kiln_harness_tuner.trainset import FILE_NAME, TrainSet
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    TrainSet().write(run_dir / FILE_NAME)
+    client = AsyncMock()
+    client.call.side_effect = [{"valid": True}, {"turn_mode": "single_turn"}]
+    monkeypatch.setattr(build_workflows, "KilnClient", lambda _: client)
+    client.__aenter__.return_value = client
+    path = procedure("create_experiment_rc")
+    prompts = []
+
+    async def cli(argv, *, stdin_text, **_):
+        prompts.append(stdin_text)
+        if len(prompts) == 1:
+            assert "preview_transform" in stdin_text
+            data = {
+                "workflow": "preview_transform",
+                "arguments": {"template": "{{ input }}"},
+            }
+        else:
+            assert "--resume" in argv
+            assert '"valid":true' in stdin_text
+            data = {"rc_id": "fixture-config", "build_notes": "checked the template"}
+        stdout = json.dumps(
+            [
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "read",
+                                "name": "mcp__kiln__kiln_skill",
+                                "input": {"path": path},
+                            }
+                        ]
+                    },
+                },
+                {
+                    "type": "user",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "read",
+                                "content": "procedure",
+                            }
+                        ]
+                    },
+                },
+                {
+                    "type": "result",
+                    "session_id": "session",
+                    "result": json.dumps({"status": "ok", "data": data}),
+                },
+            ]
+        )
+        return SubprocessResult(returncode=0, stdout=stdout, stderr="")
+
+    runner = AsyncMock()
+    runner.run.side_effect = cli
+    dispatch = make_dispatcher(
+        parse_agent_cli("claude -p"),
+        candidate.target,
+        tmp_path,
+        runner=runner,
+        candidate_run=candidate,
+        run_dir=run_dir,
+    )
+    built = await dispatch.create_experiment_rc(
+        RcBuildInput(item=fix_item(), baseline=BaselineRef(rc_id="base"))
+    )
+    assert built.data is not None and built.data.rc_id == "fixture-config"
+    assert len(prompts) == 2 and client.call.await_count == 2
+
+
+async def test_prior_wave_train_notes_reach_connected_planner_and_analyst(
+    candidate, tmp_path, monkeypatch
+):
+    from fake_dispatcher import ok
+
+    from conftest import fix_item, make_ctx, make_plan
+    from kiln_harness_tuner import orchestrator, trace_stats
+    from kiln_harness_tuner.dispatch.claude_cli import ClaudeCliDispatcher
+    from kiln_harness_tuner.schemas import (
+        AgentResult,
+        AnalysisInput,
+        BaselineRef,
+        FailureNote,
+    )
+    from kiln_harness_tuner.trainset import TrainSet
+
+    ctx = make_ctx()
+    ctx.run_dir = tmp_path / "run"
+    ctx.run_dir.mkdir()
+    ctx.train_set_path = ctx.run_dir / "train_set.json"
+    allowed = frozenset({*(f"train{i}" for i in range(30)), "redacted", "mixed"})
+    TrainSet(eval_inputs=allowed, per_eval={"eval": allowed}).write(ctx.train_set_path)
+    dispatch = make_dispatcher(
+        parse_agent_cli("claude -p"),
+        candidate.target,
+        agents_dir=tmp_path,
+        run_dir=ctx.run_dir,
+        candidate_run=candidate,
+    )
+    ctx.dispatch = dispatch
+    dispatch.prepare_trace_stats = trace_stats.TraceStatsPreparer(ctx).prepare
+    monkeypatch.setattr(
+        orchestrator,
+        "_active_evals",
+        AsyncMock(return_value=[({"id": "eval"}, "judge")]),
+    )
+    reads = []
+
+    def serve(request):
+        assert request.headers["X-Kiln-Role"] == "tuner_plan"
+        assert dict(request.url.params) == {"split": "train"}
+        rc = request.url.path.split("/")[-2]
+        reads.append(rc)
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "eval_run": {"eval_input_id": item},
+                        "input": "permitted dataset input",
+                        "output": None if item in {"redacted", "mixed"} else "ok",
+                    }
+                    for item in sorted(allowed)
+                ]
+                + [
+                    {
+                        "eval_run": {"eval_input_id": "mixed"},
+                        "output": "authorized replicate",
+                    }
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        trace_stats.httpx,
+        "AsyncClient",
+        lambda **kw: client(transport=httpx.MockTransport(serve), **kw),
+    )
+    calls = []
+
+    async def inspect(self, agent, label, prompt, output_model, **kwargs):
+        calls.append(agent)
+        self._job.evidence.skill_reads.append(procedure(agent))
+        if len(calls) == 1:
+            assert "prior_failure_notes" not in self._job.run_context
+            plan = make_plan()
+            plan.failure_notes = [
+                FailureNote(
+                    eval_id="eval",
+                    item_id=item,
+                    kind="config",
+                    lost_at=f"observation-{item}!",
+                )
+                for item in [*sorted(allowed), "heldout"]
+            ]
+            return ok(plan)
+        notes = self._job.run_context["prior_failure_notes"]
+        assert len(notes) == 24
+        assert all(
+            n["item_id"] in allowed - {"redacted", "mixed"}
+            and n["run_config_id"] == "prior"
+            for n in notes
+        )
+        assert all(n["lost_at"] in prompt for n in notes)
+        assert (
+            "observation-heldout!" not in prompt
+            and "observation-redacted!" not in prompt
+        )
+        if agent == "batch_plan":
+            return ok(make_plan())
+        return AgentResult(status="failed_expected", detail="observed")
+
+    monkeypatch.setattr(ClaudeCliDispatcher, "_dispatch", inspect)
+    for wave, parent in [(1, "prior"), (2, "promoted")]:
+        await orchestrator._dispatch_plan(
+            ctx,
+            wave=wave,
+            wrap_up=False,
+            baseline=BaselineRef(rc_id=parent),
+            user_guidance="Improve",
+            phase="plan",
+            prior=None,
+        )
+    req = AnalysisInput(
+        rc_id="candidate",
+        parent_rc_id="promoted",
+        item=fix_item(),
+        bundle={"per_eval": [], "errors": [], "spend_total_usd": 0},
+        experiment_memory_id="exp",
+    )
+    await dispatch.analyze_experiment_results(req)
+    assert calls == ["batch_plan", "batch_plan", "analyze_experiment_results"]
+    assert reads == ["prior", "prior", "candidate", "promoted"]

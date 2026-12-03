@@ -16,7 +16,7 @@ included) AND:
   the first such job (same grace);
 - a TASK RUN: it carries a tag only loop code writes — the timing drives'
   (`latency.LATENCY_RUN_TAG`), the code probes' (`probes.PROBE_RUN_TAG`),
-  the gateway's drives' (`gateway.ops.GATEWAY_RUN_TAG`), the model
+  the gateway's drives' (`gateway.ops."kiln_harness_tuner_gateway"`), the model
   preflight's test calls (`model_preflight.MODEL_PREFLIGHT_RUN_TAG`) — or it
   is the scored task run of an attributed eval run.
 
@@ -41,7 +41,6 @@ from pathlib import Path
 from typing import Any
 
 from kiln_harness_tuner.analysis import FRESH_RUN_GRACE
-from kiln_harness_tuner.gateway.ops import GATEWAY_RUN_TAG
 from kiln_harness_tuner.latency import LATENCY_RUN_TAG
 from kiln_harness_tuner.model_preflight import MODEL_PREFLIGHT_RUN_TAG
 from kiln_harness_tuner.probes import PROBE_RUN_TAG
@@ -50,7 +49,7 @@ from kiln_harness_tuner.quarantine import task_dirs
 LOOP_TASK_RUN_TAGS = (
     LATENCY_RUN_TAG,
     PROBE_RUN_TAG,
-    GATEWAY_RUN_TAG,
+    "kiln_harness_tuner_gateway",
     MODEL_PREFLIGHT_RUN_TAG,
 )
 MIN_GAP_USD = 0.005  # below this, nothing is booked (rounding)

@@ -13,12 +13,10 @@ from typing import Any
 
 import pytest
 from fake_kiln import FakeKiln, make_run
-from test_gateway import BASE, TASK, _gateway, _run
 from test_orchestrator import seed_active_eval
 from test_speed_objective import _rc, _speed_ctx
 
 from conftest import make_ctx
-from kiln_harness_tuner.gateway import ops as gw
 from kiln_harness_tuner.job_drives import (
     EvalJobDriver,
     doc_needs_eval_job,
@@ -346,76 +344,6 @@ async def test_a_probe_drives_through_train_jobs(tmp_path):
 # ------------------------------------------------------------ the gateway
 
 
-def _gateway_routes(world_item: str) -> dict:
-    rc = {
-        "id": "rc1",
-        "run_config_properties": {"model_name": "m", "model_provider_name": "p"},
-    }
-    jobs: list[dict] = []
-
-    def start(_q, body):
-        jobs.append(body)
-        return {"job_id": "j1", "status": "pending"}
-
-    return {
-        ("GET", f"{BASE}/run_configs"): [rc],
-        ("GET", BASE): {"id": TASK, "turn_mode": "multiturn"},
-        ("GET", "/openapi.json"): {
-            "components": {"schemas": {"EvalJobParams": {"properties": {"judge": {}}}}}
-        },
-        ("GET", f"{BASE}/evals/e1"): {"id": "e1", "current_config_id": "ec1"},
-        ("POST", "/api/jobs/evals/run"): start,
-        ("POST", "/api/jobs/wait"): [
-            {
-                "status": "succeeded",
-                "result": {
-                    "driven_runs": [
-                        {"item_id": world_item, "task_run_id": "424242600020"}
-                    ]
-                },
-            }
-        ],
-        ("GET", f"{BASE}/runs/424242600020"): {
-            "id": "424242600020",
-            "output": {"output": "logged"},
-            "usage": {"total_llm_latency_ms": 900.0, "cost": 0.01},
-        },
-        "jobs": jobs,
-    }
-
-
-def test_the_gateway_drives_a_multi_turn_train_item_through_a_train_job(tmp_path):
-    routes = _gateway_routes("mt1")
-    jobs = routes.pop("jobs")
-    # On disk before the gateway computes its train set: a train item of e1.
-    item_dir = tmp_path / "proj" / "tasks" / f"{TASK} - T" / "eval_inputs" / "mt1"
-    item_dir.mkdir(parents=True)
-    (item_dir / "eval_input.kiln").write_text(
-        json.dumps(_multi_turn_doc("mt1", ["train_a"], "opening line"))
-    )
-    gateway, kiln = _gateway(tmp_path, routes)
-    assert "mt1" in gateway.s.train.per_eval["e1"]
-
-    out = _run(gateway, "run_task", run_config_id="rc1", item_id="mt1")
-
-    (body,) = jobs
-    assert body["judge"] is False and body["split"] == "train"
-    assert body["item_ids"] == ["mt1"] and body["eval_id"] == "e1"
-    assert out["output"] == "logged" and out["usage"]["total_llm_latency_ms"] == 900.0
-    assert gateway.s.created["424242600020"] == ("task_run", "train", "mt1")
-    assert not [c for c in kiln.calls if c[1] == f"{BASE}/run"]
-    listed = {
-        row["id"]: row
-        for row in _run(gateway, "list_train_items", limit=50)
-        if isinstance(row, dict)
-    }
-    assert listed["mt1"]["multi_turn"] is True
-    assert listed["mt1"]["plaintext_input"] == "opening line"
-    # A held-out item is still refused, on this route too.
-    with pytest.raises(gw.GatewayError, match="not a train item"):
-        _run(gateway, "run_task", run_config_id="rc1", item_id="va1")
-
-
 # ------------------------------------------------------------ end to end
 
 
@@ -571,51 +499,3 @@ class TestTheRouteSeesThroughSubAgents:
         ctx.kiln.job_drives.clear()
         await timed_drives(ctx, ["rc_base"], [plain], "t")
         assert ctx.kiln.run_posts and not ctx.kiln.job_drives
-
-
-def test_the_gateway_drives_a_plain_item_by_a_job_for_such_a_sub_agent(tmp_path):
-    """The builder's smoke takes the same route: `run_task` on a train item
-    with no reset, for a run config whose sub-agent lists an OpenEnv tool."""
-    project = f"/api/projects/{gw_project()}"
-    routes = _gateway_routes("tr1")
-    jobs = routes.pop("jobs")
-    routes[("GET", BASE)] = {"id": TASK, "turn_mode": "single_turn"}
-    routes[("GET", f"{BASE}/run_configs")] = [
-        {
-            "id": "rc1",
-            "run_config_properties": {
-                "model_name": "m",
-                "model_provider_name": "p",
-                "tools_config": {"tools": [SUB_TOOL]},
-            },
-        }
-    ]
-    routes[("GET", f"{project}/tool_servers/{SUB_SERVER}/config")] = {
-        "id": SUB_SERVER,
-        "type": "kiln_task",
-        "properties": {"name": "reader", "task_id": SUB_TASK, "run_config_id": SUB_RC},
-    }
-    routes[("GET", f"{project}/tasks/{SUB_TASK}")] = {"id": SUB_TASK}
-    routes[("GET", f"{project}/tasks/{SUB_TASK}/run_configs")] = [
-        {
-            "id": SUB_RC,
-            "run_config_properties": {
-                "model_name": "m",
-                "model_provider_name": "p",
-                "tools_config": {"tools": [OPENENV_TOOL]},
-            },
-        }
-    ]
-    gateway, kiln = _gateway(tmp_path, routes)
-    out = _run(gateway, "run_task", run_config_id="rc1", item_id="tr1")
-
-    (body,) = jobs
-    assert body["split"] == "train" and body["item_ids"] == ["tr1"]
-    assert out["output"] == "logged"
-    assert not [c for c in kiln.calls if c[1] == f"{BASE}/run"]
-
-
-def gw_project() -> str:
-    from test_gateway import PROJECT
-
-    return PROJECT

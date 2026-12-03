@@ -266,12 +266,17 @@ async def test_installed_client_on_real_desktop(
 
 
 @pytest.mark.skipif(
-    "KILN_TEST_TUNER_WHEEL_PYTHON" not in os.environ,
+    not (
+        {"KILN_TEST_TUNER_WHEEL_PYTHON", "KILN_TEST_FROZEN_TUNER"} & os.environ.keys()
+    ),
     reason="the installed-wheel smoke supplies its isolated interpreter",
 )
+@pytest.mark.parametrize("override", [False, True])
 def test_installed_wheel_on_real_desktop(
-    tmp_path, monkeypatch, agent_cli_homes, state_dir
+    tmp_path, monkeypatch, agent_cli_homes, state_dir, override
 ):
+    import sys
+
     from smoke_installed_wheel import (
         EXAMPLE_PROJECT,
         PROJECT_ID,
@@ -280,7 +285,11 @@ def test_installed_wheel_on_real_desktop(
         write_fake_claude,
     )
 
-    python = Path(os.environ["KILN_TEST_TUNER_WHEEL_PYTHON"])
+    python = Path(os.environ.get("KILN_TEST_TUNER_WHEEL_PYTHON", sys.executable))
+    frozen = os.environ.get("KILN_TEST_FROZEN_TUNER")
+    command = (
+        [frozen, "harness-tuner"] if frozen else [str(python.parent / "harness-tuner")]
+    )
     assert not (python.parent / "harness-tuner-gateway-mcp").exists()
     project = tmp_path / "project"
     shutil.copytree(EXAMPLE_PROJECT, project)
@@ -291,10 +300,14 @@ def test_installed_wheel_on_real_desktop(
     env = {
         "HOME": str(agent_cli_homes),
         "PATH": str(fakebin),
-        "KILN_HARNESS_TUNER_HOME": str(state_dir),
+        "PYINSTALLER_SUPPRESS_SPLASH_SCREEN": "1",
         "KILN_SKIP_REMOTE_MODEL_LIST": "true",
         "LITELLM_LOCAL_MODEL_COST_MAP": "true",
     }
+    if override:
+        env["KILN_HARNESS_TUNER_HOME"] = str(state_dir)
+    else:
+        state_dir = agent_cli_homes / ".kiln_ai" / "harness_tuner"
     assert shutil.which("harness-tuner-gateway-mcp", path=env["PATH"]) is None
     desktop, host = desktop_for_project(project / "project.kiln", tmp_path, monkeypatch)
     monkeypatch.setattr(
@@ -325,9 +338,7 @@ def test_installed_wheel_on_real_desktop(
         result = run(
             "shared-role installed-wheel startup",
             [
-                str(python.parent / "harness-tuner"),
-                "--agent-connection",
-                "kiln-mcp",
+                *command,
                 "--agent-cli",
                 "claude -p",
                 "--kiln-host",
@@ -338,7 +349,6 @@ def test_installed_wheel_on_real_desktop(
                 TASK_ID,
                 "--project-path",
                 str(project),
-                "--no-model-catalog",
                 "--no-interaction",
                 "--no-progress",
             ],

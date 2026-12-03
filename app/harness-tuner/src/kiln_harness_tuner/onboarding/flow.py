@@ -22,7 +22,7 @@ from typing import Any, Protocol, TypeVar
 from kiln_harness_tuner import __version__
 from kiln_harness_tuner.analysis import KilnApi
 from kiln_harness_tuner.kiln import KilnClient
-from kiln_harness_tuner.model_catalog import Catalog, fetch_catalog
+from kiln_harness_tuner.model_catalog import Catalog
 from kiln_harness_tuner.model_facts import read_model_facts
 from kiln_harness_tuner.model_policy import ModelPolicy
 from kiln_harness_tuner.onboarding.choose import Selection, select
@@ -56,6 +56,7 @@ from kiln_harness_tuner.onboarding.questions import (
     Answers,
     QuestionContext,
     QuestionWalk,
+    ask_new_python,
     ask_one,
     changeable,
 )
@@ -85,6 +86,7 @@ T = TypeVar("T")
 
 PICK_ANOTHER_TASK = Action("t", "Pick a different task", ActionKind.PICK_TASK)
 START = Action("s", "Start tuning", ActionKind.START)
+PYTHON_TOOLS = Action("p", "New Python task tools", ActionKind.PYTHON_TOOLS)
 CHANGE = Action("e", "Change an answer", ActionKind.CHANGE)
 START_QUESTION = "Start tuning?"
 CHANGE_QUESTION = "Which answer do you want to change?"
@@ -290,7 +292,12 @@ def _ask_until_started(
     walk.run()
     keys.check_if_changed(answers.model_policy)
     questions = changeable(given)
-    menu = (START, *((CHANGE,) if questions else ()), EXIT_ACTION)
+    menu = (
+        START,
+        *((CHANGE,) if questions else ()),
+        *((PYTHON_TOOLS,) if "allow_new_python_tools" not in given else ()),
+        EXIT_ACTION,
+    )
     while True:
         shown = terminal.mark()
         terminal.say(summary())
@@ -306,6 +313,9 @@ def _ask_until_started(
         if action.kind is ActionKind.EXIT:
             raise OnboardingStopped(1)
         try:
+            if action.kind is ActionKind.PYTHON_TOOLS:
+                ask_new_python(answers, replace(context, back=True))
+                continue
             name = terminal.pick(
                 CHANGE_QUESTION,
                 [Option(q.name, q.title, (q.show(answers),)) for q in questions],
@@ -324,16 +334,8 @@ def _catalog_reader(args: argparse.Namespace, run: KilnRunner) -> Callable[[], C
 
     def catalog() -> Catalog:
         if not read:
-            enabled = not getattr(args, "no_model_catalog", False)
-            if getattr(args, "agent_connection", None) == "kiln-mcp":
-                facts = (
-                    run(read_model_facts)
-                    if enabled
-                    else Catalog.unavailable("turned off")
-                )
-                args.kiln_model_facts = facts
-            else:
-                facts = asyncio.run(fetch_catalog(enabled=enabled))
+            facts = run(read_model_facts)
+            args.kiln_model_facts = facts
             read.append(facts)
         return read[0]
 

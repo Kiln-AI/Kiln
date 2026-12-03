@@ -4,7 +4,7 @@ status: draft
 
 # Implementation plan
 
-The phase 1 import and phase 1b type checks have passed. The tuner ships both connections on the migration branch. The gateway is the default. The candidate uses the four shared Kiln MCP roles. The [trial record](phase_1_trial.md) covers the earlier private-job connection. The [Claude comparison](https://github.com/Kiln-AI/Kiln/pull/2116) covers the shared roles. The [phase 5 coherence record](phase_5_coherence_record.md) identifies the checks to repeat after removal. Current live verification is limited to Claude Code. The multi-client acceptance decision and the switch to Release B remain open.
+The stages below record the migration sequence. The gateway served the historical comparison and has been retired. See the [cutover record](phase_5_coherence_record.md) for current evidence and release acceptance.
 
 | Phase | Deliverable | Acceptance |
 |---|---|---|
@@ -21,12 +21,6 @@ The Phase 2 API implementation is complete. Kiln’s `mcnemar_paired` API handle
 
 The canonical Kiln skill includes all 101 optimization knowledge IDs from the pinned tuner (10 levers, 41 techniques, 28 playbooks and 22 smells). It serves nine connected procedures through four profiles and two offline reviews. The CLI selects the profile before launching the agent. Representative calls from the role pages exercise the documented native REST contract.
 
-The [operation mapping](components/job_operation_mapping.md) covers native calls, trusted-loop inputs, and capabilities available only on the gateway. Newly authored Python is deferred; existing owner-trusted Python remains available. Experimental eval building stays on the gateway path. Owner-run acceptance remains open.
-
-**Release A** follows phases 1–3. The moved tuner runs with its original skills. The integrated candidate remains an explicit opt-in while the gateway is the default.
-
-For the six comparison runs, the owner accepted deferring newly authored Python tools and judges and keeping existing owner-trusted Python available. Compare the effect of that gap on the two runs' choices and reports for each CLI. The owner decides on the default connection after reviewing all three pairs.
-
-**Release B** runs the tuner agents against Kiln’s MCP server and ships the canonical skills after phases 4–6 pass together. A failed comparison keeps Release A available while the candidate is corrected. Publication is a separate owner decision.
+The [operation mapping](components/job_operation_mapping.md) covers the 62 former gateway operations and both installer operations. The tuner uses fixed evals and existing scorers. New Python task tools require a per-run opt-in. The [trial log](phase_1_trial.md) records the historical controls and two real native tool smokes. The [launcher record](phase_7_launcher.md) tracks clean-install and release checks. Publication remains an owner action.
 
 Implementation detail lives in [move and packaging](components/move_and_packaging.md), [Kiln APIs](components/kiln_apis.md), [roles](components/roles.md), and [gateway and shared skills](components/gateway_and_shared_skills.md).

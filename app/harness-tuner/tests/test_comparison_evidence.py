@@ -2,12 +2,8 @@ import json
 import uuid
 
 import pytest
-from mcp.server.fastmcp import FastMCP
-from mcp.shared.memory import create_connected_server_and_client_session
-from mcp.types import TextContent
 
 from kiln_harness_tuner.comparison_evidence import (
-    observe_gateway,
     record_session,
     summarize,
 )
@@ -19,71 +15,6 @@ from kiln_harness_tuner.dispatch.claude_cli import (
 from kiln_harness_tuner.dispatch.codex_cli import read_codex_output
 from kiln_harness_tuner.dispatch.opencode_cli import read_opencode_output
 from kiln_harness_tuner.schemas import Usage
-from kiln_harness_tuner.skill_installer.mcp_server import build_server
-
-
-async def test_gateway_metadata_covers_protocol_domain_and_installer_failures(tmp_path):
-    mcp = FastMCP("gateway")
-
-    @mcp.tool(structured_output=False)
-    def answer(value: int) -> str:
-        return json.dumps(
-            {"ok": True, "error": 0} if value == 1 else {"error": "sensitive value"}
-        )
-
-    job = "create_experiment_rc"
-    trial_id = uuid.uuid4().hex
-    record_session(
-        tmp_path,
-        job,
-        "build",
-        "ok",
-        Usage(tokens=53),
-        connection="gateway",
-        trial_id=trial_id,
-    )
-    observe_gateway(mcp, tmp_path, trial_id, "gateway")
-    async with create_connected_server_and_client_session(mcp._mcp_server) as client:
-        assert not (await client.call_tool("answer", {"value": 1})).isError
-        assert not (await client.call_tool("answer", {"value": 2})).isError
-        assert (await client.call_tool("answer", {"value": "invalid"})).isError
-        assert (await client.call_tool("absent", {})).isError
-    assert summarize(tmp_path)[job]["failed_calls"] is None  # installer not observed
-
-    installer = build_server(tmp_path / "project", tmp_path / "scratch")
-    observe_gateway(installer, tmp_path, trial_id, "installer")
-    async with create_connected_server_and_client_session(
-        installer._mcp_server
-    ) as client:
-        result = await client.call_tool(
-            "export_skill_bundle",
-            {"skill_id": "missing", "dest_path": str(tmp_path / "elsewhere")},
-        )
-        assert not result.isError
-        assert isinstance(result.content[0], TextContent)
-        assert json.loads(result.content[0].text)["ok"] is False
-    assert summarize(tmp_path)[job] == {"sessions": 1, "failed_calls": 4, "tokens": 53}
-    next_trial = uuid.uuid4().hex
-    record_session(
-        tmp_path,
-        job,
-        "another build",
-        "ok",
-        Usage(tokens=2),
-        connection="gateway",
-        trial_id=next_trial,
-    )
-    observe_gateway(FastMCP("second gateway"), tmp_path, next_trial, "gateway")
-    assert summarize(tmp_path)[job] == {
-        "sessions": 2,
-        "failed_calls": None,
-        "tokens": 55,
-    }
-    for path in tmp_path.rglob("*.jsonl"):
-        assert all(
-            set(json.loads(line)) == {"failed"}
-            for line in path.read_text().splitlines()
-        )
 
 
 @pytest.mark.parametrize("connection", ["gateway", "kiln-mcp"])
@@ -198,7 +129,9 @@ def test_interruption_is_an_incomplete_session_and_resolved_once(tmp_path, conne
         kwargs.update(failed_calls=0, call_observer_version=1)
     record_session(tmp_path, "preflight", "attempt", "started", None, **kwargs)
     if connection == "gateway":
-        observe_gateway(FastMCP("gateway"), tmp_path, trial_id, "gateway")
+        archived = tmp_path / "job_evidence" / "gateway_calls" / trial_id
+        archived.mkdir(parents=True)
+        (archived / "gateway-1.jsonl").write_text("")
     assert summarize(tmp_path)["preflight"] == {
         "sessions": 1,
         "failed_calls": None,

@@ -272,7 +272,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "    --budget-usd 20 --timeout-mins 90 \\\n"
         "    --no-interaction\n",
     ]
-    assert terminal.menus == [("r", "p", "x"), ("enter", "c"), ("s", "e", "x")]
+    assert terminal.menus == [("r", "p", "x"), ("enter", "c"), ("s", "e", "p", "x")]
 
 
 def test_a_rerun_with_the_printed_command_asks_nothing_and_gets_the_same_flags():
@@ -334,11 +334,36 @@ def test_every_flag_given_and_not_guided_prints_the_steps_and_the_summary():
     assert terminal.asked == []
 
 
+def test_new_python_can_be_enabled_for_one_run_from_start_menu():
+    terminal = ScriptedTerminal(["enter", "p", "on", "s"])
+    chosen = start_answered(two_projects(), terminal, EVERY_FLAG)
+    assert chosen.allow_new_python_tools
+    assert any(
+        "local account" in line and "credentials" in line for line in terminal.out
+    )
+    assert "--allow-new-python-tools" in terminal.out[-1]
+    fresh = start(two_projects(), ScriptedTerminal(interactive=False), EVERY_FLAG)
+    assert not fresh.allow_new_python_tools
+
+
+def test_unattended_python_opt_in_prints_access_and_persistence():
+    terminal = ScriptedTerminal(interactive=False)
+    args = start(
+        two_projects(),
+        terminal,
+        [*EVERY_FLAG, "--no-interaction", "--allow-new-python-tools"],
+    )
+    assert args.allow_new_python_tools
+    assert "files, credentials and the network" in terminal.out[0]
+    assert "Saved tools remain executable in Kiln" in terminal.out[0]
+
+
 def test_every_question_answered_by_a_flag_is_skipped():
     terminal = ScriptedTerminal(["s"])
     argv = [
         *EVERY_FLAG,
         *ANSWERED,
+        "--allow-new-python-tools",
         "--model-policy",
         "policy.json",
         "--min-effect",
@@ -1280,12 +1305,10 @@ def test_no_tasks_p_picks_a_different_project():
     assert terminal.problem_menus == [("o", "r", "p", "x")]
 
 
-@pytest.mark.parametrize("disabled", [False, True])
-def test_native_onboarding_reuses_model_facts_for_the_run(disabled, monkeypatch):
+def test_native_onboarding_reuses_model_facts_for_the_run():
     def forbidden(**kwargs):
         pytest.fail("native onboarding tried the public catalogue")
 
-    monkeypatch.setattr("kiln_harness_tuner.onboarding.flow.fetch_catalog", forbidden)
     kiln = RouteKiln(
         {
             ("GET", "/api/model_info/models"): {
@@ -1301,16 +1324,13 @@ def test_native_onboarding_reuses_model_facts_for_the_run(disabled, monkeypatch)
             },
         }
     )
-    args = argparse.Namespace(agent_connection="kiln-mcp", no_model_catalog=disabled)
+    args = argparse.Namespace()
     reader = _catalog_reader(args, runner_for(kiln))
     facts = reader()
     assert reader() is args.kiln_model_facts is facts
     assert facts.models_dev.state == "unavailable"
-    if disabled:
-        assert facts.kiln.state == "unavailable" and not kiln.calls
-    else:
-        assert facts.kiln.state == "ok" and facts.provider("my-provider") is not None
-        assert [call.path for call in kiln.calls] == [
-            "/api/model_info/models",
-            "/api/model_info/providers",
-        ]
+    assert facts.kiln.state == "ok" and facts.provider("my-provider") is not None
+    assert [call.path for call in kiln.calls] == [
+        "/api/model_info/models",
+        "/api/model_info/providers",
+    ]

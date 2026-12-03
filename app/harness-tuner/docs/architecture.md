@@ -14,14 +14,12 @@ terminal
   $ harness-tuner --project-path <dir> --project-id <id> --task-id <id> \
       --guidance "…"
 
-  ORCHESTRATOR  (src/kiln_harness_tuner, the harness-tuner package)
-    ├─ REST (httpx) ─────────► Kiln studio server
-    │                            eval jobs, statistics, memories, run configs
-    ├─ claude -p subprocess ─► agents
-    │    cwd = the agents folder  tools: the loop gateway's typed operations
-    │                             (per role, train-only); skills from
-    │                             .claude/skills in the agents folder
-    └─ terminal app (tui/) ──► the person running it
+  ORCHESTRATOR ── KilnClient ──► local Kiln HTTP API
+     │
+     ├── private CLI session ──► assigned MCP role
+     │                           kiln_skill, call_kiln_api
+     ├── offline reviewers ───► supplied procedure and comparison evidence
+     └── terminal app ────────► owner
 
   KILN STUDIO SERVER ──────► the subject model, whose tools reach whatever
                               the task's run config attaches
@@ -33,26 +31,7 @@ The Kiln host defaults to `kiln.DEFAULT_KILN_HOST` and is set per run with
 A run keeps everything it writes in the **state folder**, `<state>` below
 ([`paths.py`](../src/kiln_harness_tuner/paths.py)): `~/.kiln_ai/harness_tuner/`,
 or the folder `KILN_HARNESS_TUNER_HOME` names. It holds the run folders, the
-run lock, the quarantine, the copied transcripts, the reports and the **agents
-folder**, `<state>/agents/<cli>/<version>/`, which holds the skills and
-instructions the run's sessions read. A path in this document that starts
-with `runs/`, `traces/` or `reports/` is inside the state folder
-([install.md](install.md#where-the-tuner-keeps-its-files) has the layout).
-The tuner reads its agent files and role templates from its own package, and
-nothing from a checkout.
-
-Two properties are load-bearing:
-
-- **Orchestrator to Kiln is REST only.** Nothing in `src/kiln_harness_tuner` imports
-  `kiln_ai`. The HTTP client in [`kiln.py`](../src/kiln_harness_tuner/kiln.py) is the one
-  client: the orchestrator calls it directly, and the agents reach Kiln
-  through the gateway's typed operations, which are loop code over the same
-  client.
-- **The studio server reads the project from disk live.** So a Kiln project
-  checked into a repository is reset with `git checkout`. The agents do not
-  read the project's files (section 12):
-  the tree holds the eval inputs and results of every split, so the read
-  fence denies it whole.
+run lock, quarantine, copied transcripts and reports. Kiln MCP owns agent procedures and their references. Each client launches in a private directory outside the project and the run folder.
 
 ## 2. The two seams
 
@@ -62,7 +41,9 @@ implementation.
 | Seam | Interface | The implementations here |
 |---|---|---|
 | Agent dispatch | `AgentDispatcher` in [`dispatch/base.py`](../src/kiln_harness_tuner/dispatch/base.py) | `ClaudeCliDispatcher` — one `claude -p` subprocess per call; `CodexCliDispatcher` and `OpenCodeCliDispatcher` the same over `codex exec` and `opencode run`, chosen with `--agent-cli` |
-| Kiln API access | `KilnClient` (orchestrator) and the loop gateway (agents) | httpx direct, and the gateway MCP server in `src/kiln_harness_tuner/gateway/` |
+| Kiln API access | Trusted orchestrator uses `KilnClient`. Connected agents use role-scoped MCP over HTTP. | The local Kiln server measures candidates and enforces its role grants. |
+
+With `--allow-new-python-tools`, the trusted loop also uses the local Kiln SDK to test a proposed subject tool in Kiln's Python worker and save the tested source. It checks the open project's path and task ID. The permission lives in the run's dispatcher. The shared MCP roles cannot submit arbitrary Python or grant project-wide code trust. A saved tool runs normally whenever a configuration uses it. Python has the local account's file, credential and network access, including access outside the agent's train-only view.
 
 No module outside `dispatch/` imports an agent CLI's dispatcher except `cli.py`,
 which is the composition root.
@@ -70,13 +51,7 @@ which is the composition root.
 that one module. [agent-cli.md](agent-cli.md) is the dispatcher seam's
 full contract.
 
-Loop agents never get a generic Kiln API tool. Each role's
-session is given its own MCP config holding one Kiln server, the loop
-gateway, started for that role; its tools are named
-`mcp__kiln_harness_tuner_gateway__<operation>` (section 12). The `.mcp.json`
-that `harness-tuner-install-agents --dest` writes, and its `kiln_api_mcp`
-server (`call_kiln_api`), serve interactive sessions only and are never
-rendered into a loop session.
+The dispatcher maps jobs to the review, plan, build and validation roles. The two comparisons of instruction text run offline. See [agent-cli.md](agent-cli.md).
 
 ## 3. The wave loop
 
@@ -96,38 +71,15 @@ and they write in the state folder only:
   anything is created; then the folder and its layout are created, and a
   test write proves it is writable. Each failure is one message with a fix
   line.
-- **The agent files** (`install_agents.install_for_run`). The skills and the
-  instructions for the run's agent CLI go into the agents folder,
-  `<state>/agents/<cli>/<version>/`, where its sessions read them. A folder
-  that already matches the package is used as it is. Otherwise a fresh copy is
-  built in a temporary folder beside it and renamed into place, so a failed
-  build leaves nothing half-built where sessions read.
+- **Role discovery.** The tuner reads the running local server's `GET /api/mcp/info`, checks the four role endpoints and their saved-file roots, and records the selected transport.
 
-Then:
-
-0. **The agent-CLI check** (`check_agent_cli`). One short prompt
-   with no tools goes through `--agent-cli`, before the lock and the run
-   directory. A CLI that cannot answer stops the start and leaves no lock and
-   no run directory behind ([agent-cli.md](agent-cli.md) section 9).
 1. **The run lock.** A kernel `flock` on `runs/.lock-<project>-<task>`. One
    live run per task and state folder. The kernel releases it when the holder
    dies, so there is no stale-lock reclaim step and no reclaim race. The run
    folder `runs/<run_id>/` is created next, and its path is printed before
    the run's first display line (section 11).
-2. **The rendered per-run configuration.** `render_run_configs` writes
-   `runs/<run_id>/mcp_config.<role>.json` and
-   `runs/<run_id>/settings.<role>.json` for every role (plus the shared
-   `mcp_config.json`, `settings.json` and `settings.readonly.json`). Section
-   12 is what they contain.
-3. **The start-up split check.** Code only. The held-out ids the analyzer
-   checks against are set, and the TRAIN item set the gateway serves agents
-   from is written (section 12). Stored results on val and test items stay in
-   the project. It comes before every dispatch, because an agent must never
-   start before the gateway knows what it may serve.
-4. **The MCP lane pre-flight.** One short agent session that calls the
-   gateway's `ping` operation and proves the lane end to end. It runs **first among the
-   dispatches** because the setup phase below dispatches agents, and a broken
-   lane must fail before paid work, not during it.
+2. **The split check.** Code stores eligible train IDs and the held-out IDs before agent dispatch.
+3. **The preflight.** The selected CLI must read its procedure with `kiln_skill` and reach `GET /ping` via its review role. Each job receives a freshly configured private session.
 5. **Setup.** Section 5.
 6. **The janitor.** Every task-scope `experiment` record still reading
    `— RUNNING` is stamped `— ABANDONED (orchestrator restart …)`. It runs
@@ -253,21 +205,7 @@ Per wave, in order:
    guidance. A
    hard failure exits the run (`planner_failed`) — it is the loop's
    brain, and another attempt after the
-   retry ladder only burns budget. **The eval-building guard**
-   (`items.drop_eval_building_items`): eval building is experimental and off
-   by default. While it is off (no `--experimental-eval-building`), code
-   drops every planned `eval_only` item and every fix with
-   `needs_eval: true` from each plan the planner returns, with one
-   `eval_item_dropped` event and log line for each. The rest of the wave
-   runs. `_run_wave` applies the same guard, and `_run_eval_build` itself
-   refuses to dispatch (the item ends `failed_infra`), so no path dispatches
-   the `eval_build` role. Each later planner input lists the dropped items
-   (`dropped_eval_items`), so the planner knows that they never ran. When
-   code drops every item of a plan, the planner gets one more dispatch for
-   the same wave, with the drops in its input (one
-   `plan_all_items_dropped` event). If that plan also has no item left, the
-   run exits `empty_plan`. The report names each open issue that has no eval
-   (section 11). **The three-failures rule** (`orchestrator._rejected_ideas`)
+   retry ladder only burns budget. The live schema requires an existing eval. The report records issues needing new coverage. **The three-failures rule** (`orchestrator._rejected_ideas`)
    runs before each plan: code counts the failed arms of each idea on each
    issue (`MemoryWriter.rejected_ideas`, section 8), writes a
    `dropped_idea` record for each idea that reached three failures and has
@@ -364,7 +302,6 @@ where one-crack and eval-freeze are visible.
 
 | Item | Path |
 |---|---|
-| `eval_only` | experimental, off by default (section 3.2): one `eval_build` dispatch. Reproduced → link the eval to the issue. Not reproduced → mark the issue `WONT_FIX:` with the reason. Both are useful outcomes. |
 | `measure_issue_baseline` | pure code. Run the issue's existing eval against the baseline on train, apply the headroom rule, PATCH the issue. No builder, no analyst, no new run config. |
 | `remeasure` | pure code. Re-drive only the items an existing run config never stored a row for. |
 | `repeat` | pure code. Measure an existing run config again, on a clone, on train items it has stored rows for. Evidence about noise, never an arm. Section 5.3. |
@@ -374,11 +311,7 @@ where one-crack and eval-freeze are visible.
 
 The full path:
 
-1. If the item needs an eval it does not have (only with
-   `--experimental-eval-building`; section 3.2), one `eval_build` dispatch
-   **first**, given the issue id and the baseline run config and nothing else.
-   The hypothesis and the technique deliberately do not cross that boundary:
-   the eval measures the *issue*, not the planned fix.
+1. Verify that the plan names an existing eval for a fix.
 2. Open the experiment memory record — code, at an exact moment, so the record
    exists before anything can fail.
 3. One `create_experiment_rc` dispatch. It builds one new run config, stamps
@@ -509,7 +442,7 @@ The full path:
    - a skill name in the prompt or in an attached skill's text, when the
      run config does not attach that skill. Only the names of the skills
      in the project and on the parent are looked for. Shared-role runs read
-     names and archive flags from the project skills route. Gateway runs
+     names and archive flags from the project skills route.
      read them from the project directory.
      A finding names an archived project skill as archived;
    - a tool function name in the prompt or in an attached skill's text,
@@ -597,11 +530,7 @@ The full path:
 One-crack is step 3 ending before step 5 begins — the one rebuild in step 4
 happens before any result exists too. Eval-freeze is step 1 happening before
 step 3, and step 7 happening after. Both are **sequencing**.
-The gateway enforces part of each: only the eval builder
-has eval-writing operations, and they accept only an eval that the same run
-created; the builder can rename a run config but not change its
-properties. What stays sequencing is covered in
-[limitations.md](limitations.md).
+The role grants and the trusted pre-measurement checks enforce the supporting access rules.
 
 Every path lands exactly one `item_outcome` event, which is what lets the live
 display replace a running row with its finding.
@@ -829,7 +758,7 @@ it.
 | Actor | `baseline` record | `val` record |
 |---|---|---|
 | `select_baseline` (code) | read — passes the run-config id onward, never metrics | — |
-| the planner, the builder, the analyst, the eval builder, the prober, the baseline reviewer | **none** (by instruction: the gateway does not hide this record) | **none** (the gateway hides it) |
+| the planner, the builder, the analyst, the prober, the baseline reviewer | task-specific baseline context | held-out summary unavailable |
 | the promotion gate (agent + code apply) | read and write | read and write |
 | the report writer | read | read, and its numbers are labelled val-grade |
 
@@ -861,10 +790,7 @@ measurement is back on train.
 **Enforced in code,** at four layers, so that one gap is not
 a leak:
 
-1. **The loop gateway** (section 12): agents reach Kiln only through typed
-   operations that answer from provably TRAIN records, field by field, and
-   write through validated requests. There is no operation that reads a
-   held-out item, names a split, or edits one.
+1. **Kiln role grants** restrict routes and data for the job. The client receives the assigned connection with split and target context.
 2. **The file fence** (section 12): the run's own project tree is denied
    whole, and so is every file of the run directory but the scratch — the
    wave log, the step records and the memory snapshots carry val tables.
@@ -877,9 +803,7 @@ a leak:
 
 The val readers — the promotion agent and the report writer — run read-only
 (section 12), so what they hold cannot reach a record a later agent reads.
-Their only val view is `get_val_summary`, the gate's code-assembled tables;
-the gateway hides the `val` memory record from every other role, by tag and
-by id, in listings and in fetches.
+Code supplies aggregate validation tables to these jobs.
 
 ## 7. Measurement
 
@@ -1131,17 +1055,7 @@ one tag `external_defect`, the overview `FIX ELSEWHERE: <source> (<kind>):
 it was told from a harness problem), `items` (the train items whose traces
 show it), `blocked items` (the items among them that no harness change can
 make pass), `evals`, `run configs`, `issues`, `harness` (what a harness
-change can still do) and `recorded` (the role, the run, the date). Its one
-writer is the gateway operation `record_external_defect`, which the planner
-and the analyzer have. The operation accepts train item ids only, takes
-the evals from the train set, checks that each issue id is an issue record,
-and adds a report to the open record of the same source and kind instead of
-a second record: the ids are joined, the first `seen` text stays, and the
-later `seen` text becomes one `- ` line (the newest three are kept).
-`memory_create` refuses the tag and `memory_update` refuses such a record,
-so every record has the format that code reads back, and no agent resolves
-one. Two sessions that record the same defect at the same moment can write
-two records; the report then shows both. The owner resolves a record after
+change can still do) and `recorded` (the role, the run, the date). The planner or analyst records the defect through its Kiln memory route using the external-defect recipe. The owner resolves a record after
 the fix: `RESOLVED:` at the start of its overview (in any case), or a
 delete. A record keeps at most 30 item ids, the blocked ones first. `MemoryWriter.open_external_defects` reads
 the open records for the planner's input, for the defect guard (section
@@ -1232,15 +1146,7 @@ hypothesis: two different prompt changes that name no technique document
 are one idea. That is the conservative choice: it drops an idea sooner,
 and the planner can still plan an arm on it, with a reason.
 
-Agents do their own discovery writes — `lesson`, `dead_end`, a new `issue` —
-through the gateway's `memory_create` / `memory_update`, in the two scopes
-only. Lifecycle writes are code's alone by contract: the memory operations
-enforce the two scopes, refuse the `val`, `baseline` and `external_defect`
-tags, and refuse any update of the `baseline` record. They do not check any
-other record kind.
-An agent cannot go around this guard with Kiln's own memory tools: the
-gateway refuses them in a code tool allowlist and in a new run config
-(section 12, "No tool that reaches Kiln's own state").
+Discovery writes use Kiln memory routes permitted by the job role. Trusted code owns lifecycle changes, including promotion, owner answers and the validation summary.
 
 ## 9. The promotion gate
 
@@ -1596,471 +1502,42 @@ from.
 
 ## 12. Sandbox and scope
 
-`render_run_configs` in [`cli.py`](../src/kiln_harness_tuner/cli.py) writes two files
-per role (and the shared preflight and read-only ones), and the dispatcher
-passes the role's pair to every session. This section describes the Claude
-fence. Codex and OpenCode build theirs from the same rendered files
-([agent-cli.md](agent-cli.md) sections 10 and 11).
-
-**`mcp_config.<role>.json`** — the loop gateway started for that role
-(and, for the builder and the probe, the skill installer), passed with
-`--strict-mcp-config` so nothing else loads. No generic Kiln server. The
-two reviewers (`integrity_review`, `generality_review`) get no MCP config at
-all: each runs with
-`--strict-mcp-config`, no server and every built-in tool refused
-(`NO_TOOL_ROLES`), so neither has gateway operations.
-
-**`settings.<role>.json`** — four mechanisms, and the gateway hook for that
-role. **`settings.readonly.json`** and the val readers' files are the same
-with no write grant at all, and with two more write denies first: the whole
-state folder and the scratch tree. The read-only roles (`READ_ONLY_ROLES` in
-`dispatch/claude_cli.py`: the promotion agent and the report writer, which
-hold val data, the two reviewers, and the baseline reviewer) run under it,
-and get no scratch directory.
-
-Every settings file also sets `"verbose": false`. With verbose on,
-`claude -p --output-format json` prints a list of events in place of one
-result object. A `--settings` file overrides the user's and the project's
-Claude Code settings, so a `"verbose": true` there has no effect on a loop
-session. A `--verbose` in the CLI options still wins, so the dispatcher also
-reads a list: it takes the last `"type": "result"` event.
-
-1. **File writes.** One path-scoped allow rule for the run's scratch tree, and
-   an explicit deny over the Kiln project tree. The session's working directory
-   is the agents folder (`<state>/agents/claude/<version>/`), which Claude Code
-   lets the file tools write by default. So every role also gets a deny over
-   the agents folder: its skills and `CLAUDE.md` are read by every later
-   session and every later run on the same version. A further deny covers the
-   gateway's trace folder (`runs/<run_id>/scratch/traces/`): agents read it,
-   and only the gateway writes it. The deny binds the file tools. Bash inside
-   the OS sandbox can still write the scratch tree, the trace folder included;
-   a file changed that way changes what a later agent reads, never what is
-   measured, which is read from Kiln.
-2. **The read fence.** `read_fence_for` builds it. Denied: the run's OWN
-   Kiln project, whole — its eval inputs, task runs and eval runs
-   are every split's data; the state folder's `runs/` (this run's directory
-   included, except its scratch), `traces/` and `reports/`; the demo project
-   that ships in the package (`src/kiln_harness_tuner/demo_project/`), by
-   path; and every other Claude session's transcripts (`~/.claude/projects`).
-   Allowed: the run's scratch, and the `.claude/skills` and `CLAUDE.md` that
-   the run installs for Claude Code in the agents folder.
-
-   **Native Kiln MCP trace counts.** Before baseline review or experiment
-   analysis, trusted code reads train result rows with the receiving Kiln
-   role. A withheld trace contributes no counts. The run archive keeps
-   `scratch/traces/<run_config_id>/_stats.md`, `_stats.json` and
-   `_stats/<eval_id>/<item_id>.json`. Each CLI receives its own read-only
-   copy in private scratch. Its prompt names the Markdown paths under
-   `train_trace_stats`. The reviewer sees counts for its blind sample and
-   the analyst sees counts for the measured config and its parent. The
-   role’s API provides the trace messages.
-
-   **The gateway trace folder.** The roles that read traces —
-   `TRACE_READER_ROLES` in `gateway/ops.py`: the planner, the builder, the
-   probe, the analyst, the eval builder and the baseline reviewer — also
-   get an explicit allow
-   rule, `Read(//<run dir>/scratch/traces/**)`, in their own settings file.
-   The scratch tree is not denied, so the fence alone would let the read
-   through; the explicit rule is there so that auto mode, when the
-   `--agent-cli` options turn it on with `--permission-mode`, does not refuse
-   it either. A Read rule also covers Grep and Glob: Claude Code applies Read
-   rules to every built-in tool that reads files, and a `Grep(…)` or
-   `Glob(…)` path rule never matches. No other role gets the rule, and
-   nothing else is opened. Codex gives the same roles the folder as a
-   `read` path of their permission profile, and OpenCode as a `read` and
-   `external_directory` allow; their other roles cannot read it.
-
-   One part of the trace folder is denied to one of these roles. The
-   baseline reviewer must not read an expected output, and the
-   `_expected/` folder holds them. Each agent CLI denies that folder to the
-   roles in `NO_EXPECTED_ROLES` (`dispatch.run_fence.denied_trace_reads`;
-   section 18.5 has the rule of each CLI).
-
-   What an agent needs from the project reaches it another way: train
-   items for a probe arrive in its input (`ProbeInput.train_inputs`,
-   read from disk by code), usage numbers come from the results API on train,
-   and a project skill a builder clones is copied into its scratch by the
-   skill installer's `export_skill_bundle`.
-
-   Two details matter. A denied tree containing an allowed path is replaced by
-   its entries minus the allowed ones, recursively down to the allowed path and
-   files included, because a read deny rule has no allow override. And because
-   those entries are enumerated when the settings are rendered, every file the
-   orchestrator writes into the run directory is created before then
-   (`RUN_DIR_ENTRIES` in `cli.py`) — and the run directory is denied by default
-   besides: before every session the dispatcher re-reads it and adds a deny
-   rule for each entry but `scratch/` that has none, in both settings files
-   (`dispatch/run_fence.py`), so a writer that skips the list is fenced from
-   the next session on.
-
-   The fence is a deny list, so a path nobody names is readable: other Kiln
-   projects, Kiln's `~/.kiln_ai/settings.yaml`, and any clone of this
-   repository with its `examples/`, which is an answer key
-   ([limitations.md](limitations.md#containment)). A state folder and a Kiln
-   project that overlap are refused at start-up (`paths.check_no_overlap`):
-   the project is denied whole, and the scratch inside the state folder must
-   be writable.
-3. **The OS sandbox.** Bash and its children run sandboxed: the state folder,
-   which holds the working directory, is deny-write, the scratch tree is
-   re-opened, the read fence is repeated, and the outbound network allowlist
-   is empty. A missing sandbox is a loud failure rather than a silent
-   unsandboxed fallback.
-4. **The loop gateway**
-   ([`gateway/`](../src/kiln_harness_tuner/gateway/)). Loop agents never get a generic
-   Kiln API tool. Each role's MCP config holds the gateway, started with
-   `--role <role>` outside the sandbox as
-   `<python> -P -m kiln_harness_tuner.gateway.server`, where `<python>` is the
-   interpreter that runs the tuner (the skill installer is started the same
-   way). `-P` keeps the current folder off `sys.path`: Codex and OpenCode
-   start an MCP server in the session's workspace, which the agent writes.
-   The gateway serves that role's typed operations and nothing else
-   (`gateway/ops.py`, `ROLE_OPS`; the `kiln-harness-tuner-gateway` skill
-   documents each). Three properties:
-
-   - **Positive allowlisting.** Before the first dispatch the orchestrator
-     computes the run's TRAIN item set (`trainset.py`) from every
-     eval's `splits` and writes it to `runs/<run_id>/train_set.json`: an
-     item in some eval's train split, and in no eval's non-train split
-     (whatever it is called), carrying none of the split check's held-out
-     tags. A split filter it cannot evaluate, or a train split of `all`,
-     refuses the start. Every read builds its answer only from records whose
-     item is in that set, or that this run created on a train item (the
-     gateway's own registry, `gateway_created.jsonl`); everything else is
-     dropped, and a direct read of one is refused.
-   - **Field-by-field projection.** Every answer is re-built into the
-     gateway's own pydantic models (`gateway/models.py`), copying named
-     fields only; Kiln's raw responses are never forwarded, and a field
-     Kiln adds cannot pass.
-   - **Typed, validated writes.** Run configs are checked against
-     the run's model policy (`--model-policy`, or the `--models keep` pin;
-     section 17); a drive (`run_task`) runs a saved config on ONE train
-     item and takes the input from the item, never from the agent — on a
-     multi-turn or OpenEnv task as a one-item TRAIN eval job (section 16); an eval
-     job runs split `train` on the eval's train items; memory writes stay in
-     the two scopes, and the `val` and `baseline` tags are code's. A defect
-     record (`record_external_defect`, section 8) names train items only, in
-     code's format. A new eval
-     (`create_eval`) gets splits the gateway assigns; its val and test
-     items are never readable back. There is no operation that changes
-     settings or providers, and no operation for deletes, split edits or
-     held-out items. The model operations read the run's model catalogue
-     snapshot (section 17.1). `create_sub_agent` makes a second task in
-     the project, with its run config and its tool (section 20.1).
-   - **No tool that reaches Kiln's own state.** Kiln's memory tools
-     (`kiln_tool::memory::<operation>`) read and write the memory store
-     that holds the `baseline` and `val` records. A Kiln API tool
-     (`kiln_tool::call_kiln_api`, or an MCP tool named `call_kiln_api`)
-     reaches every endpoint. With one of them, an agent could go around
-     the memory operations: move the baseline pointer with no val gate, or
-     read the `val` record. So `create_code_tool` and `test_code_tool`
-     refuse an allowlist that has one of these tools, or a tool that
-     reaches one at any depth. A code tool reaches what its stored
-     allowlist reaches. A Kiln task tool (`kiln_task::<id>`) reaches what
-     the tools of its run config reach, because the called task's agent
-     can call them. `create_run_config` refuses
-     the same tools, with one exception: a tool that the baseline run
-     config already has may stay. The subject agent can use Kiln memory by
-     design, and a candidate must be able to keep what its baseline has.
-     The gateway reads the baseline run config from the `rc_<id>` tag of
-     the `baseline` record. With no such record, it refuses all of these
-     tools. A code tool runs the agent's own code, so the baseline
-     exception does not apply to an allowlist.
-   - **A candidate keeps what it does not know.** The field-by-field
-     projection means that an agent does not see a run-config property
-     that the tuner does not know, so a run config copied from the view
-     would drop it. `create_run_config` copies each such property from the
-     parent that `provenance.derived_from_ids` names (the first id that is
-     a run config of the task), when the request leaves it out, and its
-     answer names them (`carried_properties`;
-     [`rc_inherit.py`](../src/kiln_harness_tuner/rc_inherit.py)). A
-     property that the tuner sets itself (`RC_PROP_KEYS`) is not carried:
-     a request that leaves one out leaves it out on purpose. Five
-     properties that a newer Kiln adds are shown in the view and are not
-     levers yet (`rc_inherit.FROZEN_KEYS`: `max_output_tokens`, `seed`,
-     `frequency_penalty`, `presence_penalty`, `openrouter_routing`): a
-     candidate keeps the parent's value, and one that changes it is
-     refused. A candidate on another model or provider may unset one
-     (`null`). `openrouter_routing` applies only while the candidate stays
-     on OpenRouter, and is removed from a candidate on another provider.
-     On OpenRouter a candidate may not drop `zero_data_retention` when the
-     parent has it, and may add it. A request whose provenance names no
-     run config of the task is refused: the carry needs the parent. The
-     code forks of a screening round copy the parent's whole properties
-     and run the same checks (`rc_inherit.check_fork`). A probe may not
-     override a frozen property.
-     With Kiln's shared MCP roles the builder submits the whole config.
-     For each new build, reuse and rebuild, the loop reads the saved
-     candidate and the parent selected by the plan. Before review or train
-     measurement it checks the candidate's type, model policy, tool lock
-     and frozen properties. An omitted frozen value counts as unset.
-     The builder can drop other properties deliberately.
-   - **Traces in files, and a cap on every answer**
-     ([`gateway/trace_files.py`](../src/kiln_harness_tuner/gateway/trace_files.py)).
-     Claude Code does not give an agent an MCP answer over about 25,000
-     tokens: it saves it to a file under `~/.claude/projects`, which the
-     read fence denies, so the agent sees nothing. A stored trace of a
-     multi-turn agent task repeats the whole system prompt and every tool
-     definition, then every tool result in full, and is far over that
-     limit. An agent that cannot read a failing trace plans and builds from
-     the prompt text alone. So `get_train_results`,
-     `get_task_run` and `run_task` write each train trace to a file under
-     `runs/<run_id>/scratch/traces/` (the gateway's `--traces-dir`) and
-     answer with its path and a one-line summary (turns, tool calls, tool
-     errors, final-reply length). The layout:
-
-     ```
-     runs/<run_id>/scratch/traces/
-       <run_config_id>/
-         <eval_id>/<item_id>.md        header, then one block per message
-         _system/<hash>.md             system prompt and tool definitions,
-                                       once per distinct text
-         _stats.json, _stats.md        per item: turns, tool calls by tool,
-                                       tool errors, tool-result sizes,
-                                       tokens (per turn when the trace has
-                                       them), cost; in the JSON also the
-                                       largest count of one same call, the
-                                       largest count of tool steps in one
-                                       turn, and the skills opened
-         _stats/<eval_id>/<item_id>.json   one item's statistics
-       task_runs/<task_run_id>.md      get_task_run, run_task
-       _expected/<item_id>.json        a reference too large for an answer
-     ```
-
-     A file is written only for a row the gateway already accepts as train,
-     after the train filter: no val or test record is ever written. Each
-     write is atomic (a temporary file, then a rename), and a file whose
-     text has not changed is not written again. Every id in a path is
-     reduced to letters, digits, `_` and `-`, and every path is checked to
-     be inside the folder. `_stats.json` is rebuilt from the item files on
-     every call, so two gateway processes that write at once lose no item.
-     Kiln stores the per-turn usage on each assistant message of a newer
-     trace; for an older one the stats say `per_run_only` and give the
-     run's total.
-
-     No answer is over `ANSWER_MAX_CHARS` (40,000 characters). JSON runs at
-     3 to 4 characters a token and can fall to about 2 when it is dense or
-     escaped; 40,000 characters is then still under 20,000 tokens.
-     `get_train_results`, `get_train_expected` and `get_failure_cards`
-     answer in pages (`offset`, `limit`, `next_offset`), and a page also
-     ends at the cap.
-     `get_train_expected` clips a reference at 12,000 characters and writes
-     the whole of it to `_expected/`. Any other answer over the cap is
-     returned as its first piece and a continuation; the role's
-     `get_answer_part` operation returns the next pieces from the copy the
-     gateway process keeps, so a write is never run twice to read its
-     answer.
-
-   **Failure cards** (`get_failure_cards`,
-   [`gateway/failure_cards.py`](../src/kiln_harness_tuner/gateway/failure_cards.py))
-   give the planner, the builder and the analyzer one card for each train
-   item that a run config fails on an eval, so that no reader plans from a
-   score alone. Code makes the input, the output, the expected output (the
-   item's `reference`), the judge's reason and a matching success: a train
-   item that the same run config passes on the same eval, chosen by the
-   same expected output, then shared tags that not every item has, then
-   the closest input by word overlap. An item fails when a score with a
-   direction is under half of its range; a row with no such score is
-   `unscored`. Replicate rows of one item fold into the mean of their
-   scores, as in the measurement engine, and a skipped row is not a score.
-   A reader that read another run config's trace (the analyzer, on the
-   parent) names it in the note's `run_config_id`; code keeps it only when
-   it is the candidate, its parent or the baseline. A reader makes the other two parts, the step that lost the
-   item and the kind of failure: the analyzer returns
-   `ExperimentResult.failure_notes` for the candidate, and the planner
-   returns `BatchPlan.failure_notes` for the baseline. Code appends them
-   to `runs/<run_id>/failure_notes.jsonl`
-   ([`failure_notes.py`](../src/kiln_harness_tuner/failure_notes.py)),
-   which no agent reads, and the gateway joins a note to a card by eval
-   and item: a note read on the same run config first, else the newest
-   note on another one, which the card names. The gateway builds a card
-   only for a train item, so a note on any other item reaches no one. Each
-   text on a card is its first part (600 characters for the input and the
-   output), so ten cards fit in one answer; `clipped` names the texts that
-   are cut, and the trace file has the rest. The baseline reviewer does
-   not get the operation: a card holds the expected output.
-
-   Val access exists only as `get_val_summary`, the gate's code-assembled
-   tables (`runs/<run_id>/val_summary.json`), for the promotion agent and
-   the report writer.
-
-   **The pre-tool hook** ([`gateway/hook.py`](../src/kiln_harness_tuner/gateway/hook.py))
-   is the third, independent check on MCP tools: in each role's settings it
-   admits the role's gateway operations and, for the builder and the probe,
-   the skill installer, and refuses every other `mcp__…` tool; the shared
-   settings files carry role `none` and admit none. The permission deny list
-   names `mcp__kiln_api_mcp` as well. File tools are fenced by the rules
-   above.
-
-5. **The start-up split check**
-   ([`quarantine.py`](../src/kiln_harness_tuner/quarantine.py)). Before the first
-   dispatch — the MCP-lane preflight included — code reads the project from
-   disk and resolves every eval's train, val and test items. It sets the
-   held-out item ids, writes the train set, and counts the stored results on
-   held-out items: eval runs on an item that is not in its eval's train split
-   and is in its val or test split (or held out overall), the task runs they
-   scored, task runs driven from a held-out eval input, and unsourced task
-   runs whose input equals a held-out input. Those results stay in the
-   project: the pass moves nothing. The gateway (fence 1) and the read fence (fence 2) keep them from agents. An
-   item in the train split of one eval and a held-out split of another counts
-   as train, and as an overlap. An item that carries a `val`, `test`, `val_*`,
-   `test_*`, `holdout*` or `heldout*` tag (any case) and is in no train split is held out even when
-   no current eval uses the tag (an ORPHAN). An eval that appears after start-up (an
-   agent built it, perhaps through a spec, whose splits the server derives)
-   is checked from disk the first time the active evals are listed: a train
-   split that holds a held-out item, or that the pass cannot evaluate, keeps
-   it out of every measurement (`eval_split_refused`). It refuses the start
-   with a fix line when it cannot decide (a split filter it does not evaluate,
-   an unreadable record).
-
-What each of these is worth, and what happens when an agent CLI has none of
-them, is [agent-cli.md](agent-cli.md) section 6.
-
-**The user's own Claude Code setup.** Every session runs with
-`--setting-sources project`, so the user's own Claude Code settings, skills
-and plugins do not load ([agent-cli.md](agent-cli.md) section 7). For that,
-the settings files have two more properties and one file mode:
-
-- `claudeMdExcludes`: the `CLAUDE.md` files and `.claude/rules` of every
-  folder above the agents folder, and those of the user's Claude Code
-  folder (`claude_cli.claude_md_excludes`). Claude Code loads them as
-  project memory under `--setting-sources project` too. Each glob character
-  in a folder name is written in a bracket class, for example `[(]`.
-- For a Claude run only: the user's model-access settings, copied from
-  their Claude Code `settings.json` (`claude_cli.USER_MODEL_ACCESS_KEYS`:
-  `env`, the credential helpers, `modelOverrides` and the sign-in method).
-  These keep the session's access to its model. A key the run sets itself
-  wins. Codex and OpenCode do not read these files, so nothing is copied
-  for them.
-- Each settings file is written with mode 0600, so only its owner can read
-  it (`run_fence.write_settings`), because the copied `env` can hold a key.
-  The read fence's rewrite before each session keeps the mode.
+The agent CLI receives the role URL assigned to its job. Kiln enforces access when handling each request. See [agent-cli.md](agent-cli.md) for saved response files and private sessions. See [limitations.md](limitations.md#containment) for the split and filesystem boundaries.
 
 ## 13. Layout
 
 ```
 src/kiln_harness_tuner/
-  launch.py         the console script: it stops on native Windows, else
-                    it starts cli.main
-  cli.py            the command: flags, run lock, rendered per-run
-                    config, the read fence, the composition root
-  paths.py          the state folder: its path, its layout, its checks
-  install_agents.py the agent files: a run's install into the state folder,
-                    and harness-tuner-install-agents --dest
-  kiln.py           KilnClient, the one REST client
-  kiln_names.py     Kiln-valid names for the objects the loop creates
-  budget.py         the per-candidate spending caps and their holds
-  reconcile.py      the spend ledger checked against this run's records
-  objective.py      the quality, speed and cost objectives
-  levers.py         the check that a declared lever took effect
-  input_transform.py  the input transform lever: its shape, its template
-                    text, and the check that it was applied
-  output_modes.py   the structured-output mode: the mode of a model swap,
-                    the mode Kiln refuses, the signal that it reached the call
-  rag_lever.py      the RAG lever: the document check, the index budget,
-                    the model rule, the lever check, the run-end archive
-  sub_agents.py     sub-agents (`kiln_task::` tools): the reader, the
-                    calls in a trace, the cost guard, what a run created
-  integrity.py      the reward-hacking code checks at the promotion gate
-  orchestrator.py   the wave loop, the promotion gate, the tripwire, the
-                    janitor, the budget
-  items.py          one plan item from planned to measured
-  generality.py     the leak check between the build and the measurement
-  predictions.py    the graded prediction and the fix check after an arm's
-                    train measurement
-  reference_check.py  the check for skill and tool names a build leaves
-                    dangling
-  judge_copy.py     the eval-text copy check at the same point, and the
-                    eval-text reader the gate shares with it
-  prompt_text.py    the prompt, input transform and skill text a run
-                    config gives the model, read by code
-  measure.py        the one measurement engine: queue, chunks, stop rules
-  job_drives.py     drives through one-item eval jobs, for multi-turn and
-                    OpenEnv tasks
-  stop_rules.py     the engine's stop rules and their tests
-  tie.py            promotion on a tie: the technique's phrase, the
-                    "not worse" test, the train rule of a keep arm
-  estimate.py       the stratified estimate of a candidate's net change
-  viability.py      screening rounds (N candidates through the engine)
-  analysis.py       eval jobs, the cache, paired statistics, the bundle
-  probes.py         code-answered probes and the reconnaissance battery
-  setup.py          baseline seeding, the eval ↔ issue sync, the split audit
-  detectability.py  the pre-run check: the floor, the refusal
-  label_spread.py   for a classifier: the labels given beside the labels
-                    expected, on train, and the collapse flag
-  noise.py          the opt-in run-to-run noise check
-  repeats.py        the `repeat` item: a run config measured again
-  quarantine.py     the start-up split check: held-out ids, stored results
-  latency.py        per-item latency, the paired comparison, the drive pass
-  model_policy.py   the (provider, model) policy and its checks
-  restrictions.py   the restrictions the owner states at the start: their
-                    rules for the model policy, and the tool lock
-  failure_notes.py  the readers' notes on failing train items, for the
-                    failure cards
-  memory.py         when a record is written
-  owner_questions.py  the questions to the owner: the step, the record's
-                    text, what the planner gets
-  memory_schema.py  what a record says
-  schemas.py        every agent input and output, and RunStatus
-  status.py, ui.py, wave_log.py, memory_feed.py, report.py, logbook.py   observability
-  contract.py       the no-cost live response-shape pre-flight
-  model_preflight.py  one test call per model before the first spend
-  model_catalog/    the model catalogue: the fetch of Kiln's published
-                    model file and models.dev, the join, and the run's
-                    snapshot (model_catalog.json)
-  concurrency.py, provider_errors.py, snapshots.py
-  knowledge/        the knowledge system's code: the schema, the loader,
-                    the structural checks, the generated index blocks, and
-                    the command line (check, build)
-  smells/           smell detection: the detection model, the detectors
-                    and their registry, the thresholds, and the step that
-                    runs the detectors and the baseline reviewer
-  onboarding/       the start before a run: the Kiln and task checks, the
-                    API-key check, the OpenEnv check, the guided questions (the agents' model
-                    list in agent_models.py, the Models question and its
-                    picked policy in models.py), the summary and the rerun
-                    command
-  agents/           one prompt template per agent role
-  agent_files/      the agents' skills and instructions (package data),
-                    installed per agent CLI into the state folder; the
-                    knowledge system is the skill
-                    kiln-harness-tuner-knowledge
+                    the orchestrator: cli, wave loop, items, analysis,
+                    memory, schemas, observability
   demo_project/     the moderation example's Kiln project, shipped as
                     package data for --demo-project
-  dispatch/         the seam (base.py), --agent-cli (agent_cli.py), the
-                    claude -p, codex exec and opencode run implementations,
-                    and the run-directory read fence (run_fence.py)
-  gateway/          the loop gateway: operations, MCP server, hook and the
-                    trace files it writes (trace_files.py)
-  trainset.py       train-item membership and the train_set.json file shared
-                    by the loop and gateway
-  skill_installer/  the MCP server that installs a skill bundle atomically
-  tui/              the terminal app (Textual): the entry (entry.py), the
-                    app and its threads, the screens (screens/: start-up,
-                    the start-up prompts, run, the details panel and its
-                    picker, the stop dialog, the modal base), the widgets and the stylesheet
-                    (tuner.tcss, package data), and the run model (model/,
-                    pure Python, details.py for the panel)
-src/kiln_api_mcp/   the vendored call_kiln_api MCP server (interactive sessions)
-tests/              the offline suite
-  tui/              the app's tests: the model, pilot tests of each screen,
-                    the entry, and pseudo-terminal tests (marked slow)
-  packaging/        the CI smoke test of the installed wheel, and the
-                    fake claude and fake Kiln it runs with
-specs/              the project specs, and backlog.md: the known gaps and
+  dispatch/         the dispatcher seam, and the claude -p, codex exec and
+                    opencode run implementations
+  knowledge/        trusted reads of canonical optimization knowledge
+  model_facts.py    shared-role model and provider reads from the Kiln app
+  model_catalog/    model records used by restrictions and release-date checks;
+                    read from Kiln by trusted loop code
+  onboarding/       the start before a run: the Kiln and task checks, the API
+                    keys, the guided questions, the summary and the rerun
+                    command
+  smells/           baseline detectors and their evidence
+  tui/              the terminal app (Textual) of an interactive run: the
+                    start-up and run screens, and the run model
+docs/               the reference documentation
+specs/              backlog.md: the known gaps and
                     the pending ideas of the knowledge system
-.agents/skills/     the skills for coding agents that work on this
-                    repository: knowledge-maintenance
+examples/           the moderation example and a model policy
+tests/              the offline suite — no live server, no model spend
+  tui/              the terminal app's tests
+  packaging/        the CI smoke test of the installed wheel
 ```
 
 ## 14. Portability guardrails
 
 Four invariants, kept so that moving the loop to a server stays mechanical:
 
-1. **REST only, behind the Kiln-access seam.** No `kiln_ai` import. The
-   orchestrator speaks REST through `KilnClient`; agents speak the gateway's
-   typed operations, whose implementation is loop code over the same
-   client, so a host swaps the transport, not the operations and not the
-   skills.
+1. **Kiln API access.** The orchestrator uses REST and its clients use Kiln MCP.
 2. **Dispatch behind the seam.** `claude -p`, `codex exec` and `opencode run`
    are three implementations.
 3. **State in memory and Kiln artifacts only.** The wave log and the scratch
@@ -2079,57 +1556,19 @@ time limit into wrap-up, janitor, `loop_exit`; the dispatcher's plumbing against
 recorded `claude -p` output, which covers prompt rendering, the fenced-JSON
 extraction, the repair retry and usage parsing.
 
-Five guards hold properties that are not behaviour: `test_paths.py` (no
-module derives a path from outside the package),
-`test_dispatch_boundary.py` (the seam), `test_preflight_messages.py` (every
-pre-flight error carries a fix line, and the site count is stated so the guard
-cannot narrow in silence), `test_docs.py`, and `test_cli_reference.py` (every
-console script is named in `docs/cli.md`, and every flag of `harness-tuner`
-and `harness-tuner-install-agents` is there, with its default;
-`docs/objectives.md` has every objective and the example policy).
-`test_docs.py` also holds `docs/agents.md` to the roles (a row and a
-section for each) and the layout blocks to the package's directories.
-
-The knowledge system has its own tests (section 18): `test_knowledge.py`
-runs every structural check on the shipped skill and compares each
-generated block with the files; `test_knowledge_checks.py` builds a small
-tree with one deliberate violation for each rule and asserts that exactly
-that rule is reported; `test_backlog.py` holds `specs/backlog.md` to its
-format. `test_smells.py` and `test_baseline_review.py` cover the detectors
-and the review step against the fake dispatcher and the fake Kiln, and
-`test_smell_issue_closing.py` covers the step that closes the smell issues
-of earlier baselines.
-`test_external_defects.py` covers the defect record's format, the gateway
-operation that writes it, the defect guard on a plan, and the report's
-"Fix elsewhere" section.
+The tuner tests cover path handling, the dispatch boundary, preflight errors, CLI flags, frozen splits, model and tool policies, candidate ownership and transcript receipts. The MCP skill checks resolve published references, verify the donor manifest and validate the knowledge index. The shared-role tests exercise route grants and file boundaries.
 
 **The packaging smoke test** (`tests/packaging/smoke_installed_wheel.py`)
-runs in CI, not under pytest, because the suite runs from the checkout and
-cannot see a package that works only from one. CI builds the sdist and the
-wheel with `uv build`, and the script checks what each holds, the app's
-stylesheet included. It installs the wheel as a uv tool with a temporary
-`HOME`, and runs the commands from an empty folder. It imports the terminal
-app on the tool's interpreter and checks that the app's stylesheet is a file
-of the installed package. Then it makes a run with a fake `claude` on `PATH`
-(`tests/packaging/fake_claude.py`) and a fake Kiln
-(`tests/packaging/fake_kiln_server.py`) that answers the start-up reads from
-the run's copy of the demo project. The run installs the agent files, passes
-the agent CLI check, takes the lock, renders the configs and checks the
-splits. The fake claude starts the gateway from the rendered config and calls
-`ping`, which reaches the fake Kiln. The run stops with exit code 1 at its
-first write to Kiln, which the fake refuses. The script then checks
-that the state is in the state folder, that the sessions ran in the agents
-folder, that the gateway runs on the tool's interpreter, and that nothing was
-written to the current folder, `HOME` or the checkout. It makes the run with
-`KILN_HARNESS_TUNER_HOME` and without it.
+builds and inspects the sdist and wheel. It installs the wheel and matching
+Kiln dependencies as a uv tool in a temporary home. It checks the public
+command, demo files, terminal stylesheet and installed optimization knowledge.
 
-With `--with-desktop`, the smoke starts the installed `harness-tuner` with
-`--agent-connection kiln-mcp` in a separate empty folder and home. The
-gateway console script is absent. The scripted Claude reads its preflight
-procedure from the desktop's HTTP review role, gets a successful ping and
-a refusal for the project listing. The smoke stops at the first setup
-write. It checks the session receipt and verifies that the tuner did not
-copy agent skills or render a gateway config.
+With `--with-desktop`, the installed `harness-tuner` starts from an empty
+folder with a scripted Claude client. The client reads the canonical skill
+over the local desktop review role, gets a successful ping and a refusal
+for a project listing. The fixture refuses the first setup write before
+any model call. The check reads the session receipt for both the default
+state folder and a custom folder.
 
 **What no test covers** is a live run. The rendered settings, the rendered MCP
 configuration and the read fence are proven against a real `claude -p` only by
@@ -2182,7 +1621,7 @@ a run config of the drive lists an OpenEnv tool (`kiln_tool::openenv::…`),
 or attaches a sub-agent that lists one (section 20.1), or
 when an input has an `openenv_reset`. The route covers the three drive paths:
 `timed_drives` (the baseline timing, the timing chunks, the val gate's
-pass), the code probes (`probes.drive_set`), and the gateway's `run_task`.
+pass), the code probes (`probes.drive_set`), and the authorized train-drive workflow.
 
 - **One drive, one job.** `EvalJobDriver.drive` starts an eval job on the
   item's own eval (the first by id whose split holds it) with that eval's
@@ -2214,8 +1653,7 @@ pass), the code probes (`probes.drive_set`), and the gateway's `run_task`.
   to the metric.
 - **Concurrency.** Each job holds one eval-job slot of the analyzer
   (`Analyzer.job_slot`), so `--max-concurrent-evals` caps these jobs with
-  every other eval job of the run. A gateway process gets the same number
-  as its own cap (`--max-concurrent-evals` on the gateway's command line).
+  every other eval job of the run.
 - **Errors.** A failed drive carries the job's own error text, which holds
   the provider's message. A quota or auth failure stops the run, as on the
   run endpoint. No diagnosis job follows.
@@ -2570,7 +2008,7 @@ train rows, with no fork and no drive.
 model for output that matches the task's output schema. Kiln uses it only
 on a task with an output schema. One module holds what code does with it
 ([`output_modes.py`](../src/kiln_harness_tuner/output_modes.py)), and the
-screens, the gateway, the model preflight and the lever check call it.
+screens, the builder, the model preflight and the lever check call it.
 
 - **The mode of a model swap** (`swap_mode`). A mode is chosen for one
   model and provider. A run config that moves to another pair and names no
@@ -2745,8 +2183,7 @@ and `cost`. `any` is no policy. `keep` becomes a policy at start-up:
 once the baseline record is known and before the model preflight, and
 sets `Ctx.model_policy` to one exception for that pair
 (`model_policy.keep_policy`). It writes the same policy to
-`runs/<run_id>/model_policy.json`, so the gateway enforces it like a policy
-file. A baseline whose pair cannot be read pins nothing; the planner still
+`runs/<run_id>/model_policy.json`, so each build receives the same policy. A baseline whose pair cannot be read pins nothing; the planner still
 gets the baseline's model alone (`_allowed_models`). The guided start's
 picker writes a policy of exceptions to the state folder's `policies/`
 (`onboarding.models`) and passes it as `--model-policy`.
@@ -2758,24 +2195,13 @@ choice.
 
 It is enforced at every place a run config comes into being or is used:
 
-- **the gateway**, on `create_run_config`, `create_sub_agent` and
-  `run_task`: the config's (provider, model) pair must pass, and so must
-  the pair of each sub-agent that it attaches (section 20.2); a
-  non-`kiln_agent` config is refused. `create_run_config` also holds the rules of the input transform: the
-  value is null or a Jinja template that Kiln compiles, and a new template
-  is refused on a multi-turn task. A new template is also rendered on
-  every train input, with the engine of the installed `kiln-ai` library,
-  and one that fails on an input is refused. `validate_input_transform`
-  runs Kiln's compile check and the same render with no run config made,
-  and returns the rendered text of one train item.
-  The gateway reads the policy from `runs/<run_id>/model_policy.json`, a
-  copy no agent can write; an unreadable copy refuses every model;
+- **the trusted build checks**, which validate the saved candidate against its parent, model policy, tool locks, RAG dependencies and input transform before measurement;
 - **the analyzer's `rc_guard`**, awaited before every eval job and every
   trial, so a run config that exists by any other route is never measured
   (`ModelPolicyRefused`, the item fails);
 - **the gate**, which drops a refused candidate before the val pass;
 - **code probes**, which never fork or drive a refused model;
-- **the gateway, on `create_rag_config`**: the extractor, embedding and
+- **the trusted RAG workflow**: the extractor, embedding and
   reranker models of a new RAG config must pass, because the documents
   and every search query are sent to them. A pair that a RAG config of the
   project used in the same role before the run is allowed, unless a deny
@@ -2799,114 +2225,7 @@ planner receives the policy and `allowed_models` — the server's
 
 ### 17.1 The model catalogue
 
-The loop agents choose models and providers. The model catalogue
-([`model_catalog/`](../src/kiln_harness_tuner/model_catalog/)) gives them
-the data to choose with: price, context window, release date, Kiln's notes
-for agents, and tags.
-
-In shared-role mode the orchestrator reads all pages of `GET /api/model_info/models`
-and the provider list at `GET /api/model_info/providers` from its Kiln server.
-It includes deprecated and unavailable entries so family and weight restrictions
-cover all models. Guided onboarding and the run share these facts in memory.
-Kiln can use cached models.dev facts when refreshing fails. Missing facts
-make restrictions that need them fail at startup. The agents query Kiln through
-their MCP role. `--no-model-catalog` skips the orchestrator reads.
-
-**Gateway mode.** At the start of each gateway run, after the policy copy
-and before the rendered per-run configuration (section 3.1, step 2),
-`fetch_catalog` gets two public files at the same time:
-
-- Kiln's published model file,
-  `https://remote-config.getkiln.ai/kiln_config_v2.json`: each model, its
-  provider entries, the notes and the tags, and the provider list;
-- models.dev, `https://models.dev/api.json`: the prices, the limits, the
-  release date and other facts of each (provider, model) pair.
-
-Each fetch is a plain GET with a timeout of 10 seconds and no retry. It
-sends nothing about the run, the task or the user. A body over 50 MiB is
-refused. `--no-model-catalog` turns both fetches off. The orchestrator
-makes the two fetches. Agent sessions do not: they read the snapshot.
-
-**The join** (`model_catalog/build.py`) is pure. A bad model or provider
-entry is dropped alone. The price and the limits are matched on the exact
-(provider, model) pair: the provider's models.dev id comes from Kiln's
-provider list, else from a built-in port of the Kiln server's table
-(`model_catalog/providers.py`). The model facts come from the first
-matched entry, in the Kiln server's provider order: the release date, the
-knowledge cutoff, open weights, the limits and `reasoning_model` (models.dev's
-`reasoning`: the model reasons before it answers, also when that is always
-on). When no entry matches, the release date has a looser match on the
-model's name, marked `release_date_estimated: true`.
-
-**The median price.** One provider's price can be far from what most
-providers charge: OpenRouter routes each call to one of many hosts, and its
-listed price can be one cheap host's price. So each model also has
-`median_input_price` and `median_output_price`: the median models.dev price
-of the model's `canonical_model_id` (from the first matched entry that has
-one) across all models.dev providers, not only Kiln's. Each provider counts
-once, with its lowest price: a provider can list one model more than once
-(an alias, a region, a fast tier). A $0 price (a free tier or a coding
-plan) and a missing price are left out. With fewer than three priced
-providers (`MIN_MEDIAN_PRICES`), the median is null. A $0 price stays on
-its entry as it is.
-
-**The snapshot.** `write_catalog` writes the result to
-`runs/<run_id>/model_catalog.json`. It is in `RUN_DIR_ENTRIES`, so the read
-fence denies it to agents like the other run files (section 12). The
-snapshot does not change during the run, and every agent of the run sees
-the same data. Each gateway process loads it at start
-(`gateway/server.load_state`), as it loads `model_policy.json`. A missing
-or bad snapshot loads as "no snapshot" and never stops the gateway. The
-orchestrator keeps the same catalogue on the run's context
-(`ctx.model_catalog`), and the old-model detector reads the baseline's
-release date from it (section 18.4).
-
-**Failures.** A fetch that fails never stops the run. The source is
-recorded as `unavailable` with a reason, and the wave log has one
-`model_catalog_unavailable` event for each source that failed, then always
-one `model_catalog` event with the state of each source and the counts.
-Without models.dev, the catalogue has Kiln's data and null prices. Without
-Kiln's file, there is no catalogue data, and the model operations serve
-the Kiln server's model list only.
-
-**The model operations** (`gateway/model_info.py`, pure) join the snapshot
-with the server's `GET /api/available_models` at each call, and with the
-model policy:
-
-- `list_models`: one row per model, with its provider entries, filters,
-  three sort orders (`featured`, `price`, `newest`) and pages. `price`
-  sorts on the median input + output price, else on the cheapest listed
-  entry without $0 prices; a row with no price is last;
-- `get_model_details`: one model, with every provider entry, the notes
-  and the capability flags;
-- `list_providers`: each provider, its status, its count of `ready` pairs
-  (`ready_model_count`), its tags and notes.
-
-Each (provider, model) pair has a status. `ready`: the server offers it
-and the policy allows it. `blocked_by_policy`: the server offers it and the
-policy refuses it. `not_offered`: the provider is connected, but not with
-this model. `not_connected`: the server offers nothing on the provider. A
-pair that only the server knows, such as a fine-tune, is listed with null
-catalogue fields. For a pair that the server offers, the thinking levels,
-the default level and the output mode are the server's (`SERVER_FIELDS`),
-because the probes and the model preflight check against the server. The
-status is information: `create_run_config` refuses a pair that the policy
-refuses, as before. A pair that the server does not offer fails when it
-runs, so the gateway skill tells agents to use `ready` pairs only. The
-three operations go to the planner, the builder and the probe
-(`ROLE_OPS`). Each answer has a `catalog` field that says which sources
-it has.
-
-The field names are made for an agent that reads them with no other
-key, and the snapshot uses the same names, so the answers copy them.
-`reasoning_model` (the model reasons) and `has_thinking_levels` (a run
-config can set a thinking level) are two different facts. A field that is
-Kiln's own advice has a `kiln_` prefix (`kiln_featured_rank`,
-`kiln_suggested_for`). An entry's `provider_model_id` is the provider's
-own id, and `default_structured_output_mode` is Kiln's suggested default
-mode for the pair (Kiln's file lists no other mode that the pair
-supports). Kiln's `reasoning_capable` (its flag for `<think>`
-tags) and `supports_doc_extraction` are not carried: a run uses neither.
+The tuner reads all pages of Kiln's model and provider information during startup. Kiln performs its own provider joins, pricing and metadata refresh. Guided setup shares the result with the ensuing run. The planner can look up model information through its role. An unavailable metadata source cannot satisfy a restriction that requires it.
 
 ### 17.2 The restrictions stated at the start
 
@@ -2923,7 +2242,7 @@ restriction.
 | Model origin, by weights | `--model-weights` | The model policy, from the catalogue's `open_weights`, which comes from models.dev: without models.dev the start stops. | A model that the catalogue has no fact for. It is refused. |
 | Model origin, by family | `--exclude-model-families` | The model policy, from the catalogue's `family`. | The country or the company of a model: the catalogue has neither. A model with no family is refused. |
 | Data retention | `--zero-data-retention` | The model policy refuses the routes in `NO_ZERO_RETENTION` (OpenRouter: the tuner does not yet set or check `openrouter_routing.zero_data_retention` on a run config). The start refuses a baseline, a judge or a simulated user on such a route. | The retention terms of every other provider. The account of the agent CLI. |
-| Tools that must not change | `--lock-tool` | The tool lock: the gateway's `create_run_config`, `create_code_tool`, `archive_code_tool`, `archive_skill` and `run_train_eval`, and `policy_refusal` before a run config is measured or promoted. | The text that the prompt or a skill gives about the tool. |
+| Tools that must stay attached | `--lock-tool` | Trusted code checks saved candidates before driving or promotion. | Instructions in a prompt can still change. |
 
 **The model restrictions are part of the model policy.** `cli.restricted_policy`
 turns them into `model_policy.Restriction` records, with the run's catalogue
@@ -2938,19 +2257,16 @@ that the restrictions decide. Under `--models keep`,
 the pin, the copy in the run directory holds the restrictions alone. When a
 restriction refuses the baseline's own model there, the start stops: no
 candidate could be built. An origin restriction with no catalogue
-(`--no-model-catalog`, or a failed fetch) is a start-up error, and so is a
+(missing Kiln model information) is a start-up error, and so is a
 family that the catalogue does not have.
 
 **The judges.** The restrictions on providers and on data retention also
 cover a judge, because a judge reads the task's data
-(`ModelPolicy.route_refusal`). The start refuses a judge that exists, and the
-eval-building operations refuse a new one: `create_eval_config` and
-`test_judge`. `run_train_eval` refuses a run config on a refused provider.
+(`ModelPolicy.route_refusal`). Startup checks the existing judges.
 The origin restrictions do not cover a judge: they are about the models
 that the task may move to.
 
-**The tool lock** is `runs/<run_id>/restrictions.json`, which each gateway
-process reads (`restrictions.load_tool_lock`). `lock_baseline_tools` writes
+**The tool lock** is `runs/<run_id>/restrictions.json`, which trusted code reads (`restrictions.load_tool_lock`). `lock_baseline_tools` writes
 it at start-up with the tools the baseline attaches, and stops the start
 when a locked tool is not among them. A candidate breaks the lock when its
 run config does not list a locked tool id (it drops or replaces the tool),
@@ -2971,85 +2287,9 @@ knowledge that it chooses from, and smell detection finds the issues in the
 design of the baseline that the knowledge says how to fix. Neither one
 changes how a result is measured or promoted.
 
-### 18.1 The knowledge skill
+### 18.1 The canonical knowledge
 
-The knowledge system is one skill,
-[`kiln-harness-tuner-knowledge`](../src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-knowledge/SKILL.md).
-A loop agent can read only the installed skills folder, so the knowledge is
-a skill, and a run installs it for every agent CLI with the others. It holds
-general knowledge: field knowledge, public sources, synthetic experiments
-and anonymised cases from other projects. Nothing measured on a run's
-target, or on the moderation example, goes in it.
-
-It has four component types. Each is one Markdown file with YAML front
-matter, and its directory gives its type:
-
-| Type | Directory | What it is |
-|---|---|---|
-| Lever | `references/levers/` | One thing in a harness that the tuner can change, and how: the gateway operations, the rules of the object, the limits. Never when or why. Its id is the short name that the planner writes in an experiment's `technique` field (`prompt`, `skill`, `tool_config`, `new_tool`, `params`, `output_mode`, `input_transform`, `model`, `rag`). |
-| Technique | `references/techniques/` | One optimisation: when to use it and when not, its alternatives, how, a cheap check that it took effect, its cost, what to do when it does not move an eval, priors and confidence. It names the levers it uses. |
-| Playbook | `references/playbooks/` | How to solve one problem or reach one goal, as an ordered list of techniques, each with its condition. Its kind is `goal`, `order`, `failure`, `eval` or `design`. |
-| Smell | `references/smells/` | An issue in the design of the agent, true whether an eval passes or fails: how to recognise it, how to confirm it, who can detect it, and at least one remedy. |
-
-The file name without `.md` is the id. Front matter holds only what code
-filters on or checks; links are ordinary Markdown links in the body. A
-component can have sub-files in a folder beside it with the same name.
-
-**Entry files.** Each reading role has its own first file at the top of
-`references/`, and its prompt template names that file, so that no role
-depends on a decision to open a skill: `planner.md` (every smell, and every
-playbook by kind), `builder.md` (every active technique, and every lever),
-`smells.md` (every smell, for the baseline reviewer), `analyzer.md` (the
-playbooks for failure patterns and for eval problems) and `report.md`.
-`technique-index.md` lists the techniques by name, for one case only: the
-user's guidance names a technique. The tables in these files are
-**generated blocks** between markers. Code writes them from the component
-files, and a person never edits them.
-
-### 18.2 The package
-
-[`knowledge/`](../src/kiln_harness_tuner/knowledge/) loads, checks and
-indexes the skill. It has no console script; it is run as a module:
-
-```
-uv run python -m kiln_harness_tuner.knowledge check
-uv run python -m kiln_harness_tuner.knowledge build
-```
-
-`check` prints one line for each broken rule and exits 1 when there is
-one (2 when there is no tree). `build` rewrites the generated blocks, then
-checks. `--root` names another skill folder. `check` is pure: the caller
-passes the gateway operations and the detector registry that the documents
-are held to.
-
-`schema.py` fixes the task shapes, the required sections of each type, the
-size limits (in characters: a lever 6,000, a technique 12,000, a playbook
-8,000, a smell 4,000, a sub-file 20,000) and the depth limit: every file is
-reachable from an entry file within `MAX_DEPTH` (5) links. A dormant
-technique, and its sub-files, may have no chain of links from an entry file.
-Other rules: each link resolves inside the skill; each lever names gateway
-operations that exist; each lever a technique names has a document; each
-playbook step links a technique or a playbook; each smell has a remedy; each
-smell that names a code detector names a registered one, and each registered
-detector names a smell that exists; each generated block matches the files;
-no file is outside the layout. The loader never raises for a bad document:
-each fault is a problem with its rule id. At run time the loop uses the
-loader only to check smell ids.
-
-### 18.3 The maintenance skill and the backlog
-
-A coding agent that changes the knowledge system reads
-[`.agents/skills/knowledge-maintenance/`](../.agents/skills/knowledge-maintenance/SKILL.md),
-and the root `AGENTS.md` points to it. Loop agents never read it: it is not
-in the package. It holds the procedure for each kind of request, one
-template for each component type, the placement rules, the content rules
-with their reasons, the conflict rule (stop and ask the person: deprecate
-the old guidance, or state when to use each), the approval rule for priors,
-the commands that end each change, and the audit.
-
-[`specs/backlog.md`](../specs/backlog.md) lists the known gaps and the
-pending ideas in a fixed format. `test_backlog.py` holds the format. Loop
-agents do not read it.
+Kiln's `references/levers` tree describes capabilities. The `references/improving_agents` tree contains techniques, playbooks and smells. The tuner reads its named procedures with `kiln_skill`. Trusted code reads the same packaged knowledge for tie and smell decisions.
 
 ### 18.4 Smell detectors in code
 
@@ -3066,7 +2306,7 @@ A detector reads one of two things. A harness detector reads the run
 config, its texts, its tool definitions and the catalogue snapshot
 (`ctx.model_catalog`, section 17.1); its detections have the scope
 `harness`. A trace detector sets `reads_traces` and reads
-`DetectorInputs.trace_stats`: one `gateway.trace_files.trace_stats` dict
+`DetectorInputs.trace_stats`: one `trace_files.trace_stats` dict
 for each stored train run of the baseline on each active eval, with its
 eval id and its item id. Its detections have the scope `train`. The facts
 of `large_tool_result`, `repeated_call` and `run_near_limit` name the train
@@ -3132,31 +2372,12 @@ that ran with no error and were not blind. Section 18.6 reads it.
 
 `ensure_baseline_reviewed` (section 3.2, step 4) runs the detectors, then
 dispatches the `baseline_review` role ([agents.md](agents.md) has its
-input, its output and its gateway operations). The session reads the smell
+input and output). The session reads the smell
 documents, the baseline's harness and a fixed sample of its stored train
 traces: up to `REVIEW_ITEMS_PER_EVAL` (4) items per active eval and
 `REVIEW_MAX_ITEMS` (20) in all, in the order of the train set. It names the
 smells it finds and says whether each detection holds. It reads train only,
-writes nothing, and does not diagnose a failed eval item. It has no
-`get_train_expected` and no `get_task_run`. The `get_train_expected` calls
-of other roles write `_expected/` files in the trace folder, which the
-reviewer reads. The dispatcher denies it that one folder, for each agent
-CLI (`dispatch.run_fence.denied_trace_reads`, for the roles in
-`gateway.ops.NO_EXPECTED_ROLES`):
-
-- Claude Code: a `Read(…/_expected/**)` deny rule in
-  `settings.baseline_review.json`, which beats the allow of the trace
-  folder for Read, Grep and Glob (a permission deny beats every allow).
-  The role gets no Bash: `claude_cli.DEFAULT_ALLOWED_TOOLS` leaves it out,
-  and a bare `Bash` deny rule removes the tool. So the fence does not
-  depend on how the OS sandbox orders `allowRead` and `denyRead`. A
-  sandbox `denyRead` of the folder is there too.
-- Codex: a `"deny"` entry for the folder in the permission profile. Codex
-  applies the entry of the deeper path.
-- OpenCode: a `deny` pattern for the folder in the `read` and
-  `external_directory` rules, after the allow of the trace folder.
-
-Its skill also tells it not to open them.
+writes nothing, and does not diagnose a failed eval item. Its review role and its saved-files scope restrict which results it can read.
 
 Code checks each finding's smell id against the smell documents, merges
 two findings of one smell, keeps at most `REVIEW_MAX_FINDINGS` (15), and
@@ -3260,10 +2481,7 @@ open unknown (`question`, `default`, `gates`, `source`, `re-ask when`),
 then `answer`, `answer kind` and `answered` when answered, and a `record`
 line with the question as JSON, which code reads back. An answer is
 written on the same record (`record_owner_answer`). The owner can also
-answer in Kiln: remove `OPEN: ` and add an `answer:` line. No agent writes
-or changes such a record: the gateway refuses the tag `owner_question` on
-`memory_create` and `memory_update`, as it refuses `val` and `baseline`,
-because each planner reads an answer as the owner's own guidance.
+answer in Kiln: remove `OPEN: ` and add an `answer:` line. The planner receives an owner answer as binding guidance. Trusted code writes it.
 
 **The step** (`settle_owner_questions`, after the review, once for each
 baseline). It reads every owner question of the task, adds the review's new
@@ -3313,160 +2531,17 @@ answer a question that is still open.
 
 ## 19. The RAG lever
 
-A RAG config indexes the project's documents and gives the agent the
-search tool `kiln_tool::rag::<id>`. The build agent creates one with the
-gateway operation `create_rag_config`, and attaches its tool on a new run
-config. The code is [`rag_lever.py`](../src/kiln_harness_tuner/rag_lever.py)
-and `Gateway.create_rag_config`. The decisions are in
-[the project record](https://github.com/Kiln-AI/kiln-harness-tuner/blob/c90b1ae4ed905ee3bd9aad09980b01fc68dd36db/specs/projects/rag-lever/project_overview.md).
-
-**What the build agent creates.** A chunker config, an embedding config, a
-vector store config (the search type), a reranker config and the RAG
-config. It reuses an extractor config of the project, and it starts no
-extraction. `list_rag_parts` lists the parts and the models it can use.
-
-**The order of `create_rag_config`.** Every check runs before the first
-write:
-
-1. the run's limit: at most `MAX_CREATED_PER_RUN` (6) RAG configs, counted
-   in the run's registry `gateway_created.jsonl`;
-2. each part that the request names exists; each new model is one that
-   Kiln offers (`/api/available_embedding_models`,
-   `/api/available_reranker_models`);
-3. the model rule (section 17) on the extractor, embedding and reranker
-   models, and on the embedding model of a semantic chunker;
-4. each document to index has an extraction for the extractor config;
-5. the index budget: the bytes of extracted text that the index sends to
-   the embedding model, at most `INDEX_MAX_BYTES` (20,000,000, about five
-   million tokens). A document that already has embeddings for the same
-   extractor, chunker and embedding config is not counted. A semantic
-   chunker counts twice;
-6. the document check: no document to index holds the whole input of an
-   eval item of the task, in any split. The check reads at most
-   `SCAN_MAX_BYTES` (80,000,000) of text, and refuses past it. A finding
-   names documents, never items.
-
-Then the new parts, the RAG config (each in the registry the moment it
-exists), and the index: `GET …/rag_configs/{id}/run`, read to its end, at
-most `INDEX_WAIT_TIMEOUT_SECS` (600), bounded with `asyncio.wait_for` because each streamed line restarts the client's read timeout. The answer gives the index state from
-`POST …/rag_configs/progress`. `index_rag_config` runs the index again;
-Kiln skips every step that a document went through.
-
-**The rules on a run config.** `create_run_config` and `run_task` refuse a
-RAG tool that is not a RAG config of the project, whose documents hold an
-eval item's input (the same check, once per gateway process for each
-config), or that the run created and whose index is not complete.
-`rag_search` refuses a config whose documents hold an eval item's input.
-`archive_rag_config` refuses a config that a run config attaches. A screen candidate and a probe
-check cannot attach a RAG tool. The loop's checks on an arm are in
-section 4.
-
-**Cost.** Kiln reports no cost for an embedding call or a reranker call.
-So the index, and the query embedding and the reranker call of each
-search, are in no cost figure and not in `--budget-usd`. The latency of a
-run is the time of its model calls, so it leaves out the time of a search.
-So under `--objective speed` or `cost`, an arm that adds or replaces a RAG
-tool ends before its measurement, a dead end with the reason "cost and
-latency not measured" (`rag_lever.NOT_MEASURED`, events `not_measured` and
-`rag`, status `not_measured`). It cannot win on cost or speed. Under
-`--objective quality` it is measured, and its rows and its bundle carry no
-cost and no latency, with the same line on the record. An arm that keeps
-its parent's RAG tools is measured: the searches are left out of both
-arms.
-
-This is one rule with the sub-agent lever (`unmeasured.py`): a lever whose
-work a run's usage leaves out ends an arm that adds or replaces it before
-any spend, when the objective decides on a metric it leaves out, and the
-wording is "<metrics> not measured: <why>" for both. A sub-agent leaves out
-the latency always, and the cost only on a run that does not hold the
-sub-agent's spend, so it ends an arm under speed only (section 20.4). What
-stays separate: the per-run cost test of a sub-agent, and the lower bound
-of a baseline that calls one.
-
-**A broken search.** None of the lever's dead ends is about a search that
-fails: a search call that returns an error is still a call, so the lever
-check says "applied", and the arm is measured. A search of a RAG config
-that existed before the run, which fails in the same way on several items,
-is a defect outside the harness that the planner or the analyzer records
-(the report's "Fix elsewhere" section, above). A failing config that the run created is a
-fault of its build: the lever document tells the planner to make another
-config, not to record a defect.
-
-**The run end.** After the loop, `close_rag_configs` reads the run's
-registry, archives each RAG config of the run that no run config of the
-task attaches (`PATCH …/rag_configs/{id}`, `is_archived`), and writes one
-`rag_configs` event for the report. A config that a run config attaches is
-never archived. Nothing is deleted: Kiln has no delete for a RAG config, a
-part or an index.
+A RAG config exposes document search as `kiln_tool::rag::<id>`. The builder can inspect components, choose eligible existing models, create a config, index it and attach its tool to a candidate. Trusted code checks component provenance, model policy, index progress and run ownership. Archiving is limited to resources the run created. The checked workflows live in [native_levers.py](../src/kiln_harness_tuner/native_levers.py).
 
 ## 20. Sub-agents
 
-A sub-agent is another Kiln task in the subject task's project. A tool
-server of the type `kiln_task` pins that task and one of its run configs,
-and a run config of the subject task attaches it as the tool
-`kiln_task::<tool_server_id>`. Each call is one new run of the sub-agent's
-task: one turn, with no state from an earlier call. The module
-[`sub_agents.py`](../src/kiln_harness_tuner/sub_agents.py) is the one
-reader of this structure, for the gateway and for the loop's code. The
-lever document is `levers/sub_agent.md` of the knowledge skill, and the
-decisions are in
-[specs/projects/subagents](https://github.com/Kiln-AI/kiln-harness-tuner/blob/b74027eae70e9b13135d2558b5fc0b6709f71a7e/specs/projects/subagents/project_overview.md).
-
 ### 20.1 The operation
 
-`create_sub_agent` (the build agent only) makes three records with three
-calls, in this order: a new single-turn task (`POST …/tasks`), one run
-config on it (`POST …/tasks/<id>/run_configs`), and the Kiln task tool
-(`POST …/kiln_task_tool`). Every check runs before the first call. The
-gateway stays bound to the subject task: no other operation writes to the
-new task, and no operation reads its runs or its evals.
-
-- **The registry.** Each record goes in `gateway_created.jsonl` when it
-  exists, with the kinds `sub_agent_task`, `sub_agent_run_config` and
-  `sub_agent_tool`. The key carries the kind as a prefix, so it is never
-  taken for the id of a train record. A create that fails after the task
-  exists names what it left in its error.
-- **No change in place.** The tool pins its run config. A new prompt,
-  model or schema is a new sub-agent. No operation edits or deletes one,
-  because the baseline or another experiment can attach it.
-- **One level.** The run config of a created sub-agent cannot attach a
-  `kiln_task::` tool, `kiln_tool::call_kiln_api` or a `kiln_tool::memory::`
-  tool.
-- **OpenEnv tools.** A sub-agent can attach one. In an eval job, a
-  sub-agent's world calls run in the episode of the item: it reads the
-  scenario that the item reset, and its writes are in the final state
-  that a code eval reads (a live probe on Kiln API 1.2.0: 3 items,
-  concurrency 1; not tested above that). So the route of a drive reads
-  the tools of each attached sub-agent: `EvalJobDriver.needed` answers
-  yes when a run config, or a sub-agent that it attaches, lists an OpenEnv
-  tool. Such a run config is then driven as an eval job on every item,
-  like one that lists the tool itself. The same probe saw the run
-  endpoint attempt a reset with no arguments, which the world refused.
-  The route does not read a code tool's allowlist: a code tool whose
-  allowlist names an OpenEnv tool, on the subject or on a sub-agent, does
-  not force the eval-job route.
-- **Attaching.** `create_run_config` checks each `kiln_task::` id that a
-  run config of the subject attaches: it names a Kiln task tool, the tool
-  does not call the subject task, and its pinned run config exists.
-- **No evals.** A sub-agent has no eval and no dataset of its own. The
-  loop measures it on the subject's evals only.
+A sub-agent is a single-turn Kiln task with a run config and a Kiln task tool server. A builder submits a typed request for the three records. Trusted code checks the request, records allocated IDs and returns the pinnable tool ID. A fork of the subject attaches `kiln_task::<server-id>`. [Builder actions](../../mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/recipes/build_actions.md).
 
 ### 20.2 The model policy
 
-A sub-agent's input is the task's data, so its model is held to the model
-policy (section 17) at each place the subject's is: in the gateway, when a
-sub-agent is created and when a run config that attaches one is created or
-driven; in `policy_refusal`, before a run config is measured and at the
-gate. The check follows a sub-agent of a sub-agent, three levels down
-(`sub_agents.read_sub_agent_tree`, `orchestrator.rc_sub_agent_pairs`). A
-sub-agent that cannot be read refuses the run config: at the gate and in
-the measurement guard it is a refusal, never an error that ends the run.
-The baseline chain stays exempt. Under `--models keep`, the pinned policy
-holds the baseline's pair as an exception, and the pair of each sub-agent
-that the baseline attaches as a `sub_agent_exception`: a pair that only a
-sub-agent may use (`ModelPolicy.refusal(…, sub_agent=True)`). So a new
-sub-agent runs on one of those pairs, and the subject cannot move to its
-sub-agent's model.
+Model policy applies to the child model and its attached tools. The loop checks saved candidates before driving them. A restrictive model policy can permit a distinct pair exclusively for an existing sub-agent.
 
 ### 20.3 The integrity checks
 
@@ -3587,7 +2662,7 @@ when Kiln wrote them there, else from the sub-agent's saved run, and the
 latency from the saved run. It is shown on the measured line of an
 experiment ("N of M drives call a sub-agent: latency not measured, cost
 includes the sub-agent (the sub-agent's calls: median $X per request)")
-and in the answer of the gateway's `run_task` (`sub_agent_usage`). It is
+in the train drive results. It is
 in no comparison and in no spend figure.
 
 **Timing drives for a sub-agent arm.** An arm that adds, drops or replaces

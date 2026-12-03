@@ -22,8 +22,8 @@ measured on — see Eval economics), `train_detectability` and `train_noise`
 `prior_rejected_summary` (the previous wave's `rejected_summary`, `null` on
 wave 1), and `gate_blocks` (this run's candidates the promotion
 gate blocked for copying eval text, each with its reasons — see Gate blocks
-below), `eval_building` (false on shared roles), `dropped_eval_items` (the
-items code dropped from earlier plans because eval building is off) and
+below), `dropped_eval_items` (the
+items code dropped from earlier plans for missing eval coverage) and
 `rejected_ideas` (each idea that failed on an issue, with its count, and
 the ideas that code dropped — see Step 1). You return a `BatchPlan` per
 the injected schema. You never execute

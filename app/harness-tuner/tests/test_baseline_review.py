@@ -557,10 +557,9 @@ async def test_two_findings_of_one_smell_are_merged():
 async def test_an_unreadable_knowledge_skill_keeps_only_ids_that_fit_a_tag(
     monkeypatch,
 ):
-    from kiln_harness_tuner.knowledge.load import KnowledgeError
 
     def unreadable():
-        raise KnowledgeError("no references/")
+        raise FileNotFoundError("no references/")
 
     monkeypatch.setattr("kiln_harness_tuner.smells.run.installed_knowledge", unreadable)
     ctx = reviewing_ctx()

@@ -135,18 +135,3 @@ def test_the_escape_check_sees_a_walk_out_of_the_package():
     assert not _escapes_the_package(
         "dispatch/claude_cli.py", _walk_up("Path(__file__).resolve().parent.parent")
     )
-
-
-def test_a_package_internal_derivation_is_not_an_exception():
-    # The module that reads `__file__` for a resource inside the package must
-    # stay inside it — `agents/` is package data, and a walk one step further
-    # reaches `src/`.
-    derivations = _file_derivations()
-    for module in ("dispatch/claude_cli.py",):
-        found = derivations.get(module)
-        # `.get`, not `[...]`: a subscript raises KeyError before the message
-        # below can say which module stopped deriving one, which is the whole
-        # information this assertion exists to carry.
-        assert found, f"{module} no longer derives a path from __file__"
-        for segment, walk_up in found:
-            assert not _escapes_the_package(module, walk_up), segment

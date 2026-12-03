@@ -8,7 +8,6 @@ protocol.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
 from kiln_harness_tuner.schemas import (
@@ -16,11 +15,8 @@ from kiln_harness_tuner.schemas import (
     AnalysisInput,
     BaselineReviewInput,
     BaselineReviewResult,
-    BatchPlan,
     BatchPlanInput,
     DescribeEvalInput,
-    EvalBuildInput,
-    EvalBuildReport,
     EvalDescription,
     ExperimentResult,
     GeneralityReviewInput,
@@ -35,21 +31,20 @@ from kiln_harness_tuner.schemas import (
     RcBuildResult,
     ReportInput,
     ReportMarkdown,
+    TuningPlan,
     Usage,
 )
 
 
 @runtime_checkable
 class AgentDispatcher(Protocol):
-    on_session_end: Callable[[str, str], None] | None
-
     async def preflight(self) -> Usage:
         """Once per run, before any paid work: prove the agents' tool lane
-        (the loop gateway's `ping` operation through its MCP server).
+        (the preflight role's Kiln MCP skill read and ping).
         Raises on failure — a broken lane must never start a run."""
         ...
 
-    async def batch_plan(self, req: BatchPlanInput) -> AgentResult[BatchPlan]: ...
+    async def batch_plan(self, req: BatchPlanInput) -> AgentResult[TuningPlan]: ...
 
     async def describe_eval(
         self, req: DescribeEvalInput
@@ -58,8 +53,6 @@ class AgentDispatcher(Protocol):
         on. Dispatched only for new and drifted evals — a one-time cost per
         eval, never paid again on a warm run."""
         ...
-
-    async def eval_build(self, req: EvalBuildInput) -> AgentResult[EvalBuildReport]: ...
 
     async def create_experiment_rc(
         self, req: RcBuildInput

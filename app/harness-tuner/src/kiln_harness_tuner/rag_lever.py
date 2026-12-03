@@ -61,6 +61,7 @@ the search tool is called in the trace of one stored train row
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -94,6 +95,8 @@ RAG_TOOL_PREFIX = "kiln_tool::rag::"
 # The kinds of the records `create_rag_config` writes in the run's registry
 # (`gateway_created.jsonl`). The registry id is "<kind>:<record id>".
 RAG_CONFIG_KIND = "rag_config"
+INDEX_PENDING = "rag_index_pending"
+INDEX_READY = "rag_index_ready"
 PART_KINDS = {
     "chunker": "rag_chunker_config",
     "embedding": "rag_embedding_config",
@@ -231,15 +234,27 @@ def _extraction(
     return None, 0, None
 
 
-def library_tags(project_root: Path) -> dict[str, int]:
-    """Each document tag of the library and how many documents carry it.
-    The key "" counts every document."""
-    counts: dict[str, int] = {"": 0}
-    for _folder, record in _children(project_root / "documents", "document.kiln"):
-        counts[""] += 1
+def library_inventory(
+    project_root: Path, extractor_ids: set[str]
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Count tagged documents and documents with saved output for each extractor."""
+    tags: dict[str, int] = {"": 0}
+    extracted = dict.fromkeys(extractor_ids, 0)
+    for folder, record in _children(project_root / "documents", "document.kiln"):
+        tags[""] += 1
         for tag in record.get("tags") or []:
-            counts[str(tag)] = counts.get(str(tag), 0) + 1
-    return counts
+            tags[str(tag)] = tags.get(str(tag), 0) + 1
+        seen: set[str] = set()
+        for directory, row in _children(folder / "extractions", "extraction.kiln"):
+            extractor = str(row.get("extractor_config_id"))
+            if extractor not in extracted or extractor in seen:
+                continue
+            output = row.get("output")
+            rel = output.get("path") if isinstance(output, Mapping) else None
+            if isinstance(rel, str) and rel and (directory / rel).is_file():
+                extracted[extractor] += 1
+                seen.add(extractor)
+    return tags, extracted
 
 
 def read_scope(
@@ -699,6 +714,7 @@ def index_complete(progress: Mapping[str, Any]) -> bool:
         and progress_count(progress, "total_document_completed_count") >= documents
         and chunks > 0
         and progress_count(progress, "total_chunk_completed_count") >= chunks
+        and not progress_errors(progress)
     )
 
 
@@ -801,23 +817,50 @@ def describe(row: Mapping[str, Any]) -> str:
 # ------------------------------------------------------------------ the run's records
 
 
-def created_rag_configs(run_dir: Path | None) -> list[str]:
-    """The ids of the RAG configs this run created, in creation order, from
-    the gateway's registry."""
+def _registry_rows(run_dir: Path | None) -> Iterator[dict[str, Any]]:
     if run_dir is None:
-        return []
+        return
     path = run_dir / CREATED_FILE
     if not path.exists():
-        return []
-    ids: list[str] = []
+        return
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and row.get("kind") == RAG_CONFIG_KIND:
-            ids.append(str(row.get("id") or "").removeprefix(f"{RAG_CONFIG_KIND}:"))
-    return list(dict.fromkeys(i for i in ids if i))
+        if isinstance(row, dict):
+            yield row
+
+
+def subagent_rag_attachments(run_dir: Path | None) -> dict[str, list[str]]:
+    """Pinned sub-agent configs that can call each retrieval tool."""
+    found: dict[str, list[str]] = {}
+    for row in _registry_rows(run_dir):
+        if row.get("kind") == "sub_agent_rag":
+            _, rc_id, rag_id = str(row["id"]).split(":", 2)
+            found.setdefault(f"{RAG_TOOL_PREFIX}{rag_id}", []).append(rc_id)
+    return found
+
+
+def created_rag_indexes(run_dir: Path | None) -> dict[str, bool]:
+    """Run-owned RAG config IDs and whether their last index attempt is pending."""
+    indexes: dict[str, bool] = {}
+    for row in _registry_rows(run_dir):
+        kind = row.get("kind")
+        key = str(row.get("id") or "")
+        if kind == RAG_CONFIG_KIND:
+            rag_id = key.removeprefix(f"{RAG_CONFIG_KIND}:")
+            if rag_id:
+                indexes.setdefault(rag_id, False)
+        elif kind in (INDEX_PENDING, INDEX_READY):
+            rag_id = key.removeprefix("rag_index:")
+            if rag_id in indexes:
+                indexes[rag_id] = kind == INDEX_PENDING
+    return indexes
+
+
+def created_rag_configs(run_dir: Path | None) -> list[str]:
+    return list(created_rag_indexes(run_dir))
 
 
 async def close_rag_configs(ctx: Ctx) -> int:
@@ -842,7 +885,7 @@ async def close_rag_configs(ctx: Ctx) -> int:
     except KilnError as exc:
         ctx.log.event("rag_configs_unread", error=repr(exc)[:200])
         rows = None
-    attached: dict[str, list[str]] = {}
+    attached = await asyncio.to_thread(subagent_rag_attachments, ctx.run_dir)
     for row in rows or []:
         for tool_id in rag_tool_ids(row.get("run_config_properties")):
             attached.setdefault(tool_id, []).append(str(row.get("id")))

@@ -7,8 +7,7 @@ observability: run id, wave log (`<state>/runs/<run_id>/`, run scratch),
 terminals; else plain lines, also under `--no-progress`), and the report hook
 (`<state>/reports/kiln-harness-tuner-<run_id>.md`) — then runs `orchestrate`,
 which returns the report path. `<state>` is the state folder (`paths.py`);
-the agents' skills and instructions come from the package and are installed
-into it (`install_agents.py`).
+connected agents read their procedures from Kiln MCP.
 """
 
 from __future__ import annotations
@@ -50,33 +49,11 @@ from kiln_harness_tuner.dispatch.claude_cli import (
     AGENT_MODEL,
     AGENT_MODEL_DEFAULTS,
     AGENT_TIMEOUTS_SECS,
-    READ_ONLY_ROLES,
     ClaudeCliDispatcher,
     PreflightError,
-    claude_md_excludes,
-    with_user_model_access,
 )
 from kiln_harness_tuner.dispatch.codex_cli import CodexCliDispatcher
 from kiln_harness_tuner.dispatch.opencode_cli import OpenCodeCliDispatcher
-from kiln_harness_tuner.dispatch.run_fence import (
-    denied_trace_reads,
-    read_rule,
-    write_settings,
-)
-from kiln_harness_tuner.gateway.hook import MCP_MATCHER, SKILL_INSTALLER_TOOLS
-from kiln_harness_tuner.gateway.hook import hook_command as gateway_hook_command
-from kiln_harness_tuner.gateway.ops import (
-    GATEWAY_SERVER,
-    MEMORY_FILE,
-    ROLE_OPS,
-    TRACE_READER_ROLES,
-)
-from kiln_harness_tuner.gateway.trace_files import traces_dir
-from kiln_harness_tuner.install_agents import (
-    InstallError,
-    install_for_run,
-    package_version,
-)
 from kiln_harness_tuner.kiln import (
     DEFAULT_KILN_HOST,
     KilnAPIError,
@@ -90,14 +67,11 @@ from kiln_harness_tuner.memory import (
     MemoryWriter,
     MemoryWriteRefused,
 )
-from kiln_harness_tuner.memory_feed import MemoryFeed, NativeMemoryFeed
+from kiln_harness_tuner.memory_feed import NativeMemoryFeed
 from kiln_harness_tuner.memory_schema import RecordKindError
 from kiln_harness_tuner.model_catalog import (
-    CATALOG_FILE,
     Catalog,
     Source,
-    fetch_catalog,
-    write_catalog,
 )
 from kiln_harness_tuner.model_facts import read_model_facts
 from kiln_harness_tuner.model_policy import (
@@ -115,7 +89,6 @@ from kiln_harness_tuner.onboarding import (
     OnboardingStopped,
     prepare_start,
 )
-from kiln_harness_tuner.onboarding.demo import demo_fence_root
 from kiln_harness_tuner.onboarding.error_screen import (
     RunProgress,
     ending_lines,
@@ -150,7 +123,6 @@ from kiln_harness_tuner.quarantine import QuarantineError
 from kiln_harness_tuner.reference_check import REFERENCE_CHECK_MODES
 from kiln_harness_tuner.report import ReportWriter
 from kiln_harness_tuner.restrictions import (
-    RESTRICTIONS_FILE,
     WEIGHTS,
     RestrictionError,
     Restrictions,
@@ -163,7 +135,6 @@ from kiln_harness_tuner.setup import (
     SetupError,
     SetupPreconditionError,
 )
-from kiln_harness_tuner.skill_installer import sweep_staging
 from kiln_harness_tuner.status import RunStatusTracker, make_run_id
 from kiln_harness_tuner.trace_stats import TraceStatsPreparer
 from kiln_harness_tuner.trainset import TrainSetError
@@ -200,7 +171,7 @@ def make_dispatcher(
     agent_cli: AgentCli, target: TargetBlock, agents_dir: Path, **kwargs: Any
 ) -> ClaudeCliDispatcher:
     """The dispatcher `--agent-cli` names, with its options, model and
-    effort. `agents_dir` is the folder `install_for_run` installed that CLI's
+    effort. `agents_dir` is the initial trace root before binding a private session.
     skills and instructions into."""
     cls, bin_kw = DISPATCHERS[agent_cli.kind]
     executable: dict[str, Any] = {bin_kw: agent_cli.bin}
@@ -213,27 +184,6 @@ def make_dispatcher(
         default_effort=agent_cli.effort,
         **kwargs,
     )
-
-
-async def check_agent_cli(
-    agent_cli: AgentCli,
-    target: TargetBlock,
-    agents_dir: Path,
-    models: dict[str, str] | None = None,
-    efforts: dict[str, str] | None = None,
-) -> None:
-    """Refuse the start when the agent CLI does not answer one short
-    prompt — a clear message now, not an `agent_crash` on every session
-    later. Raises PreflightError."""
-    if shutil.which(agent_cli.bin) is None:
-        raise PreflightError(
-            f"--agent-cli {agent_cli.text!r}: `{agent_cli.bin}` is not on PATH."
-            "\nfix: install the CLI, or name it by its full path."
-        )
-    dispatcher = make_dispatcher(
-        agent_cli, target, agents_dir, models=models, efforts=efforts
-    )
-    await dispatcher.check_cli(agent_cli.text)
 
 
 # Removed flags, each with the one line that an old command line
@@ -333,6 +283,12 @@ def build_parser() -> _Parser:
         " or task is an error, and every option not given takes its default",
     )
     parser.add_argument(
+        "--allow-new-python-tools",
+        action="store_true",
+        help="allow this run to write, execute and save new task tools as your local account. "
+        "Their Python can access files, credentials and the network. Saved tools remain executable in Kiln.",
+    )
+    parser.add_argument(
         "--use-train-labels-for-open-questions",
         action="store_true",
         help="let the planner test a general interpretation of unanswered policy"
@@ -390,9 +346,9 @@ def build_parser() -> _Parser:
     )
     parser.add_argument(
         "--agent-connection",
-        choices=("gateway", "kiln-mcp"),
-        default="gateway",
-        help="use the gateway baseline or a local Kiln server's shared tuner role endpoints",
+        choices=("kiln-mcp",),
+        default="kiln-mcp",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--agent-cli",
@@ -448,13 +404,6 @@ def build_parser() -> _Parser:
         help="skip the design review: the agent session that checks the"
         " agent's design once per baseline, before the planner (the code"
         " detectors still run)",
-    )
-    parser.add_argument(
-        "--no-model-catalog",
-        action="store_true",
-        help="skip model metadata for tuner restrictions and release-date checks."
-        " On the gateway this also disables its catalogue download and snapshot enrichment."
-        " Agents using Kiln MCP can still query Kiln model information.",
     )
     parser.add_argument(
         "--reference-check",
@@ -614,15 +563,6 @@ def build_parser() -> _Parser:
         " A model that fails is flagged and not screened this run; a failing"
         " baseline model stops the start",
     )
-    parser.add_argument(
-        "--experimental-eval-building",
-        action="store_true",
-        help="experimental, off by default: let the loop build a new eval for"
-        " an issue that no eval measures (an eval_only item, or a fix with"
-        " needs_eval). Without it the planner plans no such item, code drops"
-        " one before its wave runs, and the report names the issue so you can"
-        " create its eval in the Kiln app",
-    )
     return parser
 
 
@@ -651,11 +591,9 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
     # Before the start: a bad agent command or role is a typing error, so it
     # stops at once, not after every question and every Kiln check. `_run`
     # checks the same again, on the answers that the start gives.
-    if args.agent_connection == "kiln-mcp" and args.experimental_eval_building:
-        parser.error("--experimental-eval-building requires --agent-connection gateway")
     try:
         command = parse_agent_cli(args.agent_cli)
-        if args.agent_connection == "kiln-mcp" and command.options:
+        if command.options:
             raise ValueError(
                 "Kiln MCP accepts only model and effort options from the agent CLI command."
             )
@@ -832,8 +770,7 @@ def restricted_policy(
     except RestrictionError as exc:
         raise ConfigRenderError(
             f"restrictions: {exc}.\n"
-            "fix: correct the flag, or run with the model catalogue (drop"
-            " --no-model-catalog, and check the network)."
+            "fix: correct the restriction or check the model information in Kiln."
         ) from exc
     if policy is not None and policy_path is not None:
         text = Path(policy_path).expanduser().read_text(encoding="utf-8")
@@ -876,438 +813,6 @@ class ConfigRenderError(RuntimeError):
     traceback (same treatment as the other startup errors)."""
 
 
-@dataclass(frozen=True)
-class ReadFence:
-    """What the sandbox and the Read tool may not open (`deny`) and what is
-    re-opened inside a denied tree (`allow`)."""
-
-    deny: tuple[Path, ...]
-    allow: tuple[Path, ...]
-
-    def rule_paths(self) -> tuple[Path, ...]:
-        """The paths for path-scoped `Read(...)` deny rules. Permission
-        rules have no allow-over-deny (a `Read(...)` deny beats every
-        allow, and Bash's `cat`/`head`/`python … open()` of a file is
-        checked against the same rules), so a denied tree that contains an
-        allowed path is replaced by its entries minus the allowed ones —
-        recursively, down the path to each allowed one, files included
-        (with the run's scratch re-opened inside the run directory, the wave
-        log BESIDE it is a file, and one level of directories would leave it
-        readable)."""
-        out: list[Path] = []
-
-        def expand(tree: Path) -> None:
-            if tree in self.allow:
-                return
-            inside = [a for a in self.allow if tree in a.parents]
-            if not inside:
-                out.append(tree)
-                return
-            for child in sorted(tree.iterdir()) if tree.is_dir() else []:
-                expand(child)
-
-        for tree in self.deny:
-            expand(tree)
-        return tuple(out)
-
-
-def read_fence_for(
-    *,
-    state: StatePaths,
-    project_root: Path,
-    run_dir: Path,
-    agents_dir: Path,
-    home: Path,
-) -> ReadFence:
-    """The read fence for one run.
-
-    Denied: the run's OWN Kiln project, whole — it holds the eval
-    inputs of every split, every task run and every eval run, so a file read
-    there is a read of val and test; the agents reach the project through their
-    gateway operations, which answer from train records only, and through
-    code-assembled inputs. Every run's directory in the state folder — this
-    run's too, except its scratch: the wave log, the step records and the
-    memory snapshots carry val tables. The traces and the reports. The demo
-    project that ships in the package (`--demo-project` copies it), which
-    holds every split's labels. Every other Claude session's transcripts.
-
-    Readable: this run's scratch, and the skills and `CLAUDE.md` that
-    `install_for_run` installs for Claude Code in the agents folder. A project
-    skill's files reach a builder through the skill installer's
-    `export_skill_bundle`, which copies them into scratch.
-
-    The fence is a deny list, so what nobody names is readable: other Kiln
-    projects, and any clone of this repository with its `examples/`
-    (docs/limitations.md)."""
-    deny = [
-        project_root,
-        state.runs,
-        state.traces,
-        state.reports,
-        # Resolved like the roots above: an install reached through a
-        # symlink would otherwise name a path the sandbox doesn't match.
-        demo_fence_root().resolve(),
-        home / ".claude" / "projects",
-    ]
-    allow = [
-        run_dir / "scratch",
-        agents_dir / ".claude" / "skills",
-        agents_dir / "CLAUDE.md",
-    ]
-    return ReadFence(deny=tuple(deny), allow=tuple(allow))
-
-
-# Everything the orchestrator writes into a run's directory, created before the
-# read fence is computed: a `Read(...)` deny over the run directory
-# has to name its entries one by one (the scratch inside it is re-opened, and a
-# deny rule has no allow override). An entry not listed here is still denied
-# from the next session on: the dispatcher re-reads the directory before every
-# session (`dispatch.run_fence`). Directories are listed with a trailing slash.
-RUN_DIR_ENTRIES = (
-    "steps/",
-    "snapshots/",
-    "wave_log.jsonl",
-    "kiln-harness-tuner.log",
-    "mcp_config.json",
-    "settings.json",
-    "settings.readonly.json",
-    "train_set.json",
-    "gateway_created.jsonl",
-    "gateway_memory.jsonl",
-    "failure_notes.jsonl",
-    "val_summary.json",
-    "model_policy.json",
-    RESTRICTIONS_FILE,
-    CATALOG_FILE,
-)
-
-
-def prepare_run_dir(run_dir: Path) -> None:
-    """Create every `RUN_DIR_ENTRIES` entry that does not exist yet, so the
-    read fence denies it from the first dispatch on."""
-    (run_dir / "scratch").mkdir(parents=True, exist_ok=True)
-    for entry in RUN_DIR_ENTRIES:
-        path = run_dir / entry.rstrip("/")
-        if entry.endswith("/"):
-            path.mkdir(parents=True, exist_ok=True)
-        elif not path.exists():
-            path.write_text("")
-
-
-GATEWAY_MODULE = "kiln_harness_tuner.gateway.server"
-INSTALLER_MODULE = "kiln_harness_tuner.skill_installer.mcp_server"
-
-
-def python_command() -> str:
-    """The interpreter running the tuner, which starts the run's MCP servers:
-    the same code as their console scripts, with no `uv` and no checkout
-    needed."""
-    python = sys.executable
-    if not python or not Path(python).is_absolute():
-        raise ConfigRenderError(
-            "cannot start the run's MCP servers: the Python interpreter running"
-            f" harness-tuner is unknown (sys.executable is {python!r}).\n"
-            "fix: run harness-tuner from its installed command."
-        )
-    return python
-
-
-def python_module_command(module: str) -> list[str]:
-    """`<python> -P -m <module>`. `-m` puts the current folder first on
-    `sys.path`, and Codex and OpenCode start an MCP server in the session's
-    workspace, which the agent writes: a planted `json.py` there would run
-    inside the server, outside every fence. `-P` leaves the current folder
-    out."""
-    return [python_command(), "-P", "-m", module]
-
-
-def render_run_configs(
-    run_dir: Path,
-    target: TargetBlock,
-    *,
-    state: StatePaths,
-    agents_dir: Path,
-    model_policy: Path | None = None,
-    max_concurrent_evals: int | None = None,
-    agent_cli_kind: str = "claude",
-) -> tuple[Path, Path]:
-    """Render the per-run MCP configs and settings the dispatcher passes to
-    every `claude -p`. `state` is the state folder the run lives in, and
-    `agents_dir` the folder its sessions read skills and instructions from
-    (for Claude Code, also their working folder).
-
-    MCP: loop agents never get a generic Kiln API tool. Each role gets
-    `mcp_config.<role>.json` holding ONE Kiln server, the loop gateway
-    (`kiln_harness_tuner.gateway`), started with `--role <role>` so it serves that
-    role's operations only — plus, for the builder and the probe, the skill
-    installer. `mcp_config.json` is the preflight's (the gateway's `ping`).
-    The installed `.mcp.json` and its `kiln_api_mcp` server are for
-    interactive sessions and are never rendered into a loop session.
-
-    Settings: the write sandbox (file tools scoped to the run's scratch tree
-    via permission rules; Bash OS-sandboxed the same way), one file per role
-    (`settings.<role>.json`) whose hook admits only that role's MCP tools,
-    and `settings.readonly.json` for the val readers (no write grant).
-    Each names the memory files that are not the run's own in
-    `claudeMdExcludes` (`claude_cli.claude_md_excludes`). When
-    `agent_cli_kind` is "claude", each also holds the user's Claude Code
-    model-access settings (`claude_cli.USER_MODEL_ACCESS_KEYS`), which
-    sessions do not otherwise read. Codex and OpenCode read no settings
-    file, so for them nothing is copied. Each settings file has mode 0600
-    (`run_fence.write_settings`). `model_policy` = the copy of
-    `--model-policy` inside the run directory, which the gateway reads.
-    `max_concurrent_evals` caps the eval jobs each gateway process runs at
-    once (its drives through eval jobs); None or 0 = no cap."""
-    run_dir.mkdir(parents=True, exist_ok=True)
-    prepare_run_dir(run_dir)
-
-    scratch_root = (run_dir / "scratch").resolve()
-    # The gateway writes the train traces here, and the roles that read them
-    # get an explicit read allow (`gateway.trace_files`).
-    traces_root = traces_dir(run_dir.resolve())
-    traces_root.mkdir(parents=True, exist_ok=True)
-    project_root = Path(target.project_path).expanduser().resolve()
-    # Resolved like the run directory, so the read fence's trees and the
-    # scratch it re-opens inside them compare as paths.
-    state = StatePaths(state.root.resolve())
-    agents_dir = agents_dir.resolve()
-    read_fence = read_fence_for(
-        state=state,
-        project_root=project_root,
-        run_dir=run_dir.resolve(),
-        agents_dir=agents_dir,
-        home=Path.home(),
-    )
-    gateway_command = python_module_command(GATEWAY_MODULE)
-
-    def gateway_server(role: str) -> dict[str, Any]:
-        # Runs OUTSIDE the agent sandbox, like the installer: it is the
-        # loop's own code, the one lane to Kiln, and it reads the run's
-        # train set and model policy from the run directory.
-        return {
-            "type": "stdio",
-            "command": gateway_command[0],
-            "args": [
-                *gateway_command[1:],
-                "--role",
-                role,
-                "--run-dir",
-                str(run_dir.resolve()),
-                "--kiln-host",
-                target.kiln_host,
-                "--project-id",
-                target.project_id,
-                "--task-id",
-                target.task_id,
-                "--project-path",
-                str(project_root),
-                "--traces-dir",
-                str(traces_root),
-                *(
-                    ["--max-concurrent-evals", str(max_concurrent_evals)]
-                    if max_concurrent_evals
-                    else []
-                ),
-            ],
-        }
-
-    # The skill-bundle installer is run-scoped: its args (project + scratch
-    # roots) only exist per run. It runs OUTSIDE the agent sandbox — agents
-    # author a bundle in scratch and this trusted lane installs it
-    # atomically (see kiln_harness_tuner.skill_installer). Only the builder and the
-    # probe get it.
-    installer_command = python_module_command(INSTALLER_MODULE)
-    installer = {
-        "type": "stdio",
-        "command": installer_command[0],
-        "args": [
-            *installer_command[1:],
-            "--project-path",
-            str(project_root),
-            "--scratch-root",
-            str(scratch_root),
-        ],
-    }
-
-    def write_mcp(path: Path, role: str) -> None:
-        servers: dict[str, Any] = {GATEWAY_SERVER: gateway_server(role)}
-        if role in SKILL_INSTALLER_TOOLS:
-            servers["skill_installer"] = installer
-        path.write_text(
-            json.dumps({"mcpServers": servers}, indent=2, ensure_ascii=False) + "\n"
-        )
-
-    mcp_config_path = run_dir / "mcp_config.json"
-    write_mcp(mcp_config_path, "preflight")
-    for role in ROLE_OPS:
-        write_mcp(run_dir / f"mcp_config.{role}.json", role)
-
-    read_deny = [
-        rule
-        for p in read_fence.rule_paths()
-        for rule in (
-            (f"Read(//{str(p).lstrip('/')}/**)",)
-            if p.is_dir() or not p.exists()
-            else (f"Read(//{str(p).lstrip('/')})",)
-        )
-    ]
-
-    def hook(role: str) -> dict:
-        # Only the role's own MCP tools are callable (`gateway.hook`). The
-        # shared settings files carry role "none": a session without its
-        # role's file can call no MCP tool at all.
-        return {
-            "PreToolUse": [
-                {
-                    "matcher": MCP_MATCHER,
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": gateway_hook_command(role),
-                            "timeout": 10,
-                        }
-                    ],
-                }
-            ]
-        }
-
-    settings = {
-        # File tools use the permission system, not the OS sandbox: one
-        # path-scoped Edit allow rule is the ONLY write grant — Edit rules
-        # cover ALL file-editing tools including Write/new-file creation,
-        # while path-scoped Write(...) rules are never consulted (docs
-        # v2.1.210+). Rule syntax: `//` replaces the leading `/` of an
-        # absolute path (`Edit(//home/…)` → `/home/…`). In `claude -p` any
-        # non-allowed write is denied, no prompt.
-        "permissions": {
-            "allow": [
-                f"Edit(//{str(scratch_root).lstrip('/')}/**)",
-            ],
-            # Close the Write-tool leak: the scratch allow doesn't DENY
-            # elsewhere, and the Write tool was getting through into the Kiln
-            # project tree (agents hand-built skill references there, stray
-            # undeletable files included). Deny beats the allow above; scratch
-            # lives in the state folder, disjoint from the project tree
-            # (`paths.check_no_overlap`), so the allow is unaffected. The only
-            # remaining lane into skills/ is the skill_installer MCP server
-            # (unsandboxed trusted code, atomic installs).
-            "deny": [
-                f"Edit(//{str(project_root).lstrip('/')}/**)",
-                # The trace folder is the gateway's: agents read
-                # it, and only the gateway writes it.
-                f"Edit(//{str(traces_root).lstrip('/')}/**)",
-                # The agents folder is the session's working folder, which
-                # Claude Code lets the file tools write by default. Its skills
-                # and instructions are read by every later session and run.
-                f"Edit(//{str(agents_dir).lstrip('/')}/**)",
-                # No internet, and the file tools see the same
-                # fence as Bash below.
-                "WebFetch",
-                "WebSearch",
-                # No generic Kiln API tool in a loop session, by name too.
-                "mcp__kiln_api_mcp",
-                *read_deny,
-            ],
-        },
-        # Bash and its children ride the OS sandbox. The default sandbox
-        # writable area is the cwd (= the agents folder, inside the state
-        # folder), so the whole state folder is denied and only the scratch
-        # tree re-opened. Behavioral assertion (deny outside / allow inside)
-        # is checked by a test.
-        "sandbox": {
-            "enabled": True,
-            "autoAllowBashIfSandboxed": True,
-            # Loud failure over silent unsandboxed fallback: the hazards
-            # (memory-store tampering, uncontrolled writes) must not
-            # come back just because a dependency is missing.
-            "failIfUnavailable": True,
-            "allowUnsandboxedCommands": False,
-            "filesystem": {
-                "denyWrite": [str(state.root)],
-                "allowWrite": [str(scratch_root)],
-                # Read fence: an agent reads the skills it loads and its own
-                # run scratch — never its Kiln project, other runs' logs and
-                # traces, reports, or another Claude session's transcripts.
-                # An agent can read a file under ~/.claude/projects, which is
-                # why that one is listed.
-                "denyRead": [str(p) for p in read_fence.deny],
-                "allowRead": [str(p) for p in read_fence.allow],
-            },
-            # Outbound network: none. Bash inside the sandbox cannot curl the
-            # internet, and cannot curl the Kiln API either — the gateway
-            # operations are the only lane to Kiln.
-            "network": {
-                "strictAllowlist": True,
-                "allowedDomains": [],
-            },
-        },
-        # The gateway hook with no role: it refuses every MCP
-        # tool. Each role's own settings arm it for that role, so a session
-        # can call its own gateway operations and nothing else. Exit code 2
-        # blocks the call and hands the message to the model.
-        "hooks": hook("none"),
-        # `claude -p --output-format json` prints one result object only
-        # when verbose is off. A `"verbose": true` in the user's or the
-        # project's Claude Code settings makes it print a list of events.
-        # This file is the `--settings` layer, which overrides both.
-        "verbose": False,
-        # `--setting-sources project` stops the user memory type only. The
-        # `CLAUDE.md` files and rules of the folders above the agents folder,
-        # `~/.claude` included, load as project memory unless named here.
-        "claudeMdExcludes": claude_md_excludes(agents_dir),
-    }
-    if agent_cli_kind == "claude":
-        # Sessions do not read the user's Claude Code settings
-        # (`claude_cli.SETTING_SOURCES`), so the keys that decide how a
-        # session reaches its model are copied here from them. A key set
-        # above wins. Codex and OpenCode never read this file.
-        settings = with_user_model_access(settings)
-    settings_path = run_dir / "settings.json"
-    write_settings(settings_path, settings)
-
-    # The val readers: the same read fence and sandbox, no write
-    # grant at all, and the hook in read-only mode. What they hold is val
-    # data; nothing they could write may reach a later agent.
-    readonly = json.loads(json.dumps(settings))
-    readonly["permissions"]["allow"] = []
-    readonly["permissions"]["deny"].insert(
-        0, f"Edit(//{str(scratch_root).lstrip('/')}/**)"
-    )
-    readonly["permissions"]["deny"].insert(
-        0, f"Edit(//{str(state.root).lstrip('/')}/**)"
-    )
-    readonly["sandbox"]["filesystem"]["allowWrite"] = []
-    readonly["hooks"] = hook("none")
-    readonly_path = run_dir / "settings.readonly.json"
-    write_settings(readonly_path, readonly)
-    for role in ROLE_OPS:
-        per_role = json.loads(
-            json.dumps(readonly if role in READ_ONLY_ROLES else settings)
-        )
-        per_role["hooks"] = hook(role)
-        if role in TRACE_READER_ROLES:
-            # An explicit allow for the trace folder, so neither the read
-            # fence nor auto mode (when the `--agent-cli` options turn it on)
-            # refuses a Read of a trace file.
-            # A Read rule covers Grep and Glob too: Claude Code applies Read
-            # rules to every built-in tool that reads files, and a Grep(…)
-            # or Glob(…) path rule never matches.
-            per_role["permissions"]["allow"].append(
-                f"Read(//{str(traces_root).lstrip('/')}/**)"
-            )
-        if denied := denied_trace_reads(run_dir, role):
-            # The expected-output files. A permission deny beats the allow
-            # above, for Read, Grep and Glob. The role gets no Bash: the bare
-            # `Bash` deny removes the tool (and `claude_cli` does not allow
-            # it). The sandbox `denyRead` is one more layer.
-            per_role["permissions"]["deny"] += ["Bash", *map(read_rule, denied)]
-            per_role["sandbox"]["filesystem"]["denyRead"] += [
-                str(path) for path in denied
-            ]
-        write_settings(run_dir / f"settings.{role}.json", per_role)
-    return mcp_config_path, settings_path
-
-
 def build_ctx(
     target: TargetBlock,
     kiln: KilnClient,
@@ -1316,9 +821,7 @@ def build_ctx(
     agents_dir: Path,
     run_id: str,
     run_dir: Path,
-    mcp_config_path: Path | None,
-    settings_path: Path | None,
-    candidate_run: CandidateRun | None = None,
+    candidate_run: CandidateRun,
     models: dict[str, str] | None = None,
     efforts: dict[str, str] | None = None,
     max_concurrent_agents: int | None = DEFAULT_MAX_CONCURRENT_AGENTS,
@@ -1339,29 +842,36 @@ def build_ctx(
     min_effect: float | None = None,
     allow_underpowered: bool = False,
     noise_check_items: int = 0,
+    allow_new_python_tools: bool = False,
     model_preflight: bool = True,
-    eval_building: bool = False,
     model_catalog: Catalog | None = None,
 ) -> Ctx:
+    if allow_new_python_tools and urlsplit(target.kiln_host).hostname not in {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    }:
+        raise ConfigRenderError(
+            "--allow-new-python-tools requires a local Kiln endpoint and project.\n"
+            "fix: open the project in Kiln on this machine and set --kiln-host to its localhost URL, "
+            "or omit --allow-new-python-tools to tune on the remote server with existing tools."
+        )
     dispatch = make_dispatcher(
         agent_cli or parse_agent_cli(DEFAULT_AGENT_CLI),
         target,
         agents_dir,
         run_id=run_id,
         run_dir=run_dir,
-        mcp_config_path=mcp_config_path,
-        settings_path=settings_path,
         traces_root=state.traces,
         models=models,
         efforts=efforts,
+        allow_new_python_tools=allow_new_python_tools,
         max_concurrent=max_concurrent_agents or None,
         max_turns=max_turns,
-        readonly_settings_path=settings_path.parent / "settings.readonly.json"
-        if settings_path
-        else None,
         candidate_run=candidate_run,
     )
     ctx = Ctx(
+        allow_new_python_tools=allow_new_python_tools,
         run_dir=run_dir,
         max_concurrent_agents=max_concurrent_agents or None,
         dispatch=dispatch,
@@ -1389,8 +899,6 @@ def build_ctx(
         allow_underpowered=allow_underpowered,
         noise_check_items=noise_check_items,
         model_preflight=model_preflight,
-        eval_building=eval_building,
-        shared_tuner_roles=candidate_run is not None,
         opening_screen=True,
         objective=objective,
         model_policy=model_policy,
@@ -1402,9 +910,8 @@ def build_ctx(
         quarantine_root=state.quarantine(target.project_id, target.task_id),
         train_set_path=run_dir / "train_set.json",
     )
-    if candidate_run is not None:
-        dispatch.prepare_trace_stats = TraceStatsPreparer(ctx).prepare
-        dispatch.native_memory_feed = NativeMemoryFeed(ctx.memory, lambda: ctx.log)
+    dispatch.prepare_trace_stats = TraceStatsPreparer(ctx).prepare
+    dispatch.native_memory_feed = NativeMemoryFeed(ctx.memory, lambda: ctx.log)
     return ctx
 
 
@@ -1605,32 +1112,15 @@ async def _run(
     models = parse_role_overrides(args.agent_model, "--agent-model")
     efforts = parse_role_overrides(args.agent_effort, "--agent-effort")
     check_role_efforts(agent_cli, efforts)
-    candidate = None
-    if args.agent_connection == "kiln-mcp":
-        if agent_cli.options:
-            raise PreflightError(
-                "Kiln MCP accepts only model and effort options in --agent-cli.\nfix: remove other options from --agent-cli."
-            )
-        if shutil.which(agent_cli.bin) is None:
-            raise PreflightError(
-                f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install this CLI or give its full executable path."
-            )
-        if args.experimental_eval_building:
-            raise PreflightError(
-                "--experimental-eval-building requires --agent-connection gateway"
-                "\nfix: pass --agent-connection gateway to build evals, or omit --experimental-eval-building to use Kiln MCP."
-            )
-        candidate = await CandidateRun.discover(target)
-        agents_dir = state.agents
-    else:
-        try:
-            agents_dir = install_for_run(
-                agent_cli.kind, state.agents, package_version()
-            )
-        except InstallError as exc:
-            raise SystemExit(f"{PROG}: {exc}") from exc
-        await check_agent_cli(agent_cli, target, agents_dir, models, efforts)
-        _RUN_PROGRESS.cli_checked = True
+    if agent_cli.options:
+        raise PreflightError(
+            "Kiln MCP accepts only model and effort options in --agent-cli.\nfix: remove the other client options."
+        )
+    if shutil.which(agent_cli.bin) is None:
+        raise PreflightError(
+            f"Agent CLI {agent_cli.bin!r} is unavailable.\nfix: install the CLI or supply its full path."
+        )
+    candidate = await CandidateRun.discover(target)
     policy = load_model_policy(args.model_policy)
     restrictions = Restrictions.from_args(args)
     lock = _acquire_run_lock(state.runs, target.task_id, target.project_id)
@@ -1660,21 +1150,11 @@ async def _run(
         )
         adapter = DISPATCHERS[agent_cli.kind][0]
         logger.info("agent CLI: %s", agent_cli.text)
-        if args.experimental_eval_building:
-            logger.warning(
-                "--experimental-eval-building: the loop may build new evals"
-                " (experimental; an eval built this way may get no val split)"
-            )
         if not adapter.HAS_MAX_TURNS and args.max_turns is not None:
             logger.warning(
                 "--max-turns has no %s equivalent and is ignored", adapter.CLI_NAME
             )
-        if candidate is None:
-            catalog = await fetch_catalog(enabled=not args.no_model_catalog)
-            write_catalog(run_dir, catalog)
-        elif args.no_model_catalog:
-            catalog = Catalog.unavailable("turned off")
-        elif (guided_facts := getattr(args, "kiln_model_facts", None)) is not None:
+        if (guided_facts := getattr(args, "kiln_model_facts", None)) is not None:
             catalog = guided_facts
         else:
             async with KilnClient(target.kiln_host) as kiln:
@@ -1700,38 +1180,20 @@ async def _run(
             _source_text(catalog.models_dev),
             len(catalog.models),
         )
-        if candidate is None:
-            mcp_config_path, settings_path = render_run_configs(
-                run_dir,
-                target,
-                state=state,
-                agents_dir=agents_dir,
-                model_policy=policy_copy,
-                max_concurrent_evals=args.max_concurrent_evals,
-                agent_cli_kind=agent_cli.kind,
-            )
-        else:
-            mcp_config_path = settings_path = None
         (run_dir / "agent_connection.json").write_text(
             json.dumps({"connection": args.agent_connection, "client": agent_cli.kind})
             + "\n",
             encoding="utf-8",
         )
-        # Crash debris from a dead run's skill install (the janitor reasoning:
-        # the run lock guarantees no live install is racing this).
-        if candidate is None and (swept := sweep_staging(project_root)):
-            logger.info("swept %d stale skill staging dir(s)", swept)
         async with KilnClient(target.kiln_host) as kiln:
             ctx = build_ctx(
                 target,
                 kiln,
                 state=state,
-                agents_dir=agents_dir,
+                agents_dir=run_dir,
                 run_id=run_id,
                 run_dir=run_dir,
                 candidate_run=candidate,
-                mcp_config_path=mcp_config_path,
-                settings_path=settings_path,
                 models=models,
                 efforts=efforts,
                 max_concurrent_agents=args.max_concurrent_agents,
@@ -1752,8 +1214,8 @@ async def _run(
                 min_effect=args.min_effect,
                 allow_underpowered=args.allow_underpowered,
                 noise_check_items=args.noise_check,
+                allow_new_python_tools=args.allow_new_python_tools,
                 model_preflight=not args.skip_model_preflight,
-                eval_building=args.experimental_eval_building,
                 model_catalog=catalog,
             )
             ctx.use_train_labels_for_open_questions = (
@@ -1793,15 +1255,6 @@ async def _run(
                 # The analyzer logs too (`eval_job_errors`)
                 # — re-point it at the fan-out now that it exists.
                 ctx.analyzer.log = ctx.log
-                # The memory records agents write through the gateway, into
-                # the wave log at each session's end. `ctx.log` is read at
-                # call time: `orchestrate` wraps it.
-                if candidate is None:
-                    feed = MemoryFeed(run_dir / MEMORY_FILE)
-                    ctx.memory_feed = feed
-                    ctx.dispatch.on_session_end = lambda _agent, label: feed.forward(
-                        ctx.log, label
-                    )
                 report_writer = ReportWriter(tracker, run_id, state.reports)
                 _RUN_PROGRESS.report_path = report_writer.report_path
                 ctx.write_report = report_writer

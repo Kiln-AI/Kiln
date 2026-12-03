@@ -393,7 +393,7 @@ class FailureNote(BaseModel):
     (`kiln_harness_tuner.failure_notes`). The analyzer writes one for each
     failing item it read on the candidate, and the planner for each failing
     item it read on the baseline. Code stores them in the run folder, and
-    the gateway joins them to the cards of `get_failure_cards`."""
+    the loop supplies visible prior notes to later planners and analysts."""
 
     eval_id: str
     item_id: str
@@ -1426,6 +1426,32 @@ class BatchPlan(BaseModel):
         return self
 
 
+class MeasuredFix(FixWork):
+    """A currently runnable fix must name its existing eval."""
+
+    needs_eval: Literal[False] = False
+    eval_id: str = Field(min_length=1)
+
+
+class MeasuredExperiment(ExperimentItem):
+    work: MeasuredFix | MergeWork
+
+
+class TuningPlan(BatchPlan):
+    """Live plan schema. Saved reports can still load historical BatchItem variants."""
+
+    items: list[
+        Annotated[
+            MeasuredExperiment
+            | MeasureIssueBaselineItem
+            | RemeasureItem
+            | RepeatItem
+            | ProbeItem,
+            Field(discriminator="type"),
+        ]
+    ]
+
+
 # ---- agent result envelope (every dispatch returns one) ----
 
 
@@ -1447,20 +1473,6 @@ class AgentResult(BaseModel, Generic[T]):
 
 
 # ---- structured agent outputs ----
-
-
-class EvalBuildReport(BaseModel):
-    """The eval-build boundary. Splits live ON the eval — the id
-    is the handle; the loop addresses them by split name, never by tag."""
-
-    eval_id: str
-    eval_config_id: str
-    eval_type: str
-    case_count: int
-    reproduced: bool
-    not_reproduced_reason: str | None = None
-    baseline_headline: str
-    priority: str  # p0–p3, set at creation
 
 
 class RcChange(BaseModel):
@@ -2511,6 +2523,7 @@ class BaselineReview(BaseModel):
 
 
 class BatchPlanInput(BaseModel):
+    allow_new_python_tools: bool = False
     guidance: str  # kickoff human guidance, verbatim, every wave
     # The owner's answers to the questions of this run and of earlier runs
     #   on the task: owner guidance, with the weight of `guidance`.
@@ -2625,10 +2638,6 @@ class BatchPlanInput(BaseModel):
     #   Evidence about noise. Train-only. It changes neither `train_noise`
     #   nor the flip rate of the stop rules.
     train_repeats: list[RepeatRow] = []
-    # `--experimental-eval-building`. False (the default): plan no
-    #   `eval_only` item and no fix with `needs_eval: true` — code drops
-    #   them before the wave runs. True: both are allowed.
-    eval_building: bool = False
     # The `eval_item_dropped` lines of this run, oldest first: each item code
     #   dropped from an earlier plan because eval building is off. A dropped
     #   item never ran. Empty when nothing was dropped.
@@ -2655,14 +2664,6 @@ class BatchPlanInput(BaseModel):
     #   ran on no field, or left a field out, with the reason.
     label_spreads: list[LabelSpread] = []
     label_spread_note: str | None = None
-
-
-class EvalBuildInput(BaseModel):
-    """The eval-build boundary — issue id + baseline ONLY (hypothesis/technique
-    never cross; the eval measures the issue, not the fix)."""
-
-    issue_memory_id: str
-    baseline: BaselineRef
 
 
 class RcBuildInput(BaseModel):

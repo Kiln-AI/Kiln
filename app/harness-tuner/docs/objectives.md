@@ -25,8 +25,7 @@ single eval down by more than max(1, round(0.10 × its items)) items.
   By default the task keeps its model
   ([below](#which-models-a-run-may-use)). When no eval can
   measure an issue, the report names it, so that you can create the
-  eval in the Kiln app. The loop builds that eval itself only with
-  `--experimental-eval-building`, which is experimental and off by default.
+  eval in the Kiln app.
 - **`speed`** measures the sum of the LLM call latencies of one task run. A
   simulated user's calls are not counted. Before wave 1 it tries each lower
   thinking level of the baseline's model. It judges the items the baseline
@@ -248,13 +247,9 @@ tuner tries only the models that pass both.
   not run. An origin restriction does not cover them: it is about the
   models that the task may move to. A baseline outside it is measured as
   the reference, as for a policy file.
-- **The origin restrictions need the model catalogue.** With
-  `--no-model-catalog`, or when the catalogue cannot be fetched, the start
+- **The origin restrictions need the model catalogue.** When Kiln cannot supply the facts for a restriction, the start
   stops with an error. `--model-weights` needs models.dev too, which gives
   the open-weight fact.
-- **A judge that the loop builds** (`--experimental-eval-building`) is
-  refused on a provider that a restriction on providers or on data
-  retention refuses.
 - **A tool id** is the id that the run config lists, such as
   `kiln_tool::code::<id>` or `mcp::remote::<server id>::<tool name>`. The
   guided start lists the baseline's tools to mark. A skill is attached as a
