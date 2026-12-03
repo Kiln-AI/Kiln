@@ -67,6 +67,12 @@ class _SessionOwner:
         self._task = asyncio.create_task(run())
         try:
             return await ready
+        except asyncio.CancelledError:
+            # The owner runs create(stack) on its own task, so cancelling `ready`
+            # does not interrupt it: cancel the owner and wait for its cleanup.
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            raise
         except BaseException:
             self._close_requested.set()
             await asyncio.gather(self._task, return_exceptions=True)
