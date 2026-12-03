@@ -1,0 +1,187 @@
+import hashlib
+import io
+import json
+import sys
+import tomllib
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import harness_tuner_launcher as launcher
+import pytest
+
+
+def test_versions_match_desktop():
+    app = Path(__file__).resolve().parents[2]
+    versions = [
+        tomllib.loads((app / package / "pyproject.toml").read_text())["project"][
+            "version"
+        ]
+        for package in ("desktop", "harness-tuner-launcher")
+    ]
+    assert versions[0] == versions[1]
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "asset"),
+    [
+        ("Linux", "aarch64", "Kiln.Linux.ARM.zip"),
+        ("Linux", "x86_64", "Kiln.Linux.x64.zip"),
+        ("Darwin", "arm64", "Kiln.MacOS.AppleSilicon.M-Processor.dmg"),
+    ],
+)
+def test_support(system, machine, asset):
+    assert launcher.Target.detect(system, machine).asset == asset
+
+
+def test_native_windows_requires_wsl():
+    with pytest.raises(launcher.LauncherError, match="WSL 2"):
+        launcher.Target.detect("Windows", "AMD64")
+
+
+def installed_linux(path, version):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"ELF fixture" + launcher.LINUX_TRAILER + version.encode() + b"\n")
+    path.chmod(0o755)
+
+
+def test_newer_installed_build_reused_offline(tmp_path, monkeypatch):
+    target = launcher.Target.detect("Linux", "x86_64")
+    path = tmp_path / ".local/bin/kiln"
+    installed_linux(path, "1.11.0")
+    monkeypatch.setattr(launcher.shutil, "which", lambda _: None)
+    assert launcher.locate(target, "1.2.1", tmp_path) == (path, "1.11.0")
+
+
+def test_mac_requires_marker_from_inside_bundle(tmp_path):
+    target = launcher.Target.detect("Darwin", "arm64")
+    path = target.executable(tmp_path)
+    path.parent.mkdir(parents=True)
+    path.touch(mode=0o755)
+    assert target.installed_version(path) is None
+    marker = tmp_path / "Kiln.app" / launcher.MAC_VERSION
+    marker.parent.mkdir(parents=True)
+    marker.write_text("1.2.1\n")
+    assert target.installed_version(path) == "1.2.1"
+
+
+@pytest.fixture
+def linux_release(tmp_path, monkeypatch):
+    target = launcher.Target.detect("Linux", "x86_64")
+    version = "1.2.1"
+    body = io.BytesIO()
+    with zipfile.ZipFile(body, "w") as z:
+        z.writestr(
+            "Kiln", b"ELF fixture" + launcher.LINUX_TRAILER + version.encode() + b"\n"
+        )
+        z.writestr("extra-documentation", b"unused")
+    raw = body.getvalue()
+    asset = {
+        "name": target.asset,
+        "browser_download_url": f"{launcher.RELEASES}/v{version}/{target.asset}",
+        "size": len(raw),
+        "digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
+    }
+    metadata = {"tag_name": "v1.2.1", "assets": [asset]}
+
+    def get(url, timeout):
+        if isinstance(url, launcher.urllib.request.Request):
+            assert url.full_url == f"{launcher.RELEASE_API}/v{version}" and timeout > 0
+            return io.BytesIO(json.dumps(metadata).encode())
+        assert url == asset["browser_download_url"] and timeout > 0
+        return io.BytesIO(raw)
+
+    monkeypatch.setattr(launcher.urllib.request, "urlopen", get)
+    monkeypatch.setattr(launcher.shutil, "which", lambda _: None)
+    return target, version, asset, metadata
+
+
+def test_concurrent_clean_installs_with_old_kiln(tmp_path, linux_release, monkeypatch):
+    target, version, _, _ = linux_release
+    old = tmp_path / ".local/bin/kiln"
+    installed_linux(old, "1.0.0")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(
+            pool.map(lambda _: launcher.locate(target, version, tmp_path), range(3))
+        )
+    assert len(set(results)) == 1
+    installed, actual = results[0]
+    assert actual == version and installed != old
+    assert target.installed_version(old) == "1.0.0"
+    assert list(installed.parent.iterdir()) == [installed]
+    monkeypatch.setattr(
+        launcher, "release_asset", lambda *_: pytest.fail("downloaded cached release")
+    )
+    assert launcher.locate(target, version, tmp_path) == results[0]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("size", 3, "published size"),
+        ("digest", "sha256:" + "1" * 64, "does not match"),
+        ("digest", None, "invalid release metadata"),
+    ],
+)
+def test_download_failure_leaves_no_partial_install(
+    tmp_path, linux_release, field, value, message
+):
+    target, version, asset, _ = linux_release
+    asset[field] = value
+    with pytest.raises(launcher.LauncherError, match=message):
+        launcher.locate(target, version, tmp_path)
+    assert not list(tmp_path.rglob("Kiln"))
+
+
+def test_unpublished_asset(tmp_path, linux_release):
+    target, version, _, metadata = linux_release
+    metadata["assets"] = []
+    with pytest.raises(launcher.LauncherError, match="not yet available"):
+        launcher.locate(target, version, tmp_path)
+
+
+def test_exec_preserves_args_and_streams(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher, "locate", lambda *args: (tmp_path / "Kiln", "1.2.1"))
+    monkeypatch.setattr(launcher, "version", lambda _: "1.2.1")
+    monkeypatch.setattr(sys, "argv", ["harness-tuner", "--guidance", "two words"])
+    monkeypatch.setenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", "0")
+
+    def execv(file, argv):
+        assert file == tmp_path / "Kiln"
+        assert argv == [str(file), "harness-tuner", "--guidance", "two words"]
+        raise SystemExit(9)
+
+    monkeypatch.setattr(launcher.os, "execv", execv)
+    with pytest.raises(SystemExit) as exited:
+        launcher.main()
+    assert exited.value.code == 9
+    assert capsys.readouterr().err.strip() == "Starting harness tuner from Kiln 1.2.1"
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "app_command"),
+    [("Darwin", "arm64", "open "), ("Linux", "aarch64", None)],
+)
+def test_cached_install_explains_how_to_start_matching_server(
+    tmp_path, monkeypatch, capsys, system, machine, app_command
+):
+    home = tmp_path / "home with spaces"
+    target = launcher.Target.detect(system, machine)
+    release = home / ".kiln_ai/harness-tuner-releases/1.2.1" / target.asset
+    binary = target.executable(release)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setattr(launcher.platform, "system", lambda: system)
+    monkeypatch.setattr(launcher.platform, "machine", lambda: machine)
+    monkeypatch.setattr(launcher, "locate", lambda *_: (binary, "1.2.1"))
+    monkeypatch.setattr(launcher, "version", lambda _: "1.2.1")
+    monkeypatch.setenv("PYINSTALLER_SUPPRESS_SPLASH_SCREEN", "0")
+
+    def execv(_, __):
+        raise SystemExit(0)
+
+    monkeypatch.setattr(launcher.os, "execv", execv)
+    with pytest.raises(SystemExit):
+        launcher.main()
+    err = capsys.readouterr().err
+    expected = f"{app_command}'{binary.parents[2]}'" if app_command else f"'{binary}'"
+    assert f"To start this Kiln server in another terminal: {expected}\n" in err

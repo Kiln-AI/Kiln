@@ -19,6 +19,7 @@ pyinstaller = "2026-09-13T00:00:00Z"
 
 [manifest]
 members = [
+    "harness-tuner",
     "kiln-ai",
     "kiln-harness-tuner",
     "kiln-mcp-server",
@@ -1382,6 +1383,11 @@ wheels = [
 ]
 
 [[package]]
+name = "harness-tuner"
+version = "1.2.1"
+source = { editable = "app/harness-tuner-launcher" }
+
+[[package]]
 name = "hf-xet"
 version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2041,6 +2047,7 @@ version = "1.2.1"
 source = { editable = "app/desktop" }
 dependencies = [
     { name = "jeepney", marker = "sys_platform == 'linux'" },
+    { name = "kiln-harness-tuner" },
     { name = "kiln-mcp-server" },
     { name = "kiln-server" },
     { name = "pillow" },
@@ -2055,6 +2062,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "jeepney", marker = "sys_platform == 'linux'", specifier = ">=0.9.0" },
+    { name = "kiln-harness-tuner", editable = "app/harness-tuner" },
     { name = "kiln-mcp-server", editable = "app/mcp" },
     { name = "kiln-server", editable = "libs/server" },
     { name = "pillow", specifier = ">=11.0.0" },

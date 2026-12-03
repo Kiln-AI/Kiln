@@ -6,10 +6,16 @@
 # child, so keep this file to the stdlib and import the app inside `__main__`.
 # PyInstaller's runtime hooks also run in each child, before this script.
 import multiprocessing
+import sys
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
     multiprocessing.set_start_method("spawn", force=True)
+
+    if sys.argv[1:2] == ["harness-tuner"]:
+        from kiln_harness_tuner.launch import main as tuner_main
+
+        raise SystemExit(tuner_main(sys.argv[2:]))
 
     from app.desktop.desktop_main import main
 

@@ -83,64 +83,13 @@ on its own.
 
 ## 2. The package
 
-For the integrated tuner, follow [From a clone](#from-a-clone). To install the published standalone tuner from any folder:
+The PyPI launcher runs the tuner inside a compatible Kiln desktop release. Run `uvx harness-tuner --help` to try it without a permanent Python installation of the package. If needed, it verifies and downloads the matching Kiln release into `~/.kiln_ai/harness-tuner-releases/`. It prints the Kiln version it starts. When it uses the private copy, it also prints the command to start that exact desktop server in another terminal.
+
+The integrated tuner ships one command.
 
 ```
-uv tool install harness-tuner
+Installed 1 executable: harness-tuner
 ```
-
-```
-Installed 5 executables: harness-tuner, harness-tuner-gateway-mcp, harness-tuner-install-agents, harness-tuner-skill-installer-mcp, kiln_api_mcp
-```
-
-**Check.**
-
-```
-harness-tuner --help
-kiln_api_mcp --help
-```
-
-Both print usage, from any folder.
-
-**If the directory `uv` installs into is not on `PATH`**, your shell says:
-
-```
-zsh:1: command not found: harness-tuner
-```
-
-**Fix.** `uv tool update-shell`, then open a new shell. `uv tool dir --bin`
-prints the directory that has to be on `PATH`.
-
-**With no install**, `uvx` runs the tuner from `uv`'s cache:
-
-```
-uvx harness-tuner --help
-```
-
-Each `uvx harness-tuner …` works like `harness-tuner …`. The interpreter it
-runs on is in `uv`'s cache, and every agent session of the run starts its MCP
-servers with that interpreter. So do not clean the cache (`uv cache clean`)
-while a run is live: its later sessions then fail
-([limitations.md](limitations.md#operational)). For long runs, install the
-tool.
-
-**What a run starts.** With the default gateway connection, each agent's MCP config starts the **loop gateway**, the agents' only access to Kiln, with the interpreter that runs the
-tuner: `<python> -P -m kiln_harness_tuner.gateway.server --role <role> …`. The
-builder and the probe also get the skill installer, started the same way. So
-no `uv`, no checkout and none of the tuner's commands has to be on the `PATH`
-that the agent CLI inherits. The `harness-tuner-gateway-mcp` and
-`harness-tuner-skill-installer-mcp` commands start the same servers by hand.
-
-The `kiln_api_mcp` server (`call_kiln_api`) is for interactive Claude Code
-sessions; a loop run does not use it. The `.mcp.json` that
-`harness-tuner-install-agents --agent-cli claude --dest DIR` writes starts it
-by bare name, so it has to be on your `PATH`: install the tool rather than use
-`uvx` for it.
-
-The name is `kiln_api_mcp`, with underscores. It is half the tool name an
-interactive session calls (`mcp__kiln_api_mcp__call_kiln_api`) and the
-server key in `.mcp.json`, so it is not renamed to match the others. Loop
-agents never have it: their Kiln tools are `mcp__kiln_harness_tuner_gateway__…`.
 
 ### From a clone
 

@@ -9,6 +9,7 @@ description = "The Kiln Desktop App. Download from https://kiln.app"
 requires-python = ">=3.11"
 dependencies = [
     "kiln-mcp-server",
+    "kiln-harness-tuner",
     "kiln-server",
     "pillow>=11.0.0",
     "pystray>=0.19.5",
@@ -35,4 +36,5 @@ only-include = ["__init__.py"]
 
 [tool.uv.sources]
 kiln-mcp-server = { workspace = true }
+kiln-harness-tuner = { workspace = true }
 kiln-server = { workspace = true }

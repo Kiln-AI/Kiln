@@ -467,3 +467,17 @@ def test_entry_script_runs_main_after_freeze_support():
 
     assert calls == ["freeze_support", "set_start_method", "main"]
     mock_set_start_method.assert_called_once_with("spawn", force=True)
+
+
+def test_entry_script_runs_tuner_without_gui_and_preserves_arguments():
+    with (
+        patch.object(sys, "argv", ["Kiln", "harness-tuner", "--guidance", "two words"]),
+        patch("multiprocessing.set_start_method"),
+        patch("kiln_harness_tuner.launch.main", return_value=7) as run_tuner,
+        patch("app.desktop.desktop_main.main") as run_gui,
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        runpy.run_path(str(ENTRY_SCRIPT), run_name="__main__")
+    assert exit_info.value.code == 7
+    run_tuner.assert_called_once_with(["--guidance", "two words"])
+    run_gui.assert_not_called()
