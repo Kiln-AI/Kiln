@@ -65,6 +65,7 @@ from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
 from kiln_ai.openenv.session_manager import (
     OpenEnvSessionManager,
+    OpenEnvTransientError,
     shared_session_manager,
 )
 from kiln_ai.synthetic_user.case import SyntheticUserCase as RunnerCase
@@ -1332,7 +1333,16 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                         input=parsed_input, input_source=self._input_source()
                     )
             if episode_scope is not None:
-                run.openenv_episode = episode_scope.ended
+                ended = episode_scope.ended
+                if ended.final_state is None:
+                    # The session was gone before its state could be read. A judge
+                    # would grade the run without the end state, so the case runs
+                    # again in a fresh episode.
+                    raise OpenEnvTransientError(
+                        f"Episode {ended.episode_id} ended without a final state, "
+                        "so the run was not saved"
+                    )
+                run.openenv_episode = ended
             output = run.output.output if run.output is not None else None
             if not output:
                 raise _RunFailure(

@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import litellm
@@ -2631,11 +2632,15 @@ class TestSingleTurnPipeline:
         ]
 
     @staticmethod
-    def _episode_seams(full_on_first_start: set[str] | None = None):
+    def _episode_seams(
+        full_on_first_start: set[str] | None = None,
+        no_state_on_first_end: set[str] | None = None,
+    ):
         """Patch the session manager and the episode scope. Each scope records the
         server, reset arguments and tools it was opened with, and ends on an episode
-        named for its fixture. A fixture in `full_on_first_start` finds the server
-        full the first time its episode starts."""
+        whose id names its fixture. A fixture in `full_on_first_start` finds the server
+        full the first time its episode starts; one in `no_state_on_first_end` ends
+        its first episode without a final state, as when the session was gone."""
         manager = Mock()
         manager.refresh = AsyncMock()
         tool = Mock()
@@ -2643,6 +2648,7 @@ class TestSingleTurnPipeline:
         manager.list_tools = AsyncMock(return_value=[tool])
         scopes: list[dict] = []
         still_full = set(full_on_first_start or ())
+        still_stateless = set(no_state_on_first_end or ())
 
         @contextlib.asynccontextmanager
         async def fake_scope(scope_manager, server, reset_kwargs, tools):
@@ -2659,7 +2665,11 @@ class TestSingleTurnPipeline:
                 still_full.discard(fixture)
                 raise OpenEnvCapacityError("The server is at capacity.")
             scope = Mock()
-            scope.ended = f"episode in {fixture}"
+            final_state = None if fixture in still_stateless else {"fixture": fixture}
+            still_stateless.discard(fixture)
+            scope.ended = SimpleNamespace(
+                episode_id=f"episode in {fixture}", final_state=final_state
+            )
             yield scope
 
         patches = contextlib.ExitStack()
@@ -2713,11 +2723,15 @@ class TestSingleTurnPipeline:
             for call in single_turn_seams["judge"].await_args_list
         }
         for i, input_text in enumerate(single_turn_request["inputs"]):
-            assert runs[input_text].openenv_episode == f"episode in fixture_{i}"
+            assert runs[input_text].openenv_episode.episode_id == (
+                f"episode in fixture_{i}"
+            )
             assert (
                 judged[input_text]["judge_guidance"] == f"## Starting point\nShop {i}."
             )
-            assert judged[input_text]["openenv_episode"] == f"episode in fixture_{i}"
+            assert judged[input_text]["openenv_episode"].episode_id == (
+                f"episode in fixture_{i}"
+            )
 
     def test_grounded_input_retries_when_the_server_is_full(
         self, client, single_turn_request, single_turn_seams
@@ -2744,6 +2758,36 @@ class TestSingleTurnPipeline:
             "fixture_0",
             "fixture_1",
         ]
+
+    def test_grounded_input_runs_again_when_its_episode_ends_without_a_state(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, _, scopes = self._episode_seams(
+            no_state_on_first_end={"fixture_0"}
+        )
+        with (
+            episode_patches,
+            patch(f"{EVAL_BUILDER_API}.project_from_id"),
+            patch(f"{EVAL_BUILDER_API}.check_grounded_servers"),
+            patch(f"{EVAL_BUILDER_API}.RUN_RETRY_DELAY_SECONDS", 0),
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
+            )
+
+        events = _parse_sse(resp.text)
+        assert _events_of(events, "case_failed") == []
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_0",
+            "fixture_1",
+        ]
+        # Every judged run carries an end state: the stateless attempt was never
+        # judged.
+        for call in single_turn_seams["judge"].await_args_list:
+            assert call.kwargs["openenv_episode"].final_state is not None
+        assert len(single_turn_seams["judge"].await_args_list) == 2
 
     def test_grounded_input_on_another_server_is_400(
         self, client, single_turn_request, single_turn_seams
