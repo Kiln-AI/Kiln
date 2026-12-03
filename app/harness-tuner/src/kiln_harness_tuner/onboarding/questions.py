@@ -239,7 +239,6 @@ class Answers:
     zero_data_retention: bool = False
     lock_tool: list[str] | None = None
     use_train_labels_for_open_questions: bool = False
-    allow_new_python_tools: bool = False
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> Answers:
@@ -484,27 +483,6 @@ class Question:
     # the advanced ones share one, the Advanced line.
     ask: Callable[[Answers, QuestionContext], None]
     show: Callable[[Answers], str]  # the answer as it reads
-
-
-PYTHON_DISCLOSURE = (
-    "This run may write, run and save Python task tools. They run as your local account "
-    "and can access files, credentials and the network. Saved tools remain executable in Kiln."
-)
-
-
-def ask_new_python(answers: Answers, ctx: QuestionContext) -> None:
-    options: list[Option[str]] = [
-        Option("off", "Use existing tools only"),
-        Option("on", "Allow new Python tools"),
-    ]
-    choice = ctx.terminal.pick(
-        "Allow new Python task tools for this run?",
-        options,
-        hint=PYTHON_DISCLOSURE,
-        default="on" if answers.allow_new_python_tools else "off",
-        back=ctx.back,
-    )
-    answers.allow_new_python_tools = choice == "on"
 
 
 def _ask_objective(answers: Answers, ctx: QuestionContext) -> None:

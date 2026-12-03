@@ -291,6 +291,8 @@ def test_the_summary_names_the_task_the_baseline_and_every_answer():
         "  Models       keep the task's model (deepseek_4_1_flash_1017 on Fireworks"
         " AI)\n"
         '  Guidance     "Improve the moderation decisions. Keep the output format."\n'
+        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+        "Saved tools remain executable in Kiln.\n"
         "  Agents       Claude Code (claude -p) · opus\n"
         "  Limits       $50.00 on the task's model calls · about 12 hours\n"
         "  Advanced     defaults"
@@ -306,6 +308,7 @@ def test_with_no_baseline_the_starts_from_line_is_left_out():
         "Improve",
         "Models",
         "Guidance",
+        "Python tools",
         "Agents",
         "Limits",
         "Advanced",

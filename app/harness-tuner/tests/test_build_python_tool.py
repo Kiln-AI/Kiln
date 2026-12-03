@@ -89,7 +89,7 @@ async def test_author_test_save_then_use_promoted_task_tool(python_run):
 
     project, task, target, folder = python_run
     assert not has_add_code_trust(str(project.path))
-    workflows = build_workflows.RunWorkflows(allow_new_python_tools=True)
+    workflows = build_workflows.RunWorkflows()
     calls = [
         workflows.execute("create_experiment_rc", "sum-arm", target, folder, request())
         for _ in range(2)
@@ -127,27 +127,29 @@ async def test_author_test_save_then_use_promoted_task_tool(python_run):
     assert not has_add_code_trust(str(project.path))
 
 
-@pytest.mark.parametrize(
-    ("role", "allowed"),
-    [
-        ("create_experiment_rc", False),
-        ("probe", False),
-        ("promote_best", True),
-        ("batch_plan", True),
-    ],
-)
-async def test_new_tool_permission_is_bound_to_run_and_role(python_run, role, allowed):
+@pytest.mark.parametrize("role", ["promote_best", "batch_plan"])
+async def test_only_a_builder_or_probe_can_request_a_python_tool(python_run, role):
     project, _, target, folder = python_run
     with pytest.raises(LeverError, match="cannot request"):
-        await build_workflows.RunWorkflows(allow_new_python_tools=allowed).execute(
+        await build_workflows.RunWorkflows().execute(
             role, "example", target, folder, request()
         )
     assert not project.code_tools()
 
 
+async def test_remote_target_cannot_create_a_local_python_tool(python_run):
+    project, _, target, folder = python_run
+    remote = target.model_copy(update={"kiln_host": "https://kiln.example"})
+    result = await build_workflows.RunWorkflows().execute(
+        "probe", "example", remote, folder, request()
+    )
+    assert "require local Kiln" in json.loads(result)["error"]
+    assert not project.code_tools()
+
+
 async def test_failed_sample_and_disallowed_reach_never_saved(python_run):
     project, _, target, folder = python_run
-    workflows = build_workflows.RunWorkflows(allow_new_python_tools=True)
+    workflows = build_workflows.RunWorkflows()
     for req, reason in [
         (request(expected_output="8"), "did not match"),
         (request(tool_allowlist=["kiln_tool::memory::save"]), "state tools"),
@@ -161,7 +163,7 @@ async def test_a_wrapper_calls_an_allowed_saved_tool_and_honors_nested_lock(pyth
     from kiln_harness_tuner.restrictions import Restrictions, write_restrictions
 
     project, _, target, folder = python_run
-    run = build_workflows.RunWorkflows(allow_new_python_tools=True)
+    run = build_workflows.RunWorkflows()
     helper = json.loads(await run.execute("probe", "sum", target, folder, request()))
     outer_request = request(
         name="Sum twice",
@@ -193,7 +195,7 @@ async def test_a_wrapper_calls_an_allowed_saved_tool_and_honors_nested_lock(pyth
 async def test_project_path_mismatch_cannot_run_source(python_run):
     project, _, target, folder = python_run
     mismatched = target.model_copy(update={"project_path": str(folder)})
-    result = await build_workflows.RunWorkflows(allow_new_python_tools=True).execute(
+    result = await build_workflows.RunWorkflows().execute(
         "probe",
         "sum",
         mismatched,

@@ -372,7 +372,6 @@ class Ctx:
     # gate; without it the gate escalates on an OPEN constraint the
     # guidance had answered).
     guidance: str = ""
-    allow_new_python_tools: bool = False
     probe_tool_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # The dispatcher's agent-session cap (None = unlimited) and, per
     # technique, the (tokens, secs) of every build this run — both go to the
@@ -650,7 +649,6 @@ async def _orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int) -> str:
     ctx.guidance = user_guidance
     ctx.log.event(
         "run_start",
-        allow_new_python_tools=ctx.allow_new_python_tools,
         timeout_mins=timeout_mins,
         # `deadline` is in Ctx.clock (monotonic) units — the tracker's input
         # (its clock must share the domain, see RunStatusTracker); the ISO
@@ -1150,7 +1148,6 @@ async def _dispatch_plan(
         result = await call_with_retries(
             ctx.dispatch.batch_plan,
             BatchPlanInput(
-                allow_new_python_tools=ctx.allow_new_python_tools,
                 guidance=user_guidance,
                 owner_answers=planner_owner_answers(ctx.owner_decisions),
                 open_owner_questions=planner_open_questions(ctx.owner_decisions),

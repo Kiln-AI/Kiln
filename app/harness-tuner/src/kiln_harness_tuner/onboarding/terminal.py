@@ -65,7 +65,6 @@ def aligned_rows(options: Sequence[Option[Any]]) -> list[str]:
 
 
 class ActionKind(Enum):
-    PYTHON_TOOLS = "python_tools"
     RETRY = "retry"
     OPEN = "open"
     PICK_TASK = "pick_task"

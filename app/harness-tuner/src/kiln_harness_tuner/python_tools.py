@@ -1,4 +1,4 @@
-"""Create an ordinary Kiln task tool under the owner's permission for this run."""
+"""Test and save an ordinary task tool in the local Kiln project."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from kiln_harness_tuner.sub_agents import Call
 async def build_python_tool(
     request: PythonToolBuild,
     *,
-    allowed: bool,
     project_path: Path,
     project_id: str,
     task_id: str,
@@ -28,8 +27,6 @@ async def build_python_tool(
     call: Call,
 ) -> PythonToolBuilt:
     """Validate, run one sample, and save the same source if its result matches."""
-    if not allowed:
-        raise ValueError("New Python tools are off for this run.")
     # Lazy imports keep the normal CLI startup out of the model adapter stack.
     from kiln_ai.datamodel import Project, Task
     from kiln_ai.datamodel.code_tool import CodeTool

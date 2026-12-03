@@ -2072,7 +2072,6 @@ async def test_n1_single_item_waves():
 
 async def test_run_start_and_enriched_wave_start_events():
     ctx = make_ctx(clock=FakeClock(0.0))
-    ctx.allow_new_python_tools = True
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -2095,7 +2094,6 @@ async def test_run_start_and_enriched_wave_start_events():
     await orchestrate(ctx, "focus evals X", timeout_mins=180)
 
     run_start = dict(ctx.log.events)["run_start"]
-    assert run_start["allow_new_python_tools"] is True
     assert run_start["timeout_mins"] == 180
     assert run_start["deadline"] == 180 * 60.0  # Ctx.clock units (FakeClock@0)
     # Audit-trail twin: wall-clock ISO, parseable (a raw monotonic float is

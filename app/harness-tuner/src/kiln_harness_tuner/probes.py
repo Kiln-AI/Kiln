@@ -276,7 +276,7 @@ class ProbeSetupError(RuntimeError):
 
 
 async def ensure_probe_tool(ctx: Ctx) -> str:
-    """Reuse a saved probe or build the fixed probe once under the run's permission."""
+    """Reuse a saved probe or build the fixed probe once in the local project."""
     pid = ctx.target.project_id
     async with ctx.probe_tool_lock:
         for row in _rows(await ctx.kiln.call("GET", f"/api/projects/{pid}/code_tools")):
@@ -284,9 +284,9 @@ async def ensure_probe_tool(ctx: Ctx) -> str:
                 "is_archived"
             ):
                 return str(row["id"])
-        if not ctx.allow_new_python_tools or ctx.run_dir is None:
+        if not ctx.target.is_local_origin or ctx.run_dir is None:
             raise ProbeSetupError(
-                "This probe needs an existing owner-trusted probe tool or --allow-new-python-tools."
+                "This probe needs a saved probe tool or a run on local Kiln."
             )
         try:
             built = await build_python_tool(
@@ -305,7 +305,6 @@ async def ensure_probe_tool(ctx: Ctx) -> str:
                     expected_output="Checklist: follow the task instructions exactly.",
                     reason="Fixed checklist probe for counting task tool calls.",
                 ),
-                allowed=ctx.allow_new_python_tools,
                 project_path=Path(ctx.target.project_path),
                 project_id=pid,
                 task_id=ctx.target.task_id,

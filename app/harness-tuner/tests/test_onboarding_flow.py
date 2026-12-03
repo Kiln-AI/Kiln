@@ -85,6 +85,8 @@ DEFAULT_SUMMARY = (
     "  Improve      Quality\n"
     "  Models       keep the task's model (llama-v3p1-8b-instruct on Fireworks AI)\n"
     "  Guidance     none\n"
+    "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+    "Saved tools remain executable in Kiln.\n"
     "  Agents       Claude Code (claude -p) · opus\n"
     "  Limits       $50.00 on the task's model calls · about 12 hours\n"
     "  Advanced     defaults"
@@ -257,6 +259,8 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "  Improve      Speed\n"
         "  Models       any model Kiln offers\n"
         '  Guidance     "Keep the output format."\n'
+        "  Python tools New task tools run as your local account and can access files, credentials and the network. "
+        "Saved tools remain executable in Kiln.\n"
         "  Agents       Codex (codex exec) · gpt-6.1-sol\n"
         "  Limits       $20.00 on the task's model calls · about 90 minutes\n"
         "  Advanced     defaults",
@@ -272,7 +276,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "    --budget-usd 20 --timeout-mins 90 \\\n"
         "    --no-interaction\n",
     ]
-    assert terminal.menus == [("r", "p", "x"), ("enter", "c"), ("s", "e", "p", "x")]
+    assert terminal.menus == [("r", "p", "x"), ("enter", "c"), ("s", "e", "x")]
 
 
 def test_a_rerun_with_the_printed_command_asks_nothing_and_gets_the_same_flags():
@@ -334,28 +338,12 @@ def test_every_flag_given_and_not_guided_prints_the_steps_and_the_summary():
     assert terminal.asked == []
 
 
-def test_new_python_can_be_enabled_for_one_run_from_start_menu():
-    terminal = ScriptedTerminal(["enter", "p", "on", "s"])
-    chosen = start_answered(two_projects(), terminal, EVERY_FLAG)
-    assert chosen.allow_new_python_tools
-    assert any(
-        "local account" in line and "credentials" in line for line in terminal.out
-    )
-    assert "--allow-new-python-tools" in terminal.out[-1]
-    fresh = start(two_projects(), ScriptedTerminal(interactive=False), EVERY_FLAG)
-    assert not fresh.allow_new_python_tools
-
-
-def test_unattended_python_opt_in_prints_access_and_persistence():
-    terminal = ScriptedTerminal(interactive=False)
-    args = start(
-        two_projects(),
-        terminal,
-        [*EVERY_FLAG, "--no-interaction", "--allow-new-python-tools"],
-    )
-    assert args.allow_new_python_tools
-    assert "files, credentials and the network" in terminal.out[0]
-    assert "Saved tools remain executable in Kiln" in terminal.out[0]
+def test_guided_start_discloses_python_execution_without_a_toggle():
+    terminal = ScriptedTerminal(["enter", "s"])
+    start_answered(two_projects(), terminal, EVERY_FLAG)
+    assert not any("Python" in question for question in terminal.questions)
+    assert any("files, credentials and the network" in text for text in terminal.out)
+    assert "--allow-new-python-tools" not in terminal.out[-1]
 
 
 def test_every_question_answered_by_a_flag_is_skipped():
@@ -363,7 +351,6 @@ def test_every_question_answered_by_a_flag_is_skipped():
     argv = [
         *EVERY_FLAG,
         *ANSWERED,
-        "--allow-new-python-tools",
         "--model-policy",
         "policy.json",
         "--min-effect",

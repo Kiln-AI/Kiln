@@ -19,7 +19,6 @@ from kiln_harness_tuner.model_policy import resolve_models
 from kiln_harness_tuner.onboarding.choose import Selection
 from kiln_harness_tuner.onboarding.keys import Baseline
 from kiln_harness_tuner.onboarding.questions import (
-    PYTHON_DISCLOSURE,
     Answers,
     advanced_changes,
     agents_text,
@@ -57,7 +56,6 @@ SET_BY_START = frozenset(
         "timeout_mins",
         "model_policy",
         "models",
-        "allow_new_python_tools",
         "no_restrictions",
         "providers",
         "model_weights",
@@ -182,10 +180,10 @@ def summary_lines(
         *stated,
         ("Guidance", guidance_text(answers.guidance)),
         *policy,
-        *(
-            [("New Python", PYTHON_DISCLOSURE)]
-            if answers.allow_new_python_tools
-            else []
+        (
+            "Python tools",
+            "New task tools run as your local account and can access files, credentials and the network. "
+            "Saved tools remain executable in Kiln.",
         ),
         ("Agents", agents_text(answers.agent_cli)),
         ("Limits", limits),
@@ -266,7 +264,6 @@ def rerun_command(
             else _option("--models", resolve_models(answers.models, answers.objective))
         ),
         _restriction_flags(answers),
-        ["--allow-new-python-tools"] if answers.allow_new_python_tools else [],
         _option("--guidance", answers.guidance),
         _option("--agent-cli", answers.agent_cli),
         [

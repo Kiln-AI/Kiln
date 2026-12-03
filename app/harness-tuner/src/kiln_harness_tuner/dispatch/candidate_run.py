@@ -11,7 +11,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 from mcp import ClientSession
@@ -87,16 +86,7 @@ class CandidateRun:
         cls,
         target: TargetBlock,
     ) -> CandidateRun:
-        url = urlsplit(target.kiln_host)
-        if (
-            url.scheme not in {"http", "https"}
-            or url.hostname not in {"localhost", "127.0.0.1", "::1"}
-            or url.username is not None
-            or url.password is not None
-            or url.path.strip("/")
-            or url.query
-            or url.fragment
-        ):
+        if not target.is_local_origin:
             raise CandidateUnavailable(
                 "Tuner role connections require a local Kiln origin."
             )

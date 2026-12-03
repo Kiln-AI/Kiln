@@ -20,7 +20,7 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from kiln_harness_tuner.dispatch.build_workflows import RunWorkflows
+from kiln_harness_tuner.dispatch.build_workflows import RunWorkflows, allowed_workflows
 from kiln_harness_tuner.dispatch.candidate_run import (
     JOB_TOOLS,
     CandidateRun,
@@ -792,7 +792,6 @@ class ClaudeCliDispatcher:
         max_concurrent: int | None = None,
         max_turns: int | None = None,
         candidate_run: CandidateRun | None = None,
-        allow_new_python_tools: bool = False,
     ):
         self._target = target
         self._candidate_run = candidate_run
@@ -836,7 +835,7 @@ class ClaudeCliDispatcher:
         # Session id → the session cost already booked, for resumed rounds.
         self._session_cost: dict[str, float] = {}
         self._run_dir = run_dir
-        self._workflows = RunWorkflows(allow_new_python_tools=allow_new_python_tools)
+        self._workflows = RunWorkflows()
         self._step_seq = 0  # steps/<seq>-<label>.json, in dispatch order
         self._traces_root = traces_root
         self._claude_projects_dir = claude_projects_dir
@@ -1058,7 +1057,7 @@ class ClaudeCliDispatcher:
                 + json.dumps(self._job.run_context, ensure_ascii=False)
                 + "\n"
             )
-        permitted = self._workflows.allowed(agent)
+        permitted = allowed_workflows(agent)
         workflow_instruction = ""
         if permitted and self._job.connection:
             workflow_instruction = (
@@ -1432,7 +1431,7 @@ class ClaudeCliDispatcher:
                     error_class="parse_failure",
                     detail="Read the assigned procedure before requesting a build workflow.",
                 ), usage
-            if request.workflow not in self._workflows.allowed(agent):
+            if request.workflow not in allowed_workflows(agent):
                 return ErrorInfo(
                     error_class="parse_failure",
                     detail=f"{agent} cannot request {request.workflow}.",

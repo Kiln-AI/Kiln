@@ -114,7 +114,6 @@ class BuildState:
     policy: ModelPolicy | None
     tool_lock: ToolLock
     created: dict[str, tuple[str, str, str]] = field(default_factory=dict)
-    allow_new_python_tools: bool = False
 
     @property
     def base(self) -> str:

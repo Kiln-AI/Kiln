@@ -56,7 +56,6 @@ from kiln_harness_tuner.onboarding.questions import (
     Answers,
     QuestionContext,
     QuestionWalk,
-    ask_new_python,
     ask_one,
     changeable,
 )
@@ -86,7 +85,6 @@ T = TypeVar("T")
 
 PICK_ANOTHER_TASK = Action("t", "Pick a different task", ActionKind.PICK_TASK)
 START = Action("s", "Start tuning", ActionKind.START)
-PYTHON_TOOLS = Action("p", "New Python task tools", ActionKind.PYTHON_TOOLS)
 CHANGE = Action("e", "Change an answer", ActionKind.CHANGE)
 START_QUESTION = "Start tuning?"
 CHANGE_QUESTION = "Which answer do you want to change?"
@@ -295,7 +293,6 @@ def _ask_until_started(
     menu = (
         START,
         *((CHANGE,) if questions else ()),
-        *((PYTHON_TOOLS,) if "allow_new_python_tools" not in given else ()),
         EXIT_ACTION,
     )
     while True:
@@ -313,9 +310,6 @@ def _ask_until_started(
         if action.kind is ActionKind.EXIT:
             raise OnboardingStopped(1)
         try:
-            if action.kind is ActionKind.PYTHON_TOOLS:
-                ask_new_python(answers, replace(context, back=True))
-                continue
             name = terminal.pick(
                 CHANGE_QUESTION,
                 [Option(q.name, q.title, (q.show(answers),)) for q in questions],

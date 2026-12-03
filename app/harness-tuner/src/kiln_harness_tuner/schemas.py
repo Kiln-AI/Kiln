@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from typing import Annotated, Any, Generic, Literal, TypeVar
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -192,6 +193,19 @@ class TargetBlock(BaseModel):
     project_id: str
     task_id: str
     kiln_host: str
+
+    @property
+    def is_local_origin(self) -> bool:
+        url = urlsplit(self.kiln_host)
+        return (
+            url.scheme in {"http", "https"}
+            and url.hostname in {"localhost", "127.0.0.1", "::1"}
+            and url.username is None
+            and url.password is None
+            and not url.path.strip("/")
+            and not url.query
+            and not url.fragment
+        )
 
 
 # ---- batch plan (batch-selection agent output) ----
@@ -2523,7 +2537,6 @@ class BaselineReview(BaseModel):
 
 
 class BatchPlanInput(BaseModel):
-    allow_new_python_tools: bool = False
     guidance: str  # kickoff human guidance, verbatim, every wave
     # The owner's answers to the questions of this run and of earlier runs
     #   on the task: owner guidance, with the weight of `guidance`.

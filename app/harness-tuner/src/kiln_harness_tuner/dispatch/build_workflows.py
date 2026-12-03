@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
@@ -25,18 +24,16 @@ BUILD_WORKFLOWS = (
     "retry_index",
     "archive_retrieval",
     "build_sub_agent",
+    "build_python_tool",
     "preview_transform",
 )
 
 
-def allowed_workflows(
-    job: str, allow_new_python_tools: bool = False
-) -> tuple[str, ...]:
-    python = ("build_python_tool",) if allow_new_python_tools else ()
+def allowed_workflows(job: str) -> tuple[str, ...]:
     if job == "create_experiment_rc":
-        return BUILD_WORKFLOWS + python
+        return BUILD_WORKFLOWS
     if job == "probe":
-        return ("retrieval_parts", "preview_transform", *python)
+        return ("retrieval_parts", "preview_transform", "build_python_tool")
     if job in {"batch_plan", "analyze_experiment_results"}:
         return ("retrieval_parts",)
     return ()
@@ -45,7 +42,7 @@ def allowed_workflows(
 async def apply_workflow(
     job: str, tools: BuildWorkflows, req: m.WorkflowRequest
 ) -> BaseModel:
-    if req.workflow not in allowed_workflows(job, tools.s.allow_new_python_tools):
+    if req.workflow not in allowed_workflows(job):
         raise LeverError(f"{job} cannot request {req.workflow}")
     args = req.arguments
     match req.workflow:
@@ -62,7 +59,6 @@ async def apply_workflow(
         case "build_python_tool":
             result = await build_python_tool(
                 m.PythonToolBuild.model_validate(args),
-                allowed=tools.s.allow_new_python_tools,
                 project_path=tools.s.project_path,
                 project_id=tools.s.project_id,
                 task_id=tools.s.task_id,
@@ -81,12 +77,8 @@ async def apply_workflow(
 class RunWorkflows:
     """Share one mutation lock across the parallel CLI jobs of this run."""
 
-    def __init__(self, *, allow_new_python_tools: bool = False) -> None:
-        self._allow_new_python_tools = allow_new_python_tools
+    def __init__(self) -> None:
         self._lock = asyncio.Lock()
-
-    def allowed(self, job: str) -> tuple[str, ...]:
-        return allowed_workflows(job, self._allow_new_python_tools)
 
     async def execute(
         self,
@@ -96,12 +88,10 @@ class RunWorkflows:
         run_dir: Path,
         req: m.WorkflowRequest,
     ) -> str:
-        if req.workflow not in self.allowed(job):
+        if req.workflow not in allowed_workflows(job):
             raise LeverError(f"{job} cannot request {req.workflow}")
         try:
-            if req.workflow == "build_python_tool" and urlsplit(
-                target.kiln_host
-            ).hostname not in {"127.0.0.1", "localhost", "::1"}:
+            if req.workflow == "build_python_tool" and not target.is_local_origin:
                 raise LeverError("New Python tools require local Kiln.")
             lock = load_tool_lock(run_dir)
             if lock.broken:
@@ -114,7 +104,6 @@ class RunWorkflows:
                 Path(target.project_path),
                 load_policy(run_dir),
                 lock,
-                allow_new_python_tools=self._allow_new_python_tools,
             )
             async with KilnClient(target.kiln_host) as client:
                 tools = BuildWorkflows(client.call, state)

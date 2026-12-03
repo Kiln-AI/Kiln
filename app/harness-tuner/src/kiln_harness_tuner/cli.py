@@ -283,12 +283,6 @@ def build_parser() -> _Parser:
         " or task is an error, and every option not given takes its default",
     )
     parser.add_argument(
-        "--allow-new-python-tools",
-        action="store_true",
-        help="allow this run to write, execute and save new task tools as your local account. "
-        "Their Python can access files, credentials and the network. Saved tools remain executable in Kiln.",
-    )
-    parser.add_argument(
         "--use-train-labels-for-open-questions",
         action="store_true",
         help="let the planner test a general interpretation of unanswered policy"
@@ -842,20 +836,9 @@ def build_ctx(
     min_effect: float | None = None,
     allow_underpowered: bool = False,
     noise_check_items: int = 0,
-    allow_new_python_tools: bool = False,
     model_preflight: bool = True,
     model_catalog: Catalog | None = None,
 ) -> Ctx:
-    if allow_new_python_tools and urlsplit(target.kiln_host).hostname not in {
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    }:
-        raise ConfigRenderError(
-            "--allow-new-python-tools requires a local Kiln endpoint and project.\n"
-            "fix: open the project in Kiln on this machine and set --kiln-host to its localhost URL, "
-            "or omit --allow-new-python-tools to tune on the remote server with existing tools."
-        )
     dispatch = make_dispatcher(
         agent_cli or parse_agent_cli(DEFAULT_AGENT_CLI),
         target,
@@ -865,13 +848,11 @@ def build_ctx(
         traces_root=state.traces,
         models=models,
         efforts=efforts,
-        allow_new_python_tools=allow_new_python_tools,
         max_concurrent=max_concurrent_agents or None,
         max_turns=max_turns,
         candidate_run=candidate_run,
     )
     ctx = Ctx(
-        allow_new_python_tools=allow_new_python_tools,
         run_dir=run_dir,
         max_concurrent_agents=max_concurrent_agents or None,
         dispatch=dispatch,
@@ -1214,7 +1195,6 @@ async def _run(
                 min_effect=args.min_effect,
                 allow_underpowered=args.allow_underpowered,
                 noise_check_items=args.noise_check,
-                allow_new_python_tools=args.allow_new_python_tools,
                 model_preflight=not args.skip_model_preflight,
                 model_catalog=catalog,
             )
