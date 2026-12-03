@@ -42,7 +42,7 @@ Non-goals (this spec):
 ### 3.1 Install from a prompt
 
 1. The user finds one prompt, in the README, in the docs, or on the Connect page in Kiln (section 10):
-   > Install Kiln's app, skill, and MCP following the guide here: https://kiln.tech/agent_install.md
+   > Install Kiln's app, skill, and MCP following the guide here: https://kiln.app/agent_install.md
 2. They paste it into their agent.
 3. The agent reads the guide (section 9) and follows it: it checks the Kiln app is installed and running, adds the MCP server to its own configuration, and creates the stub skill.
 4. The user can now ask the agent to work with Kiln, or type `/kiln`.
@@ -283,7 +283,7 @@ The skill needs model information in many places: choosing a model, prices, find
 
 ### 9.1 `agent_install.md`
 
-One guide, written for an agent to follow. It is published at `https://kiln.tech/agent_install.md`; until then the prompt points at the file on GitHub. The file lives in this repo, at `docs/agent_install.md`.
+One guide, written for an agent to follow. It is published at `https://kiln.app/agent_install.md`; until then the prompt points at the file on GitHub. The file lives in this repo, at `docs/agent_install.md`.
 
 It tells the agent to:
 

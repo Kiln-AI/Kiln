@@ -1,7 +1,7 @@
 ---
 description: Generate synthetic data for fine-tuning or evaluation
 icon: robot
-online_url: https://docs.kiln.tech/docs/synthetic-data-generation
+online_url: https://docs.kiln.app/docs/synthetic-data-generation
 ---
 
 # Synthetic Data Generation

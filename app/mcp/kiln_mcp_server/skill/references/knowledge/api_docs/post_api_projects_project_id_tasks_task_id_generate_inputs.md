@@ -282,7 +282,7 @@ closed when the episode ends; `final_state` is the durable record.
 |Field|Type|Required|Description|
 |-|-|-|-|
 |reset.openenv_server_id|string|Yes|ID of the OpenEnv server to start the episode on. >=1 chars|
-|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist is the environment's business, e.g. which dataset or scenario to start from, a seed, a clock override.|
+|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.|
 |episode_id|string|Yes|Kiln's id for this episode, passed to the environment's reset() as `episode_id`. >=1 chars|
 |openenv_version|string|Yes|The environment's name@version as its server reported it when the episode started (not the version of the openenv package): what produced this state. Kiln trusts a version to be immutable. >=1 chars|
 |reset_metadata|object|No|What the environment reported in the observation metadata when the episode was reset: facts about the starting state that judges may want, such as the scenario it started from or the clock it runs on.|

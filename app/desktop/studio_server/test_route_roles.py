@@ -178,6 +178,7 @@ EXPECTED_MARKS = {
     ("GET", TASK + "/runs/{run_id}"): "item",
     ("GET", TASK + "/runs/{run_id}/chain"): "item",
     ("GET", TASK + "/runs/{run_id}/feedback"): "item",
+    ("GET", TASK + "/runs/{run_id}/openenv_session"): "item",
     ("GET", TASK + "/runs/{run_id}/trace_text"): "item",
     ("GET", TASK + "/runs_summaries"): "exclude",
     ("PATCH", PROJECT + "/memories/{memory_id}"): "memory",

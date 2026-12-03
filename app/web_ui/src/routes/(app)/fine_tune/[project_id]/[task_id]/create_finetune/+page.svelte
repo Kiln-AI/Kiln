@@ -741,7 +741,7 @@
     title="Create a New Fine Tune"
     subtitle="Fine-tuned models learn from your dataset."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/fine-tuning-guide"
+    sub_subtitle_link="https://docs.kiln.app/docs/fine-tuning-guide"
     breadcrumbs={[
       { label: "Fine Tunes", href: `/fine_tune/${project_id}/${task_id}` },
     ]}
@@ -752,7 +752,7 @@
       },
       {
         label: "Docs & Guide",
-        href: "https://docs.kiln.tech/docs/fine-tuning-guide",
+        href: "https://docs.kiln.app/docs/fine-tuning-guide",
       },
     ]}
   >

@@ -169,6 +169,7 @@ def test_role_reads_match_raw_or_refuse_before_content(corpus, role):
             hidden,
         )
         check(f"{base}/runs/{trace.id}/trace_text", train, hidden)
+        check(f"{base}/runs/{trace.id}/openenv_session", chat, hidden)
         check(f"{judge}/eval_run/{score.id}/judge_trace", chat, hidden)
         check(f"{judge}/run_config/{config.id}/results", train, hidden, split=split)
         check(f"{judge}/score_summary", numbers, hide_numbers, split=split)

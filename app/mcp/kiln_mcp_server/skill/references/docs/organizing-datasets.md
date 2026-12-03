@@ -1,7 +1,7 @@
 ---
 description: Tag, Filter, Sort, Import, Freeze and Split
 icon: tag
-online_url: https://docs.kiln.tech/docs/organizing-datasets
+online_url: https://docs.kiln.app/docs/organizing-datasets
 ---
 
 # Organizing Datasets

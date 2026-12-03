@@ -1,6 +1,6 @@
 ---
 description: Evaluate the quality of your models/tasks using state-of-the-art evals
-online_url: https://docs.kiln.tech/docs/evals-and-specs/evaluations
+online_url: https://docs.kiln.app/docs/evals-and-specs/evaluations
 ---
 
 # Evaluations
@@ -25,7 +25,7 @@ Kiln includes a complete platform for ensuring your tasks/models are of the high
 * Optional: Python Library Usage
 
 {% hint style="success" %}
-New to evals? We suggest reading our blog post [Many Small Evals Beat One Big Eval](https://kiln.tech/blog/you_need_many_small_evals_for_ai_products), which walks you through how to setup eval tooling, and how to create an eval culture on your team.
+New to evals? We suggest reading our blog post [Many Small Evals Beat One Big Eval](https://kiln.app/blog/you_need_many_small_evals_for_ai_products), which walks you through how to setup eval tooling, and how to create an eval culture on your team.
 {% endhint %}
 
 ### Video Guide
@@ -204,7 +204,7 @@ If you've launched the synthetic data generator from the evals UI, it will know 
 
 If your dataset items weren't automatically tagged for any reason, you can also add tags manually:
 
-1. Add your data to Kiln using one of the import options ([CSV import](references/docs/organizing-datasets.md#importing-data-into-your-dataset), [python library import](https://docs.kiln.tech/developers/python-library-quickstart))
+1. Add your data to Kiln using one of the import options ([CSV import](references/docs/organizing-datasets.md#importing-data-into-your-dataset), [python library import](https://docs.kiln.app/developers/python-library-quickstart))
 2. Open the "Dataset" tab in kiln
 3. Filter your dataset to only the content you want to tag. For example, synthetic data is tagged with an automatic tag such as synthetic\_session\_12345, CSV imports have similar tags.
 4. Use the "Select" UI to select a portion of your dataset for your eval-dataset. 80% is a good starting point. Add the tag for your eval dataset, which is "eval\_config" if you kept the default tag name. Note: if you generated data using synthetic "topics", make sure to include a mix of each topic in each sub-dataset.
@@ -379,7 +379,7 @@ At Kiln we believe if creating an eval takes less than 10 minutes, your team wil
 
 When evals become a habit instead of a chore, your AI system becomes dramatically more robust and your team moves faster.
 
-Read our ~~manifesto~~ [guide on how to setup evals for your team](https://kiln.tech/blog/you_need_many_small_evals_for_ai_products#setup-team-evals). It covers:
+Read our ~~manifesto~~ [guide on how to setup evals for your team](https://kiln.app/blog/you_need_many_small_evals_for_ai_products#setup-team-evals). It covers:
 
 * Many Small Evals Beat One Big Eval, Every Time
 * The Benefits of Many Small Evals
@@ -408,7 +408,7 @@ You can always add additional evals to your Kiln project/task. Try some of our b
 
 Most commonly, you'll collect a list of ["Issue" evals](references/docs/issues.md) over time. This set of evals helps you work with confidence that new changes aren't regressing old issues.
 
-Read our blog [Many Small Evals Beat One Big Eval, Every Time](https://kiln.tech/blog/you_need_many_small_evals_for_ai_products) for a quality strategy that scales as your product and team grow.
+Read our blog [Many Small Evals Beat One Big Eval, Every Time](https://kiln.app/blog/you_need_many_small_evals_for_ai_products) for a quality strategy that scales as your product and team grow.
 
 ### Optional: Python Library Usage
 

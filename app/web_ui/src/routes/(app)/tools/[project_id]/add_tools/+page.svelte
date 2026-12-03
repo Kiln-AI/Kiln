@@ -187,7 +187,7 @@
 <AppPage
   title="Add Tools"
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp#connecting-tools"
+  sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp#connecting-tools"
   breadcrumbs={[
     {
       label: "Optimize",
@@ -245,6 +245,14 @@
               "Connect to local MCP servers to add tools to your project.",
             button_text: "Connect",
             on_click: () => goto(`/tools/${project_id}/add_tools/local_mcp`),
+          },
+          {
+            type: "settings",
+            name: "OpenEnv Servers",
+            description:
+              "Connect to OpenEnv servers to add tools to your project.",
+            button_text: "Connect",
+            on_click: () => goto(`/tools/${project_id}/add_tools/openenv`),
           },
         ]}
       />
