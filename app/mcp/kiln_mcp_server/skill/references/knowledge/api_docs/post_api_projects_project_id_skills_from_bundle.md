@@ -45,11 +45,13 @@ Successful Response
 
 ### 422 Validation Error
 
-Validation Error
+Unprocessable Content
 
 |Field|Type|Description|
 |-|-|-|
-|detail|array of ValidationError||
+|message|string||
+|error_messages|one of: array of string or null||
+|source_errors|one of: array of ValidationIssue or null||
 
 ## Schemas
 
@@ -67,12 +69,12 @@ runtime models (not part of any tool/prompt surface).
 |derived_from_ids|array of one of: string or null|No|IDs of same-type sibling artifacts this one was derived from. Ordered: first = primary parent (the artifact this replaces or is a new version of); further entries = additional sources merged in. Empty = not derived. IDs resolve among siblings in the same parent scope only.|
 |origin|one of: string or null|No|Whose judgment created this artifact. 'human': a person authored it directly OR an agent created it fulfilling a direct human request. 'agent': an agent created it autonomously. None: unknown/legacy. Required when this provenance is created; consumers must tolerate unknown values.|
 
-### ValidationError
+### ValidationIssue
 
 |Field|Type|Required|Description|
 |-|-|-|-|
-|loc|array of one of: string, integer|Yes||
-|msg|string|Yes||
 |type|string|Yes||
-|input|any|No||
-|ctx|object|No||
+|loc|array of string|Yes||
+|msg|string|Yes||
+|input|string|Yes||
+|ctx|object|Yes||

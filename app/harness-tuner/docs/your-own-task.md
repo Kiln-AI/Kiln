@@ -196,7 +196,7 @@ then says per eval whether that change can show at all, and stops the run
 when no eval can show it on val. To measure the noise the best case leaves
 out, pass `--noise-check N` (paid; section 5.2 of the architecture).
 
-Test is never read by the loop. Size it for yourself.
+Size the test split for your own final evaluation. The tuner leaves it out of scoring and promotion.
 
 ### 1.5 The project on disk
 
@@ -368,7 +368,7 @@ that produces numbers against a shape nobody chose.
 A fourth stop comes after the baseline's train measurement, and it is a
 question of size, not of shape: **no eval can show a significant val win**
 (section 1.4). It lists every offending score at once, and
-`--allow-underpowered` runs anyway.
+`--allow-underpowered` allows setup to proceed. Evidence promotion still requires a demonstrated gain on a selected eval and score.
 
 ## 4. Writing the guidance
 
@@ -610,8 +610,8 @@ The footer shows `esc Back` only where Esc goes back.
   install one ([install.md](install.md) section 4). The model and the level
   are asked unless `--agent-cli` was given. For Claude Code, `sonnet` or `haiku` makes a run
   cheaper, with weaker plans.
-- **The budget** is the most this run may spend on the task's model calls,
-  and no wave starts past it. It never counts the tuner's agents: they run on
+- **The budget** stops new waves at the measured task-model spend threshold.
+  Setup and in-flight calls can exceed it. It never counts the tuner's agents: they run on
   your agent CLI's account, and the run shows their tokens for information.
   The summary's Limits line says so.
 - **The time limit**: at least 10 minutes, because setup runs first and
@@ -628,7 +628,7 @@ promotion gate finish. Then one wrap-up wave merges the pooled wins, and the
 run writes its report. So the run can end later than the limit, by the length
 of one or two waves. How long a wave takes depends on the agent model and on
 the task: the size of the evals, the number of experiments and the speed of
-the task's model. `--budget-usd` stays a hard cap, and Ctrl+C stops the run
+the task's model. `--budget-usd` stops new waves at the measured spend threshold, and Ctrl+C stops the run
 at once.
 
 The step lines read, for example, `✓ Improve   Quality`,
@@ -832,8 +832,7 @@ included. The panel shows the item in full: what kind of item it is, its
 wave and its parent, its targets, its lever, its spend (and the spending cap
 on its measurement), the planner's whole hypothesis and predicted effect,
 what the build changed, its results on train and on val, and the analyzer's
-findings. A probe shows its question and its evidence. An eval build or a
-measurement shows why the planner added it. Two links open the
+findings. A probe shows its question and its evidence. A measurement shows why the planner requested it. Two links open the
 Experiment Graph with the item selected, and Compare its run config with
 its parent's. The panel updates while it is open. Esc, or a click outside
 it, closes it.
@@ -875,8 +874,8 @@ Next steps
 ```
 
 The compare link shows only the starting run config and Best Confirmed. The
-tuner never read the test split, so its evals there are a true measure of the
-result. With no promotion, the second line says that the starting point stays
+tuner leaves test scoring to you. Run the test evals to compare the result with
+the starting point on examples held out from tuning. With no promotion, the second line says that the starting point stays
 best. The app stays open until you press `q` or Enter.
 
 **The closing block.** When the app closes, it prints a plain block to the

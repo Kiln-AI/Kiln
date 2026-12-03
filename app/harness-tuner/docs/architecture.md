@@ -224,8 +224,7 @@ Per wave, in order:
    blocked, and an arm with no target on an issue that a record with
    blocked items names. Each action is one `defect_guard` event and one
    line, and each later planner input lists the lines
-   (`defect_guard_lines`). A plan with no item left is planned once more,
-   as for the eval-building guard. The guard changes what an arm targets,
+   (`defect_guard_lines`). The planner gets one more attempt when the plan has no items left. The guard changes what an arm targets,
    never what is measured: a blocked item stays in every measurement. A
    merge, a probe, a measurement item and a screening candidate are left as
    they are. A failed read of the records is logged
@@ -282,11 +281,11 @@ promotion gate finish. Then one wrap-up wave merges the pooled wins, and the
 run writes its report. So the run can end later than the limit, by the length
 of one or two waves. How long a wave takes depends on the agent model and on
 the task: the size of the evals, the number of experiments and the speed of
-the task's model. `--budget-usd` stays a hard cap, and Ctrl+C stops the run
+the task's model. `--budget-usd` stops new waves at the measured spend threshold, and Ctrl+C stops the run
 at once.
 
 The limit stops new work. It does not stop work that has started. The budget
-is different: it stays a hard ceiling (section 3.2). When the budget ends the
+is different: setup and in-flight calls can exceed the spend threshold (section 3.2). When the budget ends the
 run first, the budget's own wrap-up wave is the last (exit `wrap_up`), or the
 run exits `budget_exhausted`. A signal and a fatal error also stop the run at
 once.
@@ -482,7 +481,9 @@ The full path:
    config indexes (their extracted text on disk) and every eval item of the
    task in every split. A document that holds the whole input of an eval
    item ends the arm `dead_end` (event `rag`, status `blocked`) before any
-   train spend; a check that cannot read every document blocks too. A
+   train spend; a check that cannot read every document blocks too. Checked indexing
+   uses existing extraction IDs and text hashes. It does no extraction and limits
+   embedding input to 20,000,000 bytes per checked job. A
    document that holds the whole expected output of an eval item is a flag
    in the wave log only (event `rag_reference_flag`): it comes from held-out
    items too, so no record that a loop agent reads carries it. A run config
@@ -620,7 +621,7 @@ can show that change even in the best case. The message lists every
 offending score at once, like the split audit. An estimate never refuses; it
 warns. One eval at its ceiling never refuses: a guard eval at 100% catches
 regressions. `--allow-underpowered` goes on anyway, and the refusal is kept
-in the warnings and in the report. Under `speed` and `cost` quality only
+in the warnings and in the report. Quality evidence promotion still requires a demonstrated gain on a selected eval and score. Under `speed` and `cost` quality only
 has to hold, so the check reports and never refuses.
 
 **Where the numbers go.** The train half of each row
@@ -1210,12 +1211,11 @@ successful on train.
    object, read from the prompt or the input transform and the eval
    definitions. The (b)
    output-shape flags, the (c) write-action flags, the `integrity_review`
-   findings and every val number are computed from val traces. They go to
-   the wave log, the val summary and the promotion agent, and never to `BatchPlanInput.gate_blocks` or to the record.
+   findings and every val number are computed from val traces. Trusted code keeps the detailed evidence. The promotion agent receives integrity categories and counts, missing-item counts and error classes. The report input identifies blocked run configs and the number of reasons.
 3. **The decision.** Under quality, with one candidate, a code rule
    (`decide_single_candidate`) decides. When it cannot decide, or its winner
    carries integrity flags, one `promote_best` session decides. With two or
-   more candidates, one `promote_best` dispatch ranks them. A candidate
+   more candidates, one `promote_best` dispatch ranks them. Every quality evidence winner needs a demonstrated gain on a selected eval and score. A nominal positive delta or a gain confined to an unselected sibling score cannot win. Each directional score guards against demonstrated regressions. A candidate
    whose targeted val rows rest on fewer than 3 items that differ is not
    ranked (section 7.3). Under speed and
    cost, `decide_speed_gate` decides in code whatever the number of
@@ -1412,7 +1412,7 @@ way.
   are cheapest first under `cost`, fastest first under `speed`, and highest
   net change first under `quality`. These tables only report. They change
   no stop rule, no screening verdict and no promotion. "Issues with no
-  eval" is there only while eval building is off (section 3.2). It lists
+  eval" lists
   each open issue that no eval binds, read from memory when the report is
   written (`RunStatus.issues_without_eval`), so the issues the run created
   are in it too. Closed issues, the baseline-audit issues and the `smell` issues (section 18) are left out.
@@ -1582,15 +1582,17 @@ the per-request provider cost (`run_cost`, the task run's own `usage.cost`)
 in place of latency: every comparison, rule and stage below applies with
 "cheaper" for "faster" (`LatencyComparison.metric` is `latency_ms` or
 `cost_usd`; [`objective.py`](../src/kiln_harness_tuner/objective.py) names the
-decisive metric). The metric is per-item
-`total_llm_latency_ms` of the task run — the sum of its LLM call latencies,
-which for a single-turn task is the wall-clock time of the call. For a
-multi-turn item it is the sum over the whole conversation; the synthetic
-user's calls are not in it. It is read
-from a task run's own `usage`, and from an eval run's `task_run_usage` only;
-an eval run's `eval_usage` is judge time and is never read. Tokens per
-second is never the metric: a model that finishes in fewer tokens is fast at
-any token rate. [`latency.py`](../src/kiln_harness_tuner/latency.py) holds all of it.
+decisive metric). The latency metric is `usage.subject_elapsed_ms` on a task run and
+`task_run_usage.subject_elapsed_ms` on a stored eval result. It includes
+subject tool calls. A multi-turn job sums the subject's turns, excluding
+the synthetic user. Queueing and judging are outside this timer. For an
+older record, the tuner can use provider latency when it can establish
+that the subject called no tools. The cost metric retains measured zero
+costs. Two zero-dollar requests have ratio 1. A positive candidate cost
+against zero has an unbounded ratio. The median is represented as null with
+`median_ratio_unbounded: true` in JSON and counts as a measured regression
+for the parent cost check.
+Both pairs contribute to the sign-test counts.
 
 **The comparison is paired.** Latency moves with provider load and with the
 loop's own concurrency, so a new arm is never compared with a stored number.
@@ -1619,9 +1621,14 @@ OpenEnv episode and no simulated user. So `EvalJobDriver.needed` sends a
 drive through an eval job when the task's `turn_mode` is `multiturn`, when
 a run config of the drive lists an OpenEnv tool (`kiln_tool::openenv::…`),
 or attaches a sub-agent that lists one (section 20.1), or
-when an input has an `openenv_reset`. The route covers the three drive paths:
-`timed_drives` (the baseline timing, the timing chunks, the val gate's
-pass), the code probes (`probes.drive_set`), and the authorized train-drive workflow.
+when an input has an `openenv_reset`. This applies to baseline timing, train
+timing chunks and the val gate. Code probes always start a judge-free train
+job with the `tuner_build` role, including on single-turn tasks. The server
+checks which examples and retrieved documents the subject may use. A fresh
+probe counts only the returned trace of its selected job, item and run config.
+A stored probe reads the role-visible results for the selected train split
+and skips rows whose subject was withheld or missing. A later judgment of
+the same trace adds only its judge cost to the drive's subject and synthetic-user spend.
 
 - **One drive, one job.** `EvalJobDriver.drive` starts an eval job on the
   item's own eval (the first by id whose split holds it) with that eval's
@@ -1632,7 +1639,7 @@ pass), the code probes (`probes.drive_set`), and the authorized train-drive work
 - **Each drive is fresh.** The job requests `judge: false` and runs the
   item again even if it already has a score. The tuner reads the task run
   named for this item in the job's `result.driven_runs`. Its
-  `usage.total_llm_latency_ms` and `usage.cost` provide the measurements.
+  `usage.subject_elapsed_ms` and `usage.cost` provide the measurements.
   A rejected request or missing drive is a failed measurement. The tuner
   sends each start request once because replaying it starts another drive.
 - **The pairing is the same.** Per item the arms still run back to back
@@ -2050,11 +2057,7 @@ Kiln's model list gives one default mode for a pair, and no list of the
 modes that the pair supports. So code does not refuse a mode because a
 pair does not support it. One failed call shows that.
 
-**Litter.** At every wave end `archive_probe_run_configs` moves every
-`PROBE …` run config out of the project to
-`runs/.quarantine/…/archived_run_configs/` — the API has neither an archive
-flag nor a delete for run configs — and never a measured one, the baseline
-chain or the task's default.
+**Probe cleanup.** At wave end, `archive_probe_run_configs` checks ownership against this run's recorded probe IDs and session provenance before archiving a config under `runs/.quarantine/…/archived_run_configs/`. Measured configs, the baseline chain, task defaults and run configs pinned by a task tool stay in the project. If the pins cannot be verified, cleanup skips archival.
 
 **An arm forked from another parent** (`FixWork.parent_rc_id`
 set to an rc that is not the baseline — for example a prompt fix on a fast
@@ -2067,7 +2070,7 @@ two-sided p < 0.05, and a median ratio above 1.5; the parent is driven
 beside the arm on the same timing items. The rule stops only a clearly
 slower arm, and it never fires on fewer than six pairs. The val gate
 compares every candidate with the baseline. Fix and merge arms are
-measured alike; probes, eval builds and measurements are not arms.
+measured alike. Probes and measurements do not count as arms.
 
 **No per-request limit.** The loop sets no per-request limit on latency or
 cost. An absolute limit compares a mean per request that the item mix
@@ -2548,15 +2551,11 @@ runs (few-shot, repairs) is never rendered: the sub-agents' text is then
 
 ### 20.4 Cost and latency
 
-The tuner reads the cost and the latency of a request from the `usage` of
-a task run: `usage.cost` and `usage.total_llm_latency_ms`. It never adds a
-sub-agent's usage to a run's usage itself.
-
-**Latency.** `total_llm_latency_ms` is the time of the run's own model
-calls, not the wall-clock time of the request. The time of a sub-agent is
-never in it, on any Kiln, and Kiln stores no wall-clock time of a run. So
-the latency of a run that calls a sub-agent is never measured
-(`sub_agents.latency_measured`).
+The tuner reads `usage.cost` and `usage.subject_elapsed_ms` for a request.
+Elapsed subject time includes tools, including sub-agents. A legacy run
+with only `total_llm_latency_ms` can supply a timing when the trace shows
+no tool calls or its configuration has no tools. Provider timing alone
+omits time spent executing tools. The tuner leaves those timings out.
 
 **Cost.** Before Kiln-AI/Kiln#2077, the `usage` of a run sums its own
 model calls only. The sub-agent's run is a task run of the sub-agent's
@@ -2574,66 +2573,23 @@ was merged on 2026-11-30 (merge commit `350342a88`), and the test was
 checked against the merged code. A server from before that change still
 gives "not measured".
 
-**The guard.** A candidate must not win on a number that leaves its
-sub-agent out. A metric that is not measured is withheld, in code:
+**Speed and cost eligibility.** The paired train and validation drives can compare a
+candidate that adds retrieval or a sub-agent on speed when the runs have
+elapsed subject timing. With only provider latency, the tuner needs evidence
+that no tool ran. Speed comparisons require enough paired timings on the same items.
 
-- **Before any spend** (`unmeasured`, the rule that the RAG lever shares,
-  section 19). Under `--objective speed`, an arm that adds or replaces a
-  sub-agent ends as a dead end before a drive: "latency not measured: the
-  latency of a run leaves out a sub-agent's time, so an arm that adds or
-  replaces a sub-agent cannot win on speed". "Adds" includes a new code
-  tool whose allowlist reaches a sub-agent. Under `--objective cost` the
-  arm is measured: the cost of a run can hold the sub-agent's spend, and
-  the per-run test below decides.
-- **Timing drives** (`latency.timed_drives`, which the measurement engine,
-  the gate's paired pass and the baseline timing all use). A run config
-  with a drive that calls a sub-agent has no latency in the result, on any
-  item, and each item has the reason (`sub_agents.LATENCY_NOT_MEASURED`).
-  It has no cost either when the run of one such drive does not hold the
-  sub-agent's usage. One drive is enough: the items that call no sub-agent
-  are not a fair sample of the requests. A drive with no trace, of a run
-  config that attaches a sub-agent, is withheld too: it cannot show that
-  it called none. A candidate's comparison of a withheld metric has no
-  pair, so it is `incomplete` and gives no verdict.
-- **The reference is a lower bound.** The withheld values are kept
-  (`DrivePass.lower_latencies`, `.lower_costs`) and used for the
-  REFERENCE side only (`DrivePass.reference_latencies`): a baseline that
-  calls a sub-agent is cheaper and faster on paper than it is, so a
-  candidate that beats its numbers beats it. A candidate that drops the
-  baseline's sub-agent can therefore win on speed or cost. The measured
-  line says that the baseline's numbers are a lower bound.
-- **The measurement engine.** The values of a withheld candidate are
-  cleared for every chunk, and `Evidence.unmeasured` holds the reason for
-  each metric. Under `speed` the `not_better` rule stops a candidate with
-  no latency, and under `cost` one with no cost, before a judge is paid
-  for. A parent whose values are withheld only ends the check against the
-  parent.
-- **The analysis table.** The passive latency of stored eval runs is left
-  off the rows when a run of the candidate may have called a sub-agent,
-  and the passive cost when one does not hold the usage of each such call
-  (`Analyzer`). The run config is the one that the eval run names
-  (`task_run_config_id`).
-  The baseline's runs give a lower bound, as above.
-- **The agents.** A train result row whose run calls a sub-agent has no
-  latency, no cost unless the run holds the sub-agent's usage, and a
-  `usage_note`. The analyzer's input names what was not measured
-  (`measurement_notes`), and so does the experiment's record.
-- **The report.** The `## Sub-agents (code-computed)` section states the two rules.
+The cost comparison uses the run’s recorded cost. A sub-agent call requires
+usage on each answering tool message, including calls reached through a Python tool.
+The tuner follows Python-tool allowlists and pinned sub-agent configurations on both
+sides to identify reachable retrieval tools. If the candidate adds or replaces one,
+search embedding and reranking spend is missing from the request cost. It withholds
+the cost comparison when either graph cannot be verified or the candidate adds
+retrieval. A zero recorded cost is a measured value.
 
-So a run config that calls a sub-agent can never win under `--objective
-speed`. Under `--objective cost` it can win only on a Kiln that writes the
-sub-agent's usage in the run (Kiln-AI/Kiln#2077 and later).
-
-**Promotion on a tie** (`tie.unmeasured_reasons`, section 9). Its "not
-worse" test needs a cost and a latency on val that hold all the work of the
-candidate. Before the paired pass, code reads the run configs of the
-baseline and the candidate. A candidate that adds or replaces a sub-agent
-(its latency is left out) or a RAG tool (its cost and latency leave out
-each search) is refused, and no drive is paid for. A candidate that keeps
-the baseline's RAG tool is not refused: both sides leave out the same
-searches. When the run configs cannot be read, the tie is refused. So a
-"Keep it." arm that adds a sub-agent or a RAG tool is never promoted on a
-tie. It is promoted only when it wins.
+**Promotion on a tie** (section 9) needs paired validation evidence of both cost and speed.
+A candidate that adds or replaces a sub-agent can qualify when both comparisons
+cover the work and meet the no-loss rule. A candidate that adds or replaces retrieval
+cannot qualify because the cost comparison omits part of its work.
 
 **The owner's tool lock** (section 17). A run config that drops a locked
 tool is refused, so a locked tool cannot move out of the subject. A new
@@ -2648,11 +2604,9 @@ attached at the start is not new.
 **For information.** `read_sub_agent_usage` gives the usage of the
 sub-agent calls of one run: the tokens and the cost from the tool message
 when Kiln wrote them there, else from the sub-agent's saved run, and the
-latency from the saved run. It is shown on the measured line of an
-experiment ("N of M drives call a sub-agent: latency not measured, cost
-includes the sub-agent (the sub-agent's calls: median $X per request)")
-in the train drive results. It is
-in no comparison and in no spend figure.
+latency from the saved run. The measured line of an experiment gives the number of train drives that used
+a sub-agent and the usage those calls recorded. The comparison uses the parent
+request’s measurements. It never adds the child’s cost a second time.
 
 **Timing drives for a sub-agent arm.** An arm that adds, drops or replaces
 a sub-agent gets timing drives under every objective
@@ -2664,23 +2618,25 @@ that does not write the sub-agent's usage in the run, the spend of a run
 with sub-agents is above what the ledger shows, and a spending cap does
 not count the difference.
 
-**A failed call, and a call through a code tool.** Neither leaves a tool
-message with `kiln_task_tool_data`. A failed call leaves an error message;
-a code tool's code that calls a sub-agent leaves the code tool's message.
-With Kiln-AI/Kiln#2077, each of these has a `usage` key when the
-sub-agent spent, and the run's `usage` holds that spend. On an earlier
-Kiln neither has the key, and the spend is not in the run. So the guard
-reads the run config's tools first (`sub_agents.read_sub_agent_reach`):
-the name of each attached `kiln_task::` tool, and the name of each
-attached code tool whose allowlist reaches one. A run that calls one of
-these names, or that has a tool message with a `usage` key, has no
-latency. Its cost is measured only when each tool message that answers
-such a call has a `usage` key. A failed call that spent nothing has no
-key either, so its cost is withheld too: code cannot tell it from an
-earlier Kiln. A tool that cannot be read withholds both. A run whose trace
-shows no tool call needs no read. A sub-agent error that ends the run
-(an error that Kiln retries) fails the run, and a failed drive has no
-number.
+**Failed calls and delegation through code tools.** A failed sub-agent call
+can leave an error message. A code tool that delegates can leave only its own
+tool message. The tuner resolves attached task tools and code-tool allowlists
+with `sub_agents.read_sub_agent_reach` and matches those names to calls in the trace.
+
+A positive `usage.subject_elapsed_ms` measures the entire subject run,
+including time spent in failed or delegated calls, even when the tuner cannot
+read a tool definition. For legacy records with only model-call timing, the
+tuner accepts that timing when the trace shows no tool call. If the trace is
+missing, the run config must establish that it has no tools. A legacy drive
+with an observed or possible tool call cannot establish a speed gain.
+
+For cost, Kiln-AI/Kiln#2077 records sub-agent spend on the answering tool
+message and includes it in the parent run's usage. Each such message needs
+a usage record for the cost comparison. An absent record can mean either
+that a failed call spent nothing or that an older Kiln omitted its spend.
+When a tool definition cannot be read, the tuner withholds cost unless the
+trace shows that no tool ran. If an error ends the drive, that drive provides
+no paired measurement.
 
 ### 20.5 The lever check
 

@@ -1,6 +1,10 @@
 # Kiln MCP server
 
-Kiln serves its packaged guidance with `kiln_skill`. The `call_kiln_api` tool calls the local Kiln REST API for the connection. See [Connect an agent](../../docs/agent_install.md) for setup.
+Kiln serves its packaged guidance with `kiln_skill`. The `call_kiln_api` tool calls the local Kiln REST API for the connection. See [Connect an agent](https://kiln.app/install.md) for setup.
+
+If you used `harness-tuner-install-agents --dest`, open Settings → Connect an Agent in Kiln and follow the instructions for your chat client. Replace the installer's `kiln_api_mcp` connection with Kiln's HTTP connection at `/mcp`. Start a new chat and confirm that it lists `kiln_skill` and `call_kiln_api`.
+
+The installer copied skills named `kiln-harness-tuner-*` into the destination's `.claude/skills/` or `.agents/skills/` folder. Disable installer copies once the new connection works. Check a skill's contents before disabling it, especially older names such as `memory` that can also belong to the project. Keep your own skills and project files.
 
 ## Default connection in the role-aware release
 
@@ -23,7 +27,7 @@ Selecting the opt-out allows the agent to see held-out items, traces and scores.
 
 A connection selects its role at startup. The API tool sets `X-Kiln-Role` on its loopback request. Kiln rejects an unknown role or a request outside its route and split permissions. Trusted tuner dispatch installs the role URL in the client configuration before launching the agent. Jobs sharing a profile have the same API permissions. The job input and its procedure specify the assigned resources, model policy and workflow. The role header is a local data policy; it grants no authentication.
 
-For tuner profiles, `call_kiln_api` runs ordinary jq on the successful JSON the role may read. The evaluator runs in an isolated worker. Use `query_params` for native route arguments and `save_to_tmpfile` for a large response; the client can read the returned file under the role’s saved-response directory. Errors keep their original details.
+Every profile filters only the successful response it may read. On POSIX, `call_kiln_api` runs jq in an isolated worker. On Windows the input-only evaluator supports field paths, array indexes, slices, `length` and pipes, including `.results[:3]` and `.results[0] | .id`. For a filter outside this subset, omit `jq_filter` and use the route’s paging or filter arguments in `query_params`. Set `save_to_tmpfile` to read a large response from the role’s saved-response directory. Errors keep their original details.
 
 ## Declaring routes
 

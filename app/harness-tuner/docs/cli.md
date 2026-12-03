@@ -33,8 +33,8 @@ values they pre-fill, are in [your-own-task.md](your-own-task.md) section 5.2.
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--no-interaction` | off | Never ask a question or wait. The start runs the same checks, and stops at the first failed one with its message on stderr (exit 1). A missing `--project-id` or `--task-id` with more than one choice is an error that lists them. Each option that you do not give takes its default. Without a terminal (CI, a script, a pipe, another agent), the start never asks, with or without this flag. In a terminal, the start's step lines still show in the app, and the run screen follows. During the run it changes one thing: the run does not stop for the questions to the owner before wave 1. Each unanswered question stays open and appears in the report. `--no-progress` controls the display during the run. |
-| `--no-progress` | off | Plain timestamped log lines instead of the run screen during the run ([your-own-task.md](your-own-task.md) section 5.5). Use it for a CI log, or to keep the run's lines in the terminal's scrollback. In a terminal, the guided start still runs in the app, which closes when the run starts. It changes only the display during the run. `--no-interaction` controls the start. |
+| `--no-interaction` | off | Never ask a question or wait. The start runs the same checks, and stops at the first failed one with its message on stderr (exit 1). A missing `--project-id` or `--task-id` with more than one choice is an error that lists them. Each option that you do not give takes its default. Without a terminal (CI, a script, a pipe, another agent), the start never asks, with or without this flag. In a terminal, the start's step lines still show in the app, and the run screen closes automatically on completion. During the run it changes one thing: the run does not stop for the questions to the owner before wave 1. Each unanswered question stays open and appears in the report. `--no-progress` controls the display during the run. |
+| `--no-progress` | off | Plain timestamped log lines instead of the run screen during the run ([your-own-task.md](your-own-task.md) section 5.5). Use it for a CI log, or to keep the run's lines in the terminal's scrollback. In a terminal, the guided start still runs in the app, which closes when the run starts. Owner questions stay open with plain logs. Use the interactive run screen to answer them before planning. `--no-interaction` controls the start. |
 
 ### What the run improves
 
@@ -70,7 +70,7 @@ what each one enforces, and what code cannot check.
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--budget-usd` | `50` | The cost ceiling for the run, in USD, on the task's model calls. It never counts the agent sessions, which run on the agent CLI's own account: the run shows their tokens for information. No wave starts past it. At the ceiling the run exits, and the wave in flight runs to completion. Within one projected wave of the ceiling, the next wave is the wrap-up. `none` runs with no ceiling. Type a plain number (`--budget-usd 12.50`). The shell expands an unquoted `$12.50` before the CLI sees it, so the CLI gets a different amount. A leading `$` works only in single quotes (`'$12.50'`). |
+| `--budget-usd` | `50` | Stop starting waves once measured task-model spend reaches this amount in USD. Setup and in-flight calls can exceed it. Agent sessions use the agent CLI's account separately. Within one projected wave of the threshold, the next wave is the wrap-up. `none` disables the threshold. Type a plain number (`--budget-usd 12.50`). The shell expands an unquoted `$12.50` before the CLI sees it, so the CLI gets a different amount. A leading `$` works only in single quotes (`'$12.50'`). |
 | `--timeout-mins` | `720` (12 hours) | The time limit in whole minutes, at least 10. Setup runs before the first wave and takes a few minutes, so the start refuses a shorter limit. The loop checks the limit at wave boundaries. No new wave starts after it. The wave in flight is not cancelled: it finishes, promotion gate included. Then one wrap-up wave merges the pooled wins, and the run writes its report. So the run can end later than this, by the wave in flight plus the wrap-up. |
 
 **The time limit is approximate.** At the limit, no new wave starts. The
@@ -79,7 +79,7 @@ promotion gate finish. Then one wrap-up wave merges the pooled wins, and the
 run writes its report. So the run can end later than the limit, by the length
 of one or two waves. How long a wave takes depends on the agent model and on
 the task: the size of the evals, the number of experiments and the speed of
-the task's model. `--budget-usd` stays a hard cap, and Ctrl+C stops the run
+the task's model. `--budget-usd` stops new waves at the measured spend threshold, and Ctrl+C stops the run
 at once.
 
 [costs.md](costs.md) helps you set both limits before you start.
@@ -102,7 +102,7 @@ at once.
 | `--coverage-floor` | `0.95` | The promotion gate's val coverage floor, a share from 0 to 1. A candidate whose val measurement is less complete than this cannot win the wave, whatever the gate decides. |
 | `--gate-agent` | `auto` | `auto` or `always`. `auto` lets a code rule decide where one applies: one candidate under `quality`, any number of candidates under `speed` and `cost`. The agent decides the rest: two or more `quality` candidates, a rule that cannot decide, a winner with integrity flags, or a potential winner in a train-label policy run. `always` dispatches the agent for every gate. |
 | `--min-effect` | not set: no smallest effect | The smallest improvement you would act on, as a share of an eval's items, above 0 and at most 1 (`0.1` is 10%). The detectability check (free) then says for each eval whether the best case can show that change on train and on val. The best case is the significance floor of 6 items over the split. Under `quality`, the check stops the run when no eval that can drive a promotion can show the change on val. [your-own-task.md](your-own-task.md) section 1.4. |
-| `--allow-underpowered` | off | Run even when the detectability check stops the run because no eval can show a significant val win. The refusal still prints, and it goes in the report's Detectability appendix. The promotion agent then weighs nominal val wins. |
+| `--allow-underpowered` | off | Run even when the detectability check stops the run because no eval can show a significant val win. The refusal still prints, and it goes in the report's Detectability appendix. Evidence promotion still requires a demonstrated gain on a selected score. |
 | `--noise-check` | `0` (off) | `N`, a whole number, 0 or more. `0` is off. Before wave 1, drive the baseline again on N train items for each eval, and judge the stored outputs again, then report how often each score changed. The drives use a clone of the baseline run config, so Kiln's item cache does not answer. The judging uses a copy of each V2 judge config, never the default. It is paid: an estimate prints first, the cost goes to the budget, and the check is skipped when the estimate does not fit `--budget-usd`. [architecture.md](architecture.md) section 5.2, [costs.md](costs.md). |
 
 ### Checks that you can turn off

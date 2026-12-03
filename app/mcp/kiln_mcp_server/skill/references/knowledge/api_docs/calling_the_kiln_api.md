@@ -33,6 +33,8 @@ Calling from memory of a catalogue row, or from this file, is the failure mode t
 
 **Writing a `jq_filter`:** responses are large — run, model and document payloads especially. Filter every call down to the fields you actually need; the paging and filter parameters of the endpoint, and `save_to_tmpfile` (a file path in place of the body), help too. List before detail: pull the IDs and names first, then drill into one item.
 
+On a Windows Kiln server, filters support field paths, array indexes, slices, `length` and pipes. For example, `.results[:3]` and `.results[0] | .id` work. For selections or object construction, use the endpoint’s filter and paging parameters. Use `save_to_tmpfile` to read a large response. On macOS and Linux, Kiln runs jq in an isolated worker.
+
 - **Quote the endpoint doc's 200-response shape before writing the filter.** `array of X` → `.[] | {fields}`. A named wrapper (`data`, `items`) → `.wrapper[]`. Never write `.items[]` unless the documented shape has that key.
 - `jq_filter` is raw jq inside a JSON string. Do not wrap it in shell quotes and do not quote field paths — `".output.output"` becomes a literal string. Correct: `{id, output: .output.output}`.
 

@@ -174,7 +174,7 @@ place the loop reads `val` during the waves (the report writer reads the gate's
 val tables at the end), and it runs *after* the analysis, so no
 memory-writing context ever holds val data.
 
-Under speed and cost a code rule decides, whatever the number of candidates.
+Under quality, evidence promotion requires a demonstrated gain on a selected eval and score. A positive delta must be significant or have an entirely positive interval, with enough differing items. A demonstrated regression on another directional score blocks promotion. Under speed and cost a code rule decides, whatever the number of candidates.
 Under quality, one candidate is decided by a code rule when the numbers are
 clear; otherwise, and with two or more candidates, the promotion agent
 decides. A winner with integrity flags always goes to the promotion agent.

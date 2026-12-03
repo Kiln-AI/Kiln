@@ -109,20 +109,8 @@ wave summaries lack.
   not decide, and nothing was excluded. Name each flagged and each untested
   model and its reason in the Setup section. Code appends a "Model
   preflight (code-computed)" table after your markdown; point at it, and never restate its numbers.
-- `gate_blocks`: every candidate the promotion gate blocked
-  this run because its prompt copies eval text — `rc_id`,
-  `experiment_memory_id` and `reasons` (each names the copied passage and
-  the eval object: `the candidate's prompt quotes the spec of eval X
-  verbatim (…, e.g. "…")`). Report each one in the Promotions section with
-  its reasons. The block came after a full val pass, so say what it cost the
-  round, and that the run config is stamped `— REJECTED AT VAL` and is not
-  built on unless the phrase is removed. An arm the build-time judge-copy
-  check ended is an item with `dead_end` and a `judge copy:` reason; report
-  it like a generality dead end.
-- `waves[]`: `wave`, `should_wrap_up` (the wrap-up wave), `plan_headline`,
-  `rejected_summary`, `items[]`, `promotion` (a `PromotionDecision` — winner
-  + rationale + regressed issues), `promotion_skipped` (a promote hard-fail
-  — report it: the candidates' wins stayed pooled), `pooled` (the rc ids
+- `gate_blocks`: each blocked run config ID and the number of reasons. Give these counts in the Promotions section.
+- `waves[]`: `wave`, `should_wrap_up`, `plan_headline`, `rejected_summary`, `items[]`, `promotion` (winner, grounds, technique and blocking constraint), `promotion_skipped` (whether the gate was skipped), `pooled` (the rc ids
   whose val evidence had holes — a failed fill, coverage under the floor,
   an incomplete speed or cost pass: the gate did not judge them, so they
   are neither promoted nor rejected, and they stay pooled),
@@ -203,6 +191,4 @@ wave summaries lack.
   more wave only) · `budget_exhausted` · `loop_exit` reasons from the
   planner (out of experiments / plateau) · `empty_plan` · `tripwire` (infra
   broke — say which class) · `planner_failed`.
-- `exit_detail`, when it is set, says how a `timeout` exit ended: the last
-  normal wave, then the wrap-up, or no wrap-up because nothing was pooled
-  to merge. Give it with the exit.
+- For a timeout, use the recorded wave and wrap-up status to describe how the run ended.

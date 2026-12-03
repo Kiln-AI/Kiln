@@ -58,7 +58,7 @@ Read the mechanism in `references/levers/skill.md`.
 Rules of the object:
 
 - **A skill is immutable after install.** A change is a new version with a
-  new name. Each name can be installed once.
+  new immutable ID. Keep the existing name when the subject prompt uses it and swap the attached ID on the new config.
 - **The install is atomic.** A refused bundle writes nothing, and the
   refusal lists every problem at once.
 

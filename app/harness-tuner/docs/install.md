@@ -26,12 +26,8 @@ interpreter that was refused.
 > recommends WSL. Use WSL 2 (Windows Subsystem for Linux): install and run the
 > tuner in a WSL shell. WSL reports itself as Linux, so the tuner starts there.
 >
-> **macOS on Intel (x86_64) is not supported.** The lock pins `lancedb` and
-> `pylance` versions that publish no macOS x86_64 wheel and no source
-> distribution, so `uv sync` in a clone fails there. `uv tool install`
-> resolves without the lock, so what it installs there depends on what PyPI
-> has at the time, and it can need a source build.
-> No test covers that combination.
+> **Apple silicon and Intel Macs.** The launcher selects the Apple silicon desktop
+> app even when Python runs under Rosetta. Kiln has no Intel macOS tuner release.
 
 ## 1. Python 3.11+ and `uv`
 
@@ -225,7 +221,7 @@ The later start-up checks — the project and the task, the readiness of the
 task ([your-own-task.md](your-own-task.md) sections 1 and 5) and the API keys
 (section 5 below) — show their problems the same way.
 
-The preflight reads the procedures from the running Kiln desktop server. One session of the selected CLI must use its review role to read its procedure and call `GET /ping`. A missing role, unreadable procedure or unavailable CLI stops this check.
+The preflight checks that the running Kiln desktop reports the same release as the tuner, then reads its procedures. If the versions differ, start the matching Kiln app or pass its address with `--kiln-host`. One session of the selected CLI must use its review role to read its procedure and call `GET /ping`. A missing role, unreadable procedure or unavailable CLI stops this check.
 
 ## 4. Claude Code, signed in
 

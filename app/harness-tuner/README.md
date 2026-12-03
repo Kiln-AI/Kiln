@@ -30,7 +30,7 @@ Better models move the frontier. A tuned harness gets you above it.
 
 Most optimizers tune the prompt. Harness Tuner tunes everything around the model.
 
-- **Tools.** The biggest win we see. Your tools probably wrap APIs written for code, not for agents. It rewrites them for the agent: smaller responses, better descriptions, no repeated calls. When a script should do the job, it writes a new code tool.
+- **Tools.** The biggest win we see. Your tools probably wrap APIs written for code, not for agents. It rewrites them for the agent: smaller responses, better descriptions, no repeated calls. Builders and probes can write and test Python tools on local runs. This code runs as your account, with access to your files, credentials and network. Saved tools remain runnable in the project.
 - **Prompts and skills.** It cuts contradictions, adds the requirements nobody wrote down, and moves long instructions into skills that load only when needed.
 - **Model and settings.** It tunes thinking level, temperature and the rest. It keeps your model by default. Allow other models at start-up, or optimize for speed or cost, and it also searches models and providers.
 - **RAG, fine-tunes and sub-agents.** It attaches, swaps or drops the ones in your project. It can also build a new sub-agent: a second agent that yours calls for one part of the work.
@@ -43,9 +43,9 @@ It tries different methods, not just different words: one big prompt or skills, 
 
 - **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what not to touch, in plain English.
 - **Many goals, not one number.** Bring all your evals. It tracks every one.
-- **Fix one thing at a time.** Each experiment runs only the evals it targets, so trying an idea is cheap. Before anything is promoted, it's checked against every eval. Nothing regresses quietly.
+- **Fix one thing at a time.** Each experiment runs only the evals it targets, so trying an idea is cheap. Before promotion, the tuner checks the active evals on validation data. A missing known guard defers the decision.
 - **A graph, not a line.** Experiments branch from any earlier version, often from several parents, and the winners merge back.
-- **Train, val and test, enforced in code.** Agents only ever see train. Val decides promotions. Test is never read, so the number you report is one it never optimized against.
+- **Train, val and test, enforced in code.** Planning and building roles see training examples. Promotion and reporting roles receive aggregate validation results. The tuner reserves test scores for your own evaluation.
 - **Several winners, your pick.** It finds the best quality, the cheapest at good quality, a balanced option and the fastest. Compare them side by side in [Kiln](https://github.com/Kiln-AI/Kiln).
 - **Runs on the coding agent you already use:** Claude Code, Codex or OpenCode, on your existing subscription.
 - **Works with [Kiln](https://github.com/Kiln-AI/Kiln).** Our free app tracks every experiment and shows the trade-offs side by side.
@@ -66,7 +66,7 @@ uv run harness-tuner --demo-project
 
 ## Quickstart
 
-From this checkout, run `uv run harness-tuner` at the Kiln repository root. To run the published standalone tuner instead, use the following commands.
+From this checkout, run `uv run harness-tuner` at the Kiln repository root. For a desktop release that includes the tuner, install and run its launcher:
 
 ```
 uv tool install harness-tuner
@@ -159,7 +159,7 @@ Experiments call your agent's tools, so they need an environment where those too
 <details>
 <summary><b>How do train, val and test keep the results honest?</b></summary>
 
-The tuner's agents only ever see the train split. Val is used only to decide which candidates get promoted. Test is never read by the tuner: you run it for your final report, so the number you quote is one it never optimized against. This is enforced in code, not asked for in a prompt.
+Kiln checks split membership across evals before serving training examples to a tuning role. The promotion and report jobs receive aggregate validation results. You run the final test evaluation. These rules limit what the MCP roles can read. Python tools run with your local account’s access.
 
 </details>
 

@@ -247,9 +247,8 @@ Every candidate goes through one measurement engine, in chunks.
   and the baseline run the same item one after the other, in the same time
   window. So provider load affects both sides of a pair in the same way.
   Under `quality` any other experiment is not timed: its latency and cost
-  per request are read from its stored runs and shown on its record. A run
-  config that calls a sub-agent has no latency number, and a cost number
-  only on a Kiln that records the sub-agent's cost
+  per request are read from its stored runs and shown on its record. Elapsed subject time includes sub-agent calls. Kiln must record the usage of
+  each sub-agent call to compare the cost of the whole request
   ([limitations.md](limitations.md)).
 - **Judged items.** Then one eval job for each eval judges the chunk's items.
   The baseline's judgments are its stored rows. Code compares the two on the
@@ -357,9 +356,9 @@ The goal is higher eval scores.
 
 The goal is lower latency per request with quality held.
 
-- **The metric.** The sum of the LLM call latencies of one task run. For a
-  multi-turn item it is the sum over the conversation. The simulated user's
-  calls are not in it.
+- **The metric.** Elapsed time for the subject agent to answer, including tool calls.
+  For a multi-turn item the tuner sums the subject turns. It excludes time spent
+  in the job queue, the judge and the simulated user.
 - **The opening screen** tries every lower thinking level of the baseline's
   model before wave 1.
 - **Which train items are judged first.** Items that the baseline passes,

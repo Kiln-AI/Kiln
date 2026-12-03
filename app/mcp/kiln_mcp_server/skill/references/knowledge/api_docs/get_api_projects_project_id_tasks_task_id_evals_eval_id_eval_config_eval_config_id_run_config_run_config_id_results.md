@@ -107,6 +107,7 @@ from different points in time, so the field doesn't apply.
 |cost|one of: number or null|No|The cost in US dollars, saved at runtime (prices can change over time).|
 |cached_tokens|one of: integer or null|No|Number of tokens served from prompt cache. None if not reported.|
 |total_llm_latency_ms|one of: integer or null|No|Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.|
+|subject_elapsed_ms|one of: number or null|No|Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.|
 
 ### EvalRunWithTrace
 
@@ -142,6 +143,7 @@ itself has none - so callers see one shape regardless of which it is.
 |eval_run.skipped_reason|one of: string or null|No|If set, this run was skipped. Stored as str for back/forward-compat; conventionally a SkippedReason value.|
 |eval_run.skipped_detail|one of: string or null|No|Case-specific detail for skipped runs (e.g. missing key name).|
 |eval_run.model_type|string|Yes||
+|subject_evidence_withheld|boolean|No|Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.|
 |has_judge_trace|boolean|Yes|Whether the score record saved a non-empty judge_trace.|
 |input|one of: string or null|Yes|The input the task was run on. From the scored TaskRun, from the EvalRun itself for legacy records, or from the dataset item whenever neither of those has it (pre-generation skips, and pointer records whose trace is missing).|
 |output|one of: string or null|Yes|What the task produced. Always the original output, never a repaired one: a repair can happen after scoring, so it is not what was scored. None when nothing was generated, or when the scored TaskRun is missing.|

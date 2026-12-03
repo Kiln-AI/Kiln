@@ -36,7 +36,7 @@ before building.**
    shared artifact in place. "Additive" is about OBJECTS, not about what
    you may change: rewriting, splitting, merging or scrubbing a skill the
    parent attaches is a normal skill arm — export it, install the changed
-   version under a new name, attach it and detach the old one on the new
+   version with the name the subject prompt uses, attach it and detach the old one on the new
    run config (`references/client_guidance/harness_tuner/recipes/skill_bundles.md`, "Rewriting an inherited
    skill"). The same holds for the parent's tools: re-describe, wrap,
    consolidate or drop them on the new config. Check whether a description change requires a new tool. For a pure Python function, follow `references/client_guidance/harness_tuner/recipes/python_tools.md`. When the arm attaches a tool or a skill to a

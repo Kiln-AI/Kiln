@@ -41,8 +41,8 @@ stamped those rcs `— REJECTED AT VAL` whatever the gate decided, also in a
 regressed issues flagged (reopened), and the winner's latency and cost per
 request against the baseline: the `latency.median_ratio` and
 `cost.median_ratio` of its val rows in the supplied validation summary (read off the
-stored eval runs, so information, not a verdict). "None" is a valid
-section. Then one line per entry of `gate_blocks`: "blocked: <rc> (<experiment>) — <reasons>".
+stored eval runs). If `median_ratio_unbounded` is true, report the increase from zero cost as “unbounded.” "None" is a valid
+section. Then one line per entry of `gate_blocks`: the run config ID and the number of blocking reasons.
 Never leave a block out: it is the one gate outcome that says a prompt
 copies an eval.
 A promotion whose decision has `grounds: "design"` was made on a tie: the

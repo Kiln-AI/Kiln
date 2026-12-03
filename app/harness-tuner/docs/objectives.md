@@ -11,7 +11,7 @@ promotion gate decides on val.
 
 | Objective | The goal | What it holds fixed | A candidate is promoted when, on val |
 |---|---|---|---|
-| `quality` (default) | Higher eval scores. | Every eval: no eval may go down beyond doubt. Latency and cost are reported, not held. | No eval goes down beyond doubt, and at least one eval it targets goes up beyond doubt. With one candidate, code promotes on this rule. A nominal rise, two or more candidates, or integrity flags go to the promotion agent. A candidate with an eval down beyond doubt is never promoted. When nothing wins, a candidate whose technique says `Keep it.` is promoted on a tie: not worse on every eval, on cost and on latency (at most one in a run). |
+| `quality` (default) | Higher scores on the experiment's declared eval and score targets. | Each comparable directional score on an active eval guards against regression. Latency and cost are reported. | At least one selected score has a significant or wholly positive-interval gain on enough differing items, and every guard passes. Multiple candidates or integrity flags can require agent review. A missing active guard defers the decision. A technique marked `Keep it.` can qualify separately for the design-tie rule (at most once per run). |
 | `speed` | Lower latency per request. | Quality: equal or better. Cost is reported, not held. | It is clearly faster (a sign test on paired requests, a median ratio below 1, no significant p90 regression), and quality is equal or better. |
 | `cost` | Lower provider cost per request. | Quality: equal or better. Latency is reported, not held. | It is clearly cheaper, by the same test, and quality is equal or better. |
 
@@ -26,14 +26,13 @@ single eval down by more than max(1, round(0.10 × its items)) items.
   ([below](#which-models-a-run-may-use)). When no eval can
   measure an issue, the report names it, so that you can create the
   eval in the Kiln app.
-- **`speed`** measures the sum of the LLM call latencies of one task run. A
-  simulated user's calls are not counted. Before wave 1 it tries each lower
+- **`speed`** measures elapsed subject execution per request, including time spent in tools.
+  It excludes queueing, judging and the simulated user’s turns. Before wave 1 it tries each lower
   thinking level of the baseline's model. It judges the items the baseline
   already passes first, because the question is whether a faster candidate
   keeps them.
 - **`cost`** measures the task run's own `usage.cost`, and otherwise works as
-  `speed` does. A model with no price in Kiln reports no cost and counts as
-  $0, so check that every model the planner may try has a price. The levers
+  `speed` does. A recorded cost of $0 is a measurement. A run with no recorded cost cannot supply a cost pair. Two free requests tie. A positive cost against a free baseline gives an unbounded ratio. The levers
   that keep quality are fewer tokens: fewer turns, a shorter prompt, fewer
   attached tools and skills. A cheaper model usually loses some quality.
 

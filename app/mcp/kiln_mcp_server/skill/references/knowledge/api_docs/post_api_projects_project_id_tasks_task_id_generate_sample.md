@@ -224,6 +224,7 @@ from different points in time, so the field doesn't apply.
 |cost|one of: number or null|No|The cost in US dollars, saved at runtime (prices can change over time).|
 |cached_tokens|one of: integer or null|No|Number of tokens served from prompt cache. None if not reported.|
 |total_llm_latency_ms|one of: integer or null|No|Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.|
+|subject_elapsed_ms|one of: number or null|No|Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.|
 
 ### MessageUsage
 
@@ -256,6 +257,8 @@ Not the run config — that lives on the same TaskRun at
 
 |Field|Type|Required|Description|
 |-|-|-|-|
+|drive_job_id|one of: string or null|No|The judge-free job that generated this trace.|
+|probe_session|one of: string or null|No|Accounting fingerprint of the tuner session that submitted the drive.|
 |source_type|string|Yes|Which store the dataset item came from: an EvalInput (V2) or a TaskRun (V1-backed split). One of: eval_input, task_run|
 |source_id|string|Yes|The id of the dataset item this run was generated for. Interpreted within the store named by source_type — ids are only unique within a store. >=1 chars|
 

@@ -100,8 +100,7 @@ description: <the decision-point text — see below>
 
 **Name rules** (rejected otherwise): ≤64 chars, only `a-z0-9-`, starts with
 a lowercase letter, no leading/trailing `-`, no `--`, not the reserved word
-`skill`, and not a name any existing skill already carries — names are
-install-once, so a new version of a skill is a NEW name (`…-v2`).
+`skill`. Forks receive a new immutable ID. Keep the existing name when the subject prompt refers to it.
 
 **The description is the highest-leverage text in the whole skill.** It is
 the only per-skill text at the model's tool-selection decision point.
@@ -119,7 +118,7 @@ filenames.
 
 ## 4. Cloning or rewriting an existing skill
 
-List the files using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md` and read each file using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md`. Copy the text files into scratch, give the new version a new name and cite its parent in provenance.
+List the files using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files.md` and read each file using `references/knowledge/api_docs/get_api_projects_project_id_skills_skill_id_files_path.md`. Copy the text files into scratch, preserve a name used by the subject prompt and cite the parent ID in provenance.
 
 ### Rewriting an inherited skill
 
@@ -136,7 +135,7 @@ adding prompt rules around it:
    it into progressive disclosure; **scrub** it — remove names, ids, numbers
    and examples that copy records or cases, and keep the rule each one was
    standing in for.
-3. Install it under a new name, with the old skill's id first in
+3. Install the new version with the old skill's id first in
    `derived_from_ids`: the generality check then diffs it against the
    version it replaces, not as a new skill in full.
 4. On the new run config, attach the new version and detach the old one.

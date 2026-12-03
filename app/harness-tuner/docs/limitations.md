@@ -16,7 +16,7 @@ The regular `/mcp` chat connection can see a held-out example indirectly when a 
 **A crashed wave re-pays its agent sessions.** The only recovery from a
 mid-wave fatal is a fresh run, whose janitor stamps the debris `— ABANDONED`.
 Every in-flight item's plan, build and analysis sessions are paid again from
-scratch. There is **session**-level resume — a build, eval-build or probe
+scratch. There is **session**-level resume — a build or probe
 session that hits its wall-clock cap is resumed once with a finish-up
 instruction rather than re-run, which is what stops it duplicating every
 artifact it had created — but there is no warm resume of a *run*.
@@ -45,7 +45,7 @@ an arm or a screening candidate whose next chunk would pass the budget. At the t
 finishes (build, measurement, analysis and its promotion gate), and then one
 wrap-up wave runs. A run therefore ends later than `--timeout-mins`, by the
 wave in flight plus the wrap-up. A long wave makes this stretch long. The
-budget is the hard ceiling for money: the run never starts a wave past it.
+budget stops new waves once measured task-model spend reaches the threshold. Setup and in-flight calls can exceed it.
 
 **You start each OpenEnv server.** Kiln saves only the server's URL and
 never starts it. The start asks Kiln for the tools of each OpenEnv server
@@ -269,28 +269,14 @@ its tool in a drive's trace. A sub-agent that the agent calls on few
 requests can have no call in the first drives, and the arm then ends as
 "lever not applied".
 
-**The latency of a sub-agent's calls is never measured, and their cost
-only on a Kiln that records it.** A sub-agent is a Kiln task that the agent
-calls as a tool. The latency of a run is the time of its own model calls,
-so a run config that calls a sub-agent has no latency number: it cannot win
-under `--objective speed`. When your baseline calls a sub-agent, its numbers
-are a lower bound, so a candidate that drops the sub-agent and still beats
-them wins; a candidate that keeps one cannot. Under `--objective speed`,
-an arm that adds a sub-agent ends before any spend, as a RAG arm does. The
-cost of such a run is measured only when Kiln writes the sub-agent's usage
-in the run that calls it (Kiln-AI/Kiln#2077, merged on 2026-11-30: a
-Kiln server from before it does not). The loop tests
-each run for that, and it never adds the numbers itself. On a Kiln that
-does not, the cost is not measured either: the run config cannot win under
-`--objective cost`, and the spend of the run, the budget and a spending cap
-leave the sub-agent's calls out. A failed sub-agent call, and a code tool
-whose allowlist holds a sub-agent, count as sub-agent calls for both
-numbers. A failed call that spent nothing withholds the cost too: code
-cannot tell it from an earlier Kiln. A "Keep it." arm that adds a
-sub-agent or a RAG tool is never promoted on a tie: its latency, and for
-RAG its cost too, is not measured. Each
-experiment's record, and the report's `## Sub-agents (code-computed)`
-section, say what was measured.
+**Tool timing and cost need different evidence.** Elapsed subject time includes
+tool execution, including retrieval and sub-agents. Older records with only
+provider timing can supply a speed comparison when the tuner verifies a tool-free call.
+A sub-agent’s cost can enter the comparison when the parent records the usage of every
+sub-agent call. This includes failed calls and calls through a Python tool.
+A candidate that adds or replaces retrieval cannot win on cost or on a design tie:
+the reported cost omits embedding and reranking. A sub-agent candidate can qualify
+for a design tie when the paired validation measurements cover both cost and elapsed time.
 
 **The input transform lever is for single-turn tasks, and its check reads
 one message.** The lever changes the Jinja template that renders the task

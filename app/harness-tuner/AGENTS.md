@@ -6,8 +6,8 @@ Automatically improves an AI agent by tuning its harness: the prompt, model,
 tools, skills and settings around it. Agents propose and build each change,
 and your evals measure it. A change becomes the new baseline only when
 held-out data confirms it: better, or, for a technique that the knowledge
-says to keep, not worse on any eval, on cost or on latency. The test set is
-never read, so your test score stays a true measure.
+says to keep, not worse on any eval, on cost or on latency. The tuner leaves test scoring to the owner. Kiln checks split membership across
+evals before serving examples to a tuning role.
 
 In the code, the agent is a Kiln task and its harness is the task's run
 config. Every agent in the loop is an agent-CLI session (`claude -p` by
