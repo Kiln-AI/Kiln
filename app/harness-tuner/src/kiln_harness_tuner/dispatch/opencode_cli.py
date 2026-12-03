@@ -52,6 +52,7 @@ it.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -59,7 +60,10 @@ import subprocess
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
+
+from pydantic import FiniteFloat, NonNegativeInt, TypeAdapter
+from typing_extensions import Required, TypedDict
 
 from kiln_harness_tuner.dispatch.candidate_run import (
     JOB_TOOLS,
@@ -94,6 +98,76 @@ OPENCODE_EFFORT = "high"
 # session.
 MCP_TIMEOUT_MS = 30 * 60 * 1000
 EXPORT_TIMEOUT_SECS = 60
+
+
+class _TokenLimits(TypedDict, total=False):
+    context: Required[NonNegativeInt]
+    output: Required[NonNegativeInt]
+    input: NonNegativeInt
+
+
+class _TokenPrices(TypedDict, total=False):
+    input: Required[FiniteFloat]
+    output: Required[FiniteFloat]
+    cache_read: FiniteFloat
+    cache_write: FiniteFloat
+
+
+class _ReasoningOption(TypedDict, total=False):
+    type: Required[Literal["toggle", "budget_tokens", "effort"]]
+    min: NonNegativeInt | Literal[-1]
+    max: NonNegativeInt
+    values: list[
+        Literal["none", "minimal", "low", "medium", "high", "xhigh", "max", "default"]
+    ]
+
+
+class _ReasoningField(TypedDict):
+    field: Literal["reasoning_content", "reasoning_details"]
+
+
+_Modality = Literal["text", "image", "audio", "video", "pdf"]
+
+
+class _Modalities(TypedDict):
+    input: list[_Modality]
+    output: list[_Modality]
+
+
+class _ModelMetadata(TypedDict, total=False):
+    limit: Required[_TokenLimits]
+    cost: _TokenPrices
+    reasoning: bool
+    reasoning_options: list[_ReasoningOption]
+    attachment: bool
+    tool_call: bool
+    temperature: bool
+    interleaved: bool | _ReasoningField
+    modalities: _Modalities
+
+
+_MODEL_METADATA = TypeAdapter(_ModelMetadata)
+
+
+def _catalog_model(model: str | None, environ: Mapping[str, str]) -> dict[str, Any]:
+    """Describe the selected model to the isolated CLI using its usual models.dev cache.
+
+    OpenCode's private cache starts empty. Its config accepts additional models for
+    built-in providers. Only capability and price fields enter that config: adapter
+    packages, endpoints, headers, model aliases and provider options stay with the CLI.
+    """
+    provider, _, model_id = (model or "").partition("/")
+    if not provider or not model_id:
+        return {}
+    home = Path(environ.get("HOME") or Path.home())
+    cache = Path(environ.get("XDG_CACHE_HOME") or home / ".cache")
+    try:
+        catalog = json.loads((cache / "opencode" / "models.json").read_bytes())
+        entry = catalog[provider]["models"][model_id]
+        metadata = _MODEL_METADATA.validate_python(entry, strict=True)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return {}  # OpenCode can still resolve models embedded in its release.
+    return {provider: {"models": {model_id: metadata}}}
 
 
 def _worktree(path: Path) -> Path | None:
@@ -564,9 +638,10 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             "OPENCODE_DISABLE_DEFAULT_PLUGINS": "true",
         }
 
-    def _candidate_argv(
+    async def _candidate_argv(
         self, job: CandidateSession, session_id: str, resume: str | None
     ) -> list[str]:
+        model = self._model_for(job.job)
         store = (
             Path(self._child_env.get("XDG_DATA_HOME") or Path.home() / ".local/share")
             / "opencode"
@@ -577,7 +652,6 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             # OpenCode's wellknown records load arbitrary remote configuration.
             # Only the selected provider's local API/OAuth sign-in may enter a job.
             data = json.loads(store.read_text(encoding="utf-8"))
-            model = self._model_for(job.job)
             provider = model.partition("/")[0] if model else None
             usable = {
                 name: value
@@ -622,6 +696,10 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             "permission": permission,
             "agent": {"kiln_job": agent},
         }
+        if provider_config := await asyncio.to_thread(
+            _catalog_model, model, self._child_env
+        ):
+            config["provider"] = provider_config
         write_settings(job.private_dir / "opencode.json", config)
         argv = [
             self._opencode_bin,
@@ -636,7 +714,7 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             "--variant",
             self._effort_for(job.job),
         ]
-        if model := self._model_for(job.job):
+        if model:
             argv += ["-m", model]
         if resume:
             argv += ["--session", resume]

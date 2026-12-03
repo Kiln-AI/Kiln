@@ -51,7 +51,7 @@ function_name the callable name the model sees (they often coincide).
 
 |Field|Type|Required|Description|
 |-|-|-|-|
-|type|string|Yes|One of: search, mcp, kiln_task, demo, skill, builtin, code, sandbox_code|
+|type|string|Yes|One of: search, mcp, kiln_task, demo, skill, builtin, code, openenv, sandbox_code|
 |set_name|string|Yes||
 |tools|array of ToolApiDescription|Yes||
 

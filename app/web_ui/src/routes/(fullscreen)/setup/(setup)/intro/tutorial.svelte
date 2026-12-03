@@ -24,7 +24,7 @@
       title: "Comprehensive Docs & Guides",
       promos: [
         "Learning Kiln or AI? Our documentation will help you at every step.",
-        "Detailed docs, walkthroughs, and video tutorials on <a href='https://docs.kiln.tech' class='link' target='_blank'>docs.kiln.tech</a>",
+        "Detailed docs, walkthroughs, and video tutorials on <a href='https://docs.kiln.app' class='link' target='_blank'>docs.kiln.app</a>",
       ],
       image_path: "/images/docs.png",
     },

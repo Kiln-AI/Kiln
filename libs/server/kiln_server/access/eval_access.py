@@ -21,6 +21,7 @@ from kiln_ai.datamodel.prompt import BasePrompt
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task import TaskRunConfig
+from kiln_ai.utils.open_ai_types import serialize_trace
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 
 from kiln_server.access import messages
@@ -249,7 +250,7 @@ class EvalAccess:
             else None
         )
         self.require_historical_config(
-            task, config, [json.dumps(run.trace) if run.trace else None]
+            task, config, [serialize_trace(run.trace) if run.trace else None]
         )
 
     async def require_safe_retrieval(

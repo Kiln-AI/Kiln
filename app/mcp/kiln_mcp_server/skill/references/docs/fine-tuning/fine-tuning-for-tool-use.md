@@ -1,6 +1,6 @@
 ---
 description: Build fine-tuned models for calling a set of tools, like MCP
-online_url: https://docs.kiln.tech/docs/fine-tuning/fine-tuning-for-tool-use
+online_url: https://docs.kiln.app/docs/fine-tuning/fine-tuning-for-tool-use
 ---
 
 # Fine-Tuning for Tool Use

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import shlex
@@ -245,27 +246,30 @@ class Handler(BaseHTTPRequestHandler):
         ):
             if marker in text:
                 trial.results.add(marker)
+        for event in data.get("input", []):
+            if (
+                not isinstance(event, dict)
+                or event.get("type") != "custom_tool_call_output"
+            ):
+                continue
+            for block in event.get("output", []):
+                if isinstance(block, dict) and (
+                    text := block.get("text", "")
+                ).startswith("fixture-tools:"):
+                    trial.exposed.update(
+                        json.loads(text.removeprefix("fixture-tools:"))
+                    )
         tools = data.get("tools", [])
         trial.exposed.update(
             t.get("name") or t.get("function", {}).get("name") or t["type"]
             for t in tools
         )
         call = trial.tool_call() if tools else None
-        final = self.final_message() if tools and call is None else None
-        if call is None and final is None:
-            self.reply(
-                {
-                    "error": {
-                        "type": "invalid_request_error",
-                        "message": "Local fixture ended",
-                    }
-                },
-                400,
-            )
-            return
+        final = self.final_message() if call is None else None
         namespace, name, args = call or (None, "", {})
         key = f"call_{trial.step}"
-        trial.step += 1
+        if call is not None:
+            trial.step += 1
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "close")
@@ -394,20 +398,41 @@ class Handler(BaseHTTPRequestHandler):
                         {"type": "output_text", "text": final, "annotations": []}
                     ],
                 }
-            if namespace:
+            nested = final is None and any(
+                t.get("type") == "custom" and t.get("name") == "exec" for t in tools
+            )
+            if nested:
+                qualified = f"{namespace}__{name}" if namespace else name
+                body = f"text(await tools[{json.dumps(qualified)}]({json.dumps(args)}))"
+                if trial.step == 1:
+                    body = (
+                        'text("fixture-tools:" + JSON.stringify(ALL_TOOLS.map(t => t.name)));'
+                        + body
+                    )
+                item = {
+                    "type": "custom_tool_call",
+                    "id": "ctc_" + key,
+                    "call_id": key,
+                    "name": "exec",
+                    "input": body,
+                }
+            elif namespace:
                 item["namespace"] = namespace
             responses("response.created", response=response)
             if final is None:
+                field = "input" if nested else "arguments"
                 responses(
                     "response.output_item.added",
                     output_index=0,
-                    item={**item, "arguments": ""},
+                    item={**item, field: ""},
                 )
                 responses(
-                    "response.function_call_arguments.delta",
+                    "response.custom_tool_call_input.delta"
+                    if nested
+                    else "response.function_call_arguments.delta",
                     output_index=0,
                     item_id=item["id"],
-                    delta=item["arguments"],
+                    delta=item[field],
                 )
             else:
                 responses(
@@ -434,8 +459,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         self.wfile.flush()
 
-    def final_message(self) -> str | None:
-        return None
+    def final_message(self) -> str:
+        return "Fixture complete."
 
 
 def configure_model(
@@ -468,18 +493,28 @@ def configure_model(
     else:
         config = root / "opencode.json"
         contents = json.loads(config.read_text())
-        contents["provider"] = {
-            "fixture": {
-                "npm": "@ai-sdk/openai-compatible",
-                "name": "Fixture",
-                "options": {"baseURL": host, "apiKey": "fixture"},
-                "models": {"test": {"name": "Fixture"}},
+        provider = argv[argv.index("-m") + 1].split("/", 1)[0]
+        if provider == "fixture":
+            contents["provider"] = {
+                "fixture": {"models": {"test": {"name": "Fixture"}}}
             }
-        }
+        contents["provider"][provider].update(
+            {
+                "npm": "@ai-sdk/openai-compatible",
+                "options": {"baseURL": host, "apiKey": "fixture"},
+            }
+        )
         config.write_text(json.dumps(contents))
 
 
-def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
+def run_trial(
+    server: Fixture,
+    kind: str,
+    job_name: str,
+    root: Path,
+    *,
+    codex_tool_host: bool = False,
+) -> None:
     host = f"http://127.0.0.1:{server.server_port}"
     home, cwd, saved, scratch = (
         root / name for name in ("home", "work", "saved", "scratch")
@@ -526,7 +561,7 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
     )
     executable = shutil.which(kind)
     assert executable
-    argv = dispatch._candidate_argv(job, SESSION_ID, None)
+    argv = asyncio.run(dispatch._candidate_argv(job, SESSION_ID, None))
     argv[0] = executable
     env = dispatch._candidate_env(job)
     env.update(
@@ -541,6 +576,8 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
         }
     )
     configure_model(kind, host, root, argv, env)
+    if codex_tool_host:
+        argv[-3:-3] = ["--enable", "code_mode", "--enable", "code_mode_only"]
     assert TOKEN not in " ".join(argv) and TOKEN not in env.values()
     finished = subprocess.run(
         argv,
@@ -560,8 +597,15 @@ def run_trial(server: Fixture, kind: str, job_name: str, root: Path) -> None:
         assert procedure(job_name) in job.evidence.skill_reads, job.evidence
         assert job.evidence.failed_calls == 1, job.evidence
         assert job.evidence.total_calls == 3, job.evidence
+    assert finished.returncode == 0, finished.stderr[-500:]
     trial.check()
-    print(f"PASS {kind} {job.job} ({len(trial.calls)} MCP tool calls)")
+    if codex_tool_host:
+        assert {name for name in trial.exposed if name.startswith("mcp__")} == {
+            "mcp__kiln__kiln_skill",
+            "mcp__kiln__call_kiln_api",
+        }
+    protocol = " via Codex tool host" if codex_tool_host else ""
+    print(f"PASS {kind} {job.job}{protocol} ({len(trial.calls)} MCP tool calls)")
 
 
 def main() -> None:
@@ -583,6 +627,15 @@ def main() -> None:
                 ):
                     with tempfile.TemporaryDirectory() as tmp:
                         run_trial(server, client, job_name, Path(tmp).resolve())
+                    if client == "codex" and job_name != "integrity_review":
+                        with tempfile.TemporaryDirectory() as tmp:
+                            run_trial(
+                                server,
+                                client,
+                                job_name,
+                                Path(tmp).resolve(),
+                                codex_tool_host=True,
+                            )
         finally:
             server.shutdown()
             thread.join()

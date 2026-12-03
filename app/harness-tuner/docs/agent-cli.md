@@ -683,13 +683,20 @@ uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agen
 uv run harness-tuner --demo-project --agent-cli "claude -p --model MODEL" --agent-connection kiln-mcp
 ```
 
+Codex models that use the `exec` tool host can call Kiln through it.
+The same MCP tool list and filesystem permissions apply to direct and hosted calls.
+Offline review sessions disable the tool host and shell.
+
 The candidate accepts the executable, model and effort from the CLI command.
 Its configuration controls the sandbox and MCP servers. Use a built-in
 provider or an available local login. Custom CLI plugins, remote configuration
 providers and project settings are outside the comparison. Codex uses an
 isolated configuration directory with the operator's file-based login when
 available. OpenCode imports local API or OAuth sign-in data for the selected
-provider into the temporary job directory. The selected model must work with
+provider into the temporary job directory. For an explicitly selected model,
+it reads its capabilities, standard token prices and token limits from
+OpenCode's local `models.json` cache when available. This lets the job use a
+recent model with the CLI's built-in provider. The selected model must work with
 that client's available sign-in; an authentication or configuration failure
 stops the candidate run.
 

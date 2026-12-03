@@ -1021,7 +1021,7 @@ class ClaudeCliDispatcher:
         bound._session_cost = {}
         return bound
 
-    def _candidate_argv(
+    async def _candidate_argv(
         self, job: CandidateSession, session_id: str, resume: str | None
     ) -> list[str]:
         builtins: list[str] = []
@@ -1874,7 +1874,7 @@ class ClaudeCliDispatcher:
         try:
             async with limiter:
                 if self._job is not None:
-                    argv = self._candidate_argv(self._job, session_hint, resume)
+                    argv = await self._candidate_argv(self._job, session_hint, resume)
                     proc = await self._runner.run(
                         argv,
                         stdin_text=prompt,

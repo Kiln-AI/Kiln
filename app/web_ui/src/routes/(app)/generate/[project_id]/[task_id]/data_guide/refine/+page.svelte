@@ -268,7 +268,7 @@
   <AppPage
     title="Refine Data Guide"
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/synthetic-data-generation"
+    sub_subtitle_link="https://docs.kiln.app/docs/synthetic-data-generation"
     breadcrumbs={[
       {
         label: return_target.label,

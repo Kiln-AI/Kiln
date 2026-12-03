@@ -594,7 +594,7 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
         env = super()._candidate_env(job)
         return {**env, "CODEX_HOME": str(job.private_dir / "codex")}
 
-    def _candidate_argv(
+    async def _candidate_argv(
         self, job: CandidateSession, session_id: str, resume: str | None
     ) -> list[str]:
         profile = permission_profile(
@@ -651,14 +651,13 @@ class CodexCliDispatcher(ClaudeCliDispatcher):
             *DISABLED_FEATURES,
             "shell_snapshot",
             "hooks",
-            "code_mode_host",
             "skill_search",
             "multi_agent_v2",
             "view_image",
             "goals",
         ]
         if not job.connection:
-            disabled += ["shell_tool", "unified_exec"]
+            disabled += ["code_mode_host", "shell_tool", "unified_exec"]
         for feature in disabled:
             options += ["--disable", feature]
         for key, value in config.items():

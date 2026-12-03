@@ -1,7 +1,7 @@
 ---
 description: Ratings help multi-shot prompting, fine-tuning, evals, and more
 icon: star
-online_url: https://docs.kiln.tech/docs/reviewing-and-rating
+online_url: https://docs.kiln.app/docs/reviewing-and-rating
 ---
 
 # Reviewing and Rating
@@ -48,4 +48,4 @@ Kiln uses ratings in a variety of ways:
 * In evals, ratings of your golden dataset are used to benchmark and compare judges for evaluating your task. This helps you find the [ideal judge](references/docs/evals-and-specs/evaluations.md#finding-the-ideal-judge).
 * Kiln's [automatic prompt generators](references/docs/prompts.md#prompt-generators) may incorporate highly rated samples into a prompt as a few-shot example. These filters to examples 4+ stars, and prefers 5-star ratings if available.
 * When creating a [fine-tuning dataset](references/docs/fine-tuning/fine-tuning-guide.md), you may optionally filter the training data to highly rated content.
-* When using the [python library](https://docs.kiln.tech/developers/python-library-quickstart), you can access or set ratings.
+* When using the [python library](https://docs.kiln.app/developers/python-library-quickstart), you can access or set ratings.

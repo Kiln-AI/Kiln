@@ -850,10 +850,10 @@
     4: "Save this data",
   }
   const learn_more_step_links: Record<StepNumber, string> = {
-    1: "https://docs.kiln.tech/docs/synthetic-data-generation#topic-generation-for-content-breadth",
-    2: "https://docs.kiln.tech/docs/synthetic-data-generation#generate-model-inputs",
-    3: "https://docs.kiln.tech/docs/synthetic-data-generation#generate-model-outputs",
-    4: "https://docs.kiln.tech/docs/synthetic-data-generation#save-synthetic-data-into-dataset",
+    1: "https://docs.kiln.app/docs/synthetic-data-generation#topic-generation-for-content-breadth",
+    2: "https://docs.kiln.app/docs/synthetic-data-generation#generate-model-inputs",
+    3: "https://docs.kiln.app/docs/synthetic-data-generation#generate-model-outputs",
+    4: "https://docs.kiln.app/docs/synthetic-data-generation#save-synthetic-data-into-dataset",
   }
   function set_current_step(step: StepNumber) {
     current_step = step
@@ -889,7 +889,7 @@
     title="Synthetic Data Generation"
     no_y_padding
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/synthetic-data-generation"
+    sub_subtitle_link="https://docs.kiln.app/docs/synthetic-data-generation"
     action_buttons={[
       ...(is_setup
         ? [

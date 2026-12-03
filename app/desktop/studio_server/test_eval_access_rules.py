@@ -21,6 +21,7 @@ from kiln_ai.datamodel.eval import (
 )
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import EvalItemSource
+from kiln_ai.datamodel.usage import MessageUsage
 from kiln_server.access.roles import NO_ROLE, ROLES
 
 from app.desktop.desktop_server import make_app
@@ -108,7 +109,14 @@ def corpus(tmp_path, monkeypatch, set_default_run_config, agent_run_config_prope
                     },
                 ),
             ),
-            trace=[{"role": "user", "content": text}],
+            trace=[
+                {"role": "user", "content": text},
+                {
+                    "role": "assistant",
+                    "content": text,
+                    "usage": MessageUsage(input_tokens=4, output_tokens=1),
+                },
+            ],
             parent=task,
             eval_source=EvalItemSource(source_type="eval_input", source_id=item.id),
         )
@@ -169,6 +177,7 @@ def test_role_reads_match_raw_or_refuse_before_content(corpus, role):
             hidden,
         )
         check(f"{base}/runs/{trace.id}/trace_text", train, hidden)
+        check(f"{base}/runs/{trace.id}/openenv_session", chat, hidden)
         check(f"{judge}/eval_run/{score.id}/judge_trace", chat, hidden)
         check(f"{judge}/run_config/{config.id}/results", train, hidden, split=split)
         check(f"{judge}/score_summary", numbers, hide_numbers, split=split)

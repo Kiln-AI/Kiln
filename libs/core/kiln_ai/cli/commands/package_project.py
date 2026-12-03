@@ -308,8 +308,8 @@ def validate_tools(tasks: list[Task], run_configs: dict[str, TaskRunConfig]) -> 
                 console.print(
                     "\nThe project package tool does not currently support running tasks with RAG. "
                     "We have dedicated instructions for deploying Kiln RAG tasks here:\n"
-                    "[link=https://docs.kiln.tech/docs/documents-and-search-rag#deploying-your-rag]"
-                    "https://docs.kiln.tech/docs/documents-and-search-rag#deploying-your-rag[/link]"
+                    "[link=https://docs.kiln.app/docs/documents-and-search-rag#deploying-your-rag]"
+                    "https://docs.kiln.app/docs/documents-and-search-rag#deploying-your-rag[/link]"
                 )
                 raise typer.Exit(1)
             else:
