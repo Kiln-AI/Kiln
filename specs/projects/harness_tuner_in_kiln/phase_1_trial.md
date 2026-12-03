@@ -224,6 +224,25 @@ The control instead screened model settings. Its higher-thinking candidate fixed
 
 The control stopped voluntarily after two waves and wrote its report in 21m 39s total. There were 26 agent sessions, 10,651,176 recorded agent tokens, one failed tool call and $0.385650 in reconciled task spend. Of its 20 validation errors, 12 were missed removals and eight were removed under a different rule from the label. This run did not reproduce November's 213–216 correct. It shows that unanswered reviewer questions constrain the current planner even without the December policy sentences. A single run does not measure how many additional validation cases a different policy for those questions would recover.
 
+### Interactive Opus gateway run with train-label hypotheses
+
+Run `261203-1440` at `9d10c8264` promoted a configuration with **182/217 correct decisions (83.9%)**. Its best two measured alternatives scored 215 and 214 but neither was promoted. The preceding noninteractive control (`261203-1356`) promoted a configuration with 197/217 correct. Both used the November kickoff, the same starting configuration (`424242655065`), frozen training set, validation set, agent and subject models, one-hour allowance and $5 task budget. The new run used a fresh project (`275061179461`), `--use-train-labels-for-open-questions` and interactive answers.
+
+| Configuration or run | Correct decisions, out of 217 | No wrongful removal, out of 217 |
+|---|---:|---:|
+| Noninteractive control, baseline → final | 172 → 197 | 214 → 217 |
+| Interactive run, baseline → final (`241831047775`) | 173 → 182 | 213 → 216 |
+| Held in wave 6 (`594384428640`) | 215 | 217 |
+| Held in wave 6 (`157818103723`) | 214 | 217 |
+
+The operator answered two first-wave questions in the terminal. For this demo, the operator treated someone sharing their own private contact information as a violation, based on six contact invitations and four first-person address cases in the frozen training data. For an accusation naming a private individual without contact details, the operator relayed the owner’s earlier instruction to keep the rule as written. Other name-only situations stayed open. The November kickoff omitted the owner’s earlier decision allowing any applicable rule when violations overlap. Overlap became a formal question in wave 5, after the terminal’s reply window.
+
+All seven planning requests carried the opt-in and both first-wave answers. All seven planners received that context and opened the batch-selection skill. The tuner tested alternatives on topic scope and rule precedence. The promoted wave-4 prompt changed spam, harassment and personal-information instructions and retained the original off-topic rule. Both held wave-6 prompts imposed first-match ordering and excluded turf or shed repair and cannabis. The final promotion review explicitly cited unresolved forum scope. On the trial revision the promotion reviewer received the startup guidance but lacked the opt-in flag and the live answers as explicit inputs.
+
+The trial generated a report after six experiment waves and one promotion. The last admitted wave completed after the soft limit. The report was written 66m 59s after the run-start event. The CLI wrapper finished in 69m 30s. There were 87 agent sessions, 42,969,276 reported tokens, eight failed tool reads and $0.95236308 in reconciled task spend.
+
+The two held scores fall within the November range of 213–216. They were selected from candidates tested repeatedly on the same validation set. They do not establish a promoted policy or independent test accuracy. The interactive run changed the flag, policy inputs and runtime revision, and sampled fresh model outputs. Follow-up `af030d112` passes the opt-in, owner answers and the candidate’s declared hypotheses to promotion review. Automated tests verify that handoff. This paid run used the earlier revision. [Promotion follow-up](https://github.com/Kiln-AI/Kiln/commit/af030d112ebc686314d6ac0ffe5775fc50299366)
+
 ## Inherited conventions findings
 
 The conventions gate flags 32 lines from the pinned import. The move decision preserves these until work on their owning modules. The paths below are relative to `app/harness-tuner/`.
