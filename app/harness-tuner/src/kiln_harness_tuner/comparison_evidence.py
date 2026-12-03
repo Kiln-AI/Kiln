@@ -13,16 +13,27 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from kiln_mcp_server.job_audit import operation_refused
 from mcp import types
 from mcp.server.fastmcp import FastMCP
 
 from kiln_harness_tuner.cli_output import write_line
 from kiln_harness_tuner.gateway.trace_files import write_atomic
-from kiln_harness_tuner.job_connection import JOB_PROFILES
 from kiln_harness_tuner.schemas import Usage
 
 logger = logging.getLogger(__name__)
+
+JOB_PROFILES = {
+    "preflight": "tuner_review",
+    "describe_eval": "tuner_review",
+    "baseline_review": "tuner_review",
+    "batch_plan": "tuner_plan",
+    "analyze_experiment_results": "tuner_plan",
+    "create_experiment_rc": "tuner_build",
+    "probe": "tuner_build",
+    "promote_best": "tuner_val",
+    "report_writer": "tuner_val",
+}
+GATEWAY_JOBS = frozenset((*JOB_PROFILES, "eval_build"))
 
 
 def record_session(
@@ -66,7 +77,10 @@ def _baseline_failure(result: types.CallToolResult) -> bool:
                 payload = json.loads(block.text)
             except ValueError:
                 continue
-            if operation_refused(payload):
+            if isinstance(payload, dict) and (
+                payload.get("ok") is False
+                or (set(payload) == {"error"} and isinstance(payload["error"], str))
+            ):
                 return True
     return False
 
@@ -76,7 +90,7 @@ def gateway_trial_config(
     base: Path | None, run_dir: Path, job: str, trial_id: str
 ) -> Iterator[Path | None]:
     """Bind every baseline server instance for this dispatch, including repair rounds."""
-    if base is None or job not in JOB_PROFILES:
+    if base is None or job not in GATEWAY_JOBS:
         yield base
         return
     role_path = base.parent / f"mcp_config.{job}.json"
@@ -143,7 +157,7 @@ def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:
     for path in folder.glob("*.json"):
         record = json.loads(path.read_text(encoding="utf-8"))
         job = record["job"]
-        if job not in JOB_PROFILES and job not in {
+        if job not in GATEWAY_JOBS and job not in {
             "generality_review",
             "integrity_review",
         }:
@@ -179,7 +193,7 @@ def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:
             failed = None
         elif records[0].get("connection") == "gateway":
             # Offline reviewers receive neither of the two Kiln MCP servers.
-            required = {"gateway"} if job in JOB_PROFILES else set()
+            required = {"gateway"} if job in GATEWAY_JOBS else set()
             if job in {"create_experiment_rc", "probe"}:
                 required.add("installer")
             failed = 0
@@ -193,7 +207,7 @@ def summarize(run_dir: Path) -> dict[str, dict[str, int | None]]:
                 if not required.issubset(sources):
                     failed = None
                     break
-        elif job in JOB_PROFILES and any(
+        elif job in GATEWAY_JOBS and any(
             r.get("call_observer_version") != 1 for r in records
         ):
             failed = None

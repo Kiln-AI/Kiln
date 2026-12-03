@@ -590,8 +590,8 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
             write_settings(login, usable)
         permission: dict[str, Any] = {"*": "deny"}
         servers = {}
-        if job.grant:
-            dirs = [job.grant.saved_files_dir.resolve(), job.scratch]
+        if job.connection:
+            dirs = [job.connection.saved_files_dir.resolve(), job.scratch]
             if any(any(ch in str(d) for ch in "*?[]") for d in dirs):
                 raise CandidateUnavailable(
                     "OpenCode cannot scope a file permission to this path."
@@ -610,7 +610,6 @@ class OpenCodeCliDispatcher(ClaudeCliDispatcher):
                 "url": job.endpoint,
                 "enabled": True,
                 "oauth": False,
-                "headers": {"Authorization": "Bearer " + job.grant.token},
                 "timeout": MCP_TIMEOUT_MS,
             }
         agent: dict[str, Any] = {"mode": "primary", "permission": permission}

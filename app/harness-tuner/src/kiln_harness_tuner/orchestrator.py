@@ -66,7 +66,6 @@ from kiln_harness_tuner.detectability import (
     train_detectability,
 )
 from kiln_harness_tuner.dispatch.base import AgentDispatcher
-from kiln_harness_tuner.gateway.ops import VAL_SUMMARY_FILE
 from kiln_harness_tuner.gateway.trainset import compute as compute_train_set
 from kiln_harness_tuner.generality import audit_baseline
 from kiln_harness_tuner.input_transform import template_of
@@ -146,6 +145,7 @@ from kiln_harness_tuner.owner_questions import (
     planner_owner_answers,
     settle_owner_questions,
 )
+from kiln_harness_tuner.paths import VAL_SUMMARY_FILE
 from kiln_harness_tuner.probes import (
     ProbeSetupError,
     _parent_props,
@@ -539,6 +539,7 @@ class Ctx:
     #   `eval_only` item or a `needs_eval` fix before its wave runs
     #   (`items.drop_eval_building_items`). On: both run as planned.
     eval_building: bool = False
+    shared_tuner_roles: bool = False
     # Each drop's line, oldest first: every later planner reads them
     #   (`BatchPlanInput.dropped_eval_items`), so it knows they never ran.
     dropped_eval_lines: list[str] = field(default_factory=list)

@@ -9,14 +9,12 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
 import pytest
 from smoke_candidate_clients import COMMANDS, Fixture, Handler, Trial, configure_model
 
 from kiln_harness_tuner.cli import make_dispatcher, parse_agent_cli
 from kiln_harness_tuner.dispatch.candidate_run import CandidateRun, procedure
 from kiln_harness_tuner.dispatch.claude_cli import AsyncioSubprocessRunner
-from kiln_harness_tuner.gateway.trainset import FILE_NAME, TrainSet
 from kiln_harness_tuner.schemas import DescribeEvalInput, TargetBlock
 
 pytestmark = pytest.mark.skipif(
@@ -53,10 +51,6 @@ class DesktopTrial(Trial):
 class DesktopModel(Handler):
     def model(self, data):
         text = json.dumps(data)
-        grant = self.server.trial.job.grant
-        if grant is not None and grant.token in text:
-            self.reply({"error": "The client included its bearer in model input."}, 400)
-            return
         if "Fixture task" in text:
             self.server.trial.results.add("scoped-task-response")
         super().model(data)
@@ -124,14 +118,12 @@ async def test_installed_client_on_real_desktop(kind, tmp_path, monkeypatch):
     isolated = Config()
     monkeypatch.setattr(Config, "shared", lambda: isolated)
     isolated.projects = [str(project_path)]
-    isolated.enable_tuner_job_connections = True
     monkeypatch.setattr(
         "app.desktop.studio_server.kiln_mcp_mount.default_tmp_root",
         lambda: tmp_path / "public",
     )
     run = tmp_path / "run"
     run.mkdir()
-    TrainSet().write(run / FILE_NAME)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -147,15 +139,15 @@ async def test_installed_client_on_real_desktop(kind, tmp_path, monkeypatch):
         thread = threading.Thread(target=model.serve_forever, daemon=True)
         thread.start()
         try:
-            candidate = await CandidateRun.discover(target, 3, False)
+            candidate = await CandidateRun.discover(target)
             leased = []
             session = CandidateRun.session
 
             @asynccontextmanager
-            async def observe(self, run_dir, job, request):
-                async with session(self, run_dir, job, request) as bound:
-                    assert bound.grant is not None
-                    assert bound.grant.saved_files_dir.is_dir()
+            async def observe(self, run_dir, job):
+                async with session(self, run_dir, job) as bound:
+                    assert bound.connection is not None
+                    assert bound.connection.saved_files_dir.is_dir()
                     leased.append(bound)
                     model.trial = DesktopTrial(kind, bound, bound.scratch, project_path)
                     yield bound
@@ -187,38 +179,28 @@ async def test_installed_client_on_real_desktop(kind, tmp_path, monkeypatch):
             )
             assert result.status == "ok", result
             assert "scoped-task-response" in model.trial.results
-            setup, preflight, describe = leased
-            distinct_leases = len({entry.grant.token for entry in leased})
-            assert distinct_leases == 3
-            assert procedure("describe_eval") in setup.grant.evidence.skill_reads
-            assert preflight.grant.evidence.skill_reads == [procedure("preflight")]
-            assert preflight.grant.evidence.api_calls == [
+            _, preflight, describe = leased
+            assert {entry.endpoint for entry in leased} == {host + "/mcp/tuner_review"}
+            assert preflight.evidence.skill_reads == [procedure("preflight")]
+            assert preflight.evidence.api_calls == [
                 {"method": "GET", "url_path": "/ping"}
             ]
-            assert describe.grant.evidence.skill_reads == [procedure("describe_eval")]
-            assert describe.grant.evidence.api_calls == [
+            assert describe.evidence.skill_reads == [procedure("describe_eval")]
+            assert describe.evidence.api_calls == [
                 {
                     "method": "GET",
                     "url_path": f"/api/projects/{target.project_id}/tasks/{target.task_id}",
                 }
             ]
-            assert describe.grant.evidence.failed_calls == 1
+            assert describe.evidence.failed_calls == 1
             assert sorted(
                 json.loads(path.read_text())["job"]
                 for path in (run / "job_evidence").glob("*.json")
             ) == ["describe_eval", "preflight"]
-            async with httpx.AsyncClient(timeout=10, trust_env=False) as http:
-                for entry in leased:
-                    assert (
-                        not entry.grant.saved_files_dir.exists()
-                        and not entry.scratch.exists()
-                    )
-                    denied = await http.post(
-                        entry.endpoint,
-                        headers={"Authorization": "Bearer " + entry.grant.token},
-                        json={},
-                    )
-                    assert denied.status_code == 403
+            assert all(
+                entry.connection.saved_files_dir.is_dir() and not entry.scratch.exists()
+                for entry in leased
+            )
         finally:
             await asyncio.to_thread(model.shutdown)
             thread.join()

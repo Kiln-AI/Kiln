@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,20 +16,13 @@ from urllib.parse import urlsplit
 import httpx
 from mcp import ClientSession
 from mcp.types import TextContent
-from pydantic import BaseModel
 
-from kiln_harness_tuner.comparison_evidence import record_session
-from kiln_harness_tuner.gateway.trace_files import traces_dir
-from kiln_harness_tuner.job_connection import (
-    JOB_PROFILES,
-    JobConnectionError,
-    JobEvidence,
-    JobGrant,
-    JobRegistration,
-    JobScope,
-    bind_job,
-)
-from kiln_harness_tuner.schemas import TargetBlock, Usage
+from kiln_harness_tuner.comparison_evidence import JOB_PROFILES, record_session
+from kiln_harness_tuner.dispatch.role_evidence import RoleEvidence
+from kiln_harness_tuner.model_policy import load_policy
+from kiln_harness_tuner.paths import VAL_SUMMARY_FILE
+from kiln_harness_tuner.restrictions import load_tool_lock
+from kiln_harness_tuner.schemas import CandidateValTable, TargetBlock, Usage
 
 JOB_TOOLS = ("kiln_skill", "call_kiln_api")
 OFFLINE_JOBS = frozenset({"integrity_review", "generality_review"})
@@ -46,25 +38,32 @@ class CandidateUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True)
+class RoleConnection:
+    profile: str
+    saved_files_dir: Path
+
+
+@dataclass(frozen=True)
 class CandidateSession:
     job: str
     private_dir: Path
     cwd: Path
     scratch: Path
     host: str
-    grant: JobGrant | None
+    connection: RoleConnection | None
+    run_context: dict = field(default_factory=dict)
+    evidence: RoleEvidence = field(default_factory=RoleEvidence)
     trial_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def endpoint(self) -> str:
-        if self.grant is None:
+        if self.connection is None:
             raise CandidateUnavailable("This offline job has no Kiln connection.")
-        return self.host + self.grant.endpoint
+        return f"{self.host}/mcp/{self.connection.profile}"
 
     def record(
         self, run_dir: Path, label: str, status: str, usage: Usage | None
     ) -> None:
-        evidence = self.grant.evidence if self.grant else JobEvidence()
         record_session(
             run_dir,
             self.job,
@@ -73,24 +72,20 @@ class CandidateSession:
             usage,
             trial_id=self.trial_id,
             connection="kiln-mcp",
-            profile=self.grant.profile if self.grant else None,
-            **evidence.model_dump(),
+            profile=self.connection.profile if self.connection else None,
+            **self.evidence.record(),
         )
 
 
 @dataclass(frozen=True)
 class CandidateRun:
-    control_socket: Path
     target: TargetBlock
-    max_concurrent_evals: int | None
-    eval_build_enabled: bool
+    roles: dict[str, RoleConnection]
 
     @classmethod
     async def discover(
         cls,
         target: TargetBlock,
-        max_concurrent_evals: int | None,
-        eval_build_enabled: bool,
     ) -> CandidateRun:
         url = urlsplit(target.kiln_host)
         if (
@@ -103,42 +98,49 @@ class CandidateRun:
             or url.fragment
         ):
             raise CandidateUnavailable(
-                "Kiln job connections require a local Kiln origin."
+                "Tuner role connections require a local Kiln origin."
             )
         try:
             async with httpx.AsyncClient(timeout=10, trust_env=False) as http:
                 info = await http.get(target.kiln_host.rstrip("/") + "/api/mcp/info")
                 info.raise_for_status()
                 body = info.json()
-            facts = body["tuner_jobs"]
-            profiles = {r["role"]: r["url_path"] for r in body["roles"]}
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            profiles = set(JOB_PROFILES.values())
+            roles = {}
+            for row in body["roles"]:
+                name = row["role"]
+                if name not in profiles:
+                    continue
+                folder = Path(row["saved_files_folder_real"])
+                if (
+                    name in roles
+                    or row["url_path"] != f"/mcp/{name}"
+                    or not folder.is_absolute()
+                    or folder.name != name
+                    or folder.resolve() != folder
+                    or not folder.is_dir()
+                ):
+                    raise CandidateUnavailable(
+                        "Kiln advertised an invalid MCP role or saved-files directory."
+                    )
+                roles[name] = RoleConnection(name, folder)
+            if (
+                set(roles) != profiles
+                or len({r.saved_files_dir.parent for r in roles.values()}) != 1
+            ):
+                raise CandidateUnavailable(
+                    "Kiln did not advertise the four tuner roles with separate saved-files directories."
+                )
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError) as exc:
             raise CandidateUnavailable(
-                "Could not read the local Kiln job connection information."
+                "Could not read the local Kiln MCP role information."
             ) from exc
-        if (
-            not isinstance(facts, dict)
-            or type(facts.get("version")) is not int
-            or facts.get("version") != 1
-            or not isinstance(facts.get("control_socket"), str)
-            or not all(profiles.get(p) == f"/mcp/{p}" for p in JOB_PROFILES.values())
-        ):
-            raise CandidateUnavailable(
-                "Kiln did not advertise job connections version 1 and the tuner profiles."
-            )
-        socket = Path(facts["control_socket"])
-        if not socket.is_absolute() or not socket.is_socket():
-            raise CandidateUnavailable(
-                "The advertised Kiln job control socket is unavailable."
-            )
-        return cls(socket, target, max_concurrent_evals, eval_build_enabled)
+        return cls(target, roles)
 
     @asynccontextmanager
-    async def session(
-        self, run_dir: Path, job: str, request: BaseModel | None
-    ) -> AsyncIterator[CandidateSession]:
+    async def session(self, run_dir: Path, job: str) -> AsyncIterator[CandidateSession]:
         if job not in JOB_PROFILES and job not in OFFLINE_JOBS:
-            raise CandidateUnavailable(f"Unknown Kiln job {job!r}.")
+            raise CandidateUnavailable(f"Unknown Kiln role for {job!r}.")
         root = run_dir.resolve()
         # The client discovers project settings by walking up from its cwd.
         # Keep it outside both the agent-writable scratch and the user's project.
@@ -149,65 +151,54 @@ class CandidateRun:
             scratch = private / "scratch"
             scratch.mkdir()
             host = self.target.kiln_host.rstrip("/")
-            if job in OFFLINE_JOBS:
-                yield CandidateSession(job, private, cwd, scratch, host, None)
-                return
-            traces = traces_dir(root)
-            traces.mkdir(parents=True, exist_ok=True)
-            reg = JobRegistration(
-                job=job,
-                project_id=self.target.project_id,
-                task_id=self.target.task_id,
-                project_path=Path(self.target.project_path).expanduser().resolve(),
-                run_dir=root,
-                traces_dir=traces,
-                scratch_dir=scratch,
-                max_concurrent_evals=self.max_concurrent_evals,
-                eval_build_enabled=self.eval_build_enabled,
-                scope=JobScope.from_dispatch(job, request),
-            )
-            lease = AsyncExitStack()
-            try:
-                grant = await lease.enter_async_context(
-                    bind_job(self.control_socket, reg)
-                )
-            except (JobConnectionError, OSError, ValueError) as exc:
-                raise CandidateUnavailable(
-                    f"Kiln could not bind the {job} job. Check the local server and its job control socket."
-                ) from exc
-            try:
-                answers = grant.saved_files_dir.resolve()
+            connection = None if job in OFFLINE_JOBS else self.roles[JOB_PROFILES[job]]
+            if connection is not None:
+                answers = connection.saved_files_dir
                 protected = (
-                    self.control_socket.parent.resolve(),
-                    reg.project_path,
-                    reg.run_dir,
+                    Path(self.target.project_path).expanduser().resolve(),
+                    root,
                     private,
                 )
-                if not answers.is_dir() or any(
-                    answers.is_relative_to(p) or p.is_relative_to(answers)
-                    for p in protected
+                if (
+                    answers.resolve() != answers
+                    or not answers.is_dir()
+                    or any(
+                        answers.is_relative_to(p) or p.is_relative_to(answers)
+                        for p in protected
+                    )
                 ):
                     raise CandidateUnavailable(
-                        "Kiln returned a saved-answer directory that overlaps a protected path."
+                        "Kiln's saved-files directory overlaps a protected path or is unavailable."
                     )
-                yield CandidateSession(job, private, cwd, scratch, host, grant)
-            finally:
-                cancelled = isinstance(sys.exc_info()[1], asyncio.CancelledError)
-                try:
-                    await lease.aclose()
-                except (JobConnectionError, OSError, ValueError) as exc:
-                    if not cancelled:
-                        raise CandidateUnavailable(
-                            f"Kiln did not confirm revocation of the {job} job. Check the local server before retrying."
-                        ) from exc
+            context = {}
+            if job in {"create_experiment_rc", "probe"}:
+                lock = load_tool_lock(root)
+                if lock.broken:
+                    raise CandidateUnavailable("Cannot read the run's tool locks.")
+                policy = load_policy(root)
+                context = {
+                    "locked_tools": list(lock.locked),
+                    "model_policy": policy.summary() if policy else None,
+                }
+            if (
+                job == "report_writer"
+                and (summary := root / VAL_SUMMARY_FILE).is_file()
+            ):
+                text = summary.read_text(encoding="utf-8")
+                tables = json.loads(text)["candidates"] if text.strip() else []
+                context["candidates"] = [
+                    CandidateValTable.model_validate(row).model_dump(mode="json")
+                    for row in tables
+                ]
+            yield CandidateSession(
+                job, private, cwd, scratch, host, connection, context
+            )
 
 
-async def verify_candidate(
-    session: CandidateSession, *, eval_build_enabled: bool
-) -> dict[str, str]:
+async def verify_candidate(session: CandidateSession) -> dict[str, str]:
     """Check the installed tool contract and role files before the first CLI call."""
     try:
-        return await _verify_candidate(session, eval_build_enabled)
+        return await _verify_candidate(session)
     except ExceptionGroup as exc:
         # The SDK's transports use task groups, including for errors raised by a tool response.
         cause = exc.exceptions[0]
@@ -216,29 +207,26 @@ async def verify_candidate(
         if isinstance(cause, CandidateUnavailable):
             raise cause from None
         raise CandidateUnavailable(
-            "Kiln could not complete its bound MCP preflight."
+            "Kiln could not complete its role MCP preflight."
         ) from None
     except (httpx.HTTPError, OSError, ValueError) as exc:
         raise CandidateUnavailable(
-            "Kiln could not complete its bound MCP preflight."
+            "Kiln could not complete its role MCP preflight."
         ) from exc
 
 
-async def _verify_candidate(
-    session: CandidateSession, eval_build_enabled: bool
-) -> dict[str, str]:
+async def _verify_candidate(session: CandidateSession) -> dict[str, str]:
     try:
         from mcp.client.streamable_http import streamable_http_client
     except ImportError as exc:
         raise CandidateUnavailable(
             "Install the MCP SDK from the Kiln candidate release lockfile."
         ) from exc
-    if session.grant is None:
-        raise CandidateUnavailable("Preflight requires a bound Kiln job.")
+    if session.connection is None:
+        raise CandidateUnavailable("Preflight requires a connected Kiln role.")
     async with (
         asyncio.timeout(60),
         httpx.AsyncClient(
-            headers={"Authorization": "Bearer " + session.grant.token},
             timeout=15,
             trust_env=False,
         ) as http,
@@ -253,13 +241,9 @@ async def _verify_candidate(
         names = {tool.name for tool in (await client.list_tools()).tools}
         if names != set(JOB_TOOLS):
             raise CandidateUnavailable(
-                "Kiln's job connection has an unexpected tool list."
+                "Kiln's role connection has an unexpected tool list."
             )
-        files = [
-            procedure(job)
-            for job in JOB_PROFILES
-            if job != "eval_build" or eval_build_enabled
-        ]
+        files = [procedure(job) for job in JOB_PROFILES]
         offline_paths = {procedure(job): job for job in OFFLINE_JOBS}
         offline = {}
         files += list(offline_paths)
@@ -289,5 +273,5 @@ async def _verify_candidate(
             and json.loads(c.text) == {"status_code": 200, "body": "pong"}
             for c in result.content
         ):
-            raise CandidateUnavailable("Kiln did not answer the bound preflight ping.")
+            raise CandidateUnavailable("Kiln did not answer the role preflight ping.")
         return offline

@@ -14,8 +14,8 @@ config. Every agent in the loop is an agent-CLI session (`claude -p` by
 default), and every quality measurement is a Kiln eval job on the train or val split.
 
 This file is the contributor guide. `CLAUDE.md` loads it for Claude Code.
-Loop agents do not read it: they read
-`src/kiln_harness_tuner/agent_files/AGENTS.md` and the skills beside it.
+Gateway agents read
+`src/kiln_harness_tuner/agent_files/AGENTS.md` and the skills beside it. Agents in Kiln MCP mode read their procedure from the canonical Kiln skill.
 
 ## Layout
 
@@ -30,7 +30,7 @@ src/kiln_harness_tuner/
                     package data for --demo-project
   dispatch/         the dispatcher seam, and the claude -p, codex exec and
                     opencode run implementations
-  gateway/          the loop gateway: the only way loop agents reach Kiln
+  gateway/          the typed Kiln connection used in default gateway mode
   knowledge/        the knowledge system's code: load, check and index the
                     skill kiln-harness-tuner-knowledge (python -m
                     kiln_harness_tuner.knowledge check|build)

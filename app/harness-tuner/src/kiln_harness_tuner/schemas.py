@@ -2683,6 +2683,7 @@ class ProbeTrainInput(BaseModel):
     read no project file, so the probe gets its inputs in its input."""
 
     id: str
+    eval_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     structured_input: Any | None = None
     plaintext_input: str | None = None
 

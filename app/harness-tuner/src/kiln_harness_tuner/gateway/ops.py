@@ -75,6 +75,7 @@ from kiln_harness_tuner.memory_schema import (
 )
 from kiln_harness_tuner.model_catalog import Catalog
 from kiln_harness_tuner.model_policy import ModelPolicy
+from kiln_harness_tuner.paths import VAL_SUMMARY_FILE as VAL_SUMMARY_FILE
 from kiln_harness_tuner.rag_lever import RAG_TOOL_PREFIX
 from kiln_harness_tuner.rc_inherit import FROZEN_KEYS, InheritError, inherit
 from kiln_harness_tuner.restrictions import (
@@ -136,7 +137,7 @@ GATEWAY_RUN_TAG = "kiln_harness_tuner_gateway"
 # One line per memory write an agent makes, for the loop to forward into
 # the wave log (`kiln_harness_tuner.memory_feed`).
 MEMORY_FILE = "gateway_memory.jsonl"
-VAL_SUMMARY_FILE = "val_summary.json"
+
 VAL_READERS = frozenset({"promote_best", "report_writer"})
 RC_PROP_KEYS = (
     "type",

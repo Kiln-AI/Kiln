@@ -16,9 +16,10 @@ import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_eval, make_probe_run, make_run_config
 from test_orchestrator import seed_active_eval, seed_baseline
+from test_quarantine import TASK, Project
 
 from conftest import fix_item, make_ctx, make_plan
-from kiln_harness_tuner.items import execute_plan_item
+from kiln_harness_tuner.items import execute_plan_item, probe_train_inputs
 from kiln_harness_tuner.memory_schema import PROBE_TAG
 from kiln_harness_tuner.orchestrator import orchestrate
 from kiln_harness_tuner.output_modes import MODES
@@ -210,6 +211,34 @@ def test_train_inputs_come_from_disk_by_split_tag(tmp_path: Path):
 
 
 # ---------------------------------------------------------- code probe
+
+
+def test_shared_role_probe_receives_eligible_eval_item_pairs(tmp_path):
+    project = Project(tmp_path)
+    project.eval("e1", "first")
+    project.eval("e2", "second")
+    project.eval_input("eligible", ["train_first"], "eligible example")
+    project.eval_input("held-out", ["train_first", "test_second"], "private example")
+    ctx = make_ctx()
+    ctx.shared_tuner_roles = True
+    ctx.target = ctx.target.model_copy(
+        update={"project_path": str(tmp_path), "task_id": TASK}
+    )
+    assert [item.model_dump(exclude_none=True) for item in probe_train_inputs(ctx)] == [
+        {"id": "eligible", "eval_id": "e1"}
+    ]
+
+
+async def test_shared_role_probe_keeps_existing_owner_code_trust(tmp_path):
+    ctx = probe_ctx(tmp_path)
+    ctx.shared_tuner_roles = True
+    item = code_probe(ProbeCheck(attach="probe_tool", count="tool_calls"))
+    result = await execute_plan_item(
+        ctx, item, BaselineRef(rc_id="rc_base"), ["rc_base"], wave=1
+    )
+    assert result.probe is not None and result.probe.answer == "unclear"
+    assert "existing owner-trusted" in result.probe.evidence
+    assert not ctx.kiln.code_tools
 
 
 async def test_code_probe_forks_drives_counts_and_answers_without_an_agent(tmp_path):

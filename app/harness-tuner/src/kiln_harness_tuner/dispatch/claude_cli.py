@@ -1032,6 +1032,7 @@ class ClaudeCliDispatcher:
             "-p",
             "--output-format",
             "json",
+            "--verbose",
             "--strict-mcp-config",
             "--restricted",
             "--no-chrome",
@@ -1041,8 +1042,8 @@ class ClaudeCliDispatcher:
             "--permission-mode",
             "dontAsk",
         ]
-        if job.grant:
-            src = job.grant.saved_files_dir.resolve()
+        if job.connection:
+            src = job.connection.saved_files_dir.resolve()
             for directory in (src, job.scratch):
                 if glob_literal(directory) != str(directory):
                     raise CandidateUnavailable(
@@ -1061,7 +1062,6 @@ class ClaudeCliDispatcher:
             spec = {
                 "type": "http",
                 "url": job.endpoint,
-                "headers": {"Authorization": "Bearer " + job.grant.token},
             }
             config = job.private_dir / "mcp.json"
             write_settings(config, {"mcpServers": {"kiln": spec}})
@@ -1201,14 +1201,11 @@ class ClaudeCliDispatcher:
         output_model: type[M],
         scratch_dir: Path | None = None,
     ) -> str:
-        if self._job is not None and self._job.grant is not None:
+        if self._job is not None and self._job.connection is not None:
             template = (
                 f"Use kiln_skill with path {procedure(agent)} and follow the procedure "
-                "and its references. Use only your job's call_kiln_api connection. "
-                f"Granted operations: {', '.join(self._job.grant.actions)}."
-                f" Native API routes by operation (method, path): {json.dumps(self._job.grant.native_routes)}."
-                " For other granted operations use the scoped action path documented in the procedure."
-                f" Unavailable actions: {', '.join(self._job.grant.unavailable_actions) or 'none'}."
+                f"and its references. Use call_kiln_api on your {self._job.connection.profile} connection. "
+                "Use the standard Kiln routes with the target IDs and your assigned inputs."
             )
         elif self._job is not None:
             if agent not in self._offline_procedures:
@@ -1250,9 +1247,16 @@ class ClaudeCliDispatcher:
         if self._job is not None:
             target_instruction = "The assigned Kiln project and task:"
             access_instruction = (
-                "Read files only from paths returned for this job."
-                if self._job.grant
+                "Read saved files only at paths returned by call_kiln_api."
+                if self._job.connection
                 else "Review only the supplied input. You have no tools."
+            )
+        run_context = ""
+        if self._job is not None and self._job.run_context:
+            run_context = (
+                "\n## Run context\n"
+                + json.dumps(self._job.run_context, ensure_ascii=False)
+                + "\n"
             )
         return (
             f"{template.rstrip()}\n\n"
@@ -1262,7 +1266,7 @@ class ClaudeCliDispatcher:
             f"{self._target.model_dump_json(indent=2, exclude=_PROMPT_EXCLUDED)}\n"
             "```\n"
             f"{scratch_block}"
-            f"{access_instruction}\n\n"
+            f"{access_instruction}\n{run_context}\n"
             "## Input\n"
             f"```json\n{req.model_dump_json(indent=2)}\n```\n\n"
             "## Output requirements\n"
@@ -1450,13 +1454,11 @@ class ClaudeCliDispatcher:
                     "Kiln MCP requires a run directory.\nfix: start the job through harness-tuner."
                 )
             async with self._candidate_run.session(
-                self._run_dir, "preflight", None
+                self._run_dir, "preflight"
             ) as session:
-                self._offline_procedures = await verify_candidate(
-                    session, eval_build_enabled=self._candidate_run.eval_build_enabled
-                )
+                self._offline_procedures = await verify_candidate(session)
             async with self._candidate_run.session(
-                self._run_dir, "preflight", None
+                self._run_dir, "preflight"
             ) as session:
                 bound = self._bound_dispatcher(session)
                 session.record(self._run_dir, "preflight-loop", "started", None)
@@ -1469,17 +1471,16 @@ class ClaudeCliDispatcher:
                     CandidatePing,
                 )
             session.record(self._run_dir, "preflight-loop", result.status, result.usage)
-            evidence = session.grant.evidence if session.grant else None
+            evidence = session.evidence
             if (
                 result.status != "ok"
                 or result.data is None
                 or result.data.ping != "pong"
-                or evidence is None
                 or procedure("preflight") not in evidence.skill_reads
                 or {"method": "GET", "url_path": "/ping"} not in evidence.api_calls
             ):
                 raise PreflightError(
-                    "The selected agent CLI failed its bound Kiln MCP preflight.\nfix: check the CLI login and the job settings in docs/agent-cli.md."
+                    "The selected agent CLI failed its Kiln MCP role preflight.\nfix: check the CLI login and the job settings in docs/agent-cli.md."
                 )
             return result.usage
         prompt = (
@@ -1542,9 +1543,7 @@ class ClaudeCliDispatcher:
         if self._candidate_run is not None:
             if self._run_dir is None:
                 raise CandidateUnavailable("Kiln MCP requires a run directory.")
-            async with self._candidate_run.session(
-                self._run_dir, agent, req
-            ) as session:
+            async with self._candidate_run.session(self._run_dir, agent) as session:
                 bound = self._bound_dispatcher(session)
                 scratch = (
                     session.scratch
@@ -1557,9 +1556,9 @@ class ClaudeCliDispatcher:
                     agent, label, prompt, output_model, content_budget=content_budget
                 )
             if (
-                session.grant
+                session.connection
                 and result.status == "ok"
-                and procedure(agent) not in session.grant.evidence.skill_reads
+                and procedure(agent) not in session.evidence.skill_reads
             ):
                 result = self._failed_infra(
                     output_model,
@@ -1883,12 +1882,11 @@ class ClaudeCliDispatcher:
                         cwd=str(self._job.cwd),
                         session_env=self._candidate_env(self._job),
                     )
-                    if self._job.grant:
-                        secret = self._job.grant.token
-                        proc = SubprocessResult(
-                            returncode=proc.returncode,
-                            stdout=proc.stdout.replace(secret, _REDACTED),
-                            stderr=proc.stderr.replace(secret, _REDACTED),
+                    if self._job.connection:
+                        if proc.returncode:
+                            self._job.evidence.complete = False
+                        self._job.evidence.observe(
+                            self.CLI_NAME.split()[0], proc.stdout
                         )
                 else:
                     proc = await self._runner.run(
@@ -1898,6 +1896,8 @@ class ClaudeCliDispatcher:
                         cwd=str(self._cwd(label)),
                     )
         except DispatchTimeoutError as exc:
+            if self._job is not None and self._job.connection is not None:
+                self._job.evidence.complete = False
             # No proc came back, so no `total_cost_usd`: the run's most
             # expensive session shape would book $0 and leave no
             # transcript. Recover what the transcript holds.
