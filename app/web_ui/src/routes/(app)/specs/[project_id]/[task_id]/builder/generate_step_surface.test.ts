@@ -1228,7 +1228,7 @@ describe("the stopped-drive screen", () => {
         'onClick: on_continue_with_survivors, is_primary: stop_lead === "continue",',
     )
     expect(actions).toContain(
-      'label: "Re-run Batch", onClick: open_drive_settings, ' +
+      'label: "Re-run Batch", onClick: rerun_from_stop, ' +
         'is_primary: stop_lead === "rerun",',
     )
     expect(actions).toContain(
@@ -1373,9 +1373,15 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} unchecked={grounding_stop.drops.filter(is_unchecked_drop).length} noun={planned_noun}",
       ),
     ).toBe(true)
+    expect(contains("on_refine_plan={refine_plan_from_grounding_stop}")).toBe(
+      true,
+    )
     expect(
-      contains("open_refine_plan_after_drops(grounding_stop.drops)}"),
-    ).toBe(true)
+      normalize(function_body("function refine_plan_from_grounding_stop(")),
+    ).toContain("open_refine_plan_after_drops(grounding_stop.drops)")
+    expect(normalize(function_body("function rerun_from_stop("))).toContain(
+      "void open_drive_settings()",
+    )
     // The plan, its Continue and the keyboard's forward action all stand
     // down while it shows.
     expect(

@@ -14,7 +14,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from kiln_ai.adapters.errors import KilnRunError
+from kiln_ai.adapters.errors import KilnRunError, StructuredOutputParseError
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.datamodel_enums import (
@@ -69,8 +69,10 @@ from app.desktop.studio_server.api_models.eval_builder_models import (
 )
 from app.desktop.studio_server.batch_plan_api import connect_batch_plan_api
 from app.desktop.studio_server.eval_builder_api import (
+    DRIVE_CONCURRENCY,
     JUDGE_MAX_RETRIES,
     JUDGE_RETRY_DELAY_SECONDS,
+    REVIEW_CONCURRENCY,
     SingleTurnPipelineRequest,
     SingleTurnPipelineRun,
     connect_eval_builder_api,
@@ -1187,21 +1189,38 @@ def _fake_run_cases_batch(*, fail_case: int | None = None):
         TurnCompletedEvent,
     )
 
-    async def fake(*, cases, turns, **_kwargs):
+    async def fake(*, cases, turns, on_call=None, **_kwargs):
         yield BatchStartedEvent(batch_tag="tag123", num_cases=len(cases))
         successful = 0
         failed = 0
         for i in range(len(cases)):
             if fail_case == i:
+                # One turn lands, then the synthetic user's call fails.
+                yield TurnCompletedEvent(
+                    case_index=i,
+                    turn_index=1,
+                    assistant_run_id=f"run-{i}",
+                    su_next_message="next",
+                    cumulative_cost=0.01,
+                    trace=_real_trace(i),
+                )
+                if on_call is not None:
+                    on_call(role="agent", duration_ms=40, failed=False)
+                    on_call(role="synthetic_user", duration_ms=20, failed=True)
                 yield CaseFailedEvent(
                     case_index=i,
                     error_code="unexpected_error",
                     message="drive blew up",
                     error_type="RateLimitError",
+                    role="synthetic_user",
+                    http_status=429,
                 )
                 failed += 1
                 continue
             for _turn in range(turns):
+                if on_call is not None:
+                    on_call(role="agent", duration_ms=100, failed=False)
+                    on_call(role="synthetic_user", duration_ms=10, failed=False)
                 yield TurnCompletedEvent(
                     case_index=i,
                     turn_index=_turn + 1,
@@ -1369,7 +1388,13 @@ class TestMultiTurnPipeline:
 
         started = _events_of(events, "batch_started")
         assert started == [
-            {"type": "batch_started", "batch_tag": "tag123", "total_cases": 2}
+            {
+                "type": "batch_started",
+                "batch_tag": "tag123",
+                "total_cases": 2,
+                "drive_concurrency": DRIVE_CONCURRENCY,
+                "review_concurrency": REVIEW_CONCURRENCY,
+            }
         ]
 
         turns = _events_of(events, "turn_completed")
@@ -1407,6 +1432,8 @@ class TestMultiTurnPipeline:
             assert e["trace"] == _real_trace(e["case_index"])
 
         completed = _events_of(events, "batch_completed")
+        assert len(completed) == 1
+        timing = completed[0].pop("timing")
         assert completed == [
             {
                 "type": "batch_completed",
@@ -1414,8 +1441,19 @@ class TestMultiTurnPipeline:
                 "failed": 0,
                 "batch_tag": "tag123",
                 "total_cost": 0.1,
+                "total_turns": 4,
             }
         ]
+        # Agent and synthetic-user calls come from the runner's call hook;
+        # the judge's are timed by the pipeline itself.
+        assert timing["agent"] == {
+            "calls": 4,
+            "total_ms": 400,
+            "p50_ms": 100,
+            "p95_ms": 100,
+        }
+        assert timing["synthetic_user"]["calls"] == 4
+        assert timing["judge"]["calls"] == 2
         assert events[-1] == "complete"
 
         # The judge received the runner's REAL trace, not a projection.
@@ -1449,6 +1487,13 @@ class TestMultiTurnPipeline:
                 "code": "unexpected_error",
                 "message": "drive blew up",
                 "error_type": "RateLimitError",
+                "role": "synthetic_user",
+                "http_status": 429,
+                "finish_reason": None,
+                # The conversation the failing call was given.
+                "input_chars": len(
+                    json.dumps(_real_trace(0), ensure_ascii=False, default=str)
+                ),
             }
         ]
         judged = _events_of(events, "case_judged")
@@ -1568,7 +1613,52 @@ class TestMultiTurnPipeline:
             assert "KilnRunError" not in e["message"]
             assert "unexpected error" not in e["message"]
             assert e["error_type"] == "BadRequestError"
+            assert e["role"] == "judge"
+            assert e["http_status"] == 400
+            assert e["finish_reason"] is None
+            # The judge reads the whole trace; its size is what it was given.
+            assert e["input_chars"] == len(
+                json.dumps(_real_trace(e["case_index"]), ensure_ascii=False)
+            )
         assert events[-1] == "complete"
+
+    def test_judge_failure_logs_role_model_and_status(
+        self, client, pipeline_request, pipeline_seams, caplog
+    ):
+        """The local log line alone says whose call failed and why: role,
+        model, status, finish reason and the start of the message."""
+        root = StructuredOutputParseError("Expecting value", finish_reason="length")
+        with (
+            patch(
+                "app.desktop.studio_server.eval_builder_api.run_judge_for_trace",
+                new=AsyncMock(side_effect=root),
+            ),
+            patch(
+                "app.desktop.studio_server.eval_builder_api.JUDGE_RETRY_DELAY_SECONDS",
+                0,
+            ),
+            caplog.at_level(logging.ERROR),
+        ):
+            resp = client.post(PIPELINE_URL, json=pipeline_request)
+
+        failed = _events_of(_parse_sse(resp.text), "case_failed")
+        assert len(failed) == 2
+        assert {e["finish_reason"] for e in failed} == {"length"}
+        assert {e["error_type"] for e in failed} == {"StructuredOutputParseError"}
+        judge = pipeline_request["judge"]
+        lines = [
+            r.getMessage()
+            for r in caplog.records
+            if "failed for case" in r.getMessage()
+        ]
+        assert len(lines) == 2
+        for line in lines:
+            assert "role=judge" in line
+            assert f"model={judge['model_provider']}/{judge['model_name']}" in line
+            assert "error_type=StructuredOutputParseError" in line
+            assert "http_status=None" in line
+            assert "finish_reason=length" in line
+            assert "message=StructuredOutputParseError: Expecting value" in line
 
     def test_replace_batch_tags_has_no_upper_bound(
         self, client, pipeline_request, pipeline_seams
@@ -2021,6 +2111,8 @@ class TestJudgeTraces:
             "type": "batch_started",
             "batch_tag": "",
             "total_cases": 2,
+            "drive_concurrency": None,
+            "review_concurrency": None,
         }
         assert _events_of(events, "turn_completed") == []
         assert _events_of(events, "case_driven") == []
@@ -2044,6 +2136,9 @@ class TestJudgeTraces:
             assert e["trace"] == _real_trace(e["case_index"])
 
         completed = _events_of(events, "batch_completed")
+        assert events[-2] == completed[0]
+        # Only the judge makes calls on the re-judge stream.
+        assert set(completed[0].pop("timing")) == {"judge"}
         assert completed == [
             {
                 "type": "batch_completed",
@@ -2051,9 +2146,9 @@ class TestJudgeTraces:
                 "failed": 0,
                 "batch_tag": "",
                 "total_cost": 0.0,
+                "total_turns": 0,
             }
         ]
-        assert events[-2] == completed[0]
         assert events[-1] == "complete"
 
         # The judge received the stored structured trace, not a projection.
@@ -2315,6 +2410,8 @@ class TestJudgeTracesSingleTurn:
             "type": "batch_started",
             "batch_tag": "",
             "total_cases": 2,
+            "drive_concurrency": None,
+            "review_concurrency": None,
         }
         judged = _events_of(events, "case_judged")
         assert len(judged) == 2
@@ -2581,6 +2678,8 @@ class TestSingleTurnPipeline:
             assert by_index[i]["trace"][0]["role"] == "system"
 
         completed = _events_of(events, "batch_completed")
+        assert len(completed) == 1
+        timing = completed[0].pop("timing")
         assert completed == [
             {
                 "type": "batch_completed",
@@ -2588,8 +2687,12 @@ class TestSingleTurnPipeline:
                 "failed": 0,
                 "batch_tag": started[0]["batch_tag"],
                 "total_cost": 0.1,
+                "total_turns": 2,
             }
         ]
+        assert set(timing) == {"agent", "judge"}
+        assert timing["agent"]["calls"] == 2
+        assert timing["judge"]["calls"] == 2
         assert events[-1] == "complete"
 
     def test_judge_reads_the_trace_and_keeps_the_request_input(
@@ -2871,6 +2974,9 @@ class TestSingleTurnPipeline:
         assert failed[0]["stage"] == "run"
         assert "model exploded" in failed[0]["message"]
         assert failed[0]["error_type"] == "ValueError"
+        assert failed[0]["role"] == "agent"
+        assert failed[0]["http_status"] is None
+        assert failed[0]["input_chars"] == len(failed_input)
 
         judged = _events_of(events, "case_judged")
         assert [e["case_index"] for e in judged] == [1]
@@ -2916,6 +3022,8 @@ class TestSingleTurnPipeline:
         assert len(failed) == 1
         assert failed[0]["stage"] == "run"
         assert failed[0]["error_type"] == "RateLimitError"
+        assert failed[0]["role"] == "agent"
+        assert failed[0]["http_status"] == 429
         assert "upstream rate limit" in failed[0]["message"]
         assert [e["case_index"] for e in _events_of(events, "case_judged")] == [1]
 

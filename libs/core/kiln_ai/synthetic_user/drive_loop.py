@@ -11,8 +11,10 @@ Nothing here touches disk. `target_invoker(...)` returns in-memory TaskRuns
 that carry `trace` and `cumulative_usage`. The SU side produces no TaskRuns.
 """
 
+import time
+from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol, TypeVar
 
 from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.datamodel.usage import Usage
@@ -56,6 +58,41 @@ class TurnHook(Protocol):
     async def __call__(
         self, *, run: TaskRun, su_message: str | None, su_cost: float
     ) -> None: ...
+
+
+DriveRole = Literal["agent", "synthetic_user"]
+"""Whose model call it was: the agent under test (the target task) or the
+synthetic user driving it."""
+
+
+class CallHook(Protocol):
+    """Optional callback invoked once per model call the drive makes, after it
+    returns or raises. `duration_ms` is wall-clock time for the call; `failed`
+    is True when the call raised (the exception still propagates)."""
+
+    def __call__(self, *, role: DriveRole, duration_ms: int, failed: bool) -> None: ...
+
+
+_T = TypeVar("_T")
+
+
+async def _timed_call(
+    role: DriveRole, call: Awaitable[_T], on_call: CallHook | None
+) -> _T:
+    if on_call is None:
+        return await call
+    start = time.monotonic()
+    failed = True
+    try:
+        result = await call
+        failed = False
+        return result
+    finally:
+        on_call(
+            role=role,
+            duration_ms=int((time.monotonic() - start) * 1000),
+            failed=failed,
+        )
 
 
 @dataclass(frozen=True)
@@ -117,6 +154,7 @@ async def drive_case(
     su_driver: SyntheticUserDriver,
     turns: int,
     on_turn: TurnHook | None = None,
+    on_call: CallHook | None = None,
 ) -> DriveCaseResult:
     """Drive one synthetic-user case for up to `turns` turns.
 
@@ -132,6 +170,8 @@ async def drive_case(
         on_turn: optional async hook called once per turn (see TurnHook for
             when `su_message` is None). The runner plugs in here to emit
             TurnCompletedEvent.
+        on_call: optional hook called after each target and SU call, with
+            its role, duration and whether it raised (see CallHook).
 
     Returns:
         DriveCaseResult with the chain of TaskRuns produced (leaf last).
@@ -155,10 +195,14 @@ async def drive_case(
     su_usage: Usage | None = None
 
     for turn in range(1, turns + 1):
-        new_run = await target_invoker(
-            input=user_msg,
-            prior_trace=prev_trace,
-            parent_task_run=prev_run,
+        new_run = await _timed_call(
+            "agent",
+            target_invoker(
+                input=user_msg,
+                prior_trace=prev_trace,
+                parent_task_run=prev_run,
+            ),
+            on_call,
         )
         chain.append(new_run)
 
@@ -170,7 +214,9 @@ async def drive_case(
         su_cost = 0.0
         su_ended_conversation = False
         if turn < turns:
-            raw_su_message, turn_usage = await su_driver.respond(new_run.trace or [])
+            raw_su_message, turn_usage = await _timed_call(
+                "synthetic_user", su_driver.respond(new_run.trace or []), on_call
+            )
             if turn_usage is not None:
                 # Usage.__add__ is None-graceful per field, so a turn that
                 # reports only cost doesn't erase another turn's token counts.

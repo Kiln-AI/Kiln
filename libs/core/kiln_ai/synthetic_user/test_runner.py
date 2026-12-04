@@ -616,6 +616,9 @@ async def test_malformed_blob_surfaces_as_case_failed(
     assert {e.case_index for e in case_done} == {0, 2}
     assert {e.case_index for e in case_failed} == {1}
     assert case_failed[0].error_code == "bad_synthetic_user_info"
+    # No model call failed: the persona never parsed.
+    assert case_failed[0].role is None
+    assert case_failed[0].http_status is None
 
 
 @pytest.mark.asyncio
@@ -674,6 +677,45 @@ async def test_terminal_provider_error_names_its_class_on_the_event(
     failed = next(e for e in events if isinstance(e, CaseFailedEvent))
     assert failed.error_code == "unexpected_error"
     assert failed.error_type == "BadRequestError"
+    assert failed.role == "agent"
+    assert failed.http_status == 400
+    assert failed.finish_reason is None
+
+
+@pytest.mark.asyncio
+async def test_su_failure_names_the_synthetic_user_and_times_every_call(
+    fake_task: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failing SU call is attributed to the synthetic user, and the batch's
+    call hook sees every agent and SU call, the failed one included."""
+
+    def _ctor(info, config, grounded=False):
+        instance = Mock(spec=SyntheticUserDriver)
+        instance.respond = AsyncMock(side_effect=ValueError("su exploded"))
+        return instance
+
+    _patch_su_driver_factory(monkeypatch, _ctor)
+    _patch_adapter_for_task(monkeypatch, [_fake_run("r0")])
+    calls: list[tuple[str, bool]] = []
+
+    def on_call(*, role: str, duration_ms: int, failed: bool) -> None:
+        calls.append((role, failed))
+
+    events = await _collect(
+        run_cases_batch(
+            cases=[_case()],
+            target_task=fake_task,
+            target_run_config=_target_run_config(),
+            su_driver_config=_su_driver_config(),
+            turns=2,
+            on_call=on_call,
+        )
+    )
+
+    failed = next(e for e in events if isinstance(e, CaseFailedEvent))
+    assert failed.role == "synthetic_user"
+    assert failed.error_type == "ValueError"
+    assert calls == [("agent", False), ("synthetic_user", True)]
 
 
 @pytest.mark.asyncio
@@ -826,6 +868,8 @@ async def test_transient_error_exhausts_retries_then_fails_once(
     assert failed[0].error_code == "unexpected_error"
     assert "upstream rate limit" in failed[0].message
     assert failed[0].error_type == "RateLimitError"
+    assert failed[0].role == "agent"
+    assert failed[0].http_status == 429
     # One invoke per attempt at turns=1: the first try plus the retries.
     assert invoke.call_count == 1 + runner_mod.DRIVE_MAX_RETRIES
 
@@ -1230,9 +1274,11 @@ async def test_cancelled_case_writes_nothing_and_reraises(
             skills={},
             task_run_config_id=None,
             failed_attempt_spend={},
+            failed_roles={},
             openenv_targets=runner_mod._OpenEnvTargets(
                 fake_task, _target_run_config(), Mock()
             ),
+            on_call=None,
         )
     )
     await asyncio.wait_for(reached_turn_two.wait(), timeout=1.0)

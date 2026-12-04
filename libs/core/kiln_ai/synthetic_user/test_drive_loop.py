@@ -565,3 +565,60 @@ async def test_drive_case_returns_chain_in_order_leaf_last() -> None:
     assert [r.id for r in result.chain] == ["run-turn-1", "run-turn-2", "run-turn-3"]
     # Leaf's trace is the longest — covers all three round-trips.
     assert len(result.chain[-1].trace) > len(result.chain[0].trace)
+
+
+# ───────────────────────── call hook ─────────────────────────
+
+
+class _CallLog:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, bool]] = []
+
+    def __call__(self, *, role: str, duration_ms: int, failed: bool) -> None:
+        assert duration_ms >= 0
+        self.calls.append((role, failed))
+
+
+@pytest.mark.asyncio
+async def test_drive_case_on_call_reports_each_call_in_order() -> None:
+    log = _CallLog()
+    await drive_case(
+        seed_prompt="hi there",
+        target_invoker=_FakeInvoker(assistant_replies=["a1", "a2"]),
+        su_driver=_su_driver_with_replies(["u2"]),
+        turns=2,
+        on_call=log,
+    )
+    # The SU is skipped after the final turn, so it makes one call fewer.
+    assert log.calls == [
+        ("agent", False),
+        ("synthetic_user", False),
+        ("agent", False),
+    ]
+
+
+@pytest.mark.parametrize("failing_role", ["agent", "synthetic_user"])
+@pytest.mark.asyncio
+async def test_drive_case_on_call_marks_the_call_that_raised(
+    failing_role: str,
+) -> None:
+    log = _CallLog()
+    su = Mock(spec=SyntheticUserDriver)
+    su.respond = AsyncMock(side_effect=ValueError("su blew up"))
+    invoker: Any = (
+        AsyncMock(side_effect=RuntimeError("target blew up"))
+        if failing_role == "agent"
+        else _FakeInvoker(assistant_replies=["a1"])
+    )
+
+    with pytest.raises((RuntimeError, ValueError)):
+        await drive_case(
+            seed_prompt="hi there",
+            target_invoker=invoker,
+            su_driver=su,
+            turns=3,
+            on_call=log,
+        )
+
+    assert log.calls[-1] == (failing_role, True)
+    assert all(not failed for _role, failed in log.calls[:-1])

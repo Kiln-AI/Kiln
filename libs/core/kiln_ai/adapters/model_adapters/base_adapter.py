@@ -313,14 +313,17 @@ class BaseAdapter(metaclass=ABCMeta):
                         except ValueError as e:
                             # Re-type (message unchanged) so retries treat bad
                             # JSON like a schema mismatch: a one-off model slip.
-                            raise StructuredOutputParseError(str(e)) from e
+                            raise StructuredOutputParseError(
+                                str(e), finish_reason=run_output.finish_reason
+                            ) from e
 
                     if not isinstance(parsed_output.output, dict):
                         # Valid JSON of the wrong shape (often the object wrapped
                         # in a list) is the same one-off model slip as bad JSON,
                         # so it carries the retryable type too.
                         raise StructuredOutputParseError(
-                            f"structured response is not a dict: {parsed_output.output}"
+                            f"structured response is not a dict: {parsed_output.output}",
+                            finish_reason=run_output.finish_reason,
                         )
                     validate_schema_with_value_error(
                         parsed_output.output,
@@ -545,13 +548,16 @@ class BaseAdapter(metaclass=ABCMeta):
                     except ValueError as e:
                         # Re-type (message unchanged) so retries treat bad JSON
                         # like a schema mismatch: a one-off model slip.
-                        raise StructuredOutputParseError(str(e)) from e
+                        raise StructuredOutputParseError(
+                            str(e), finish_reason=run_output.finish_reason
+                        ) from e
                 if not isinstance(parsed_output.output, dict):
                     # Valid JSON of the wrong shape (often the object wrapped in
                     # a list) is the same one-off model slip as bad JSON, so it
                     # carries the retryable type too.
                     raise StructuredOutputParseError(
-                        f"structured response is not a dict: {parsed_output.output}"
+                        f"structured response is not a dict: {parsed_output.output}",
+                        finish_reason=run_output.finish_reason,
                     )
                 validate_schema_with_value_error(
                     parsed_output.output,

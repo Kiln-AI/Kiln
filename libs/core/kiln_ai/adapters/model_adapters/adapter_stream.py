@@ -84,6 +84,18 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
     raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
 
 
+def choice_finish_reason(choice: Any) -> str | None:
+    """The finish reason of a model response choice, dict- or object-shaped, or
+    None when the provider reported none."""
+    if choice is None:
+        return None
+    if isinstance(choice, dict):
+        reason = choice.get("finish_reason")
+    else:
+        reason = getattr(choice, "finish_reason", None)
+    return reason if isinstance(reason, str) and reason else None
+
+
 @dataclass
 class AdapterStreamResult:
     run_output: RunOutput
@@ -201,6 +213,7 @@ class AdapterStream:
                 intermediate_outputs=intermediate_outputs,
                 output_logprobs=logprobs,
                 trace=trace,
+                finish_reason=choice_finish_reason(final_choice),
             ),
             usage=usage,
         )

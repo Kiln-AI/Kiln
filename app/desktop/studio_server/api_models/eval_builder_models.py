@@ -275,12 +275,21 @@ class AuthorJudgeApiOutput(BaseModel):
 # total_cost 0).
 
 
+PipelineRole = Literal["agent", "synthetic_user", "judge"]
+"""Whose model call it was: the agent under test, the synthetic user driving
+it, or the judge scoring it."""
+
+
 class PipelineBatchStartedEvent(BaseModel):
     """First frame: the resolved batch tag and how many cases will run."""
 
     type: Literal["batch_started"] = "batch_started"
     batch_tag: str
     total_cases: int
+    # How many cases drive, and how many judge calls run, at once. None on
+    # the re-judge stream, which drives nothing.
+    drive_concurrency: int | None = None
+    review_concurrency: int | None = None
 
 
 class PipelineTurnCompletedEvent(BaseModel):
@@ -349,6 +358,28 @@ class PipelineCaseFailedEvent(BaseModel):
     # bad_synthetic_user_info): `code` already names those, and it does so even
     # where an exception triggered them.
     error_type: str | None = None
+    # Whose model call failed: the agent under test, the synthetic user, or
+    # the judge. None when the failure wasn't a model call.
+    role: PipelineRole | None = None
+    # HTTP status of the provider error, when it had one.
+    http_status: int | None = None
+    # The provider's finish reason when the model's output couldn't be parsed;
+    # "length" means it was cut off at the token limit.
+    finish_reason: str | None = None
+    # Characters of the input the failing call was given (the conversation so
+    # far, or the trace being judged), when known.
+    input_chars: int | None = None
+
+
+class RoleTimingApi(BaseModel):
+    """Wall-clock time of one role's model calls across a batch. A judge call
+    includes its retries; agent and synthetic-user calls are timed one by one,
+    retried attempts included."""
+
+    calls: int
+    total_ms: int
+    p50_ms: int
+    p95_ms: int
 
 
 class PipelineBatchCompletedEvent(BaseModel):
@@ -361,6 +392,11 @@ class PipelineBatchCompletedEvent(BaseModel):
     # Actual drive spend for the batch, including failed cases and retried
     # attempts whose chains were discarded — not just surviving conversations.
     total_cost: float
+    # Call timing per role that made calls in this batch.
+    timing: dict[PipelineRole, RoleTimingApi] = Field(default_factory=dict)
+    # Assistant turns across the conversations that completed (one per run on
+    # the single-turn stream, 0 on the re-judge stream).
+    total_turns: int = 0
 
 
 class PipelineBatchAbortedEvent(BaseModel):
@@ -508,3 +544,5 @@ class GroundingFailedEvent(BaseModel):
     type: Literal["grounding_failed"] = "grounding_failed"
     code: Literal["openenv_unreachable", "grounding_error", "internal_error"]
     message: str
+    # Class name of the exception behind the failure.
+    error_type: str | None = None

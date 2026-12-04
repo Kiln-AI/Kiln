@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from typing import Any, ClassVar
 from unittest.mock import patch
 
@@ -195,6 +196,37 @@ def _frames(response_text: str) -> list[Any]:
 
 
 class TestGroundCasesRoute:
+    def test_a_drop_is_logged_by_reason_with_its_detail_at_debug(
+        self, client, project_task_server, caplog
+    ):
+        _project, _task, server = project_task_server
+        fake = _fake_ground_cases(
+            [
+                CaseGrounded(1, _dropped()),
+                GroundingFinished(
+                    grounded=0, dropped=1, usage=Usage(), usage_complete=True
+                ),
+            ],
+            [],
+        )
+        with (
+            patch(f"{SERVICE}.ground_cases", new=fake),
+            caplog.at_level(logging.DEBUG, logger=SERVICE),
+        ):
+            client.post(GROUND_URL, json=_request(server))
+
+        by_level = {
+            level: [r.getMessage() for r in caplog.records if r.levelno == level]
+            for level in (logging.INFO, logging.DEBUG)
+        }
+        assert by_level[logging.INFO] == [
+            "Grounding dropped case 1 (scenario 4), drop_reason=no_fit"
+        ]
+        # The scenario's text never reaches the INFO line; the detail is DEBUG.
+        assert by_level[logging.DEBUG] == [
+            "Grounding drop detail for case 1: No ticket is assigned to a support lead."
+        ]
+
     def test_frames_for_grounded_and_dropped_cases(self, client, project_task_server):
         _project, _task, server = project_task_server
         calls: list[dict[str, Any]] = []
@@ -303,6 +335,7 @@ class TestGroundCasesRoute:
             "type": "grounding_failed",
             "code": "grounding_error",
             "message": "provider down",
+            "error_type": "RuntimeError",
         }
 
     @pytest.mark.parametrize(

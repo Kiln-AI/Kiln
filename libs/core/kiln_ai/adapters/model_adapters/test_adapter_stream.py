@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,6 +18,7 @@ from litellm.types.utils import Message as LiteLLMMessage
 from kiln_ai.adapters.chat import ChatFormatter
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
+    choice_finish_reason,
     raise_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.stream_events import (
@@ -979,3 +981,18 @@ class TestFindToolName:
             function=Function(name=None, arguments="{}"),
         )
         assert _find_tool_name([tc], "call_1") == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        (None, None),
+        ({"finish_reason": "length"}, "length"),
+        ({"finish_reason": None}, None),
+        (SimpleNamespace(finish_reason="stop"), "stop"),
+        (SimpleNamespace(finish_reason=""), None),
+        (SimpleNamespace(), None),
+    ],
+)
+def test_choice_finish_reason(choice, expected):
+    assert choice_finish_reason(choice) == expected
