@@ -168,6 +168,7 @@ def burn(usd_per_hour: float) -> str:
 
 RESULTS_START = "Start"
 RESULTS_CONFIRMED = "Best Confirmed"
+REVIEWED_BEST = "Reviewed fix (uncertain val gain)"
 RESULTS_UNCONFIRMED = "Best Unconfirmed"
 STARTING_POINT = "starting point"
 NO_PROMOTION_YET = "no promotion yet"
@@ -614,6 +615,8 @@ CAPPED = Verdict(
 ABANDONED = _same("Stopped: abandoned", "error", "✗")
 CUT_OFF = _same("Cut off: tuning ended", "error", "✗")
 PROMOTED = _same("Promoted · now Best Confirmed", "promoted", "◆")
+REVIEWED_FIX = _same("Promoted after review · val gain inconclusive", "promoted", "◆")
+FIX_DEFERRED = _same("Deferred · val gain inconclusive", "warning", "○")
 # The gate had no winner: no candidate beat the incumbent on val.
 REJECTED = _same("Rejected at val", "error", "✗")
 NOT_SELECTED_GLYPH = "○"

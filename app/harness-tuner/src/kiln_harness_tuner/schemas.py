@@ -17,6 +17,7 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationError,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -255,13 +256,9 @@ class FixWork(BaseModel):
     #   still opens its own experiment record, marked `reused rc:` so the
     #   `lever_attempts` count does not take it as a second attempt.
     existing_rc_id: str | None = None
-    # The eval-input ids (train lane) this fix is built to flip —
-    #   the baseline's failing items whose traces the hypothesis explains.
-    #   Non-empty → they lead the arm's measurement queue
-    #   (`kiln_harness_tuner.measure`), and the `targets` stop rule ends the
-    #   arm NOT LANDED after its first chunk when any of them still fails — the rest
-    #   of the split is never judged. Empty → no named block. Never test/val
-    #   ids.
+    # Predicted fixes on train. These lead the queue and are graded even
+    # when an arm stops early. An explicit `targets` stop rule requires
+    # every named item to pass.
     target_items: list[str] = []
     # The eval-input ids (train lane) the parent PASSES and this change
     #   could break: the plan's risk prediction. They change no queue and no
@@ -814,6 +811,13 @@ class RepeatRow(BaseModel):
     #   the repeat; rating, the mean of the raw values. Never sign-normalized.
     stored_score: float | None = None
     repeat_score: float | None = None
+
+    @computed_field
+    @property
+    def net_improved_items(self) -> int:
+        """Balance of better and worse items on this repeat. For ratings,
+        the score means also account for how far each item moved."""
+        return self.improved - self.worsened
 
 
 class RepeatResult(BaseModel):
@@ -1934,6 +1938,20 @@ class RegressedIssue(BaseModel):
     note: str | None = None
 
 
+class TrainFixEvidence(BaseModel):
+    """A predicted fix measured on the primary train score against the incumbent."""
+
+    baseline_rc_id: str
+    eval_id: str
+    score_key: str
+    delta: float
+    n_items: int
+    named_fixes: int
+    fixed: int
+    risks_held: int
+    other_breaks: int
+
+
 class PromotionDecision(BaseModel):
     """promote_best — shape limits writes to the baseline + `val` records and
     metric-free issue regression flags."""
@@ -1944,6 +1962,10 @@ class PromotionDecision(BaseModel):
     #   stats record, the loop's sole val-metrics memory (the `baseline`
     #   record is metric-free). No
     #   loser notes, no issue feedback
+    rejected_fix_rc_ids: list[
+        str
+    ] = []  # substantive reviewer vetoes on train-supported fixes
+    guidance_allows_tie_rc_ids: list[str] = []
     regressed_issues: list[RegressedIssue] = []
     # code performs the writes: closed issue → reopened; open issue →
     #   repro line only. One bit + provenance per issue, never numbers
@@ -1956,12 +1978,13 @@ class PromotionDecision(BaseModel):
     #   candidates `— HELD (constraint <id>)` instead of `— REJECTED AT VAL`:
     #   they were not judged on their numbers, and the planner may resubmit
     #   them unchanged once the constraint is answered.
+    # `reviewed_fix`: a reviewer accepted a train-supported, uncertain val gain.
     # Set by code only. `evidence`: val shows that the winner is better.
     #   `design`: val shows a tie, and the winner's technique document says
     #   `Keep it.` (`kiln_harness_tuner.tie`); `technique_id` then names that
     #   document. Code sets a decision that an agent returns back to
     #   `evidence`: no agent promotes on a tie.
-    grounds: Literal["evidence", "design"] = "evidence"
+    grounds: Literal["evidence", "design", "reviewed_fix"] = "evidence"
     technique_id: str | None = None
 
 
@@ -2013,6 +2036,7 @@ class ItemOutcome(BaseModel):
     #   fix check (`kiln_harness_tuner.predictions`). None when nothing was
     #   judged.
     prediction: PredictionGrade | None = None
+    train_fix: TrainFixEvidence | None = None
     # `kiln_harness_tuner.reference_check`: what the measured run config
     #   names and does not attach — a skill, or a tool the parent attached.
     #   Empty when the check found nothing or did not run.
@@ -2820,6 +2844,7 @@ class TieCheck(BaseModel):
     stance: Literal["keep", "must_move", "depends"] | None = None
     note: str = ""
     blocked: str = ""
+    blocked_on: str | None = None  # stable owner constraint id, when available
     gain_unverified: str | None = None
     not_worse: bool | None = None
     reasons: list[str] = []
@@ -2844,6 +2869,7 @@ class CandidateValTable(BaseModel):
     evaluation_target: list[EvalTarget] = []
     per_eval: list[PerEvalResult]
     policy_hypotheses: list[PolicyHypothesis] = []
+    reviewable_fix: TrainFixEvidence | None = None
     errors: list[ErrorInfo] = []
     ineligible: bool = False
     # (eval, score) pairs the gate could not compare and left
@@ -2959,6 +2985,9 @@ class WaveStatus(BaseModel):
     # coverage under the floor, an incomplete speed or cost pass): neither
     # promoted nor rejected, they stay pooled. Never a rejection.
     pooled: list[str] = []
+    deferred_fixes: dict[
+        str, str
+    ] = {}  # candidate rc to the incumbent it was compared with
     # The rc ids that code rejected at this gate because their val evidence
     # had holes at `HOLED_GATE_LIMIT` gates of the run (the `val incomplete`
     # reason). Code stamps them `— REJECTED AT VAL` before the decision, so

@@ -158,6 +158,7 @@ async def test_better_and_worse_follow_the_scores_good_direction():
     (row,) = (await _run(ctx, _item())).repeat.rows
     assert (row.changed, row.improved, row.worsened) == (1, 0, 1)
     assert row.direction == "lower_is_better"
+    assert row.net_improved_items == -1
 
 
 async def test_a_rating_score_changes_by_value():
@@ -485,6 +486,7 @@ async def test_the_next_planner_gets_the_rows_and_the_noise_inputs_stay():
     )
     # A repeat is not the noise check: it sets neither `train_noise` nor the
     # flip rate of the stop rules.
+    assert second.model_dump()["train_repeats"][0]["net_improved_items"] == 0
     assert second.train_noise == []
     assert second.default_stop_rules == first.default_stop_rules
     # No experiment record, no promotion.

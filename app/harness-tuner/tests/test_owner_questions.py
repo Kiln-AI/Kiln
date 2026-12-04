@@ -294,6 +294,7 @@ async def test_an_other_answer_reaches_the_planner_in_the_owners_words():
 
 async def test_a_question_left_for_later_takes_its_default():
     ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = False
     ctx.ask_owner = FakeOwner(None, reason=LEFT_FOR_LATER)
     await run_once(ctx, question())
     (plan_input,) = ctx.dispatch.calls_to("batch_plan")
@@ -328,8 +329,10 @@ async def test_a_run_asks_at_most_the_limit():
 # ---- the step, with no display that asks ----
 
 
-async def test_a_run_that_cannot_ask_records_the_question_and_goes_on():
+@pytest.mark.parametrize("infer", [True, False])
+async def test_a_run_that_cannot_ask_records_the_question_and_goes_on(infer):
     ctx = reviewing_ctx()
+    ctx.use_train_labels_for_open_questions = infer
     assert ctx.ask_owner is None
     await run_once(ctx, question())
     (memory,) = owner_memories(ctx.kiln)
@@ -340,11 +343,16 @@ async def test_a_run_that_cannot_ask_records_the_question_and_goes_on():
     ]
     (event,) = events(ctx, "owner_questions")
     assert not event["status"].asked
-    assert event["status"].reason == NO_DISPLAY
-    # The report lists it, with the default and how to answer it.
+    assert plan_input.use_train_labels_for_open_questions is infer
+    if infer:
+        assert "infers unresolved rules" in event["status"].reason
+    else:
+        assert event["status"].reason == NO_DISPLAY
+    # The report lists the fallback and how to supply an owner answer.
     text = report_of(ctx)
     assert text.startswith(OWNER_QUESTIONS_HEADING)
-    assert "No answer. The run took the default: **Leave both texts as they" in text
+    expected = "Conservative fallback" if infer else "The run took the default"
+    assert f"No answer. {expected}: **Leave both texts as they" in text
     assert "remove `OPEN: ` from its overview" in text
 
 
@@ -370,7 +378,7 @@ async def test_train_label_permission_keeps_unanswered_questions_open_and_respec
     rerun = reviewing_ctx(kiln=ctx.kiln)
     await run_once(rerun)
     (new_plan,) = rerun.dispatch.calls_to("batch_plan")
-    assert not new_plan.use_train_labels_for_open_questions
+    assert new_plan.use_train_labels_for_open_questions
     assert [q.question for q in new_plan.open_owner_questions] == [other.question]
     assert [q.answer for q in new_plan.owner_answers] == [
         "Leave both texts as they are"

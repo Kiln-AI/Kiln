@@ -438,6 +438,10 @@ class RunStatusTracker:
                 f"blocked: winner {winner_rc_id} ineligible — {summary}"
             )
 
+    def _on_fix_deferred(self, rc_id: str, baseline_rc_id: str, **_: object) -> None:
+        if self._status.waves:
+            self._status.waves[-1].deferred_fixes[rc_id] = baseline_rc_id
+
     def _on_rejection_recorded(
         self, rc_id: object = None, reason: object = None, **_: object
     ) -> None:

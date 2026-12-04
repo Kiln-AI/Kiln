@@ -201,8 +201,12 @@ class _AppRun:
                 args,
                 display=self._display,
                 on_started=self.run.started,
-                # With `--no-interaction` the run never waits for a person.
-                ask_owner=None if args.no_interaction else self.owner,
+                ask_owner=(
+                    self.owner
+                    if not args.no_interaction
+                    and not args.use_train_labels_for_open_questions
+                    else None
+                ),
             )
         )
 
@@ -267,6 +271,7 @@ class _AppRun:
                 if model.confirmed_rc:
                     rc_id = model.confirmed_rc
                     self.closing.best_confirmed = (model.rc_label(rc_id), rc_id)
+                    self.closing.best_label = model.best_label
                 # The report as the run's display saw it written.
                 self.closing.next_steps = next_steps(model, self.closing.report_path)
             run_dir = cli._RUN_PROGRESS.run_dir

@@ -109,6 +109,7 @@ def candidate_evidence(table: CandidateValTable) -> dict:
             "experiment_memory_id",
             "evaluation_target",
             "policy_hypotheses",
+            "reviewable_fix",
             "ineligible",
             "integrity_checked",
         },
@@ -122,7 +123,8 @@ def candidate_evidence(table: CandidateValTable) -> dict:
             Counter(_integrity_category(flag) for flag in table.integrity_flags)
         ),
         "copy_finding_count": len(table.copy_findings),
-        "unverified": table.unverified is not None,
+        "unverified": table.unverified is not None
+        or bool(table.tie and table.tie.gain_unverified),
         "tie": table.tie.model_dump(include={"technique_id", "stance", "not_worse"})
         if table.tie
         else None,

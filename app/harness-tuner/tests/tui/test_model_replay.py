@@ -66,7 +66,7 @@ async def test_a_quality_run_rejected_at_val(tmp_path):
 
 async def test_a_speed_run_that_promotes(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     model, now = replay(ctx.log.events, "speed")
     every_view(model, now)
     assert model.confirmed_rc == "rc_cand"

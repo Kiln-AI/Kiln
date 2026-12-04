@@ -245,21 +245,31 @@ def test_the_app_runs_the_start_and_the_run_then_prints_the_closing_block(
     # The run ran on its own thread, on the app's display.
     assert isinstance(loop.sink, TuiSink)
     assert loop.thread is not threading.main_thread()
-    # The run can ask the owner through the app.
-    assert isinstance(loop.ask_owner, AppOwnerAsker)
+    assert loop.ask_owner is None
     assert takeover.settled == [log_path(loop.run_dir)]
 
 
-def test_the_closing_block_names_best_confirmed(monkeypatch, capsys, tmp_path):
+@pytest.mark.parametrize(
+    "grounds, label",
+    [
+        ("evidence", "Best Confirmed"),
+        ("reviewed_fix", "Reviewed fix (uncertain val gain)"),
+    ],
+)
+def test_the_closing_block_names_the_grounds(
+    monkeypatch, capsys, tmp_path, grounds, label
+):
     run = Run().standard_start()
     run.wave_start(1, fix("w1-1", "e1"))
     run.success("w1-1", "rc_a", row("e1", 0.6, 0.7))
-    run.gate(1, table("rc_a", val_row("e1", 0.62, 0.70)), winner="rc_a")
+    run.gate(
+        1, table("rc_a", val_row("e1", 0.62, 0.70)), winner="rc_a", grounds=grounds
+    )
     loop = FakeLoop(run_dir_of(tmp_path), events=run.events)
     code, _ = run_with(monkeypatch, FakeStart(), loop, close_on_done)
     assert code == 0
     out = capsys.readouterr().out
-    assert "Best Confirmed: w1-1 (rc_a)\n" in out
+    assert f"{label}: w1-1 (rc_a)\n" in out
     # The compare link holds the starting point and Best Confirmed only.
     compare = (
         "http://localhost:8757/specs/424242975950/424242783061/compare"
@@ -528,10 +538,21 @@ def test_a_guided_start_answered_in_the_app_goes_on_to_the_run(
     assert "run finished" in capsys.readouterr().out
 
 
+def test_ask_owner_connects_the_run_to_the_dialog(monkeypatch, tmp_path):
+    loop = FakeLoop(run_dir_of(tmp_path))
+    code, _ = run_with(
+        monkeypatch, FakeStart(), loop, close_on_done, argv=[*ARGS, "--ask-owner"]
+    )
+    assert code == 0
+    assert isinstance(loop.ask_owner, AppOwnerAsker)
+
+
 def test_with_no_interaction_the_start_asks_nothing(monkeypatch, tmp_path):
     start = FakeStart()
     loop = FakeLoop(run_dir_of(tmp_path))
-    code, _ = run_with(monkeypatch, start, loop, argv=[*ARGS, "--no-interaction"])
+    code, _ = run_with(
+        monkeypatch, start, loop, argv=[*ARGS, "--ask-owner", "--no-interaction"]
+    )
     assert code == 0
     assert start.kwargs["terminal"].interactive is False
     # The run never waits for a person: it asks the owner nothing.

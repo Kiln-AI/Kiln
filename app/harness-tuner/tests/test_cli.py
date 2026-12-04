@@ -421,7 +421,12 @@ def test_the_baseline_audit_and_review_are_on_unless_turned_off(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "flags,on", [([], False), (["--use-train-labels-for-open-questions"], True)]
+    "flags,on",
+    [
+        ([], True),
+        (["--use-train-labels-for-open-questions"], True),
+        (["--ask-owner"], False),
+    ],
 )
 def test_train_label_permission_reaches_run_context(monkeypatch, flags, on):
     seen = []

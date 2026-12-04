@@ -399,7 +399,7 @@ async def draw_queue(
         # The split on disk, plus any row the server stored on train (a
         # row is the server's word that the item is in the split).
         universe = (_train_ids(ctx, eval_id) or set()) | set(scored)
-        named_here = [i for i in named if i in universe]
+        named_here = [i for i in dict.fromkeys(named) if i in universe]
         rng = random.Random(f"{seed}:{eval_id}")
         groups = {
             FAIL: sorted(i for i in universe if scored.get(i) is False),

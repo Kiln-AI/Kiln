@@ -414,7 +414,7 @@ async def test_a_multi_turn_cost_run_times_and_promotes_through_eval_jobs(
     kiln.drive_handler = drive
     kiln.run_handler = None
 
-    assert await orchestrate(ctx, "cheaper", timeout_mins=180) == "done"
+    assert await orchestrate(ctx, "", timeout_mins=180) == "done"
 
     assert not kiln.run_posts
     driven = {(rc, split) for rc, _item, split in kiln.job_drives}

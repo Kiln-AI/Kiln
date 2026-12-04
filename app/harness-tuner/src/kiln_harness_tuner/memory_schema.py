@@ -870,6 +870,7 @@ IDEA_FAILURE_STATES = frozenset(
 # overview still reads success-shaped and a memory-first planner re-promotes
 # it). Matched at the end so a second gate pass can't double-stamp.
 _PROMOTED_STAMP_RE = re.compile(r"\s+— PROMOTED \d{2}-\d{2}$")
+_INCONCLUSIVE_STAMP_RE = re.compile(r"\s+— INCONCLUSIVE \(\S+ vs \S+\)$")
 _REJECTED_STAMP_RE = re.compile(r"\s+— REJECTED AT VAL \d{2}-\d{2}$")
 # The third stamp: the gate did not judge the candidate on its
 # numbers — it escalated on an OPEN constraint. `REJECTED AT VAL` would make
@@ -930,6 +931,10 @@ def promoted_stamp(date: str) -> str:
     return f" — PROMOTED {date}"
 
 
+def inconclusive_stamp(candidate_rc_id: str, baseline_rc_id: str) -> str:
+    return f" — INCONCLUSIVE ({candidate_rc_id} vs {baseline_rc_id})"
+
+
 def rejected_stamp(date: str) -> str:
     return f" — REJECTED AT VAL {date}"
 
@@ -977,6 +982,7 @@ def _strip_stamps(overview: str) -> str:
     while True:
         stripped = _PROMOTED_STAMP_RE.sub("", overview)
         stripped = _REJECTED_STAMP_RE.sub("", stripped)
+        stripped = _INCONCLUSIVE_STAMP_RE.sub("", stripped)
         stripped = _HELD_STAMP_RE.sub("", stripped)
         if stripped == overview:
             return overview
@@ -1002,6 +1008,7 @@ def is_stamped(overview: str) -> bool:
     return (
         is_promoted(overview)
         or is_rejected_at_val(overview)
+        or _INCONCLUSIVE_STAMP_RE.search(overview) is not None
         or held_constraint(overview) is not None
     )
 
@@ -1120,7 +1127,7 @@ def held_note(date: str, constraint_id: str) -> str:
     return (
         f"{HELD_LINE_PREFIX}{date} on OPEN constraint {constraint_id} — not judged "
         "on its numbers; resubmit this rc unchanged (existing_rc_id) once answered."
-        " An opt-in run may also reconsider an unanswered policy with sufficient new train evidence."
+        " A run using train labels may also reconsider an unanswered policy with sufficient new train evidence."
     )
 
 
@@ -1571,7 +1578,7 @@ class ExperimentView:
 
     @property
     def stamped(self) -> bool:
-        return self.promoted or self.rejected_at_val or self.held_on is not None
+        return is_stamped(self.overview)
 
     @property
     def lever(self) -> str | None:

@@ -344,15 +344,8 @@ def assess(
     if objective != "quality":
         return warnings, None
     driving = [r for r in rows if r.promotion_driving]
-    tail = (
-        "The one-candidate val gate promotes on a significant val win"
-        f" (p < {alpha:g}). Without one, every wave is paid for and no"
-        " candidate can be promoted on that evidence.\n"
-    )
-    override = (
-        " Or pass --allow-underpowered to run anyway: the promotion agent then"
-        " weighs nominal val wins."
-    )
+    tail = f"The significance route to promotion needs p < {alpha:g}.\n"
+    override = " Or pass --allow-underpowered to run with the ordinary promotion rules."
     floors = f"{binary_floor(alpha)} for pass/fail, {rating_floor(alpha)} for ratings"
     if not driving:
         return warnings, (

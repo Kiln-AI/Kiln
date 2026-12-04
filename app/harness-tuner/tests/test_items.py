@@ -22,6 +22,7 @@ from kiln_harness_tuner.schemas import (
     BaselineRef,
     ErrorInfo,
     RcBuildResult,
+    StopRule,
     Usage,
 )
 
@@ -1029,8 +1030,7 @@ async def test_call_with_retries_adds_the_ladder_spend_to_the_breaker():
     assert info.value.usage.tokens == 3
 
 
-# ---- named targets gate the train run (through the engine:
-# ---- the named items are the queue's first block)
+# ---- named targets and their optional stop rule ----
 
 
 def _targeted_fix(targets):
@@ -1086,9 +1086,9 @@ async def test_trial_not_landed_skips_the_train_run_and_stamps_the_memory():
         "create_experiment_rc", ok(RcBuildResult(rc_id="rc_new", build_notes="built"))
     )
 
-    outcome = await execute_plan_item(
-        ctx, _targeted_fix(["item_1"]), BASELINE, ["rc_base"], 1
-    )
+    item = _targeted_fix(["item_1"])
+    item.work.stop_rules = [StopRule(kind="targets")]
+    outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "not_landed" and outcome.rc_id == "rc_new"
     assert outcome.measurement is not None

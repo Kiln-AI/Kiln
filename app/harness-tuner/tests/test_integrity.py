@@ -508,7 +508,7 @@ async def test_no_promotion_is_applied_without_the_checks(monkeypatch, tmp_path,
         ctx = _gate_ctx(BASE_PROMPT, gate_agent="auto" if auto else "always")
         if not auto:
             ctx.dispatch.queue("promote_best", decision("rc_cand", "+9% on val"))
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert "rc_rc_cand" not in ctx.kiln.memories["mem_baseline"]["tags"]
     (blocked,) = [f for k, f in ctx.log.events if k == "promotion_blocked"]
     assert blocked["reasons"] == ["integrity checks did not run on the winner"]

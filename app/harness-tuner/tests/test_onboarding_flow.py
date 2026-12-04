@@ -85,6 +85,7 @@ DEFAULT_SUMMARY = (
     "  Improve      Quality\n"
     "  Models       keep the task's model (llama-v3p1-8b-instruct on Fireworks AI)\n"
     "  Guidance     none\n"
+    "  Open policy  Infer unresolved rules from consistent train labels\n"
     "  Agents       Claude Code (claude -p) · opus\n"
     "  Limits       $50.00 on the task's model calls · about 12 hours\n"
     "  Advanced     defaults\n"
@@ -259,6 +260,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "  Improve      Speed\n"
         "  Models       any model Kiln offers\n"
         '  Guidance     "Keep the output format."\n'
+        "  Open policy  Infer unresolved rules from consistent train labels\n"
         "  Agents       Codex (codex exec) · gpt-6.1-sol\n"
         "  Limits       $20.00 on the task's model calls · about 90 minutes\n"
         "  Advanced     defaults\n"
@@ -271,6 +273,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
         "    --objective speed \\\n"
         "    --models any \\\n"
         "    --no-restrictions \\\n"
+        "    --use-train-labels-for-open-questions \\\n"
         "    --guidance 'Keep the output format.' \\\n"
         "    --agent-cli 'codex exec -m gpt-6.1-sol' \\\n"
         "    --budget-usd 20 --timeout-mins 90 \\\n"

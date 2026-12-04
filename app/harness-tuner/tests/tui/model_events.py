@@ -494,6 +494,7 @@ class Run:
         winner: str | None,
         blocked: dict[str, list[str]] | None = None,
         blocked_on: str | None = None,
+        grounds: Literal["evidence", "design", "reviewed_fix"] = "evidence",
         end: bool = True,
     ) -> Run:
         self.emit(
@@ -520,6 +521,7 @@ class Run:
             winner_experiment_memory_id=None,
             rationale="the numbers",
             blocked_on=blocked_on,
+            grounds=grounds,
         )
         self.emit(
             "promotion", winner_rc_id=winner, rationale="the numbers", decision=decision

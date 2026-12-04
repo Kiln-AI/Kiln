@@ -438,7 +438,7 @@ def key_lines(model: RunModel) -> tuple[Line, Line, Line]:
     if model.confirmed_rc:
         confirmed: Line = (
             Span(words.SWATCH),
-            Span(f" {words.RESULTS_CONFIRMED}"),
+            Span(f" {model.best_label}"),
             Span(" · val · ", "muted"),
             Span(model.rc_label(model.confirmed_rc)),
         )

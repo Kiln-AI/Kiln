@@ -158,6 +158,27 @@ def test_a_promotion_is_confirmed_only_when_the_gate_ends_unblocked():
     assert run.card("w1-2").steps[-1] == ("gate", "warned")
 
 
+def test_reviewed_fix_and_deferred_fix_cards_state_the_uncertainty():
+    run = Run().standard_start()
+    run.wave_start(1, fix("w1-1", "e1"), fix("w1-2", "e1"))
+    for item, rc in [("w1-1", "rc_a"), ("w1-2", "rc_b")]:
+        run.success(item, rc, row("e1", 0.6, 0.7))
+    run.gate(
+        1,
+        table("rc_a", val_row("e1", 0.62, 0.65)),
+        table("rc_b", val_row("e1", 0.62, 0.64)),
+        winner="rc_a",
+        grounds="reviewed_fix",
+        end=False,
+    )
+    run.emit("fix_deferred", rc_id="rc_b", baseline_rc_id=START_RC)
+    run.gate_end(1)
+    assert "Reviewed fix (uncertain val gain)" in plain(run.model.results().key[1])
+    assert "Promoted after review · val gain inconclusive" in run.line5("w1-1")
+    assert "Deferred · val gain inconclusive" in run.line5("w1-2")
+    assert "rc_b" not in run.model.rejected
+
+
 def test_a_blocked_winner_is_not_best_confirmed():
     run = promoted_run(blocked=True)
     run.gate_end(1)

@@ -58,6 +58,7 @@ from kiln_harness_tuner.memory_schema import (
     ISSUE_OVERVIEW_LEAD,
     ISSUE_TERMINAL_STATES,
     MERGE_TECHNIQUE,
+    OPEN_UNKNOWN_PREFIX,
     OVERVIEW_MAX_CHARS,
     OWNER_QUESTION_TAG,
     PROBE_TAG,
@@ -103,6 +104,7 @@ from kiln_harness_tuner.memory_schema import (
     head_value,
     held_note,
     held_stamp,
+    inconclusive_stamp,
     is_experiment_head_line,
     is_promoted,
     is_rejected_at_val,
@@ -1566,6 +1568,25 @@ class MemoryWriter:
             },
         )
 
+    async def stamp_inconclusive(
+        self, exp_mem_id: str, candidate_rc_id: str, baseline_rc_id: str
+    ) -> None:
+        record = await self._get_experiment(exp_mem_id)
+        stamp = inconclusive_stamp(candidate_rc_id, baseline_rc_id)
+        if record.overview.endswith(stamp):
+            return
+        self._require_stampable(record, "record an inconclusive comparison")
+        await self._patch(
+            exp_mem_id, {"overview": _fit_stateful("", record.overview, stamp)}
+        )
+
+    async def already_inconclusive(
+        self, candidate_rc_id: str, baseline_rc_id: str
+    ) -> bool:
+        stamp = inconclusive_stamp(candidate_rc_id, baseline_rc_id)
+        records = await self._list(self.task_scope, [RecordKind.EXPERIMENT.value])
+        return any(record.overview.endswith(stamp) for record in records)
+
     async def stamp_rejected(self, exp_mem_id: str) -> None:
         """The loser's twin of stamp_promoted: every candidate a
         PromotionDecision compared but passed over — the zero-winner case
@@ -2184,6 +2205,10 @@ class MemoryWriter:
         )
 
     # ---- open unknowns ----
+
+    async def open_project_constraints(self) -> list[MemorySummary]:
+        records = await self._list("project", [RecordKind.CONSTRAINT.value])
+        return [row for row in records if row.overview.startswith(OPEN_UNKNOWN_PREFIX)]
 
     async def write_open_unknowns(self, questions: Iterable[OpenUnknown]) -> list[str]:
         """POST-vs-PATCH rule: match existing `OPEN:` records by

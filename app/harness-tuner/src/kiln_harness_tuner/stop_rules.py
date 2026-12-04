@@ -157,13 +157,11 @@ def default_stop_rules(
     *,
     full: bool = False,
     residual: bool = False,
-    targets: bool = False,
     noise_rate: float | None = None,
 ) -> list[StopRule]:
     """Code's rules, per objective. `full`: the queue covers the whole
-    targeted split (an arm), so the futility bound applies. `residual`,
-    `targets`: the arm's discriminating block, or its named items, are a
-    gate. `noise_rate`: the run's measured noise flip rate (`--noise-check`),
+    targeted split (an arm), so the futility bound applies. `residual`
+    uses the arm's discriminating block as an early gate. `noise_rate`: the run's measured noise flip rate (`--noise-check`),
     the p0 of the `guard_losses` rule and of the guard half of `residual`.
 
     Under speed and cost the quality rule is `guard_losses`
@@ -189,9 +187,7 @@ def default_stop_rules(
         )
     )
     rules = [StopRule(kind="invalid_output_rate", threshold=0.0, min_n=1), quality]
-    if targets:
-        rules.append(StopRule(kind="targets"))
-    elif residual and not efficiency:
+    if residual and not efficiency:
         rules.append(
             StopRule(
                 kind="residual",

@@ -1399,7 +1399,7 @@ def render_owner_questions_appendix(status: RunStatus) -> str:
         " this task reads the answers. An answer is the owner's policy: each"
         " planner of the run got it next to the guidance.",
         (
-            "For unanswered policy questions, the owner allowed experiments based on"
+            "For unanswered policy questions, the run could test rules inferred from"
             " consistent train labels. The default applies when the evidence is mixed"
             " or insufficient. An experiment does not answer the question."
             if owner.use_train_labels_for_open_questions
@@ -1596,6 +1596,10 @@ def render_fallback_report(status: RunStatus) -> str:
             )
         if wave.promotion_skipped:  # Hard-fail noted in the report
             lines.append(f"- promotion skipped: {wave.promotion_skipped}")
+        for candidate, incumbent in wave.deferred_fixes.items():
+            lines.append(
+                f"- Inconclusive against {incumbent}. Reconsider {candidate} after the baseline changes."
+            )
         if wave.pooled:
             lines.append(
                 "- not judged, val evidence incomplete (stays pooled): "

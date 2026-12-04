@@ -34,9 +34,8 @@ it, and breaks none that passed:
 **A miss is a flag, not a verdict.** A prediction sets the caution, never
 the verdict (`items._execute_plan_item`). The grade and the check change no
 stop rule and no part of `successful`. The stop rules that end an arm are
-in `stop_rules`: `targets` ends an arm whose named item still fails after
-the first chunk, and `residual` ends an arm whose discriminating block
-fails. This module adds the record of what the items did. The lines go on
+in `stop_rules`: an explicit `targets` rule ends an arm when a named item
+still fails, and `residual` ends an arm whose discriminating block fails. This module adds the record of what the items did. The lines go on
 the experiment record, the grade goes to the analyzer
 (`AnalysisInput.prediction`), to the next planner
 (`BatchPlanInput.graded_predictions`) and to the report.
@@ -51,8 +50,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from kiln_harness_tuner.estimate import Judged
-from kiln_harness_tuner.schemas import GradedItem, PredictionGrade, StopRule
+from kiln_harness_tuner.schemas import (
+    AnalysisBundle,
+    GradedItem,
+    PredictionGrade,
+    StopRule,
+    TrainFixEvidence,
+)
 from kiln_harness_tuner.stop_rules import RESIDUAL_MIN_FIXED_SHARE, guard_breaks
+from kiln_harness_tuner.thin_evidence import MIN_DIFFERING_ITEMS
 
 # The most item ids one record line names. The grade keeps every id.
 LINE_MAX_IDS = 8
@@ -67,6 +73,57 @@ PREDICTION_LINE_KEYS = (
     OTHER_BREAKS_KEY,
     FIX_CHECK_KEY,
 )
+
+
+def train_fix_evidence(
+    grade: PredictionGrade | None, bundle: AnalysisBundle, baseline_rc_id: str
+) -> TrainFixEvidence | None:
+    """Count predeclared fixes on the first targeted score, which grades the items."""
+    if (
+        not grade
+        or not grade.complete
+        or grade.breaks_clear
+        or not grade.passing_judged
+    ):
+        return None
+    if (
+        bundle.errors
+        or not bundle.per_eval
+        or any(row.coverage != 1 for row in bundle.per_eval)
+    ):
+        return None
+    primary = bundle.per_eval[0]
+    if (
+        primary.baseline_rc_id != baseline_rc_id
+        or primary.compared_to != "parent"
+        or primary.delta <= 0
+    ):
+        return None
+    if any(
+        item.result not in ("fixed", "still_failing", "held") for item in grade.items
+    ):
+        return None
+    named = [
+        item
+        for item in grade.items
+        if item.role == "fix" and item.eval_id == primary.eval_id
+    ]
+    fixed_ids = {item.item_id for item in named if item.result == "fixed"}
+    if len(fixed_ids) < MIN_DIFFERING_ITEMS:
+        return None
+    return TrainFixEvidence(
+        baseline_rc_id=baseline_rc_id,
+        eval_id=primary.eval_id,
+        score_key=primary.score_key,
+        delta=primary.delta,
+        n_items=primary.n_items,
+        named_fixes=len({item.item_id for item in named}),
+        fixed=len(fixed_ids),
+        risks_held=len(
+            {item.item_id for item in grade.items if item.role == "at_risk"}
+        ),
+        other_breaks=grade.broke,
+    )
 
 
 def _unique(ids: Iterable[str]) -> list[str]:

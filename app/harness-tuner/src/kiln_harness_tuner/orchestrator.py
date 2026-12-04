@@ -112,6 +112,7 @@ from kiln_harness_tuner.latency import (
     timed_drives,
 )
 from kiln_harness_tuner.memory import (
+    MemoryListShapeError,
     MemoryRecord,
     MemoryRecordNotFoundError,
     MemoryWriter,
@@ -240,7 +241,9 @@ from kiln_harness_tuner.sub_agents import (
     wrapped_tool_lock_refusal,
 )
 from kiln_harness_tuner.thin_evidence import (
+    MIN_DIFFERING_ITEMS,
     TargetEvidence,
+    differing_items,
     is_thin,
     target_evidence,
     unverified_reason,
@@ -597,7 +600,7 @@ class Ctx:
     owner_decisions: list[OwnerDecision] = field(default_factory=list)
     unsaved_owner_answer_keys: set[str] = field(default_factory=set)
     owner_questions_rc_id: str | None = None
-    use_train_labels_for_open_questions: bool = False
+    use_train_labels_for_open_questions: bool = True
     policy_train_ids: frozenset[str] = frozenset()
 
     def book_sample_usage(self, usage: MessageUsage) -> None:
@@ -1655,7 +1658,7 @@ async def _run_promotion_gate(
         table.evaluation_target = _evaluation_targets(candidate)
     if _defer_missing_guards(ctx, tables, baseline.rc_id):
         return None
-    await _mark_tie_candidates(ctx, candidates, tables)
+    await _mark_tie_candidates(ctx, candidates, tables, baseline.rc_id)
     # The fill and coverage holes. Read here, before the integrity checks,
     # because a quote block also sets `ineligible`, and a block is a
     # verdict, not a hole.
@@ -1671,7 +1674,10 @@ async def _run_promotion_gate(
         # The thin-evidence marks, before the tables are final. A holed
         # table is never marked: a hole is no evidence, and "unverified" is
         # a verdict on the evidence.
+        for table in tables:
+            _mark_reviewable_fix(table, by_rc[table.rc_id])
         _mark_unverified(ctx, candidates, tables, _val_holes(ctx, tables, fill_holed))
+        write_val_summary(ctx, tables)
         # Final here under quality. Under speed and cost the speed pass and
         # the eligibility marks below change the tables first.
         _emit_val_tables(ctx, baseline.rc_id, tables)
@@ -1707,8 +1713,8 @@ async def _run_promotion_gate(
         )
         # A winner with integrity flags goes to the promotion agent, whose
         # rationale must address them.
-        if rule_decision is not None and not _winner_needs_review(
-            ctx, tables, rule_decision
+        if rule_decision is not None and not await _winner_needs_review(
+            ctx, tables, rule_decision, baseline.rc_id
         ):
             decision = rule_decision
             ctx.log.event("promotion_rule", decision=decision, objective=ctx.objective)
@@ -1735,11 +1741,6 @@ async def _run_promotion_gate(
         and ctx.gate_agent == "auto"
         and not is_efficiency(ctx.objective)
     ):
-        # One candidate is a yes/no question the numbers already
-        # answer — code decides by the written rule (`decide_single_candidate`)
-        # instead of a ~$1, ~18-turn promote session that did the same
-        # arithmetic. The agent is dispatched only when two or more
-        # candidates must be RANKED against each other.
         issues = await ctx.memory.issues_by_eval()
         decision = decide_single_candidate(
             tables[0], issues, _evaluation_targets(candidates[0])
@@ -1765,7 +1766,9 @@ async def _run_promotion_gate(
                 "; ".join(reasons) or "no rows",
             )
             return None
-        if decision is not None and _winner_needs_review(ctx, tables, decision):
+        if decision is not None and await _winner_needs_review(
+            ctx, tables, decision, baseline.rc_id
+        ):
             logger.info(
                 "promotion gate: %s requires review — dispatching promote_best",
                 tables[0].rc_id,
@@ -1801,7 +1804,12 @@ async def _run_promotion_gate(
         # targeted val rows show no win and no loss is not ranked, so no
         # agent promotes on one or two items. When none is left, code
         # decides, and no agent session is paid for.
-        ranked = [t for t in tables if t.unverified is None and not _tie_only(t)]
+        ranked = [
+            t
+            for t in tables
+            if t.unverified is None
+            and (not _tie_only(t) or _tie_needs_owner_review(ctx))
+        ]
         if not ranked:
             decision = unverified_decision(tables)
             ctx.log.event("promotion_rule", decision=decision, unverified=True)
@@ -1881,6 +1889,12 @@ async def _run_promotion_gate(
     # fields, its decision rests on the evidence. Then the gate's last step:
     # with no winner on the evidence, code may promote a candidate on a tie.
     decision.grounds, decision.technique_id = "evidence", None
+    if reviewed is not None and reviewed.reviewable_fix is not None:
+        decision.grounds = "reviewed_fix"
+        decision.rationale = (
+            "Accepted after review of the train fix. The targeted val gain is statistically inconclusive. "
+            + decision.rationale
+        )
     decision = await _settle_tie(ctx, candidates, tables, baseline.rc_id, decision)
     ctx.log.event(
         "promotion",
@@ -1981,7 +1995,10 @@ async def _run_promotion_gate(
 
 
 async def _mark_tie_candidates(
-    ctx: Ctx, candidates: list[GateCandidate], tables: list[CandidateValTable]
+    ctx: Ctx,
+    candidates: list[GateCandidate],
+    tables: list[CandidateValTable],
+    baseline_rc_id: str,
 ) -> None:
     """Put on each candidate's table the technique document that its build
     named and that document's phrase (`ctx.tie_stances`, set at the build).
@@ -2003,14 +2020,19 @@ async def _mark_tie_candidates(
             technique_id=stance.technique_id, stance=stance.stance, note=stance.note
         )
         if stance.keep:
-            table.tie.blocked = (
-                "a provisional policy interpretation needs a gain on val"
-                if table.policy_hypotheses
-                else await _owner_block(ctx, work.issue_memory_id)
-            )
+            if table.policy_hypotheses:
+                table.tie.blocked = (
+                    "a provisional policy interpretation needs a gain on val"
+                )
+            else:
+                table.tie.blocked, table.tie.blocked_on = await _owner_block(
+                    ctx, work.issue_memory_id, baseline_rc_id
+                )
 
 
-async def _owner_block(ctx: Ctx, issue_id: str) -> str:
+async def _owner_block(
+    ctx: Ctx, issue_id: str, baseline_rc_id: str
+) -> tuple[str, str | None]:
     """Why an open owner question stops a promotion on a tie for an arm on
     `issue_id`, or "" (`kiln_harness_tuner.owner_questions`). A tie gives no
     evidence, and a run must not settle the owner's policy without the
@@ -2019,13 +2041,25 @@ async def _owner_block(ctx: Ctx, issue_id: str) -> str:
     An open question blocks when its smell is the smell of the issue (the
     issue's `smell_<id>` tag), and also when it names no smell, because code
     cannot rule out a link. An issue that cannot be read blocks too."""
+    if ctx.owner_questions_rc_id != baseline_rc_id:
+        return "the owner's decisions could not be checked for this baseline", None
+    try:
+        project_holds = await ctx.memory.open_project_constraints()
+    except (KilnError, MemoryListShapeError):
+        return "the project's open constraints could not be checked", None
+    if project_holds:
+        hold = project_holds[0]
+        return (
+            f"an open project constraint needs review ({hold.id}: {hold.overview[:120]})",
+            hold.id,
+        )
     open_questions = [d for d in ctx.owner_decisions if d.status == "open"]
     if not open_questions:
-        return ""
+        return "", None
     try:
         issue = await ctx.memory._get_issue(issue_id)
     except Exception as exc:
-        return f"the issue {issue_id} could not be read ({str(exc)[:120]})"
+        return f"the issue {issue_id} could not be read ({str(exc)[:120]})", None
     smells = {
         t[len(SMELL_TAG_PREFIX) :] for t in issue.tags if t.startswith(SMELL_TAG_PREFIX)
     }
@@ -2034,9 +2068,16 @@ async def _owner_block(ctx: Ctx, issue_id: str) -> str:
             return (
                 f"an owner question is open ({d.memory_id or 'not recorded'}:"
                 f" {d.question.question[:120]}); a tie does not settle the"
-                " owner's policy"
+                " owner's policy",
+                d.memory_id,
             )
-    return ""
+    return "", None
+
+
+def _tie_needs_owner_review(ctx: Ctx) -> bool:
+    return bool(ctx.guidance.strip()) or any(
+        d.status == "answered" for d in ctx.owner_decisions
+    )
 
 
 def _tie_open(ctx: Ctx, table: CandidateValTable) -> bool:
@@ -2120,7 +2161,13 @@ async def _settle_tie(
         or is_efficiency(ctx.objective)
     ):
         return decision
-    keep = [t for t in tables if t.tie is not None and t.tie.stance == "keep"]
+    keep = [
+        t
+        for t in tables
+        if t.tie is not None
+        and t.tie.stance == "keep"
+        and t.rc_id not in decision.rejected_fix_rc_ids
+    ]
     if not keep:
         return decision
     used_up = ctx.tie_promotions >= tie.MAX_TIE_PROMOTIONS
@@ -2134,7 +2181,16 @@ async def _settle_tie(
                 f" tie (the limit is {tie.MAX_TIE_PROMOTIONS})"
             ]
             continue
-        if table.tie.blocked:
+        if (
+            _tie_needs_owner_review(ctx)
+            and not table.tie.blocked
+            and table.rc_id not in decision.guidance_allows_tie_rc_ids
+        ):
+            table.tie.reasons = [
+                "the reviewer did not clear this design tie against the owner's directions"
+            ]
+            continue
+        if table.tie.blocked and table.tie.blocked_on is None:
             table.tie.reasons = [table.tie.blocked]
             continue
         table.tie.reasons = tie.quality_reasons(table, weights, ctx.train_noise)
@@ -2155,6 +2211,8 @@ async def _settle_tie(
     for table in keep:
         assert table.tie is not None
         table.tie.not_worse = not table.tie.reasons
+        if table.tie.not_worse and table.tie.blocked_on:
+            table.tie.reasons.append(table.tie.blocked)
         verdict = "not worse" if table.tie.not_worse else "no tie"
         ctx.log.event(
             "tie_check",
@@ -2169,6 +2227,7 @@ async def _settle_tie(
     # readers and the wave log get the final ones.
     write_val_summary(ctx, tables)
     _emit_val_tables(ctx, baseline_rc_id, tables)
+    passing = [t for t in passing if t.tie is not None and not t.tie.blocked]
     if not passing:
         return decision
     winner = tie.pick_winner(passing, weights)
@@ -2196,6 +2255,7 @@ async def _settle_tie(
             for issue_id in issues.get(r.eval_id, [])
         ],
         grounds="design",
+        rejected_fix_rc_ids=decision.rejected_fix_rc_ids,
         technique_id=winner.tie.technique_id,
     )
     ctx.log.event(
@@ -2239,10 +2299,15 @@ async def _apply_checked(
         reasons += table.integrity_flags
     if (
         table is not None
-        and decision.grounds == "evidence"
+        and decision.grounds != "design"
         and not is_efficiency(ctx.objective)
     ):
-        if not _proven_wins(_targeted_rows(table.per_eval, table.evaluation_target)):
+        if decision.grounds == "reviewed_fix":
+            if table.reviewable_fix is None or decision.blocked_on is not None:
+                reasons.append(
+                    "the proposed fix lacks support for review or has an owner hold"
+                )
+        elif not _proven_wins(_targeted_rows(table.per_eval, table.evaluation_target)):
             reasons.append("no demonstrated gain on a targeted val score")
         if _proven_regressions(table.per_eval):
             reasons.append("a directional val score regressed beyond doubt")
@@ -2280,27 +2345,34 @@ def _policy_review_refusal(
     if not isinstance(item, ExperimentItem):
         return "missing policy experiment"
     targeted = _targeted_rows(table.per_eval, item.evaluation_target)
-    if not _proven_wins(targeted) or _proven_regressions(table.per_eval):
-        return "a provisional policy needs a verified targeted quality gain with no proven regression"
+    if (
+        not _proven_wins(targeted) and table.reviewable_fix is None
+    ) or _proven_regressions(table.per_eval):
+        return "a provisional policy needs a supported targeted quality gain with no proven regression"
     return None
 
 
-def _winner_needs_review(
-    ctx: Ctx, tables: list[CandidateValTable], decision: PromotionDecision
+async def _winner_needs_review(
+    ctx: Ctx,
+    tables: list[CandidateValTable],
+    decision: PromotionDecision,
+    baseline_rc_id: str,
 ) -> bool:
     if not decision.winner_rc_id:
-        return False
-    # A numeric win alone cannot tell whether the built config chose an open policy.
-    return ctx.use_train_labels_for_open_questions or _flagged_winner(tables, decision)
-
-
-def _flagged_winner(
-    tables: list[CandidateValTable], decision: PromotionDecision | None
-) -> bool:
-    if decision is None or decision.winner_rc_id is None:
-        return False
-    table = next((t for t in tables if t.rc_id == decision.winner_rc_id), None)
-    return table is not None and bool(table.integrity_flags)
+        return _tie_needs_owner_review(ctx) and any(_tie_open(ctx, t) for t in tables)
+    if ctx.guidance.strip():
+        return True
+    table = next(t for t in tables if t.rc_id == decision.winner_rc_id)
+    if table.integrity_flags or table.policy_hypotheses or ctx.owner_decisions:
+        return True
+    if ctx.owner_questions_rc_id != baseline_rc_id:
+        return True
+    # A planner can record a policy hold at project scope without a design
+    # review question. A reused candidate can still depend on that hold.
+    try:
+        return bool(await ctx.memory.open_project_constraints())
+    except (KilnError, MemoryListShapeError):
+        return True
 
 
 async def apply_integrity_checks(
@@ -2891,6 +2963,28 @@ def _proven_wins(rows: list[PerEvalResult]) -> list[PerEvalResult]:
     ]
 
 
+def _mark_reviewable_fix(table: CandidateValTable, candidate: GateCandidate) -> None:
+    support = candidate.outcome.train_fix
+    if (
+        support is None
+        or table.ineligible
+        or table.errors
+        or table.skipped
+        or any(r.coverage != 1 or r.delta < 0 for r in table.per_eval)
+    ):
+        return
+    targeted = _targeted_rows(table.per_eval, table.evaluation_target)
+    if not _proven_wins(targeted) and any(
+        row.eval_id == support.eval_id
+        and row.score_key == support.score_key
+        and row.baseline_rc_id == support.baseline_rc_id
+        and row.delta > 0
+        and (differing_items(row) or 0) >= MIN_DIFFERING_ITEMS
+        for row in targeted
+    ):
+        table.reviewable_fix = support
+
+
 def gate_unverified(
     table: CandidateValTable, target_eval_ids: Iterable[EvalTarget | str]
 ) -> str | None:
@@ -2938,7 +3032,6 @@ def _mark_unverified(
         table.unverified = thin
     marked = {t.rc_id: t.unverified for t in tables if t.unverified is not None}
     if marked:
-        write_val_summary(ctx, tables)
         ctx.log.event("gate_unverified", unverified=marked)
 
 
@@ -3020,8 +3113,9 @@ def decide_single_candidate(
     `target_eval_ids` names the evals the experiment set out to move (its
     `evaluation_target`); every other row is a guard. Returns None when the
     rule does NOT decide — the table is ineligible (a fill failed, coverage
-    sits below the floor, no rows), or no targeted row was compared. The caller blocks an ineligible
-    candidate and hands the rest to the promote agent. Otherwise:
+    sits below the floor, no rows), no targeted row was compared, or a
+    train-supported fix needs review of an inconclusive gain. The caller
+    blocks an ineligible candidate and hands the rest to the promote agent.
 
     - any row, target or guard, regressed beyond doubt (CI entirely below
       zero) → no winner, the candidate is rejected at val;
@@ -3034,7 +3128,8 @@ def decide_single_candidate(
       the train win did not replicate on val;
     - at least one targeted row improved beyond doubt (`significant`, or a
       CI entirely above zero) and nothing regressed beyond doubt → promote.
-      A nominal gain alone gives no winner.
+      A nominal gain alone gives no winner. A corroborated train fix on the
+      same score goes to the reviewer.
     - rows that fell nominally (delta < 0, CI straddling zero) become the
       metric-free `regressed_issues` flags via the issue↔eval binding, so a
       FIXED issue that slipped does not keep reading as fixed.
@@ -3099,6 +3194,8 @@ def decide_single_candidate(
             regressed_issues=[],
         )
     if not proven_wins:
+        if table.reviewable_fix is not None:
+            return None
         return PromotionDecision(
             winner_rc_id=None,
             winner_experiment_memory_id=None,
@@ -4824,9 +4921,8 @@ async def _apply_promotion(
     # line instead ("FIXED:" and "still repros" cannot
     # coexist); then the metric-free regression flags for the rest.
     citation = f"{decision.winner_rc_id}, {winner_label}"
-    # On design grounds (a tie) val confirmed no fix, so no issue is closed:
-    # a false `FIXED:` hides an open issue from every later planner.
-    landed = [] if decision.grounds == "design" else _landed_issue_ids(winner)
+    # A tie or an inconclusive val gain leaves the issue open for the next planner.
+    landed = _landed_issue_ids(winner) if decision.grounds == "evidence" else []
     regressed_ids = {r.issue_memory_id for r in decision.regressed_issues}
     for issue_id in landed:
         if issue_id in regressed_ids:
@@ -5147,7 +5243,7 @@ async def _record_rejections(
     `rejection_recorded` is emitted only when both landed. Both writers are
     idempotent, so a re-run repairs a half-write; if this path ever proves
     flaky live, merging them into one `record_rejection` PATCH is the fix."""
-    held_on = decision.blocked_on if decision.winner_rc_id is None else None
+    gate_hold = decision.blocked_on if decision.winner_rc_id is None else None
     # A candidate the integrity check blocked already carries its
     # stamp and its own block line (`_record_gate_blocks`), which gives
     # its reason.
@@ -5158,6 +5254,13 @@ async def _record_rejections(
         if outcome.rc_id in holed:
             continue
         exp_mem_id = outcome.experiment_memory_id
+        table = next((t for t in tables if t.rc_id == outcome.rc_id), None)
+        candidate_tie = table.tie if table else None
+        held_on = None
+        if outcome.rc_id not in decision.rejected_fix_rc_ids:
+            held_on = gate_hold
+            if candidate_tie and candidate_tie.not_worse:
+                held_on = held_on or candidate_tie.blocked_on
         if held_on is not None:
             # Not a loss — the gate escalated on an OPEN
             # constraint. HELD keeps the rc resubmittable once answered.
@@ -5181,5 +5284,41 @@ async def _record_rejections(
                     constraint_id=held_on,
                 )
             continue
-        reason = _rejection_reason(ctx, outcome, decision, tables)
+        if (
+            decision.winner_rc_id is None
+            and table is not None
+            and table.reviewable_fix is not None
+            and not table.integrity_flags
+            and outcome.rc_id not in decision.rejected_fix_rc_ids
+            and (
+                not table.policy_hypotheses
+                or (
+                    len(candidates) == 1
+                    and _policy_review_refusal(
+                        ctx, baseline_rc_id, outcome, table, decision
+                    )
+                    is None
+                )
+            )
+        ):
+            if await _rejection_write(
+                ctx,
+                lambda: ctx.memory.stamp_inconclusive(
+                    exp_mem_id, outcome.rc_id, baseline_rc_id
+                ),
+                "stamp",
+                outcome,
+                "inconclusive fix comparison",
+            ):
+                ctx.log.event(
+                    "fix_deferred", rc_id=outcome.rc_id, baseline_rc_id=baseline_rc_id
+                )
+            continue
+        reason = (
+            ValRejection(ValRejectionKind.NOT_PROMOTED)
+            if decision.winner_rc_id is None
+            and table is not None
+            and table.reviewable_fix is not None
+            else _rejection_reason(ctx, outcome, decision, tables)
+        )
         await _write_rejection(ctx, outcome, baseline_rc_id, reason)

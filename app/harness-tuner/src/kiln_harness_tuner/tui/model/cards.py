@@ -117,6 +117,8 @@ def dead_end_reason(item: ItemModel) -> str | None:
 
 GATE_VERDICTS = {
     "promoted": words.PROMOTED,
+    "reviewed_fix": words.REVIEWED_FIX,
+    "deferred": words.FIX_DEFERRED,
     "rejected": words.REJECTED,
     "held": words.HELD,
     "copied": words.COPIED,
@@ -228,6 +230,8 @@ def _stages(item: ItemModel, verdict_: Verdict | None) -> tuple[str, ...]:
 _GATE_STAGE_STATE: dict[str | None, StepState] = {
     "at_gate": "current",
     "promoted": "done",
+    "reviewed_fix": "done",
+    "deferred": "warned",
     "rejected": "stopped",
     "not_selected": "warned",
     "copied": "stopped",
@@ -553,7 +557,7 @@ def done_view(model: RunModel) -> DoneView:
         (stopped, "stopped early", "stopped early"),
     )
     totals = tuple((str(n), one if n == 1 else many) for n, one, many in counts)
-    label = Span(f"{words.DONE_BEST}  ", "muted")
+    label = Span(f"{model.best_label}  ", "muted")
     if model.confirmed_rc:
         best: Line = (label, Span(model.rc_label(model.confirmed_rc), "bold"))
         description = model.names.description(model.confirmed_rc)

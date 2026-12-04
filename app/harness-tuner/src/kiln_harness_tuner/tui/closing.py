@@ -84,6 +84,7 @@ class ClosingBlock:
     report_path: str | None = None
     # The Best Confirmed run config: its label in the app, and its id.
     best_confirmed: tuple[str, str] | None = None
+    best_label: str = DONE_BEST
     # The Done card's next steps, from the run model once the run has ended.
     next_steps: tuple[NextStep, ...] = ()
     # The last summary and rerun command the start said, for a start that
@@ -122,7 +123,7 @@ class ClosingBlock:
         if self.best_confirmed is not None:
             label, rc_id = self.best_confirmed
             named = f"{label} ({rc_id})" if label != rc_id else rc_id
-            lines.append(f"{DONE_BEST}: {named}")
+            lines.append(f"{self.best_label}: {named}")
         if self.report_path:
             path = hyperlink(self.report_path, self.report_path, hyperlinks)
             lines.append(f"report: {path}")

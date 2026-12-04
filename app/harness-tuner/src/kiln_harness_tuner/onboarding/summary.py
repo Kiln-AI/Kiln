@@ -67,6 +67,7 @@ SET_BY_START = frozenset(
         "max_concurrent_agents",
         "noise_check",
         "no_interaction",
+        "use_train_labels_for_open_questions",
     }
 )
 
@@ -169,11 +170,11 @@ def summary_lines(
         if restrictions
         else []
     )
-    policy = []
-    if answers.use_train_labels_for_open_questions:
-        policy.append(
-            ("Open policy", "Test interpretations supported by consistent train labels")
-        )
+    policy = (
+        "Infer unresolved rules from consistent train labels"
+        if answers.use_train_labels_for_open_questions
+        else "Ask the owner and keep conservative defaults for unanswered questions"
+    )
     return [
         *lines,
         ("Improve", objective_text(answers.objective)),
@@ -183,7 +184,7 @@ def summary_lines(
         ),
         *stated,
         ("Guidance", guidance_text(answers.guidance)),
-        *policy,
+        ("Open policy", policy),
         ("Agents", agents_text(answers.agent_cli)),
         ("Limits", limits),
         ("Advanced", advanced_changes(answers, defaults)),
@@ -264,6 +265,11 @@ def rerun_command(
             else _option("--models", resolve_models(answers.models, answers.objective))
         ),
         _restriction_flags(answers),
+        [
+            "--use-train-labels-for-open-questions"
+            if answers.use_train_labels_for_open_questions
+            else "--ask-owner"
+        ],
         _option("--guidance", answers.guidance),
         _option("--agent-cli", answers.agent_cli),
         [

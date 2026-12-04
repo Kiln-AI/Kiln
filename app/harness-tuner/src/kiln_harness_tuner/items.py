@@ -64,7 +64,7 @@ from kiln_harness_tuner.memory import (
 from kiln_harness_tuner.memory_schema import RecordKindError
 from kiln_harness_tuner.objective import decisive, is_efficiency
 from kiln_harness_tuner.owner_questions import policy_item_refused
-from kiln_harness_tuner.predictions import grade_predictions
+from kiln_harness_tuner.predictions import grade_predictions, train_fix_evidence
 from kiln_harness_tuner.probes import rc_props, run_code_probe
 from kiln_harness_tuner.provider_errors import ProviderQuotaError
 from kiln_harness_tuner.reference_check import ReferenceCheck, check_references
@@ -411,9 +411,8 @@ def resolve_item_ids(ctx: Ctx, items: list, wave: int) -> list:
     """Check the item ids that a fix arm names against the run's train set.
 
     The planner writes ids in `target_items` and `at_risk_items`. Code uses
-    them as given: the targets lead the measurement queue and drive the
-    `targets` stop rule, the defect guard matches them, and the prediction
-    grade looks them up. An id that is not a train id matches nothing, and
+    them to order measurement, apply the defect guard, grade the prediction
+    and evaluate an explicit `targets` stop rule. An id that is not a train id matches nothing, and
     nothing says so. So, for each fix arm:
 
     - an id that is a train id stays;
@@ -480,8 +479,8 @@ def apply_defect_guard(
     (a broken tool, stale data, a quota), so no fix arm is spent on the
     train items that an open defect record blocks. For each fix arm:
 
-    - the blocked items are removed from its `target_items`. The `targets`
-      stop rule would end the arm NOT LANDED on an item that cannot pass;
+    - the blocked items are removed from its `target_items` so the candidate
+      predicts fixes only on items the harness can change;
     - an arm whose targets were all blocked is dropped;
     - an arm with no target, on an issue that a record with blocked items
       names, is dropped. The planner plans that issue again only with
@@ -1013,9 +1012,21 @@ async def _execute_plan_item(
             infra_error=ErrorInfo(error_class="provider_error", detail=refusal),
         )
 
+    reused = getattr(item.work, "existing_rc_id", None)
+    if (
+        reused
+        and item.promotion_candidate
+        and await ctx.memory.already_inconclusive(reused, baseline.rc_id)
+    ):
+        ctx.log.event(
+            "item_detail",
+            item_id=item.id,
+            detail=f"{reused} already compared with {baseline.rc_id}. Reconsider after the baseline changes.",
+        )
+        return _outcome(item, "abandoned", rc_id=reused)
+
     exp_mem = await ctx.memory.open_experiment(item, wave, baseline)
 
-    reused = getattr(item.work, "existing_rc_id", None)
     if not reused and _names_transform_lever(item) and await _task_is_multi_turn(ctx):
         return await _transform_dead_end(
             ctx, item, exp_mem, input_transform.MULTI_TURN_REFUSAL, status="refused"
@@ -1512,6 +1523,8 @@ async def _execute_plan_item(
     )
     done.measurement = measurement_summary(measurement)
     done.prediction = grade
+    if res.data.successful and not efficiency and not reused:
+        done.train_fix = train_fix_evidence(grade, bundle, baseline.rc_id)
     return done
 
 
@@ -2652,7 +2665,6 @@ async def _measure_arm(
         ctx.objective,
         full=True,
         residual=residual,
-        targets=bool(named),
         noise_rate=noise_flip_rate(
             getattr(ctx, "train_noise", []),
             [t.eval_id for t in item.evaluation_target],

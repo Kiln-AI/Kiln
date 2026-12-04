@@ -98,11 +98,7 @@ def documented_default(action: argparse.Action) -> str:
     if action.required:
         return "required"
     if action.nargs == 0:
-        assert default is False, (
-            f"{action.option_strings}: a switch whose default is {default!r}."
-            " Give documented_default a form for it, and docs/cli.md a line."
-        )
-        return "off"
+        return "on" if action.const == default else "off"
     if default is None or default == []:
         return "not set"
     if default == "":

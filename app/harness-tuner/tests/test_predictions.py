@@ -37,6 +37,7 @@ from kiln_harness_tuner.schemas import (
     ItemOutcome,
     PredictionGrade,
     RcBuildResult,
+    StopRule,
 )
 
 BASELINE = BaselineRef(rc_id="rc_base")
@@ -358,6 +359,31 @@ async def test_a_flagged_grade_leaves_a_successful_arm_successful(monkeypatch):
     assert "fix check: FLAG — forced by the test" in content.splitlines()
 
 
+async def test_a_partial_target_fix_completes_the_train_comparison():
+    ctx = make_ctx()
+    targets = ["t1", "t2", "t3", "t4"]
+    baseline = {key: 0 for key in [*targets, "other"]}
+    baseline.update({f"guard_{i}": 1 for i in range(40)})
+    candidate = {**baseline, "t1": 1, "t2": 1, "t3": 1, "other": 1}
+    _seed(ctx.kiln, baseline, candidate)
+    ctx.dispatch.queue(
+        "create_experiment_rc", ok(RcBuildResult(rc_id="rc_new", build_notes="b"))
+    )
+    ctx.dispatch.queue("analyze_experiment_results", ok(make_result(successful=True)))
+
+    outcome = await execute_plan_item(
+        ctx, _predicting_fix(targets), BASELINE, ["rc_base"], 1
+    )
+
+    assert outcome.status == "completed"
+    assert outcome.result is not None and outcome.result.successful
+    assert outcome.measurement.judged_per_eval == {"eval_1": len(baseline)}
+    grade = outcome.prediction
+    assert grade.complete and grade.flagged and grade.fixed == 4 and grade.broke == 0
+    assert grade.named("fix", "still_failing") == {"eval_1": ["t4"]}
+    assert ctx.graded_predictions == [grade]
+
+
 async def test_a_stopped_arm_keeps_its_grade_on_the_running_record():
     ctx = make_ctx()
     # The candidate still fails its named item: the `targets` rule stops it.
@@ -367,6 +393,7 @@ async def test_a_stopped_arm_keeps_its_grade_on_the_running_record():
     )
 
     item = _predicting_fix(["t1"], at_risk=["g1"])
+    item.work.stop_rules = [StopRule(kind="targets")]
     outcome = await execute_plan_item(ctx, item, BASELINE, ["rc_base"], 1)
 
     assert outcome.status == "not_landed"

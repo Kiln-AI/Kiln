@@ -208,6 +208,8 @@ class GateModel:
     # Rejected at this gate because their val evidence had holes again
     # (`rejection_recorded` with the `val incomplete` reason).
     incomplete_again: set[str] = field(default_factory=set)
+    deferred: set[str] = field(default_factory=set)
+    held_on: dict[str, str] = field(default_factory=dict)
     skipped: str | None = None
     promoted: str | None = None  # the confirmed winner, at the gate's end
 

@@ -191,6 +191,7 @@ class RunModel:
         self.start_train: dict[ConcernKey, float] = {}
         self.start_val: dict[ConcernKey, float] | None = None
         self.confirmed_rc: str | None = None
+        self.best_label = words.RESULTS_CONFIRMED
         self.confirmed: dict[ConcernKey, float] = {}
         self.generation = 0
         self.promotions: list[str] = []
@@ -1287,6 +1288,16 @@ class RunModel:
                 item.gate = "pooled"
         self._say(s, "gate", log.gate_skipped(reason))
 
+    def _on_hold_recorded(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        gate = self._open_gate()
+        if gate is not None and f.get("rc_id") and f.get("constraint_id"):
+            gate.held_on[str(f["rc_id"])] = str(f["constraint_id"])
+
+    def _on_fix_deferred(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        gate = self._open_gate()
+        if gate is not None and f.get("rc_id"):
+            gate.deferred.add(str(f["rc_id"]))
+
     def _on_rejection_recorded(self, s: Stamped, f: Mapping[str, Any]) -> None:
         if f.get("rc_id"):
             self.rejected.add(str(f["rc_id"]))
@@ -1318,7 +1329,9 @@ class RunModel:
                 item.rc_id and item.rc_id in gate.rc_ids
             ):
                 continue
-            self._settle(s, gate, item, held_on, winner)
+            self._settle(
+                s, gate, item, gate.held_on.get(item.rc_id or "", held_on), winner
+            )
         if gate.skipped is not None:
             self._say(s, "gate", log.gate_skipped(gate.skipped))
         elif decision is not None and not winner:
@@ -1326,6 +1339,11 @@ class RunModel:
 
     def _promote(self, gate: GateModel, winner: str) -> None:
         self.confirmed_rc = winner
+        self.best_label = (
+            words.REVIEWED_BEST
+            if gate.decision is not None and gate.decision.grounds == "reviewed_fix"
+            else words.RESULTS_CONFIRMED
+        )
         table = next((t for t in gate.tables if t.rc_id == winner), None)
         self.confirmed = results.table_values(table, "candidate") if table else {}
         self.generation += 1
@@ -1347,6 +1365,9 @@ class RunModel:
             decision = gate.decision
             if decision is not None and decision.grounds == "design":
                 line = log.promoted_on_tie(who, decision.technique_id)
+            elif decision is not None and decision.grounds == "reviewed_fix":
+                item.gate = "reviewed_fix"
+                line = f"{who} promoted after review of a train fix · val gain inconclusive"
             else:
                 concern, change = self._val_change(gate, item)
                 line = log.promoted(who, concern, change)
@@ -1359,6 +1380,9 @@ class RunModel:
             item.gate = "blocked"
             self.refused.add(rc)
             self._say(s, "stop", log.blocked(who, gate.blocked[rc], before_gate=False))
+        elif rc in gate.deferred:
+            item.gate = "deferred"
+            self._say(s, "gate", f"{who} deferred · val gain inconclusive")
         elif rc in gate.incomplete_again:
             # Holes in its val evidence again, at repeated gates of the
             # run: code rejected it whatever the gate decided.

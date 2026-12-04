@@ -100,6 +100,7 @@ def test_the_rerun_command_has_every_answer_one_group_per_line():
         "  --objective quality \\\n"
         "  --models keep \\\n"
         "  --no-restrictions \\\n"
+        "  --use-train-labels-for-open-questions \\\n"
         "  --guidance 'Improve the moderation decisions. Keep the output format.' \\\n"
         "  --agent-cli 'claude -p' \\\n"
         "  --budget-usd 50 --timeout-mins 720 \\\n"
@@ -135,6 +136,7 @@ def test_the_flags_the_start_sets_are_replaced_by_the_answers():
         "--models",
         "any",
         "--no-restrictions",
+        "--use-train-labels-for-open-questions",
         "--guidance",
         "new",
         "--agent-cli",
@@ -166,17 +168,25 @@ def test_the_flags_the_start_never_sets_are_kept_as_typed_on_their_own_line():
     ]
 
 
-def test_train_label_permission_is_visible_and_preserved_on_rerun():
-    flag = "--use-train-labels-for-open-questions"
-    opt_in = Answers.from_args(build_parser().parse_args([flag]))
-    assert "Open policy" in dict(summary_lines(SELECTION, opt_in, BASELINE, DEFAULTS))
-    assert "Open policy" not in dict(
-        summary_lines(SELECTION, DEFAULTS, BASELINE, DEFAULTS)
-    )
+@pytest.mark.parametrize(
+    "flag,infer",
+    [
+        (None, True),
+        ("--use-train-labels-for-open-questions", True),
+        ("--ask-owner", False),
+    ],
+)
+def test_policy_mode_is_visible_and_preserved_on_rerun(flag, infer):
+    argv = [flag] if flag else []
+    chosen = Answers.from_args(build_parser().parse_args(argv))
+    policy = dict(summary_lines(SELECTION, chosen, BASELINE, DEFAULTS))["Open policy"]
+    assert policy.startswith("Infer" if infer else "Ask the owner")
+    command = rerun(argv, use_train_labels_for_open_questions=infer)
     assert (
         build_parser()
-        .parse_args(tokens(rerun([flag]))[1:])
+        .parse_args(tokens(command)[1:])
         .use_train_labels_for_open_questions
+        is infer
     )
 
 
@@ -296,6 +306,7 @@ def test_the_summary_names_the_task_the_baseline_and_every_answer():
         "  Models       keep the task's model (deepseek_4_1_flash_1017 on Fireworks"
         " AI)\n"
         '  Guidance     "Improve the moderation decisions. Keep the output format."\n'
+        "  Open policy  Infer unresolved rules from consistent train labels\n"
         "  Agents       Claude Code (claude -p) · opus\n"
         "  Limits       $50.00 on the task's model calls · about 12 hours\n"
         "  Advanced     defaults\n"
@@ -313,6 +324,7 @@ def test_with_no_baseline_the_starts_from_line_is_left_out():
         "Improve",
         "Models",
         "Guidance",
+        "Open policy",
         "Agents",
         "Limits",
         "Advanced",

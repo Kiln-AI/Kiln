@@ -363,10 +363,6 @@ class TestTheTrainSide:
         assert {"futility", "residual"} <= {r.kind for r in defaults}
         kept = tie.keep_arm_rules(defaults)
         assert {r.kind for r in kept} == {"invalid_output_rate", "eval_metric"}
-        # The planner's named items are not a gain rule: they stay.
-        named = default_stop_rules("quality", full=True, targets=True)
-        assert "targets" in {r.kind for r in tie.keep_arm_rules(named)}
-        assert "futility" not in {r.kind for r in tie.keep_arm_rules(named)}
 
     def test_no_gain_on_train_passes_the_tie_rule(self):
         verdict = tie.train_verdict(fix_item(), [_row()], 0.95)
@@ -522,7 +518,7 @@ def _final_decision(ctx) -> PromotionDecision:
 
 async def test_a_tie_with_keep_it_is_promoted_on_design_grounds(tmp_path):
     ctx = _tie_ctx(tmp_path)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _promoted(ctx)
     decided = _final_decision(ctx)
     assert (decided.grounds, decided.technique_id) == ("design", "t-keep")
@@ -538,7 +534,7 @@ async def test_a_tie_with_keep_it_is_promoted_on_design_grounds(tmp_path):
 
 async def test_the_evidence_step_ran_first_and_chose_no_winner(tmp_path):
     ctx = _tie_ctx(tmp_path)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (rule,) = _events(ctx, "promotion_rule")
     assert rule["decision"].winner_rc_id is None
     # 0 of 8 val items differ: the gain test says "unverified", and the tie
@@ -551,7 +547,7 @@ async def test_the_evidence_step_ran_first_and_chose_no_winner(tmp_path):
 
 async def test_a_swap_with_a_net_of_zero_is_a_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_val=SWAP_VAL)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _promoted(ctx) and _final_decision(ctx).grounds == "design"
 
 
@@ -573,7 +569,7 @@ async def test_a_tie_with_any_other_phrase_is_not_promoted(tmp_path, technique_i
 async def test_a_small_loss_is_not_a_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_val=LOSS_VAL)
     _not_significant(ctx)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     (check,) = _events(ctx, "tie_check")
     assert check["not_worse"] is False
@@ -591,7 +587,7 @@ async def test_a_loss_inside_the_measured_noise_is_still_a_net_loss(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_val=LOSS_VAL)
     _not_significant(ctx)
     ctx.train_noise = [_noise(items=8, changed=1)]
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     # The row is inside its allowance of 1; the pooled net of -1 is not.
     (check,) = _events(ctx, "tie_check")
@@ -613,7 +609,7 @@ async def test_a_candidate_with_a_val_hole_is_not_promoted_and_not_judged(tmp_pa
 
 async def test_a_dearer_candidate_is_not_a_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_cost=0.002)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     (check,) = _events(ctx, "tie_check")
     assert check["reasons"][0].startswith("cost: clearly worse on val")
@@ -621,7 +617,7 @@ async def test_a_dearer_candidate_is_not_a_tie(tmp_path):
 
 async def test_a_slower_candidate_is_not_a_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_ms=1500.0)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     (check,) = _events(ctx, "tie_check")
     assert check["reasons"][0].startswith("latency: clearly worse on val")
@@ -629,7 +625,7 @@ async def test_a_slower_candidate_is_not_a_tie(tmp_path):
 
 async def test_a_cheaper_and_faster_candidate_is_a_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, cand_ms=600.0, cand_cost=0.0005)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _promoted(ctx)
     rationale = _final_decision(ctx).rationale
     assert "cost x0.50" in rationale and "latency x0." in rationale
@@ -641,7 +637,7 @@ async def test_no_drivable_val_input_is_no_tie(tmp_path):
     empty = tmp_path / "empty"
     (empty / "tasks" / "t1 - T").mkdir(parents=True)
     ctx = _tie_ctx(tmp_path, project=empty)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     (check,) = _events(ctx, "tie_check")
     assert "cost: no paired comparison on val" in check["reasons"]
@@ -695,7 +691,6 @@ def _policy_ctx(tmp_path, hypotheses, *, gain=True):
     ctx = _tie_ctx(
         tmp_path, cand_val=GAIN_VAL if gain else TIE_VAL, policy_hypotheses=hypotheses
     )
-    ctx.use_train_labels_for_open_questions = True
     ctx.policy_train_ids = frozenset({"train0", "train1"})
     if gain:
         ctx.kiln.pending[("eval_1", "rc_base", "val")] = [
@@ -857,7 +852,7 @@ async def test_a_declared_hypothesis_cannot_replace_an_existing_owner_answer(tmp
 
 async def test_a_promotion_on_a_tie_closes_no_issue(tmp_path):
     ctx = _tie_ctx(tmp_path)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _promoted(ctx)
     assert not ctx.kiln.memories["issue_1"]["overview"].startswith("FIXED:")
     # The train-visible stamp is the same as for any promotion.
@@ -872,7 +867,7 @@ async def test_a_promotion_on_a_tie_closes_no_issue(tmp_path):
 async def test_the_agent_says_no_winner_and_code_settles_the_tie(tmp_path):
     ctx = _tie_ctx(tmp_path, gate_agent="always", cand_val=SWAP4_VAL)
     ctx.dispatch.queue("promote_best", decision(None, "nothing moved on val"))
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _promoted(ctx)
     assert _final_decision(ctx).grounds == "design"
     # The agent saw the stance of the candidate, as information.
@@ -912,7 +907,7 @@ async def test_a_gate_held_on_a_constraint_is_not_settled_by_a_tie(tmp_path):
 
 async def test_a_keep_arm_with_no_train_gain_reaches_the_gate(tmp_path):
     ctx = _tie_ctx(tmp_path, train_gain=False)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (train,) = _events(ctx, "tie_train_rule")
     assert train["rule_ok"] is True
     # The gain test cannot judge it (no item differs); the tie rule does.
@@ -970,7 +965,7 @@ async def test_a_missed_prediction_does_not_hold_back_a_keep_arm(tmp_path):
         "analyze_experiment_results",
         ok(make_result(successful=False, veto_reason="prediction_miss")),
     )
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert _events(ctx, "veto_overridden")
     assert _events(ctx, "gate_fills_planned")
     assert _promoted(ctx)
@@ -1068,7 +1063,7 @@ def _same_tie_decision(ctx) -> None:
 @pytest.mark.parametrize("gate_agent", ["auto", "always"])
 async def test_tie_wins_with_one_candidate(tmp_path, gate_agent):
     ctx = _tie_ctx(tmp_path, gate_agent=gate_agent)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     _same_tie_decision(ctx)
     # No agent ranks a candidate that only the tie test can judge.
     assert not ctx.dispatch.calls_to("promote_best")
@@ -1080,7 +1075,7 @@ async def test_tie_wins_when_every_candidate_is_thin(tmp_path):
     test, and no agent session is paid for."""
     ctx = _tie_ctx(tmp_path, gate_agent="always")
     _two_candidates(ctx, TIE_VAL, "t-move")
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     _same_tie_decision(ctx)
     assert not ctx.dispatch.calls_to("promote_best")
     (marks,) = _events(ctx, "gate_unverified")
@@ -1096,7 +1091,7 @@ async def test_tie_wins_beside_a_verified_candidate(tmp_path):
     ctx = _tie_ctx(tmp_path, gate_agent="always")
     _two_candidates(ctx, SWAP4_VAL, "t-move")
     ctx.dispatch.queue("promote_best", decision(None, "nothing beat the baseline"))
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     _same_tie_decision(ctx)
     (call,) = ctx.dispatch.calls_to("promote_best")
     assert [t.rc_id for t in call.candidates] == ["rc_other"]
@@ -1171,28 +1166,149 @@ async def test_an_open_owner_question_blocks_the_tie(tmp_path, smell):
     ctx = _tie_ctx(tmp_path)
     _tag_issue(ctx, "conflicting-requirements")
     _store_question(ctx, _owner_question(smell))
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     assert not _promoted(ctx)
     (check,) = _events(ctx, "tie_check")
     assert check["reasons"][0].startswith("an owner question is open (mem_q1")
-    # Blocked, the tie does not judge it: it is unverified, as on main.
-    (recorded,) = _events(ctx, "rejection_recorded")
-    assert recorded["reason"] == "unverified"
+    (held,) = _events(ctx, "hold_recorded")
+    assert held["constraint_id"] == "mem_q1"
+    assert not _events(ctx, "rejection_recorded")
 
 
-async def test_an_answered_question_does_not_block_the_tie(tmp_path):
+@pytest.mark.parametrize("infer", [True, False])
+@pytest.mark.parametrize("opened", [True, False])
+async def test_a_tie_honors_an_unresolved_project_hold_in_either_policy_mode(
+    tmp_path, infer, opened
+):
+    ctx = _tie_ctx(tmp_path)
+    ctx.use_train_labels_for_open_questions = infer
+    ctx.kiln.add_memory(
+        "OPEN: Wait for owner approval" if opened else "Owner approved deployment",
+        "project",
+        ["constraint"],
+        memory_id="approval",
+    )
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert _promoted(ctx) is (not opened)
+    if opened:
+        (check,) = _events(ctx, "tie_check")
+        assert "open project constraint needs review (approval:" in check["reasons"][0]
+
+
+@pytest.mark.parametrize("allow", [False, True])
+async def test_design_tie_requires_review_against_kickoff_guidance(tmp_path, allow):
+    ctx = _tie_ctx(tmp_path)
+    guidance = (
+        "A design improvement that ties is allowed."
+        if allow
+        else "Measure candidates, but wait for my approval before promoting any new run configuration."
+    )
+    ctx.dispatch.queue(
+        "promote_best",
+        decision(None, guidance_allows_tie_rc_ids=["rc_cand"] if allow else []),
+    )
+    await orchestrate(ctx, guidance, timeout_mins=180)
+    (review,) = ctx.dispatch.calls_to("promote_best")
+    assert review.guidance == guidance
+    assert [t.rc_id for t in review.candidates] == ["rc_cand"]
+    assert _promoted(ctx) is allow
+
+
+@pytest.mark.parametrize("hold", ["none", "project", "reviewer"])
+async def test_review_veto_precedes_a_design_tie_and_its_holds(tmp_path, hold):
+    ctx = _tie_ctx(tmp_path)
+    item = ctx.dispatch.queues["batch_plan"][0].data.items[0]
+    item.work.target_items = ["train0", "train1", "train2"]
+    item.work.at_risk_items = ["train3"]
+    ctx.kiln.results["eval_1", "rc_base", "train"] = [
+        make_run(f"train{i}", accuracy=float(i >= 3)) for i in range(8)
+    ]
+    for rc, changed in (
+        ("rc_base", [0] * 10 + [1] * 4),
+        ("rc_cand", [1] * 10 + [0] * 4),
+    ):
+        values = changed + [1] * 188 + [0] * 15
+        ctx.kiln.pending["eval_1", rc, "val"] = [
+            make_run(f"v{i}", accuracy=v) for i, v in enumerate(values)
+        ]
+    if hold != "none":
+        ctx.kiln.add_memory(
+            "OPEN: Wait for approval", "project", ["constraint"], memory_id="approval"
+        )
+    ctx.dispatch.queue(
+        "promote_best",
+        decision(
+            None,
+            rejected_fix_rc_ids=["rc_cand"],
+            blocked_on="approval" if hold == "reviewer" else None,
+        ),
+    )
+    await orchestrate(ctx, "", timeout_mins=180)
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    (table,) = request.candidates
+    assert table.reviewable_fix and table.tie.stance == "keep"
+    assert (table.per_eval[0].fail_to_pass, table.per_eval[0].pass_to_fail) == (10, 4)
+    assert not _promoted(ctx)
+    assert not _events(ctx, "tie_check") and not _events(ctx, "hold_recorded")
+    (rejection,) = _events(ctx, "rejection_recorded")
+    assert rejection["rc_id"] == "rc_cand"
+
+
+async def test_viable_held_tie_can_be_resubmitted_after_approval(tmp_path):
+    ctx = _tie_ctx(tmp_path)
+    ctx.kiln.add_memory(
+        "OPEN: Wait for approval", "project", ["constraint"], memory_id="approval"
+    )
+    _two_candidates(ctx, [0.0] * len(BASE_VAL), "t-keep")
+    d = ctx.dispatch
+    d.queue("promote_best", decision(None))
+    d.queues["batch_plan"].pop()
+
+    def approve_and_resubmit(request):
+        (held,) = _events(ctx, "hold_recorded")
+        assert (held["rc_id"], held["constraint_id"]) == ("rc_cand", "approval")
+        assert (
+            "HELD (constraint approval)"
+            in ctx.kiln.memories[held["exp_mem_id"]]["overview"]
+        )
+        (loss,) = _events(ctx, "rejection_recorded")
+        assert loss["rc_id"] == "rc_other"
+        ctx.kiln.memories["approval"]["overview"] = "Owner approved deployment"
+        retry = _planned_item("w2-1", "t-keep")
+        retry.work.existing_rc_id = "rc_cand"
+        return ok(make_plan(retry))
+
+    d.queue("batch_plan", approve_and_resubmit, ok(make_plan(loop_exit="done")))
+    d.queue("analyze_experiment_results", ok(make_result()))
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert _promoted(ctx)
+    assert len(d.calls_to("create_experiment_rc")) == 2
+
+
+@pytest.mark.parametrize("approved", [False, True])
+async def test_design_tie_respects_answered_owner_directions(tmp_path, approved):
     ctx = _tie_ctx(tmp_path)
     _tag_issue(ctx, "conflicting-requirements")
-    _store_question(ctx, _owner_question("conflicting-requirements", answered=True))
-    await orchestrate(ctx, "g", timeout_mins=180)
-    _same_tie_decision(ctx)
+    answer = _owner_question("conflicting-requirements", answered=True)
+    answer.answer = (
+        "Use the prompt." if approved else "Wait for approval before promoting."
+    )
+    _store_question(ctx, answer)
+    ctx.dispatch.queue(
+        "promote_best",
+        decision(None, guidance_allows_tie_rc_ids=["rc_cand"] if approved else []),
+    )
+    await orchestrate(ctx, "", timeout_mins=180)
+    (review,) = ctx.dispatch.calls_to("promote_best")
+    assert review.owner_answers[0].answer == answer.answer
+    assert _promoted(ctx) is approved
 
 
 async def test_an_open_question_on_another_smell_does_not_block_the_tie(tmp_path):
     ctx = _tie_ctx(tmp_path)
     _tag_issue(ctx, "conflicting-requirements")
     _store_question(ctx, _owner_question("a-long-prompt"))
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     _same_tie_decision(ctx)
 
 
@@ -1257,11 +1373,15 @@ async def test_a_merge_has_no_stance():
     )
     table = _table(_row())
     candidate = GateCandidate("rc_cand", "mem_x", _outcome(merge))
-    await _mark_tie_candidates(ctx, [candidate], [table])
+    await _mark_tie_candidates(ctx, [candidate], [table], "rc_base")
     assert table.tie is None
     # The same table for a fix item gets the stance.
+    ctx.owner_questions_rc_id = "rc_base"
     await _mark_tie_candidates(
-        ctx, [GateCandidate("rc_cand", "mem_x", _outcome(fix_item()))], [table]
+        ctx,
+        [GateCandidate("rc_cand", "mem_x", _outcome(fix_item()))],
+        [table],
+        "rc_base",
     )
     assert table.tie == TieCheck(technique_id="t-keep", stance="keep")
 
@@ -1273,7 +1393,7 @@ async def test_the_speed_and_cost_objectives_have_no_tie_step(objective):
     ctx.tie_stances["rc_cand"] = TechniqueStance("t-keep", "keep")
     table = _table(_row())
     candidate = GateCandidate("rc_cand", "mem_x", _outcome(fix_item()))
-    await _mark_tie_candidates(ctx, [candidate], [table])
+    await _mark_tie_candidates(ctx, [candidate], [table], "rc_base")
     assert table.tie is None
     table.tie = TieCheck(technique_id="t-keep", stance="keep")
     no_winner = PromotionDecision(
@@ -1531,7 +1651,7 @@ async def test_the_displays_and_the_report_mark_the_promotion(tmp_path):
     from kiln_harness_tuner.ui import SETUP_LINE_EVENTS, own_line
 
     ctx = _tie_ctx(tmp_path)
-    await orchestrate(ctx, "g", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (check,) = _events(ctx, "tie_check")
     (promo,) = _events(ctx, "tie_promotion")
     assert {"tie_check", "tie_promotion"} <= SETUP_LINE_EVENTS

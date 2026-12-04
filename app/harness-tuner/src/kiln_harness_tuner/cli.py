@@ -292,9 +292,17 @@ def build_parser() -> _Parser:
     parser.add_argument(
         "--use-train-labels-for-open-questions",
         action="store_true",
-        help="let the planner test a general interpretation of unanswered policy"
-        " questions supported by consistent train labels, within your guidance"
-        " and answers (default: use each question's conservative default)",
+        default=True,
+        help="infer unresolved rules from consistent train labels within your guidance"
+        " and previous answers (default)",
+    )
+    parser.add_argument(
+        "--ask-owner",
+        dest="use_train_labels_for_open_questions",
+        action="store_false",
+        default=True,
+        help="ask about unresolved rules before planning when the run is interactive;"
+        " use the conservative fallback for any question left unanswered",
     )
     parser.add_argument(
         "--kiln-host",
@@ -319,7 +327,7 @@ def build_parser() -> _Parser:
     parser.add_argument(
         "--no-progress",
         action="store_true",
-        help="show plain logs and leave owner questions open. Use the interactive run screen to answer them",
+        help="show plain logs and leave owner questions open. Use --ask-owner with the interactive run screen to answer them",
     )
     parser.add_argument(
         "--budget-usd",
@@ -430,7 +438,7 @@ def build_parser() -> _Parser:
         " applies (under quality, one candidate; under speed and cost, any"
         " number), and the promote agent for the rest: two or more quality"
         " candidates, an undecided rule, a winner with integrity flags, or"
-        " a potential winner in a train-label policy run;"
+        " a potential winner needing review against kickoff guidance, owner decisions or open constraints;"
         " always = dispatch the agent for every gate",
     )
     parser.add_argument(

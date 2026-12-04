@@ -14,7 +14,7 @@ apart from `ProviderQuotaError`.
   until the owner answers. So a later run on the task reads the answer, and
   asks only what is still open.
 - **Who asks.** A run with a display that can ask (`Ctx.ask_owner`: the
-  terminal app, unless `--no-interaction`) shows the open questions one
+  interactive terminal app with `--ask-owner`) shows the open questions one
   time, before wave 1, and waits at most `OWNER_ANSWER_WAIT_SECS`. Every
   other run records each question as open and goes on. A question with no
   answer stays open. The run's policy controls how the planner handles it.
@@ -456,7 +456,11 @@ async def _settle(ctx: Ctx, rc_id: str, *, wave: int, wrap_up: bool) -> None:
         elif wave != 1:
             reason = AFTER_WAVE_1
         elif ctx.ask_owner is None:
-            reason = NO_DISPLAY
+            reason = (
+                "the run infers unresolved rules from train labels"
+                if ctx.use_train_labels_for_open_questions
+                else NO_DISPLAY
+            )
         else:
             asked = True
             reason = await _ask(ctx, decisions, opened[:OWNER_QUESTIONS_MAX])

@@ -586,7 +586,7 @@ class TestSequentialValidity:
 
 async def test_progress_lines_one_per_chunk_per_candidate(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0, train_n=24)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     lines = [f["line"] for k, f in ctx.log.events if k == "measure_chunk"]
     assert lines, "no progress line"
     # Under speed: the losses on the baseline's passes, the fixes apart.

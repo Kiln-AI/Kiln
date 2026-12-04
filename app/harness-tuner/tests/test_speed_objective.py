@@ -349,7 +349,7 @@ def _speed_ctx(
 
 async def test_a_clearly_faster_candidate_with_quality_held_is_promoted(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
-    assert await orchestrate(ctx, "go fast", timeout_mins=180) == "done"
+    assert await orchestrate(ctx, "", timeout_mins=180) == "done"
     assert "rc_rc_cand" in ctx.kiln.memories["mem_baseline"]["tags"]
     # The planner knew the objective.
     assert ctx.dispatch.calls_to("batch_plan")[0].objective == "speed"
@@ -372,14 +372,45 @@ async def test_a_clearly_faster_candidate_with_quality_held_is_promoted(tmp_path
     assert "latency (train, paired_drive" in exp[0]["content"]
 
 
-async def test_automatic_speed_winner_in_opt_in_run_respects_policy_hold(tmp_path):
+@pytest.mark.parametrize("scope", ["task", "project"])
+@pytest.mark.parametrize("infer", [True, False])
+async def test_automatic_speed_winner_respects_an_open_policy_hold(
+    tmp_path, scope, infer
+):
+    from test_owner_questions import question
+
+    from kiln_harness_tuner.schemas import OpenUnknown
+
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
-    ctx.use_train_labels_for_open_questions = True
+    ctx.use_train_labels_for_open_questions = infer
+    if scope == "task":
+        await ctx.memory.record_owner_question(question())
+    else:
+        await ctx.memory.record_open_unknown(
+            OpenUnknown(
+                question="Should a receipt be included?",
+                default_assumed="Keep the receipt",
+                gates="Removing the receipt",
+                reask_when="The owner clarifies the rule",
+            )
+        )
     ctx.dispatch.queue("promote_best", decision(None, blocked_on="unanswered_policy"))
     assert await orchestrate(ctx, "go fast", timeout_mins=180) == "done"
     (review,) = ctx.dispatch.calls_to("promote_best")
-    assert review.objective == "speed" and review.use_train_labels_for_open_questions
+    assert review.objective == "speed"
+    assert review.use_train_labels_for_open_questions is infer
     assert "rc_rc_cand" not in ctx.kiln.memories["mem_baseline"]["tags"]
+
+
+async def test_kickoff_approval_required_even_without_a_memory_record(tmp_path):
+    ctx = _speed_ctx(tmp_path, cand_ms=400.0)
+    guidance = "Measure candidates, but wait for my approval before promoting any new run configuration."
+    ctx.dispatch.queue("promote_best", decision(None, rationale="Waiting for approval"))
+    await orchestrate(ctx, guidance, timeout_mins=180)
+    (review,) = ctx.dispatch.calls_to("promote_best")
+    assert review.guidance == guidance
+    assert not review.open_owner_questions
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
 
 
 async def test_a_faster_candidate_that_loses_quality_on_val_is_not_promoted(tmp_path):
@@ -463,7 +494,7 @@ async def test_a_fast_candidate_with_broken_output_is_stopped_unjudged(tmp_path)
 
 async def test_a_clearly_faster_arm_is_timed_before_its_quality_is_paid(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     details = _details(ctx)
     chunk = next(i for i, d in enumerate(details) if d.startswith("w1-1: chunk 1/"))
     assert "× latency" in details[chunk]
@@ -491,7 +522,7 @@ async def test_a_faster_arm_with_equal_quality_is_successful(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
     _seed_rows(ctx.kiln, "rc_base", [0.0] + [1.0] * 7, stored=True)
     _seed_rows(ctx.kiln, "rc_cand", [1.0, 0.0] + [1.0] * 6)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     outcome = _outcome_of(ctx)
     assert outcome.result is not None and outcome.result.successful is True
 
@@ -502,7 +533,7 @@ async def test_a_screened_survivor_goes_through_the_same_engine(tmp_path):
     stored are reused by the server-side skip."""
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
     ctx.screened_rcs = {"rc_cand": 1}
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (m,) = [f for k, f in ctx.log.events if k == "measurement"]
     assert m["status"] == "completed"
 
@@ -853,7 +884,7 @@ async def test_the_planner_and_the_analyst_are_given_the_exact_rule(tmp_path):
     from kiln_harness_tuner.analysis import speed_rule_text
 
     ctx = _speed_ctx(tmp_path, cand_ms=400.0)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     rule = speed_rule_text()
     assert "equal or better" in rule and "max(1, round(0.10" in rule
     assert ctx.dispatch.calls_to("batch_plan")[0].speed_rule == rule
@@ -873,7 +904,7 @@ async def test_under_cost_a_slower_but_clearly_cheaper_arm_is_promoted(tmp_path)
     """--objective cost: the same machinery, the cost per request
     of the task call decides; latency is reported, not required."""
     ctx = _speed_ctx(tmp_path, cand_ms=1500.0, cand_cost=0.0002, objective="cost")
-    assert await orchestrate(ctx, "cheaper", timeout_mins=180) == "done"
+    assert await orchestrate(ctx, "", timeout_mins=180) == "done"
     assert "rc_rc_cand" in ctx.kiln.memories["mem_baseline"]["tags"]
     (promotion,) = [f for k, f in ctx.log.events if k == "promotion"]
     assert promotion["rationale"].startswith(
@@ -956,7 +987,7 @@ class TestPriorityWeights:
         ctx.kiln.specs = [
             {"id": "s1", "eval_id": "eval_1", "status": "active", "priority": 0}
         ]
-        await orchestrate(ctx, "go fast", timeout_mins=180)
+        await orchestrate(ctx, "", timeout_mins=180)
         assert seen == {"train": {"eval_1": 4.0}, "val": {"eval_1": 4.0}}
 
 
@@ -970,7 +1001,7 @@ async def test_a_prompt_fix_on_a_fast_parent_is_judged_against_the_baseline(
     than the baseline — clearly faster than the baseline on its timing
     pairs, within the noise of its parent, completed and promoted."""
     ctx = _speed_ctx(tmp_path, cand_ms=260.0, parent_ms=200.0, train_n=24)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (m,) = [f for k, f in ctx.log.events if k == "measurement"]
     assert m["status"] == "completed"
     assert "latency vs its parent 1.2" in m["line"]

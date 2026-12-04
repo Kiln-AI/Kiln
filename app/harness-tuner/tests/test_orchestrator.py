@@ -49,6 +49,7 @@ from kiln_harness_tuner.schemas import (
     MergeWork,
     OpenUnknown,
     PerEvalResult,
+    PolicyHypothesis,
     ProbeItem,
     ProbeResult,
     PromotionDecision,
@@ -440,6 +441,19 @@ def _promotion_scenario(ctx):
     )
     d.queue("create_experiment_rc", rc_ok("rc_cand"))
     d.queue("analyze_experiment_results", ok(make_result()))
+
+
+async def test_significant_quality_gain_respects_kickoff_approval_requirement():
+    ctx = make_ctx(gate_agent="auto")
+    _promotion_scenario(ctx)
+    guidance = "Measure candidates, but wait for my approval before promoting any new run configuration."
+    ctx.dispatch.queue("promote_best", decision(None, rationale="Awaiting approval."))
+    await orchestrate(ctx, guidance, timeout_mins=180)
+    (review,) = ctx.dispatch.calls_to("promote_best")
+    assert review.guidance == guidance
+    assert review.candidates[0].per_eval[0].significant
+    assert not review.open_owner_questions
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
 
 
 def _two_candidate_scenario(ctx):
@@ -3050,6 +3064,200 @@ async def test_code_rule_rejects_a_nominal_only_val_win():
     assert rule["decision"].winner_rc_id is None
     assert not ctx.dispatch.calls_to("promote_best")
     assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_base"]
+
+
+def _predicted_fix_scenario(ctx, wins=10, losses=4):
+    _auto_scenario(ctx)
+    item = fix_item("w1-1")
+    item.work.target_items = ["t1", "t3", "t4", "t5"]
+    item.work.at_risk_items = ["t2"]
+    item.work.predicted_effect = (
+        "Fix three or four named failures and preserve the passing case."
+    )
+    ctx.kiln.results["eval_1", "rc_base", "train"].append(make_run("t5", accuracy=0))
+    ctx.kiln.pending["eval_1", "rc_cand", "train"].append(make_run("t5", accuracy=0))
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    # Keep the incumbent at 192/217 for every set of paired changes.
+    for rc, values in (
+        ("rc_base", [0] * wins + [1] * losses),
+        ("rc_cand", [1] * wins + [0] * losses),
+    ):
+        values.extend([1] * (192 - losses) + [0] * (25 - wins))
+        ctx.kiln.pending["eval_1", rc, "val"] = [
+            make_run(f"v{i}", accuracy=score) for i, score in enumerate(values)
+        ]
+    return item
+
+
+@pytest.mark.parametrize(
+    ("wins", "losses", "reviewer_winner", "reviewed"),
+    [
+        (10, 4, "rc_cand", True),
+        (10, 4, None, True),
+        (2, 0, None, False),
+        (7, 7, None, False),
+        (4, 10, None, False),
+    ],
+)
+async def test_review_of_a_predicted_train_fix(wins, losses, reviewer_winner, reviewed):
+    ctx = make_ctx(gate_agent="auto")
+    _predicted_fix_scenario(ctx, wins, losses)
+    ctx.dispatch.queue("promote_best", decision(reviewer_winner))
+    await orchestrate(ctx, "", timeout_mins=180)
+    calls = ctx.dispatch.calls_to("promote_best")
+    assert bool(calls) == reviewed
+    if reviewed:
+        table = calls[0].candidates[0]
+        support = table.reviewable_fix
+        assert (support.fixed, support.named_fixes, support.risks_held) == (3, 4, 1)
+        row = table.per_eval[0]
+        assert (row.fail_to_pass, row.pass_to_fail, row.n_items) == (10, 4, 217)
+        assert row.p_value == pytest.approx(0.1795654296875)
+        assert not row.significant and row.ci_low < 0 < row.ci_high
+    assert ctx.kiln.memories["mem_baseline"]["tags"] == [
+        "baseline",
+        f"rc_{reviewer_winner or 'rc_base'}",
+    ]
+    assert not ctx.kiln.memories["issue_1"]["overview"].startswith("FIXED:")
+    if reviewer_winner:
+        promotion = next(
+            fields["decision"] for kind, fields in ctx.log.events if kind == "promotion"
+        )
+        assert promotion.grounds == "reviewed_fix"
+        assert "statistically inconclusive" in promotion.rationale
+    elif reviewed:
+        assert await ctx.memory.already_inconclusive("rc_cand", "rc_base")
+        assert not any(
+            "— REJECTED AT VAL " in m["overview"] for m in ctx.kiln.memories.values()
+        )
+        assert [f["rc_id"] for k, f in ctx.log.events if k == "fix_deferred"] == [
+            "rc_cand"
+        ]
+
+
+@pytest.mark.parametrize("incumbent_changed", [False, True])
+async def test_reconsidering_a_deferred_fix_requires_a_new_baseline(incumbent_changed):
+    ctx = make_ctx(gate_agent="auto")
+    item = _predicted_fix_scenario(ctx)
+    item.work.existing_rc_id = "rc_cand"
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_cand")
+    earlier_baseline = "rc_old" if incumbent_changed else "rc_base"
+    ctx.kiln.add_memory(
+        f"EXP earlier: train fix — INCONCLUSIVE (rc_cand vs {earlier_baseline})",
+        "task::t1",
+        ["experiment"],
+    )
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    seed_val_win(ctx.kiln, "rc_cand")
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert (
+        bool(ctx.dispatch.calls_to("analyze_experiment_results")) == incumbent_changed
+    )
+    assert (
+        bool([job for job in ctx.kiln.job_invocations if job[2] == "val"])
+        == incumbent_changed
+    )
+    assert (
+        "rc_rc_cand" in ctx.kiln.memories["mem_baseline"]["tags"]
+    ) == incumbent_changed
+
+
+async def test_substantive_review_veto_stamps_rejection():
+    ctx = make_ctx(gate_agent="auto")
+    _predicted_fix_scenario(ctx)
+    ctx.dispatch.queue("promote_best", decision(None, rejected_fix_rc_ids=["rc_cand"]))
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert not await ctx.memory.already_inconclusive("rc_cand", "rc_base")
+    assert any(
+        "— REJECTED AT VAL " in m["overview"] for m in ctx.kiln.memories.values()
+    )
+
+
+async def test_duplicate_train_predictions_count_one_item_per_role():
+    ctx = make_ctx(gate_agent="always")
+    item = _predicted_fix_scenario(ctx)
+    item.work.target_items = ["t1", "t1", "t1"]
+    item.work.at_risk_items = ["t2", "t2"]
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    ctx.dispatch.queue("promote_best", decision("rc_cand"))
+    await orchestrate(ctx, "", timeout_mins=180)
+
+    (grade,) = ctx.graded_predictions
+    assert grade.count("fix", "fixed") == grade.count("at_risk", "held") == 1
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    assert request.candidates[0].reviewable_fix is None
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
+
+
+async def test_known_fixes_on_a_reused_config_cannot_support_an_inconclusive_gain():
+    ctx = make_ctx(gate_agent="always")
+    item = _predicted_fix_scenario(ctx)
+    item.work.existing_rc_id = "rc_cand"
+    item.work.target_items = ["t1", "t3", "t4"]
+    train = ("eval_1", "rc_cand", "train")
+    ctx.kiln.results[train] = ctx.kiln.pending.pop(train)
+    ctx.kiln.seed_saved_candidate("rc_base", "rc_cand")
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    ctx.dispatch.queue("promote_best", decision("rc_cand"))
+    await orchestrate(ctx, "", timeout_mins=180)
+
+    assert not ctx.dispatch.calls_to("create_experiment_rc")
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    assert request.candidates[0].reviewable_fix is None
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
+
+
+@pytest.mark.parametrize("policy_supported", [True, False])
+@pytest.mark.parametrize("accept_fix", [True, False])
+async def test_train_supported_gain_needs_a_supported_policy_review(
+    policy_supported, accept_fix
+):
+    ctx = make_ctx(gate_agent="auto")
+    ctx.use_train_labels_for_open_questions = True
+    item = _predicted_fix_scenario(ctx)
+    hypothesis = PolicyHypothesis(
+        question="Which date wins?",
+        interpretation="Use the delivery date.",
+        train_evidence="Both delivered examples use that date.",
+        train_item_ids=["t1", "t3"],
+    )
+    item.policy_hypotheses = [hypothesis]
+    ctx.policy_train_ids = frozenset(hypothesis.train_item_ids)
+    ctx.dispatch.queues["batch_plan"][0] = ok(make_plan(item))
+    review = "supported" if policy_supported else "conflicts_with_owner"
+    ctx.dispatch.queue(
+        "promote_best",
+        decision(
+            "rc_cand" if accept_fix else None,
+            policy_reviews={hypothesis.question: review},
+        ),
+    )
+    await orchestrate(ctx, "", timeout_mins=180)
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    assert request.candidates[0].reviewable_fix is not None
+    assert ("rc_rc_cand" in ctx.kiln.memories["mem_baseline"]["tags"]) == (
+        accept_fix and policy_supported
+    )
+    assert await ctx.memory.already_inconclusive("rc_cand", "rc_base") == (
+        not accept_fix and policy_supported
+    )
+
+
+async def test_train_supported_review_refuses_a_nominally_declining_guard():
+    ctx = make_ctx(gate_agent="always")
+    _predicted_fix_scenario(ctx)
+    kiln = ctx.kiln
+    kiln.evals["eval_2"] = make_eval("eval_2", "ec_2")
+    kiln.specs.append({"id": "spec_2", "eval_id": "eval_2", "status": "active"})
+    for rc, scores in (("rc_base", [1, 1, 0]), ("rc_cand", [1, 0, 0])):
+        kiln.pending["eval_2", rc, "val"] = [
+            make_run(f"v{i}", accuracy=score) for i, score in enumerate(scores)
+        ]
+    ctx.dispatch.queue("promote_best", decision("rc_cand"))
+    await orchestrate(ctx, "", timeout_mins=180)
+    (request,) = ctx.dispatch.calls_to("promote_best")
+    assert request.candidates[0].reviewable_fix is None
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
 
 
 async def test_code_rule_rejects_when_the_target_falls_and_a_guard_rises():

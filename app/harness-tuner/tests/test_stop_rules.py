@@ -97,10 +97,6 @@ class TestTheDefaults:
             r.kind for r in default_stop_rules("quality", full=True, residual=True)
         ]
         assert kinds == ["invalid_output_rate", "eval_metric", "residual", "futility"]
-        named = [
-            r.kind for r in default_stop_rules("quality", targets=True, residual=True)
-        ]
-        assert "targets" in named and "residual" not in named
 
     def test_the_planners_rules_replace_by_kind_and_add_the_rest(self):
         defaults = default_stop_rules("speed")

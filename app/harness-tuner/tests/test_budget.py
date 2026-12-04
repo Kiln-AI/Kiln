@@ -288,7 +288,7 @@ async def test_a_forked_arm_pays_its_parents_timing_drives(tmp_path):
         return out
 
     ctx.kiln.run_handler = handler
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (outcome,) = [f["outcome"] for k, f in ctx.log.events if k == "item_outcome"]
     assert outcome.measurement.spend_usd == pytest.approx(8 * (0.03 + 0.02 + 0.01))
 

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from fake_dispatcher import ok
 from rich.console import Console
-from test_orchestrator import rc_ok, seed_active_eval, seed_baseline
+from test_orchestrator import decision, rc_ok, seed_active_eval, seed_baseline
 from test_screening_memory import _result
 from test_speed_objective import _seed_rows, _speed_ctx
 from test_viability import _ctx, _rc, _request
@@ -133,7 +133,7 @@ async def test_arm_estimates_when_a_rule_stops_the_arm(tmp_path):
 
 async def test_arm_estimates_carry_the_paired_timing(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0, train_n=30, parent_ms=900.0)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (est,) = events(ctx, "arm_estimates")
     assert est["parent_rc_id"] == "rc_fast"
     assert est["latency"]["method"] == "paired_drive"
@@ -243,7 +243,7 @@ async def test_measure_chunk_counts_and_cells(tmp_path):
 
 async def test_measure_chunk_guard_counts_under_speed(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0, train_n=30)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     last = events(ctx, "measure_chunk")[-1]
     assert (last["lost"], last["guards"], last["fixes"], last["fails"]) == (0, 29, 1, 1)
     assert last["spend_usd"] > 0
@@ -315,7 +315,7 @@ async def test_gate_fills_then_the_val_tables_under_quality(tmp_path):
 
 async def test_the_val_tables_under_speed_carry_the_val_speed_pass(tmp_path):
     ctx = _speed_ctx(tmp_path, cand_ms=400.0, train_n=30)
-    await orchestrate(ctx, "go fast", timeout_mins=180)
+    await orchestrate(ctx, "", timeout_mins=180)
     (gate,) = events(ctx, "gate_val_tables")
     assert gate["objective"] == "speed"
     (table,) = gate["tables"]
@@ -480,6 +480,7 @@ async def test_the_plain_path_prints_the_same_with_and_without_the_new_data(
     ctx.log.event(
         "memory_written", role="batch_plan", overview="Issue recorded", tags=["issue"]
     )
+    ctx.dispatch.queue("promote_best", decision("rc_cand"))
     await orchestrate(ctx, "go fast", timeout_mins=180)
     assert NEW_KINDS <= set(kinds(ctx))  # every new kind is in the replay
     text, status = _plain(ctx.log.events)
