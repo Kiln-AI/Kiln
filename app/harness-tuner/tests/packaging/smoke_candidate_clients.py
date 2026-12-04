@@ -35,6 +35,16 @@ COMMANDS = {
 }
 
 
+def client_path(kind: str, root: Path) -> str:
+    """Keep the fixture PATH isolated while supporting Codex's npm launcher."""
+    if kind == "codex" and (node := shutil.which("node")):
+        tools = root / "launcher-bin"
+        tools.mkdir()
+        (tools / Path(node).name).symlink_to(Path(node).resolve())
+        return os.pathsep.join((str(tools), os.defpath))
+    return os.defpath
+
+
 @dataclass
 class Trial:
     kind: str
@@ -563,7 +573,7 @@ def run_trial(
     )
     dispatch = make_dispatcher(parse_agent_cli(COMMANDS[kind]), target, cwd)
     dispatch._child_env = {
-        "PATH": os.defpath,
+        "PATH": client_path(kind, root),
         "HOME": str(home),
         "CODEX_HOME": str(root / "fixture-login"),
         "CLAUDE_CONFIG_DIR": str(root / "claude"),

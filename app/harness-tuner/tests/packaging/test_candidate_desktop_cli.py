@@ -14,7 +14,14 @@ from unittest.mock import AsyncMock
 import pytest
 import smoke_candidate_clients
 from fastapi.responses import JSONResponse
-from smoke_candidate_clients import COMMANDS, Fixture, Handler, Trial, configure_model
+from smoke_candidate_clients import (
+    COMMANDS,
+    Fixture,
+    Handler,
+    Trial,
+    client_path,
+    configure_model,
+)
 
 from kiln_harness_tuner.cli import make_dispatcher, parse_agent_cli
 from kiln_harness_tuner.dispatch.candidate_run import CandidateRun, procedure
@@ -35,6 +42,23 @@ def test_explicit_acceptance_rejects_a_missing_client(monkeypatch, capsys):
         smoke_candidate_clients.main()
     assert exc.value.code == 2
     assert "requested client executable missing: codex" in capsys.readouterr().err
+
+
+def test_npm_codex_can_find_only_its_runtime_outside_the_system_path(
+    tmp_path, monkeypatch
+):
+    install = tmp_path / "node-install"
+    install.mkdir()
+    node = install / "node"
+    node.touch(mode=0o755)
+    (install / "unrelated-command").touch(mode=0o755)
+    monkeypatch.setenv("PATH", str(install))
+
+    path = client_path("codex", tmp_path)
+    exposed = shutil.which("node", path=path)
+    assert exposed and Path(exposed).samefile(node)
+    assert shutil.which("unrelated-command", path=path) is None
+    assert client_path("opencode", tmp_path) == os.defpath
 
 
 class DesktopTrial(Trial):
@@ -220,7 +244,7 @@ async def test_installed_client_on_real_desktop(
             )
             dispatcher._child_env = {
                 "HOME": str(tmp_path / "login"),
-                "PATH": os.defpath,
+                "PATH": client_path(kind, tmp_path),
                 "CODEX_HOME": str(tmp_path / "codex-login"),
                 "CLAUDE_CONFIG_DIR": str(tmp_path / "claude-login"),
                 "XDG_DATA_HOME": str(tmp_path / "opencode-login"),
