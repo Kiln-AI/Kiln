@@ -353,6 +353,7 @@ class ModelName(str, Enum):
     hunyuan_hy3 = "hunyuan_hy3"
     hunyuan_a13b = "hunyuan_a13b"
     hunyuan_a13b_no_thinking = "hunyuan_a13b_no_thinking"
+    minimax_m4 = "minimax_m4"
     minimax_m3_1_flash = "minimax_m3_1_flash"
     minimax_m3 = "minimax_m3"
     minimax_m2_7 = "minimax_m2_7"
@@ -615,7 +616,7 @@ GPT_5_4_PRO_OPENAI_THINKING_LEVELS = {
 # GPT-6 Astra supports reasoning effort levels low/medium/high/xhigh/max with a
 # default of medium. Unlike the GPT-5.x models it does NOT support `none` or
 # `minimal`, and it adds a new `max` level, so it needs its own constant.
-# GPT-6.1 Sol on OpenRouter uses the same levels.
+# GPT-6.1 Sol and MiniMax M4 on OpenRouter use the same levels.
 GPT_6_ASTRA_OPENAI_THINKING_LEVELS = {
     "Low": "low",
     "Medium": "medium",
@@ -12762,6 +12763,45 @@ built_in_models: List[KilnModel] = [
                 reasoning_optional_for_structured_output=True,
                 supports_data_gen=False,
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Minimax M4
+    KilnModel(
+        family=ModelFamily.minimax,
+        name=ModelName.minimax_m4,
+        friendly_name="Minimax M4",
+        agent_notes=(
+            "Description: MiniMax's flagship multimodal reasoning model in the M4 generation, built for agentic work, software engineering and long-horizon tasks.\n"
+            "Lineup: MiniMax progressed through M2.x < M3 < M3.1 < M4. Priced well above MiniMax M3.1 Flash, the lower-price model of the M3.1 generation.\n"
+            "Deployment: MoE with 2.74T total and 66B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            # OpenRouter lists response_format but not structured_outputs, and reasoning
+            # is mandatory (no Off level).
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="minimax/minimax-m4",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                default_thinking_level="max",
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # documents (via PDF-as-image)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
             ),
         ],
     ),
