@@ -86,12 +86,14 @@ def main() -> int:
     try:
         fixed = fix_tiktoken_cache_dir(cache_dir, TIKTOKEN_CACHE_HASHES)
     except TokenizerCacheError as e:
-        print(f"Error: {e}", file=sys.stderr)
+        sys.stderr.write(f"Error: {e}\n")
         return 1
     if fixed:
-        print(f"Fixed line endings in {len(fixed)} tiktoken files in {cache_dir}")
+        sys.stdout.write(
+            f"Fixed line endings in {len(fixed)} tiktoken files in {cache_dir}\n"
+        )
     else:
-        print(f"tiktoken files in {cache_dir} are valid")
+        sys.stdout.write(f"tiktoken files in {cache_dir} are valid\n")
     return 0
 
 
