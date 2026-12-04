@@ -39,7 +39,9 @@ uv run pytest
 The test suite is offline. It needs no Kiln server and no agent CLI, and it
 spends no model money.
 
-CI also builds the package and tests the installed wheel from an empty folder,
+On Python 3.13, CI also runs Claude Code, Codex and OpenCode against a local desktop server with scripted model responses. The client versions are pinned in `.github/workflows/build_and_test.yml`. To run the same four cases with those clients on your PATH, use `KILN_TEST_INSTALLED_JOB_CLIS=1 ../../.venv/bin/python -m pytest tests/packaging/test_candidate_desktop_cli.py::test_installed_client_on_real_desktop` from this folder.
+
+CI builds the package and tests the installed wheel from an empty folder,
 with a scripted `claude`. The smoke starts a local desktop server, reads the canonical skill over MCP and checks an allowed and a denied request. It runs with the default state folder and a custom state folder. The suite runs from your clone, so
 only this test finds a package that works from a clone and nowhere else. To
 run it yourself (it installs into a temporary folder and needs `git`):
@@ -51,7 +53,7 @@ uv run python tests/packaging/smoke_installed_wheel.py --dist dist --with-deskto
 ```
 
 The tool is installed on the Python that runs the script, which must be 3.11
-or later.
+or later. Both installed entry points use the third-party versions in the workspace lock.
 
 ## Where things are
 

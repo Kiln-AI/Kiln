@@ -333,8 +333,10 @@ jobs:
           if [ -s "$problems" ] || [ -z "${APP_EXECUTABLE:-}" ]; then exit 0; fi
           release=latest
           if [ -n "$RELEASE_TAG" ]; then release="tags/$RELEASE_TAG"; fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/$release" --jq             '[.tag_name, ((.body // "") | contains("<!-- kiln-bundled-harness-tuner -->"))] | @tsv' > "$RUNNER_TEMP/tuner-release"
-          read -r tag promised < "$RUNNER_TEMP/tuner-release"
+          metadata="$RUNNER_TEMP/tuner-release.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release" > "$metadata"
+          tag=$(jq -er '.tag_name' "$metadata")
+          promised=$(jq -r '(.body // "") | contains("<!-- kiln-bundled-harness-tuner -->")' "$metadata")
           bundled=$(python3 - "$APP_EXECUTABLE" <<'PYTHON'
           import os, re, sys
           from pathlib import Path
@@ -358,6 +360,17 @@ jobs:
           fi
           if [ "v$bundled" != "$tag" ]; then
             echo "- Bundled tuner version $bundled differs from release $tag" >> "$problems"
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/$ASSET"
+          size=$(wc -c < "$archive")
+          digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$ASSET"
+          if ! jq -e --arg name "$ASSET" --arg url "$url" --argjson size "$size" --arg digest "sha256:$digest" '
+            first(.assets[] | select(.name == $name)) |
+            .browser_download_url == $url and .size == $size and $size > 0 and .digest == $digest
+          ' "$metadata" > /dev/null; then
+            echo "- Downloaded asset $ASSET does not match its launcher URL, size or SHA-256" >> "$problems"
             exit 0
           fi
           if [ "$RUNNER_OS" = Linux ]; then chmod +x "$APP_EXECUTABLE"; fi

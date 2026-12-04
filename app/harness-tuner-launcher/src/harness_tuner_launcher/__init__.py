@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
+from typing import Literal
 
 RELEASES = "https://github.com/Kiln-AI/Kiln/releases/download"
 RELEASE_API = "https://api.github.com/repos/Kiln-AI/Kiln/releases/tags"
@@ -39,6 +40,34 @@ def _under_rosetta() -> bool:
         timeout=5,
     )
     return result.returncode == 0 and result.stdout.strip() == b"1"
+
+
+def _has_arm64_slice(executable: Path) -> bool:
+    """Read the Mach-O architecture table without requiring Apple's developer tools."""
+    with executable.open("rb") as binary:
+        magic = binary.read(4)
+        arm64 = 0x0100000C
+        if magic == b"\xcf\xfa\xed\xfe":
+            return int.from_bytes(binary.read(4), "little") == arm64
+        # Universal binaries have one fat_arch (20 bytes) or fat_arch_64 (32)
+        # per slice. The magic determines the byte order of the entire table.
+        formats: dict[bytes, tuple[Literal["big", "little"], int]] = {
+            b"\xca\xfe\xba\xbe": ("big", 20),
+            b"\xbe\xba\xfe\xca": ("little", 20),
+            b"\xca\xfe\xba\xbf": ("big", 32),
+            b"\xbf\xba\xfe\xca": ("little", 32),
+        }
+        if magic not in formats:
+            return False
+        byteorder, entry_size = formats[magic]
+        count = int.from_bytes(binary.read(4), byteorder)
+        if count > 64:
+            return False
+        table = binary.read(count * entry_size)
+        return len(table) == count * entry_size and any(
+            int.from_bytes(table[start : start + 4], byteorder) == arm64
+            for start in range(0, len(table), entry_size)
+        )
 
 
 def _message(text: str) -> None:
@@ -88,6 +117,8 @@ class Target:
                 marker = executable.parents[2] / MAC_VERSION
                 with marker.open("rb") as handle:
                     raw = handle.read(80).strip()
+                if not _has_arm64_slice(executable):
+                    return None
             else:
                 # The release build appends this marker after the PyInstaller archive.
                 with executable.open("rb") as handle:

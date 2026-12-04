@@ -432,6 +432,25 @@ def main(argv: list[str] | None = None) -> int:
         (tmp / "cwd").mkdir()
         (tmp / "home").mkdir()
         env = base_env(uv)
+        constraints = tmp / "release-constraints.txt"
+        run(
+            "export locked third-party dependencies",
+            [
+                uv,
+                "export",
+                "--locked",
+                "--package",
+                TOOL_NAME,
+                "--no-dev",
+                "--no-emit-workspace",
+                "--no-hashes",
+                "--output-file",
+                str(constraints),
+            ],
+            env=env,
+            cwd=REPO_ROOT,
+        )
+        env["UV_CONSTRAINT"] = str(constraints)
         kiln_wheels = build_kiln_wheels(uv, tmp, env)
         tool = install_tool(uv, wheel, tmp, env, kiln_wheels)
         check_commands(tool, uvx, wheel, tmp, env, kiln_wheels)

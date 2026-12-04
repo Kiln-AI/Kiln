@@ -80,6 +80,25 @@ jobs:
       - name: Test tuner with native Kiln roles
         working-directory: app/harness-tuner
         run: ../../.venv/bin/python -m pytest
+      - name: Set up Node for installed client acceptance
+        if: matrix.python-version == '3.13'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned Claude Code, Codex and OpenCode
+        if: matrix.python-version == '3.13'
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/job-clients" \
+            @anthropic-ai/claude-code@2.1.333 @openai/codex@0.162.1 opencode-ai@1.19.3
+          echo "$RUNNER_TEMP/job-clients/bin" >> "$GITHUB_PATH"
+      - name: Test installed clients against the desktop with scripted model responses
+        if: matrix.python-version == '3.13'
+        env:
+          KILN_TEST_INSTALLED_JOB_CLIS: "1"
+          LITELLM_LOCAL_MODEL_COST_MAP: "true"
+        run: |
+          .venv/bin/python -m pytest -q -n 0 \
+            app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py::test_installed_client_on_real_desktop
       - name: Test installed distribution
         working-directory: app/harness-tuner
         run: |

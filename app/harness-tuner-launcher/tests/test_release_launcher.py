@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import runpy
+import struct
 import subprocess
 import sys
 import tomllib
@@ -84,12 +85,40 @@ def test_mac_requires_marker_from_inside_bundle(tmp_path):
     target = launcher.Target.detect("Darwin", "arm64")
     path = target.executable(tmp_path)
     path.parent.mkdir(parents=True)
-    path.touch(mode=0o755)
+    path.write_bytes(struct.pack("<II", 0xFEEDFACF, 0x0100000C))
+    path.chmod(0o755)
     assert target.installed_version(path) is None
     marker = tmp_path / "Kiln.app" / launcher.MAC_VERSION
     marker.parent.mkdir(parents=True)
     marker.write_text("1.2.1\n")
     assert target.installed_version(path) == "1.2.1"
+
+
+@pytest.mark.parametrize("universal", [False, True])
+def test_mac_skips_matching_intel_app_for_native_cache(
+    tmp_path, monkeypatch, universal
+):
+    target = launcher.Target.detect("Darwin", "arm64")
+    intel = target.executable(tmp_path / "Applications")
+    cached = target.executable(
+        tmp_path / ".kiln_ai/harness-tuner-releases/1.2.1" / target.asset
+    )
+    for executable in (intel, cached):
+        executable.parent.mkdir(parents=True)
+        marker = executable.parents[2] / launcher.MAC_VERSION
+        marker.parent.mkdir()
+        marker.write_text("1.2.1")
+    intel.write_bytes(struct.pack("<II", 0xFEEDFACF, 0x01000007))
+    intel.chmod(0o755)
+    cached.write_bytes(
+        struct.pack(">II", 0xCAFEBABE, 2)
+        + struct.pack(">I16xI16x", 0x01000007, 0x0100000C)
+        if universal
+        else struct.pack("<II", 0xFEEDFACF, 0x0100000C)
+    )
+    cached.chmod(0o755)
+    monkeypatch.setattr(launcher.Target, "installed", lambda self, home: [intel])
+    assert launcher.locate(target, "1.2.1", tmp_path) == (cached, "1.2.1")
 
 
 @pytest.fixture
