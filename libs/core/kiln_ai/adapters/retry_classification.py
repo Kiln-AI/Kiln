@@ -23,6 +23,14 @@ from kiln_ai.openenv.session_manager import (
 )
 
 
+def failure_root(error: BaseException) -> BaseException | None:
+    """The provider or unexpected exception behind a wrapper raised `from` it
+    (a retryable wrapper, a per-case failure), unwrapped from any KilnRunError.
+    None when the wrapper has no cause."""
+    cause = error.__cause__
+    return unwrap_kiln_run_error(cause) if cause is not None else None
+
+
 def unwrap_kiln_run_error(e: BaseException) -> BaseException:
     """The innermost non-wrapper error.
 

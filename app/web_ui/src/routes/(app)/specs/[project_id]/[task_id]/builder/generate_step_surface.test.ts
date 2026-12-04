@@ -1447,7 +1447,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "mark_dropped_notice_seen()",
       )
       const refine = normalize(
-        function_body("function refine_plan_from_notice() {"),
+        function_body("function refine_plan_from_notice("),
       )
       expect(refine).toContain("mark_dropped_notice_seen()")
       expect_in_order(
@@ -1455,6 +1455,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "history.back()",
         "open_refine_plan_after_drops(drops)",
       )
+      // The intro banner passes no screen, so it records review_start.
       expect(contains("on_refine_plan={refine_plan_from_notice}")).toBe(true)
     })
   })
@@ -1652,7 +1653,7 @@ describe("eval builder analytics wiring", () => {
     expect(page.split("drive_tracker.on_frame(event)").length - 1).toBe(2)
     for (const arm of ["Multi-turn", "Single-turn"]) {
       expect(page).toContain(
-        `e instanceof Error ? e.message : "${arm} generation failed." } finally { generation_loading = false drive_tracker?.finish({ errored: drive_errored || generation_error !== null, user_cancelled: drive_cancelled, }) }`,
+        `e instanceof Error ? e.message : "${arm} generation failed." } finally { generation_loading = false drive_tracker?.finish({ errored: drive_errored || generation_error !== null, cancelled: drive_cancelled, }) }`,
       )
     }
     // A drive that stops before its stream starts leaves no stale id behind.
@@ -1688,8 +1689,41 @@ describe("eval builder analytics wiring", () => {
     expect(normalize(function_body("function start_review("))).toContain(
       '"review_start", "continue"',
     )
+    const refine = normalize(function_body("function refine_plan_from_notice("))
+    expect(refine).toContain('screen: DropsScreen = "review_start"')
+    expect(refine).toContain('track_drops_action(screen, "refine_plan"')
     expect(
-      normalize(function_body("function refine_plan_from_notice(")),
-    ).toContain('"review_start", "refine_plan"')
+      contains(
+        'on_refine_plan={() => refine_plan_from_notice("review_refine_only")}',
+      ),
+    ).toBe(true)
+  })
+
+  it("times each step from its own entry, once the draft is restored", () => {
+    const step = normalize(
+      region(
+        "$: if (current_step !== last_tracked_step",
+        "// The user makes five stops",
+      ),
+    )
+    expect(step).toContain("&& task && !task_loading")
+    // prev_step is read before last_tracked_step moves on to this step.
+    expect(step.indexOf("prev_step: last_tracked_step")).toBeLessThan(
+      step.indexOf("last_tracked_step = current_step"),
+    )
+    expect(
+      step.indexOf("visibility_clock.since(last_step_entered)"),
+    ).toBeLessThan(step.indexOf("last_step_entered = visibility_clock.mark()"))
+  })
+
+  it("times the plan and the grounding", () => {
+    expect(normalize(function_body("async function on_plan_batch("))).toContain(
+      'eb.capture("eval_v2_plan_generated", { is_multi_turn, num_items: planned.prompts.length, duration_ms: Date.now() - plan_started_ms, })',
+    )
+    expect(
+      normalize(function_body("async function cases_for_plan(")),
+    ).toContain(
+      'eb.capture("eval_v2_grounding_finished", { num_cases: cases.length, num_grounded: outcome.grounded.length, num_dropped: outcome.drops.length, duration_ms: Date.now() - grounding_started_ms, })',
+    )
   })
 })

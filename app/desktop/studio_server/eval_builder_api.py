@@ -46,6 +46,7 @@ from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_
 from kiln_ai.adapters.errors import FailureFacts
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.adapters.retry_classification import (
+    failure_root,
     is_batch_fatal_error,
     is_retryable_error,
     is_transient_openenv_error,
@@ -191,17 +192,23 @@ JUDGE_RETRY_DELAY_SECONDS = 1.0
 LOGGED_MESSAGE_CHARS = 500
 
 
-async def run_judge_with_retry(*args, **kwargs):
+async def run_judge_with_retry(
+    *args, on_attempt: Callable[[int], None] | None = None, **kwargs
+):
     """run_judge_for_trace under the shared transient-retry policy.
 
     A thin wrapper rather than a judge-side AsyncJobRunner: the pool engine
     takes a fixed job list, but judge work arrives streaming as each drive
-    completes."""
+    completes. `on_attempt` gets each finished attempt's duration in ms, the
+    backoff between attempts left out."""
     attempt = 0
     while True:
+        started = time.monotonic()
         try:
-            return await run_judge_for_trace(*args, **kwargs)
+            verdict = await run_judge_for_trace(*args, **kwargs)
         except Exception as e:
+            if on_attempt is not None:
+                on_attempt(_elapsed_ms(started))
             attempt += 1
             if attempt > JUDGE_MAX_RETRIES or not is_retryable_error(e):
                 raise
@@ -210,6 +217,10 @@ async def run_judge_with_retry(*args, **kwargs):
             await asyncio.sleep(
                 compute_retry_delay(JUDGE_RETRY_DELAY_SECONDS, attempt - 1)
             )
+            continue
+        if on_attempt is not None:
+            on_attempt(_elapsed_ms(started))
+        return verdict
 
 
 def _sse(payload: dict | BaseModel) -> str:
@@ -676,7 +687,6 @@ class JudgeStreamBase:
             try:
                 raw_input, raw_output, judge_trace = self._judge_view(case_index, trace)
                 input_chars = _judge_input_chars(raw_input, raw_output, judge_trace)
-                judge_started = time.monotonic()
                 try:
                     verdict = await run_judge_with_retry(
                         self._project_id,
@@ -687,12 +697,11 @@ class JudgeStreamBase:
                         trace=judge_trace,
                         judge_guidance=judge_guidance,
                         openenv_episode=openenv_episode,
+                        on_attempt=lambda ms: self._timings.record("judge", ms),
                     )
                 except Exception:
                     judge_call_failed = True
                     raise
-                finally:
-                    self._timings.record("judge", _elapsed_ms(judge_started))
                 # Frame construction/serialization is inside the try: a
                 # failure here must surface as case_failed too, or the batch
                 # totals would claim a verdict the client never received.
@@ -757,7 +766,10 @@ class JudgeStreamBase:
         )
         await self._emit(
             PipelineBatchAbortedEvent(
-                error=f"{type(root).__name__}: {root}", stage=stage
+                error=f"{type(root).__name__}: {root}",
+                stage=stage,
+                timing=self._timings.summary(),
+                total_turns=self._total_turns,
             )
         )
         await self._queue.put(None)
@@ -888,6 +900,7 @@ class MultiTurnPipelineRun(JudgeStreamBase):
     def _record_drive_call(
         self, *, role: DriveRole, duration_ms: int, failed: bool
     ) -> None:
+        # Failed calls count too: their time was spent.
         self._timings.record(role, duration_ms)
 
     async def _produce(self) -> None:
@@ -1179,14 +1192,6 @@ def _run_failure_details(error: Exception) -> tuple[str, str, str | None]:
     return "unexpected_error", str(error), error_type
 
 
-def _failure_root(error: Exception) -> BaseException | None:
-    """The provider or unexpected exception behind a case's terminal failure:
-    `_RunFailure` and `RetryableError` are both raised `from` it. None when the
-    failure had no underlying exception."""
-    cause = error.__cause__
-    return unwrap_kiln_run_error(cause) if cause is not None else None
-
-
 def _elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
@@ -1374,7 +1379,7 @@ class SingleTurnPipelineRun(JudgeStreamBase):
             async def on_error(self, job: tuple[int, str], error: Exception) -> None:
                 case_index, input_text = job
                 code, message, error_type = _run_failure_details(error)
-                root = _failure_root(error)
+                root = failure_root(error)
                 facts = FailureFacts.from_error(root) if root is not None else None
                 await fail_case(
                     case_index,
@@ -1683,7 +1688,7 @@ def connect_eval_builder_api(app: FastAPI):
           - batch_completed { judged, failed, batch_tag, total_cost,
                               timing: {role: {calls, total_ms, p50_ms,
                               p95_ms}}, total_turns }
-          - batch_aborted   { error, stage }  (in place of batch_completed:
+          - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
                               a config-scoped judge failure aborted the whole
                               batch; results already streamed remain valid)
           - batch_failed    { code, message }  (in place of batch_completed:
@@ -1765,7 +1770,7 @@ def connect_eval_builder_api(app: FastAPI):
           - batch_completed { judged, failed, batch_tag, total_cost,
                               timing: {role: {calls, total_ms, p50_ms,
                               p95_ms}}, total_turns }
-          - batch_aborted   { error, stage }  (in place of batch_completed:
+          - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
                               a config-scoped judge failure aborted the whole
                               batch; results already streamed remain valid)
           - batch_failed    { code, message }  (in place of batch_completed:
@@ -1829,19 +1834,21 @@ def connect_eval_builder_api(app: FastAPI):
         Nothing is driven and nothing is written.
 
         Emits (all frames `type`-discriminated; errors carry {code, message}):
-          - batch_started   { batch_tag: "", total_cases }
+          - batch_started   { batch_tag: "", total_cases,
+                              drive_concurrency: null, review_concurrency }
           - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
                               judge_score, judge_reasoning, total_cost: 0,
                               trace }
           - case_failed     { case_index, stage: "judge", code, message,
-                              error_type, role, http_status, finish_reason,
-                              input_chars }
+                              error_type, role: "judge" | null, http_status,
+                              finish_reason, input_chars }
                               (batch continues; a run that cannot be
                               reloaded fails with code trace_not_found,
                               missing_trace, or missing_output)
           - batch_completed { judged, failed, batch_tag: "", total_cost: 0,
                               timing: {judge: {...}}, total_turns: 0 }
-          - batch_aborted   { error, stage: "judge" }  (in place of
+          - batch_aborted   { error, stage: "judge", timing,
+                              total_turns }  (in place of
                               batch_completed: a config-scoped judge failure
                               aborted the whole batch; results already
                               streamed remain valid)

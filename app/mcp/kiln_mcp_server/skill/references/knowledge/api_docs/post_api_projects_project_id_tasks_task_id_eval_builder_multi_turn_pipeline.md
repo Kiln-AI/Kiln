@@ -22,7 +22,7 @@ Emits (all frames `type`-discriminated; errors carry {code, message}):
   - batch_completed { judged, failed, batch_tag, total_cost,
                       timing: {role: {calls, total_ms, p50_ms,
                       p95_ms}}, total_turns }
-  - batch_aborted   { error, stage }  (in place of batch_completed:
+  - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
                       a config-scoped judge failure aborted the whole
                       batch; results already streamed remain valid)
   - batch_failed    { code, message }  (in place of batch_completed:

@@ -61,9 +61,9 @@ class TurnHook(Protocol):
     ) -> None: ...
 
 
+# Whose call it was: the agent under test (the target task) or the synthetic
+# user driving it.
 DriveRole = Literal["agent", "synthetic_user"]
-"""Whose model call it was: the agent under test (the target task) or the
-synthetic user driving it."""
 
 
 logger = logging.getLogger(__name__)

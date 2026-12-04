@@ -215,17 +215,15 @@ class TestGroundCasesRoute:
         ):
             client.post(GROUND_URL, json=_request(server))
 
-        by_level = {
-            level: [r.getMessage() for r in caplog.records if r.levelno == level]
-            for level in (logging.INFO, logging.DEBUG)
-        }
-        assert by_level[logging.INFO] == [
-            "Grounding dropped case 1 (scenario 4), drop_reason=no_fit"
-        ]
-        # The scenario's text never reaches the INFO line; the detail is DEBUG.
-        assert by_level[logging.DEBUG] == [
-            "Grounding drop detail for case 1: No ticket is assigned to a support lead."
-        ]
+        detail = "No ticket is assigned to a support lead."
+        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+        assert len(info) == 1
+        assert "drop_reason=no_fit" in info[0]
+        assert "scenario 4" in info[0]
+        # The model-written detail never reaches the INFO line; it is DEBUG.
+        assert detail not in info[0]
+        assert [line for line in debug if detail in line] != []
 
     def test_frames_for_grounded_and_dropped_cases(self, client, project_task_server):
         _project, _task, server = project_task_server
@@ -308,6 +306,7 @@ class TestGroundCasesRoute:
         frames = _frames(resp.text)
         assert frames[-2]["type"] == "grounding_failed"
         assert frames[-2]["code"] == "openenv_unreachable"
+        assert frames[-2]["error_type"] == "OpenEnvError"
         assert server.url in frames[-2]["message"]
         assert "Could not open a session" in frames[-2]["message"]
         assert frames[-1] == "complete"
@@ -370,6 +369,7 @@ class TestGroundCasesRoute:
         failed = _frames(resp.text)[-2]
         assert failed["code"] == "grounding_error"
         assert failed["message"] == message
+        assert failed["error_type"] == type(error).__name__
 
     def test_run_config_without_openenv_tools_is_400(self, client, project_task_server):
         _project, _task, server = project_task_server

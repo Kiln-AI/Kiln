@@ -1324,10 +1324,15 @@ class TestRunJudgeWithRetry:
                 side_effect=lambda base, attempt: base * RETRY_BACKOFF_FACTOR**attempt,
             ) as mock_delay,
         ):
-            verdict = await run_judge_with_retry("p1", "t1", "in", "out", "judge")
+            attempts_ms: list[int] = []
+            verdict = await run_judge_with_retry(
+                "p1", "t1", "in", "out", "judge", on_attempt=attempts_ms.append
+            )
 
         assert verdict.judge_score == "pass"
         assert judge.await_count == 3
+        # One duration per attempt; the backoff sleeps aren't in them.
+        assert len(attempts_ms) == 3
         # Zero-indexed attempts: the first retry draws from the base window.
         assert [call.args for call in mock_delay.call_args_list] == [
             (JUDGE_RETRY_DELAY_SECONDS, 0),
@@ -1468,13 +1473,18 @@ class TestMultiTurnPipeline:
         # No replace_batch_tag → no delete.
         pipeline_seams["delete"].assert_not_called()
 
-    def test_drive_failure_is_isolated(self, client, pipeline_request, pipeline_seams):
+    def test_drive_failure_is_isolated(
+        self, client, pipeline_request, pipeline_seams, caplog
+    ):
         """THE failure-isolation contract: a case dying in the drive stage
         must not discard the other case's completed review. The runner's
         error_type rides through onto the frame alongside the message."""
-        with patch(
-            "app.desktop.studio_server.eval_builder_api.run_cases_batch",
-            new=_fake_run_cases_batch(fail_case=0),
+        with (
+            patch(
+                "app.desktop.studio_server.eval_builder_api.run_cases_batch",
+                new=_fake_run_cases_batch(fail_case=0),
+            ),
+            caplog.at_level(logging.ERROR),
         ):
             resp = client.post(PIPELINE_URL, json=pipeline_request)
 
@@ -1500,7 +1510,17 @@ class TestMultiTurnPipeline:
         completed = _events_of(events, "batch_completed")[0]
         assert completed["judged"] == 1
         assert completed["failed"] == 1
+        # Only the completed conversation's turns count.
+        assert completed["total_turns"] == pipeline_request["turns"]
         assert events[-1] == "complete"
+        su = pipeline_request["su_driver"]
+        log_line = next(
+            r.getMessage()
+            for r in caplog.records
+            if "failed for case" in r.getMessage()
+        )
+        assert "role=synthetic_user" in log_line
+        assert f"model={su['model_provider']}/{su['model_name']}" in log_line
 
     def test_batch_total_includes_failed_and_retried_attempt_spend(
         self, client, pipeline_request, pipeline_seams
@@ -1880,6 +1900,9 @@ class TestMultiTurnPipeline:
         judged = _events_of(events, "case_judged")
         assert sorted(e["case_index"] for e in judged) == [0, 1]
         assert calls["case_0"] == 2  # first attempt + one retry
+        # Each attempt is one timed judge call: two cases, one retry.
+        completed = _events_of(events, "batch_completed")[0]
+        assert completed["timing"]["judge"]["calls"] == 3
         completed = _events_of(events, "batch_completed")[0]
         assert completed["judged"] == 2
         assert completed["failed"] == 0

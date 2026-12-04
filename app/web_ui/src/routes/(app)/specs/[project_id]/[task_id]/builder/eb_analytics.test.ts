@@ -10,8 +10,8 @@ import {
   input_size_bucket,
   refine_shown,
   type DriveSetup,
-  type PipelineFrame,
 } from "./eb_analytics"
+import type { PipelineFrame } from "./pipeline_frames"
 
 type Sent = { event: string; props: Record<string, unknown> }
 
@@ -286,8 +286,8 @@ describe("DriveTracker", () => {
       total_turns: 8,
     })
     now = 61_000
-    drive.finish({ errored: false, user_cancelled: false })
-    drive.finish({ errored: true, user_cancelled: false })
+    drive.finish({ errored: false, cancelled: false })
+    drive.finish({ errored: true, cancelled: false })
 
     const finished = sent.filter((s) => s.event === "eval_v2_drive_finished")
     expect(finished).toEqual([
@@ -298,7 +298,7 @@ describe("DriveTracker", () => {
           multi_turn: true,
           outcome: "completed",
           started: true,
-          user_cancelled: false,
+          cancelled: false,
           num_planned: 3,
           num_succeeded: 2,
           num_case_failed: 1,
@@ -314,25 +314,25 @@ describe("DriveTracker", () => {
   })
 
   it.each([
-    [[], { errored: true, user_cancelled: false }, "failed", false],
-    [[STARTED], { errored: false, user_cancelled: true }, "aborted", true],
+    [[], { errored: true, cancelled: false }, "failed", false],
+    [[STARTED], { errored: false, cancelled: true }, "aborted", true],
     [
       [STARTED, { type: "batch_aborted", error: "x", stage: "judge" }],
-      { errored: false, user_cancelled: false },
+      { errored: false, cancelled: false },
       "aborted",
       true,
     ],
     [
       [STARTED, { type: "batch_failed", code: "internal_error", message: "x" }],
-      { errored: true, user_cancelled: false },
+      { errored: true, cancelled: false },
       "failed",
       true,
     ],
     // The stream ended with no batch_completed.
-    [[STARTED], { errored: false, user_cancelled: false }, "failed", true],
+    [[STARTED], { errored: false, cancelled: false }, "failed", true],
   ] as [
     PipelineFrame[],
-    { errored: boolean; user_cancelled: boolean },
+    { errored: boolean; cancelled: boolean },
     string,
     boolean,
   ][])("outcome %#", (frames, end, outcome, started) => {
@@ -341,6 +341,26 @@ describe("DriveTracker", () => {
     drive.finish(end)
     const finished = sent.find((s) => s.event === "eval_v2_drive_finished")
     expect(finished?.props).toMatchObject({ outcome, started })
+  })
+
+  it("keeps an aborted batch's timing and turns", () => {
+    const { drive, sent } = tracker()
+    const timing = { agent: { calls: 1, total_ms: 9, p50_ms: 9, p95_ms: 9 } }
+    drive.on_frame(STARTED)
+    drive.on_frame({
+      type: "batch_aborted",
+      error: "x",
+      stage: "judge",
+      timing,
+      total_turns: 3,
+    })
+    drive.finish({ errored: false, cancelled: false })
+    const finished = sent.find((s) => s.event === "eval_v2_drive_finished")
+    expect(finished?.props).toMatchObject({
+      outcome: "aborted",
+      timing,
+      total_turns: 3,
+    })
   })
 
   it("sends batch_failed and batch_aborted with the drive id", () => {

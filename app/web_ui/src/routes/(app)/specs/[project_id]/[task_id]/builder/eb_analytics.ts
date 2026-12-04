@@ -2,84 +2,13 @@
 // ids, booleans and size buckets only: no scenario text, drop details, error
 // messages, eval descriptions or model output.
 import posthog from "posthog-js"
-import type { TraceClaims } from "./claim_evidence"
+import type {
+  PipelineFrame,
+  PipelineRole,
+  PipelineStage,
+  RoleTiming,
+} from "./pipeline_frames"
 import { drops_action, stops_after_grounding } from "./grounding_flow"
-
-// ── The pipeline streams' frames (eval_builder_models.py) ─────────────────
-
-export type PipelineStage = "drive" | "run" | "judge"
-export type PipelineRole = "agent" | "synthetic_user" | "judge"
-
-export type RoleTiming = {
-  calls: number
-  total_ms: number
-  p50_ms: number
-  p95_ms: number
-}
-
-// Events on the merged review-pipeline streams (multi_turn_pipeline,
-// single_turn_pipeline and judge_traces), discriminated by `type`. Optional
-// fields are ones a stream may leave out (judge_traces drives nothing).
-export type PipelineFrame =
-  | {
-      type: "batch_started"
-      batch_tag: string
-      total_cases: number
-      drive_concurrency?: number | null
-      review_concurrency?: number | null
-    }
-  | {
-      type: "turn_completed"
-      case_index: number
-      turns_completed: number
-      total_turns: number
-    }
-  | { type: "case_driven"; case_index: number; leaf_run_id: string }
-  | {
-      type: "case_judged"
-      case_index: number
-      leaf_run_id: string
-      raw_input: string
-      raw_output: string
-      judge_score: TraceClaims["judge_score"]
-      judge_reasoning: string
-      total_cost: number
-      // The structured conversation behind raw_output, on either arm; the
-      // trace modal renders it in the chat UI.
-      trace?: TraceClaims["trace"]
-    }
-  | {
-      type: "case_failed"
-      case_index: number
-      stage: PipelineStage
-      code: string
-      message: string
-      // Exception class name behind a provider or unexpected failure. Null on
-      // deterministic failures the code already names.
-      error_type?: string | null
-      // Whose model call failed. Null when the failure wasn't a model call.
-      role?: PipelineRole | null
-      http_status?: number | null
-      // "length" means the model's output was cut off at the token limit.
-      finish_reason?: string | null
-      // Size of what the failing call was given.
-      input_chars?: number | null
-    }
-  | {
-      type: "batch_completed"
-      judged: number
-      failed: number
-      batch_tag: string
-      total_cost: number
-      timing?: Partial<Record<PipelineRole, RoleTiming>>
-      total_turns?: number
-    }
-  | { type: "batch_failed"; code: string; message: string }
-  | {
-      type: "batch_aborted"
-      error: string
-      stage: PipelineStage
-    }
 
 // ── Event names and props ─────────────────────────────────────────────────
 
@@ -103,7 +32,10 @@ export type RefineShown =
   | "refine_only"
 export type DriveOutcome = "completed" | "aborted" | "failed"
 export type DropsChoice = "refine_plan" | "continue" | "back_to_plan"
-export type DropsScreen = "grounding_stop" | "review_start"
+export type DropsScreen =
+  | "grounding_stop"
+  | "review_start"
+  | "review_refine_only"
 export type StopChoice = "rerun_batch" | "continue_with_n"
 
 // Time from a screen appearing to the user acting on it, without the time the
@@ -138,7 +70,7 @@ export type EbEventProps = {
     prev_step_ms: number | null
     prev_step_hidden_ms: number | null
   }
-  eval_v2_refine_stray_edits_dropped: { fields: string[] }
+  eval_v2_refine_stray_edits_dropped: { num_fields: number }
   eval_v2_plan_generated: {
     is_multi_turn: boolean
     num_items: number
@@ -201,7 +133,7 @@ export type EbEventProps = {
     outcome: DriveOutcome
     // Whether batch_started arrived: false when the request failed first.
     started: boolean
-    user_cancelled: boolean
+    cancelled: boolean
     num_planned: number
     num_succeeded: number
     num_case_failed: number
@@ -294,12 +226,6 @@ export function input_size_bucket(
   if (chars < 128 * KB) return "32-128k"
   if (chars < 512 * KB) return "128-512k"
   return ">512k"
-}
-
-export function failure_role(
-  role: PipelineRole | null | undefined,
-): FailureRole {
-  return role ?? "other"
 }
 
 // How many drops had each reason, "unknown" for a drop without one.
@@ -434,7 +360,7 @@ export class DriveTracker {
         this.num_judged += 1
         return
       case "case_failed": {
-        const role = failure_role(frame.role)
+        const role: FailureRole = frame.role ?? "other"
         this.num_case_failed += 1
         this.failed_by_stage[frame.stage] =
           (this.failed_by_stage[frame.stage] ?? 0) + 1
@@ -460,6 +386,8 @@ export class DriveTracker {
         return
       case "batch_aborted":
         this.batch_aborted = true
+        this.total_turns = frame.total_turns ?? null
+        this.timing = frame.timing ?? null
         this.analytics.capture("eval_v2_pipeline_batch_aborted", {
           drive_id: this.drive_id,
           stage: frame.stage,
@@ -474,23 +402,23 @@ export class DriveTracker {
   }
 
   // Sends drive_finished, once. `errored` is a failure outside the stream's
-  // frames (a rejected request, a broken stream); `user_cancelled` is Back or
-  // leaving the page.
+  // frames (a rejected request, a broken stream); `cancelled` is the drive's
+  // request being aborted: Back, leaving the page, or a newer copilot request.
   finish({
     errored,
-    user_cancelled,
+    cancelled,
   }: {
     errored: boolean
-    user_cancelled: boolean
+    cancelled: boolean
   }): void {
     if (this.finished) return
     this.finished = true
     this.analytics.capture("eval_v2_drive_finished", {
       drive_id: this.drive_id,
       multi_turn: this.setup.multi_turn,
-      outcome: this.outcome(errored, user_cancelled),
+      outcome: this.outcome(errored, cancelled),
       started: this.started,
-      user_cancelled,
+      cancelled,
       num_planned: this.setup.num_planned,
       num_succeeded: this.num_judged,
       num_case_failed: this.num_case_failed,
@@ -502,9 +430,9 @@ export class DriveTracker {
     })
   }
 
-  private outcome(errored: boolean, user_cancelled: boolean): DriveOutcome {
+  private outcome(errored: boolean, cancelled: boolean): DriveOutcome {
     if (this.batch_failed || errored) return "failed"
-    if (this.batch_aborted || user_cancelled) return "aborted"
+    if (this.batch_aborted || cancelled) return "aborted"
     return this.batch_completed ? "completed" : "failed"
   }
 }

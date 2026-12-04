@@ -286,8 +286,8 @@ class PipelineBatchStartedEvent(BaseModel):
     type: Literal["batch_started"] = "batch_started"
     batch_tag: str
     total_cases: int
-    # How many cases drive, and how many judge calls run, at once. None on
-    # the re-judge stream, which drives nothing.
+    # How many cases drive, and how many judge calls run, at once.
+    # drive_concurrency is None on the re-judge stream, which drives nothing.
     drive_concurrency: int | None = None
     review_concurrency: int | None = None
 
@@ -366,15 +366,18 @@ class PipelineCaseFailedEvent(BaseModel):
     # The provider's finish reason when the model's output couldn't be parsed;
     # "length" means it was cut off at the token limit.
     finish_reason: str | None = None
-    # Characters of the input the failing call was given (the conversation so
-    # far, or the trace being judged), when known.
+    # Characters of the input the failing call was given, when a model call
+    # failed: the conversation so far as JSON (plus the new message, for an
+    # agent turn), the trace the judge read as JSON, or a single-turn run's
+    # input string. Approximate; meant for size buckets.
     input_chars: int | None = None
 
 
 class RoleTimingApi(BaseModel):
-    """Wall-clock time of one role's model calls across a batch. A judge call
-    includes its retries; agent and synthetic-user calls are timed one by one,
-    retried attempts included."""
+    """Wall-clock time of one role's calls across a batch. Each attempt counts
+    as one call, retried and failed ones included; the backoff between attempts
+    is not counted. An agent call is a whole agent turn, its tool calls
+    included."""
 
     calls: int
     total_ms: int
@@ -412,6 +415,10 @@ class PipelineBatchAbortedEvent(BaseModel):
     type: Literal["batch_aborted"] = "batch_aborted"
     error: str
     stage: Literal["drive", "run", "judge"]
+    # The same call timing and turn count batch_completed carries, up to the
+    # abort.
+    timing: dict[PipelineRole, RoleTimingApi] = Field(default_factory=dict)
+    total_turns: int = 0
 
 
 # ── Grounding stream (ground_cases) ───────────────────────────────────────

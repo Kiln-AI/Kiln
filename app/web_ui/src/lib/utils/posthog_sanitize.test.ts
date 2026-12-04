@@ -63,6 +63,21 @@ describe("strip_url_queries", () => {
     expect(JSON.stringify(result)).not.toContain("secret")
   })
 
+  it("strips the URL inside a web vitals event, one level down", () => {
+    const result = strip_url_queries(
+      capture({
+        event: "$web_vitals",
+        properties: {
+          $web_vitals_LCP_event: { $current_url: BUILDER, value: 1200 },
+        },
+      }),
+    )
+    expect(result?.properties.$web_vitals_LCP_event).toEqual({
+      $current_url: "http://localhost:8757/specs/p1/t1/builder",
+      value: 1200,
+    })
+  })
+
   it("leaves non-string URL-named values alone", () => {
     const result = strip_url_queries(
       capture({ properties: { $current_url: null, count_url: 2 } }),

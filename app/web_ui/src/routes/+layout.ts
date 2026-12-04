@@ -15,6 +15,9 @@ export const load = async () => {
       capture_pageview: false,
       capture_pageleave: false,
       autocapture: false,
+      // The flags request carries initial URL properties outside before_send,
+      // and Kiln uses no feature flags.
+      advanced_disable_feature_flags: true,
       before_send: strip_url_queries,
     })
     setup_ph_user()

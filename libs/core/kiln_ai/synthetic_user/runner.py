@@ -20,6 +20,7 @@ from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_
 from kiln_ai.adapters.errors import FailureFacts
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig, SkillsDict
 from kiln_ai.adapters.retry_classification import (
+    failure_root,
     is_retryable_error,
     is_transient_openenv_error,
     unwrap_kiln_run_error,
@@ -289,7 +290,7 @@ async def run_cases_batch(
         ) -> None:
             case_index, _case = job
             code, message, error_type = _failure_details(error)
-            root = _failure_root(error)
+            root = failure_root(error)
             facts = FailureFacts.from_error(root) if root is not None else None
             failed_call = (
                 None if isinstance(root, OpenEnvError) else failed_calls.get(case_index)
@@ -522,11 +523,8 @@ def _failure_details(error: Exception) -> tuple[str, str, str | None]:
     # orchestration error surfaced by the job runner). The retryable wrapper
     # is always raised `from` the provider error it classified, so its cause
     # names the real failure; an error that carries no cause falls back to None.
-    cause = error.__cause__
-    error_type = (
-        type(unwrap_kiln_run_error(cause)).__name__ if cause is not None else None
-    )
-    return "unexpected_error", str(error), error_type
+    root = failure_root(error)
+    return "unexpected_error", str(error), type(root).__name__ if root else None
 
 
 @dataclass(frozen=True)
@@ -539,14 +537,6 @@ def _conversation_chars(trace: list[ChatCompletionMessageParam] | None) -> int:
     if not trace:
         return 0
     return len(json.dumps(trace, ensure_ascii=False, default=str))
-
-
-def _failure_root(error: Exception) -> BaseException | None:
-    """The provider or unexpected exception behind a case's terminal failure.
-    Both `_CaseFailure` and `RetryableError` are raised `from` it; None when
-    the failure had no underlying exception."""
-    cause = error.__cause__
-    return unwrap_kiln_run_error(cause) if cause is not None else None
 
 
 async def _drive_one_case_and_emit(

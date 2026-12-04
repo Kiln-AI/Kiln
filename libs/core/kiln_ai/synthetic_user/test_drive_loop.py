@@ -597,10 +597,16 @@ async def test_drive_case_on_call_reports_each_call_in_order() -> None:
     ]
 
 
-@pytest.mark.parametrize("failing_role", ["agent", "synthetic_user"])
+@pytest.mark.parametrize(
+    ("failing_role", "error", "expected_calls"),
+    [
+        ("agent", RuntimeError, [("agent", True)]),
+        ("synthetic_user", ValueError, [("agent", False), ("synthetic_user", True)]),
+    ],
+)
 @pytest.mark.asyncio
 async def test_drive_case_on_call_marks_the_call_that_raised(
-    failing_role: str,
+    failing_role: str, error: type[Exception], expected_calls: list
 ) -> None:
     log = _CallLog()
     su = Mock(spec=SyntheticUserDriver)
@@ -611,7 +617,7 @@ async def test_drive_case_on_call_marks_the_call_that_raised(
         else _FakeInvoker(assistant_replies=["a1"])
     )
 
-    with pytest.raises((RuntimeError, ValueError)):
+    with pytest.raises(error):
         await drive_case(
             seed_prompt="hi there",
             target_invoker=invoker,
@@ -620,8 +626,7 @@ async def test_drive_case_on_call_marks_the_call_that_raised(
             on_call=log,
         )
 
-    assert log.calls[-1] == (failing_role, True)
-    assert all(not failed for _role, failed in log.calls[:-1])
+    assert log.calls == expected_calls
 
 
 @pytest.mark.asyncio

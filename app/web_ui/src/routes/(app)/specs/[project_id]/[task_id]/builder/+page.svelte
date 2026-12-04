@@ -288,9 +288,9 @@
     type ClockMark,
     type DropsChoice,
     type DropsScreen,
-    type PipelineFrame,
     type StopChoice,
   } from "./eb_analytics"
+  import type { PipelineFrame } from "./pipeline_frames"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
@@ -320,7 +320,9 @@
   const visibility_clock = new VisibilityClock()
   let last_tracked_step: BuilderStep | null = null
   let last_step_entered: ClockMark | null = null
-  $: if (current_step !== last_tracked_step && task) {
+  // Not until the task has loaded and any draft restored, so a restored step
+  // isn't recorded as reached from a describe step nobody saw.
+  $: if (current_step !== last_tracked_step && task && !task_loading) {
     const on_prev_step = last_step_entered
       ? visibility_clock.since(last_step_entered)
       : null
@@ -1060,12 +1062,9 @@
         RENDERED_REFINE_FIELDS,
       )
       if (split.dropped_fields.length > 0) {
-        // Field names are model-authored: dedupe and bound them before they
-        // ride to telemetry.
+        // Field names are model-authored, so only their count is sent.
         eb.capture("eval_v2_refine_stray_edits_dropped", {
-          fields: [...new Set(split.dropped_fields)]
-            .slice(0, 10)
-            .map((f) => f.slice(0, 64)),
+          num_fields: new Set(split.dropped_fields).size,
         })
       }
       refined_property_values = {
@@ -2869,14 +2868,9 @@
   // pushed over, then the Refine Plan dialog over it. A cancelled dialog
   // leaves the plan and its results as they were, with Continue back to the
   // review.
-  function refine_plan_from_notice() {
+  function refine_plan_from_notice(screen: DropsScreen = "review_start") {
     const drops = notice_drops ?? []
-    track_drops_action(
-      "review_start",
-      "refine_plan",
-      drops.length,
-      driven_plan_size,
-    )
+    track_drops_action(screen, "refine_plan", drops.length, driven_plan_size)
     mark_dropped_notice_seen()
     history.back()
     open_refine_plan_after_drops(drops)
@@ -3496,7 +3490,7 @@
       generation_loading = false
       drive_tracker?.finish({
         errored: drive_errored || generation_error !== null,
-        user_cancelled: drive_cancelled,
+        cancelled: drive_cancelled,
       })
     }
   }
@@ -4111,7 +4105,7 @@
       generation_loading = false
       drive_tracker?.finish({
         errored: drive_errored || generation_error !== null,
-        user_cancelled: drive_cancelled,
+        cancelled: drive_cancelled,
       })
     }
   }
@@ -6386,7 +6380,8 @@
                 planned={driven_plan_size}
                 unchecked={notice_drops?.filter(is_unchecked_drop).length ?? 0}
                 noun={planned_noun}
-                on_refine_plan={refine_plan_from_notice}
+                on_refine_plan={() =>
+                  refine_plan_from_notice("review_refine_only")}
               />
             {:else if !review_intro_dismissed || review_has_drops}
               <ReviewIntro
