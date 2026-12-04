@@ -42,6 +42,28 @@ describe("Step 5 entry screen", () => {
     )
   })
 
+  it("with drops, links the count to the Dropped Cases dialog, and drops_action picks the buttons", () => {
+    const normalized = normalize(intro_source)
+    expect(normalized).toContain(
+      "on:click={on_dropped_click} >{dropped_count} of {planned_count} dropped</button",
+    )
+    expect(normalized).toContain(
+      "action_buttons={buttons(dropped_count, drops_action, kept_count)}",
+    )
+    // Few drops: Continue leads.
+    expect(normalized).toContain(
+      '{ label: "Continue", onClick: on_start, is_primary: true }, { ...refine, is_primary: false },',
+    )
+    // Over 25%: Refine Plan leads, and Continue says how many it keeps.
+    expect(normalized).toContain(
+      "{ ...refine, is_primary: true }, { label: `Continue with ${kept}`, onClick: on_start, is_primary: false, },",
+    )
+    // Half or more never reaches this screen: the refine screen replaces it.
+    expect(normalize(page_source)).toContain(
+      '{#if review_has_drops && review_drops_action === "refine_only"} <DropsRefineScreen',
+    )
+  })
+
   it("offers one primary action, labelled Start", () => {
     const normalized = normalize(intro_source)
     expect(normalized).toContain('label: "Start"')
@@ -52,8 +74,10 @@ describe("Step 5 entry screen", () => {
     // The intro is shown once per arrival and then hands over to the grading
     // surface. If this inverts, the reviewer never reaches the claims.
     const normalized = normalize(page_source)
-    expect(normalized).toContain("{#if !review_intro_dismissed} <ReviewIntro")
-    expect(normalized).toContain("on_start={() => (review_intro_dismissed =")
+    expect(normalized).toContain(
+      "{:else if !review_intro_dismissed || review_has_drops} <ReviewIntro",
+    )
+    expect(normalized).toContain("on_start={start_review}")
   })
 
   it("does not persist the dismissal", () => {

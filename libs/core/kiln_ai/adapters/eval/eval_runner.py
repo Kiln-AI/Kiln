@@ -20,6 +20,10 @@ from kiln_ai.adapters.chat.chat_formatter import (
     is_two_message_cot_strategy,
 )
 from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge
+from kiln_ai.adapters.eval.openenv_fit import (
+    reached_openenv_server_ids,
+    run_config_tool_ids,
+)
 from kiln_ai.adapters.eval.registry import legacy_eval_adapter_from_type
 from kiln_ai.adapters.eval.trace_index import (
     TraceIndex,
@@ -78,19 +82,15 @@ from kiln_ai.datamodel.task_run import EvalItemSource, TaskRun, Usage
 from kiln_ai.datamodel.tool_id import (
     OPENENV_TOOL_ID_PREFIX,
     build_openenv_tool_id,
-    openenv_and_tool_name_from_id,
 )
 from kiln_ai.datamodel.usage import MessageUsage
+from kiln_ai.eval_grounding.judge_guidance import is_grounded_input
+from kiln_ai.openenv.episode_scope import openenv_episode_scope
 from kiln_ai.openenv.session_manager import (
     OpenEnvError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
     shared_session_manager,
-)
-from kiln_ai.run_context import (
-    EpisodeContext,
-    reset_episode,
-    set_episode,
 )
 from kiln_ai.synthetic_user import drive_case_for_eval
 from kiln_ai.synthetic_user.drive_loop import DriveCaseResult
@@ -285,80 +285,66 @@ def _openenv_reset_of(job: EvalJob) -> OpenEnvReset | None:
     return None
 
 
-def _run_config_tool_ids(run_config: TaskRunConfig) -> list[str]:
-    tools_config = getattr(run_config.run_config_properties, "tools_config", None)
-    return list(tools_config.tools) if tools_config is not None else []
-
-
 _OpenEnvToolMismatch = Literal["no_openenv_reset", "stored_task_run", "other_openenv"]
-"""Why a run config's OpenEnv tools cannot run an item (see `_openenv_tool_mismatch`)."""
-
-
-def _openenv_tool_ids(run_config: TaskRunConfig) -> list[str]:
-    return [
-        t
-        for t in _run_config_tool_ids(run_config)
-        if t.startswith(OPENENV_TOOL_ID_PREFIX)
-    ]
+"""Why a run config's tools cannot run an item (see `_openenv_tool_mismatch`)."""
 
 
 def _openenv_tool_mismatch(
-    run_config: TaskRunConfig,
+    reached: list[str],
     item: EvalInput | TaskRun,
     openenv_reset: OpenEnvReset | None,
 ) -> _OpenEnvToolMismatch | None:
-    """Why the run config's OpenEnv tools cannot run this item, or None when they can or
-    the run config lists no OpenEnv tools. The one rule behind the per-job refusal
-    (`_uses_openenv`) and the request-time check (`validate_openenv_readiness`)."""
-    openenv_tool_ids = _openenv_tool_ids(run_config)
-    if not openenv_tool_ids:
+    """Why a run config reaching the *reached* OpenEnv servers cannot run this item, or
+    None when it can. The one rule behind the per-job refusal (`_uses_openenv`) and the
+    request-time check (`validate_openenv_readiness`).
+
+    A run config that reaches no OpenEnv server runs any item against project tools,
+    a grounded one included: the user chose to run the eval's cases without the
+    server."""
+    if not reached:
         return None
     if openenv_reset is None:
         # A stored TaskRun never carries an openenv_reset; only an EvalInput can.
         return "stored_task_run" if isinstance(item, TaskRun) else "no_openenv_reset"
-    openenv_servers = {openenv_and_tool_name_from_id(t)[0] for t in openenv_tool_ids}
-    if openenv_servers != {openenv_reset.openenv_server_id}:
+    if set(reached) != {openenv_reset.openenv_server_id}:
         return "other_openenv"
     return None
 
 
 def _uses_openenv(
     run_config: TaskRunConfig,
+    reached: list[str],
     item: EvalInput | TaskRun,
     openenv_reset: OpenEnvReset | None,
 ) -> bool:
-    """Whether this job runs in the input's environment: only when the run config
-    lists that environment's tools. A run config with no environment tools runs the input
-    against project tools and never launches an episode, environment or not. OpenEnv
-    tools without an openenv_reset, or from a different environment, are an error rather than
-    a silent run against the wrong tools. (Real versions of the environment's own tools are
-    refused separately, once the environment's tools are known.)"""
-    openenv_tool_ids = _openenv_tool_ids(run_config)
-    mismatch = _openenv_tool_mismatch(run_config, item, openenv_reset)
+    """Whether this job runs in the input's environment: only when the run config's
+    tools reach that environment (*reached*). A run config that reaches no environment runs
+    the input against project tools and never launches an episode, environment or not.
+    A run config that reaches an
+    environment without an openenv_reset, or reaches a different environment, is an error
+    rather than a silent run against the wrong tools. (Real versions of the environment's
+    own tools are refused separately, once the environment's tools are known.)"""
+    mismatch = _openenv_tool_mismatch(reached, item, openenv_reset)
     if mismatch == "no_openenv_reset":
         raise ValueError(
-            f"Run config '{run_config.name}' lists OpenEnv tools "
-            f"({', '.join(openenv_tool_ids)}) but eval input {item.id} has no "
-            "openenv_reset. Use a run config with project tools for this "
-            "input, or give the input an openenv_reset."
+            f"Run config '{run_config.name}' uses OpenEnv server(s) {sorted(reached)} "
+            f"but eval input {item.id} has no openenv_reset. Use a run config with "
+            "project tools for this input, or give the input an openenv_reset."
         )
     if mismatch == "stored_task_run":
         raise ValueError(
-            f"Run config '{run_config.name}' lists OpenEnv tools "
-            f"({', '.join(openenv_tool_ids)}) but task run {item.id} is a stored task "
-            "run, which can't run in an OpenEnv server. Use a run config without OpenEnv tools."
+            f"Run config '{run_config.name}' uses OpenEnv server(s) {sorted(reached)} "
+            f"but task run {item.id} is a stored task run, which can't run in an "
+            "OpenEnv server. Use a run config without OpenEnv tools."
         )
     if mismatch == "other_openenv":
         assert openenv_reset is not None
-        openenv_servers = {
-            openenv_and_tool_name_from_id(t)[0] for t in openenv_tool_ids
-        }
         raise ValueError(
             f"eval input {item.id} runs in OpenEnv server {openenv_reset.openenv_server_id}, but run "
-            f"config '{run_config.name}' lists tools from OpenEnv server(s) "
-            f"{sorted(openenv_servers - {openenv_reset.openenv_server_id})}. A job runs in one OpenEnv server."
+            f"config '{run_config.name}' uses OpenEnv server(s) "
+            f"{sorted(set(reached) - {openenv_reset.openenv_server_id})}. A job runs in one OpenEnv server."
         )
-    return bool(openenv_tool_ids)
+    return bool(reached)
 
 
 def _resolves_openenv(
@@ -374,7 +360,7 @@ def _resolves_openenv(
         return False
     return uses_openenv or any(
         not tool_id.startswith(OPENENV_TOOL_ID_PREFIX)
-        for tool_id in _run_config_tool_ids(run_config)
+        for tool_id in run_config_tool_ids(run_config)
     )
 
 
@@ -450,7 +436,7 @@ def _check_project_versions_of_served_tools(
     served_names = set(served)
     clashes = [
         f"{tool_id} ({name})"
-        for tool_id in _run_config_tool_ids(run_config)
+        for tool_id in run_config_tool_ids(run_config)
         if not tool_id.startswith(OPENENV_TOOL_ID_PREFIX)
         for name in [project_tool_function_name(tool_id, project)]
         if name is not None and name in served_names
@@ -631,6 +617,12 @@ class EvalRunner:
         # metadata, and every later job keys its traces by that same version.
         self._openenv_targets: dict[str, _OpenEnvTarget | Exception] = {}
         self._openenv_target_locks = AsyncLockManager()
+        # Walked here, once per run config, so jobs don't read tools from disk.
+        project = target_task.parent_project()
+        self._reached_openenv_servers: dict[ID_TYPE, list[str]] = {
+            run_config.id: reached_openenv_server_ids(run_config, project)
+            for run_config in run_configs or []
+        }
 
     async def _trace_index(self) -> TraceIndex:
         index = self._trace_index_instance
@@ -849,7 +841,8 @@ class EvalRunner:
     def validate_openenv_readiness(self) -> None:
         """Fail fast on the environment problems that every affected job would hit: a run
         config whose environment tools cannot run an item (the item has no openenv_reset, is a
-        stored TaskRun, or runs in another environment), and an openenv_reset that names an environment
+        stored TaskRun, or runs in another environment), a run config with none of the tools of
+        the server a grounded eval's items run in, and an openenv_reset that names an environment
         the project does not have. Callers can invoke this before starting a batch, so
         the user gets one clear error instead of one failed item per job. The per-job
         checks stay as the backstop for standalone runner use.
@@ -869,34 +862,11 @@ class EvalRunner:
         Raises one ValueError with one sentence per problem: project-level problems
         first, then one per run config and kind, each naming its items.
         """
-        if self.eval_run_type != "task_run_eval" or self.split is None:
+        checks = self._openenv_item_checks()
+        if checks is None:
             return
-        from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
-
-        if not any(has_v2_eval_adapter(config) for config in self.eval_configs):
-            return
-
+        mismatched, items_by_openenv_server = checks
         run_configs = self.run_configs or []
-        mismatched: dict[tuple[int, _OpenEnvToolMismatch], list[str]] = {}
-        # An ordered set per environment: several run configs can name one item.
-        items_by_openenv_server: dict[str, dict[str, None]] = {}
-        for item in self.split.items:
-            if self.item_ids is not None and item.id not in self.item_ids:
-                continue
-            if _skip_before_openenv_lane(item, "task_run_eval") is not None:
-                continue
-            openenv_reset = item.openenv_reset if isinstance(item, EvalInput) else None
-            for index, run_config in enumerate(run_configs):
-                mismatch = _openenv_tool_mismatch(run_config, item, openenv_reset)
-                if mismatch is not None:
-                    mismatched.setdefault((index, mismatch), []).append(str(item.id))
-                    continue
-                uses_openenv = bool(_openenv_tool_ids(run_config))
-                if _resolves_openenv(run_config, openenv_reset, uses_openenv):
-                    assert openenv_reset is not None
-                    items_by_openenv_server.setdefault(
-                        openenv_reset.openenv_server_id, {}
-                    )[str(item.id)] = None
 
         problems: list[str] = []
         if items_by_openenv_server:
@@ -917,24 +887,24 @@ class EvalRunner:
                         )
         for (index, mismatch), ids in mismatched.items():
             run_config = run_configs[index]
-            tools = ", ".join(_openenv_tool_ids(run_config))
+            servers = ", ".join(self._reached_openenv_server_ids(run_config))
             listed = _listed_ids(ids)
             if mismatch == "no_openenv_reset":
                 problems.append(
-                    f"Run config '{run_config.name}' lists OpenEnv tools ({tools}), but "
+                    f"Run config '{run_config.name}' uses OpenEnv server(s) ({servers}), but "
                     f"these eval inputs have no openenv_reset: {listed}. Use a run "
                     "config with project tools for them, give them an openenv_reset, "
                     "or leave them out with item_ids"
                 )
             elif mismatch == "stored_task_run":
                 problems.append(
-                    f"Run config '{run_config.name}' lists OpenEnv tools ({tools}), but "
+                    f"Run config '{run_config.name}' uses OpenEnv server(s) ({servers}), but "
                     "these items are stored task runs, which can't run in an OpenEnv server: "
                     f"{listed}. Use a run config without OpenEnv tools"
                 )
             else:
                 problems.append(
-                    f"Run config '{run_config.name}' lists OpenEnv tools ({tools}), but "
+                    f"Run config '{run_config.name}' uses OpenEnv server(s) ({servers}), but "
                     f"these eval inputs run in another OpenEnv server: {listed}. A job runs in "
                     "one OpenEnv server: use a run config with that OpenEnv server's tools, or leave "
                     "them out with item_ids"
@@ -944,6 +914,68 @@ class EvalRunner:
                 "Cannot run this eval's items in their OpenEnv servers. "
                 + " ".join(f"{problem}." for problem in problems)
             )
+
+    def openenv_unrunnable_item_ids(self) -> list[str]:
+        """The selected items that at least one run config can't run in an OpenEnv
+        server, in split order: an item with no openenv_reset (a stored TaskRun
+        included) or one whose openenv_reset names another server, given a run config
+        whose tools reach an OpenEnv server. Leaving them out with `item_ids` lets every
+        run config score the same items. Empty where `validate_openenv_readiness`
+        checks nothing."""
+        checks = self._openenv_item_checks()
+        if checks is None:
+            return []
+        unrunnable = {item_id for ids in checks[0].values() for item_id in ids}
+        assert self.split is not None
+        return [str(item.id) for item in self.split.items if str(item.id) in unrunnable]
+
+    def _openenv_item_checks(
+        self,
+    ) -> (
+        tuple[
+            dict[tuple[int, _OpenEnvToolMismatch], list[str]],
+            dict[str, dict[str, None]],
+        ]
+        | None
+    ):
+        """For the selected items: the ones each run config can't run, by run config
+        index and kind, and the ones each OpenEnv server will run. None when the runner
+        never reaches the environment lane (not a task_run_eval, or no V2 judge)."""
+        if self.eval_run_type != "task_run_eval" or self.split is None:
+            return None
+        from kiln_ai.adapters.eval.registry import has_v2_eval_adapter
+
+        if not any(has_v2_eval_adapter(config) for config in self.eval_configs):
+            return None
+
+        run_configs = self.run_configs or []
+        mismatched: dict[tuple[int, _OpenEnvToolMismatch], list[str]] = {}
+        # An ordered set per environment: several run configs can name one item.
+        items_by_openenv_server: dict[str, dict[str, None]] = {}
+        for item in self.split.items:
+            if self.item_ids is not None and item.id not in self.item_ids:
+                continue
+            if _skip_before_openenv_lane(item, "task_run_eval") is not None:
+                continue
+            openenv_reset = item.openenv_reset if isinstance(item, EvalInput) else None
+            for index, run_config in enumerate(run_configs):
+                reached = self._reached_openenv_server_ids(run_config)
+                mismatch = _openenv_tool_mismatch(reached, item, openenv_reset)
+                if mismatch is not None:
+                    mismatched.setdefault((index, mismatch), []).append(str(item.id))
+                    continue
+                uses_openenv = bool(reached)
+                if _resolves_openenv(run_config, openenv_reset, uses_openenv):
+                    assert openenv_reset is not None
+                    items_by_openenv_server.setdefault(
+                        openenv_reset.openenv_server_id, {}
+                    )[str(item.id)] = None
+        return mismatched, items_by_openenv_server
+
+    def _reached_openenv_server_ids(self, run_config: TaskRunConfig) -> list[str]:
+        """The OpenEnv servers `run_config` reaches. Every job's run config is one the
+        runner was given, so this was worked out in `__init__`."""
+        return self._reached_openenv_servers[run_config.id]
 
     def _preload_skills(self) -> SkillsDict:
         """Collect all skill IDs from run configs and bulk-load them once."""
@@ -1121,7 +1153,10 @@ class EvalRunner:
         # episode in context for every turn, and the leaf trace records it.
         openenv_reset = _openenv_reset_of(job)
         uses_openenv = job.task_run_config is not None and _uses_openenv(
-            job.task_run_config, job.item, openenv_reset
+            job.task_run_config,
+            self._reached_openenv_server_ids(job.task_run_config),
+            job.item,
+            openenv_reset,
         )
         if job.task_run_config is not None and _resolves_openenv(
             job.task_run_config, openenv_reset, uses_openenv
@@ -1233,32 +1268,20 @@ class EvalRunner:
         """
 
         async def generate() -> TaskRun:
-            episode = await target.session_manager.start_episode(
-                target.openenv_server, openenv_reset.reset_kwargs
-            )
-            token = set_episode(
-                EpisodeContext(
-                    episode=episode,
-                    openenv_server=target.openenv_server,
-                    session_manager=target.session_manager,
-                    tools=target.tools,
-                )
-            )
-            try:
-                try:
-                    run = await generation.generate()
-                finally:
-                    reset_episode(token)
-            except BaseException:
-                await target.session_manager.release(episode)
-                raise
-            # End the episode before anyone grades: the session manager records what graders will
-            # need (the final state) and the trace persists it, so a
+            # The scope ends the episode before anyone grades: the session manager records
+            # what graders will need (the final state) and the trace persists it, so a
             # concurrent judge reusing this generation sees the settled record.
-            ended = await target.session_manager.end_episode(episode)
+            async with openenv_episode_scope(
+                target.session_manager,
+                target.openenv_server,
+                openenv_reset.reset_kwargs,
+                target.tools,
+            ) as scope:
+                run = await generation.generate()
+            ended = scope.ended
             if ended.final_state is None:
                 raise OpenEnvError(
-                    f"Episode {episode.episode_id} in OpenEnv server '{target.openenv_server.name}' "
+                    f"Episode {ended.episode_id} in OpenEnv server '{target.openenv_server.name}' "
                     "ended without a final state, so its trace was not saved"
                 )
             run.openenv_episode = ended
@@ -1548,6 +1571,7 @@ class EvalRunner:
                     ),
                     turns=drive_config.turns,
                     skills=self._skills,
+                    grounded=is_grounded_input(eval_input),
                 )
             turns_run = len(drive_result.chain)
             ended_by_su = drive_result.ended_early(drive_config.turns)
@@ -1628,7 +1652,8 @@ class EvalRunner:
             trace=leaf.trace,
             usage=_conversation_usage(drive_result.chain),
             # The synthetic-user driver's spend rides its own field so `usage`
-            # stays honestly assistant-only. The whole Usage, not a cost-only
+            # stays the agent's: its model calls and its sub-agents, which the
+            # trace's tool messages carry. The whole Usage, not a cost-only
             # stub: the SU is usually a different model on a different provider
             # from the agent, so its tokens are the half that makes the figure
             # reconcilable. `drive_case` already returns None for a drive whose
@@ -1650,10 +1675,11 @@ class EvalRunner:
 
 
 def _conversation_usage(chain: list[TaskRun]) -> Usage | None:
-    """Conversation-total assistant spend for one driven multi-turn conversation.
+    """Conversation-total agent spend for one driven multi-turn conversation.
 
     The leaf's own `usage` covers only its final turn, so tokens and cost come
-    from the cumulative recompute over the full trace, and latency sums each
+    from the cumulative recompute over the full trace (model calls and
+    sub-agent tool messages), and latency sums each
     turn's in-flight accumulator. None when no turn reported anything — an
     all-None Usage would read as a report where there was none.
     """

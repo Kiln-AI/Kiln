@@ -9,6 +9,7 @@ attempt — without affecting other in-flight cases.
 
 import asyncio
 import contextlib
+import functools
 import logging
 import uuid
 from dataclasses import dataclass
@@ -18,13 +19,21 @@ from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig, SkillsDict
 from kiln_ai.adapters.retry_classification import (
     is_retryable_error,
+    is_transient_openenv_error,
     unwrap_kiln_run_error,
 )
 from kiln_ai.datamodel.basemodel import generate_model_id
+from kiln_ai.datamodel.openenv import OpenEnvEpisode, OpenEnvServer, OpenEnvTool
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task import Task
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
+from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
+from kiln_ai.openenv.session_manager import (
+    OpenEnvSessionManager,
+    OpenEnvTransientError,
+    shared_session_manager,
+)
 from kiln_ai.synthetic_user.case import SyntheticUserCase
 from kiln_ai.synthetic_user.drive_loop import TargetInvoker, drive_case
 from kiln_ai.synthetic_user.driver import SyntheticUserDriver
@@ -36,6 +45,7 @@ from kiln_ai.synthetic_user.parser import (
     SyntheticUserInfoParseError,
     parse_synthetic_user_info,
 )
+from kiln_ai.tools.openenv_reach import OpenEnvReachError, single_openenv_server_id
 from kiln_ai.utils.async_job_runner import (
     AsyncJobRunner,
     AsyncJobRunnerObserver,
@@ -113,6 +123,9 @@ class CaseCompletedEvent:
     # chains were discarded, but the billing happened. Add to total_cost for
     # what the case actually cost end to end.
     discarded_attempts_cost: float = 0.0
+    # The ended episode a grounded case ran in, with its final state, as saved on
+    # the leaf. None for a case driven without one.
+    openenv_episode: OpenEnvEpisode | None = None
 
 
 @dataclass(frozen=True)
@@ -163,6 +176,7 @@ async def run_cases_batch(
     batch_tag: str | None = None,
     save_context: SaveContext | None = None,
     task_run_config_id: str | None = None,
+    openenv_session_manager: OpenEnvSessionManager | None = None,
 ) -> AsyncIterator[BatchEvent]:
     """Drive `cases` concurrently against `target_task`, streaming progress.
 
@@ -179,6 +193,12 @@ async def run_cases_batch(
     Transient provider failures retry the whole case (up to
     DRIVE_MAX_RETRIES) — its turn events restart at 1; deterministic
     failures fail immediately.
+
+    A case with `openenv_reset` runs every turn in one episode on that
+    OpenEnv server, started from its reset. A case without one, whose run
+    config's tools reach an OpenEnv server, runs every turn in one episode
+    on that server with no reset arguments. Either way its leaf run records
+    the ended episode. `openenv_session_manager` defaults to the shared one.
 
     Yields:
       BatchStartedEvent — once, before any case runs.
@@ -207,6 +227,11 @@ async def run_cases_batch(
     # (each attempt banks its spend before its chain is discarded) so the
     # case's completion/failure event can report what was actually billed.
     failed_attempt_spend: dict[int, float] = {}
+    openenv_targets = _OpenEnvTargets(
+        target_task,
+        target_run_config,
+        openenv_session_manager or shared_session_manager(),
+    )
 
     async def _drive_job(job: tuple[int, SyntheticUserCase]) -> bool:
         case_index, case = job
@@ -223,6 +248,7 @@ async def run_cases_batch(
             skills=skills,
             task_run_config_id=task_run_config_id,
             failed_attempt_spend=failed_attempt_spend,
+            openenv_targets=openenv_targets,
         )
         return True
 
@@ -311,6 +337,127 @@ async def run_cases_batch(
             await jobs_task
 
 
+# ───────────────────────── OpenEnv episodes ─────────────────────────
+
+
+@dataclass(frozen=True)
+class _OpenEnvTarget:
+    server: OpenEnvServer
+    tools: dict[str, OpenEnvTool]
+
+
+class _OpenEnvTargets:
+    """The OpenEnv servers one batch's cases run on, each read once, on first use.
+    A failed read is not kept, so a retried case reads the server again. Which
+    server the run config's tools reach is worked out once per batch."""
+
+    def __init__(
+        self,
+        task: Task,
+        run_config: KilnAgentRunConfigProperties,
+        manager: OpenEnvSessionManager,
+    ) -> None:
+        self._task = task
+        self._run_config = run_config
+        self.manager = manager
+        self._targets: dict[str, _OpenEnvTarget] = {}
+        self._lock = asyncio.Lock()
+
+    async def get(self, openenv_server_id: str) -> _OpenEnvTarget:
+        async with self._lock:
+            target = self._targets.get(openenv_server_id)
+            if target is None:
+                target = await self._load(openenv_server_id)
+                self._targets[openenv_server_id] = target
+            return target
+
+    def run_config_server_id(self) -> str | None:
+        """The one OpenEnv server the run config's tools reach, or None if they
+        reach none. Raises `_CaseFailure` when they reach more than one."""
+        reach = self._run_config_reach
+        if isinstance(reach, OpenEnvReachError):
+            raise _CaseFailure("openenv_reach", reach.message) from reach
+        return reach
+
+    @functools.cached_property
+    def _run_config_reach(self) -> str | OpenEnvReachError | None:
+        tools_config = self._run_config.tools_config
+        tool_ids = list(tools_config.tools) if tools_config is not None else []
+        project = self._task.parent_project() if tool_ids else None
+        if project is None:
+            return None
+        try:
+            return single_openenv_server_id(project, tool_ids)
+        except OpenEnvReachError as e:
+            return e
+
+    async def _load(self, openenv_server_id: str) -> _OpenEnvTarget:
+        project = self._task.parent_project()
+        server = (
+            OpenEnvServer.from_id_and_parent_path(openenv_server_id, project.path)
+            if project is not None and project.path is not None
+            else None
+        )
+        if server is None:
+            raise _CaseFailure(
+                "openenv_server_not_found",
+                f"OpenEnv server {openenv_server_id} wasn't found in the task's project.",
+            )
+        await self.manager.refresh(server)
+        tools = {tool.name: tool for tool in await self.manager.list_tools(server)}
+        return _OpenEnvTarget(server=server, tools=tools)
+
+
+@contextlib.asynccontextmanager
+async def _case_episode(
+    case: SyntheticUserCase, openenv_targets: _OpenEnvTargets
+) -> AsyncIterator[EpisodeScope | None]:
+    """The episode a case runs in, bound for the whole drive. A grounded case
+    starts from its `openenv_reset`, which must name the server the run config's
+    tools reach. Any other case starts on that server with no reset arguments:
+    the adapter can't hold an unsaved run's session from one turn to the next.
+    None when the case isn't grounded and the run config reaches no server."""
+    run_config_server_id = openenv_targets.run_config_server_id()
+    if case.openenv_reset is not None:
+        openenv_server_id = _grounded_server_id(
+            case.openenv_reset.openenv_server_id, run_config_server_id
+        )
+        reset_kwargs = case.openenv_reset.reset_kwargs
+    elif run_config_server_id is None:
+        yield None
+        return
+    else:
+        openenv_server_id = run_config_server_id
+        reset_kwargs = {}
+    target = await openenv_targets.get(openenv_server_id)
+    async with openenv_episode_scope(
+        openenv_targets.manager,
+        target.server,
+        reset_kwargs,
+        target.tools,
+    ) as scope:
+        yield scope
+
+
+def _grounded_server_id(case_server_id: str, run_config_server_id: str | None) -> str:
+    """The server a grounded case runs on. Fails the case when its OpenEnv server isn't
+    the one the run config's tools reach: its episode would hold state the model's
+    tools never touch."""
+    if run_config_server_id is None:
+        raise _CaseFailure(
+            "openenv_server_mismatch",
+            f"This case is grounded on OpenEnv server {case_server_id}, but the run "
+            "config's tools don't reach an OpenEnv server.",
+        )
+    if case_server_id != run_config_server_id:
+        raise _CaseFailure(
+            "openenv_server_mismatch",
+            f"This case is grounded on OpenEnv server {case_server_id}, but the run "
+            f"config's tools reach OpenEnv server {run_config_server_id}.",
+        )
+    return case_server_id
+
+
 # ───────────────────────── per-case orchestration ─────────────────────────
 
 
@@ -360,6 +507,7 @@ async def _drive_one_case_and_emit(
     skills: SkillsDict,
     task_run_config_id: str | None,
     failed_attempt_spend: dict[int, float],
+    openenv_targets: _OpenEnvTargets,
 ) -> None:
     """Run drive_case for one case (one ATTEMPT), emitting turn/completion
     events on `queue`.
@@ -387,7 +535,9 @@ async def _drive_one_case_and_emit(
         except SyntheticUserInfoParseError as e:
             # Deterministic: retrying replays the same parse on the same bytes.
             raise _CaseFailure("bad_synthetic_user_info", str(e)) from e
-        su_driver = SyntheticUserDriver(su_info, su_driver_config)
+        su_driver = SyntheticUserDriver(
+            su_info, su_driver_config, grounded=case.judge_guidance is not None
+        )
 
         adapter_invoker = _make_target_invoker(
             case=case,
@@ -440,7 +590,10 @@ async def _drive_one_case_and_emit(
         # timeout, and the drive terminates structurally (turn ceiling,
         # per-turn tool-call cap); the watchdog makes a pathologically slow
         # case visible in logs without killing a healthy run.
-        async with log_if_slow(f"synthetic_user runner: case {case_index}"):
+        async with (
+            log_if_slow(f"synthetic_user runner: case {case_index}"),
+            _case_episode(case, openenv_targets) as episode_scope,
+        ):
             result = await drive_case(
                 seed_prompt=case.seed_prompt,
                 target_invoker=_target_invoker,
@@ -466,6 +619,18 @@ async def _drive_one_case_and_emit(
         # Tag the leaf so loaders can find it, then save the chain root first.
         leaf = result.chain[-1]
         _tag_leaf(leaf, batch_tag, ended_by_su=ended_by_su)
+        ended: OpenEnvEpisode | None = None
+        if episode_scope is not None:
+            ended = episode_scope.ended
+            if ended.final_state is None:
+                # The session was gone before its state could be read. A judge
+                # would grade the conversation without the end state, so the case
+                # is driven again in a fresh episode.
+                raise OpenEnvTransientError(
+                    f"Episode {ended.episode_id} ended without a final state, so "
+                    "the conversation was not saved"
+                )
+            leaf.openenv_episode = ended
         async with save_ctx():
             for run in result.chain:
                 run.save_to_file()
@@ -481,10 +646,11 @@ async def _drive_one_case_and_emit(
                 total_turns=len(result.chain),
                 total_cost=_cumulative_cost(leaf) + result.su_total_cost,
                 discarded_attempts_cost=failed_attempt_spend.get(case_index, 0.0),
+                openenv_episode=ended,
             )
         )
     except _CaseFailure:
-        # Raised above before anything persisted (parse) — pass through.
+        # Raised before anything persisted (a bad blob, a missing OpenEnv server) — pass through.
         raise
     except asyncio.CancelledError:
         # Delete what the final write saved, shielded so the cancel can't
@@ -508,7 +674,7 @@ async def _drive_one_case_and_emit(
         # text — unwrap so failure events name the real provider failure
         # instead of the generic wrapper text.
         cause = unwrap_kiln_run_error(e)
-        if is_retryable_error(e):
+        if is_retryable_error(e) or is_transient_openenv_error(e):
             raise RetryableError(f"{type(cause).__name__}: {cause}") from e
         raise _CaseFailure(
             "unexpected_error",
@@ -600,6 +766,9 @@ def _make_target_invoker(
             task_run_config_id=task_run_config_id,
             # Each turn re-sends the conversation so far: cache it (Anthropic needs the hint).
             automatic_prompt_caching=True,
+            # Every turn runs in the episode the runner binds for the whole
+            # drive; the adapter must not open one per turn.
+            open_openenv_session=False,
         ),
     )
     turn_index = 0

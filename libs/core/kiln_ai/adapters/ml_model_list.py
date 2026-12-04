@@ -58,6 +58,8 @@ class ModelFamily(str, Enum):
     motif = "motif"
     kt = "kt"
     radixark = "radixark"
+    upstage = "upstage"
+    amazon = "amazon"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -229,6 +231,7 @@ class ModelName(str, Enum):
     qwen_2p5_vl_72b = "qwen_2p5_vl_72b"
     qwq_32b = "qwq_32b"
     deepseek_4_1_flash_1017 = "deepseek_4_1_flash_1017"
+    deepseek_4_1_flash_1017_fast = "deepseek_4_1_flash_1017_fast"
     deepseek_4_1_flash = "deepseek_4_1_flash"
     deepseek_4_pro_0813 = "deepseek_4_pro_0813"
     deepseek_4_pro = "deepseek_4_pro"
@@ -323,6 +326,7 @@ class ModelName(str, Enum):
     kimi_k2_thinking = "kimi_k2_thinking"
     kimi_k2_5 = "kimi_k2_5"
     kimi_dev_72b = "kimi_dev_72b"
+    glm_5_4 = "glm_5_4"
     glm_5_3 = "glm_5_3"
     glm_5_3_fast = "glm_5_3_fast"
     glm_5_3_prime = "glm_5_3_prime"
@@ -352,6 +356,7 @@ class ModelName(str, Enum):
     hunyuan_hy3 = "hunyuan_hy3"
     hunyuan_a13b = "hunyuan_a13b"
     hunyuan_a13b_no_thinking = "hunyuan_a13b_no_thinking"
+    minimax_m4 = "minimax_m4"
     minimax_m3_1_flash = "minimax_m3_1_flash"
     minimax_m3 = "minimax_m3"
     minimax_m2_7 = "minimax_m2_7"
@@ -364,6 +369,7 @@ class ModelName(str, Enum):
     bytedance_seed_1_6 = "bytedance_seed_1_6"
     bytedance_seed_1_6_flash = "bytedance_seed_1_6_flash"
     arcee_trinity_large_thinking = "arcee_trinity_large_thinking"
+    stepfun_step5 = "stepfun_step5"
     stepfun_step5_preview = "stepfun_step5_preview"
     stepfun_step3_7_flash = "stepfun_step3_7_flash"
     stepfun_step3 = "stepfun_step3"
@@ -374,6 +380,7 @@ class ModelName(str, Enum):
     mimo_v2_5_pro = "mimo_v2_5_pro"
     mimo_v2_6_pro = "mimo_v2_6_pro"
     mimo_v2_6_pro_ultraspeed = "mimo_v2_6_pro_ultraspeed"
+    mimo_v2_6_flash_mopd = "mimo_v2_6_flash_mopd"
     mimo_v2_6_flash = "mimo_v2_6_flash"
     inkling_2_small = "inkling_2_small"
     inkling_2_mini = "inkling_2_mini"
@@ -384,7 +391,9 @@ class ModelName(str, Enum):
     beam_1_0 = "beam_1_0"
     glimpse = "glimpse"
     xing_4_0_29b_a4b = "xing_4_0_29b_a4b"
+    ling_3_2_air = "ling_3_2_air"
     ling_3_1_flash = "ling_3_1_flash"
+    lingsante_3_1_air_vl = "lingsante_3_1_air_vl"
     mercury_3 = "mercury_3"
     ternary_bonsai_2_9b = "ternary_bonsai_2_9b"
     ultramarine_1_flash = "ultramarine_1_flash"
@@ -393,6 +402,8 @@ class ModelName(str, Enum):
     motif_3 = "motif_3"
     midm_k_3_0_pro = "midm_k_3_0_pro"
     daisyrose_27b = "daisyrose_27b"
+    solar_mini_4_5_preview = "solar_mini_4_5_preview"
+    amazon_ergo_1_0 = "amazon_ergo_1_0"
 
 
 class ModelParserID(str, Enum):
@@ -611,7 +622,7 @@ GPT_5_4_PRO_OPENAI_THINKING_LEVELS = {
 # GPT-6 Astra supports reasoning effort levels low/medium/high/xhigh/max with a
 # default of medium. Unlike the GPT-5.x models it does NOT support `none` or
 # `minimal`, and it adds a new `max` level, so it needs its own constant.
-# GPT-6.1 Sol on OpenRouter uses the same levels.
+# GPT-6.1 Sol and MiniMax M4 on OpenRouter use the same levels.
 GPT_6_ASTRA_OPENAI_THINKING_LEVELS = {
     "Low": "low",
     "Medium": "medium",
@@ -936,6 +947,17 @@ DAISYROSE_27B_OPENROUTER_THINKING_LEVELS = {
     "Low": "low",
     "Medium": "medium",
     "Extra High": "xhigh",
+}
+
+# OpenRouter also lists `minimal`, but Solar Mini 4.5 Preview returns no
+# reasoning at that effort, so the entry does not offer it.
+SOLAR_MINI_4_5_OPENROUTER_THINKING_LEVELS = {
+    "Off/None": "none",
+    "Low": "low",
+    "Medium": "medium",
+    "High": "high",
+    "Extra High": "xhigh",
+    "Max": "max",
 }
 
 NEX_N2_6_OPENROUTER_THINKING_LEVELS = {
@@ -3848,6 +3870,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.anthropic,
                 model_id="claude-sonnet-4-5-20250929",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 temp_top_p_exclusive=True,
                 available_thinking_levels=CLAUDE_ANTHROPIC_EFFORT_THINKING_LEVELS,
@@ -5428,6 +5451,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="google/gemini-2.5-pro",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=True,
                 supports_doc_extraction=True,
@@ -5500,10 +5524,10 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="google/gemini-2.5-flash",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=True,
                 supports_doc_extraction=True,
-                suggested_for_doc_extraction=True,
                 multimodal_capable=True,
                 supports_vision=True,
                 multimodal_mime_types=[
@@ -6944,6 +6968,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="mistralai/mistral-medium-3.1",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
             ),
         ],
@@ -7632,6 +7657,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: October 2026 snapshot of DeepSeek V4.1 Flash with updated weights.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1017 snapshot is newer than the plain V4.1 Flash.\n"
+            "Same weights: DeepSeek V4.1 Flash 1017 Fast is a faster hosted version on Together AI.\n"
             "Strengths: Strong open-weight coding-agent model."
         ),
         tags=["current", "recommended", "top_value", "top_open"],
@@ -7710,6 +7736,38 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
                 ],
+            ),
+        ],
+    ),
+    # DeepSeek V4.1 Flash 1017 Fast — Together AI's faster serving of the 1017 snapshot
+    KilnModel(
+        family=ModelFamily.deepseek,
+        name=ModelName.deepseek_4_1_flash_1017_fast,
+        friendly_name="DeepSeek V4.1 Flash 1017 Fast",
+        editorial_notes="Faster hosted version of DeepSeek V4.1 Flash 1017 on Together AI, at a higher price. Same 1M context and image input.",
+        agent_notes=(
+            "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1017.\n"
+            "Lineup: DeepSeek's ladder is Flash < Pro. 1017 Fast is a throughput variant of the V4.1 Flash 1017 snapshot.\n"
+            "Same weights: DeepSeek V4.1 Flash 1017 is the standard version; DeepSeek V4.1 Flash 1017 Fast is a faster hosted version."
+        ),
+        tags=["top_fast"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
@@ -8736,6 +8794,23 @@ built_in_models: List[KilnModel] = [
                 ],
                 multimodal_requires_pdf_as_image=True,
             ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/qwen4-max",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
         ],
     ),
     # Qwen 3.8 Max 0902
@@ -9710,6 +9785,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="qwen/qwen3-235b-a22b-thinking-2507",
+                deprecated=True,
                 reasoning_capable=True,
                 require_openrouter_reasoning=True,
                 supports_data_gen=True,
@@ -9745,6 +9821,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.featherless_ai,
                 model_id="Qwen/Qwen3-235B-A22B-Thinking-2507",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 parser=ModelParserID.optional_r1_thinking,
             ),
@@ -11260,20 +11337,58 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # GLM 5.4
+    KilnModel(
+        family=ModelFamily.glm,
+        name=ModelName.glm_5_4,
+        friendly_name="GLM 5.4",
+        agent_notes=(
+            "Description: Z.ai's flagship in the GLM 5.4 generation, and its first flagship with native image and video input.\n"
+            "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3 < 5.4. Replaced GLM 5.3 at the base level."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="z-ai/glm-5.4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+            ),
+        ],
+    ),
     # GLM 5.3
     KilnModel(
         family=ModelFamily.glm,
         name=ModelName.glm_5_3,
         friendly_name="GLM 5.3",
         featured_rank=7,
-        editorial_notes="Z.ai's newest flagship, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
+        editorial_notes="Z.ai's flagship in the GLM 5.3 generation, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
         agent_notes=(
             "Description: Zhipu AI's open-weight flagship in the GLM 5.3 generation.\n"
             "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3. Within 5.3: Flash < FlashX < base < Prime. Replaced GLM 5.2.\n"
+            "Superseded by: GLM 5.4, the base-level model of the next GLM generation, which adds image and video input.\n"
             "Same weights: GLM 5.3 Fast is a faster hosted version.\n"
             "Strengths: Strong at coding and agentic tasks with hybrid reasoning."
         ),
-        tags=["current", "top_open"],
+        tags=["top_open"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -11328,6 +11443,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of GLM 5.3.\n"
             "Lineup: Within GLM 5.3: Flash < FlashX < base < Prime. Fast is a throughput variant of the base.\n"
+            "Superseded by: GLM 5.4, which replaced the standard GLM 5.3.\n"
             "Same weights: GLM 5.3 is the standard version; GLM 5.3 Fast is a faster hosted version.\n"
             "Useful for: Not the fastest model overall, but the faster way to run GLM 5.3."
         ),
@@ -12632,6 +12748,13 @@ built_in_models: List[KilnModel] = [
                 model_id="tencent/Hy4",
                 structured_output_mode=StructuredOutputMode.json_instructions,
             ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+            ),
         ],
     ),
     # Hy4 Flash is Tencent's lower-cost Hy4 variant. OpenRouter lists no reasoning efforts for it, so it has no thinking levels.
@@ -12662,6 +12785,29 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MD,
                 ],
                 multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/hy4-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4-flash",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),
@@ -12709,6 +12855,47 @@ built_in_models: List[KilnModel] = [
                 reasoning_optional_for_structured_output=True,
                 supports_data_gen=False,
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Minimax M4
+    KilnModel(
+        family=ModelFamily.minimax,
+        name=ModelName.minimax_m4,
+        friendly_name="Minimax M4",
+        agent_notes=(
+            "Description: MiniMax's flagship multimodal reasoning model in the M4 generation, built for agentic work, software engineering and long-horizon tasks.\n"
+            "Lineup: MiniMax progressed through M2.x < M3 < M3.1 < M4. Priced well above MiniMax M3.1 Flash, the lower-price model of the M3.1 generation.\n"
+            "Deployment: MoE with 2.74T total and 66B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            # OpenRouter lists response_format but not structured_outputs, and reasoning
+            # is mandatory (no Off level). LiteLLM rewrites reasoning_effort="max" to
+            # "xhigh" for OpenRouter, so the effort goes in the reasoning object.
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="minimax/minimax-m4",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                default_thinking_level="max",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # documents (via PDF-as-image)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
             ),
         ],
     ),
@@ -13147,6 +13334,43 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # StepFun Step 5
+    KilnModel(
+        family=ModelFamily.stepfun,
+        name=ModelName.stepfun_step5,
+        friendly_name="StepFun Step 5",
+        agent_notes=(
+            "Description: StepFun's flagship model for agentic work, coding and professional tasks, a sparse mixture-of-experts model with 600B total and 27B active parameters.\n"
+            "Lineup: StepFun's line includes Step3.7 Flash and Step 5. Step 5 is the higher tier and the full release after Step 5 Preview."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="stepfun/step-5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+            ),
+        ],
+    ),
     # StepFun Step 5 Preview
     KilnModel(
         family=ModelFamily.stepfun,
@@ -13154,9 +13378,9 @@ built_in_models: List[KilnModel] = [
         friendly_name="StepFun Step 5 Preview",
         agent_notes=(
             "Description: StepFun's flagship preview model.\n"
-            "Lineup: StepFun's line includes Step3.7 Flash and Step5 Preview. Step5 is the higher tier."
+            "Lineup: StepFun's line includes Step3.7 Flash and Step5 Preview. Step5 is the higher tier.\n"
+            "Superseded by: StepFun Step 5, the full release of the same flagship tier."
         ),
-        tags=["current"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -13347,6 +13571,44 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # MiMo-V2.6-Flash-MOPD
+    KilnModel(
+        family=ModelFamily.mimo,
+        name=ModelName.mimo_v2_6_flash_mopd,
+        friendly_name="MiMo-V2.6-Flash-MOPD",
+        agent_notes=(
+            "Description: An updated checkpoint of Xiaomi's MiMo-V2.6-Flash, a 309B-total, 15B-active MoE model, with an added multi-teacher on-policy distillation (MOPD) stage in post-training.\n"
+            "Lineup: MiMo's ladder is Flash < Pro. MOPD is a separate checkpoint at the Flash level, with its own weights, so it is not a serving variant of MiMo-V2.6-Flash."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="xiaomi/mimo-v2.6-flash-mopd",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    # documents
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                    # audio
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                ],
+            ),
+        ],
+    ),
     # MiMo-V2.6-Flash
     KilnModel(
         family=ModelFamily.mimo,
@@ -13414,6 +13676,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="xiaomi/mimo-v2.5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instruction_and_object,
                 supports_data_gen=True,
                 supports_vision=True,
@@ -13575,6 +13838,12 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/inkling-2-mini",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
             ),
         ],
     ),
@@ -13887,6 +14156,52 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Ling 3.2 Air
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.ling_3_2_air,
+        friendly_name="Ling 3.2 Air",
+        agent_notes=(
+            "Description: InclusionAI's open-weight native multimodal model in the 3.2 generation, a hybrid-linear mixture-of-experts model built for reasoning, workflow automation and document understanding.\n"
+            "Lineup: Air is a separate line from Ling 3.1 Flash. The LingSante models are InclusionAI's medical line."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=False,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="inclusionAI/Ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=False,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+                multimodal_capable=True,
+                supports_vision=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
+        ],
+    ),
     # Ling 3.1 Flash
     KilnModel(
         family=ModelFamily.ling,
@@ -13905,6 +14220,37 @@ built_in_models: List[KilnModel] = [
                 model_id="inclusionai/ling-3.1-flash",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
+            ),
+        ],
+    ),
+    # LingSante 3.1 Air VL
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.lingsante_3_1_air_vl,
+        friendly_name="LingSante 3.1 Air VL",
+        editorial_notes="inclusionAI's medical vision-language MoE model (124B total, 5.5B active). Text and image input, 128K context.",
+        agent_notes=(
+            "Description: InclusionAI's medical vision-language model in the 3.1 generation.\n"
+            "Lineup: LingSante is InclusionAI's medical line, separate from the general-purpose Ling models such as Ling 3.1 Flash."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/lingsante-3.1-air-vl",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
@@ -14010,11 +14356,12 @@ built_in_models: List[KilnModel] = [
         friendly_name="Nex N2.6",
         editorial_notes="Nex AGI's agentic model, post-trained from GLM 5.3 Flash (about 321B parameters) for tool use, computer use and long-horizon tasks. Text and image input.",
         agent_notes=("Description: Nex AGI's model.\nLineup: Nex AGI's model line."),
-        tags=["current"],
+        tags=[],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="nex-agi/nex-n2.6",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=NEX_N2_6_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="high",
@@ -14112,6 +14459,55 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.upstage,
+        name=ModelName.solar_mini_4_5_preview,
+        friendly_name="Solar Mini 4.5 Preview",
+        agent_notes=(
+            "Description: Upstage's compact model, a 35B-total, 3B-active mixture-of-experts model, released as a preview.\n"
+            "Lineup: Upstage's ladder is Solar Mini < Solar Pro. Solar Mini 4.5 follows Solar Mini 4, which Kiln does not list."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="upstage/solar-mini-4-5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                available_thinking_levels=SOLAR_MINI_4_5_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="medium",
+                openrouter_reasoning_object=True,
+            ),
+        ],
+    ),
+    # Amazon Ergo 1.0
+    KilnModel(
+        family=ModelFamily.amazon,
+        name=ModelName.amazon_ergo_1_0,
+        friendly_name="Amazon Ergo 1.0",
+        agent_notes=(
+            "Description: Amazon's open-weight agentic reasoning model for enterprise agents and software development, a mixture-of-experts model with 1.1T total and 55B active parameters.\n"
+            "Lineup: The first Ergo model. Kiln does not list Amazon's Nova models."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="amazon/ergo-1.0",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="Amazon-FMR/Ergo",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),

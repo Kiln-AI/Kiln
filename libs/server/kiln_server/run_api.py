@@ -16,8 +16,17 @@ from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.datamodel import Task, TaskOutputRating, TaskOutputRatingType, TaskRun
 from kiln_ai.datamodel.basemodel import ID_TYPE
 from kiln_ai.datamodel.datamodel_enums import StructuredInputType, TurnMode
+from kiln_ai.datamodel.lazy_fields import preview_text
 from kiln_ai.datamodel.task import RunConfigProperties
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType, TaskOutput
+from kiln_ai.openenv.run_session import (
+    ConversationSessionState,
+    OpenEnvRunError,
+    OpenEnvRunErrorKind,
+    conversation_session_status,
+    openenv_run_error_code,
+)
+from kiln_ai.openenv.session_manager import shared_conversation_sessions
 from kiln_ai.utils.dataset_import import (
     DatasetFileImporter,
     DatasetImportFormat,
@@ -25,8 +34,9 @@ from kiln_ai.utils.dataset_import import (
     KilnInvalidImportFormat,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from kiln_server.custom_errors import not_found_error
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks.policy import (
     ALLOW_AGENT,
@@ -44,6 +54,19 @@ EVAL_TRACE_DELETE_MESSAGE = "This run can't be deleted because it's needed for a
 # Defensive cap on parent-chain depth. Real multiturn conversations are tiny
 # compared to this; the guard exists to terminate on disk corruption or cycles.
 _MAX_ANCESTOR_DEPTH = 1000
+
+_OPENENV_RUN_ERROR_STATUS: dict[OpenEnvRunErrorKind, int] = {
+    "reach": 400,
+    "kwargs_without_openenv": 400,
+    "reset_rejected": 400,
+    "not_found": 404,
+    "session_ended": 409,
+    "fork_refused": 409,
+    "not_started_with_openenv": 409,
+    "openenv_changed": 409,
+    "unreachable": 502,
+    "at_capacity": 503,
+}
 
 
 def _walk_run_chain(
@@ -69,7 +92,9 @@ def _walk_run_chain(
         if current.parent_task_run_id in visited:
             chain.reverse()
             return chain, True
-        parent = TaskRun.from_id_and_parent_path(current.parent_task_run_id, task_path)
+        parent = TaskRun.from_id_and_parent_path(
+            current.parent_task_run_id, task_path, readonly=True
+        )
         if parent is None:
             chain.reverse()
             return chain, True
@@ -182,7 +207,7 @@ def _position_chain_turns(
     starts: list[int | None] = []
     prev_len = 0
     for run in chain_runs:
-        trace_len = len(run.trace or [])
+        trace_len = run.trace_length
         if trace_len <= prev_len:
             kept, starts = [run], [None]
             chain_broken = True
@@ -237,6 +262,14 @@ class RunTaskRequest(BaseModel):
     task_run_config_id: str | None = Field(
         default=None,
         description="The ID of the saved TaskRunConfig the caller used to populate run_config_properties, if any. Stored on the resulting TaskRun so the run can be traced back to its originating saved config. None for ad-hoc runs that were not initiated from a saved TaskRunConfig.",
+    )
+    openenv_reset_kwargs: dict[str, JsonValue] | None = Field(
+        default=None,
+        description=(
+            "Keyword arguments for resetting the OpenEnv environment the run config's "
+            "tools reach. Omit to reset it with none. Refused when the tools reach no "
+            "environment."
+        ),
     )
 
     # Allows use of the model_name field (usually pydantic will reserve model_*)
@@ -331,11 +364,7 @@ class RunSummary(BaseModel):
 
     @classmethod
     def format_preview(cls, text: str | None, max_length: int = 100) -> str | None:
-        if text is None:
-            return None
-        if len(text) > max_length:
-            return text[:max_length] + "…"
-        return text
+        return preview_text(text, max_length)
 
     @classmethod
     def repair_status_display_name(cls, run: TaskRun) -> str:
@@ -344,7 +373,7 @@ class RunSummary(BaseModel):
         elif run.output and not run.output.rating:
             # A repair isn't requested until rated < 5 stars
             return "NA"
-        elif not run.output or not run.output.output:
+        elif not run.output or run.output_preview is None:
             return "No output"
         elif (
             run.output.rating
@@ -357,7 +386,7 @@ class RunSummary(BaseModel):
             and run.output.rating.type != TaskOutputRatingType.five_star
         ):
             return "Unknown"
-        elif run.output.output:
+        elif run.output_preview is not None:
             return "Repair needed"
         return "Unknown"
 
@@ -370,14 +399,13 @@ class RunSummary(BaseModel):
         )
         if not isinstance(model_name, str):
             model_name = None
-        output = run.output.output if run.output and run.output.output else None
 
         return RunSummary(
             id=run.id,
             rating=run.output.rating,
             tags=run.tags,
-            input_preview=RunSummary.format_preview(run.input),
-            output_preview=RunSummary.format_preview(output),
+            input_preview=run.input_preview,
+            output_preview=run.output_preview,
             created_at=run.created_at,
             repair_state=RunSummary.repair_status_display_name(run),
             model_name=model_name,
@@ -421,6 +449,17 @@ class CreateTaskRunRequest(BaseModel):
     )
 
 
+class ConversationOpenEnvSession(BaseModel):
+    state: ConversationSessionState = Field(
+        description='"none" when the conversation uses no OpenEnv server, "open" when '
+        'it can take another message, "ended" when its session is gone.'
+    )
+    message: str | None = Field(
+        default=None,
+        description='Why the conversation can\'t continue. Set when "ended".',
+    )
+
+
 def run_from_id(project_id: str, task_id: str, run_id: str) -> TaskRun:
     _, run = task_and_run_from_id(project_id, task_id, run_id)
     return run
@@ -434,9 +473,18 @@ def task_and_run_from_id(
     if run:
         return task, run
 
-    raise HTTPException(
-        status_code=404,
-        detail=f"Run not found. ID: {run_id}",
+    raise not_found_error("Run", run_id, "task's runs")
+
+
+def missing_run_input_text(task: Task) -> str:
+    if task.input_schema() is not None:
+        return (
+            "No input provided. This task has an input schema, so its input goes "
+            "in structured_input, as a JSON object that matches the schema."
+        )
+    return (
+        "No input provided. This task takes plain text input, so its input goes "
+        "in plaintext_input."
     )
 
 
@@ -459,7 +507,34 @@ def connect_run_api(app: FastAPI):
             str, Path(description="The unique identifier of the task run.")
         ],
     ) -> TaskRun:
+        """Get one run (dataset item): input, output, ratings, tags and trace."""
         return run_from_id(project_id, task_id, run_id)
+
+    @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/openenv_session",
+        summary="Get Conversation OpenEnv Session",
+        tags=["Runs"],
+        openapi_extra=ALLOW_AGENT,
+    )
+    async def get_conversation_openenv_session(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        task_id: Annotated[
+            str,
+            Path(description="The unique identifier of the task within the project."),
+        ],
+        run_id: Annotated[
+            str,
+            Path(description="The latest turn of the multi-turn conversation."),
+        ],
+    ) -> ConversationOpenEnvSession:
+        """Whether a message sent after this turn can use the conversation's OpenEnv
+        session. Sessions live in this process, so after a restart every
+        conversation that used one reports "ended"."""
+        task, run = task_and_run_from_id(project_id, task_id, run_id)
+        status = conversation_session_status(task, run)
+        return ConversationOpenEnvSession(state=status.state, message=status.message)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain",
@@ -482,13 +557,12 @@ def connect_run_api(app: FastAPI):
             ),
         ],
     ) -> RunChainResponse:
+        """Get the chain of runs of a multi-turn conversation, from the first turn to
+        the given run."""
         task = task_from_id(project_id, task_id)
-        leaf = TaskRun.from_id_and_parent_path(run_id, task.path)
+        leaf = TaskRun.from_id_and_parent_path(run_id, task.path, readonly=True)
         if leaf is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Run not found. ID: {run_id}",
-            )
+            raise not_found_error("Run", run_id, "task's runs")
         if task.turn_mode != TurnMode.multiturn:
             raise HTTPException(
                 status_code=400,
@@ -548,6 +622,7 @@ def connect_run_api(app: FastAPI):
             str, Path(description="The unique identifier of the task run.")
         ],
     ):
+        """Delete one run from the task's dataset."""
         task, run = task_and_run_from_id(project_id, task_id, run_id)
         # 409 not 400: the request is well formed, the resource state forbids it.
         if run.eval_source is not None:
@@ -556,13 +631,20 @@ def connect_run_api(app: FastAPI):
         # is in our delete-set. Stop at the first ancestor that still has another
         # live child (a sibling branch) — or one an eval still needs.
         runs_to_delete = _collect_cascade_delete_runs(task, run)
-        for r in runs_to_delete:
-            r.delete()
+        deleted_ids: list[str] = []
+        try:
+            for r in runs_to_delete:
+                r.delete()
+                deleted_ids.append(str(r.id))
+        finally:
+            # A failure partway still ends the sessions of the turns already gone.
+            await shared_conversation_sessions().release_runs(deleted_ids)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs",
         summary="List Runs",
         description=(
+            "List the task's runs (its dataset items), in full. "
             "For multi-turn tasks, only leaf TaskRuns (those that are not the "
             "parent of another run via parent_task_run_id) are returned. "
             "Intermediate runs in a chain are filtered out. For single-turn "
@@ -586,9 +668,18 @@ def connect_run_api(app: FastAPI):
                 ge=1,
             ),
         ] = None,
+        run_ids: Annotated[
+            list[str] | None,
+            Query(
+                description="Only return the runs with these IDs. Repeat the parameter for each ID. IDs of intermediate runs, or IDs that match no run, are ignored. When omitted, runs are not filtered by ID.",
+            ),
+        ] = None,
     ) -> list[TaskRun]:
         task = task_from_id(project_id, task_id)
         runs = list(task.runs(readonly=True))
+        if run_ids is not None:
+            wanted_ids = set(run_ids)
+            runs = [run for run in runs if run.id in wanted_ids]
         runs.sort(key=lambda r: r.created_at, reverse=True)
         if limit is not None:
             runs = runs[:limit]
@@ -642,6 +733,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs_summaries",
         summary="List Run Summaries",
         description=(
+            "List short summaries of the task's runs, lighter than List Runs. "
             "For multi-turn tasks, only leaf TaskRuns (those that are not the "
             "parent of another run via parent_task_run_id) are summarized. "
             "For single-turn tasks this is equivalent to summarizing every run."
@@ -658,11 +750,11 @@ def connect_run_api(app: FastAPI):
             Path(description="The unique identifier of the task within the project."),
         ],
     ) -> list[RunSummary]:
-        task = task_from_id(project_id, task_id)
-        # Readonly since we are not mutating the runs. Faster as we don't need to copy them.
-        # Summaries only need leaves.
-        runs = task.runs(readonly=True)
-        return [RunSummary.from_run(run) for run in runs]
+        # A first, uncached read of a large task's runs takes seconds. Off the event
+        # loop, it doesn't hold up every other request the page makes meanwhile.
+        return await to_thread_retrying_torn_read(
+            lambda: summarize_runs(task_from_id(project_id, task_id))
+        )
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/runs/delete",
@@ -680,6 +772,8 @@ def connect_run_api(app: FastAPI):
         ],
         run_ids: Annotated[list[str], Body(description="List of run IDs to delete.")],
     ):
+        """Delete several runs from the task's dataset. Reports the ones it could not
+        delete."""
         task = task_from_id(project_id, task_id)
         failed_runs: list[str] = []
         failure_reasons: list[str] = []
@@ -701,7 +795,7 @@ def connect_run_api(app: FastAPI):
 
         for run_id in run_ids:
             try:
-                run = TaskRun.from_id_and_parent_path(run_id, task.path)
+                run = TaskRun.from_id_and_parent_path(run_id, task.path, readonly=True)
                 if run is None:
                     record_failure(run_id, "Run not found")
                     continue
@@ -719,12 +813,15 @@ def connect_run_api(app: FastAPI):
             except Exception as e:
                 record_failure(run_id, str(e))
 
+        deleted_ids: list[str] = []
         for r in runs_to_delete:
             try:
                 r.delete()
+                deleted_ids.append(str(r.id))
             except Exception as e:
                 if r.id is not None:
                     record_failure(str(r.id), str(e))
+        await shared_conversation_sessions().release_runs(deleted_ids)
 
         if failed_runs:
             raise HTTPException(
@@ -767,10 +864,7 @@ def connect_run_api(app: FastAPI):
             input = request.structured_input
 
         if input is None:
-            raise HTTPException(
-                status_code=400,
-                detail="No input provided. Ensure you provided the proper format (plaintext or structured).",
-            )
+            raise HTTPException(status_code=400, detail=missing_run_input_text(task))
 
         run_config_properties = request.run_config_properties
         skills = load_skills_for_task(task, run_config_properties)
@@ -782,6 +876,7 @@ def connect_run_api(app: FastAPI):
                 default_tags=request.tags,
                 skills=skills,
                 task_run_config_id=request.task_run_config_id,
+                openenv_reset_kwargs=request.openenv_reset_kwargs,
             ),
         )
 
@@ -808,11 +903,17 @@ def connect_run_api(app: FastAPI):
                 )
             prior_trace = parent_task_run.trace
 
-        run = await adapter.invoke(
-            input,
-            prior_trace=prior_trace,
-            parent_task_run=parent_task_run,
-        )
+        try:
+            run = await adapter.invoke(
+                input,
+                prior_trace=prior_trace,
+                parent_task_run=parent_task_run,
+            )
+        except OpenEnvRunError as e:
+            raise HTTPException(
+                status_code=_OPENENV_RUN_ERROR_STATUS[e.kind],
+                detail={"message": e.message, "code": openenv_run_error_code(e)},
+            ) from e
 
         # The conversation may have been cascade-deleted while the model was
         # generating (invoke autosaves the new run before returning). Don't
@@ -820,12 +921,15 @@ def connect_run_api(app: FastAPI):
         # just-saved run and tell the caller what happened.
         if request.parent_task_run_id is not None:
             parent_still_exists = (
-                TaskRun.from_id_and_parent_path(request.parent_task_run_id, task.path)
+                TaskRun.from_id_and_parent_path(
+                    request.parent_task_run_id, task.path, readonly=True
+                )
                 is not None
             )
             if not parent_still_exists:
                 if run.path is not None:
                     run.delete()
+                await shared_conversation_sessions().release_runs([str(run.id)])
                 raise HTTPException(
                     status_code=409,
                     detail="The conversation was deleted while the response was being generated, so the new message was discarded.",
@@ -856,6 +960,7 @@ def connect_run_api(app: FastAPI):
             Dict[str, Any], Body(description="Fields to update on the run.")
         ],
     ) -> TaskRun:
+        """Change fields of a run, such as its rating, tags or repaired output."""
         return await update_run_util(project_id, task_id, run_id, run_data)
 
     @app.post(
@@ -882,6 +987,7 @@ def connect_run_api(app: FastAPI):
             list[str] | None, Body(description="Tags to remove from the task runs.")
         ] = None,
     ):
+        """Add tags to, or remove tags from, several runs at once."""
         task = task_from_id(project_id, task_id)
 
         # all the runs we need to tag
@@ -946,6 +1052,7 @@ def connect_run_api(app: FastAPI):
             ),
         ] = None,
     ) -> BulkUploadResponse:
+        """Import runs into the task's dataset from a CSV file, as multipart form data."""
         task = task_from_id(project_id, task_id)
 
         # Parse splits from json form data
@@ -993,6 +1100,7 @@ def connect_run_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/tags",
         summary="List Run Tags",
         description=(
+            "Count the task's runs for each tag. "
             "Counts only include tags from leaf TaskRuns. For multi-turn tasks, "
             "tags attached to intermediate runs in a chain are not included."
         ),
@@ -1013,6 +1121,11 @@ def connect_run_api(app: FastAPI):
         return await to_thread_retrying_torn_read(
             lambda: count_run_tags(task_from_id(project_id, task_id))
         )
+
+
+def summarize_runs(task: Task) -> list[RunSummary]:
+    """A summary of each of the task's dataset runs. Leaf runs only, as task.runs() returns them."""
+    return [RunSummary.from_run(run) for run in task.runs(readonly=True)]
 
 
 def count_run_tags(task: Task) -> dict[str, int]:
@@ -1043,10 +1156,7 @@ async def update_run_util(
 
         run = TaskRun.from_id_and_parent_path(run_id, task.path)
         if run is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Run not found. ID: {run_id}",
-            )
+            raise not_found_error("Run", run_id, "task's runs")
 
         old_run_dumped = run.model_dump()
         merged = deep_update(old_run_dumped, run_data)

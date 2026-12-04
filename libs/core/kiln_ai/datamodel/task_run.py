@@ -1,13 +1,19 @@
 import json
-from typing import TYPE_CHECKING, Dict, List, Literal, Union
+from typing import TYPE_CHECKING, Annotated, Dict, List, Literal, Union
 
-from pydantic import BaseModel, Field, ValidationInfo, model_validator
+from pydantic import BaseModel, Field, JsonValue, ValidationInfo, model_validator
 from typing_extensions import Self
 
 from kiln_ai.datamodel.basemodel import KilnParentedModel, KilnParentModel
 from kiln_ai.datamodel.claim_review import ClaimReview
 from kiln_ai.datamodel.feedback import Feedback
 from kiln_ai.datamodel.json_schema import validate_schema_with_value_error
+from kiln_ai.datamodel.lazy_fields import (
+    LargeField,
+    LazyFieldsMixin,
+    preview_text,
+    summary_value,
+)
 from kiln_ai.datamodel.openenv import OpenEnvEpisode
 from kiln_ai.datamodel.strict_mode import strict_mode
 from kiln_ai.datamodel.task_output import DataSource, TaskOutput
@@ -59,6 +65,7 @@ def eval_item_key(source: EvalItemSource) -> "ItemKey":
 
 
 class TaskRun(
+    LazyFieldsMixin,
     KilnParentedModel,
     KilnParentModel,
     parent_of={
@@ -73,7 +80,7 @@ class TaskRun(
     repair information if the output needed correction.
     """
 
-    input: str = Field(
+    input: Annotated[str, LargeField()] = Field(
         description="The inputs to the task. JSON formatted for structured input, plaintext for unstructured input."
     )
     input_source: DataSource | None = Field(
@@ -89,7 +96,7 @@ class TaskRun(
         default=None,
         description="An version of the output with issues fixed. This must be a 'fixed' version of the existing output, and not an entirely new output. If you wish to generate an ideal curatorial output for this task unrelated to this output, generate a new TaskOutput with type 'human' instead of using this field.",
     )
-    intermediate_outputs: Dict[str, str] | None = Field(
+    intermediate_outputs: Annotated[Dict[str, str] | None, LargeField()] = Field(
         default=None,
         description="Intermediate outputs from the task run. Keys are the names of the intermediate output steps (cot=chain of thought, etc), values are the output data.",
     )
@@ -99,27 +106,45 @@ class TaskRun(
     )
     usage: Usage | None = Field(
         default=None,
-        description="Usage information for the task run. This includes the number of input tokens, output tokens, and total tokens used.",
+        description=(
+            "Usage information for the task run: the tokens and cost of its own "
+            "model calls plus the usage that its tool calls reported, such as a "
+            "Kiln task tool (sub-agent) with its own nested sub-agents, including "
+            "one called from inside a code tool. A sub-agent that fails, or that "
+            "is stopped when its code tool times out or ends, reports the model "
+            "calls it completed (a refused reply included) and those of its own "
+            "sub-agents; a model call still in flight when it is stopped reports "
+            "nothing. A sub-agent error that ends the "
+            "run (a retryable error) fails this run too, so its spend is on no "
+            "record. `total_llm_latency_ms` covers only this run's own model "
+            "calls. The rule is per tool message: a tool message with `usage` is "
+            "counted here, one without it is not. Older task run files have Kiln "
+            "task tool messages without `usage`, whose sub-agent spend is not "
+            "counted; a call that reported no usage has no `usage` either."
+        ),
     )
     cumulative_usage: MessageUsage | None = Field(
         default=None,
         description=(
             "Sum of per-message token usage and cost across the entire trace, "
-            "including any seeded prior trace. None on records created before "
-            "this field existed. For a fresh (non-seeded) run, the token / "
-            "cost fields equal those of `usage`."
+            "including any seeded prior trace: model calls (assistant messages) "
+            "and the usage that tool calls reported (tool messages). None on records "
+            "created before this field existed. For a fresh (non-seeded) run, "
+            "the token / cost fields equal those of `usage`."
         ),
     )
     synthetic_user_usage: Usage | None = Field(
         default=None,
         description=(
             "The synthetic-user driver model's spend for an eval-driven "
-            "conversation, recorded beside the assistant's own usage so `usage` "
-            "stays assistant-only. None for ordinary runs, and for migrated "
-            "legacy traces whose driver cost is fused into `usage`."
+            "conversation, recorded beside `usage` so that `usage` stays the spend "
+            "of the agent under test: its own model calls and its sub-agents, "
+            "which are part of the agent. The synthetic user is not. None for "
+            "ordinary runs, and for migrated legacy traces whose driver cost is "
+            "fused into `usage`."
         ),
     )
-    trace: list[ChatCompletionMessageParam] | None = Field(
+    trace: Annotated[list[ChatCompletionMessageParam] | None, LargeField()] = Field(
         default=None,
         description="The trace of the task run in OpenAI format. This is the list of messages that were sent to/from the model.",
     )
@@ -134,6 +159,10 @@ class TaskRun(
     openenv_episode: OpenEnvEpisode | None = Field(
         default=None,
         description="Set when this run used an environment: the episode its environment tools ran in, ending with the environment's final state so graders can inspect what the run did there. Project tools in the run config ran as themselves, outside the environment.",
+    )
+    reference: dict[str, JsonValue] | None = Field(
+        default=None,
+        description="Optional reference data (ground truth) a judge reads when this run is a golden eval item, keyed by reference name. Same meaning as EvalInput.reference.",
     )
 
     @model_validator(mode="after")
@@ -164,7 +193,27 @@ class TaskRun(
         """
         Does this run have thinking data that we can use to train a thinking model?
         """
+        return self.has_thinking
+
+    @summary_value
+    def has_thinking(self) -> bool:
+        """Whether `intermediate_outputs` holds reasoning or chain of thought to train a thinking model on."""
         return self.thinking_training_data() is not None
+
+    @summary_value
+    def input_preview(self) -> str | None:
+        """The first 100 characters of `input`, ending in "…" when cut."""
+        return preview_text(self.input)
+
+    @summary_value
+    def output_preview(self) -> str | None:
+        """The first 100 characters of `output.output`, ending in "…" when cut. None when the output is empty."""
+        return preview_text(self.output.output) if self.output.output else None
+
+    @summary_value
+    def trace_length(self) -> int:
+        """The number of messages in `trace`; 0 when there is no trace."""
+        return len(self.trace) if self.trace else 0
 
     def feedback(self, readonly: bool = False) -> list[Feedback]:
         return super().feedback(readonly=readonly)  # type: ignore

@@ -11,6 +11,10 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     multiprocessing.set_start_method("spawn", force=True)
 
+    from app.desktop.studio_server.setup_certs import setup_certs
+
+    setup_certs()
+
     from app.desktop.desktop_main import main
 
     main()

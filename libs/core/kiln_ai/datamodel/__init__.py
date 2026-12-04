@@ -3,7 +3,7 @@ See our docs for details about our datamodel classes and hierarchy:
 
 Developer docs: https://kiln-ai.github.io/Kiln/kiln_core_docs/kiln_ai.html
 
-User docs: https://docs.kiln.tech/developers/kiln-datamodel
+User docs: https://docs.kiln.app/developers/kiln-datamodel
 """
 
 # This component uses "flat" imports so we don't have too much internal structure exposed in the API.
@@ -37,6 +37,7 @@ from kiln_ai.datamodel.external_tool_server import ExternalToolServer
 from kiln_ai.datamodel.feedback import Feedback
 from kiln_ai.datamodel.finetune import Finetune
 from kiln_ai.datamodel.memory import Memory
+from kiln_ai.datamodel.model_cache import model_cache_enabled, set_model_cache_enabled
 from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.prompt import BasePrompt, Prompt
 from kiln_ai.datamodel.prompt_id import (
@@ -106,9 +107,11 @@ __all__ = [
     "eval",
     "extraction",
     "generate_model_id",
+    "model_cache_enabled",
     "prompt_generator_values",
     "rag",
     "reranker",
+    "set_model_cache_enabled",
     "strict_mode",
     "validate_derived_from_ids",
 ]

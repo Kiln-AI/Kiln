@@ -1,9 +1,4 @@
-# ruff: noqa: E402
-from app.desktop.studio_server.setup_certs import setup_certs  # isort:skip
-
-# setup_certs must run before imports to register root certs
-setup_certs()
-
+# Import only after `setup_certs()`: these imports create SSL contexts.
 import contextlib
 import logging
 import os
