@@ -12779,7 +12779,8 @@ built_in_models: List[KilnModel] = [
         tags=["current"],
         providers=[
             # OpenRouter lists response_format but not structured_outputs, and reasoning
-            # is mandatory (no Off level).
+            # is mandatory (no Off level). LiteLLM rewrites reasoning_effort="max" to
+            # "xhigh" for OpenRouter, so the effort goes in the reasoning object.
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="minimax/minimax-m4",
@@ -12787,6 +12788,7 @@ built_in_models: List[KilnModel] = [
                 supports_data_gen=True,
                 available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
                 default_thinking_level="max",
+                openrouter_reasoning_object=True,
                 multimodal_capable=True,
                 supports_vision=True,
                 supports_doc_extraction=True,
