@@ -84,21 +84,12 @@ Per experiment item:
 - **`target_items` — the named block.** When the baseline has
   failing train items and your hypothesis explains WHY specific ones fail,
   name them: the eval-input ids (train lane only — never val or test) from
-  the failing traces you read. They lead the arm's measurement queue: code
-  judges them in the first chunk, and an arm that leaves any of them
-  failing stops there, `— NOT LANDED (stopped at n=…: <k>/<n> named items
-  pass; still failing …)`, with the rest of the split never judged. So name
-  the items your mechanism must flip, not every failure — a target you
-  cannot explain is a guess, and a named item that stays failing costs the
-  arm. Leave it empty when the baseline is at ceiling or the lever is
-  diffuse (a params arm). Without named items, an arm can pay a full
-  measurement to learn that it fixed nothing; the first chunk says so for a
-  few drives. A `— NOT LANDED` record means the
-  BUILD missed, not that the lever is disproven: plan a different build for
-  the same targets (say what changes) — never resubmit the same rc. Each
-  `— NOT LANDED` arm still counts as one failure of its idea for the
-  three-failures rule (Step 1): after two, make the third build differ in
-  more than its words.
+  the failing traces you read. These items lead the measurement queue.
+  Code grades each prediction and measures the effect across the split.
+  Set an explicit `{"kind":"targets"}` stop rule only when a single
+  missed target makes the candidate unsuitable, such as a fix required
+  to pass every listed regression case. It stops measurement as soon as
+  the named block has been judged if any named item still fails.
 - **`at_risk_items`, and the grade of your prediction.** Test independent
   fixes in separate arms, even when they target the same goal or eval.
   A single arm can test a rewrite or changes across surfaces when train
@@ -167,8 +158,8 @@ Per experiment item:
   next input's `residual_misses`: its rc, the items still failing and the
   guards it broke, per eval. Read those traces (train results projected to those item IDs on that rc, then read the returned trace paths in ranges)
   and plan a different build for them; never
-  resubmit the same rc. Named `target_items` replace this rule for that
-  arm and keep their stricter one (every named item must flip).
+  resubmit the same rc. A fix with named targets uses the named block
+  for its predictions and skips the default residual rule.
 - **The other stop rules on an arm.** After every chunk code also stops an
   arm whose quality is clearly worse than its parent's (a one-sided test
   on the stratified estimate, alpha 0.05 split over looks at 12, 24, 48, …

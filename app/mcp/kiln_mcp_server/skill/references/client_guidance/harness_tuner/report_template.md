@@ -45,6 +45,8 @@ stored eval runs). If `median_ratio_unbounded` is true, report the increase from
 section. Then one line per entry of `gate_blocks`: the run config ID and the number of blocking reasons.
 Never leave a block out: it is the one gate outcome that says a prompt
 copies an eval.
+List any `deferred_fixes` with the incumbent they were compared with and the condition for reconsidering them.
+For `grounds: "reviewed_fix"`, report the predicted train fixes and the inconclusive val gain. Give the paired counts or interval and keep the issue open.
 A promotion whose decision has `grounds: "design"` was made on a tie: the
 evidence step chose no winner, and code promoted a candidate whose
 technique (`technique_id`) says `Keep it.` because val showed no loss on

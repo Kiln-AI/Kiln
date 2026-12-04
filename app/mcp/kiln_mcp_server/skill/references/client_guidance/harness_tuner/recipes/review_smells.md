@@ -147,7 +147,7 @@ Return `BaselineReviewResult` in the fenced JSON envelope, with
   each entry of `earlier_issues`. An empty list when the input has none.
 - `notes`: the design issues that fit no smell, or an empty string.
 - `owner_questions`: a list of `OwnerQuestion` (step 9), or an empty list.
-  Code writes each one in memory and asks the owner before wave 1, when
+  Code writes each one in memory. With `--ask-owner` it asks before wave 1 when
   the run can ask.
 
 Use `"failed_expected"` only when you cannot review at all, for example

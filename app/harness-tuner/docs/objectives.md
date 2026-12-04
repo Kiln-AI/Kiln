@@ -11,7 +11,7 @@ promotion gate decides on val.
 
 | Objective | The goal | What it holds fixed | A candidate is promoted when, on val |
 |---|---|---|---|
-| `quality` (default) | Higher scores on the experiment's declared eval and score targets. | Each comparable directional score on an active eval guards against regression. Latency and cost are reported. | At least one selected score has a significant or wholly positive-interval gain on enough differing items, and every guard passes. Multiple candidates or integrity flags can require agent review. A missing active guard defers the decision. A technique marked `Keep it.` can qualify separately for the design-tie rule (at most once per run). |
+| `quality` (default) | Higher scores on the experiment's declared eval and score targets. | Each comparable directional score on an active eval guards against regression. Latency and cost are reported. | At least one selected score has a significant or wholly positive-interval gain on enough differing items, and every guard passes. A reviewer can also accept a statistically inconclusive gain on the same selected score as a measured train fix when the complete val comparison shows no decline. A missing active guard defers the decision. A technique marked `Keep it.` can qualify separately for the design-tie rule (at most once per run). |
 | `speed` | Lower latency per request. | Quality: equal or better. Cost is reported, not held. | It is clearly faster (a sign test on paired requests, a median ratio below 1, no significant p90 regression), and quality is equal or better. |
 | `cost` | Lower provider cost per request. | Quality: equal or better. Latency is reported, not held. | It is clearly cheaper, by the same test, and quality is equal or better. |
 

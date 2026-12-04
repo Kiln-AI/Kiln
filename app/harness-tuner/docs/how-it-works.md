@@ -69,7 +69,7 @@ flowchart TD
     F -- yes --> G[Opening screen: lower thinking levels]
     F -- no --> S
     G --> S["Design review, once for each baseline: code detectors, then a review session"]
-    S --> Q["Questions to the owner: asked before wave 1 when the app can ask"]
+    S --> Q["Read saved owner answers and unresolved questions"]
     Q --> H[Wave: the planner reads memory and plans]
     H --> I{"Plan asks for a screen?"}
     I -- yes --> J["Screening round: timing pairs, judged items, stop rules"]
@@ -148,14 +148,12 @@ flowchart TD
    Then the **questions to the owner**: what only the owner can decide,
    such as which of two conflicting requirements wins. The design review
    writes them, each with two to four options and a default, the option
-   that changes least. Before wave 1, the app shows the open ones, one at a
-   time, with "Other" for an answer in your own words, and waits up to 10
-   minutes. A run with no app, or with `--no-interaction`, does not wait:
-   each question stays open. By default the planner uses its conservative
-   option. With `--use-train-labels-for-open-questions`, consistent train
-   labels can support testing a general rule within your guidance and
-   answers. Only your reply answers the question. The questions stay in
-   memory, so the next run on the task asks only what is still open. The
+   that changes least. By default the tuner treats the train labels as
+   evidence of the intended behavior and tests the general rule they support.
+   Your guidance and any earlier answers bind. With `--ask-owner`, the app
+   asks before wave 1 and waits up to 10 minutes. Any unanswered question in
+   this mode keeps its conservative fallback, including without an interactive
+   display. Only your reply marks a question answered in memory. The
    report's `## Questions for the owner (code-computed)` section lists them.
 2. **Plan.** The planner agent reads memory: the issues (the smell issues
    too), the earlier results, the dead ends, the lessons and the open
@@ -324,8 +322,8 @@ The goal is higher eval scores.
     clearly more often than noise explains (a one-sided binomial test against
     the noise check's flip rate, or 10% when no check ran). One broken guard
     out of 4 does not stop a candidate;
-  - `targets`: an item that the planner named still fails after the first
-    chunk.
+  - An explicit `targets` rule stops an arm if any named target still fails
+    after the named block. Otherwise, named targets are predictions.
 - **Graded predictions.** A plan can name the train items that a change
   should fix and the train items that it could break. After the train
   measurement, code grades them and applies the fix check: every target
@@ -333,11 +331,13 @@ The goal is higher eval scores.
   than noise explains. The result goes on the experiment record, to the
   analysis, to the next plan and into the report. It is a flag, not a stop
   rule: it never decides a verdict.
-- **Promotion.** With one candidate, a code rule decides. No eval may go down
-  beyond doubt (its interval wholly below zero). At least one target eval must
-  go up beyond doubt (significant, or its interval wholly above zero). A small
-  rise with an interval that crosses zero does not promote alone. With two or
-  more candidates, a `promote_best` agent ranks them on the code's table.
+- **Promotion.** A demonstrated gain on a selected score can move the baseline
+  when the guards pass. A non-thin gain whose interval crosses zero can go to
+  the promotion reviewer when the same primary train score improved against
+  the incumbent and at least three predicted fixes landed. This needs complete
+  comparisons and no declining val score. The reviewer may accept the fix or
+  keep the incumbent. An accepted fix keeps its issue open, and the report
+  records the uncertainty. With multiple candidates, the reviewer ranks them.
   When nothing wins, a candidate whose technique says `Keep it.` can win on
   a tie (step 4 of the gate above). Such an arm is not held to a gain on
   train either: its stop rules have no `futility` and no `residual`, and

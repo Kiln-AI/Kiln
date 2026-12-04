@@ -194,7 +194,7 @@ Per wave, in order:
    **The questions to the owner** (`owner_questions.settle_owner_questions`)
    follow it, once for each baseline: what only the owner can decide, from
    the review and from earlier runs on the task (section 18.7). On wave 1
-   of a run that can ask, the run waits for the answers, for a limited
+   using `--ask-owner` with an interactive screen, the run waits for the answers, for a limited
    time. It never raises, apart from a quota error.
 5. **Plan.** One `batch_plan` dispatch. Its input carries the present
    baseline's detections (`BatchPlanInput.detections`), each with the
@@ -621,7 +621,7 @@ can show that change even in the best case. The message lists every
 offending score at once, like the split audit. An estimate never refuses; it
 warns. One eval at its ceiling never refuses: a guard eval at 100% catches
 regressions. `--allow-underpowered` goes on anyway, and the refusal is kept
-in the warnings and in the report. Quality evidence promotion still requires a demonstrated gain on a selected eval and score. Under `speed` and `cost` quality only
+in the warnings and in the report. The quality gate in section 9 still applies. Under `speed` and `cost` quality only
 has to hold, so the check reports and never refuses.
 
 **Where the numbers go.** The train half of each row
@@ -1215,13 +1215,14 @@ successful on train.
 3. **The decision.** Under quality, with one candidate, a code rule
    (`decide_single_candidate`) decides. When it cannot decide, or its winner
    carries integrity flags, one `promote_best` session decides. With two or
-   more candidates, one `promote_best` dispatch ranks them. Every quality evidence winner needs a demonstrated gain on a selected eval and score. A nominal positive delta or a gain confined to an unselected sibling score cannot win. Each directional score guards against demonstrated regressions. A candidate
+   more candidates, one `promote_best` dispatch ranks them. A demonstrated gain needs a significant positive delta or a wholly positive interval on a selected, non-thin score. A separate reviewer decision can accept a train-supported fix when validation is inconclusive. On the primary score against the incumbent, the complete train comparison must improve, at least three distinct train failures named before a fresh build must turn into passes, every named risk must hold, and observed breaks must stay within the fix check. Validation must improve on that same score with at least three differing items, complete coverage, and no decline on any compared score. The reviewer weighs the number of predicted fixes that landed, any other breaks, uncertainty and owner priorities. Code records this as `reviewed_fix` and keeps the issue open. If the evidence is inconclusive and the reviewer keeps the incumbent without a substantive veto, a clean fix gets an `INCONCLUSIVE` experiment stamp identifying the pair. Re-nominating this config against the same incumbent skips measurement. A different incumbent permits a fresh comparison under the ordinary promotion rules. Each directional score guards against demonstrated regressions. A candidate
    whose targeted val rows rest on fewer than 3 items that differ is not
    ranked (section 7.3). Under speed and
    cost, `decide_speed_gate` decides in code whatever the number of
    candidates (section 16), and a winner with integrity flags goes to
-   `promote_best`. With `--use-train-labels-for-open-questions`, automatic
-winning candidates also go to the reviewer to check their policy.
+   `promote_best`. Automatic winners also go to the reviewer when the candidate declares a
+policy hypothesis, the run has kickoff guidance, the task has owner questions or answers, or an open project
+constraint needs review. Open owner constraints hold otherwise viable design ties for resubmission. The reviewer must clear each prospective design tie against any kickoff guidance or explicit owner answers.
 `--gate-agent always` dispatches the agent every time.
    **Then the tie step — code** (`_settle_tie`,
    [`tie.py`](../src/kiln_harness_tuner/tie.py)). Under quality only, when
@@ -1311,13 +1312,14 @@ missing stamp.
 
 When the gate escalates on an open constraint instead of judging the numbers,
 the candidates are stamped `— HELD` rather than rejected, and the planner may
-resubmit them unchanged once the question is answered. An opt-in run can
+resubmit them unchanged once the question is answered. A run inferring policy from train labels can
 also reconsider an unresolved policy hold with sufficient train evidence
 for each underlying interpretation. The promotion role gets the same
 permission, guidance and real owner answers as the planner. It checks
 each candidate's declared hypotheses against the actual change and train
-evidence. A provisional interpretation needs a verified targeted quality
-gain. A tie cannot promote it. The owner question stays open.
+evidence. A provisional interpretation needs a demonstrated targeted gain or
+a train-supported fix accepted by the promotion reviewer under the ordinary
+quality gate. A tie cannot promote it. The owner question stays open.
 
 ## 10. Errors
 
@@ -1337,7 +1339,7 @@ gain. A tie cannot promote it. The owner question stays open.
 | a smell detector raising | that detector is skipped (`smell_detector_failed`); the others run. A run config that cannot be read skips them all (`smell_detection_skipped`) |
 | the baseline reviewer failing, timing out or turned off | the run goes on with the code detections. The event `baseline_review_skipped` gives the reason, and the report states it |
 | the owner questions step raising, or a write of its records failing | the run goes on (`owner_questions_skipped`, `owner_question_write_failed`, `owner_answer_write_failed`). A question that was not written still reaches this run's planner; a later run does not find it |
-| no answer from the owner (no display that can ask, `--no-interaction`, Esc, the wait over, the app closed) | each question uses its conservative fallback unless the owner opts in to testing interpretations supported by consistent train labels. The record stays `OPEN: `, the planner gets it in `open_owner_questions`, and the report lists it |
+| no answer from the owner (no display that can ask, `--no-interaction`, Esc, the wait over, the app closed) | the default infers a rule from consistent train labels. With `--ask-owner` or insufficient train evidence, the question uses its conservative fallback. The record stays `OPEN: `, the planner gets it in `open_owner_questions`, and the report lists it |
 | the knowledge skill unreadable at run time | detections and findings are kept unchecked (`knowledge_unreadable`); a finding whose id does not fit a memory tag is dropped |
 | a smell id that is not a smell document | the detection or the finding is dropped (`smell_unknown`) |
 | the earlier smell issues unreadable, or a close write failing | every issue of the failed read stays open (`smell_issue_check_skipped`); a failed write keeps that one issue open, and `smell_issues_checked` names it with the reason |
@@ -1741,11 +1743,12 @@ stored rows and re-drives nothing.
     (under speed and cost: more broken than fixed). Its line
     says which: `k of n guards broke, within noise (p=…)` or `clearly
     above noise (p=…)`. On by default, under the quality objective only, for a fix
-    arm that changes no model-level key (`items.SWAP_KEYS`) and was not
+    arm with no named targets that changes no model-level key (`items.SWAP_KEYS`) and was not
     opted out (`residual_gate: false` with a reason). It is not a default
     under speed and cost: it sets fixes against losses,
     and `guard_losses` covers the losses;
-  - `targets` — a named item still fails after the first chunk;
+  - An explicit `targets` rule stops an arm if any named item still fails
+    after the named block. By default, the grade records missed predictions;
   - `invalid_output_rate` — any output that fails the task's output schema;
   - `max_items` — an item budget: the candidate is `capped`, not stopped,
     and never a dead end.
@@ -2479,7 +2482,7 @@ answer in Kiln: remove `OPEN: ` and add an `answer:` line. The planner receives 
 baseline). It reads every owner question of the task, adds the review's new
 ones (at most `OWNER_QUESTIONS_MAX`, 5, from one review; a question that
 memory already holds is not doubled), and asks the open ones when all of
-these hold: it is wave 1, it is not a wrap-up wave, and the run has a
+these hold: the owner chose `--ask-owner`, it is wave 1, it is not a wrap-up wave, and the run has a
 display that can ask (`Ctx.ask_owner`). At most `OWNER_QUESTIONS_MAX`
 questions are asked, and the run waits at most `OWNER_ANSWER_WAIT_SECS`
 (10 minutes), on the run's clock. A question of a later review is recorded
@@ -2488,7 +2491,7 @@ carries the decisions (`OwnerQuestionsStatus`) and one line:
 "Questions for the owner: 1 answered; 1 with no answer (the owner left the
 questions for later); the run takes the default of each."
 
-**Who can ask.** Only the terminal app, and only without
+**Who can ask.** The terminal app with `--ask-owner` and without
 `--no-interaction`. `tui.owner.AppOwnerAsker` puts one `owner_ask` request
 on the app's queue, and the app opens the owner questions dialog over the
 run screen (`tui/screens/owner.py`): one question at a time, its options
@@ -2503,10 +2506,9 @@ asks nothing: each question is recorded as open.
 with the effect of the chosen option, or the owner's own words.
 `BatchPlanInput.open_owner_questions`: each question with no answer, and
 its default. The planner's skill treats an answer as owner guidance, with
-the weight of `guidance`. The conservative default applies unless the owner
-sets `--use-train-labels-for-open-questions` for this run. The flag lets
-the planner test a general interpretation of an unanswered policy question
-when consistent train labels support it. Explicit guidance and owner
+the weight of `guidance`. By default the planner infers general rules from
+consistent train labels. With `--ask-owner`, it applies each unanswered
+question’s conservative fallback. Explicit guidance and owner
 answers, including an explicit choice of the default, always bind. Mixed
 or insufficient evidence keeps the default. A tested interpretation never
 answers the question in memory, and an open question still blocks a related

@@ -122,8 +122,8 @@ For each one:
 
 ## Owner answers
 
-Before wave 1, the run asks the owner what only the owner can decide, such
-as which of two conflicting requirements wins. The design reviewer writes
+Before wave 1, a run using `--ask-owner` can ask which of two
+conflicting requirements wins. The design reviewer writes
 the questions. Code keeps each one in memory, as a task-scope `constraint`
 record with the tag `owner_question`, and gives you what it holds:
 
@@ -144,6 +144,9 @@ record with the tag `owner_question`, and gives you what it holds:
   The permission applies only to unanswered policy questions. It does not
   change the budget, restrictions, or promotion checks. Leave the question
   open even if the hypothesis wins. Do not duplicate it in `open_questions`.
+  Apply each default to the decision it covers. On an issue with several
+  failure classes, check whether an experiment can improve the other
+  classes while honoring that default.
 
 Neither list is a memory record you write. Code writes them.
 

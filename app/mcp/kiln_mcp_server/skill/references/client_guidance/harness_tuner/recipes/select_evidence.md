@@ -119,10 +119,9 @@ a policy decision, first check the task requirements, `guidance` and
 `owner_answers`. Follow explicit directions, including a choice to leave
 the policy as written, even if a different rule would score higher.
 
-For a policy question the owner left open, use its conservative default
-unless `use_train_labels_for_open_questions` is true. With permission,
-test a general interpretation when comparable train cases consistently
-support it. For each open policy a fix, merge or reused config depends on, add a
+When `use_train_labels_for_open_questions` is true, infer the general
+rule that explains comparable train cases and test it. When false, apply
+the conservative fallback to each unanswered policy question. For each open policy a fix, merge or reused config depends on, add a
 `policy_hypotheses` entry to its experiment item. Give the exact question,
 the general interpretation, the train pattern and counterexamples checked,
 and at least two distinct `train_item_ids` that support it. Use only
@@ -157,13 +156,10 @@ addresses the failure, record the deferral and its reason in `rejected_summary`.
 Your input's `max_concurrent_agents` and `lever_costs` are the
 capacity and cost signals (Step 3).
 
-`lever_attempts` (issue id → technique → arms ever opened on that pair,
-ANY outcome: promoted, refuted, failed on infra) is the count behind the
-text-arm rule, so the rule starts from a count, not a memory search. The
-count does not know which arms failed: read the experiment verdicts for
-that. "Text" is the `prompt` technique, and a `skill` arm that only changes
-words (a description, a body): `lever_attempts["<issue>"]["prompt"]` plus
-the skill arms that were text edits is the count. **After two failed arms
-of text on one issue, the next arm changes surface class** (a tool lever,
-or a structural skill change such as a router with `references/` files),
-or the issue is deferred with the reason.
+Use `lever_attempts` to find prior arms on the issue. It counts every
+outcome, including wins and infrastructure errors. Read the train verdicts,
+`graded_predictions` and `rejected_ideas` to identify what actually
+failed. After two text edits fail to fix the same decision, change surface
+or defer that decision. A partial fix can
+support a different mechanism on a remaining failure. Check its train
+traces and the applicable owner guidance before deciding to defer it.

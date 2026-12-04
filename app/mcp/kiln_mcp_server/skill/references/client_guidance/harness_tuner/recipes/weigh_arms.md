@@ -66,8 +66,11 @@ train items, how often the same config scores differently when re-driven,
 and when re-judged; `noise_adjusted_wins` is the bar with that noise
 counted. Where it is well above `floor`, a win on that score needs a larger
 effect than the floor suggests. `train_repeats` gives each `repeat` item of
-this run (below) as rows: the same run config measured again, and how many
-items changed. Both kinds of noise row are train-only. Neither changes the
+this run as rows. For a binary score, `changed` counts both directions.
+`net_improved_items` gives the repeat's net gain or loss in passes.
+For a rating, compare the two score means to account for the size of each
+change. A single repeat describes one remeasurement. It supplies no
+minimum gain for a new candidate. Both kinds of noise row are train-only. Neither changes the
 other: a repeat never changes `train_noise` or the stop rules' flip rate.
 
 **Cap the prediction at the headroom**. A binary

@@ -22,7 +22,8 @@ This playbook applies in two cases:
   candidate, or a `skill` candidate that only changes words (a description,
   a body). Your input's `lever_attempts` counts the candidates opened on
   each issue and lever, with any outcome. The experiment records say which
-  of them failed.
+  of them failed. Count the attempts that failed to fix the same decision.
+  A single issue record can contain several causes with different remedies.
 
 Instruction text is the cheapest change to build. For a mechanical
 failure it can be the most expensive to learn from. The model that fails
@@ -80,8 +81,9 @@ the prompt text that asked the model to do that step.
 
 ## What not to do yet
 
-- No third text candidate on the same issue after two failed. Kiln Harness
-  Tuner's batch-selection skill gives the count and the rule.
+- After two text edits failed to fix the same decision, try the corresponding
+  surface change or defer that decision. A different cause found in the
+  remaining train failures can still warrant its own experiment.
 - No prompt list of rules for a mechanical failure. A wrapper removes the
   failure.
 - No model swap to hide a mechanical failure. The cause stays in the

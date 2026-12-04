@@ -33,7 +33,7 @@ numbers. Trusted code supplies the gate's current tables in the dispatch input. 
 Per candidate, re-affirmed pairwise vs the current baseline from its val
 table, then candidates against each other (same val splits — comparable):
 
-1. **Selected targets.** Match each row's eval ID and score key against the candidate's `evaluation_target`. An eval-wide target includes all its directional scores. A quality evidence winner needs at least one selected row with enough differing items, a positive delta, and either significance or a wholly positive confidence interval. A nominal change or gain on an unselected sibling score cannot qualify. This rule also applies when the owner allows underpowered setup.
+1. **Selected targets.** Match each row's eval ID and score key against the candidate's `evaluation_target`. An eval-wide target includes all its directional scores. A quality evidence winner needs at least one selected row with enough differing items, a positive delta, and either significance or a wholly positive confidence interval. A gain confined to an unselected sibling score cannot qualify. A candidate with `reviewable_fix` can instead win after review of the actual fix. Code found at least three distinct fixes declared before the build on its primary train score, a positive comparison against the incumbent and no broken named risks. Its complete val table improved on the same score and declined on none. Weigh the number of fixes that landed against those predicted, other breaks, val uncertainty and the owner’s priorities. Prefer a demonstrated gain on an equally important target. State the uncertainty and reason for accepting the fix if it wins. These rules also apply when the owner allows underpowered setup.
 2. **Guard scores.** A demonstrated regression on any comparable directional score in the active evals blocks promotion. Rank eligible winners by the priorities and magnitudes of their demonstrated gains.
 3. **Cost/latency as a Pareto position** (`spend_usd`, `cost` and
    `latency` per row), never folded into a score. A row's `latency`
@@ -123,9 +123,8 @@ supported by consistent comparable train cases within all explicit
 directions. A missing or ambiguous basis is `insufficient_evidence`; a
 conflict with explicit directions is `conflicts_with_owner`. A val score
 measures the candidate's performance. It cannot supply missing train
-evidence or answer the question. A supported candidate still needs a
-verified targeted quality gain and must clear all ordinary promotion
-checks. The question remains open even after promotion.
+evidence or answer the question. A supported candidate must also meet the ordinary quality gate, including its
+train-supported fix review when applicable. The question remains open even after promotion.
 
 If a decisive policy question lacks permission, a declared hypothesis or
 sufficient support, hold the candidate. A human request to wait for approval always binds, including for policy.
@@ -138,7 +137,7 @@ constraints in the rationale. No-winner with
 candidate `— HELD (constraint <id>) <MM-DD>` — never `— REJECTED AT VAL`,
 which would make the rc unsubmittable for good — and the planner resubmits
 the SAME rc unchanged (`FixWork.existing_rc_id`, its val rows already
-stored) once an explicit answer settles the hold, or an opt-in run
+stored) once an explicit answer settles the hold, or a run using train labels
 brings sufficient train evidence for every unresolved policy it tests. Their wins stay merge-eligible
 as ingredients meanwhile. Say in `rationale` that the candidates are blocked on
 the question rather than outperformed — the run log and report are where
@@ -156,12 +155,12 @@ When you return no winner (and no `blocked_on`), code runs its own test: a
 `keep` candidate that is not worse on every eval, on cost and on latency
 is promoted "on design grounds". Never set `grounds` or `technique_id` in
 your decision: code sets both, and resets any value that you return. A
-`keep` candidate on which too few val items differ for the gain test is
-not in your input: only the tie test judges it, and code refuses it as a
-winner that you name.
+`keep` candidate with too few differing val items can appear for review of
+owner directions. It is ineligible as an evidence winner. A substantive
+veto in `rejected_fix_rc_ids` also excludes that candidate from the tie test
+and from resubmission on an owner hold.
 
-**Exactly one winner, or zero.** Zero is a valid outcome — promoting on
-a nominal gain is disallowed. **Promote exactly what
+**Exactly one winner, or zero.** Return zero winners if the measured fixes do not justify a change. **Promote exactly what
 was measured**: no post-measurement surgery exists (one-crack) — "the same
 merge minus the culprit" is a future wave's fresh experiment, noted in
 `rationale` if relevant.

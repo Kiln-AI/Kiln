@@ -368,7 +368,7 @@ that produces numbers against a shape nobody chose.
 A fourth stop comes after the baseline's train measurement, and it is a
 question of size, not of shape: **no eval can show a significant val win**
 (section 1.4). It lists every offending score at once, and
-`--allow-underpowered` allows setup to proceed. Evidence promotion still requires a demonstrated gain on a selected eval and score.
+`--allow-underpowered` allows setup to proceed. The quality gate still requires a demonstrated gain or a train-supported fix accepted by the promotion reviewer.
 
 ## 4. Writing the guidance
 

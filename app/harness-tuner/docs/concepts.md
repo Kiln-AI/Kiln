@@ -174,7 +174,7 @@ place the loop reads `val` during the waves (the report writer reads the gate's
 val tables at the end), and it runs *after* the analysis, so no
 memory-writing context ever holds val data.
 
-Under quality, evidence promotion requires a demonstrated gain on a selected eval and score. A positive delta must be significant or have an entirely positive interval, with enough differing items. A demonstrated regression on another directional score blocks promotion. Under speed and cost a code rule decides, whatever the number of candidates.
+Under quality, a demonstrated gain on a selected score has enough differing items and either a significant positive delta or an entirely positive interval. When the interval crosses zero, a reviewer can still accept a predeclared fix supported by both the train measurement and a positive change on the same score in a complete validation comparison. Every compared validation score must hold for this route. The report labels the uncertainty and the issue stays open. A demonstrated regression on another directional score blocks promotion. Under speed and cost a code rule decides, whatever the number of candidates.
 Under quality, one candidate is decided by a code rule when the numbers are
 clear; otherwise, and with two or more candidates, the promotion agent
 decides. A winner with integrity flags always goes to the promotion agent.
