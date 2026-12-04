@@ -10,6 +10,7 @@ from kiln_ai.datamodel.spec_properties import SpecProperties
 from pydantic import BaseModel, Field
 
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
@@ -247,6 +248,7 @@ def connect_spec_api(app: FastAPI):
             CHAT,
         ),
     )
+    @config_reference_write
     async def update_spec(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")

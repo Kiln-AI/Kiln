@@ -5,13 +5,13 @@ from unittest.mock import patch
 import pytest
 from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.skill import Skill
-
-from app.desktop.studio_server.services.project_files import (
+from kiln_server.project_files import (
     Directory,
     UnsafeFile,
     open_directory,
     open_regular_file,
 )
+
 from app.desktop.studio_server.services.project_records import project_records_by_id
 from app.desktop.studio_server.services.skill_bundle import (
     MAX_FILE_BYTES,
@@ -233,17 +233,22 @@ def test_write_failure_and_collision_leave_other_skills_untouched(source, projec
 
 def test_identity_is_published_only_after_it_is_complete(source, project):
     bundle = read_skill_bundle(str(source))
+    collection = project.path.parent / "skills"
+    pending = collection / ".kiln-staging" / "pending"
+    pending.mkdir(parents=True)
+    (pending / "partial").write_text("interrupted write")
     rename = os.rename
 
     def inspect_identity(*args, **kwargs):
         assert project.skills() == []
-        assert list(project.path.parent.glob("skills/*/SKILL.md"))
-        assert list(project.path.parent.glob("skills/*/.skill.kiln.tmp"))
+        assert not (pending / "partial").exists()
+        assert (pending / "SKILL.md").is_file() and (pending / "skill.kiln").is_file()
         return rename(*args, **kwargs)
 
     with patch.object(os, "rename", inspect_identity):
         created = write_skill_bundle(project, bundle, None)
     assert [skill.id for skill in project.skills()] == [created.id]
+    assert list(collection.iterdir()) == [created.path.parent]
 
 
 @pytest.mark.parametrize("name", ["assets", "references"])

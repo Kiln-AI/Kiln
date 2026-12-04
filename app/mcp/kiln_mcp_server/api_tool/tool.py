@@ -20,7 +20,7 @@ METHOD_DESCRIPTION = "HTTP method: GET, POST, PATCH or DELETE."
 URL_PATH_DESCRIPTION = "API path, for example `/api/projects`. No query string: pass query arguments in `query_params`. Correct paths are in the endpoint docs."
 BODY_DESCRIPTION = "JSON request body for POST and PATCH: an object, an array, or a string that holds JSON. Not allowed with GET or DELETE. The schema is in the endpoint doc."
 QUERY_PARAMS_DESCRIPTION = "Query parameters as an object. Values are strings, numbers or booleans. A list repeats the key (`?ids=a&ids=b`)."
-JQ_FILTER_DESCRIPTION = "Optional jq expression applied to a successful (2xx) JSON response before it is returned or saved."
+JQ_FILTER_DESCRIPTION = "Optional jq expression applied to a successful (2xx) JSON response before it is returned or saved. On Windows, only field paths, indexing, slicing, length and pipes are supported."
 BODY_LIMIT_DESCRIPTION = "Longest body, in characters, that a GET may return. Pass a higher number only when you need the whole body in your context."
 SAVE_TO_TMPFILE_DESCRIPTION = "When true, the body of a successful response is written to a temporary file on the machine that runs Kiln. The result then holds `status_code`, `body_path` and `size_bytes`, and no `body`. Read the issued file using a file tool permitted on your connection. An error response is still returned inline."
 

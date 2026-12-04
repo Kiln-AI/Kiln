@@ -8,8 +8,7 @@ from typing import TypeVar
 
 from kiln_ai.datamodel.basemodel import KilnParentedModel
 from kiln_ai.utils.torn_read import retry_on_torn_read
-
-from app.desktop.studio_server.services.project_files import (
+from kiln_server.project_files import (
     Directory,
     open_directory,
     open_regular_file,

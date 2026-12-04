@@ -1,7 +1,6 @@
 """Read and create the text files belonging to a Kiln project skill."""
 
 import os
-import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
@@ -11,14 +10,14 @@ from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance
 from kiln_ai.datamodel.skill import SKILL_MD_FILENAME, Skill
 from kiln_ai.utils.validation import skill_name_errors
-
-from app.desktop.studio_server.services.project_files import (
+from kiln_server.project_files import (
     Directory,
     UnsafeFile,
     is_link,
     is_regular_file,
     open_directory,
     open_regular_file,
+    stage_project_record,
 )
 
 MAX_FILE_BYTES = 4 * 1024 * 1024
@@ -357,17 +356,8 @@ def _write_contents(folder: Directory, skill: Skill, bundle: SkillBundle) -> Non
     ):
         manifest = bundle.manifest.encode("utf-8")
     _write_new_file(folder, SKILL_MD_FILENAME, manifest)
-    # The identity is the discovery marker. A reader can open it only after
-    # its JSON and all the associated resources have been written.
-    pending = ".skill.kiln.tmp"
     identity = skill.model_dump_json(indent=2, exclude={"path"}).encode("utf-8")
-    _write_new_file(folder, pending, identity)
-    os.rename(
-        folder.entry(pending),
-        folder.entry(Skill.base_filename()),
-        src_dir_fd=folder.fd,
-        dst_dir_fd=folder.fd,
-    )
+    _write_new_file(folder, Skill.base_filename(), identity)
 
 
 def write_skill_bundle(
@@ -383,29 +373,9 @@ def write_skill_bundle(
     if path is None:
         raise SkillBundleWriteError("Project has no saved path")
     skill.path = path
-    collection_path = path.parent.parent
-    name = path.parent.name
     try:
-        with open_directory(collection_path.parent, []) as project_dir:
-            try:
-                os.mkdir(project_dir.entry(collection_path.name), dir_fd=project_dir.fd)
-            except FileExistsError:
-                pass
-            with open_directory(project_dir, [collection_path.name]) as collection:
-                os.mkdir(collection.entry(name), dir_fd=collection.fd)
-                with open_directory(collection, [name]) as folder:
-                    identity = (
-                        os.fstat(folder.fd)
-                        if folder.fd is not None
-                        else folder.path.lstat()
-                    )
-                    try:
-                        _write_contents(folder, skill, bundle)
-                    except Exception:
-                        # A moved folder name can now belong to another writer.
-                        if os.path.samestat(identity, collection.stat(name)):
-                            shutil.rmtree(collection.entry(name), dir_fd=collection.fd)
-                        raise
+        with stage_project_record(path) as folder:
+            _write_contents(folder, skill, bundle)
     except Exception as exc:
         raise SkillBundleWriteError(str(exc)) from exc
     return skill

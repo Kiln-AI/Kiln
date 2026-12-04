@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import (
@@ -229,6 +230,7 @@ def connect_prompt_api(app: FastAPI):
         tags=["Prompts"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
+    @config_reference_write
     async def create_prompt(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -323,6 +325,7 @@ def connect_prompt_api(app: FastAPI):
             CHAT,
         ),
     )
+    @config_reference_write
     async def update_prompt(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -350,6 +353,7 @@ def connect_prompt_api(app: FastAPI):
         tags=["Prompts"],
         openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_prompt(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")

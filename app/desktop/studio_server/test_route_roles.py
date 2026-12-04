@@ -25,6 +25,7 @@ PRIVATE_WRITES = {
 EXPECTED_NO_MCP: frozenset[tuple[str, str]] = frozenset(
     {
         *PRIVATE_WRITES,
+        ("POST", "/api/projects/{project_id}/tasks/{task_id}/archive_tuner_config"),
         ("GET", "/api/git_sync/oauth/status/{state}"),
         ("POST", "/api/git_sync/oauth/start"),
         ("GET", "/api/git_sync/oauth/callback"),

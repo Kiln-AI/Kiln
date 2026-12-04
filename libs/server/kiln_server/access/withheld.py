@@ -29,13 +29,18 @@ class WithheldItems:
             run_split_filters(evals, splits), eval_input_split_filters(evals, splits)
         )
 
+    def matches_member(self, item: TaskRun | EvalInput) -> bool:
+        if isinstance(item, TaskRun):
+            return run_in_splits(item, self.runs)
+        return eval_input_in_splits(item, self.inputs)
+
     def contains(self, task: Task, record: ItemRef) -> bool:
         if isinstance(record, TaskRun):
             if record.eval_source is None:
-                return run_in_splits(record, self.runs)
+                return self.matches_member(record)
             key = eval_item_key(record.eval_source)
         elif isinstance(record, EvalInput):
-            return eval_input_in_splits(record, self.inputs)
+            return self.matches_member(record)
         elif isinstance(record, EvalRun):
             key = eval_run_item_key(record)
         else:

@@ -3187,6 +3187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/archive_tuner_config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Tuner Config
+         * @description Remove a tuner-owned probe or noise judge whose quarantine copy matches its current files.
+         */
+        post: operations["archive_tuner_config_api_projects__project_id__tasks__task_id__archive_tuner_config_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/validate_input_transform_template": {
         parameters: {
             query?: never;
@@ -5258,8 +5278,9 @@ export interface paths {
         };
         /**
          * Get Job Errors
-         * @description Get the errors a background job logged for its items. Empty when the job is
-         *     unknown or had none.
+         * @description Get the errors a background job logged for its items. Pass the run ID to read a
+         *     retained attempt after a server restart. Returns an empty list when the caller
+         *     cannot read the log or the attempt has no recorded errors.
          */
         get: operations["get_job_errors_api_jobs__id__errors_get"];
         put?: never;
@@ -5777,6 +5798,20 @@ export interface components {
             tool_id?: string;
             /** Tool Function Name */
             tool_function_name?: string;
+        };
+        /** ArchiveTunerConfigRequest */
+        ArchiveTunerConfigRequest: {
+            /** Config Id */
+            config_id: string;
+            /** Quarantine Digest */
+            quarantine_digest: string;
+            /** Eval Id */
+            eval_id?: string | null;
+            /**
+             * Probe Sessions
+             * @default []
+             */
+            probe_sessions: string[];
         };
         /** ArgMatch */
         ArgMatch: {
@@ -8783,7 +8818,7 @@ export interface components {
          * EvalRunFields
          * @description Score record fields shared by stored runs and read-only API projections.
          */
-        EvalRunFields: {
+        EvalRun: {
             /**
              * V
              * @description Schema version for migration support.
@@ -8930,7 +8965,7 @@ export interface components {
          */
         EvalRunWithTrace: {
             /** @description The score record itself, without its judge_trace, which can be large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace is true. */
-            eval_run: components["schemas"]["EvalRunFields"];
+            eval_run: components["schemas"]["EvalRun"];
             /**
              * Subject Evidence Withheld
              * @description Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.
@@ -8957,6 +8992,11 @@ export interface components {
              * @description The JSON formatted trace of the task run that produced the output, if it recorded one.
              */
             task_run_trace: string | null;
+            /**
+             * Task Run Created At
+             * @description When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.
+             */
+            task_run_created_at?: string | null;
             /** @description The usage of the task run that produced the output. Not the judge's own usage, which is on the EvalRun as eval_usage. */
             task_run_usage: components["schemas"]["Usage"] | null;
         };
@@ -11388,6 +11428,11 @@ export interface components {
              * @description The cost in US dollars, saved at runtime (prices can change over time).
              */
             cost?: number | null;
+            /**
+             * Cost Complete
+             * @description Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.
+             */
+            cost_complete?: boolean | null;
             /**
              * Cached Tokens
              * @description Number of tokens served from prompt cache. None if not reported.
@@ -16504,6 +16549,11 @@ export interface components {
              */
             cost?: number | null;
             /**
+             * Cost Complete
+             * @description Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.
+             */
+            cost_complete?: boolean | null;
+            /**
              * Cached Tokens
              * @description Number of tokens served from prompt cache. None if not reported.
              */
@@ -17677,13 +17727,13 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -22874,13 +22924,13 @@ export interface operations {
                     "application/json": components["schemas"]["EvalDetectability"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -22919,13 +22969,13 @@ export interface operations {
                     "application/json": components["schemas"]["PairedComparison"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -23095,6 +23145,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SmellCheckResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    archive_tuner_config_api_projects__project_id__tasks__task_id__archive_tuner_config_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveTunerConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
                 };
             };
             /** @description Validation Error */

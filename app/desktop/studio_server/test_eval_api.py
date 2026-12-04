@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -1626,7 +1627,7 @@ async def test_task_run_config_from_id_finetune(mock_task_from_id, mock_task):
     )
 
     with patch(
-        "app.desktop.studio_server.eval_api.finetune_from_finetune_run_config_id"
+        "kiln_server.task_api.finetune_from_finetune_run_config_id"
     ) as mock_finetune_from_id:
         mock_finetune_from_id.return_value = mock_finetune
 
@@ -3069,6 +3070,11 @@ class TestEvalRunTraceJoin:
             by_id[legacy.id]["output"] == by_id[pointer.id]["output"] == "traced output"
         )
         assert by_id[legacy.id]["task_run_usage"] == by_id[pointer.id]["task_run_usage"]
+        assert by_id[legacy.id]["task_run_created_at"] is None
+        assert (
+            by_id[pointer.id]["task_run_created_at"]
+            == trace.model_dump(mode="json")["created_at"]
+        )
         assert json.loads(by_id[pointer.id]["task_run_trace"]) == json.loads(
             by_id[legacy.id]["task_run_trace"]
         )
@@ -10255,6 +10261,12 @@ def test_score_summaries_scope_scores_and_coverage_to_one_split(
     mock_v2_eval,
     data_source,
 ):
+    def load_task(*args):
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        return mock_task
+
+    mock_task_from_id.side_effect = load_task
     _two_run_configs_with_scores(mock_task, mock_eval, mock_eval_config, data_source)
     items = sorted(mock_task.runs(), key=lambda item: item.input)
     for split, item in zip(("train", "val", "test"), items, strict=True):
@@ -10446,6 +10458,51 @@ class TestStoredEvalMeasurements:
         )
         assert project_files() == before
 
+    def test_validation_summaries_count_only_eligible_items(
+        self, app, client, measured_eval, mock_task, mock_eval_config
+    ):
+        from kiln_server.access.eval_access import EvalAccess, eval_access
+        from kiln_server.access.roles import ROLES
+
+        app.dependency_overrides[eval_access] = lambda: EvalAccess(ROLES["tuner_val"])
+        Eval(
+            parent=mock_task,
+            name="Other eval",
+            splits={"test": EvalInputSplit(filter_id="tag::external_test")},
+            output_scores=measured_eval.output_scores,
+        ).save_to_file()
+        for tags, score in [(["val"], 1), (["val", "external_test"], 0)]:
+            item = _tagged_eval_input(mock_task, *tags)
+            for config in ("candidate", "run_config1"):
+                EvalRun(
+                    parent=mock_eval_config,
+                    task_run_config_id=config,
+                    eval_input_id=item.id,
+                    input="input",
+                    output="output",
+                    scores={"accuracy": score, "quality": 3, "context": 3},
+                ).save_to_file()
+        base = "/api/projects/project1/tasks/task1"
+        params = {"split": "val"}
+        paired = client.get(
+            self.compare_url, params={**params, "baseline_run_config_id": "run_config1"}
+        ).json()
+        assert paired["n_candidate_items"] == paired["n_baseline_items"] == 1
+        summary = client.get(
+            f"{base}/evals/eval1/eval_config/eval_config1/score_summary", params=params
+        ).json()
+        assert summary["results"]["candidate"]["accuracy"]["mean_score"] == 1
+        task_summary = client.get(f"{base}/eval_results_summary", params=params).json()
+        assert task_summary["evals_by_id"]["eval1"]["dataset_size"] == 1
+        one = client.get(
+            f"{base}/run_configs/candidate/eval_scores", params=params
+        ).json()
+        all_configs = client.get(
+            f"{base}/run_configs/eval_scores", params=params
+        ).json()
+        assert all_configs["candidate"] == one
+        assert one["eval_results"][0]["dataset_size"] == 1
+
     def test_eval_selection_and_absent_splits(self, client, measured_eval):
         measured_eval.splits.pop("val")
         measured_eval.save_to_file()
@@ -10453,13 +10510,12 @@ class TestStoredEvalMeasurements:
         assert len(rows) == 2
         assert rows[0]["n"] == 0
         assert all(value is None for value in rows[0]["val"].values())
-        assert (
-            client.get(
-                self.compare_url,
-                params={"baseline_run_config_id": "run_config1", "split": "val"},
-            ).status_code
-            == 422
+        missing = client.get(
+            self.compare_url,
+            params={"baseline_run_config_id": "run_config1", "split": "val"},
         )
+        assert missing.status_code == 422
+        assert missing.json()["message"] == "Eval 'eval1' has no 'val' split."
         measured_eval.status = EvalStatus.archived
         measured_eval.save_to_file()
         assert client.get(self.detect_url).json()["rows"] == []
@@ -10493,12 +10549,12 @@ class TestStoredEvalMeasurements:
             ).status_code
             == 404
         )
-        assert (
-            client.get(
-                self.compare_url, params={"baseline_run_config_id": "run_config1"}
-            ).status_code
-            == 422
+        missing = client.get(
+            self.compare_url, params={"baseline_run_config_id": "run_config1"}
         )
+        assert missing.status_code == 422
+        assert missing.json()["message"] and missing.json()["error_messages"]
+        assert missing.json()["source_errors"][0]["loc"] == ["query", "split"]
         assert client.get(self.compare_url, params={"split": "val"}).status_code == 422
 
 
@@ -10517,19 +10573,27 @@ def test_probe_creation_marks_only_server_created_config(mock_task_from_id, mock
     token = "2c" * 16
     fingerprints = frozenset([probe_session_fingerprint(token)])
     with TestClient(app) as client:
-        response = client.post(
-            "/api/projects/project1/tasks/task1/run_configs",
-            headers={ROLE_HEADER: "tuner_build", PROBE_SESSION_HEADER: token},
-            json={
-                "name": "Probe fork",
-                "run_config_properties": {
-                    "model_name": "gpt-4o",
-                    "model_provider_name": "openai",
-                    "prompt_id": "simple_prompt_builder",
-                    "structured_output_mode": "json_schema",
-                },
+        body = {
+            "name": "Probe fork",
+            "run_config_properties": {
+                "model_name": "gpt-4o",
+                "model_provider_name": "openai",
+                "prompt_id": "simple_prompt_builder",
+                "structured_output_mode": "json_schema",
             },
-        )
+        }
+        path = "/api/projects/project1/tasks/task1/run_configs"
+        headers = {ROLE_HEADER: "tuner_build", PROBE_SESSION_HEADER: token}
+        with (
+            patch(
+                "app.desktop.studio_server.eval_api.stamp_probe_owner",
+                side_effect=OSError("disk full"),
+            ),
+            pytest.raises(OSError, match="disk full"),
+        ):
+            client.post(path, headers=headers, json=body)
+        assert mock_task.run_configs() == []
+        response = client.post(path, headers=headers, json=body)
     assert response.status_code == 200, response.text
     rc_id = response.json()["id"]
     folder = TaskRunConfig.from_id_and_parent_path(rc_id, mock_task.path).path.parent

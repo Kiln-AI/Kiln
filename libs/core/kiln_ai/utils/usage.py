@@ -87,6 +87,11 @@ class MessageUsage(BaseModel):
         description="The cost in US dollars, saved at runtime (prices can change over time).",
         ge=0,
     )
+    cost_complete: bool | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.",
+    )
     cached_tokens: int | None = Field(
         default=None,
         description="Number of tokens served from prompt cache. None if not reported.",
@@ -108,7 +113,17 @@ class MessageUsage(BaseModel):
         if not isinstance(other, MessageUsage):
             raise TypeError(f"Cannot add MessageUsage with {type(other).__name__}")
 
+        # A blank accumulator contributes no calls. A non-empty older record
+        # contributes usage, but cannot certify the price of its entire subtree.
+        complete = None
+        if self.cost_complete is not None or other.cost_complete is not None:
+            complete = all(
+                part.cost_complete is True
+                or all(getattr(part, key) is None for key in MessageUsage.model_fields)
+                for part in (self, other)
+            )
         return MessageUsage(
+            cost_complete=complete,
             input_tokens=_add_optional_int(self.input_tokens, other.input_tokens),
             output_tokens=_add_optional_int(self.output_tokens, other.output_tokens),
             total_tokens=_add_optional_int(self.total_tokens, other.total_tokens),
@@ -127,8 +142,8 @@ class MessageUsage(BaseModel):
         itself (a Kiln task tool: the sub-task run's total).
 
         Returns MessageUsage() (all fields None) when trace is None/empty
-        or no message has a `usage` field. Skips other roles and messages
-        where `usage` is missing or None. Always returns a MessageUsage
+        or no message has a `usage` field. A model or task tool message
+        without usage leaves any subtotal incomplete. Always returns a MessageUsage
         instance — never None.
 
         Accepts per-message `usage` values that are either MessageUsage
@@ -140,6 +155,7 @@ class MessageUsage(BaseModel):
         if not trace:
             return total
 
+        missing_price = False
         for message in trace:
             if not isinstance(message, dict):
                 continue
@@ -147,11 +163,17 @@ class MessageUsage(BaseModel):
                 continue
             raw_usage = message.get("usage")
             if raw_usage is None:
+                if message.get("role") == "assistant" or message.get(
+                    "kiln_task_tool_data"
+                ):
+                    missing_price = True
                 continue
             if isinstance(raw_usage, MessageUsage):
                 total = total + raw_usage
             elif isinstance(raw_usage, dict):
                 total = total + MessageUsage.model_validate(raw_usage)
+        if missing_price and not total.is_empty():
+            total.cost_complete = False
         return total
 
 
@@ -200,11 +222,7 @@ class Usage(MessageUsage):
         other_latency = other.total_llm_latency_ms if isinstance(other, Usage) else None
 
         return Usage(
-            input_tokens=_add_optional_int(self.input_tokens, other.input_tokens),
-            output_tokens=_add_optional_int(self.output_tokens, other.output_tokens),
-            total_tokens=_add_optional_int(self.total_tokens, other.total_tokens),
-            cost=_add_optional_float(self.cost, other.cost),
-            cached_tokens=_add_optional_int(self.cached_tokens, other.cached_tokens),
+            **super().__add__(other).model_dump(),
             subject_elapsed_ms=_add_optional_float(
                 self.subject_elapsed_ms,
                 other.subject_elapsed_ms if isinstance(other, Usage) else None,

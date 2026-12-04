@@ -20,6 +20,7 @@ from kiln_ai.utils.validation import SkillNameString
 from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
 from kiln_server.document_api import OpenFileResponse
 from kiln_server.project_api import project_from_id
+from kiln_server.project_files import Directory, UnsafeFile
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
@@ -34,7 +35,6 @@ from kiln_server.utils.agent_checks import (
 )
 from pydantic import BaseModel, Field
 
-from app.desktop.studio_server.services.project_files import Directory, UnsafeFile
 from app.desktop.studio_server.services.project_records import project_records_by_id
 from app.desktop.studio_server.services.skill_bundle import (
     SkillBundleInvalid,

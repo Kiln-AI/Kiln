@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Callable, Collection, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -18,6 +18,7 @@ from kiln_ai.adapters.prompt_builders import (
     prompt_builder_from_id,
 )
 from kiln_ai.datamodel import Project, PromptGenerators, Task, TaskRun
+from kiln_ai.datamodel.eval_splits import ResolvedSplit
 from kiln_ai.datamodel.prompt import BasePrompt, Prompt
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
@@ -118,6 +119,7 @@ class EvalAccess:
         self._retrievals = retrievals
         self._role = role
         self._corpus: CheckedCorpus | None = None
+        self._withheld_numbers: dict[str | None, WithheldItems] = {}
         self._filters: dict[str | None, WithheldItems] = {}
 
     @property
@@ -345,6 +347,18 @@ class EvalAccess:
     def require_rows(self, split: str) -> None:
         if split in self._role.withheld_item_splits:
             raise HTTPException(403, messages.rows(self._role, split))
+
+    def visible_numbers(self, task: Task, split: ResolvedSplit) -> ResolvedSplit:
+        withheld = self._role.withheld_number_splits
+        if not withheld:
+            return split
+        if task.id not in self._withheld_numbers:
+            self._withheld_numbers[task.id] = WithheldItems.for_task(task, withheld)
+        excluded = self._withheld_numbers[task.id]
+        return replace(
+            split,
+            items=[item for item in split.items if not excluded.matches_member(item)],
+        )
 
     def require_numbers(self, split: str) -> None:
         if split in self._role.withheld_number_splits:

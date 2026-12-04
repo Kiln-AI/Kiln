@@ -592,16 +592,25 @@ def connect_jobs_api(app: FastAPI) -> None:
             Query(description="Read the error log for a specific past run id."),
         ] = None,
     ) -> list[dict[str, Any]]:
-        """Get the errors a background job logged for its items. Empty when the job is
-        unknown or had none."""
+        """Get the errors a background job logged for its items. Pass the run ID to read a
+        retained attempt after a server restart. Returns an empty list when the caller
+        cannot read the log or the attempt has no recorded errors."""
+        # Tuner roles can only inspect eval jobs, whose logs may quote held-out items.
+        if access.protects_subject_evidence:
+            return []
         attempt = job_registry.error_attempt(id, run_id)
-        if attempt is None:
+        if attempt is not None:
+            job, run_id = attempt
+            if access.withholds_item_data and job.type == EvalJobWorker.type_name:
+                return []
+        if run_id is None:
             return []
-        job, attempt_id = attempt
-        # An eval log may quote an item from an earlier version of a split.
-        if access.withholds_item_data and job.type == EvalJobWorker.type_name:
-            return []
-        return await asyncio.to_thread(error_log.read_errors, attempt_id)
+        return await asyncio.to_thread(
+            error_log.read_errors,
+            run_id,
+            job_id=id,
+            hide_eval=access.withholds_item_data,
+        )
 
     @app.post(
         "/api/jobs/{id}/pause",

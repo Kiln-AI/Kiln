@@ -9,7 +9,7 @@ from pathlib import Path as PathLibPath
 from typing import Annotated, Any, Dict
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, UploadFile
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_task
 from kiln_ai.adapters.errors import ErrorWithTrace
 from kiln_ai.adapters.ml_model_list import ModelProviderName
@@ -39,7 +39,7 @@ from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from kiln_server.access.eval_access import EvalAccessDep
-from kiln_server.custom_errors import not_found_error
+from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
 from kiln_server.eval_measure.splits import run_in_splits, run_split_filters
 from kiln_server.task_api import task_from_id
 from kiln_server.trace_text import task_run_trace_text
@@ -553,9 +553,13 @@ def connect_run_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text",
         summary="Get Run Trace As Text",
+        responses={
+            200: {"content": {"text/plain": {"schema": {"type": "string"}}}},
+            422: {"model": ValidationErrorResponse},
+        },
         tags=["Runs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEM),
-        response_class=PlainTextResponse,
+        response_class=Response,
     )
     async def get_run_trace_text(
         access: EvalAccessDep,
@@ -569,7 +573,7 @@ def connect_run_api(app: FastAPI):
         run_id: Annotated[
             str, Path(description="The unique identifier of the task run.")
         ],
-    ) -> str:
+    ) -> PlainTextResponse:
         """Get one run's trace as readable plain text, with the system prompt at the top.
 
         The text includes the stored messages. Tool definitions are available from the tool
@@ -582,7 +586,7 @@ def connect_run_api(app: FastAPI):
             access.require_run_evidence(task, run)
             return task_run_trace_text(run)
 
-        return await to_thread_retrying_torn_read(read)
+        return PlainTextResponse(await to_thread_retrying_torn_read(read))
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/openenv_session",

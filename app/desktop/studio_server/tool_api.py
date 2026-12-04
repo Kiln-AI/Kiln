@@ -39,6 +39,7 @@ from kiln_ai.tools.tool_registry import tool_from_id
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import (
@@ -980,6 +981,7 @@ def connect_tool_servers_api(app: FastAPI):
             CHAT,
         ),
     )
+    @config_reference_write
     async def add_kiln_task_tool(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -1021,6 +1023,7 @@ def connect_tool_servers_api(app: FastAPI):
             CHAT,
         ),
     )
+    @config_reference_write
     async def edit_kiln_task_tool(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -1060,6 +1063,7 @@ def connect_tool_servers_api(app: FastAPI):
         tags=["Tools & MCP"],
         openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_tool_server(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")

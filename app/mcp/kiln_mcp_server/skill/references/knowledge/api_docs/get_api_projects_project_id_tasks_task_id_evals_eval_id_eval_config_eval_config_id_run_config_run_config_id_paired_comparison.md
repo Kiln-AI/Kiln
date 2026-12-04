@@ -45,11 +45,13 @@ Successful Response
 
 ### 422 Validation Error
 
-Validation Error
+Unprocessable Content
 
 |Field|Type|Description|
 |-|-|-|
-|detail|array of ValidationError||
+|message|string||
+|error_messages|one of: array of string or null||
+|source_errors|one of: array of ValidationIssue or null||
 
 ## Schemas
 
@@ -74,12 +76,12 @@ Validation Error
 |fail_to_pass|one of: integer or null|No||
 |pass_to_fail|one of: integer or null|No||
 
-### ValidationError
+### ValidationIssue
 
 |Field|Type|Required|Description|
 |-|-|-|-|
-|loc|array of one of: string, integer|Yes||
-|msg|string|Yes||
 |type|string|Yes||
-|input|any|No||
-|ctx|object|No||
+|loc|array of string|Yes||
+|msg|string|Yes||
+|input|string|Yes||
+|ctx|object|Yes||

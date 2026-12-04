@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_server.custom_errors import ValidationErrorResponse
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, roles
@@ -21,6 +22,7 @@ def connect_smell_check_api(app: FastAPI, *, model_info: ModelInfoService) -> No
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check",
         summary="Check Run Config For Smells",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Run Configs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )

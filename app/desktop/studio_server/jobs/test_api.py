@@ -455,12 +455,27 @@ async def test_errors_unknown_job_returns_empty_200(client):
 
 
 @pytest.mark.asyncio
-async def test_errors_unbound_attempt_returns_empty(client):
+async def test_owner_can_read_legacy_errors_by_run_id(client):
     run_id = str(uuid.uuid4())
     error_log.append_error(run_id, {"error_message": "from a past run"})
     resp = await client.get("/api/jobs/j_missing/errors", params={"run_id": run_id})
     assert resp.status_code == 200
-    assert resp.json() == []
+    assert resp.json() == [{"error_message": "from a past run"}]
+
+
+@pytest.mark.asyncio
+async def test_errors_survive_registry_restart(client, registry, monkeypatch):
+    job_id = await _create_noop(
+        client, steps=2, sleep_per_step_seconds=0.01, error_at_steps=[1]
+    )
+    job = await registry.wait(job_id)
+    monkeypatch.setattr(jobs_api, "job_registry", JobRegistry())
+    params = {"run_id": job.run_id}
+    historical = await client.get(f"/api/jobs/{job_id}/errors", params=params)
+    assert [e["error_message"] for e in historical.json()] == [
+        "intentional error at step 1"
+    ]
+    assert (await client.get("/api/jobs/other/errors", params=params)).json() == []
 
 
 # -- pause / resume / cancel -------------------------------------------------
@@ -1795,6 +1810,20 @@ async def test_held_out_diagnostics_are_private_on_all_job_reads(
         assert (
             safe.json()["status"] == "failed" and safe.json()["progress"]["error"] == 1
         )
+        headers = {"X-Kiln-Role": "chat"}
+        monkeypatch.setattr(jobs_api, "job_registry", JobRegistry())
+        params = {"run_id": run_id}
+        assert marker in (await api.get(path + "/errors", params=params)).text
+        assert (
+            await api.get(path + "/errors", params=params, headers=headers)
+        ).json() == []
+        legacy_id = str(uuid.uuid4())
+        error_log.append_error(legacy_id, {"error_message": marker})
+        assert (
+            await api.get(
+                path + "/errors", params={"run_id": legacy_id}, headers=headers
+            )
+        ).json() == []
 
 
 def test_shared_job_view_limits_background_payloads_to_eval_data(split_eval):
@@ -1913,6 +1942,15 @@ async def test_shared_roles_read_a_fresh_guarded_tool_trace(registry, split_eval
         for role, suffix in (("tuner_build", ""), ("tuner_review", "/trace_text")):
             read = await api.get(base + suffix, headers={"X-Kiln-Role": role})
             assert read.status_code == 200 and "42" in read.text, read.text
+        from kiln_server.access import ROLES
+
+        recorded = TaskRun.from_id_and_parent_path(run_id, task.path)
+        assert recorded and recorded.eval_source
+        for missing_job in (None, "unknown"):
+            recorded.eval_source.drive_job_id = missing_job
+            assert not registry.verified_eval_drive(
+                task, recorded, ROLES["tuner_build"]
+            )
         from kiln_ai.adapters.eval.v2_eval_code_eval import add_code_trust
         from kiln_ai.datamodel.eval import CodeEvalProperties, EvalConfigType
 

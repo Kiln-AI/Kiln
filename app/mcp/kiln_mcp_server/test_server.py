@@ -65,6 +65,11 @@ def test_call_kiln_api_schema(mcp_client):
     (tool,) = [tool for tool in tools if tool["name"] == "call_kiln_api"]
     assert "outputSchema" not in tool
     assert tool["description"] == CALL_KILN_API_DESCRIPTION
+    filter_help = tool["inputSchema"]["properties"]["jq_filter"]["description"]
+    assert (
+        "On Windows, only field paths, indexing, slicing, length and pipes"
+        in filter_help
+    )
     query_value = [
         {"type": "string"},
         {"type": "integer"},

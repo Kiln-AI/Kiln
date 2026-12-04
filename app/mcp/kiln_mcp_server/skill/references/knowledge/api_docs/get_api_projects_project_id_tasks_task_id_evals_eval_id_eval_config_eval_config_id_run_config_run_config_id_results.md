@@ -105,6 +105,7 @@ from different points in time, so the field doesn't apply.
 |output_tokens|one of: integer or null|No|The number of output tokens used.|
 |total_tokens|one of: integer or null|No|The total number of tokens used.|
 |cost|one of: number or null|No|The cost in US dollars, saved at runtime (prices can change over time).|
+|cost_complete|one of: boolean or null|No|Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.|
 |cached_tokens|one of: integer or null|No|Number of tokens served from prompt cache. None if not reported.|
 |total_llm_latency_ms|one of: integer or null|No|Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.|
 |subject_elapsed_ms|one of: number or null|No|Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.|
@@ -148,6 +149,7 @@ itself has none - so callers see one shape regardless of which it is.
 |input|one of: string or null|Yes|The input the task was run on. From the scored TaskRun, from the EvalRun itself for legacy records, or from the dataset item whenever neither of those has it (pre-generation skips, and pointer records whose trace is missing).|
 |output|one of: string or null|Yes|What the task produced. Always the original output, never a repaired one: a repair can happen after scoring, so it is not what was scored. None when nothing was generated, or when the scored TaskRun is missing.|
 |task_run_trace|one of: string or null|Yes|The JSON formatted trace of the task run that produced the output, if it recorded one.|
+|task_run_created_at|one of: string or null|No|When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.|
 |task_run_usage|one of: Usage or null|Yes|The usage of the task run that produced the output. Not the judge's own usage, which is on the EvalRun as eval_usage.|
 
 ### EvalOutputScore

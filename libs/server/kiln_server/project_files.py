@@ -1,12 +1,15 @@
 """Descriptor-relative access to project artifact directories and regular files."""
 
 import os
+import shutil
 import stat
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
+
+from kiln_ai.utils.project_file_lock import project_file_lock
 
 
 class UnsafeFile(ValueError):
@@ -118,3 +121,53 @@ def open_regular_file(
         directory.verify()
         yield stream
         directory.verify()
+
+
+@contextmanager
+def _create_directory(parent: Directory, name: str) -> Iterator[Directory]:
+    with suppress(FileExistsError):
+        os.mkdir(parent.entry(name), dir_fd=parent.fd)
+    with open_directory(parent, [name]) as directory:
+        yield directory
+
+
+@contextmanager
+def stage_project_record(path: Path) -> Iterator[Directory]:
+    """Publish a complete record folder and reclaim interrupted staging on the next write."""
+    collection_path = path.parent.parent
+    staging_name = ".kiln-staging"
+    record_name = "pending"
+    with (
+        project_file_lock(collection_path, staging_name),
+        open_directory(collection_path.parent, []) as owner,
+        _create_directory(owner, collection_path.name) as collection,
+    ):
+        try:
+            collection.stat(path.parent.name)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError(f"Record folder already exists: {path.parent}")
+        try:
+            with _create_directory(collection, staging_name) as staging:
+                with suppress(FileNotFoundError):
+                    shutil.rmtree(staging.entry(record_name), dir_fd=staging.fd)
+                os.mkdir(staging.entry(record_name), dir_fd=staging.fd)
+                identity = staging.stat(record_name)
+                try:
+                    with open_directory(staging, [record_name]) as folder:
+                        yield folder
+                    if not os.path.samestat(staging.stat(record_name), identity):
+                        raise UnsafeFile("Staged record changed during publication")
+                    os.rename(
+                        staging.entry(record_name),
+                        collection.entry(path.parent.name),
+                        src_dir_fd=staging.fd,
+                        dst_dir_fd=collection.fd,
+                    )
+                finally:
+                    with suppress(FileNotFoundError):
+                        if os.path.samestat(staging.stat(record_name), identity):
+                            shutil.rmtree(staging.entry(record_name), dir_fd=staging.fd)
+        finally:
+            os.rmdir(collection.entry(staging_name), dir_fd=collection.fd)

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from kiln_ai.datamodel.basemodel import KilnParentModel
 from kiln_ai.datamodel.memory import Memory
 from kiln_ai.datamodel.model_cache import ModelCache
+from kiln_ai.utils.project_file_lock import project_file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +121,7 @@ class MemoryStore:
             raise ValueError(
                 "MemoryStore requires a saved parent (parent.path must be set)."
             )
+        self._parent_file = parent.path
         self.parent = parent
         self.memory_model = memory_model
 
@@ -204,37 +206,39 @@ class MemoryStore:
         before_update: Callable[[Memory], None] | None = None,
     ) -> Memory:
         """Edit a visible record. An optional validator sees the stored record before any fields change."""
-        memory = self._require_memory(memory_id, exclude_tags)
-        if before_update is not None:
-            before_update(memory)
-        if overview is not _UNSET:
-            memory.overview = overview
-        if content is not _UNSET:
-            memory.content = content
-        if tags is not _UNSET:
-            memory.tags = list(tags) if tags else []
-        if scope is not _UNSET:
-            memory.scope = scope
-        # An update must not bring back a memory that another process deleted.
-        # The check fails fast; create_dirs=False covers a delete that lands
-        # after it, because the write then finds no folder to write into.
-        if memory.path is None or not memory.path.is_file():
-            raise MemoryNotFoundError(memory_id)
-        try:
-            memory.save_to_file(create_dirs=False)
-        except FileNotFoundError:
-            raise MemoryNotFoundError(memory_id)
-        return memory
+        with project_file_lock(self._parent_file, memory_id):
+            memory = self._require_memory(memory_id, exclude_tags)
+            if before_update is not None:
+                before_update(memory)
+            if overview is not _UNSET:
+                memory.overview = overview
+            if content is not _UNSET:
+                memory.content = content
+            if tags is not _UNSET:
+                memory.tags = list(tags) if tags else []
+            if scope is not _UNSET:
+                memory.scope = scope
+            # An update must not bring back a memory that another process deleted.
+            # The check fails fast; create_dirs=False covers a delete that lands
+            # after it, because the write then finds no folder to write into.
+            if memory.path is None or not memory.path.is_file():
+                raise MemoryNotFoundError(memory_id)
+            try:
+                memory.save_to_file(create_dirs=False)
+            except FileNotFoundError:
+                raise MemoryNotFoundError(memory_id)
+            return memory
 
     def delete_memory(
         self, memory_id: str, *, exclude_tags: Collection[str] = ()
     ) -> None:
-        memory = self._require_memory(memory_id, exclude_tags)
-        try:
-            memory.delete()
-        except FileNotFoundError:
-            # Another process deleted it after the lookup.
-            raise MemoryNotFoundError(memory_id)
+        with project_file_lock(self._parent_file, memory_id):
+            memory = self._require_memory(memory_id, exclude_tags)
+            try:
+                memory.delete()
+            except FileNotFoundError:
+                # Another process deleted it after the lookup.
+                raise MemoryNotFoundError(memory_id)
 
     def list_memories(
         self,

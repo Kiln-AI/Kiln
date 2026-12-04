@@ -225,45 +225,45 @@ class JobRegistry:
         """Only a completed, guarded, drive-only worker records fresh task run IDs."""
         if (
             run.eval_source is None
+            or not run.eval_source.drive_job_id
             or not run.output.source
             or not run.output.source.run_config_id
+        ):
+            return False
+        job_id = run.eval_source.drive_job_id
+        guard = self._retrieval_guards.get(job_id)
+        if not isinstance(
+            guard, SubjectAccessFactory
+        ) or not role.withheld_item_splits.issubset(guard.role.withheld_item_splits):
+            return False
+        job = self._jobs.get(job_id)
+        if (
+            not job
+            or job.type != "eval"
+            or job.status != BackgroundJobStatus.SUCCEEDED
+            or not job.result
+            or not job.run_id
         ):
             return False
         project = task.parent_project()
         if project is None:
             return False
-        for job_id, guard in tuple(self._retrieval_guards.items()):
-            if not isinstance(
-                guard, SubjectAccessFactory
-            ) or not role.withheld_item_splits.issubset(
-                guard.role.withheld_item_splits
+        params = job.params
+        if (
+            params.get("project_id"),
+            params.get("task_id"),
+            params.get("run_config_id"),
+            params.get("split"),
+            params.get("judge"),
+        ) != (project.id, task.id, run.output.source.run_config_id, "train", False):
+            return False
+        for row in job.result.get("driven_runs") or ():
+            if (row["task_run_id"], row["item_source"], row["item_id"]) == (
+                run.id,
+                run.eval_source.source_type,
+                run.eval_source.source_id,
             ):
-                continue
-            job = self._jobs.get(job_id)
-            if (
-                not job
-                or job.type != "eval"
-                or job.status != BackgroundJobStatus.SUCCEEDED
-                or not job.result
-                or not job.run_id
-            ):
-                continue
-            params = job.params
-            if (
-                params.get("project_id"),
-                params.get("task_id"),
-                params.get("run_config_id"),
-                params.get("split"),
-                params.get("judge"),
-            ) != (project.id, task.id, run.output.source.run_config_id, "train", False):
-                continue
-            for row in job.result.get("driven_runs") or ():
-                if (row["task_run_id"], row["item_source"], row["item_id"]) == (
-                    run.id,
-                    run.eval_source.source_type,
-                    run.eval_source.source_id,
-                ):
-                    return guard.sources_still_visible()
+                return guard.sources_still_visible()
         return False
 
     def _unfinished_job_with_key(
@@ -427,7 +427,13 @@ class JobRegistry:
             self._emit(job)
 
         async def report_error(message: str, extra: dict[str, Any]) -> None:
-            error_log.append_error(run_id, {"error_message": message, **extra})
+            await asyncio.to_thread(
+                error_log.append_error,
+                run_id,
+                {"error_message": message, **extra},
+                job_id=job_id,
+                job_type=worker.type_name,
+            )
 
         return JobContext(
             job_id,
@@ -459,6 +465,8 @@ class JobRegistry:
                 ),
                 "fatal": True,
             },
+            job_id=job.id,
+            job_type=job.type,
         )
         self._emit(job)
 

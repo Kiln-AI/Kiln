@@ -3,6 +3,7 @@ import json
 import logging
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from typing import Annotated, Any, Dict, List, Set, Tuple, Type, TypeVar
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -27,7 +28,6 @@ from kiln_ai.adapters.eval.v2_eval_code_eval import (
     has_add_code_trust,
 )
 from kiln_ai.adapters.fine_tune.finetune_run_config_id import (
-    finetune_from_finetune_run_config_id,
     finetune_run_config_id,
 )
 from kiln_ai.adapters.ml_model_list import ModelProviderName
@@ -59,7 +59,6 @@ from kiln_ai.datamodel.eval import (
     EvalInputData,
     EvalOutputScore,
     EvalRun,
-    EvalRunFields,
     EvalScores,
     EvalSplitName,
     EvalTaskInput,
@@ -109,12 +108,17 @@ from kiln_server.access.drive_attribution import (
 from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.access.roles import NO_ROLE
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
-from kiln_server.custom_errors import not_found_error
-from kiln_server.git_sync_decorators import build_save_context, no_write_lock
+from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
+from kiln_server.git_sync_decorators import (
+    build_save_context,
+    config_reference_write,
+    no_write_lock,
+)
 from kiln_server.project_api import project_from_id
+from kiln_server.project_files import stage_project_record
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.statistics_lib import percentile
-from kiln_server.task_api import task_from_id
+from kiln_server.task_api import resolve_task_run_config, task_from_id
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
     CHAT,
@@ -146,6 +150,9 @@ from pydantic import (
 from app.desktop.studio_server.api_models.eval_measurement_models import (
     EvalDetectability,
     PairedComparison,
+)
+from app.desktop.studio_server.api_models.eval_measurement_models import (
+    EvalRun as PublicEvalRun,
 )
 from app.desktop.studio_server.code_tool_api import ToolCallLogEntryResponse
 from app.desktop.studio_server.services import eval_measurement
@@ -326,32 +333,7 @@ def task_run_config_from_id(
     project_id: str, task_id: str, run_config_id: str
 ) -> TaskRunConfig:
     task = task_from_id(project_id, task_id)
-    if not run_config_id.startswith("finetune_run_config::"):
-        for run_config in task.run_configs():
-            if run_config.id == run_config_id:
-                return run_config
-    else:
-        parts = run_config_id.split("::")
-        if len(parts) != 4 or parts[1:3] != [project_id, task_id] or not parts[3]:
-            raise not_found_error(
-                "Task run config", run_config_id, "task's run configs"
-            )
-        try:
-            finetune = finetune_from_finetune_run_config_id(run_config_id)
-        except ValueError as exc:
-            raise not_found_error(
-                "Task run config", run_config_id, "task's run configs"
-            ) from exc
-        if finetune.run_config is not None:
-            return TaskRunConfig(
-                id=finetune_run_config_id(project_id, task_id, str(finetune.id)),
-                name=finetune.name,
-                description=finetune.description,
-                run_config_properties=finetune.run_config,
-                parent=task,  # special case, we need to reference the task model
-            )
-
-    raise not_found_error("Task run config", run_config_id, "task's run configs")
+    return resolve_task_run_config(task, project_id, task_id, run_config_id)
 
 
 async def run_eval_runner_with_status(
@@ -738,7 +720,7 @@ class EvalRunWithTrace(BaseModel):
     itself has none - so callers see one shape regardless of which it is.
     """
 
-    eval_run: EvalRunFields = Field(
+    eval_run: PublicEvalRun = Field(
         description="The score record itself, without its judge_trace, which can be "
         "large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace "
         "is true."
@@ -764,6 +746,10 @@ class EvalRunWithTrace(BaseModel):
     task_run_trace: str | None = Field(
         description="The JSON formatted trace of the task run that produced the output, "
         "if it recorded one."
+    )
+    task_run_created_at: datetime | None = Field(
+        default=None,
+        description="When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.",
     )
     task_run_usage: Usage | None = Field(
         description="The usage of the task run that produced the output. Not the "
@@ -809,6 +795,7 @@ class EvalRunWithTrace(BaseModel):
             # synthetic_user_usage. No UI renders it today; a surface that
             # reports cost should use the summary's blend, not this field.
             task_run_usage=trace.usage if trace is not None else None,
+            task_run_created_at=trace.created_at if trace is not None else None,
         )
 
 
@@ -1403,7 +1390,11 @@ class _EvalScoreTally:
 
 
 def run_config_eval_scores(
-    task: Task, run_config_ids: List[str], split: EvalSplitName = "test"
+    task: Task,
+    run_config_ids: List[str],
+    split: EvalSplitName = "test",
+    *,
+    access: EvalAccess | None = None,
 ) -> Dict[str, RunConfigEvalScoresSummary]:
     """Each run config's scores on every non-archived eval of the task, keyed by run config id.
 
@@ -1432,6 +1423,8 @@ def run_config_eval_scores(
         resolved = resolve_split(task, eval, split)
         if resolved is None:
             continue
+        if access is not None:
+            resolved = access.visible_numbers(task, resolved)
         dataset_size = len(resolved)
 
         eval_config = summary_eval_config(eval)
@@ -2166,6 +2159,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_evaluator(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2279,6 +2273,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_eval(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2304,6 +2299,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             CHAT,
         ),
     )
+    @config_reference_write
     async def update_eval(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2690,6 +2686,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Run Configs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
+    @config_reference_write
     async def create_task_run_config(
         http_request: Request,
         project_id: Annotated[
@@ -2781,20 +2778,32 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 task_run_config.run_config_properties.prompt_id = (
                     reused_frozen_prompt_id
                 )
-        task_run_config.save_to_file()
+        fingerprint = None
         if getattr(http_request.state, "role", NO_ROLE).attribute_probe_jobs:
             fingerprint = probe_session_fingerprint(
                 http_request.headers.get(PROBE_SESSION_HEADER)
             )
-            if fingerprint and task_run_config.path and task_run_config.id:
-                await asyncio.to_thread(
-                    stamp_probe_owner,
+
+        def save() -> None:
+            if not fingerprint or not task_run_config.id:
+                task_run_config.save_to_file()
+                return
+            path = task_run_config.build_path()
+            if path is None:
+                raise ValueError("A probe run config requires a saved task.")
+            with stage_project_record(path) as folder:
+                task_run_config.path = folder.path / path.name
+                task_run_config.save_to_file()
+                stamp_probe_owner(
                     task_run_config.path,
                     project_id,
                     task_id,
                     task_run_config.id,
                     fingerprint,
                 )
+            task_run_config.path = path
+
+        await asyncio.to_thread(save)
         return task_run_config
 
     @app.patch(
@@ -2809,6 +2818,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             TUNER_BUILD,
         ),
     )
+    @config_reference_write
     async def update_run_config(
         access: EvalAccessDep,
         project_id: Annotated[
@@ -2857,6 +2867,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_eval_config(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2931,6 +2942,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_llm_judge_config(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -3109,6 +3121,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ),
     )
     @no_write_lock
+    @config_reference_write
     async def run_eval_config(
         access: EvalAccessDep,
         request: Request,
@@ -3241,7 +3254,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def set_default_eval_config(
+        request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3277,6 +3292,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     status_code=400,
                     detail="Eval config not found.",
                 )
+            request.state.requires_original_head = True
             eval.current_config_id = eval_config_id
         eval.save_to_file()
 
@@ -3297,6 +3313,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ),
     )
     @no_write_lock
+    @config_reference_write
     async def run_eval_config_eval(
         request: Request,
         project_id: Annotated[
@@ -3523,19 +3540,27 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         """Get one judge's mean scores on the selected split, for every run config of
         the task."""
         access.require_numbers(split)
-        task = task_from_id(project_id, task_id)
-        eval = eval_from_id(project_id, task_id, eval_id)
-        eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
-        task_run_configs = get_all_run_configs(project_id, task_id)
 
-        resolved = resolved_split_or_422(task, eval, split)
-        if len(resolved) == 0:
-            raise HTTPException(
-                status_code=400,
-                detail=f"This eval's {split} split is empty. Add items matching the {split} split's filter — dataset runs, or eval inputs, depending on which backs the split.",
+        def read() -> EvalResultSummary:
+            task = task_from_id(project_id, task_id)
+            eval = eval_from_id(project_id, task_id, eval_id)
+            eval_config = eval_config_from_id(
+                project_id, task_id, eval_id, eval_config_id
             )
+            task_run_configs = get_all_run_configs(project_id, task_id)
 
-        return compute_score_summary(eval, eval_config, task_run_configs, resolved)
+            resolved = access.visible_numbers(
+                task, resolved_split_or_422(task, eval, split)
+            )
+            if len(resolved) == 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"This eval's {split} split is empty. Add items matching the {split} split's filter — dataset runs, or eval inputs, depending on which backs the split.",
+                )
+
+            return compute_score_summary(eval, eval_config, task_run_configs, resolved)
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary",
@@ -3562,74 +3587,81 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         """Get scores on the selected split of every eval of the task, for every run config, in
         one table."""
         access.require_numbers(split)
-        task = task_from_id(project_id, task_id)
-        task_run_configs = get_all_run_configs(project_id, task_id)
 
-        run_configs_out: Dict[ID_TYPE, EvalResultsSummaryRunConfigInfo] = {
-            rc.id: EvalResultsSummaryRunConfigInfo(name=rc.name)
-            for rc in task_run_configs
-        }
+        def read() -> EvalResultsSummaryResponse:
+            task = task_from_id(project_id, task_id)
+            task_run_configs = get_all_run_configs(project_id, task_id)
 
-        # Resolving a split walks a whole store off disk, and sibling evals routinely
-        # share a dataset filter, so cache it. Keyed on (source, filter_id) rather than the
-        # filter id alone: the `tag::` grammar is shared across both stores, so
-        # "tag::golden" over task.runs() and over task.eval_inputs() are different item
-        # sets behind the same string.
-        split_cache: Dict[Tuple[ItemSource, str], ResolvedSplit] = {}
-        evals_out: Dict[ID_TYPE, EvalResultsSummaryEvalInfo] = {}
-        scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
+            run_configs_out: Dict[ID_TYPE, EvalResultsSummaryRunConfigInfo] = {
+                rc.id: EvalResultsSummaryRunConfigInfo(name=rc.name)
+                for rc in task_run_configs
+            }
 
-        for eval in task.evals(readonly=True):
-            resolved = _cached_split(task, eval, split_cache, split)
-            if resolved is None:
-                continue
+            # Resolving a split walks a whole store off disk, and sibling evals routinely
+            # share a dataset filter, so cache it. Keyed on (source, filter_id) rather than the
+            # filter id alone: the `tag::` grammar is shared across both stores, so
+            # "tag::golden" over task.runs() and over task.eval_inputs() are different item
+            # sets behind the same string.
+            split_cache: Dict[Tuple[ItemSource, str], ResolvedSplit] = {}
+            evals_out: Dict[ID_TYPE, EvalResultsSummaryEvalInfo] = {}
+            scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
 
-            evals_out[eval.id] = EvalResultsSummaryEvalInfo(
-                name=eval.name,
-                default_judge_config_id=eval.current_config_id,
-                dataset_size=len(resolved),
-                output_score_keys=[s.json_key() for s in eval.output_scores],
-            )
+            for eval in task.evals(readonly=True):
+                resolved = _cached_split(task, eval, split_cache, split)
+                if resolved is None:
+                    continue
 
-            if eval.current_config_id is None:
-                continue
-
-            default_config = None
-            for eval_config in eval.configs(readonly=True):
-                if eval_config.id == eval.current_config_id:
-                    default_config = eval_config
-                    break
-
-            if default_config is None or len(resolved) == 0:
-                continue
-
-            summary = compute_score_summary(
-                eval,
-                default_config,
-                task_run_configs,
-                resolved,
-            )
-
-            for rc_id, scores_dict in summary.results.items():
-                mean_scores = {
-                    key: s.mean_score
-                    for key, s in scores_dict.items()
-                    if s.mean_score is not None
-                }
-                percent_complete = summary.run_config_percent_complete.get(rc_id, 0.0)
-                cell = EvalResultsSummaryResultCell(
-                    mean_scores=mean_scores,
-                    percent_complete=percent_complete,
+                resolved = access.visible_numbers(task, resolved)
+                evals_out[eval.id] = EvalResultsSummaryEvalInfo(
+                    name=eval.name,
+                    default_judge_config_id=eval.current_config_id,
+                    dataset_size=len(resolved),
+                    output_score_keys=[s.json_key() for s in eval.output_scores],
                 )
-                if rc_id not in scores_out:
-                    scores_out[rc_id] = {}
-                scores_out[rc_id][eval.id] = cell
 
-        return EvalResultsSummaryResponse(
-            evals_by_id=evals_out,
-            run_configs_by_id=run_configs_out,
-            scores_by_run_config_by_eval=scores_out,
-        )
+                if eval.current_config_id is None:
+                    continue
+
+                default_config = None
+                for eval_config in eval.configs(readonly=True):
+                    if eval_config.id == eval.current_config_id:
+                        default_config = eval_config
+                        break
+
+                if default_config is None or len(resolved) == 0:
+                    continue
+
+                summary = compute_score_summary(
+                    eval,
+                    default_config,
+                    task_run_configs,
+                    resolved,
+                )
+
+                for rc_id, scores_dict in summary.results.items():
+                    mean_scores = {
+                        key: s.mean_score
+                        for key, s in scores_dict.items()
+                        if s.mean_score is not None
+                    }
+                    percent_complete = summary.run_config_percent_complete.get(
+                        rc_id, 0.0
+                    )
+                    cell = EvalResultsSummaryResultCell(
+                        mean_scores=mean_scores,
+                        percent_complete=percent_complete,
+                    )
+                    if rc_id not in scores_out:
+                        scores_out[rc_id] = {}
+                    scores_out[rc_id][eval.id] = cell
+
+            return EvalResultsSummaryResponse(
+                evals_by_id=evals_out,
+                run_configs_by_id=run_configs_out,
+                scores_by_run_config_by_eval=scores_out,
+            )
+
+        return await to_thread_retrying_torn_read(read)
 
     # Compared to above, this is comparing all eval configs to each other, not looking at a single eval config
     @app.get(
@@ -3792,6 +3824,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability",
         summary="Get Run Config Eval Detectability",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Run Configs"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.NUMBERS),
     )
@@ -3843,8 +3876,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                         eval,
                         config,
                         run_config_id,
-                        train,
-                        len(val) if val is not None else None,
+                        access.visible_numbers(task, train),
+                        len(access.visible_numbers(task, val))
+                        if val is not None
+                        else None,
                     )
                 )
             return EvalDetectability(rows=rows)
@@ -3854,6 +3889,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
         summary="Get Paired Comparison Of Two Run Configs",
+        responses={422: {"model": ValidationErrorResponse}},
         tags=["Evals"],
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
@@ -3890,6 +3926,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             task_run_config_from_id(project_id, task_id, run_config_id)
             task_run_config_from_id(project_id, task_id, baseline_run_config_id)
             resolved = resolved_split_or_422(task, eval, split)
+            resolved = access.visible_numbers(task, resolved)
             return eval_measurement.paired_comparison(
                 eval, config, baseline_run_config_id, run_config_id, resolved
             )
@@ -3928,7 +3965,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             task = task_from_id(project_id, task_id)
             # Called for its 404 when the run config doesn't exist.
             task_run_config_from_id(project_id, task_id, run_config_id)
-            return run_config_eval_scores(task, [run_config_id], split)[run_config_id]
+            return run_config_eval_scores(task, [run_config_id], split, access=access)[
+                run_config_id
+            ]
 
         return await to_thread_retrying_torn_read(read)
 
@@ -3964,7 +4003,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 for run_config in get_all_run_configs(project_id, task_id)
                 if run_config.id is not None
             ]
-            return run_config_eval_scores(task, run_config_ids, split)
+            return run_config_eval_scores(task, run_config_ids, split, access=access)
 
         return await to_thread_retrying_torn_read(read)
 

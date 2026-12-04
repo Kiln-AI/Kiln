@@ -1,17 +1,23 @@
 import logging
 from typing import Annotated, Any, Dict, List
 
-from fastapi import Body, FastAPI, HTTPException, Path
+from fastapi import Body, FastAPI, HTTPException, Path, Request
+from kiln_ai.adapters.fine_tune.finetune_run_config_id import (
+    finetune_from_finetune_run_config_id,
+    finetune_run_config_id,
+)
 from kiln_ai.datamodel import Project, Task, TaskRequirement
 from kiln_ai.datamodel.datamodel_enums import TurnMode
 from kiln_ai.datamodel.external_tool_server import (
     ToolServerType,
 )
+from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.formatting import truncate_to_words_with_agent_sentinel
 from pydantic import BaseModel, Field
 
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.project_api import project_from_id
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
@@ -52,6 +58,37 @@ def task_from_id(project_id: str, task_id: str) -> Task:
     raise not_found_error("Task", task_id, "tasks")
 
 
+def resolve_task_run_config(
+    task: Task, project_id: str, task_id: str, run_config_id: str
+) -> TaskRunConfig:
+    if not run_config_id.startswith("finetune_run_config::"):
+        for run_config in task.run_configs():
+            if run_config.id == run_config_id:
+                return run_config
+    else:
+        parts = run_config_id.split("::")
+        if len(parts) != 4 or parts[1:3] != [project_id, task_id] or not parts[3]:
+            raise not_found_error(
+                "Task run config", run_config_id, "task's run configs"
+            )
+        try:
+            finetune = finetune_from_finetune_run_config_id(run_config_id)
+        except ValueError as exc:
+            raise not_found_error(
+                "Task run config", run_config_id, "task's run configs"
+            ) from exc
+        if finetune.run_config is not None:
+            return TaskRunConfig(
+                id=finetune_run_config_id(project_id, task_id, str(finetune.id)),
+                name=finetune.name,
+                description=finetune.description,
+                run_config_properties=finetune.run_config,
+                parent=task,  # special case, we need to reference the task model
+            )
+
+    raise not_found_error("Task run config", run_config_id, "task's run configs")
+
+
 class RatingOption(BaseModel):
     """A rating requirement with display rules."""
 
@@ -81,6 +118,7 @@ def connect_task_api(app: FastAPI):
         tags=["Tasks"],
         openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_task(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -125,7 +163,9 @@ def connect_task_api(app: FastAPI):
             CHAT,
         ),
     )
+    @config_reference_write
     async def update_task(
+        request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -160,6 +200,13 @@ def connect_task_api(app: FastAPI):
             )
         if "turn_mode" in task_updates and isinstance(task_updates["turn_mode"], str):
             task_updates["turn_mode"] = TurnMode(task_updates["turn_mode"])
+        if (default_id := task_updates.get("default_run_config_id")) is not None:
+            if not isinstance(default_id, str):
+                raise HTTPException(
+                    422, "default_run_config_id must be a string or null."
+                )
+            resolve_task_run_config(original_task, project_id, task_id, default_id)
+            request.state.requires_original_head = True
         updated_task_data = original_task.model_copy(update=task_updates)
         updated_task = Task.validate_and_save_with_subrelations(
             updated_task_data.model_dump(), parent=original_task.parent
@@ -183,6 +230,7 @@ def connect_task_api(app: FastAPI):
         tags=["Tasks"],
         openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_task(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")

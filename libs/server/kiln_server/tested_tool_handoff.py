@@ -15,6 +15,7 @@ from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.utils.config import Config
 from pydantic import BaseModel, Field
 
+from kiln_server.project_files import stage_project_record
 from kiln_server.utils.agent_checks import DENY_AGENT, NO_MCP, roles
 
 
@@ -73,9 +74,17 @@ def save_tested_tool(project: Project, token: str) -> str:
         ):
             raise ValueError("Tool receipt is expired or belongs to another project.")
         tool = CodeTool(parent=project, **payload["tool"])
-        if not tool.id or CodeTool.from_id_and_parent_path(tool.id, project.path):
-            raise ValueError("The tested tool ID must be new in this project.")
-        tool.save_to_file()
+        final_path = tool.build_path()
+        if final_path is None or not tool.id:
+            raise ValueError("The tested tool needs a new ID and saved project.")
+        try:
+            with stage_project_record(final_path) as folder:
+                if CodeTool.from_id_and_parent_path(tool.id, project.path):
+                    raise ValueError("The tested tool ID must be new in this project.")
+                tool.path = folder.path / final_path.name
+                tool.save_to_file()
+        except FileExistsError as exc:
+            raise ValueError("The tested tool ID must be new in this project.") from exc
         return tool.id
     finally:
         claim.unlink(missing_ok=True)

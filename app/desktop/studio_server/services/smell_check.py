@@ -23,6 +23,13 @@ from kiln_ai.datamodel.tool_id import (
 )
 from kiln_ai.tools.base_tool import KilnToolInterface
 from kiln_ai.tools.tool_registry import tool_from_id
+from kiln_server.project_files import (
+    Directory,
+    is_link,
+    is_regular_file,
+    open_directory,
+    open_regular_file,
+)
 from kiln_server.smell_checks import (
     SMELL_CHECKS,
     ModelRelease,
@@ -37,13 +44,6 @@ from app.desktop.studio_server.api_models.smell_check_models import (
     SmellCheckResponse,
 )
 from app.desktop.studio_server.services.model_info.service import ModelInfoService
-from app.desktop.studio_server.services.project_files import (
-    Directory,
-    is_link,
-    is_regular_file,
-    open_directory,
-    open_regular_file,
-)
 from app.desktop.studio_server.services.project_records import project_records_by_id
 
 TEXT_ASSET_MAX_BYTES = 256 * 1024

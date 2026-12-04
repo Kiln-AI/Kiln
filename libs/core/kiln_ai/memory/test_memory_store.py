@@ -3,8 +3,11 @@ import logging
 import re
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
 
 import pytest
 from pydantic import ValidationError
@@ -252,6 +255,44 @@ def test_update_content_empty_clears_to_none(project: Project, store: MemoryStor
 def test_update_unknown_id_raises(store: MemoryStore):
     with pytest.raises(MemoryNotFoundError):
         store.update_memory("999999999999", overview="x")
+
+
+def test_update_waits_for_owner_and_rechecks_protected_tags(project, store):
+    memory = store.save_memory(overview="draft", scope="project")
+    owner_holds_record = Event()
+    finish_owner_edit = Event()
+    second_writer_started = Event()
+
+    def hold_owner_edit(record):
+        owner_holds_record.set()
+        assert finish_owner_edit.wait(5)
+
+    def edit_visible_record():
+        second_writer_started.set()
+        MemoryStore(project).update_memory(
+            memory.id, overview="revised", exclude_tags={"protected"}
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(
+            store.update_memory,
+            memory.id,
+            tags=["protected"],
+            before_update=hold_owner_edit,
+        )
+        assert owner_holds_record.wait(5)
+        other = pool.submit(edit_visible_record)
+        try:
+            assert second_writer_started.wait(5)
+            with pytest.raises(FutureTimeout):
+                other.result(timeout=0.1)
+        finally:
+            finish_owner_edit.set()
+        owner.result()
+        with pytest.raises(MemoryNotFoundError):
+            other.result()
+    [saved] = store.get_memories([memory.id])
+    assert (saved.overview, saved.tags) == ("draft", ["protected"])
 
 
 def test_update_last_writer_wins(project: Project, store: MemoryStore):

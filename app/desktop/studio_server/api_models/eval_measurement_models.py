@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 
+from kiln_ai.datamodel.eval import EvalRunFields
 from kiln_server.eval_measure import ScoreComparison, TrainFacts, ValFacts
 from pydantic import BaseModel, Field
+from typing_extensions import TypeAliasType
+
+EvalRun = TypeAliasType("EvalRun", EvalRunFields)
 
 
 @dataclass(frozen=True)

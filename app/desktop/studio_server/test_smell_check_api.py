@@ -396,7 +396,7 @@ def test_finetune_lookup_is_scoped_and_missing_ids_are_404(
         side_effect=AssertionError("A foreign or malformed ID must not be resolved")
     )
     monkeypatch.setattr(
-        "app.desktop.studio_server.eval_api.finetune_from_finetune_run_config_id",
+        "kiln_server.task_api.finetune_from_finetune_run_config_id",
         lookup,
     )
     for malformed in [
