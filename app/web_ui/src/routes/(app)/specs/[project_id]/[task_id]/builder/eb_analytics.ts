@@ -31,6 +31,8 @@ export type RefineShown =
   | "refine_first"
   | "refine_only"
 export type DriveOutcome = "completed" | "aborted" | "failed"
+// Decision events record the button the user clicked. Refine Plan and
+// Re-run Batch open a dialog, so the user can still cancel after the event.
 export type DropsChoice = "refine_plan" | "continue" | "back_to_plan"
 export type DropsScreen =
   | "grounding_stop"
