@@ -1455,8 +1455,12 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "history.back()",
         "open_refine_plan_after_drops(drops)",
       )
-      // The intro banner passes no screen, so it records review_start.
-      expect(contains("on_refine_plan={refine_plan_from_notice}")).toBe(true)
+      // A bare handler would get the click event as its screen.
+      expect(
+        contains(
+          'on_refine_plan={() => refine_plan_from_notice("review_start")}',
+        ),
+      ).toBe(true)
     })
   })
 

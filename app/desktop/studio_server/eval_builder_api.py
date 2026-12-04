@@ -741,7 +741,7 @@ class JudgeStreamBase:
                     role="judge" if judge_call_failed else None,
                     http_status=facts.http_status,
                     finish_reason=facts.finish_reason,
-                    input_chars=input_chars,
+                    input_chars=input_chars if judge_call_failed else None,
                 )
                 return
             self._judged_count += 1
@@ -758,6 +758,7 @@ class JudgeStreamBase:
             return
         self._aborted = True
         root = unwrap_kiln_run_error(error)
+        facts = FailureFacts.from_error(root)
         logger.error(
             "%s: batch-fatal %s failure, aborting the batch: %s",
             self._stream_name,
@@ -768,6 +769,8 @@ class JudgeStreamBase:
             PipelineBatchAbortedEvent(
                 error=f"{type(root).__name__}: {root}",
                 stage=stage,
+                error_type=facts.error_type,
+                http_status=facts.http_status,
                 timing=self._timings.summary(),
                 total_turns=self._total_turns,
             )
@@ -1688,7 +1691,8 @@ def connect_eval_builder_api(app: FastAPI):
           - batch_completed { judged, failed, batch_tag, total_cost,
                               timing: {role: {calls, total_ms, p50_ms,
                               p95_ms}}, total_turns }
-          - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
+          - batch_aborted   { error, stage, error_type, http_status,
+                              timing, total_turns }  (in place of batch_completed:
                               a config-scoped judge failure aborted the whole
                               batch; results already streamed remain valid)
           - batch_failed    { code, message }  (in place of batch_completed:
@@ -1770,7 +1774,8 @@ def connect_eval_builder_api(app: FastAPI):
           - batch_completed { judged, failed, batch_tag, total_cost,
                               timing: {role: {calls, total_ms, p50_ms,
                               p95_ms}}, total_turns }
-          - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
+          - batch_aborted   { error, stage, error_type, http_status,
+                              timing, total_turns }  (in place of batch_completed:
                               a config-scoped judge failure aborted the whole
                               batch; results already streamed remain valid)
           - batch_failed    { code, message }  (in place of batch_completed:
@@ -1846,9 +1851,10 @@ def connect_eval_builder_api(app: FastAPI):
                               reloaded fails with code trace_not_found,
                               missing_trace, or missing_output)
           - batch_completed { judged, failed, batch_tag: "", total_cost: 0,
-                              timing: {judge: {...}}, total_turns: 0 }
-          - batch_aborted   { error, stage: "judge", timing,
-                              total_turns }  (in place of
+                              timing: {judge?: {...}} (empty when no
+                              saved run could be judged), total_turns: 0 }
+          - batch_aborted   { error, stage: "judge", error_type,
+                              http_status, timing, total_turns }  (in place of
                               batch_completed: a config-scoped judge failure
                               aborted the whole batch; results already
                               streamed remain valid)

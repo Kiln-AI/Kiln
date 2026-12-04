@@ -128,7 +128,12 @@ export type EbEventProps = {
     input_size_bucket: InputSizeBucket | null
   }
   eval_v2_pipeline_batch_failed: { drive_id: string; code: string }
-  eval_v2_pipeline_batch_aborted: { drive_id: string; stage: PipelineStage }
+  eval_v2_pipeline_batch_aborted: {
+    drive_id: string
+    stage: PipelineStage
+    error_type: string | null
+    http_status: number | null
+  }
   eval_v2_drive_finished: {
     drive_id: string
     multi_turn: boolean
@@ -265,7 +270,7 @@ export class VisibilityClock {
   private hidden_since_ms: number | null = null
 
   constructor(
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => performance.now(),
     private readonly is_hidden: () => boolean = () =>
       typeof document !== "undefined" && document.visibilityState === "hidden",
   ) {}
@@ -336,7 +341,7 @@ export class DriveTracker {
   constructor(
     private readonly analytics: EbAnalytics,
     private readonly setup: DriveSetup,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => performance.now(),
     new_id: () => string = random_id,
   ) {
     this.drive_id = new_id()
@@ -393,6 +398,8 @@ export class DriveTracker {
         this.analytics.capture("eval_v2_pipeline_batch_aborted", {
           drive_id: this.drive_id,
           stage: frame.stage,
+          error_type: frame.error_type ?? null,
+          http_status: frame.http_status ?? null,
         })
         return
       case "batch_completed":
@@ -434,7 +441,8 @@ export class DriveTracker {
 
   private outcome(errored: boolean, cancelled: boolean): DriveOutcome {
     if (this.batch_failed || errored) return "failed"
-    if (this.batch_aborted || cancelled) return "aborted"
-    return this.batch_completed ? "completed" : "failed"
+    // A cancel that lands after batch_completed doesn't undo the batch.
+    if (this.batch_completed) return "completed"
+    return this.batch_aborted || cancelled ? "aborted" : "failed"
   }
 }

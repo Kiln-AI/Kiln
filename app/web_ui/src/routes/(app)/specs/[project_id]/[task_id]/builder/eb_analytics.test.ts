@@ -316,6 +316,22 @@ describe("DriveTracker", () => {
   it.each([
     [[], { errored: true, cancelled: false }, "failed", false],
     [[STARTED], { errored: false, cancelled: true }, "aborted", true],
+    // A cancel after batch_completed leaves the batch completed.
+    [
+      [
+        STARTED,
+        {
+          type: "batch_completed",
+          judged: 1,
+          failed: 0,
+          batch_tag: "tag",
+          total_cost: 0,
+        },
+      ],
+      { errored: false, cancelled: true },
+      "completed",
+      true,
+    ],
     [
       [STARTED, { type: "batch_aborted", error: "x", stage: "judge" }],
       { errored: false, cancelled: false },
@@ -370,7 +386,13 @@ describe("DriveTracker", () => {
       code: "internal_error",
       message: "x",
     })
-    drive.on_frame({ type: "batch_aborted", error: "secret", stage: "judge" })
+    drive.on_frame({
+      type: "batch_aborted",
+      error: "secret",
+      stage: "judge",
+      error_type: "AuthenticationError",
+      http_status: 401,
+    })
     expect(sent.map((s) => [s.event, s.props])).toEqual([
       [
         "eval_v2_pipeline_batch_failed",
@@ -385,6 +407,8 @@ describe("DriveTracker", () => {
         {
           drive_id: "drive-1",
           stage: "judge",
+          error_type: "AuthenticationError",
+          http_status: 401,
           builder_session_id: "session-1",
         },
       ],

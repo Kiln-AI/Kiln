@@ -2441,8 +2441,14 @@
   // The latest drive's id (null when it stopped before its stream began), and
   // when each decision screen appeared, for the decision events.
   let last_drive_id: string | null = null
-  $: stop_shown = drive_stop ? visibility_clock.mark() : null
-  $: grounding_stop_shown = grounding_stop ? visibility_clock.mark() : null
+  // Both screens live on Step 4: leaving the step and coming back starts the
+  // wait again.
+  $: stop_shown =
+    drive_stop && current_step === "generate" ? visibility_clock.mark() : null
+  $: grounding_stop_shown =
+    grounding_stop && current_step === "generate"
+      ? visibility_clock.mark()
+      : null
   $: review_drops_shown = review_has_drops ? visibility_clock.mark() : null
 
   function track_stop_action(choice: StopChoice) {
@@ -6397,7 +6403,7 @@
                 drops_action={review_drops_action}
                 kept_count={trace_claims.length}
                 on_start={start_review}
-                on_refine_plan={refine_plan_from_notice}
+                on_refine_plan={() => refine_plan_from_notice("review_start")}
               />
             {:else}
               {#key calibration_rounds_completed}

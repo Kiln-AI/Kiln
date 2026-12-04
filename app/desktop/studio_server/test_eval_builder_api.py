@@ -1195,15 +1195,8 @@ def _fake_run_cases_batch(*, fail_case: int | None = None):
         failed = 0
         for i in range(len(cases)):
             if fail_case == i:
-                # One turn lands, then the synthetic user's call fails.
-                yield TurnCompletedEvent(
-                    case_index=i,
-                    turn_index=1,
-                    assistant_run_id=f"run-{i}",
-                    su_next_message="next",
-                    cumulative_cost=0.01,
-                    trace=_real_trace(i),
-                )
+                # The agent answers, then the synthetic user's reply fails, so
+                # the first turn never completes.
                 if on_call is not None:
                     on_call(role="agent", duration_ms=40, failed=False)
                     on_call(role="synthetic_user", duration_ms=20, failed=True)
@@ -1221,7 +1214,10 @@ def _fake_run_cases_batch(*, fail_case: int | None = None):
             for _turn in range(turns):
                 if on_call is not None:
                     on_call(role="agent", duration_ms=100, failed=False)
-                    on_call(role="synthetic_user", duration_ms=10, failed=False)
+                    # Like the real runner, no synthetic-user reply after the
+                    # last turn.
+                    if _turn < turns - 1:
+                        on_call(role="synthetic_user", duration_ms=10, failed=False)
                 yield TurnCompletedEvent(
                     case_index=i,
                     turn_index=_turn + 1,
@@ -1458,7 +1454,7 @@ class TestMultiTurnPipeline:
             "p50_ms": 100,
             "p95_ms": 100,
         }
-        assert timing["synthetic_user"]["calls"] == 4
+        assert timing["synthetic_user"]["calls"] == 2
         assert timing["judge"]["calls"] == 2
         assert events[-1] == "complete"
 
@@ -1952,6 +1948,8 @@ class TestMultiTurnPipeline:
         assert len(aborted) == 1  # first batch-fatal error wins, exactly once
         assert aborted[0]["stage"] == "judge"
         assert "AuthenticationError" in aborted[0]["error"]
+        assert aborted[0]["error_type"] == "AuthenticationError"
+        assert aborted[0]["http_status"] == 401
         assert _events_of(events, "batch_completed") == []
         assert _events_of(events, "case_failed") == []
         assert events[-1] == "complete"

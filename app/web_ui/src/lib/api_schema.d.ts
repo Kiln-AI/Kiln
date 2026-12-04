@@ -4157,7 +4157,8 @@ export interface paths {
          *       - batch_completed { judged, failed, batch_tag, total_cost,
          *                           timing: {role: {calls, total_ms, p50_ms,
          *                           p95_ms}}, total_turns }
-         *       - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
+         *       - batch_aborted   { error, stage, error_type, http_status,
+         *                           timing, total_turns }  (in place of batch_completed:
          *                           a config-scoped judge failure aborted the whole
          *                           batch; results already streamed remain valid)
          *       - batch_failed    { code, message }  (in place of batch_completed:
@@ -4206,7 +4207,8 @@ export interface paths {
          *       - batch_completed { judged, failed, batch_tag, total_cost,
          *                           timing: {role: {calls, total_ms, p50_ms,
          *                           p95_ms}}, total_turns }
-         *       - batch_aborted   { error, stage, timing, total_turns }  (in place of batch_completed:
+         *       - batch_aborted   { error, stage, error_type, http_status,
+         *                           timing, total_turns }  (in place of batch_completed:
          *                           a config-scoped judge failure aborted the whole
          *                           batch; results already streamed remain valid)
          *       - batch_failed    { code, message }  (in place of batch_completed:
@@ -4263,9 +4265,10 @@ export interface paths {
          *                           reloaded fails with code trace_not_found,
          *                           missing_trace, or missing_output)
          *       - batch_completed { judged, failed, batch_tag: "", total_cost: 0,
-         *                           timing: {judge: {...}}, total_turns: 0 }
-         *       - batch_aborted   { error, stage: "judge", timing,
-         *                           total_turns }  (in place of
+         *                           timing: {judge?: {...}} (empty when no
+         *                           saved run could be judged), total_turns: 0 }
+         *       - batch_aborted   { error, stage: "judge", error_type,
+         *                           http_status, timing, total_turns }  (in place of
          *                           batch_completed: a config-scoped judge failure
          *                           aborted the whole batch; results already
          *                           streamed remain valid)

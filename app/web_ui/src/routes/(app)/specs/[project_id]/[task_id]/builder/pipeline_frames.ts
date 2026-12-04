@@ -75,6 +75,8 @@ export type PipelineFrame =
       type: "batch_aborted"
       error: string
       stage: PipelineStage
+      error_type?: string | null
+      http_status?: number | null
       timing?: Partial<Record<PipelineRole, RoleTiming>>
       total_turns?: number
     }

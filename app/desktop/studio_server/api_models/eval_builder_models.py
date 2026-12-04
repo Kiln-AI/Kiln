@@ -415,6 +415,9 @@ class PipelineBatchAbortedEvent(BaseModel):
     type: Literal["batch_aborted"] = "batch_aborted"
     error: str
     stage: Literal["drive", "run", "judge"]
+    # Class name and HTTP status of the error behind the abort.
+    error_type: str | None = None
+    http_status: int | None = None
     # The same call timing and turn count batch_completed carries, up to the
     # abort.
     timing: dict[PipelineRole, RoleTimingApi] = Field(default_factory=dict)
