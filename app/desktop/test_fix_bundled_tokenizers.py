@@ -98,3 +98,22 @@ def test_main_reports_error(monkeypatch, cache_dir: Path, capsys):
 
     assert main() == 1
     assert "Unknown tiktoken cache file" in capsys.readouterr().err
+
+
+def test_main_fixes_files_and_reports(monkeypatch, cache_dir: Path, capsys):
+    path = cache_dir / CACHE_NAME
+    path.write_bytes(LF_CONTENT.replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(
+        "app.desktop.fix_bundled_tokenizers.litellm_tokenizers_dir", lambda: cache_dir
+    )
+    monkeypatch.setattr(
+        "app.desktop.fix_bundled_tokenizers.TIKTOKEN_CACHE_HASHES",
+        {CACHE_NAME: _sha256(LF_CONTENT)},
+    )
+
+    assert main() == 0
+    assert "Fixed line endings in 1 tiktoken files" in capsys.readouterr().out
+    assert path.read_bytes() == LF_CONTENT
+
+    assert main() == 0
+    assert "are valid" in capsys.readouterr().out

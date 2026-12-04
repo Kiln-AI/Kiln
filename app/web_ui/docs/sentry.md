@@ -55,6 +55,11 @@ The token lives in the GitHub repo secret `SENTRY_AUTH_TOKEN`.
 
 ## Workflows
 
+Sentry is currently off in both `build_desktop.yml` and
+`windows_release_build.yml`: their Sentry env vars are commented out, so no
+build uploads source maps or reports errors. The steps below describe the
+behavior when it is on.
+
 ### Production release
 
 1. Cut a GitHub release. The tag (e.g. `v0.28.0`) is what appears in Sentry.
