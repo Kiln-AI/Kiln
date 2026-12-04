@@ -156,8 +156,7 @@ class Memory(KilnParentedModel):
     def save_to_file(self, create_dirs: bool = True) -> None:
         """Atomically write the record (temp file + os.replace).
 
-        The memory store is lock-free and multi-process by design (many sessions
-        append concurrently with no locking). Core save_to_file writes in place
+        Sessions append independent records concurrently. Core save_to_file writes in place
         (truncate + write), so a reader in another process can observe a
         half-written file. Writing to a temp file in the same directory and then
         os.replace()-ing it into place means every concurrent reader sees either

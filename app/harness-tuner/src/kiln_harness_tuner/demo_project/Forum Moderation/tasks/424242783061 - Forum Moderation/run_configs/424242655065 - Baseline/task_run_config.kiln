@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "424242655065",
+  "created_at": "2026-10-28T00:00:00+00:00",
+  "created_by": "moderation_example",
+  "name": "Baseline",
+  "description": "The loop's starting point: the baseline prompt on a small, cheap model.",
+  "run_config_properties": {
+    "type": "kiln_agent",
+    "model_name": "deepseek_4_1_flash_1017",
+    "model_provider_name": "openrouter",
+    "prompt_id": "id::424242182407",
+    "top_p": 1.0,
+    "temperature": 1.0,
+    "structured_output_mode": "json_schema",
+    "thinking_level": null,
+    "tools_config": {
+      "tools": []
+    },
+    "input_transform": null
+  },
+  "prompt": null,
+  "starred": false,
+  "provenance": null,
+  "model_type": "task_run_config"
+}

@@ -1,7 +1,7 @@
 ---
 title: The attached tools
 description: Which existing tools a run config attaches - code, MCP, built-in, Kiln task and RAG tools - attached or dropped on a new run config, with no new code.
-reviewed: 2026-11-13
+reviewed: 2026-12-02
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md
   - references/knowledge/api_docs/get_api_projects_project_id_available_tools.md
@@ -24,7 +24,7 @@ The tool id forms:
 - `kiln_tool::code::<code_tool_id>`: a code tool of the project.
 - `mcp::local::<server_id>::<tool_name>` and
   `mcp::remote::<server_id>::<tool_name>`: a tool of a connected MCP server.
-- `kiln_task::<tool_server_id>`: another Kiln task, called as a tool.
+- `kiln_task::<tool_server_id>`: another Kiln task, called as a tool. Kiln Harness Tuner also checks its model against the run policy.
 - `kiln_tool::rag::<rag_config_id>`: the search tool of a RAG config.
 - Built-in tools, with the `kiln_tool::` prefix.
 
@@ -64,7 +64,7 @@ Rules of the object:
 ## Limits
 
 - This lever attaches only what exists. It cannot connect an MCP server,
-  and it cannot create a RAG config or a Kiln task tool.
+  and it creates no tools. Use [RAG](references/levers/rag.md) to create a new RAG config or [sub-agents](references/levers/sub_agent.md) to create a task and its tool. Kiln Harness Tuner rejects an existing RAG tool if its documents contain an entire eval input, including when only the attachment changes.
 - When a dropped tool is still named in the prompt or in an attached
   skill, the text points at nothing. Code looks for such names after the
   build (the reference check). The build searches the text for the name

@@ -6264,3 +6264,250 @@ async def test_patch_rag_config_forward_compat_provenance_does_not_500(
     assert reloaded.provenance is not None
     assert reloaded.provenance.origin == "future_origin"
     assert reloaded.provenance.notes == "y" * 3000
+
+
+@pytest.mark.parametrize("role", [None, "open", "chat", "tuner_build", "tuner_plan"])
+def test_search_checks_held_out_inputs_across_project_tasks(
+    mock_project, mock_document, mock_rag_config_fts, role
+):
+    from kiln_ai.datamodel import Task, TaskOutput, TaskRun
+    from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
+
+    from kiln_server.server import make_app
+
+    document = mock_document["document"]
+    extraction = Extraction(
+        parent=document,
+        source=ExtractionSource.PASSTHROUGH,
+        extractor_config_id=mock_rag_config_fts.extractor_config_id,
+        output=KilnAttachmentModel.from_data(b"unrelated corpus", "text/plain"),
+    )
+    extraction.save_to_file()
+    # The search has a project ID only. Its input can belong to any task in that project.
+    Task(name="First", instruction="Answer", parent=mock_project).save_to_file()
+    task = Task(name="Second", instruction="Answer", parent=mock_project)
+    task.save_to_file()
+    TaskRun(
+        input="protected  two-part phrase",
+        output=TaskOutput(output="output"),
+        tags=["hold"],
+        parent=task,
+    ).save_to_file()
+    Eval(
+        name="Evaluation",
+        output_scores=[EvalOutputScore(name="Accuracy", type="pass_fail")],
+        splits={"test": TaskRunSplit(filter_id="tag::hold")},
+        parent=task,
+    ).save_to_file()
+    messages = []
+    rag = AsyncMock(spec=RagTool)
+    rag.search.return_value = []
+    client = TestClient(make_app(), headers={"X-Kiln-Role": role} if role else {})
+    path = (
+        f"/api/projects/{mock_project.id}/rag_configs/{mock_rag_config_fts.id}/search"
+    )
+    with (
+        patch("kiln_server.document_api.project_from_id", return_value=mock_project),
+        patch("kiln_server.document_api.tool_from_id", return_value=rag),
+    ):
+        assert client.post(path, json={"query": "one"}).status_code == 200
+        attachment = extraction.output.resolve_path(extraction.path.parent)
+        attachment.write_text("A protected two part phrase in the corpus")
+        for query in ("overlap", "incomplete"):
+            if query == "incomplete":
+                attachment.unlink()
+            response = client.post(path, json={"query": query})
+            if role in (None, "open"):
+                assert response.status_code == 200
+            else:
+                assert response.status_code == 403 and "protected" not in response.text
+                messages.append(response.json()["message"])
+        assert rag.search.await_count == (3 if role in (None, "open") else 1)
+    if messages:
+        assert messages[0] == messages[1]
+
+
+async def test_guarded_trace_rechecks_retrieval_after_dataset_retag(
+    mock_project,
+    mock_document,
+    mock_rag_config_fts,
+):
+    from kiln_ai.datamodel import Task, TaskOutput, TaskRun
+    from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
+
+    from kiln_server.access.eval_access import SubjectAccessFactory
+    from kiln_server.access.roles import ROLES
+
+    text = "previously permitted source"
+    document = mock_document["document"]
+    Extraction(
+        parent=document,
+        source=ExtractionSource.PASSTHROUGH,
+        extractor_config_id=mock_rag_config_fts.extractor_config_id,
+        output=KilnAttachmentModel.from_data(text.encode(), "text/plain"),
+    ).save_to_file()
+    task = Task(name="Task", instruction="Answer", parent=mock_project)
+    task.save_to_file()
+    item = TaskRun(input=text, output=TaskOutput(output="answer"), parent=task)
+    item.save_to_file()
+    Eval(
+        name="Evaluation",
+        output_scores=[EvalOutputScore(name="Accuracy", type="pass_fail")],
+        splits={"test": TaskRunSplit(filter_id="tag::hold")},
+        parent=task,
+    ).save_to_file()
+    guard = SubjectAccessFactory(ROLES["tuner_build"])
+    await guard().require_safe_retrieval(mock_project, mock_rag_config_fts)
+    assert guard.retrievals and guard.sources_still_visible()
+    item.tags = ["hold"]
+    item.save_to_file()
+    assert not guard.sources_still_visible()
+
+
+async def test_checked_index_route_runs_only_approved_documents_and_stages(
+    client, mock_project
+):
+    import hashlib
+
+    from kiln_ai.adapters.rag.rag_runners import RagWorkflowStepNames
+
+    async def progress(**kwargs):
+        yield RagProgress()
+
+    runner = MagicMock()
+    runner.verify_sources = AsyncMock()
+    runner.run.side_effect = progress
+    with (
+        patch("kiln_server.document_api.project_from_id", return_value=mock_project),
+        patch(
+            "kiln_server.document_api.get_rag_config_from_id",
+            return_value=MagicMock(is_archived=False),
+        ),
+        patch(
+            "kiln_server.document_api.build_rag_workflow_runner",
+            new=AsyncMock(return_value=runner),
+        ) as factory,
+    ):
+        response = client.post(
+            "/api/projects/p/rag_configs/r/run_checked",
+            json={
+                "documents": {
+                    "approved-doc": {
+                        "extraction_id": "saved-extraction",
+                        "text_sha256": hashlib.sha256(b"approved").hexdigest(),
+                        "allow_chunking": True,
+                        "allow_embedding": True,
+                    }
+                }
+            },
+        )
+    assert response.status_code == 200
+    assert "total_document_count" in response.text
+    checked = factory.await_args.kwargs["checked"]
+    runner.verify_sources.assert_awaited_once_with(checked)
+    runner.run.assert_called_once_with(
+        stages_to_run=[
+            RagWorkflowStepNames.CHUNKING,
+            RagWorkflowStepNames.EMBEDDING,
+            RagWorkflowStepNames.INDEXING,
+        ],
+        document_ids=["approved-doc"],
+    )
+
+
+@pytest.mark.parametrize(
+    "changed", ["split", "item", "document_tags", "extraction", "config_tags"]
+)
+async def test_concurrent_searches_share_corpus_until_source_changes(
+    mock_project, mock_document, mock_rag_config_fts, changed
+):
+    import asyncio
+
+    from kiln_ai.datamodel import Task
+    from kiln_ai.datamodel.eval import (
+        Eval,
+        EvalInput,
+        EvalInputSplit,
+        EvalOutputScore,
+        SingleTurnEvalInputData,
+        UserMessage,
+    )
+
+    from kiln_server.access import retrieval
+    from kiln_server.access.eval_access import SubjectAccessFactory
+    from kiln_server.access.roles import ROLES
+
+    config = mock_rag_config_fts
+    document = mock_document["document"]
+    document.tags = ["visible"]
+    document.save_to_file()
+    config.tags = ["visible"]
+    config.save_to_file()
+    extraction = Extraction(
+        parent=document,
+        source=ExtractionSource.PASSTHROUGH,
+        extractor_config_id=config.extractor_config_id,
+        output=KilnAttachmentModel.from_data(b"permitted source", "text/plain"),
+    )
+    extraction.save_to_file()
+    task = Task(name="Task", instruction="Answer", parent=mock_project)
+    task.save_to_file()
+    evaluation = Eval(
+        name="Eval",
+        parent=task,
+        output_scores=[EvalOutputScore(name="Accuracy", type="pass_fail")],
+        splits={"test": EvalInputSplit(filter_id="tag::held")},
+    )
+    evaluation.save_to_file()
+    held = EvalInput(
+        parent=task,
+        data=SingleTurnEvalInputData(user_message=UserMessage(text="hidden phrase")),
+        tags=["held"],
+    )
+    held.save_to_file()
+    EvalInput(
+        parent=task,
+        data=SingleTurnEvalInputData(user_message=UserMessage(text="permitted source")),
+        tags=["other"],
+    ).save_to_file()
+    guard = SubjectAccessFactory(ROLES["tuner_build"])
+    hit = SearchResult(
+        document_id=str(document.id),
+        chunk_text="permitted source",
+        similarity=1,
+        chunk_idx=0,
+    )
+
+    async def search():
+        request = guard()
+        await request.require_safe_retrieval(mock_project, config)
+        await request.require_retrieved_chunks([hit])
+
+    with patch.object(
+        retrieval, "checked_retrieval_corpus", wraps=retrieval.checked_retrieval_corpus
+    ) as build:
+        await asyncio.gather(*(search() for _ in range(4)))
+        await search()
+        assert build.call_count == 1
+        if changed == "split":
+            evaluation.splits["test"] = EvalInputSplit(filter_id="all")
+            evaluation.save_to_file()
+        elif changed == "item":
+            held.data = SingleTurnEvalInputData(
+                user_message=UserMessage(text="permitted source")
+            )
+            held.save_to_file()
+        elif changed == "extraction":
+            extraction.output.resolve_path(extraction.path.parent).write_text(
+                "hidden phrase"
+            )
+        elif changed == "document_tags":
+            document.tags = ["other"]
+            document.save_to_file()
+        else:
+            config.tags = ["other"]
+            config.save_to_file()
+        with pytest.raises(HTTPException) as refused:
+            await search()
+        assert refused.value.status_code == 403
+        assert build.call_count == 2

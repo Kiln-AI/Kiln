@@ -41,6 +41,8 @@ Then apply the "house control or justify" lens from `./skills/kiln-ui/SKILL.md` 
 
 ### FastAPI / OpenAPI Standards
 
+Check that route grants match actual client needs. For a role-aware handler, review all data paths, including summaries, counts, streams and saved files, against its eval-data rule. Use the access dependency rather than testing role names.
+
 If the change impacts API endpoints, read `.agents/api_code_review.md` for instructions on how to code review API endpoints.
 
 Changes impacting APIs include:

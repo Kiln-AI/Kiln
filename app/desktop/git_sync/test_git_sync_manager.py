@@ -166,6 +166,33 @@ async def test_commit_and_push_conflict_retry_success(manager, git_repos, second
 
 
 @pytest.mark.asyncio
+async def test_reference_checked_retry_publishes_original_commit_only(
+    manager, git_repos, monkeypatch
+):
+    local, remote = git_repos
+    original_push = manager._push_sync
+    attempted = []
+
+    def transient_error():
+        attempted.append(str(pygit2.Repository(str(local)).head.target))
+        if len(attempted) == 1:
+            raise pygit2.GitError("temporary push failure")
+        original_push()
+
+    monkeypatch.setattr(manager, "_push_sync", transient_error)
+    monkeypatch.setattr(
+        manager,
+        "_rebase_onto_remote",
+        lambda *_: pytest.fail("a checked write cannot be rebased"),
+    )
+    async with manager.atomic_write(
+        "reference checked", requires_original_head=lambda: True
+    ):
+        _write_file(local, "checked.txt", "ok")
+    assert attempted == [str(pygit2.Repository(str(remote)).head.target)] * 2
+
+
+@pytest.mark.asyncio
 async def test_commit_and_push_conflict_same_file(manager, git_repos, second_clone):
     local_path, _ = git_repos
     pre_head = await manager.get_head()

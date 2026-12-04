@@ -21,10 +21,11 @@ Every path below is from the skill root, `app/mcp/kiln_mcp_server/skill/`.
 - A sub-file is a Markdown file in a folder named after its component:
   `references/improving_agents/techniques/<id>/<name>.md`. Its component
   links it. A sub-file has no front matter.
-- The two index files are `references/levers/index.md` (block `levers`) and
+- The index files are `references/levers/index.md` (block `levers`),
   `references/improving_agents/index.md` (blocks `smells`,
   `playbooks-goal`, `playbooks-order`, `playbooks-failure`, `playbooks-eval`,
-  `playbooks-design`, `techniques`, `techniques-dormant`). They have no front
+  `playbooks-design`) and `references/improving_agents/technique_index.md`
+  (blocks `techniques`, `techniques-dormant`). They have no front
   matter. Each block sits between `<!-- BEGIN GENERATED: <name> -->` and
   `<!-- END GENERATED: <name> -->`, and `build` writes it. Each row names its
   document by its full path, so every document is reachable from `SKILL.md`
@@ -178,6 +179,8 @@ A smell document is a guide to recognise and diagnose one issue in the
 design of an agent.
 
 Front matter: the common keys and `applies_to` (see 3.2).
+`detected_by` lists `agent`, `code`, or both. An omitted list means
+`agent`. A code-detected smell also lists its detector IDs in `detectors`.
 
 Required sections:
 

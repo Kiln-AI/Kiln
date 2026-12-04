@@ -162,3 +162,17 @@ def test_read_kiln_model_list_takes_the_process_list_and_its_load_time():
     assert loaded.loaded_at is None
     with patch.object(remote_config.remote_model_list_state, "loaded_at", NOW):
         assert read_kiln_model_list().loaded_at == NOW
+
+
+async def test_catalog_model_reads_catalogue_without_provider_discovery():
+    async def unexpected_providers():
+        raise AssertionError("Catalogue lookup must not load the connected models")
+
+    service = ModelInfoService(
+        available_models=unexpected_providers,
+        models_dev=FakeSource(snapshot_with_data()),
+        kiln_model_list=Lists(kiln_list()),
+    )
+    model = await service.catalog_model("gpt_6_1_sol")
+    assert model is not None and model.model == "gpt_6_1_sol"
+    assert await service.catalog_model("unknown") is None

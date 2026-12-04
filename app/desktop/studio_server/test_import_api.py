@@ -48,7 +48,7 @@ def test_select_kiln_file_with_custom_title(client_no_tk):
     assert "Not running in app mode" in response.json()["message"]
 
 
-@patch("app.desktop.studio_server.import_api.filedialog.askopenfilename")
+@patch("tkinter.filedialog.askopenfilename")
 def test_select_kiln_file_success(mock_filedialog, client_with_tk, mock_tk_root):
     """Test successful file selection"""
     mock_filedialog.return_value = "/path/to/test.kiln"
@@ -66,7 +66,7 @@ def test_select_kiln_file_success(mock_filedialog, client_with_tk, mock_tk_root)
     )
 
 
-@patch("app.desktop.studio_server.import_api.filedialog.askopenfilename")
+@patch("tkinter.filedialog.askopenfilename")
 def test_select_kiln_file_with_custom_title_success(
     mock_filedialog, client_with_tk, mock_tk_root
 ):
@@ -86,7 +86,7 @@ def test_select_kiln_file_with_custom_title_success(
     )
 
 
-@patch("app.desktop.studio_server.import_api.filedialog.askopenfilename")
+@patch("tkinter.filedialog.askopenfilename")
 def test_select_kiln_file_cancelled(mock_filedialog, client_with_tk):
     """Test when user cancels file selection (returns empty string)"""
     mock_filedialog.return_value = ""
@@ -97,7 +97,7 @@ def test_select_kiln_file_cancelled(mock_filedialog, client_with_tk):
     assert response.json() == {"file_path": None}
 
 
-@patch("app.desktop.studio_server.import_api.filedialog.askopenfilename")
+@patch("tkinter.filedialog.askopenfilename")
 def test_show_file_dialog_window_manipulation(mock_filedialog):
     """Test that _show_file_dialog properly manipulates the tkinter window"""
     mock_root = MagicMock(spec=tk.Tk)

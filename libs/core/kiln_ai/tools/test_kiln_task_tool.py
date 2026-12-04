@@ -237,6 +237,7 @@ class TestKilnTaskTool:
                     total_llm_latency_ms=900,
                 ),
                 MessageUsage(
+                    cost_complete=False,
                     input_tokens=100,
                     output_tokens=20,
                     total_tokens=120,
@@ -245,11 +246,17 @@ class TestKilnTaskTool:
                 ),
                 id="tokens_and_cost_without_latency",
             ),
-            pytest.param(None, None, id="run_without_usage"),
-            pytest.param(Usage(), None, id="run_that_reported_nothing"),
+            pytest.param(
+                None, MessageUsage(cost_complete=False), id="run_without_usage"
+            ),
+            pytest.param(
+                Usage(),
+                MessageUsage(cost_complete=False),
+                id="run_that_reported_nothing",
+            ),
             pytest.param(
                 Usage(total_llm_latency_ms=900),
-                None,
+                MessageUsage(cost_complete=False),
                 id="run_that_reported_latency_only",
             ),
         ],

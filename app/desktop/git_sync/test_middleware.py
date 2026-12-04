@@ -1307,3 +1307,83 @@ async def test_sse_cancels_on_client_disconnect():
 
     assert finally_ran.is_set()
     mgr.ensure_fresh_for_read.assert_called_once()
+
+
+async def test_tested_python_tool_and_attaching_config_survive_synced_checkout(
+    git_repos, manager, monkeypatch, tmp_path
+):
+    from kiln_ai.datamodel import Project, Task
+    from kiln_ai.datamodel.task import TaskRunConfig
+    from kiln_server.project_api import connect_project_api, project_from_id
+    from kiln_server.tested_tool_handoff import connect_tested_tool_api
+
+    from app.desktop.studio_server.eval_api import connect_evals_api
+    from kiln_harness_tuner.native_lever_models import PythonToolBuild
+    from kiln_harness_tuner.python_tools import build_python_tool
+    from kiln_harness_tuner.restrictions import ToolLock
+
+    clone, remote = git_repos
+    async with manager.atomic_write("seed project"):
+        project = Project(path=clone / "project.kiln", name="Sums")
+        project.save_to_file()
+        task = Task(parent=project, name="Sum", instruction="Add.")
+        task.save_to_file()
+    monkeypatch.setattr(
+        "kiln_server.project_api.project_from_id_core", lambda _: project
+    )
+    app = FastAPI()
+    app.add_middleware(GitSyncMiddleware)
+    connect_project_api(app)
+    connect_tested_tool_api(app, project_from_id)
+    connect_evals_api(app, app_origin="http://localhost:8757")
+
+    with TestClient(app) as client, mock_git_sync_config(_auto_config(str(clone))):
+
+        async def call(method, path, body=None):
+            response = client.request(method, path, json=body)
+            assert response.is_success, response.text
+            return response.json()
+
+        tool = await build_python_tool(
+            PythonToolBuild(
+                name="Constant",
+                tool_function_name="constant",
+                tool_description="Return 42.",
+                parameters_schema={"type": "object", "properties": {}},
+                code='def run():\n    return "42"',
+                params={},
+                expected_output="42",
+                reason="Check results.",
+            ),
+            project_path=clone,
+            project_id=project.id,
+            task_id=task.id,
+            run_id="example",
+            lock=ToolLock(),
+            call=call,
+        )
+        config = await call(
+            "POST",
+            f"/api/projects/{project.id}/tasks/{task.id}/run_configs",
+            {
+                "name": "Sum candidate",
+                "run_config_properties": {
+                    "type": "kiln_agent",
+                    "model_name": "gpt-4",
+                    "model_provider_name": "openai",
+                    "prompt_id": "simple_prompt_builder",
+                    "structured_output_mode": "function_calling",
+                    "tools_config": {"tools": [tool.tool_id]},
+                },
+            },
+        )
+    check = tmp_path / "fresh"
+    pygit2.clone_repository(str(remote), str(check), checkout_branch="main")
+    saved = Project.load_from_file(check / "project.kiln")
+    (saved_tool,) = saved.code_tools()
+    task = Task.from_id_and_parent_path(task.id, saved.path)
+    rc = TaskRunConfig.from_id_and_parent_path(config["id"], task.path)
+    assert rc.run_config_properties.tools_config.tools == [
+        f"kiln_tool::code::{saved_tool.id}"
+    ]
+    assert saved_tool.code == 'def run():\n    return "42"'

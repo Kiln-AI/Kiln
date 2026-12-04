@@ -2154,3 +2154,24 @@ class TestInputTransformIntegration:
 
         result_dict = adapter._apply_input_transform({"key": "val"})
         assert result_dict == {"key": "val"}
+
+
+async def test_elapsed_subject_time_includes_a_slow_local_tool(adapter, mock_provider):
+    import asyncio
+
+    async def slow_lookup():
+        await asyncio.sleep(0.02)
+        return "found"
+
+    async def run_with_tool(input, trace_ref, **kwargs):
+        return RunOutput(output=await slow_lookup(), intermediate_outputs={}), Usage(
+            total_llm_latency_ms=1
+        )
+
+    with (
+        patch.object(adapter, "model_provider", return_value=mock_provider),
+        patch.object(adapter, "_run", new=run_with_tool),
+    ):
+        run = await adapter.invoke("lookup")
+    assert run.usage.subject_elapsed_ms >= 20
+    assert run.usage.total_llm_latency_ms == 1

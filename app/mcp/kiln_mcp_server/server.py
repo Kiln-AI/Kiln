@@ -10,21 +10,23 @@ from pathlib import Path
 import httpx
 from fastapi import FastAPI
 from kiln_ai.utils.config import local_api_base_url
+from kiln_server.access.roles import ROLES
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.server import StreamableHTTPASGIApp
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from kiln_mcp_server import skill_files
 from kiln_mcp_server.addresses import transport_security_for
-from kiln_mcp_server.api_tool.policy import ConnectionPolicy
 from kiln_mcp_server.api_tool.route_index import RouteIndex
-from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
+from kiln_mcp_server.api_tool.tmp_files import TmpFileError, TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps, register_call_kiln_api
 from kiln_mcp_server.skill_tool import register_skill_tool
 from kiln_mcp_server.texts import SERVER_INSTRUCTIONS
 
 MCP_PATH = "/mcp"
+MCP_ROLE_PATH = MCP_PATH + "/{role}"
 SERVER_NAME = "kiln"
 TMP_SWEEP_INTERVAL_SECONDS = 3600.0
 
@@ -44,6 +46,12 @@ class McpEndpoint:
         self._inner = inner
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        role = scope.get("path_params", {}).get("role")
+        if role is not None and role not in ROLES:
+            await JSONResponse({"message": "Unknown MCP role."}, status_code=404)(
+                scope, receive, send
+            )
+            return
         if scope["type"] == "http" and scope["method"] != "POST":
             response = Response(status_code=405, headers={"Allow": "POST"})
             await response(scope, receive, send)
@@ -66,6 +74,12 @@ class KilnMcpServer:
         hour while the server runs.
         """
         await asyncio.to_thread(self._tmp_files.purge_all)
+        try:
+            await asyncio.to_thread(self._tmp_files.ensure_folders, ROLES)
+        except (TmpFileError, OSError) as e:
+            logging.getLogger(__name__).warning(
+                "Could not prepare MCP save folders: %s", e
+            )
         sweep = asyncio.create_task(
             sweep_expired_tmp_files(self._tmp_files, TMP_SWEEP_INTERVAL_SECONDS)
         )
@@ -76,6 +90,13 @@ class KilnMcpServer:
             sweep.cancel()
             with suppress(asyncio.CancelledError):
                 await sweep
+
+
+def mcp_routes(server: KilnMcpServer) -> list[Route]:
+    return [
+        Route(path, endpoint=server.asgi_app, include_in_schema=False)
+        for path in (MCP_PATH, MCP_ROLE_PATH)
+    ]
 
 
 async def sweep_expired_tmp_files(tmp_files: TmpFileStore, interval: float) -> None:
@@ -136,7 +157,6 @@ def build_kiln_mcp_server(
     api_deps = ApiToolDeps(
         api_base_url=local_api_base_url(host, port),
         route_index=RouteIndex.from_app(api_app),
-        policy=ConnectionPolicy(),
         tmp_files=tmp_files,
         transport=api_transport,
     )

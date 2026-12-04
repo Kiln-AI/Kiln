@@ -16,6 +16,12 @@ Get one run config's scores on every eval of the task.
 |task_id|string|Yes|The unique identifier of the task within the project.|
 |run_config_id|string|Yes|The unique identifier of the run configuration.|
 
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|split|string|No|test|Which dataset split to summarize. Defaults to test. Evals without this split are omitted. One of: train, val, test|
+
 ## Responses
 
 ### 200 OK

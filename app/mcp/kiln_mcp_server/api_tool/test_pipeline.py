@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -8,9 +9,9 @@ from kiln_ai.tools.built_in_tools.kiln_api_call_tool import (
     prepare_api_request,
 )
 from mcp.types import TextContent
+from starlette.requests import Request
 
 from kiln_mcp_server.api_tool.pipeline import coerce_query_params, run_api_call
-from kiln_mcp_server.api_tool.policy import ConnectionPolicy
 from kiln_mcp_server.api_tool.route_index import RouteIndex
 from kiln_mcp_server.api_tool.tmp_files import TmpFileStore
 from kiln_mcp_server.api_tool.tool import ApiToolDeps
@@ -52,7 +53,6 @@ def make_deps(api_app, tmp_root, transport):
         return ApiToolDeps(
             api_base_url="http://kiln.test",
             route_index=RouteIndex.from_app(api_app),
-            policy=ConnectionPolicy(),
             tmp_files=TmpFileStore(tmp_root),
             transport=transport,
             **kwargs,
@@ -74,10 +74,14 @@ def call(make_deps):
         jq_filter=None,
         body_limit: int = 30000,
         save_to_tmpfile: bool = False,
+        role: str = "chat",
+        headers: tuple[tuple[bytes, bytes], ...] = (),
     ) -> tuple[str, bool]:
         result = await run_api_call(
             deps or make_deps(),
-            None,
+            Request(
+                {"type": "http", "path_params": {"role": role}, "headers": headers}
+            ),
             send_progress,
             method=method,
             url_path=url_path,
@@ -95,10 +99,56 @@ def call(make_deps):
     return run
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
+async def test_job_mutations_validate_filter_before_request_and_report_completed_post(
+    call, transport
+):
+    text, error = await call("POST", "/api/stream", jq_filter="if", role="tuner_build")
+    assert error and "jq filter error" in text
+    assert transport.calls == 0
+    text, error = await call(
+        "POST", "/api/stream", jq_filter=".[0]", role="tuner_build"
+    )
+    assert (
+        error
+        and "POST request itself completed with status 200. Do not repeat it." in text
+    )
+    assert transport.calls == 1
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
+@pytest.mark.parametrize("method,path", [("POST", "/api/stream"), ("GET", "/ping")])
+async def test_filter_error_guidance_depends_on_completed_method(
+    call, make_deps, method, path
+):
+    deps = make_deps(httpx.MockTransport(lambda request: httpx.Response(200, json=[0])))
+    text, error = await call(
+        method, path, deps=deps, jq_filter=".rows", role="tuner_build"
+    )
+    assert error and "jq filter error" in text
+    if method == "POST":
+        assert "Do not repeat it" in text
+        assert "save" not in text
+    else:
+        assert "save the response without a filter" in text
+
+
 def core_refusal(method: str, url_path: str, body=None) -> str:
     with pytest.raises(ValueError) as e:
         prepare_api_request(method, url_path, body)
     return str(e.value)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
+async def test_unserializable_filtered_write_reports_completed_status(
+    call, monkeypatch
+):
+    def nested(value):
+        raise RecursionError
+
+    monkeypatch.setattr("kiln_mcp_server.api_tool.pipeline._compact_json", nested)
+    text, error = await call("POST", "/api/stream", jq_filter=".", role="tuner_build")
+    assert error and "completed with status 200. Do not repeat it." in text
 
 
 @pytest.mark.parametrize("body_limit", [0, -5])
@@ -162,16 +212,19 @@ async def test_a_wrong_method(call, transport):
         ("POST", "/api/secrets", "/api/secrets"),
     ],
 )
-async def test_a_blocked_endpoint_is_never_called(
+async def test_a_blocked_endpoint_returns_the_guard_refusal(
     call, transport, method, url_path, template
 ):
-    assert await call(method, url_path) == (
-        f"The endpoint {method} {template} is not available to agents over MCP. Do "
-        "not retry it and do not look for another way to call it. If the user needs "
-        "this, ask them to do it in the Kiln app.",
-        True,
-    )
-    assert transport.calls == 0
+    text, error = await call(method, url_path)
+    assert not error
+    assert json.loads(text) == {
+        "status_code": 403,
+        "body": {
+            "detail": f'The endpoint {method} {template} is not in the role "chat" of this connection. '
+            "Do not retry it and do not look for another way to call it. If a user needs this, they can do it in the Kiln app."
+        },
+    }
+    assert transport.calls == 1
 
 
 async def test_the_other_route_of_a_blocked_pair_is_called(call):
@@ -226,6 +279,17 @@ async def test_the_result_is_compact_and_keeps_non_ascii(call):
         '{"status_code":200,"body":{"id":"1","name":"é"}}',
         False,
     )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX jq isolation")
+@pytest.mark.parametrize("role", ["chat", "open"])
+async def test_filter_only_receives_response_data(call, monkeypatch, role):
+    monkeypatch.setenv("KILN_FILTER_TEST", "synthetic-private-value")
+    text, error = await call(
+        "GET", "/api/items/1", jq_filter="[env.KILN_FILTER_TEST, .id]", role=role
+    )
+    assert not error
+    assert json.loads(text)["body"] == [None, "1"]
 
 
 async def test_jq_is_applied(call):
@@ -310,7 +374,7 @@ async def test_a_saved_result(call, tmp_root, url_path, jq_filter, content, suff
     assert list(result) == ["status_code", "body_path", "size_bytes"]
     assert result["status_code"] == 200
     path = Path(result["body_path"])
-    assert path.parent == tmp_root
+    assert path.parent == tmp_root / "chat"
     assert path.suffix == suffix
     assert path.read_text(encoding="utf-8") == content
     assert result["size_bytes"] == len(content.encode())
@@ -452,3 +516,29 @@ async def test_progress_is_sent_while_a_slow_call_runs(call, make_deps):
         message is not None and message.startswith("GET /api/slow: still running, ")
         for message in updates
     )
+
+
+@pytest.mark.parametrize("role,forwarded", [("tuner_build", True), ("chat", False)])
+async def test_probe_session_header_follows_the_resolved_drive_route(
+    api_app, make_deps, call, role, forwarded
+):
+    from kiln_server.access.drive_attribution import PROBE_SESSION_HEADER
+
+    api_app.add_api_route("/api/jobs/evals/run", lambda: {}, methods=["POST"])
+    captured = []
+
+    def accepted(request):
+        captured.append(request.headers.get(PROBE_SESSION_HEADER))
+        return httpx.Response(201, json={"job_id": "paid"})
+
+    token = "d" * 32
+    _, error = await call(
+        "POST",
+        "/api/jobs/evals/%72un",
+        role=role,
+        deps=make_deps(httpx.MockTransport(accepted)),
+        body={"judge": False},
+        headers=((PROBE_SESSION_HEADER.lower().encode(), token.encode()),),
+    )
+    assert not error
+    assert captured == [token if forwarded else None]

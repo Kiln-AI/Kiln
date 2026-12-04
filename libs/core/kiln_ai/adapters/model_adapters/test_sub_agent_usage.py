@@ -386,7 +386,11 @@ async def test_run_includes_its_sub_agent_call(agents, one_sub_agent_call, strea
     (tool_message,) = tool_messages(run)
     assert tool_message["kiln_task_tool_data"].endswith(f":::{child_run.id}")
     assert tool_message["usage"] == MessageUsage(
-        input_tokens=1000, output_tokens=50, total_tokens=1050, cost=0.01
+        input_tokens=1000,
+        output_tokens=50,
+        total_tokens=1050,
+        cost=0.01,
+        cost_complete=True,
     )
 
     # Latency stays the parent's own model calls: the child's is not added.
@@ -437,7 +441,10 @@ async def test_each_call_is_counted_once_when_a_tool_is_called_several_times(
 
 
 @streamed_or_not
-async def test_nested_sub_agents_are_counted_once(agents, provider, streamed):
+@pytest.mark.parametrize("grandchild_cost", [0.1, 0.0, None])
+async def test_nested_sub_agents_are_counted_once(
+    agents, provider, streamed, grandchild_cost
+):
     grandchild = agents.add("grandchild")
     child = agents.add("child", sub_agents=(grandchild,))
     parent = agents.add("parent", sub_agents=(child,))
@@ -463,7 +470,7 @@ async def test_nested_sub_agents_are_counted_once(agents, provider, streamed):
         grandchild,
         reply(
             "grandchild answer",
-            cost=0.1,
+            cost=grandchild_cost,
             input_tokens=10000,
             output_tokens=100,
             cached_tokens=4000,
@@ -473,19 +480,19 @@ async def test_nested_sub_agents_are_counted_once(agents, provider, streamed):
     run = await run_agent(agents.adapter(parent), "go", streamed)
 
     grandchild_total = {
-        "cost": 0.1,
+        "cost": grandchild_cost,
         "input_tokens": 10000,
         "output_tokens": 100,
         "cached_tokens": 4000,
     }
     child_total = {
-        "cost": 0.13,
+        "cost": 0.03 + (grandchild_cost or 0),
         "input_tokens": 13000,
         "output_tokens": 130,
         "cached_tokens": 4500,
     }
     parent_total = {
-        "cost": 0.133,
+        "cost": 0.033 + (grandchild_cost or 0),
         "input_tokens": 13300,
         "output_tokens": 133,
         "cached_tokens": 4500,
@@ -504,6 +511,17 @@ async def test_nested_sub_agents_are_counted_once(agents, provider, streamed):
 
     (grandchild_run,) = grandchild.runs()
     assert_usage(grandchild_run.usage, **grandchild_total)
+
+    complete = grandchild_cost is not None
+    for usage in [
+        run.usage,
+        run.cumulative_usage,
+        parent_tool_message["usage"],
+        child_run.usage,
+        child_tool_message["usage"],
+        grandchild_run.usage,
+    ]:
+        assert usage is not None and usage.cost_complete is complete
 
 
 @streamed_or_not
@@ -984,6 +1002,34 @@ def start_ask_child_through_a_code_tool_server(
         )
     )
     return server, call
+
+
+@pytest.mark.parametrize("grandchild_cost", [None, 0.0])
+async def test_code_tool_bridge_preserves_subtree_price_coverage(
+    agents, provider, grandchild_cost
+):
+    grandchild = agents.add("grandchild")
+    child = agents.add("child", sub_agents=(grandchild,))
+    caller = agents.add("caller", sub_agents=(child,))
+    provider.script(
+        child,
+        reply(
+            calls=(("k1", "ask_grandchild"),),
+            cost=0.01,
+            input_tokens=10,
+            output_tokens=2,
+        ),
+        reply("done", cost=0.02, input_tokens=20, output_tokens=2),
+    )
+    provider.script(
+        grandchild,
+        reply("answer", cost=grandchild_cost, input_tokens=30, output_tokens=3),
+    )
+    server, call = start_ask_child_through_a_code_tool_server(agents, caller)
+    await call
+    assert server.usage is not None
+    assert server.usage.cost == pytest.approx(0.03)
+    assert server.usage.cost_complete is (grandchild_cost is not None)
 
 
 @pytest.mark.parametrize(

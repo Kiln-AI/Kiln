@@ -15,8 +15,7 @@ see an item in two splits, tell the user. This file is the one statement of
 how an improvement uses them. Other skill files name this path; they do not
 state the rule again.
 
-Kiln does not enforce the rule. Every endpoint answers for the split you ask
-for, the test split included. You apply the rule.
+On a role-aware connection, default access withholds the items, result rows and traces of val and test splits, and test scores. A 403 explains the refusal and any permitted alternative. Test results are withheld because agents are often used to optimize. Apply the leak rules to your edits and memory too.
 
 ## The rule
 
@@ -37,10 +36,7 @@ for, the test split included. You apply the rule.
   between them and whether it is significant, the coverage, the cost and
   the latency. Do not tune on val: nothing that you learn on val goes into
   a change.
-- **Never read test.** Do not run the test split, read its results, or
-  compare or keep a candidate on a test number. The test split is the
-  user's own final check, after the work. A number that the tuning never
-  optimized against stays a true measure.
+- **Never read test.** Do not compare or keep a candidate on a test number. When the user asks for a test eval, start it and give them the Compare link. The user reads the results for their own final check.
 
 The reason is the flow of information. A record or a change made from val
 items lets later work steer toward val, and val stops being a fair
@@ -51,15 +47,16 @@ against.
 
 | Call or page | Split it reads | For train or val |
 |---|---|---|
-| Start an eval job: `references/knowledge/api_docs/post_api_jobs_evals_run.md` | The `split` you give. It is required | `"split": "train"` or `"split": "val"` |
-| Results of one run config: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` | The `split` query parameter. It is required | `query_params: {"split": "train"}`. On val, read summary numbers only: set `jq_filter` so that the answer holds them, not the rows |
+| Start an eval job: `references/knowledge/api_docs/post_api_jobs_evals_run.md` | The `split` you give. It is required | Request train or val for the work. For a user-requested test eval, give the user the Compare link |
+| Results of one run config: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` | The `split` query parameter. It is required | `query_params: {"split": "train"}`. Default access refuses per-item val and test results. On val, use a summary or paired comparison |
+| Paired comparison of two run configs: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_paired_comparison.md` | The required `split` query parameter | On train or val, gives aggregate numbers for paired items |
 | Paired statistics: `references/knowledge/api_docs/post_api_statistics.md` | The scores you send | On train, send the per-item scores of the results call |
-| Score summary of a judge: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_score_summary.md` | Test, with no `split` argument | Do not use it. Use the results call with `split` |
-| Eval results summary of a task: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_results_summary.md` | Test, with no `split` argument | Do not use it for scores. Use the results call with `split`, for each eval |
-| Eval scores of the run configs: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_eval_scores.md` and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md` | Test, with no `split` argument | Do not use them. Use the results call with `split`, for each eval |
-| Run a comparison: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_comparison.md` | Runs and scores the test split | Do not use it. Start an eval job with `split` |
+| Score summary of a judge: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_score_summary.md` | The `split` query parameter, defaulting to the test split, which default access refuses | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
+| Eval results summary of a task: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_results_summary.md` | The `split` query parameter, defaulting to the test split, which default access refuses | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
+| Eval scores of the run configs: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_eval_scores.md` and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md` | The `split` query parameter, defaulting to the test split, which default access refuses | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
+| Run a comparison: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_comparison.md` | Runs and scores the test split; default access refuses this call | Start an eval job with `split` |
 | Eval progress: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_progress.md` | Its `dataset_size` is the size of the test split | Read `train_dataset_size` and `val_dataset_size` |
-| The Compare page: `http://localhost:8757/specs/{project_id}/{task_id}/compare` | Test scores, and it runs the test split | No page shows train or val scores. Read them with the results call |
+| The Compare page: `http://localhost:8757/specs/{project_id}/{task_id}/compare` | The user reads test scores here | Read train and val scores with the summary calls |
 | A spec page: `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}`, its eval pages, and `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}/{eval_id}/compare_run_configs` | Test scores, and the size of each split | The same |
 | A legacy eval page: `http://localhost:8757/specs/{project_id}/{task_id}/legacy/{eval_id}` | The size of each split | The same |
 

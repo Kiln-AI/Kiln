@@ -4,7 +4,7 @@
 
 **Tags:** Evals
 
-Get one judge's mean scores on the eval's test split, for every run config of
+Get one judge's mean scores on the selected split, for every run config of
 the task.
 
 ## Request
@@ -17,6 +17,12 @@ the task.
 |task_id|string|Yes|The unique identifier of the task within the project.|
 |eval_id|string|Yes|The unique identifier of the eval.|
 |eval_config_id|string|Yes|The unique identifier of the eval configuration.|
+
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|split|string|No|test|Which dataset split to summarize. Defaults to test. One of: train, val, test|
 
 ## Responses
 

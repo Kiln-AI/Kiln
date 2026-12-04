@@ -10,11 +10,15 @@ from kiln_ai.datamodel.spec_properties import SpecProperties
 from pydantic import BaseModel, Field
 
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from kiln_server.utils.spec_utils import (
     SpecNameConflictError,
@@ -97,7 +101,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/available_spec_name",
         summary="Resolve an Available Spec Name",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def available_spec_name(
         project_id: Annotated[
@@ -139,7 +143,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs",
         summary="Create Spec",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_spec(
         project_id: Annotated[
@@ -199,7 +203,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs",
         summary="List Specs",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_specs(
         project_id: Annotated[
@@ -218,7 +222,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Get Spec",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_spec(
         project_id: Annotated[
@@ -237,10 +241,14 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Update Spec",
         tags=["Specs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit spec? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit spec? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
+    @config_reference_write
     async def update_spec(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -322,7 +330,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Delete Spec",
         tags=["Specs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_spec(
         project_id: Annotated[

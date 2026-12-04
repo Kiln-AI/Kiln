@@ -1,7 +1,7 @@
 ---
 title: The system prompt
 description: The prompt text that a run config sends to the model, and its chain-of-thought instructions. A change is a new saved prompt and a new run config.
-reviewed: 2026-11-13
+reviewed: 2026-12-02
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_prompts.md
@@ -60,9 +60,7 @@ Rules of the object:
 - The prompt is in the context of every call, so each line costs tokens on
   every item. A long prompt has its own smell:
   [very long prompt](references/improving_agents/smells/very-long-prompt.md).
-- The input transform (`input_transform`) is out of scope. It is the
-  template that turns the task input into the first user message. No lever
-  covers it: copy it as the parent has it.
+- The [input transform](references/levers/input_transform.md) renders the first user message. Copy it from the parent on a prompt change.
 
 ## See also
 

@@ -39,12 +39,18 @@ from kiln_ai.tools.tool_registry import tool_from_id
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from mcp.types import Tool as MCPTool
 from pydantic import BaseModel, Field
@@ -352,7 +358,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/available_tools",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_available_tools(
         project_id: Annotated[
@@ -559,7 +565,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/available_tool_servers",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_available_tool_servers(
         project_id: Annotated[
@@ -592,7 +598,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/kiln_task_tools",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_kiln_task_tools(
         project_id: Annotated[
@@ -634,7 +640,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tool_servers/{tool_server_id}",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_tool_server(
         project_id: Annotated[
@@ -742,7 +748,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tool_servers/{tool_server_id}/config",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN),
     )
     async def get_tool_server_config(
         project_id: Annotated[
@@ -769,7 +775,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/connect_remote_mcp",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def connect_remote_mcp(
         project_id: Annotated[
@@ -799,7 +805,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/edit_remote_mcp/{tool_server_id}",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def edit_remote_mcp(
         project_id: Annotated[
@@ -845,7 +851,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/connect_local_mcp",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def connect_local_mcp(
         project_id: Annotated[
@@ -877,7 +883,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/edit_local_mcp/{tool_server_id}",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def edit_local_mcp(
         project_id: Annotated[
@@ -915,7 +921,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tool_servers/{tool_server_id}/archive",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def archive_tool_server(
         project_id: Annotated[
@@ -968,10 +974,14 @@ def connect_tool_servers_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/kiln_task_tool",
         tags=["Tools & MCP"],
-        openapi_extra=agent_policy_require_approval(
-            "Register a Kiln task as a tool (also called a sub-agent), making it callable by other agents and run configs."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Register a Kiln task as a tool (also called a sub-agent), making it callable by other agents and run configs."
+            ),
+            CHAT,
         ),
     )
+    @config_reference_write
     async def add_kiln_task_tool(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -1006,10 +1016,14 @@ def connect_tool_servers_api(app: FastAPI):
     @app.patch(
         "/api/projects/{project_id}/edit_kiln_task_tool/{tool_server_id}",
         tags=["Tools & MCP"],
-        openapi_extra=agent_policy_require_approval(
-            "Edit a Kiln task tool (also called a sub-agent), including its name, description, underlying task, or run config."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Edit a Kiln task tool (also called a sub-agent), including its name, description, underlying task, or run config."
+            ),
+            CHAT,
         ),
     )
+    @config_reference_write
     async def edit_kiln_task_tool(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -1047,8 +1061,9 @@ def connect_tool_servers_api(app: FastAPI):
     @app.delete(
         "/api/projects/{project_id}/tool_servers/{tool_server_id}",
         tags=["Tools & MCP"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_tool_server(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -1064,12 +1079,16 @@ def connect_tool_servers_api(app: FastAPI):
         # Delete the tool server from the file system
         tool_server.delete()
 
-    @app.get("/api/demo_tools", tags=["Tools & MCP"], openapi_extra=DENY_AGENT)
+    @app.get(
+        "/api/demo_tools", tags=["Tools & MCP"], openapi_extra=roles(DENY_AGENT, CHAT)
+    )
     async def get_demo_tools() -> bool:
         """Check whether Kiln's demo math tools are turned on."""
         return Config.shared().enable_demo_tools
 
-    @app.post("/api/demo_tools", tags=["Tools & MCP"], openapi_extra=DENY_AGENT)
+    @app.post(
+        "/api/demo_tools", tags=["Tools & MCP"], openapi_extra=roles(DENY_AGENT, CHAT)
+    )
     async def set_demo_tools(
         enable_demo_tools: Annotated[
             bool, Query(description="Whether to enable demo tools.")
@@ -1082,7 +1101,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/search_tools",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_search_tools(
         project_id: Annotated[
@@ -1106,7 +1125,7 @@ def connect_tool_servers_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/tools/{tool_id}/definition",
         tags=["Tools & MCP"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_tool_definition(
         project_id: Annotated[

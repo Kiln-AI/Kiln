@@ -21,7 +21,8 @@ from kiln_mcp_server.skill_files import (
     get_index,
     read_file,
 )
-from kiln_server.utils.agent_checks import is_mcp_denied
+from kiln_server.access import DEFAULT_MCP_ROLE
+from kiln_server.utils.agent_checks import route_roles
 
 from app.desktop import skill_api_reference
 from app.desktop.desktop_server import make_app
@@ -41,13 +42,19 @@ def test_the_committed_api_reference_is_current():
     assert differences == [], f"Run `{FIX_COMMAND}`"
 
 
-def test_committed_docs_match_the_block_list():
+def test_committed_docs_match_default_role():
     allowed: set[str] = set()
     blocked: set[str] = set()
     for route in make_app().routes:
         if isinstance(route, APIRoute) and route.include_in_schema:
-            names = {endpoint_doc_name(method, route.path) for method in route.methods}
-            (blocked if is_mcp_denied(route.openapi_extra) else allowed).update(names)
+            names = {
+                endpoint_doc_name(method, route.path_format) for method in route.methods
+            }
+            (
+                blocked
+                if DEFAULT_MCP_ROLE.name not in (route_roles(route.openapi_extra) or ())
+                else allowed
+            ).update(names)
 
     committed = {
         path.name
@@ -100,8 +107,12 @@ def _routes_by_policy() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     allowed: dict[str, set[str]] = defaultdict(set)
     for route in make_app().routes:
         if isinstance(route, APIRoute):
-            target = blocked if is_mcp_denied(route.openapi_extra) else allowed
-            target[route.path].update(route.methods)
+            target = (
+                blocked
+                if DEFAULT_MCP_ROLE.name not in (route_roles(route.openapi_extra) or ())
+                else allowed
+            )
+            target[route.path_format].update(route.methods)
     return blocked, allowed
 
 

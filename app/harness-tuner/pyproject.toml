@@ -1,0 +1,65 @@
+[project]
+name = "kiln-harness-tuner"
+dynamic = ["version"]
+description = "Tune an AI agent's prompt, model, tools and skills with training and validation measurements from your evals."
+readme = "README.md"
+authors = [{ name = "Kiln AI" }]
+keywords = ["kiln", "llm", "evals", "prompt-optimization", "agents"]
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "kiln-ai",
+    "kiln-mcp-server==1.2.1",
+    "kiln-server==1.3.0",
+    # mcp 2.0 renamed mcp.server.fastmcp -> mcp.server.mcpserver (FastMCP ->
+    # MCPServer) and dropped mcp.client.streamable_http.streamablehttp_client,
+    # which kiln-ai still imports. kiln-ai only asks for mcp>=1.10.1, so the
+    # ceiling is held here.
+    "mcp>=1.10.1,<2",
+    "pydantic>=2.7",
+    # Textual needs rich 14.2 or later.
+    "rich>=14.2",
+    # The terminal app of an interactive run (`kiln_harness_tuner.tui`). The
+    # plain path does not import it.
+    "textual>=8.2.8,<9",
+]
+
+[project.urls]
+Homepage = "https://kiln.app"
+Repository = "https://github.com/Kiln-AI/Kiln"
+
+[project.scripts]
+harness-tuner = "kiln_harness_tuner.launch:main"
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.uv.sources]
+kiln-ai = { workspace = true }
+kiln-server = { workspace = true }
+kiln-mcp-server = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/kiln_harness_tuner/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kiln_harness_tuner"]
+
+[tool.hatch.build.targets.sdist]
+# The package source and its metadata only. Tests, docs, specs and
+# `examples/` (whose corpus holds every split's labels) stay in git.
+only-include = ["src", "pyproject.toml", "README.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# Without this, pytest-asyncio warns once per async test about the unset
+# default loop scope.
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+# `-m "not slow"` leaves out the tests that drive the app in a
+# pseudo-terminal (`tests/tui/test_pty.py`). CI runs them all.
+markers = ["slow: a test that drives a real process in a pseudo-terminal"]

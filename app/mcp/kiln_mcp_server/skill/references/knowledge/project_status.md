@@ -18,7 +18,7 @@ The bootstrap `agent_overview` snapshot (loaded by the mode's "Starting Work in 
 
 | Endpoint | Load |
 |----------|------|
-| GET eval results summary (batch scores, test split: report them as test scores; `references/knowledge/train_val_test.md`) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_results_summary.md` |
+| GET eval results summary (batch scores for the selected train or val split; `references/knowledge/train_val_test.md`) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_eval_results_summary.md` |
 | GET runs summaries | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_runs_summaries.md` |
 | GET single run details | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_runs_run_id.md` |
 
@@ -37,18 +37,18 @@ The mode's bootstrap snapshot (`agent_overview`) is the data source for this sco
 - **Run Configs** → `run_configs.items` (id, name, model_name, model_provider, starred)
 - **Specs** → `specs.items` (name, spec_type, priority, status)
 - **Connected Providers** → `connected_providers`
-- **Runs total** → pull from `runs_summaries` length (see below) when the user asks for a count
+- **Visible runs** → pull from `runs_summaries` length (see below) when the user asks for a count
 - **Dataset / Docs counts** → `dataset.total_count`, `docs.doc_count`
 
 ### Pull Eval Scores (If Specs Exist)
 
-If `agent_overview.specs.items` is non-empty, load `references/knowledge/eval_scores.md` and call `eval_results_summary` (one call returns `evals_by_id`, `run_configs_by_id`, and `scores_by_run_config_by_eval`).
+If `agent_overview.specs.items` is non-empty, load `references/knowledge/eval_scores.md` and call `eval_results_summary` with the requested train or val split. The summary returns `evals_by_id`, `run_configs_by_id` and `scores_by_run_config_by_eval`. Give the user the Compare link for test results.
 
 ### Pull Runs Count (If Needed)
 
 ```
 # read first: references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_runs_summaries.md
-call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs_summaries", jq_filter="length")
+call_kiln_api("GET", "/api/projects/{project_id}/tasks/{task_id}/runs_summaries", query_params={"exclude_eval_sets": ["val", "test"]}, jq_filter="length")
 ```
 
 ### Present the Assessment
@@ -72,7 +72,7 @@ Build a status overview:
 
 **Connected Providers:** {list} — [Provider Settings](http://localhost:8757/settings/providers)
 
-**Runs:** {count} total
+**Runs:** {count}, excluding runs in any val or test split
 
 ### Inspect a Single Run
 

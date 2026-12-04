@@ -17,6 +17,9 @@ on:
       - 'app/web_ui/package-lock.json'
       - 'app/web_ui/package.json'
       - 'app/mcp/**'
+      - 'app/harness-tuner/**'
+      - 'app/harness-tuner-launcher/**'
+      - 'app/desktop/desktop.py'
       - 'app/desktop/build_desktop_app.sh'
       - 'app/desktop/pyinstaller_hooks/**'
 
@@ -78,6 +81,19 @@ jobs:
         #   KILN_SENTRY_ENV: ${{ env.SENTRY_ENV_NAME }}
         #   KILN_SENTRY_RELEASE: kiln-studio-desktop@${{ env.SENTRY_RELEASE_TAG }}
         run: uv run bash ./app/desktop/build_desktop_app.sh
+
+      - name: Check bundled tuner and release launcher
+        if: runner.os == 'Linux' || (runner.os == 'macOS' && runner.arch == 'ARM64')
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export KILN_TEST_FROZEN_TUNER="$PWD/app/desktop/build/dist/Kiln.app/Contents/MacOS/Kiln"
+          else
+            export KILN_TEST_FROZEN_TUNER="$PWD/app/desktop/build/dist/Kiln"
+          fi
+          uv build --package harness-tuner --out-dir "$RUNNER_TEMP/launcher-dist"
+          uv run python app/harness-tuner-launcher/tests/test_bundled_launcher_smoke.py "$KILN_TEST_FROZEN_TUNER" "$RUNNER_TEMP"/launcher-dist/*.whl
+          uv run pytest -q -n 0 app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py -k installed_wheel_on_real_desktop
 
       - name: Build Windows Installer
         if: matrix.os == 'windows-latest'

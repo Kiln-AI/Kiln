@@ -101,23 +101,23 @@ def test_returns_none_when_no_project_path():
         assert get_manager_for_project(PROJECT_ID) is None
 
 
-def test_returns_none_when_no_git_sync_config():
+def test_uses_local_context_when_no_git_sync_config():
     with _patch_resolution(project_path=PROJECT_PATH, config=None):
-        assert save_context_for_project(PROJECT_ID, context="ctx") is None
+        assert save_context_for_project(PROJECT_ID, context="ctx") is not None
         assert get_manager_for_project(PROJECT_ID) is None
 
 
-def test_returns_none_when_sync_mode_not_auto():
+def test_uses_local_context_when_sync_mode_not_auto():
     with _patch_resolution(project_path=PROJECT_PATH, config=_manual_config()):
-        assert save_context_for_project(PROJECT_ID, context="ctx") is None
+        assert save_context_for_project(PROJECT_ID, context="ctx") is not None
         assert get_manager_for_project(PROJECT_ID) is None
 
 
-def test_returns_none_when_clone_path_missing():
+def test_uses_local_context_when_clone_path_missing():
     with _patch_resolution(
         project_path=PROJECT_PATH, config=_auto_config(clone_path=None)
     ):
-        assert save_context_for_project(PROJECT_ID, context="ctx") is None
+        assert save_context_for_project(PROJECT_ID, context="ctx") is not None
         assert get_manager_for_project(PROJECT_ID) is None
 
 
