@@ -4,6 +4,9 @@ litellm points TIKTOKEN_CACHE_DIR at its own `litellm_core_utils/tokenizers` fol
 Its Windows wheels ship those files with CRLF line endings, so tiktoken rejects them,
 downloads a fresh copy and tries to write it into the install folder. Under
 `C:\\Program Files` that write fails, and every LiteLLM request fails with it.
+Upstream: https://github.com/BerriAI/litellm/issues/41855 and
+https://github.com/BerriAI/litellm/pull/50779. Remove this step once a fixed
+Windows wheel ships.
 
 Run with the build's Python before PyInstaller collects litellm:
     python desktop/fix_bundled_tokenizers.py
