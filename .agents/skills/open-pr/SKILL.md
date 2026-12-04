@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Open a pull request on the Kiln repo for a human to complete. The title gets a `WIP: ` prefix and a semantic-commit type. The description keeps the human-only header of the PR template as empty placeholders, and the agent writes only the Agentic PR Summary below it, inside a `<details>` panel that is collapsed by default (one-line TLDR, summary, implementation bullets, warnings, optional Mermaid diagram, collapsible examples). The agent uploads screenshots through a browser that is signed in to GitHub and puts them in the summary. The agent never signs the CLA. Also covers the short watch window for review-bot comments and CI. Use when the user asks to open, create, or raise a PR, to write or rewrite a PR description, or to update a PR after a push.
+description: Open a pull request on the Kiln repo for a human to complete. The title gets a `WIP: ` prefix and a semantic-commit type. The description keeps the human-only header of the PR template as empty placeholders, and the agent writes only the Agentic PR Summary below it, inside a `<details>` panel that is collapsed by default (one-line TLDR, summary, implementation bullets, warnings, optional Mermaid diagram, collapsible examples). When the agent has a browser that is signed in to GitHub and the user agrees, the agent uploads screenshots and puts them in the summary. Otherwise it sends them to the user in chat. The agent never signs the CLA. Also covers the short watch window for review-bot comments and CI. Use when the user asks to open, create, or raise a PR, to write or rewrite a PR description, or to update a PR after a push.
 ---
 
 # Open a Pull Request
@@ -327,6 +327,23 @@ GitHub has no REST or GraphQL API that uploads an image to a PR description. Upl
 a browser that is signed in to GitHub as the PR author, for example Claude in Chrome. The
 browser tool must be able to set files on a file input, for example `file_upload`.
 
+Upload only when all of these conditions are true:
+
+1. **You are set up for the upload.** Your session has a browser tool that can set files
+   on a file input. If it does not, do not upload, and do not ask the user. Do not try to
+   set up a browser. Do not tell the user to install an extension or to sign in.
+2. **The user agrees.** Ask the user if they want the screenshots in the PR. Ask before
+   you open the browser, and wait for the answer. The user can refuse. If the user
+   refuses, or does not give a clear yes, do not upload. If there is no user to ask, for
+   example in an automated run, do not upload.
+3. **The browser is signed in to GitHub as the PR author.** If the PR page shows that the
+   browser is not signed in, or is signed in as a different account, stop. Do not sign
+   in.
+
+If you do not upload, send the screenshots to the user in chat (Step 5).
+
+To upload:
+
 1. Open the PR page.
 2. The new comment box makes its file input only when a user clicks "Paste, drop, or
    click to add files", and then it opens the native file picker. You cannot use the
@@ -366,9 +383,7 @@ browser tool must be able to set files on a file input, for example `file_upload
 The images are public when the repo is public. Show only sample data in a screenshot: no
 keys, no personal data, and no internals of the private server repo (Rule 3).
 
-Do not commit screenshots to a branch, a gist, or a release. When you have no browser
-that is signed in to GitHub and can set files on a file input, send the screenshots to
-the user in chat. Tell the user that the screenshots are not in the PR.
+Do not commit screenshots to a branch, a gist, or a release.
 
 ### 4.7 Related issues and checks
 
@@ -396,9 +411,13 @@ the `WIP: ` prefix, and the body.
 After the PR opens, give the user the full link, for example
 [Kiln-AI/Kiln#1737](https://github.com/Kiln-AI/Kiln/pull/1737).
 
-Then, if you took screenshots for the PR, upload them and add them to the summary as
-4.6 tells. If you cannot upload them, send them to the user in chat. Use a tool that
+Then, if you took screenshots for the PR, find out if you can upload them, as 4.6
+tells. If you are set up for the upload, ask the user if they want the screenshots in
+the PR. Upload them only if the user says yes.
+
+If you do not upload the screenshots, send them to the user in chat. Use a tool that
 sends files to the user, when you have one. Give each screenshot a one-line caption.
+Tell the user that the screenshots are not in the PR.
 
 Do not approve the PR. Do not merge the PR.
 
@@ -621,7 +640,8 @@ flowchart LR
 - [ ] The summary gives the state before and the state after.
 - [ ] The implementation part is high-level bullet points.
 - [ ] A warning block exists, if there is something to flag.
-- [ ] The examples are in a collapsible panel at the end. Screenshots show only sample
-      data, and each one loads on the PR page.
+- [ ] The examples are in a collapsible panel at the end. Screenshots are in the PR only
+      if the agent was set up for the upload and the user said yes. They show only
+      sample data, and each one loads on the PR page.
 - [ ] No internals of the private server repo are in the text or in an image.
 - [ ] The text follows Simplified Technical English.
