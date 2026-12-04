@@ -8,6 +8,9 @@
   // Whether the template uses the {{ judge_instructions }} variable (evals
   // whose steps come from the Evaluation Instructions field above).
   export let show_judge_instructions_variable: boolean = false
+  // Whether each case carries judge guidance (an eval grounded in an OpenEnv
+  // server).
+  export let show_judge_guidance_variable: boolean = false
 </script>
 
 <div class="flex flex-col gap-2">
@@ -48,6 +51,14 @@
       <li>
         <span class="font-mono font-bold">{"{{ judge_instructions }}"}</span> The
         evaluation instructions above, as numbered steps.
+      </li>
+    {/if}
+    {#if show_judge_guidance_variable}
+      <li>
+        <span class="font-mono font-bold"
+          >{"{{ reference_data.judge_guidance }}"}</span
+        > The judge guidance saved with each case: the facts to check the answer
+        against, and the correct answer.
       </li>
     {/if}
     {#if SHOW_REFERENCE_DATA_UI}

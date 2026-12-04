@@ -18,8 +18,7 @@ export function get_optimizers(
   const optimizers: Optimizer[] = [
     {
       title: "Refine Prompt",
-      description:
-        "Improve your prompt, manually or using our automatic optimizers.",
+      description: "Improve your prompt, manually or with prompt generators.",
       metrics: {
         [METRIC_IMPACT]: 5,
         [METRIC_COST_EFFICIENCY]: 4,
@@ -77,7 +76,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.tech/docs/tools-and-mcp", "_blank")
+        window.open("https://docs.kiln.app/docs/tools-and-mcp", "_blank")
       },
     },
     {
@@ -89,7 +88,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.tech/docs/agents", "_blank")
+        window.open("https://docs.kiln.app/docs/agents", "_blank")
       },
     },
     {

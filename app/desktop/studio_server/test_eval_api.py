@@ -26,6 +26,7 @@ from kiln_ai.datamodel import (
     TaskRun,
 )
 from kiln_ai.datamodel.basemodel import ID_TYPE
+from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.datamodel_enums import (
     FineTuneStatusType,
     StructuredOutputMode,
@@ -55,11 +56,12 @@ from kiln_ai.datamodel.eval_splits import ItemSource, ResolvedSplit
 from kiln_ai.datamodel.openenv import OpenEnvReset, OpenEnvServer
 from kiln_ai.datamodel.prompt import BasePrompt
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance
-from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties, ToolsRunConfig
 from kiln_ai.datamodel.spec import Spec, SpecStatus
 from kiln_ai.datamodel.spec_properties import DesiredBehaviourProperties, SpecType
 from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.datamodel.task_run import EvalItemSource, Usage
+from kiln_ai.datamodel.tool_id import build_code_tool_id, build_openenv_tool_id
 from kiln_ai.datamodel.usage import MessageUsage
 from kiln_ai.tools.base_tool import ToolCallResult
 from kiln_ai.tools.sandbox_bridge import BridgeResult
@@ -70,9 +72,13 @@ from app.desktop.studio_server.eval_api import (
     CreateEvaluatorRequest,
     UpdateRunConfigRequest,
     _cached_test_split,
+    _split_judge_trace,
+    build_score_key_to_task_requirement_id,
     compute_score_summary,
     connect_evals_api,
+    count_human_evals,
     eval_config_from_id,
+    eval_input_references,
     eval_item_input_text,
     eval_run_task_usage,
     get_all_run_configs,
@@ -178,11 +184,15 @@ class _FakeLlmTool:
         return ToolCallResult(output="a judgement")
 
 
+# A non-default address, so a link built from the default one fails a test.
+APP_ORIGIN = "http://kiln.lan:9000"
+
+
 @pytest.fixture
 def app():
     app = FastAPI()
     connect_custom_errors(app)
-    connect_evals_api(app)
+    connect_evals_api(app, app_origin=APP_ORIGIN)
     return app
 
 
@@ -399,7 +409,7 @@ def test_get_eval_not_found(client, mock_task, mock_task_from_id):
     response = client.get("/api/projects/project1/tasks/task1/evals/non_existent")
 
     assert response.status_code == 404
-    assert response.json()["message"] == "Eval not found. ID: non_existent"
+    assert response.json()["message"].startswith("Eval not found. ID: non_existent.")
 
 
 @pytest.fixture
@@ -1163,7 +1173,11 @@ async def test_create_eval_config_code_eval_untrusted_403(
         )
 
     assert response.status_code == 403
-    assert "not trusted" in response.json()["message"].lower()
+    assert response.json()["message"] == (
+        "Project not trusted to add code evals. Only the user can grant code "
+        "trust, at http://kiln.lan:9000/settings/trust_code/project1 in the Kiln "
+        "app. Confirm with GET /api/projects/project1/add_code_trust, then retry."
+    )
     # Nothing should have been persisted.
     assert len(mock_v2_eval.configs()) == 0
 
@@ -2278,6 +2292,7 @@ async def test_get_eval_run_results_content_part_trace_after_readonly_scan(
     mock_eval_config,
     mock_run_config,
     data_source,
+    model_cache_enabled,
 ):
     """List-valued message content is validated into a lazy iterator by pydantic. A
     readonly runs scan caches that instance, and the results endpoint's bulk trace load
@@ -2357,6 +2372,35 @@ def test_get_eval_run_results_flags_the_judge_trace_without_embedding_it(
     (result,) = response.json()["results"]
     assert result["has_judge_trace"] is has_judge_trace
     assert result["eval_run"]["judge_trace"] is None
+
+
+@pytest.mark.parametrize(
+    ("judge_trace", "has_judge_trace"),
+    [(JUDGE_TRACE, True), ([], False), (None, False)],
+)
+def test_split_judge_trace_reads_no_large_fields(
+    mock_task,
+    mock_eval_config,
+    data_source,
+    judge_trace,
+    has_judge_trace,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    item = _tagged_task_run(mock_task, data_source, "eval_set")
+    saved = _scored(mock_eval_config, dataset_id=item.id, judge_trace=judge_trace)
+    eval_run = EvalRun.load_from_file(saved.path, readonly=True)
+    evict_large_values()
+
+    split = _split_judge_trace(eval_run)
+
+    assert split["has_judge_trace"] is has_judge_trace
+    large_field_restores.assert_not_called()
+    assert split["eval_run"].model_dump() == {
+        **saved.model_dump(),
+        "judge_trace": None,
+    }
 
 
 class TestGetEvalRunJudgeTrace:
@@ -7112,7 +7156,12 @@ class TestTestV2Eval:
         body = response.json()
         assert body["scores"] == {}
         assert body["skipped_reason"] == "code_eval_not_trusted"
-        assert body["skipped_detail"] == "Project not trusted for code eval execution."
+        assert body["skipped_detail"] == (
+            "Project not trusted for code eval execution. Only the user can grant "
+            "code trust, at http://kiln.lan:9000/settings/trust_code/project1 in "
+            "the Kiln app. Confirm with GET /api/projects/project1/add_code_trust, "
+            "then retry."
+        )
 
     def test_code_eval_trusted_execution(self, client, mock_v2_eval):
         payload = {
@@ -9753,3 +9802,446 @@ def test_run_config_eval_scores_counts_a_run_missing_a_score_as_incomplete(
     assert result.results["score1"] is not None
     assert result.results["score1"].mean_score == 4.0
     assert result.results["overall_rating"] is None
+
+
+class TestRunComparisonOpenEnvFit:
+    """A grounded eval's cases run in its OpenEnv server, or against a run config's own
+    tools when it has no OpenEnv tools. A hand-picked run config on another server is
+    refused, and Run All leaves such run configs out and says so in the stream."""
+
+    URL = "/api/projects/project1/tasks/task1/evals/eval_v2/eval_config/v2_config/run_comparison"
+
+    @pytest.fixture
+    def task(self, tmp_path):
+        # Nested like a real project: the runner finds the OpenEnv server through the
+        # task's project on disk.
+        project = Project(
+            id="project1", name="proj", path=tmp_path / "proj" / "project.kiln"
+        )
+        project.path.parent.mkdir(parents=True)
+        project.save_to_file()
+        task = Task(id="task1", name="task", instruction="answer", parent=project)
+        task.save_to_file()
+        with patch(
+            "app.desktop.studio_server.eval_api.task_from_id", return_value=task
+        ):
+            yield task
+
+    @pytest.fixture
+    def openenv_server(self, task):
+        server = OpenEnvServer(
+            name="World", parent=task.parent_project(), url="http://127.0.0.1:1"
+        )
+        server.save_to_file()
+        return server
+
+    def _eval(self, task, openenv_server_id) -> Eval:
+        eval = Eval(
+            id="eval_v2",
+            name="V2 Test Eval",
+            output_scores=[
+                EvalOutputScore(
+                    name="accuracy",
+                    instruction="Is the answer accurate?",
+                    type=TaskOutputRatingType.pass_fail,
+                ),
+            ],
+            splits={"test": EvalInputSplit(filter_id="tag::v2_eval_set")},
+            evaluation_data_type=None,
+            openenv_server_id=openenv_server_id,
+            parent=task,
+        )
+        eval.save_to_file()
+        EvalConfig(
+            id="v2_config",
+            name="V2 Judge",
+            config_type=EvalConfigType.v2,
+            properties={"type": "exact_match", "expected_value": "hello"},
+            parent=eval,
+        ).save_to_file()
+        return eval
+
+    @pytest.fixture
+    def grounded_eval(self, task, openenv_server):
+        return self._eval(task, openenv_server.id)
+
+    @pytest.fixture
+    def grounded_input(self, task, openenv_server):
+        return _tagged_eval_input(
+            task,
+            "v2_eval_set",
+            openenv_reset=OpenEnvReset(openenv_server_id=openenv_server.id),
+        )
+
+    def _run_config(self, task, id: str, tool_ids: list[str]) -> TaskRunConfig:
+        run_config = TaskRunConfig(
+            parent=task,
+            id=id,
+            name=f"{id} name",
+            run_config_properties=KilnAgentRunConfigProperties(
+                model_name="gpt-4",
+                model_provider_name=ModelProviderName.openai,
+                prompt_id="simple_prompt_builder",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                tools_config=ToolsRunConfig(tools=tool_ids),
+            ),
+        )
+        run_config.save_to_file()
+        return run_config
+
+    @staticmethod
+    def _frames(response) -> list[dict]:
+        return [
+            json.loads(line.removeprefix("data: "))
+            for line in response.iter_lines()
+            if line and line != "data: complete"
+        ]
+
+    def test_run_all_leaves_out_inputs_without_a_starting_point(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        # Added through Synthetic Data or the API: no starting point in the server.
+        ungrounded = _tagged_eval_input(task, "v2_eval_set")
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        self._run_config(task, "plain", [])
+        selected: list[set | None] = []
+
+        async def one_progress(runner):
+            selected.append(runner.item_ids)
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", new=one_progress):
+            response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 200, response.text
+        (frame,) = self._frames(response)
+        assert frame["skipped_item_ids"] == [ungrounded.id]
+        # Every run config scores the same items: the grounded one.
+        assert selected == [{grounded_input.id}]
+
+    def test_refuses_a_run_when_no_input_has_a_starting_point(
+        self, client, task, openenv_server, grounded_eval
+    ):
+        _tagged_eval_input(task, "v2_eval_set")
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+
+        response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 400
+        assert (
+            "None of this eval's items have a starting point"
+            in (response.json()["message"])
+        )
+
+    def test_runs_a_hand_picked_run_config_without_openenv_tools(
+        self, client, task, grounded_eval, grounded_input
+    ):
+        self._run_config(task, "plain", [])
+
+        async def one_progress():
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", return_value=one_progress()):
+            response = client.get(self.URL, params={"run_config_ids": ["plain"]})
+
+        assert response.status_code == 200
+        (frame,) = self._frames(response)
+        assert frame == {"progress": 1, "total": 1, "errors": 0}
+
+    def test_refuses_a_hand_picked_run_config_with_another_servers_tools(
+        self, client, task, grounded_eval, grounded_input
+    ):
+        self._run_config(
+            task, "foreign", [build_openenv_tool_id("other", "append_note")]
+        )
+
+        response = client.get(self.URL, params={"run_config_ids": ["foreign"]})
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'foreign name' uses tools from another OpenEnv server."
+        )
+
+    def test_refuses_a_hand_picked_run_config_reaching_another_server_through_a_code_tool(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        code_tool = CodeTool(
+            name="wrapper",
+            tool_function_name="wrapper",
+            tool_description="d",
+            parameters_schema={"type": "object", "properties": {}},
+            code="def run() -> str:\n    return 'ok'\n",
+            tool_allowlist=[build_openenv_tool_id("other", "append_note")],
+            parent=task.parent_project(),
+        )
+        code_tool.save_to_file()
+        self._run_config(task, "wrapped", [build_code_tool_id(code_tool.id)])
+
+        response = client.get(self.URL, params={"run_config_ids": ["wrapped"]})
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'wrapped name' uses tools from another OpenEnv server."
+        )
+
+    def test_refuses_hand_picked_run_configs_naming_only_the_misfits(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        self._run_config(
+            task, "foreign", [build_openenv_tool_id("other", "append_note")]
+        )
+
+        with patch("app.desktop.studio_server.eval_api.EvalRunner") as runner_class:
+            response = client.get(
+                self.URL, params={"run_config_ids": ["fits", "foreign"]}
+            )
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "This eval's cases run in OpenEnv server 'World'; run config "
+            "'foreign name' uses tools from another OpenEnv server."
+        )
+        runner_class.assert_not_called()
+
+    def test_run_all_skips_run_configs_on_another_server(
+        self,
+        client,
+        task,
+        openenv_server,
+        grounded_eval,
+        grounded_input,
+    ):
+        fits = self._run_config(
+            task,
+            "fits",
+            [build_openenv_tool_id(openenv_server.id, "append_note")],
+        )
+        plain = self._run_config(task, "plain", [])
+        self._run_config(
+            task, "foreign", [build_openenv_tool_id("other", "append_note")]
+        )
+
+        async def one_progress():
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", return_value=one_progress()):
+            with patch(
+                "app.desktop.studio_server.eval_api.EvalRunner",
+                wraps=EvalRunner,
+            ) as runner_class:
+                response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 200
+        run_configs = runner_class.call_args.kwargs["run_configs"]
+        # A run config with no OpenEnv tools runs; only the other server's is left out.
+        assert sorted(rc.id for rc in run_configs) == sorted([fits.id, plain.id])
+        (frame,) = self._frames(response)
+        assert frame["skipped_run_configs"] == [
+            {
+                "id": "foreign",
+                "name": "foreign name",
+                "reason": "This eval's cases run in OpenEnv server 'World'; "
+                "run config 'foreign name' uses tools from another OpenEnv server.",
+            }
+        ]
+
+    def test_run_all_skips_a_run_config_reaching_another_server_through_a_code_tool(
+        self, client, task, openenv_server, grounded_eval, grounded_input
+    ):
+        fits = self._run_config(
+            task, "fits", [build_openenv_tool_id(openenv_server.id, "append_note")]
+        )
+        code_tool = CodeTool(
+            name="wrapper",
+            tool_function_name="wrapper",
+            tool_description="d",
+            parameters_schema={"type": "object", "properties": {}},
+            code="def run() -> str:\n    return 'ok'\n",
+            tool_allowlist=[build_openenv_tool_id("other", "append_note")],
+            parent=task.parent_project(),
+        )
+        code_tool.save_to_file()
+        self._run_config(task, "wrapped", [build_code_tool_id(code_tool.id)])
+
+        async def one_progress():
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", return_value=one_progress()):
+            with patch(
+                "app.desktop.studio_server.eval_api.EvalRunner",
+                wraps=EvalRunner,
+            ) as runner_class:
+                response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 200
+        run_configs = runner_class.call_args.kwargs["run_configs"]
+        assert [rc.id for rc in run_configs] == [fits.id]
+        (frame,) = self._frames(response)
+        assert [s["id"] for s in frame["skipped_run_configs"]] == ["wrapped"]
+
+    def test_run_all_refuses_when_no_run_config_fits(
+        self, client, task, grounded_eval, grounded_input
+    ):
+        self._run_config(
+            task, "foreign", [build_openenv_tool_id("other", "append_note")]
+        )
+
+        response = client.get(self.URL, params={"all_run_configs": True})
+
+        assert response.status_code == 400
+        assert response.json()["message"] == (
+            "No run config can run this eval's cases. This eval's cases run in OpenEnv "
+            "server 'World'; run config 'foreign name' uses tools from another OpenEnv "
+            "server."
+        )
+
+    def test_an_ungrounded_eval_runs_every_run_config_without_skips(
+        self, client, task, openenv_server
+    ):
+        self._eval(task, None)
+        _tagged_eval_input(
+            task,
+            "v2_eval_set",
+            openenv_reset=OpenEnvReset(openenv_server_id=openenv_server.id),
+        )
+        self._run_config(task, "plain", [])
+
+        async def one_progress():
+            yield Mock(complete=1, total=1, errors=0)
+
+        with patch.object(EvalRunner, "run", return_value=one_progress()):
+            response = client.get(self.URL, params={"run_config_ids": ["plain"]})
+
+        assert response.status_code == 200
+        (frame,) = self._frames(response)
+        assert frame == {"progress": 1, "total": 1, "errors": 0}
+
+
+def test_score_summaries_read_no_large_fields(
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    data_source,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    """Score pages aggregate every eval run and scored trace of a task, so none of them
+    may re-read an evicted record's file."""
+    run_configs, item_ids = _two_run_configs_with_scores(
+        mock_task, mock_eval, mock_eval_config, data_source
+    )
+    pointer_item = _tagged_task_run(mock_task, data_source, "golden")
+    trace = TaskRun(
+        parent=mock_task,
+        input="trace input " * 20,
+        input_source=data_source,
+        output=TaskOutput(output="trace output " * 20),
+        trace=[
+            {"role": "user", "content": "trace input"},
+            {"role": "assistant", "content": "trace output"},
+        ],
+        usage=Usage(input_tokens=30, cost=0.03),
+        eval_source=EvalItemSource(source_type="task_run", source_id=pointer_item.id),
+    )
+    trace.save_to_file()
+    EvalRun(
+        task_run_config_id="rc_a",
+        scores={"score1": 5.0, "overall_rating": 5.0},
+        dataset_id=pointer_item.id,
+        scored_run_id=trace.id,
+        judge_trace=JUDGE_TRACE,
+        parent=mock_eval_config,
+    ).save_to_file()
+    split = stub_split(item_ids | {pointer_item.id})
+
+    def summaries() -> list[object]:
+        with patch_resolve_split(test=split):
+            return [
+                compute_score_summary(mock_eval, mock_eval_config, run_configs, split),
+                run_config_eval_scores(mock_task, ["rc_a", "rc_b"]),
+                eval_input_references(mock_task, "eval_input_1"),
+                count_human_evals(
+                    list(mock_task.runs(readonly=True)),
+                    mock_eval,
+                    build_score_key_to_task_requirement_id(mock_task),
+                ),
+            ]
+
+    model_cache_enabled.set_enabled(False)
+    cache_off = summaries()
+    model_cache_enabled.set_enabled(True)
+    list(mock_eval_config.runs(readonly=True))
+    list(mock_task.runs(readonly=True, include_eval_generated=True))
+    evict_large_values()
+
+    assert summaries() == cache_off
+    large_field_restores.assert_not_called()
+    legacy = next(
+        run for run in mock_eval_config.runs(readonly=True) if run.input is not None
+    )
+    assert legacy.input.startswith("input ")
+    assert large_field_restores.call_count == 1
+
+
+def test_eval_configs_score_summary_reads_no_large_fields(
+    client,
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    data_source,
+    model_cache_enabled,
+    evict_large_values,
+    large_field_restores,
+):
+    """The judge comparison page aggregates every golden item and eval run of a task,
+    so it must not re-read an evicted record's file."""
+    for human_rating in [2.0, 5.0]:
+        item = TaskRun(
+            parent=mock_task,
+            input="golden input " * 20,
+            input_source=data_source,
+            output=TaskOutput(
+                output="golden output " * 20,
+                rating=TaskOutputRating(value=human_rating),
+            ),
+            tags=["golden"],
+        )
+        item.save_to_file()
+        EvalRun(
+            eval_config_eval=True,
+            task_run_config_id=None,
+            scores={"score1": 3.0, "overall_rating": 4.0},
+            input="scored input " * 20,
+            output="scored output " * 20,
+            dataset_id=item.id,
+            parent=mock_eval_config,
+        ).save_to_file()
+
+    def fetch() -> dict:
+        response = client.get(
+            "/api/projects/project1/tasks/task1/evals/eval1/eval_configs_score_summary"
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    model_cache_enabled.set_enabled(False)
+    cache_off = fetch()
+    model_cache_enabled.set_enabled(True)
+    list(mock_task.runs(readonly=True))
+    list(mock_eval_config.runs(readonly=True))
+    evict_large_values()
+
+    assert cache_off["dataset_size"] == 2
+    assert fetch() == cache_off
+    large_field_restores.assert_not_called()

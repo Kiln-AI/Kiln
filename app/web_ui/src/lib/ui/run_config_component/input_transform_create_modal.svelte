@@ -53,7 +53,7 @@
   title="Input Transform"
   subtitle="Add a jinja template to transform input"
   sub_subtitle="Learn more about input templates"
-  sub_subtitle_link="https://docs.kiln.tech/docs/input-templates-and-feature-engineering"
+  sub_subtitle_link="https://docs.kiln.app/docs/input-templates-and-feature-engineering"
 >
   <FormContainer
     submit_label="Create"

@@ -18,6 +18,8 @@ OPENAI_RESPONSES_TOOL_MODELS = [
     ModelName.gpt_6_luna,
     ModelName.gpt_6_1_sol,
     ModelName.gpt_6_1_terra,
+    ModelName.gpt_6_2_astra,
+    ModelName.gpt_6_2_sol,
 ]
 
 

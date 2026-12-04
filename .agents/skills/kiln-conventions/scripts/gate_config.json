@@ -39,11 +39,12 @@
   },
   "env_access_allowed": [
     "libs/core/kiln_ai/utils/config.py",
-    "app/desktop/desktop.py",
+    "app/desktop/desktop_main.py",
     "app/desktop/dev_server.py",
     "app/desktop/dev_app.py",
     "app/desktop/dev_env.py",
     "app/desktop/log_config.py",
+    "app/desktop/skill_api_reference.py",
     ".agents/**"
   ],
   "module_level_call_ignore": ["\\.include_router\\(", "\\.add_typer\\("],

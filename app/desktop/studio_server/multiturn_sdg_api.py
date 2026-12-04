@@ -103,11 +103,14 @@ SU_CALLS_IN_FLIGHT = 4
 SyntheticUserCaseDict = dict[str, Any]
 _CASE_DICT_DESCRIPTION = (
     "A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, "
-    "scenario_index?: int | null}. The synthetic_user_info value is an "
-    "XML-tagged blob: "
+    "scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, "
+    "reset_kwargs: object} | null, judge_guidance?: str | null}. The "
+    "synthetic_user_info value is an XML-tagged blob: "
     "<persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. "
     "Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps "
-    "the case back to its plan prompt."
+    "the case back to its plan prompt. A case grounded in an OpenEnv server "
+    "carries openenv_reset, the episode every turn runs in, and judge_guidance, "
+    "its answer key as markdown; generated cases have neither."
 )
 
 
@@ -323,7 +326,17 @@ def _event_to_payload(event: BatchEvent) -> dict:
         # New dataclass added without registering it — fail loud rather
         # than silently swallowing.
         raise RuntimeError(f"Unregistered BatchEvent type: {type(event).__name__}")
-    return {"event": name, **dataclasses.asdict(event)}
+    # The events hold no nested dataclasses, so their fields go on the frame as they
+    # are. The episode is left off: its final state can be large, and it is already
+    # saved on the leaf run.
+    return {
+        "event": name,
+        **{
+            field.name: getattr(event, field.name)
+            for field in dataclasses.fields(event)
+            if field.name != "openenv_episode"
+        },
+    }
 
 
 def _jsonable(obj: Any) -> Any:
@@ -418,6 +431,8 @@ def connect_multiturn_sdg_api(app: FastAPI) -> None:
         ],
         input: GenerateCasesApiInput,
     ) -> GenerateCasesApiOutput:
+        """Generate synthetic-user cases (persona, goal, first message) for a multi-turn
+        task (needs Kiln Pro). Saves nothing."""
         task = task_from_id(project_id, task_id)
         guard_multiturn(task)
 
@@ -499,6 +514,9 @@ def connect_multiturn_sdg_api(app: FastAPI) -> None:
         ],
         input: RunCasesBatchApiInput,
     ) -> StreamingResponse:
+        """Run one synthetic-user conversation with the task per case, saving the runs.
+
+        Streams progress as events."""
         # Guard + decode happen before the stream opens so the client sees
         # a clean 400 / 422 rather than a half-open text/event-stream on
         # bad input.
