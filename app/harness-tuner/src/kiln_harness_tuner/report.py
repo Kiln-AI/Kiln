@@ -997,7 +997,7 @@ def render_missing_evals_appendix(status: RunStatus) -> str:
     lines = [
         MISSING_EVALS_APPENDIX_HEADING,
         "",
-        "No eval measures these issues, so the loop cannot work on them.",
+        "These open issues have no eval linked to them.",
         "",
     ]
     for issue_id, overview in rows:
@@ -1012,10 +1012,9 @@ def render_missing_evals_appendix(status: RunStatus) -> str:
         lines.append(line)
     lines += [
         "",
-        "Eval building is experimental and off by default in this release, so"
-        " the loop builds no eval itself. To measure an issue, create an eval"
-        " for it in the Kiln app, then run the tuner again. The Kiln docs say"
-        f" how: [Evals]({KILN_EVALS_DOCS_URL}).",
+        "The tuner uses the task's existing evals. To measure an issue directly,"
+        " identify an existing eval that covers it or add one in Kiln,"
+        f" then run the tuner again. [Kiln eval guide]({KILN_EVALS_DOCS_URL}).",
     ]
     return "\n".join(lines) + "\n"
 

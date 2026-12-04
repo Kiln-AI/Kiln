@@ -381,7 +381,7 @@ class RunModel:
             count(self.train_items),
             Span(" · held out ", "muted"),
             count(self.heldout_items),
-            Span(f" (val and test) · {words.TEST_NEVER_READ}", "muted"),
+            Span(f" (val and test) · {words.TEST_SCORES}", "muted"),
         )
         return GoalView(words.goal_rows(self.objective, evals), data)
 

@@ -939,8 +939,9 @@ from.
 the same task re-orients from it, which is why a crashed run costs spend but
 not knowledge.
 
-**The loop never reads test.** Whatever number you ship on is one the loop
-never optimized against, and you take it yourself.
+**Measure the test score before you ship.** Setup checks which items belong
+to each split so it can detect overlap. The tuner uses train and validation
+scores to select changes. Run the test evals on the configuration you choose.
 
 ## Next
 

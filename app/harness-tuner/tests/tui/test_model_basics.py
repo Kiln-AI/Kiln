@@ -110,12 +110,12 @@ def test_the_goal_follows_the_objective(objective, rows):
 def test_the_goal_data_line():
     run = Run().standard_start()
     assert plain(run.model.goal().data) == (
-        "train – · held out – (val and test) · test never read"
+        "train – · held out – (val and test) · you score test"
     )
     run.emit("train_set", line="", items=312)
     run.emit("quarantine", line="", heldout_items=208)
     assert plain(run.model.goal().data) == (
-        "train 312 · held out 208 (val and test) · test never read"
+        "train 312 · held out 208 (val and test) · you score test"
     )
 
 

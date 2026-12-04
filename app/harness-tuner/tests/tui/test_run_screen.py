@@ -92,7 +92,7 @@ async def test_goal_shows_the_three_roles_and_the_data_line(objective, rows):
         assert text(goal.body).split("\n") == rows
         assert text(goal.query_one(".goal-data > .label", Static)) == "  data      "
         assert text(goal.data) == (
-            "train 312 · held out 208 (val and test) · test never read"
+            "train 312 · held out 208 (val and test) · you score test"
         )
         # At the design size the data line fits on one row, so the Goal is
         # as tall as Time & spend.

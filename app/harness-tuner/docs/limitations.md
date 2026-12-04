@@ -78,9 +78,10 @@ shows less of an arm's effect, and an arm can stop early because of them.
 The record is one agent's reading of the traces, not a measurement: read
 the traces that it names before you act on it.
 
-**The loop never reads test.** That is deliberate — it is how the number you
-ship on stays one the loop did not optimize against — but it means the loop
-cannot tell you that number. You take it yourself, outside the loop.
+**You measure test scores after tuning.** During setup the tuner reads split
+membership to detect overlaps between training and held-out items. It uses
+train and validation measurements to select changes. Run the test evals
+yourself to get an independent score for the configuration you plan to ship.
 
 ## Measurement
 

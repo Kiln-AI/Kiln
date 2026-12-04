@@ -130,7 +130,7 @@ def goal_rows(objective: str, evals: int | None) -> tuple[GoalRow, ...]:
     )
 
 
-TEST_NEVER_READ = "test never read"
+TEST_SCORES = "you score test"
 UNKNOWN = "–"
 TIME_LABEL = "Time"
 SPEND_LABEL = "Spend"

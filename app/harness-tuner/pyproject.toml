@@ -1,7 +1,7 @@
 [project]
 name = "kiln-harness-tuner"
 dynamic = ["version"]
-description = "Automatically tune an AI agent's harness (prompt, model, tools, skills), measured by your evals and confirmed on held-out data."
+description = "Tune an AI agent's prompt, model, tools and skills with training and validation measurements from your evals."
 readme = "README.md"
 authors = [{ name = "Kiln AI" }]
 keywords = ["kiln", "llm", "evals", "prompt-optimization", "agents"]

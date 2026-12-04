@@ -254,9 +254,11 @@ def build_parser() -> _Parser:
             "\n"
             "Automatically improves an AI agent by tuning its harness: the prompt,\n"
             "model, tools, skills and settings around it. Agents propose and build\n"
-            "each change, and your evals measure it. A change becomes the new\n"
-            "baseline only when held-out data confirms it, and the test set is\n"
-            "never read, so your test score stays a true measure."
+            "each change, and your evals measure it. The tuner checks candidates\n"
+            "on validation data before promotion. For quality, a reviewer can\n"
+            "accept a measured training fix when its validation gain is\n"
+            "inconclusive and the validation checks show no decline.\n"
+            "Test scores are reserved for your own evaluation."
         ),
         # Keep the title on its own line and the description as wrapped above.
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -446,10 +448,9 @@ def build_parser() -> _Parser:
         type=_positive_int,
         default=None,
         metavar="N",
-        help="a hard turn cap for each agent session, at least 1 (default: no"
-        " cap; the per-role time limits stop a session that does not end)."
-        " No effect under codex exec; under opencode run it is the build"
-        " agent's steps cap",
+        help="limit each Claude Code session to N turns or each OpenCode session"
+        " to N steps. N must be at least 1 (default: no cap). Codex ignores this"
+        " option. Each role also has a time limit",
     )
     parser.add_argument(
         "--objective",

@@ -4,10 +4,12 @@ Kiln’s root `AGENTS.md` also applies.
 
 Automatically improves an AI agent by tuning its harness: the prompt, model,
 tools, skills and settings around it. Agents propose and build each change,
-and your evals measure it. A change becomes the new baseline only when
-held-out data confirms it: better, or, for a technique that the knowledge
-says to keep, not worse on any eval, on cost or on latency. The tuner leaves test scoring to the owner. Kiln checks split membership across
-evals before serving examples to a tuning role.
+and your evals measure it. The gate checks the active evals on validation
+data before promoting a change. A quality reviewer can accept a measured
+training fix with an inconclusive validation gain if the checks show no
+decline. A technique marked `Keep it.` can qualify on a validation tie if
+it holds quality, cost and latency. Setup checks split membership for
+overlap. The owner measures test scores outside the tuning run.
 
 In the code, the agent is a Kiln task and its harness is the task's run
 config. Every agent in the loop is an agent-CLI session (`claude -p` by

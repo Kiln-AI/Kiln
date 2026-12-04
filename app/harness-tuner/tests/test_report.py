@@ -588,16 +588,15 @@ def test_missing_evals_section_lists_each_issue_with_its_overview():
     assert render_missing_evals_appendix(status).splitlines() == [
         MISSING_EVALS_APPENDIX_HEADING,
         "",
-        "No eval measures these issues, so the loop cannot work on them.",
+        "These open issues have no eval linked to them.",
         "",
         "- `issue_2`: issue: tone is harsh — code dropped its planned eval build"
         " (`w1-2` in wave 1, `w2-1` in wave 2)",
         "- `issue_5`: issue: a new one",
         "",
-        "Eval building is experimental and off by default in this release, so"
-        " the loop builds no eval itself. To measure an issue, create an eval for"
-        " it in the Kiln app, then run the tuner again. The Kiln docs say how:"
-        f" [Evals]({KILN_EVALS_DOCS_URL}).",
+        "The tuner uses the task's existing evals. To measure an issue directly,"
+        " identify an existing eval that covers it or add one in Kiln,"
+        f" then run the tuner again. [Kiln eval guide]({KILN_EVALS_DOCS_URL}).",
     ]
 
 

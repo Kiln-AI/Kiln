@@ -11,10 +11,9 @@ description: The report structure and evidence expected by the report-writing jo
 **Guidance:** <verbatim kickoff guidance>
 **Exit:** <exit_reason, in words> · **Spend:** $<spend_total_usd> · **Waves:** <n>
 
-> Numbers in this report are **loop-internal** — train-side attribution
-> evidence or val-grade selection measurements, labeled per section. The
-> human-facing truth is the test split, which the task owner measures —
-> this loop never reads test.
+> This report labels training evidence and validation measurements by split.
+> Setup checks split membership for overlap. The task owner measures test
+> scores independently after tuning.
 
 ## Setup
 <only when `run_status.setup` says something happened or

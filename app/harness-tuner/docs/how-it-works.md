@@ -18,13 +18,13 @@ task, and its harness is the task's run config. You give the loop:
 - an **objective**: what "better" means;
 - **limits**: money and time.
 
-The loop then proposes changes, measures them and replaces the baseline only
-when held-out data confirms that a change is better.
-
-Agent sessions (`claude -p` by default) do the thinking and the building. Code
-does all the measurement and makes every decision about a result. An agent
-never reads a number that it could change, and it never decides a promotion
-alone.
+Agent sessions (`claude -p` by default) propose and build changes. The
+tuner measures them on train and checks candidates on validation data
+before replacing the baseline. For quality, a reviewer can accept a
+measured training fix when its validation gain is inconclusive and the
+validation checks show no decline. A technique marked `Keep it.` can
+qualify on a validation tie if it holds quality, cost and latency.
+The [objective rules](objectives.md) describe the checks for each goal.
 
 ## The inputs
 
