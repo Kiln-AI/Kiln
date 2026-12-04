@@ -1,6 +1,6 @@
 [project]
 name = "kiln-root"
-version = "1.2.1"
+version = "1.3.0"
 description = "uv workspace project for Kiln AI. See kiln-ai package on pypi for our library (libs/core)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -91,6 +91,7 @@ markers = [
     "prerelease: marks tests as part of the curated pre-release smoke set (a small subset of paid tests). Run with '--runprerelease' option, which also implicitly enables paid for those tests.",
     "slow: marks tests as slow. Not run by default, run with '--runslow' option.",
     "ollama: marks tests as requiring ollama server. Not run by default, run with '--ollama' option.",
+    "windows_ci: marks tests that also run on Windows, in the windows-ci-tests CI job. Mostly file path, file encoding and line ending tests.",
 ]
 # pydantic deprecation warnings come from dependencies (not our code).
 # The benchmark fixture "not used at all" warning is a false-positive from pytest-benchmark.

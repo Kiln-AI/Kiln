@@ -60,12 +60,20 @@ def run_dev_server_main():
 
 
 @pytest.fixture
-def env_when_app_built():
-    """Stubs out make_app, and captures the environment dev_app.py imports it in.
+def dev_app_startup_calls() -> list[str]:
+    """The order in which importing dev_app.py set up certs and looked up make_app."""
+    return []
+
+
+@pytest.fixture
+def env_when_app_built(dev_app_startup_calls):
+    """Stubs out make_app and setup_certs, and captures the environment dev_app.py
+    imports make_app in.
 
     The stub snapshots the environment when dev_app.py looks `make_app` up — at its
     import statement, not at the call — so a `set_dev_env_vars()` that drifted below
     that import fails this too, which is the whole reason for the file's noqa.
+    setup_certs is stubbed because the real one patches `ssl` for the whole worker.
     """
     captured_env = {}
 
@@ -74,6 +82,7 @@ def env_when_app_built():
             if name != "make_app":
                 raise AttributeError(name)
             captured_env.update(os.environ)
+            dev_app_startup_calls.append("make_app")
             return lambda **kwargs: MagicMock(name="fastapi_app", **kwargs)
 
     desktop_package = sys.modules["app.desktop"]
@@ -91,6 +100,10 @@ def env_when_app_built():
             },
         ),
         patch.dict(os.environ),
+        patch(
+            "app.desktop.studio_server.setup_certs.setup_certs",
+            side_effect=lambda: dev_app_startup_calls.append("setup_certs"),
+        ),
     ):
         sys.modules.pop("app.desktop.dev_app", None)
         for env_var in DEV_ENV_VARS:
@@ -199,6 +212,14 @@ def test_dev_app_sets_dev_env_vars_before_importing_the_app(env_when_app_built):
         DEV_ENV_VARS, "true"
     )
     assert dev_app_module.dev_app is not None
+
+
+def test_dev_app_sets_up_certs_before_importing_the_app(
+    env_when_app_built, dev_app_startup_calls
+):
+    importlib.import_module("app.desktop.dev_app")
+
+    assert dev_app_startup_calls == ["setup_certs", "make_app"]
 
 
 def test_dev_app_tells_the_app_where_vite_serves_the_ui(env_when_app_built):

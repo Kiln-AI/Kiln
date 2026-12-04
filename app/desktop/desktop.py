@@ -12,6 +12,10 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     multiprocessing.set_start_method("spawn", force=True)
 
+    from app.desktop.studio_server.setup_certs import setup_certs
+
+    setup_certs()
+
     if sys.argv[1:2] == ["harness-tuner"]:
         from kiln_harness_tuner.launch import main as tuner_main
 

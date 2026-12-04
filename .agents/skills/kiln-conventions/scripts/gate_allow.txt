@@ -25,3 +25,7 @@ env-access:^app/harness-tuner/tests/tui/ptyharness\.py\tchild_env = \{k: v for k
 # A display address or SSH endpoint is a string whose presence selects a terminal capability.
 bool-env:^app/harness-tuner/src/kiln_harness_tuner/tui/opener\.py\treturn bool\(os\.environ\.get\("DISPLAY"\) or os\.environ\.get\("WAYLAND_DISPLAY"\)\)$
 bool-env:^app/harness-tuner/src/kiln_harness_tuner/tui/opener\.py\treturn bool\(os\.environ\.get\("SSH_CONNECTION"\) or os\.environ\.get\("SSH_TTY"\)\)$
+
+# SSL_CERT_FILE is OpenSSL's process-wide CA setting, not app config. setup_certs is
+# process bootstrap that only the desktop entry points call, and it keeps a user's own value.
+env-access:^app/desktop/studio_server/setup_certs\.py\t.*"SSL_CERT_FILE"

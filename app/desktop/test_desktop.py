@@ -460,20 +460,31 @@ def test_entry_script_runs_main_after_freeze_support():
             side_effect=lambda *args, **kwargs: calls.append("set_start_method"),
         ) as mock_set_start_method,
         patch(
+            "app.desktop.studio_server.setup_certs.setup_certs",
+            side_effect=lambda: calls.append("setup_certs"),
+        ),
+        patch(
             "app.desktop.desktop_main.main", side_effect=lambda: calls.append("main")
         ),
     ):
         runpy.run_path(str(ENTRY_SCRIPT), run_name="__main__")
 
-    assert calls == ["freeze_support", "set_start_method", "main"]
+    assert calls == ["freeze_support", "set_start_method", "setup_certs", "main"]
     mock_set_start_method.assert_called_once_with("spawn", force=True)
 
 
 def test_entry_script_runs_tuner_without_gui_and_preserves_arguments():
+    def run_after_certs(argv):
+        setup_certs.assert_called_once_with()
+        return 7
+
     with (
         patch.object(sys, "argv", ["Kiln", "harness-tuner", "--guidance", "two words"]),
         patch("multiprocessing.set_start_method"),
-        patch("kiln_harness_tuner.launch.main", return_value=7) as run_tuner,
+        patch("app.desktop.studio_server.setup_certs.setup_certs") as setup_certs,
+        patch(
+            "kiln_harness_tuner.launch.main", side_effect=run_after_certs
+        ) as run_tuner,
         patch("app.desktop.desktop_main.main") as run_gui,
         pytest.raises(SystemExit) as exit_info,
     ):

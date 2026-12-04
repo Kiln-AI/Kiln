@@ -146,7 +146,7 @@ start_check "ty check"           uv run ty check
 
 # Misspelling check
 if command -v misspell >/dev/null 2>&1; then
-    start_check "misspell" bash -c 'find . -type f -not -path "*/node_modules/*" -not -path "*/\.*" -not -path "*/dist/*" -not -path "*/desktop/build/*" -not -path "*/app/web_ui/build/*" -not -path "./app/harness-tuner/examples/moderation/posts.jsonl" -not -path "./app/harness-tuner/src/kiln_harness_tuner/demo_project/*/eval_inputs/*/eval_input.kiln" -print0 | xargs -0 misspell -error'
+    start_check "misspell" bash -c 'find . -type f -not -path "*/node_modules/*" -not -path "*/\.*" -not -path "*/dist/*" -not -path "*/desktop/build/*" -not -path "*/app/web_ui/build/*" -not -path "./app/harness-tuner/examples/moderation/posts.jsonl" -not -path "./app/harness-tuner/src/kiln_harness_tuner/demo_project/*/eval_inputs/*/eval_input.kiln" -not -path "./test_output/*" -print0 | xargs -0 misspell -error'
 else
     echo -e "\033[33mWarning: misspell not found, skipping. Install: https://github.com/golangci/misspell\033[0m"
 fi
