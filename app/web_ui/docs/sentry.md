@@ -67,7 +67,8 @@ The token lives in the GitHub repo secret `SENTRY_AUTH_TOKEN`.
 1. Any push to `main` triggers `build_desktop.yml`.
 2. Source maps upload under `kiln-studio-web@<full-sha>`, environment
    `staging`. Useful for catching dogfooding errors before release.
-3. `workflow_dispatch` (manual run) behaves the same as a `main` push.
+3. A `workflow_dispatch` (manual run) of `build_desktop.yml` or
+   `windows_release_build.yml` behaves the same as a `main` push.
 
 ### Dev server
 
