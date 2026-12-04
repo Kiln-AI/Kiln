@@ -120,8 +120,9 @@ and they write in the state folder only:
 10. **The baseline measurement** (`prepare_baseline`). Where the
    baseline's stored train rows do not cover an active eval's train split
    (`--coverage-floor`), code measures it on the full split; under the speed
-   objective it also times the baseline judge-free on the fixed speed
-   sample. On a multi-turn task, or a task with an OpenEnv server
+   objective it also times the baseline judge-free on the speed
+   sample from the active evals pinned at setup. A change in eligible train
+   items refreshes the cached baseline when it changes that sample. On a multi-turn task, or a task with an OpenEnv server
    ([your-own-task.md](your-own-task.md) section 1.6), each timing drive is
    a one-item eval job (section 16, **Drives through eval jobs**). Both
    objectives: the planner needs the eval sizes, and the first
@@ -550,7 +551,7 @@ REST reads and one `setup_ok` event.
 2. **The eval ↔ issue sync.** The eval is the parent; the issue memory is a
    derived child bound by an `eval_<eval_id>` tag. Unbound active evals are
    seeded, bound ones are refreshed when their source fingerprint has changed,
-   orphans are flagged and never deleted.
+   orphans are flagged and never deleted. Setup pins each active eval and its default judge for this run. A new eval joins on the next run. If a pinned eval disappears or its judge changes, the gate defers promotion.
 3. **The description agent.** One small `describe_eval` session per new or
    drifted eval, in parallel, bounded. A one-time cost per eval.
 4. **The split readiness audit.** Every active eval must carry a train filter
@@ -798,9 +799,15 @@ a leak:
 3. **The start-up split check** (section 12): the held-out item ids and the
    train set are decided before the first dispatch. Stored results on val and
    test items stay in the project, behind fences 1 and 2.
-4. **The analyzer's own check:** every train read is checked against the
-   held-out item ids; a train read that returns one raises
-   `HeldOutLeakError`, and the rows never reach an agent.
+4. **The analyzer's own check.** Each queue and stored train read uses items
+   that belong to the eval both at startup and at measurement time. The
+   analyst checks the same source-qualified membership when it receives the
+   evidence. A membership change defers the comparison. The gate keeps the validation population it captured before measurement as
+   the coverage denominator. Only currently eligible members of that population
+   can contribute paired scores. A speed or cost gate defers if its captured
+   timing sample loses members. The promotion gate checks validation membership and judge IDs before each attempt to update
+   the baseline pointer. If a reply is lost, it reads the saved baseline to
+   determine whether the proposed update was applied.
 
 The val readers — the promotion agent and the report writer — run read-only
 (section 12), so what they hold cannot reach a record a later agent reads.
@@ -818,13 +825,10 @@ run config on the same input yields the same result, so this is correctness,
 not a shortcut — and every baseline comparison is a free read.
 
 **Split scoping.** Experiment measurement runs `split=train`; the promotion
-gate runs `split=val`; the loop never passes `split=test`. The cache is
-item-grained, so splits compose.
+gate runs `split=val`. Jobs name the eligible items in the eval's split. Train uses current membership intersected with the frozen train set. Validation excludes items in any eval's test split, including from coverage and speed measurements. Item identity includes the source store.
 
 **One measurement per key at a time.** `ensure_measured` holds a lock per
-(eval, config, run config, split) and remembers a clean result for the run, so
-four concurrent arms that each find no stored baseline rows await one job
-rather than driving three.
+(eval, judge, run config, split) and records completion of a clean job. Waiters and later callers reread the results and coverage against current split membership.
 
 **Failures are cache-shaped.** An item that errors persists no result row, so
 the retry is just re-invoking the same job: it runs exactly the unfinished
@@ -832,7 +836,7 @@ items. `DEFAULT_JOB_RETRY_SLEEP_SECS` between attempts,
 `DEFAULT_JOB_WAIT_TIMEOUT_SECS` per wait.
 
 **Holes are named, not hidden.** Pairs still unmeasured after the ladder become
-entries in the bundle's `errors` and analysis proceeds on what landed. There is
+entries in the bundle's `errors` and analysis proceeds on what landed. Each analyst dispatch checks the missing item IDs against current train membership and reports error categories. Raw job messages stay in the operator log. There is
 no mechanical completeness threshold in the experiment lane — the analyst
 weighs the holes in its judgment. The promotion gate is stricter, because it
 writes the baseline: section 9.
@@ -914,7 +918,11 @@ Where code applies it:
   ingredient. One exception, on train only: an arm that fixes every item with room and breaks none keeps its
   ticket to the val gate, as the analysis skill says for an eval at its
   ceiling.
-- **The val gate under quality.** A candidate whose targeted rows show no
+- **The val gate under quality.** A falling guard blocks promotion when at
+  least three items differ and either the paired test is significant or the
+  interval lies below zero. Each config has one nominating experiment per
+  wave. An owner hold requires a null winner. Baseline history records the
+  config after its pointer write succeeds. A candidate whose targeted rows show no
   win and no loss is unverified (`gate_unverified`). The single-candidate
   rule returns no winner with the reason. With two or more candidates, the
   unverified ones are not handed to `promote_best`. When none is left, code
@@ -1253,6 +1261,8 @@ constraint needs review. Open owner constraints hold otherwise viable design tie
    With no winner, the rejection stamps and their reason lines are the only
    writes: no issue record changes, because the baseline did not change. A
    promotion on a tie writes no `FIXED:`: val confirmed no fix.
+   The wave records the nomination and marks the promotion as applied when
+   the baseline write succeeds. Reports and the terminal use that receipt. For older event logs, a later wave starting from the nominee confirms the promotion. Historical snapshots without that evidence retain the nomination as unconfirmed.
 
 Every candidate's table carries `errors` — every hole in its val assembly — and
 `ineligible`. A candidate whose fill failed on either side, or whose coverage
@@ -2060,7 +2070,7 @@ Kiln's model list gives one default mode for a pair, and no list of the
 modes that the pair supports. So code does not refuse a mode because a
 pair does not support it. One failed call shows that.
 
-**Probe cleanup.** At wave end, `archive_probe_run_configs` checks ownership against this run's recorded probe IDs and session provenance before archiving a config under `runs/.quarantine/…/archived_run_configs/`. Measured configs, the baseline chain, task defaults and run configs pinned by a task tool stay in the project. If the pins cannot be verified, cleanup skips archival.
+**Probe cleanup.** At wave end, `archive_probe_run_configs` checks ownership against this run's recorded probe IDs and session provenance before archiving a config under `runs/.quarantine/…/archived_run_configs/`. Measured configs, the baseline chain, task defaults and run configs pinned by a task tool stay in the project. The tuner keeps a quarantine copy. The desktop checks its digest, the config's provenance and current references before removing the project folder. On an auto-sync project, the removal commits and pushes through the project write transaction. If another checkout changes the branch before the push, Kiln rolls back the removal so cleanup can recheck the updated references. Local desktop projects serialize cleanup with config edits, defaults, tool pins and eval saves. The same checks protect cleanup of a noise-check judge copy. Repeated attempts reuse the same verified copy when the contents match.
 
 **An arm forked from another parent** (`FixWork.parent_rc_id`
 set to an rc that is not the baseline — for example a prompt fix on a fast
@@ -2565,23 +2575,18 @@ task, with its own `usage`, and Kiln saves it only when it saves the
 parent's run: the run endpoint does, an eval job does not. With that Kiln
 change, a run's `usage` holds the tokens and the cost of each sub-agent
 call, in an eval job too, and each sub-agent tool message of the trace
-(the message with `kiln_task_tool_data`) has a `usage` key. That key is
-how a reader tells the two cases, by the Kiln change's own statement. So
-the cost of a run that calls a sub-agent is measured when EVERY tool
-message that answers such a call has the key (`sub_agents.cost_measured`;
-a failed call and a code tool's call count, below), and not measured
-otherwise. The test is per run, with no version check. Kiln-AI/Kiln#2077
-was merged on 2026-11-30 (merge commit `350342a88`), and the test was
-checked against the merged code. A server from before that change still
-gives "not measured".
+(the message with `kiln_task_tool_data`) has a `usage` key. An answering tool
+message qualifies for a cost comparison when its `usage.cost` is numeric and
+`usage.cost_complete` is true. Zero is valid. This check includes failed calls
+and calls through Python tools.
 
 **Speed and cost eligibility.** The paired train and validation drives can compare a
 candidate that adds retrieval or a sub-agent on speed when the runs have
 elapsed subject timing. With only provider latency, the tuner needs evidence
 that no tool ran. Speed comparisons require enough paired timings on the same items.
 
-The cost comparison uses the run’s recorded cost. A sub-agent call requires
-usage on each answering tool message, including calls reached through a Python tool.
+The cost comparison uses the run’s recorded cost. When a sub-agent call lacks
+complete pricing, the tuner books the known subtotal and withholds the verdict.
 The tuner follows Python-tool allowlists and pinned sub-agent configurations on both
 sides to identify reachable retrieval tools. If the candidate adds or replaces one,
 search embedding and reranking spend is missing from the request cost. It withholds
@@ -2658,8 +2663,9 @@ model called (section 20.4).
 ### 20.6 The end of a run
 
 `close_sub_agents` runs before the report. It reads the registry, lists
-which run configs of the subject task attach each created tool, and
-archives the tool of each sub-agent that no run config attaches
+which project run configs reach each created tool through attachments,
+Python-tool allowlists or pinned sub-agents, and archives the verified
+unused tools
 (`POST …/tool_servers/<id>/archive`). A tool that a run config attaches is
 kept, promoted or not, so each measured run config still runs. No task is
 deleted. One `sub_agents` event carries the records, and the report's

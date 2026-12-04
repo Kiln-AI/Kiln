@@ -110,7 +110,7 @@ wave summaries lack.
   model and its reason in the Setup section. Code appends a "Model
   preflight (code-computed)" table after your markdown; point at it, and never restate its numbers.
 - `gate_blocks`: each blocked run config ID and the number of reasons. Give these counts in the Promotions section.
-- `waves[]`: `wave`, `should_wrap_up`, `plan_headline`, `rejected_summary`, `items[]`, `promotion` (winner, grounds, technique and blocking constraint), `promotion_skipped` (whether the gate was skipped), `pooled` (the rc ids
+- `waves[]`: `wave`, `should_wrap_up`, `plan_headline`, `rejected_summary`, `items[]`, `promotion` (nominee, grounds, technique and blocking constraint), `promotion_applied` (the baseline write succeeded), `promotion_skipped` (whether the gate was skipped), `pooled` (the rc ids
   whose val evidence had holes — a failed fill, coverage under the floor,
   an incomplete speed or cost pass: the gate did not judge them, so they
   are neither promoted nor rejected, and they stay pooled),

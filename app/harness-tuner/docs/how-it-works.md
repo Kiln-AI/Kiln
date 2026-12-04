@@ -245,8 +245,9 @@ Every candidate goes through one measurement engine, in chunks.
   and the baseline run the same item one after the other, in the same time
   window. So provider load affects both sides of a pair in the same way.
   Under `quality` any other experiment is not timed: its latency and cost
-  per request are read from its stored runs and shown on its record. Elapsed subject time includes sub-agent calls. Kiln must record the usage of
-  each sub-agent call to compare the cost of the whole request
+  per request are read from its stored runs and shown on its record. Elapsed subject time includes sub-agent calls.
+  To compare the cost of the whole request, Kiln needs a recorded price for
+  every sub-agent call, including nested calls
   ([limitations.md](limitations.md)).
 - **Judged items.** Then one eval job for each eval judges the chunk's items.
   The baseline's judgments are its stored rows. Code compares the two on the

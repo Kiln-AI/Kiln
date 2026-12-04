@@ -79,13 +79,11 @@ Kiln Harness Tuner applies these restrictions to sub-agent experiments.
 - No value from a train item goes into the sub-agent's prompt, its tool
   description or its schemas. Code searches each build for copies of train
   content and of eval text, in the sub-agent's text as in the subject's.
-- **The latency of a request that calls a sub-agent is not measured**: a
-  run's latency is the time of its own model calls. Under `--objective
-  speed`, an experiment that adds a sub-agent ends before any spend.
-- **Its cost is measured only when the Kiln server writes the sub-agent's
-  usage in the run** (Kiln-AI/Kiln#2077 and later). Else the candidate cannot win
-  on cost. The record and a train result row (`usage_note`) say what was
-  measured, and give the usage of the sub-agent's calls.
+- Kiln Harness Tuner compares request latency when the run records elapsed
+  subject time, including the tool call.
+- Kiln Harness Tuner compares request cost when each sub-agent response records
+  a numeric cost and confirms that the price covers every nested call. Zero is valid.
+  The train result row (`usage_note`) shows the measured usage.
 - A tool that the user locked stays on the subject. A sub-agent may not
   attach it, or a code tool that calls it.
 - Code checks that the lever was applied: a new sub-agent that no timed
@@ -93,7 +91,7 @@ Kiln Harness Tuner applies these restrictions to sub-agent experiments.
 - Kiln Harness Tuner does not show the sub-agent's own trace. The subject's trace
   shows the arguments of the call and the returned text.
 - The sub-agent's task and its tool stay in the project when the candidate is
-  not promoted. The run archives a tool that no run config attaches.
+  not promoted. The run archives a tool only after checking that no project run config can call it, directly or through another tool.
 - When the parent's output mode sends the schema as a tool
   (`function_calling`, `function_calling_weak`, or `default` outside Ollama
   and Docker Model Runner), Kiln refuses every call once a tool or a skill

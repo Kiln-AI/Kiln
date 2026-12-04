@@ -96,8 +96,8 @@ input is set when a run config of the comparison calls or attaches a
 sub-agent (a `kiln_task::` tool), and when the arm adds or replaces a RAG
 tool. Each note names the missing evidence. Elapsed subject timing includes
 time spent in retrieval and sub-agents. Provider timing alone cannot measure
-a tool-using request. A sub-agent’s cost is measured only when the parent
-records usage for every sub-agent call. An added retrieval tool has no complete
+a tool-using request. A sub-agent’s cost is measured when every delegated
+response records a numeric price and confirms that it covers nested calls. An added retrieval tool has no complete
 cost comparison because the request cost omits embedding and reranking. Code leaves an unmeasured `latency` or `cost` empty on
 the rows and on the bundle, and a train result row of such a run has a
 `usage_note`. Do not compute the missing number from other fields, and do

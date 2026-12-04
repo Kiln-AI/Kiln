@@ -36,7 +36,7 @@ stamped those rcs `— REJECTED AT VAL` whatever the gate decided, also in a
 `promotion_skipped` wave, so they are not re-nominatable as-is.>
 
 ## Promotions
-<per promotion: winner rc, its experiment, the rationale/val summary,
+<Include waves with `promotion_applied` true. For older reports, describe an unconfirmed nomination when the saved status lacks proof that the baseline changed. Per promotion: winner rc, its experiment, the rationale/val summary,
 regressed issues flagged (reopened), and the winner's latency and cost per
 request against the baseline: the `latency.median_ratio` and
 `cost.median_ratio` of its val rows in the supplied validation summary (read off the

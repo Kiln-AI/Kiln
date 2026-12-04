@@ -273,7 +273,7 @@ A record is this run's when it was created inside the run's window and is
 either an eval run on an (eval, config, run config) this run started a job
 on — at or after the first such job — or a task run with a loop-only tag
 (timing drives, code probes, agent train drives) or scored by such an eval run.
-It is priced once per id: the task run's `usage.cost` plus the eval run's
+A new judgment on a trace from an earlier run books only the judge fee. Each new record is priced once per id: the task run's `usage.cost` plus the eval run's
 `eval_usage.cost` (the judge). So the work in flight at an interrupt, the
 agents' agent train drives, and a drive whose judge call failed reach the
 ledger, and `--budget-usd` reads the reconciled figure. Still not seen: an
@@ -294,6 +294,13 @@ calls for each request, times the sub-agent's cost for each call, times
 the items that each eval job judges and each drive. An experiment's record
 says whether its cost includes the sub-agent, and gives the usage of the
 sub-agent's calls on its timing drives.
+
+A delegated candidate qualifies for a cost comparison when each delegated
+tool message has a price and `usage.cost_complete` is true. This covers
+nested task calls and task calls made through Python tools. An explicit
+zero price counts. If a provider omits a price, or an older tool message
+lacks the completeness field, the tuner books the known subtotal and
+withholds the candidate's cost verdict.
 
 ## What is free
 

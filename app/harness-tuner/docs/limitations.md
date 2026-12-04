@@ -273,8 +273,9 @@ requests can have no call in the first drives, and the arm then ends as
 **Tool timing and cost need different evidence.** Elapsed subject time includes
 tool execution, including retrieval and sub-agents. Older records with only
 provider timing can supply a speed comparison when the tuner verifies a tool-free call.
-A sub-agent’s cost can enter the comparison when the parent records the usage of every
-sub-agent call. This includes failed calls and calls through a Python tool.
+For a cost comparison, each sub-agent response must record a price and confirm
+that it includes every nested call. This includes failed calls and calls through
+a Python tool. Older responses without that confirmation can supply only a subtotal.
 A candidate that adds or replaces retrieval cannot win on cost or on a design tie:
 the reported cost omits embedding and reranking. A sub-agent candidate can qualify
 for a design tie when the paired validation measurements cover both cost and elapsed time.
@@ -335,7 +336,7 @@ The client runs in a private working directory with access to the role's saved r
   sub-agent in place, and a sub-agent that it creates cannot have a
   sub-agent of its own. A sub-agent that is not promoted stays in your
   project as a task: the loop deletes no task. It archives a sub-agent
-  tool only when no run config attaches it.
+  tool only after checking every project task, including calls through Python tools and pinned sub-agents.
 - **No outer loop.** Pulling production traces in, mining them for issues and
   triggering a run is a practice, not code here.
 - **No curator pass over the issue store.** Duplicates are handled at
