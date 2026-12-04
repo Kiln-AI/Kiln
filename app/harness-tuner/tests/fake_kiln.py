@@ -13,7 +13,9 @@ import asyncio
 import json
 import re
 import unicodedata
+from collections import Counter
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -246,6 +248,10 @@ def make_run(
     }
 
 
+def _eval_item_id(row: dict[str, Any]) -> str | None:
+    return row.get("eval_input_id") or row.get("dataset_id")
+
+
 def make_job_error(dataset_id: str, message: str) -> dict[str, Any]:
     """One `GET /api/jobs/{id}/errors` row EXACTLY as the live server serves
     it: free-text message, no structured kind."""
@@ -283,6 +289,7 @@ class FakeKiln:
     """
 
     def __init__(self) -> None:
+        self.archive_project: Path | None = None
         # `GET /api/available_models`: provider entries, each
         # `{"provider_id", "provider_name", "models": [{"id", "name"}]}`.
         self.available_models: list[dict[str, Any]] = []
@@ -627,12 +634,14 @@ class FakeKiln:
         tags: list[str],
         content: str | None = None,
         memory_id: str | None = None,
+        created_at: str = "2026-07-30T00:00:00+00:00",
     ) -> str:
         if memory_id is None:
             self._memory_seq += 1
             memory_id = f"mem_{self._memory_seq}"
         self.memories[memory_id] = {
             "id": memory_id,
+            "created_at": created_at,
             "overview": overview,
             "scope": scope,
             "tags": list(tags),
@@ -650,7 +659,7 @@ class FakeKiln:
             "tags": list(m["tags"]),
             "scope": m["scope"],
             "content_length": len(m["content"] or ""),
-            "created_at": "2026-07-30T00:00:00",
+            "created_at": m.get("created_at", "2026-07-30T00:00:00+00:00"),
             "created_by": "fake",
         }
 
@@ -662,7 +671,7 @@ class FakeKiln:
             "v": 1,
             "id": m["id"],
             "path": f"/fake/memories/{m['id']}.kiln",
-            "created_at": "2026-07-30T00:00:00",
+            "created_at": m.get("created_at", "2026-07-30T00:00:00+00:00"),
             "created_by": "fake",
             "overview": m["overview"],
             "content": m["content"],
@@ -735,16 +744,27 @@ class FakeKiln:
             if (scope is None or m["scope"] == scope)
             and all(t in m["tags"] for t in tags)
         ]
+        rows.sort(
+            key=lambda m: (
+                datetime.fromisoformat(
+                    m.get("created_at", "2026-07-30T00:00:00+00:00")
+                ).timestamp(),
+                m["id"],
+            ),
+            reverse=True,
+        )
         offset = int(params.get("offset") or 0)
-        limit = int(params.get("limit") or 50)
+        limit = int(params.get("limit", 50))
         page = rows[offset : offset + limit]
+        remaining = rows[offset + len(page) :]
+        counts = Counter(tag for row in remaining for tag in row["tags"])
         # The real list envelope: summaries under
         # "listings" + matched/remaining paging — NEVER full records.
         return {
             "listings": [self._memory_summary_row(m) for m in page],
             "matched": len(rows),
-            "remaining": max(0, len(rows) - offset - len(page)),
-            "remaining_tag_counts": {},
+            "remaining": len(remaining),
+            "remaining_tag_counts": dict(counts.most_common()),
         }
 
     async def call(
@@ -777,6 +797,23 @@ class FakeKiln:
         if url_path == "/api/available_models":
             # The planner's `allowed_models` read.
             return list(self.available_models)
+        if (
+            url_path.endswith("/archive_tuner_config")
+            and self.archive_project is not None
+        ):
+            from kiln_server.tuner_config_archive import remove_quarantined_config
+
+            assert isinstance(body, dict)
+            return remove_quarantined_config(
+                self.archive_project,
+                self.archive_project / "tasks/t1 - T",
+                "p1",
+                "t1",
+                body["config_id"],
+                body["quarantine_digest"],
+                body["eval_id"],
+                frozenset(body["probe_sessions"]),
+            )
         if url_path == "/api/jobs/evals/run":
             assert isinstance(body, dict)
             return self._create_job(body)
@@ -1158,11 +1195,11 @@ class FakeKiln:
             # The job stored some rows before the gateway failed: the rows
             # stay stored, as on the live server.
             key = job["key"]
-            stored = {r.get("dataset_id") for r in self.results.get(key, [])}
+            stored = {_eval_item_id(r) for r in self.results.get(key, [])}
             fresh = [
                 r
                 for r in self.partial_results.get(key, [])
-                if r.get("dataset_id") not in stored
+                if _eval_item_id(r) not in stored
             ]
             self.results[key] = [*self.results.get(key, []), *fresh]
             raise KilnAPIError("POST", "/api/jobs/wait", 502, {"detail": "bad gateway"})
@@ -1195,17 +1232,16 @@ class FakeKiln:
             item_ids = job.get("item_ids")
             # Like the live runner: a scored item is skipped, never stored
             # twice; a job that names item_ids takes only those pending rows.
-            stored = {r.get("dataset_id") for r in self.results.get(key, [])}
+            stored = {_eval_item_id(r) for r in self.results.get(key, [])}
             if key in self.pending and item_ids:
                 wanted = set(item_ids)
                 taken = [
                     r
                     for r in self.pending[key]
-                    if r.get("dataset_id") in wanted
-                    and r.get("dataset_id") not in stored
+                    if _eval_item_id(r) in wanted and _eval_item_id(r) not in stored
                 ]
                 self.pending[key] = [
-                    r for r in self.pending[key] if r.get("dataset_id") not in wanted
+                    r for r in self.pending[key] if _eval_item_id(r) not in wanted
                 ]
                 self.results[key] = [*self.results.get(key, []), *taken]
                 record = {
@@ -1221,7 +1257,7 @@ class FakeKiln:
                     fresh = [
                         r
                         for r in self.pending.pop(key)
-                        if r.get("dataset_id") not in stored
+                        if _eval_item_id(r) not in stored
                     ]
                     self.results[key] = [*self.results.get(key, []), *fresh]
                 record = {"status": "succeeded", "progress": {"error": 0}}

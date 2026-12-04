@@ -60,9 +60,7 @@ import hashlib
 import json
 import logging
 import math
-import shutil
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from statistics import fmean, median
 from typing import TYPE_CHECKING, Any
@@ -333,39 +331,31 @@ async def _create_judge_copy(ctx: Ctx, eval_id: str, config: dict[str, Any]) -> 
     return str(copy_id)
 
 
-def archive_eval_config(ctx: Ctx, eval_id: str, config_id: str) -> bool:
-    """Move one eval config's folder out of the project, into the
-    quarantine tree (`archived_eval_configs/<stamp>/`, paths kept, so it can
-    be put back by hand). Best-effort: a failure is logged, never fatal."""
-    if ctx.quarantine_root is None:
-        return False
+async def archive_eval_config(ctx: Ctx, eval_id: str, config_id: str) -> bool:
+    from kiln_harness_tuner.config_archive import archive_tuner_config
     from kiln_harness_tuner.quarantine import task_dirs
 
-    root = Path(ctx.target.project_path).expanduser().resolve()
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    for task_dir in task_dirs(root, ctx.target.task_id):
-        for folder in task_dir.glob("evals/*/configs/*"):
-            try:
-                data = json.loads((folder / "eval_config.kiln").read_text())
+    if ctx.quarantine_root is None:
+        return False
+
+    def locate() -> Path | None:
+        root = Path(ctx.target.project_path).expanduser().resolve()
+        for task_dir in task_dirs(root, ctx.target.task_id):
+            for folder in task_dir.glob("evals/*/configs/*"):
+                row = json.loads((folder / "eval_config.kiln").read_text())
                 parent = json.loads((folder.parent.parent / "eval.kiln").read_text())
-            except (OSError, ValueError):
-                continue
-            if str(data.get("id")) != config_id or str(parent.get("id")) != eval_id:
-                continue
-            target = (
-                ctx.quarantine_root
-                / "archived_eval_configs"
-                / stamp
-                / folder.relative_to(root)
-            )
-            try:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(folder), str(target))
-            except OSError as exc:
-                logger.warning("could not archive eval config %s: %s", config_id, exc)
-                return False
-            return True
-    return False
+                if row.get("id") == config_id and parent.get("id") == eval_id:
+                    return folder
+        return None
+
+    try:
+        folder = await asyncio.to_thread(locate)
+    except (ValueError, OSError) as exc:
+        logger.warning("Could not locate noise judge %s: %s", config_id, exc)
+        return False
+    return folder is not None and await archive_tuner_config(
+        ctx, config_id, folder, eval_id=eval_id
+    )
 
 
 def _pct(value: float | None) -> str:
@@ -475,7 +465,7 @@ async def run_noise_check(ctx: Ctx, rc_id: str) -> NoiseCheckResult:
             return {}, f"the re-judge failed ({exc})"[:200]
         finally:
             if copy_id is not None:
-                archive_eval_config(ctx, s.eval_id, copy_id)
+                await archive_eval_config(ctx, s.eval_id, copy_id)
         by_item = _runs_by_item(rows)
         nonlocal_spend.append(ctx.analyzer.fresh_judge_cost(rows))
         if not same_outputs(s.baseline, by_item):

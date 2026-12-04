@@ -485,6 +485,60 @@ def test_a_junk_deadline_leaves_time_left_unknown():
     assert status.time_remaining_secs == 0.0
 
 
+@pytest.mark.parametrize("outcome", ["write_failed", "blocked", "applied"])
+def test_report_requires_confirmation_of_the_nominated_winner(outcome):
+    from kiln_harness_tuner.report import render_fallback_report
+
+    tracker = make_tracker()
+    start_wave(tracker, wave=1)
+    decision = PromotionDecision(
+        winner_rc_id="candidate", winner_experiment_memory_id=None, rationale="quality"
+    )
+    tracker.event("promotion", decision=decision)
+    if outcome == "applied":
+        tracker.event("promotion_applied", rc_id="candidate")
+    elif outcome == "blocked":
+        tracker.event(
+            "promotion_blocked", winner_rc_id="candidate", reasons=["integrity"]
+        )
+    status = tracker.snapshot()
+    report = render_fallback_report(status)
+    assert ("- promotion: candidate" in report) == (outcome == "applied")
+    assert ("nominated candidate" in report) == (outcome != "applied")
+    assert status.waves[0].promotion == decision
+
+
+def test_old_wave_snapshots_require_a_later_observed_baseline():
+    from kiln_harness_tuner.report import render_fallback_report
+    from kiln_harness_tuner.schemas import RunStatus
+
+    tracker = make_tracker()
+    tracker.event("run_start")
+    start_wave(tracker, wave=1)
+    decision = PromotionDecision(
+        winner_rc_id="candidate", winner_experiment_memory_id=None, rationale="quality"
+    )
+    tracker.event("promotion", decision=decision)
+    tracker.event("phase_end", name="promotion_gate")
+    old = tracker.snapshot().model_dump()
+    old["waves"][0].pop("promotion_applied")
+    old["baseline_history"].append("candidate")  # the old premature nomination write
+    restored = RunStatus.model_validate(old)
+    assert restored.baseline_history == ["rc_base"]
+    assert "- promotion: candidate" not in render_fallback_report(restored)
+    start_wave(tracker, wave=2, baseline_rc_id="candidate")
+    assert "- promotion: candidate" in render_fallback_report(tracker.snapshot())
+    old["waves"][0]["promotion_skipped"] = "blocked"
+    assert "- promotion: candidate" not in render_fallback_report(
+        RunStatus.model_validate(old)
+    )
+    old["waves"][0]["promotion"]["blocked_on"] = "constraint"
+    held = RunStatus.model_validate(old)
+    assert held.waves[0].promotion is not None
+    assert held.waves[0].promotion.winner_rc_id is None
+    assert "- promotion: candidate" not in render_fallback_report(held)
+
+
 def test_baseline_history_seeds_and_appends_promotions():
     tracker = make_tracker()
     start_wave(tracker, wave=1)
@@ -496,6 +550,9 @@ def test_baseline_history_seeds_and_appends_promotions():
             winner_rc_id="rc_cand", winner_experiment_memory_id=None, rationale="+9%"
         ),
     )
+    assert tracker.snapshot().baseline_history == ["rc_base"]
+    tracker.event("promotion_applied", rc_id="rc_cand")
+    assert tracker.snapshot().baseline_history == ["rc_base", "rc_cand"]
     start_wave(tracker, wave=2, baseline_rc_id="rc_cand")  # consecutive dedup
     tracker.event(
         "promotion",

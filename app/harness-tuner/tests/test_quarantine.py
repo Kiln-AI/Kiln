@@ -287,41 +287,23 @@ async def test_orchestrate_checks_the_splits_before_the_preflight(project, tmp_p
     assert order == ["preflight:checked:present"]
 
 
-async def test_a_new_eval_that_reaches_heldout_items_is_not_measured(project, tmp_path):
-    """An eval made through a spec gets its splits on the server, where the
-    hook cannot see them: code reads them from disk before measuring it."""
-    from fake_kiln import make_eval
+def test_validation_items_exclude_other_tests_and_keep_the_source_distinct(project):
+    from kiln_harness_tuner.latency import split_inputs
+    from kiln_harness_tuner.trainset import compute, measurement_items
 
-    from kiln_harness_tuner.orchestrator import _active_evals
-
-    ctx = make_ctx()
-    ctx.target = ctx.target.model_copy(
-        update={"project_path": str(project.root), "task_id": TASK}
-    )
-    ctx.quarantine_root = tmp_path / "q"
-    run_quarantine(ctx)
-    assert ctx.startup_eval_ids == {"e1"}
-    # Two evals appear later: one trains on test_a (held out), one on train_a.
+    project.eval("e2", "b")
+    project.eval_input("both", ["val_a", "test_b"])
+    project.task_run("va1", tags=["test_b"])
     project.eval(
-        "e8",
-        "bad",
-        {"train": {"source": "eval_input", "filter_id": "tag::test_a"}},
+        "e3", "c", {"test": {"source": "task_run", "filter_id": "tag::test_b"}}
     )
-    project.eval(
-        "e9",
-        "good",
-        {"train": {"source": "eval_input", "filter_id": "tag::train_a"}},
-    )
-    for eval_id in ("e1", "e8", "e9"):
-        ctx.kiln.evals[eval_id] = make_eval(eval_id, f"ec_{eval_id}")
-    active = {str(e["id"]) for e, _c in await _active_evals(ctx)}
-    assert active == {"e1", "e9"}
-    (refused,) = [f for k, f in ctx.log.events if k == "eval_split_refused"]
-    assert refused["eval_id"] == "e8"
-    assert "holds 1 held-out item(s) (te1)" in refused["line"]
-    # Checked once.
-    await _active_evals(ctx)
-    assert len([k for k, _f in ctx.log.events if k == "eval_split_refused"]) == 1
+    snapshot = compute(project.root, TASK)
+    assert measurement_items(project.root, TASK, snapshot, "val")["e1"] == {
+        ("eval_input", "va1")
+    }
+    assert [i.id for i in split_inputs(str(project.root), TASK, "val", ["e1"])] == [
+        "va1"
+    ]
 
 
 class TestHeldOutTagsByPattern:

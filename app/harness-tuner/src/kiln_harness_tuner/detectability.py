@@ -58,6 +58,7 @@ appendix labels them val-grade. Nothing here is written to memory.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Sequence
 from pathlib import Path
@@ -404,6 +405,10 @@ def split_sizes(ctx: Ctx, split: str) -> dict[str, int]:
     from kiln_harness_tuner.quarantine import QuarantineError, membership, task_dirs
 
     try:
+        if ctx.analyzer.split_visibility is not None:
+            return {
+                e: len(keys) for e, keys in ctx.analyzer.split_visibility(split).items()
+            }
         sizes: dict[str, int] = {}
         for task_dir in task_dirs(Path(ctx.target.project_path), ctx.target.task_id):
             member, _loaded = membership(task_dir)
@@ -421,13 +426,13 @@ async def run_detectability_check(ctx: Ctx, rc_id: str) -> DetectabilityReport:
 
     alpha = SIGNIFICANCE_ALPHA
     active = await _active_evals(ctx)
-    train_sizes = split_sizes(ctx, "train")
+    train_sizes = await asyncio.to_thread(split_sizes, ctx, "train")
     ctx.train_split_sizes = train_sizes
     skipped: list[str] = []
     for eval_def, _config_id in active:
         skipped += comparable_specs(eval_def)[1]
     train = await train_detectability(ctx, rc_id, active, train_sizes)
-    rows = build_rows(train, split_sizes(ctx, "val"), alpha)
+    rows = build_rows(train, await asyncio.to_thread(split_sizes, ctx, "val"), alpha)
     warnings, refusal = assess(
         rows, objective=ctx.objective, min_effect=ctx.min_effect, alpha=alpha
     )

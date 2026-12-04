@@ -301,14 +301,36 @@ class TestTimingDrives:
         await timed_drives(ctx, ["rc_base", "rc_cand"], inputs, "t")
         assert peak == 1
 
-    async def test_a_quota_error_in_a_job_stops_the_run(self, tmp_path):
+    async def test_a_quota_error_cancels_the_other_waiting_job_and_queued_drives(
+        self, tmp_path, monkeypatch
+    ):
         ctx = _ctx(tmp_path)
-        ctx.kiln.drive_handler = lambda rc, item, split: (
+        monkeypatch.setattr(
+            "kiln_harness_tuner.latency.MAX_CONCURRENT_LATENCY_DRIVES", 2
+        )
+        ctx.kiln.drive_handler = lambda *_: (
             "error:insufficient_quota: You exceeded your current quota"
         )
+        waiting = asyncio.Event()
+        wait_job = ctx.kiln._wait_job
+        started = []
+
+        async def wait(body):
+            started.append(body["ids"][0])
+            if len(started) == 1:
+                await waiting.wait()
+                return await wait_job(body)
+            waiting.set()
+            await asyncio.Event().wait()
+
+        ctx.kiln._wait_job = wait
         inputs = split_inputs(ctx.target.project_path, "t1", "train")
         with pytest.raises(ProviderQuotaError):
-            await timed_drives(ctx, ["rc_base"], inputs, "t")
+            await asyncio.wait_for(
+                timed_drives(ctx, ["rc_base", "rc_cand"], inputs, "t"), 5
+            )
+        assert len(started) == 2
+        assert ctx.kiln.job_cancels == [started[1]]
 
     async def test_a_single_turn_task_keeps_the_run_endpoint(self, tmp_path):
         ctx = _ctx(tmp_path)

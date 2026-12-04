@@ -448,6 +448,7 @@ def test_starting_mode_shows_the_checklist_then_the_recon_cards():
     )
     run.emit("phase_start", name="preflight", label="")
     run.at(1).emit("phase_end", name="preflight", elapsed_secs=60.0)
+    run.emit("preflight", kiln_host="http://kiln", tokens=40)
     run.emit("phase_start", name="setup", label="")
     run.emit(
         "setup_sync",

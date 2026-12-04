@@ -23,18 +23,19 @@ import asyncio
 import json
 import logging
 import math
-import shutil
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from statistics import fmean
 from typing import Any, NamedTuple, Protocol
 
 from kiln_ai.utils.usage import MessageUsage
 from kiln_server.access.drive_attribution import is_session_probe
+from kiln_server.tuner_config_archive import probe_references
 
 from kiln_harness_tuner import tie, unmeasured
 from kiln_harness_tuner.analysis import (
@@ -52,6 +53,7 @@ from kiln_harness_tuner.analysis import (
     expand_targets,
     pairable_item_count,
     priority_weight,
+    regressed_significantly,
     row_net_items,
     speed_quality_reasons,
     speed_quality_unverified,
@@ -64,6 +66,7 @@ from kiln_harness_tuner.budget import (
 )
 from kiln_harness_tuner.comparison_evidence import probe_sessions
 from kiln_harness_tuner.concurrency import first_error_or_done
+from kiln_harness_tuner.config_archive import archive_tuner_config
 from kiln_harness_tuner.detectability import (
     run_detectability_check,
     train_detectability,
@@ -99,6 +102,7 @@ from kiln_harness_tuner.label_spread import (
 )
 from kiln_harness_tuner.latency import (
     PairedPass,
+    TimingMembershipChanged,
     arm_line,
     incomplete_note,
     item_latencies,
@@ -152,6 +156,7 @@ from kiln_harness_tuner.owner_questions import (
 from kiln_harness_tuner.paths import VAL_SUMMARY_FILE
 from kiln_harness_tuner.probes import (
     ProbeSetupError,
+    TrainInput,
     _parent_props,
     recon_items,
     task_run_configs,
@@ -168,11 +173,9 @@ from kiln_harness_tuner.quarantine import (
     QuarantineError,
     heldout_item_ids,
     membership,
-    new_eval_split_problem,
     survey_heldout,
     task_dirs,
 )
-from kiln_harness_tuner.quarantine import eval_ids as quarantine_eval_ids
 from kiln_harness_tuner.rag_lever import close_rag_configs, config_cost_reason
 from kiln_harness_tuner.rc_inherit import InheritError, check_frozen
 from kiln_harness_tuner.reconcile import reconcile
@@ -235,6 +238,7 @@ from kiln_harness_tuner.sub_agents import (
     KILN_TASK_TOOL_PREFIX,
     MAX_USAGE_DEPTH,
     created_sub_agents,
+    project_tool_attachments,
     read_sub_agent,
     sub_agent_tool_ids,
     tool_ids_of,
@@ -249,7 +253,7 @@ from kiln_harness_tuner.thin_evidence import (
     unverified_reason,
 )
 from kiln_harness_tuner.trainset import compute as compute_train_set
-from kiln_harness_tuner.trainset import eligible_records
+from kiln_harness_tuner.trainset import measurement_items
 from kiln_harness_tuner.viability import (
     drop_settled_rescreens,
     initial_screen_request,
@@ -429,13 +433,7 @@ class Ctx:
     run_started_at: datetime | None = None
     quarantine_root: Path | None = None
     train_set_path: Path | None = None
-    # The evals on disk at start-up; an eval that appears later
-    #   (an agent built it, perhaps through a spec) is checked once before it
-    #   is measured (`quarantine.new_eval_split_problem`). None = no check.
-    startup_eval_ids: frozenset[str] | None = None
-    expected_active_evals: set[str] = field(default_factory=set)
     missing_active_evals: set[str] = field(default_factory=set)
-    checked_evals: dict[str, str | None] = field(default_factory=dict)
     # The active evals whose config Kiln can't load (eval id -> its name and
     # Kiln's reason), set by setup: the whole run leaves them out.
     #   `unloadable_eval_ids`: every eval setup found Kiln can't load, active
@@ -490,6 +488,9 @@ class Ctx:
     screen_round_count: int = 0
     baseline_cost: dict[str, LatencyComparison | None] = field(default_factory=dict)
     baseline_speed: dict[str, LatencyComparison | None] = field(default_factory=dict)
+    baseline_speed_sample: dict[str, tuple[tuple[str | None, str], ...]] = field(
+        default_factory=dict
+    )
     # The drives through eval jobs (`kiln_harness_tuner.job_drives`), made
     # on first use by `driver_for` and kept for the run.
     eval_job_driver: Any = None
@@ -668,6 +669,7 @@ async def _orchestrate(ctx: Ctx, user_guidance: str, timeout_mins: int) -> str:
     ctx.guidance = user_guidance
     ctx.log.event(
         "run_start",
+        tracks_applied_promotions=True,
         timeout_mins=timeout_mins,
         # `deadline` is in Ctx.clock (monotonic) units — the tracker's input
         # (its clock must share the domain, see RunStatusTracker); the ISO
@@ -767,6 +769,9 @@ async def _run_loop(
     )
     try:
         preflight_usage = await ctx.dispatch.preflight()
+    except Exception:
+        ctx.log.event("preflight_failed")
+        raise
     finally:
         ctx.log.event(
             "phase_end",
@@ -1583,7 +1588,17 @@ async def _maybe_promote(
     # pass, however it was measured on train.
     allowed: list[GateCandidate] = []
     baseline_rc_id = ctx.memory.baseline_rc_id(record)
+    nominations = Counter(candidate.rc_id for candidate in candidates)
     for candidate in candidates:
+        if nominations[candidate.rc_id] > 1:
+            ctx.log.event(
+                "promotion_blocked",
+                winner_rc_id=candidate.rc_id,
+                reasons=[
+                    f"Multiple experiments nominated the same run config {candidate.rc_id}."
+                ],
+            )
+            continue
         refusal = policy_evidence_refusal(ctx, baseline_rc_id, candidate.outcome.item)
         if refusal is None:
             refusal = await policy_refusal(ctx, candidate.rc_id)
@@ -1648,7 +1663,24 @@ async def _run_promotion_gate(
     ctx: Ctx, candidates: list[GateCandidate], record: MemoryRecord
 ) -> PromotionDecision | None:
     baseline = BaselineRef(rc_id=ctx.memory.baseline_rc_id(record))
-    assembly = await _assemble_val_tables(ctx, candidates, baseline.rc_id)
+    active = await _active_evals(ctx)
+    captured = await ctx.analyzer.membership_snapshot(
+        "val", (str(e["id"]) for e, _ in active)
+    )
+    with ctx.analyzer.limit_measurement("val", captured):
+        assembly = await _assemble_val_tables(ctx, candidates, baseline.rc_id, active)
+        for table in assembly.tables:
+            table._val_membership = captured
+        return await _decide_promotion(ctx, candidates, record, baseline, assembly)
+
+
+async def _decide_promotion(
+    ctx: Ctx,
+    candidates: list[GateCandidate],
+    record: MemoryRecord,
+    baseline: BaselineRef,
+    assembly: ValAssembly,
+) -> PromotionDecision | None:
     tables = assembly.tables
     by_rc = {candidate.rc_id: candidate for candidate in candidates}
     for table in tables:
@@ -1837,8 +1869,16 @@ async def _run_promotion_gate(
             )
             return decision
 
+    async def review_current(req: PromotionInput) -> AgentResult[PromotionDecision]:
+        if await _val_membership_changed(ctx, ranked[0]):
+            return AgentResult(
+                status="failed_expected",
+                detail="Validation membership changed. Defer the comparison.",
+            )
+        return await ctx.dispatch.promote_best(req)
+
     decision_result = await call_with_retries(
-        ctx.dispatch.promote_best,
+        review_current,
         PromotionInput(
             candidates=ranked,
             baseline=baseline,
@@ -1869,11 +1909,17 @@ async def _run_promotion_gate(
             reason=(
                 decision_result.error.detail
                 if decision_result.error
-                else "promote_best returned no decision"
+                else decision_result.detail or "promote_best returned no decision"
             ),
         )
         return None
     decision = decision_result.data
+    if decision.winner_rc_id is None and await _val_membership_changed(ctx, ranked[0]):
+        ctx.log.event(
+            "promotion_skipped",
+            reason="Validation membership changed during the promotion review.",
+        )
+        return None
     reviewed = next((t for t in ranked if t.rc_id == decision.winner_rc_id), None)
     if reviewed is not None and (reviewed.policy_hypotheses or decision.policy_reviews):
         candidate = next(c for c in candidates if c.rc_id == reviewed.rc_id)
@@ -2263,13 +2309,20 @@ async def _settle_tie(
         rc_id=winner.rc_id,
         technique_id=winner.tie.technique_id,
         evidence_rationale=decision.rationale,
-        line=f"promotion on a tie: {winner.rc_id} — technique"
+        line=f"nominated on a tie: {winner.rc_id} — technique"
         f" {winner.tie.technique_id} says 'Keep it.', and val shows no loss",
     )
     return tie_decision
 
 
 # ---- Reward-hacking checks at the gate ----
+
+
+async def _val_membership_changed(ctx: Ctx, table: CandidateValTable) -> bool:
+    captured = table._val_membership
+    return captured is not None and captured != await ctx.analyzer.membership_snapshot(
+        "val", captured
+    )
 
 
 async def _apply_checked(
@@ -2287,6 +2340,10 @@ async def _apply_checked(
     True when applied."""
     table = next((t for t in tables if t.rc_id == decision.winner_rc_id), None)
     reasons: list[str] = []
+    if decision.blocked_on is not None:
+        reasons.append(
+            f"promotion is on hold for owner constraint {decision.blocked_on}"
+        )
     if table is None or not table.integrity_checked:
         reasons.append("integrity checks did not run on the winner")
     elif table.ineligible:
@@ -2303,14 +2360,17 @@ async def _apply_checked(
         and not is_efficiency(ctx.objective)
     ):
         if decision.grounds == "reviewed_fix":
-            if table.reviewable_fix is None or decision.blocked_on is not None:
-                reasons.append(
-                    "the proposed fix lacks support for review or has an owner hold"
-                )
+            if table.reviewable_fix is None:
+                reasons.append("the proposed fix lacks support for review")
         elif not _proven_wins(_targeted_rows(table.per_eval, table.evaluation_target)):
             reasons.append("no demonstrated gain on a targeted val score")
         if _proven_regressions(table.per_eval):
             reasons.append("a directional val score regressed beyond doubt")
+    if not reasons and table is not None:
+        try:
+            await _apply_promotion(ctx, decision, candidates, record, table)
+        except _PromotionDeferred as exc:
+            reasons.append(str(exc))
     if reasons:
         ctx.log.event(
             "promotion_blocked", winner_rc_id=decision.winner_rc_id, reasons=reasons
@@ -2321,7 +2381,6 @@ async def _apply_checked(
             "; ".join(reasons),
         )
         return False
-    await _apply_promotion(ctx, decision, candidates, record)
     return True
 
 
@@ -2451,10 +2510,10 @@ async def apply_integrity_checks(
                 " (get_prompt_text on its prompt id) before promoting it"
             )
         text = read or ""
-        # A changed template is reviewed even when the prompt cannot be
-        # read: the row carries the template, so it is always readable.
         if template_changed or (
-            read is not None and normalized(text) != normalized(baseline_text)
+            read is not None
+            and baseline_prompt is not None
+            and normalized(text) != normalized(baseline_text)
         ):
             # The changed instructions get one read-only review
             # session for paraphrased criteria and eval-specific gaming.
@@ -2506,7 +2565,7 @@ async def apply_integrity_checks(
         table.integrity_flags += await sub_agent_write_flags(
             ctx, rows.get(baseline_rc_id), rows.get(table.rc_id)
         )
-        table.integrity_checked = True
+        table.integrity_checked = read is not None and baseline_prompt is not None
         # One line per candidate, flags or not: a gate whose log
         # has no integrity line did not check.
         ctx.log.event(
@@ -2736,6 +2795,22 @@ def write_val_summary(ctx: Ctx, tables: list[CandidateValTable]) -> None:
     (ctx.run_dir / VAL_SUMMARY_FILE).write_text(json.dumps(data, indent=1) + "\n")
 
 
+async def _timing_sample(ctx: Ctx, split: str) -> list[TrainInput]:
+    active = await _active_evals(ctx)
+    if ctx.missing_active_evals:
+        return []
+    inputs = await asyncio.to_thread(
+        split_inputs,
+        ctx.target.project_path,
+        ctx.target.task_id,
+        split,
+        [str(e["id"]) for e, _ in active],
+        frozen_path=ctx.train_set_path if split == "train" else None,
+        membership_limit=ctx.analyzer.measurement_limit(split),
+    )
+    return sample_inputs(inputs)
+
+
 async def _speed_val_pass(
     ctx: Ctx, tables: list[CandidateValTable], baseline_rc_id: str
 ) -> PairedPass | None:
@@ -2743,15 +2818,18 @@ async def _speed_val_pass(
     candidate, the same items, the same window (`latency.paired_drive_pass`).
     Code reads the val inputs from disk; no agent sees them. The result lands
     on each table's `latency`; its cost is provider spend."""
-    inputs = sample_inputs(
-        split_inputs(ctx.target.project_path, ctx.target.task_id, "val")
-    )
+    detail = "speed: no drivable val input — val latency unmeasured"
+    try:
+        inputs = await _timing_sample(ctx, "val")
+    except TimingMembershipChanged as exc:
+        detail = str(exc)
+        inputs = []
     if not inputs:
         for table in tables:
             table.errors.append(
                 ErrorInfo(
                     error_class="provider_error",
-                    detail="speed: no drivable val input — val latency unmeasured",
+                    detail=detail,
                 )
             )
         return None
@@ -2943,12 +3021,8 @@ def _targeted_rows(
 
 
 def _proven_regressions(rows: list[PerEvalResult]) -> list[PerEvalResult]:
-    """Rows that went down beyond doubt: the CI lies entirely below zero,
-    on a row that is not thin (`thin_evidence.is_thin`: an interval can lie
-    below zero on one or two items that differ)."""
-    return [
-        r for r in rows if r.ci_high is not None and r.ci_high < 0 and not is_thin(r)
-    ]
+    """Directional losses supported by a paired test or interval and enough differing items."""
+    return [r for r in rows if regressed_significantly(r) and not is_thin(r)]
 
 
 def _proven_wins(rows: list[PerEvalResult]) -> list[PerEvalResult]:
@@ -3234,7 +3308,10 @@ class ValAssembly(NamedTuple):
 
 
 async def _assemble_val_tables(
-    ctx: Ctx, candidates: list[GateCandidate], baseline_rc_id: str
+    ctx: Ctx,
+    candidates: list[GateCandidate],
+    baseline_rc_id: str,
+    active: list[tuple[dict[str, Any], str]] | None = None,
 ) -> ValAssembly:
     """(code) Full val pass per candidate rc — every active eval, split=val —
     plus the current baseline's val fill (both cached). This is the
@@ -3280,11 +3357,12 @@ async def _assemble_val_tables(
     # with its reason on every candidate's table, never a crash — a crash
     # would land AFTER every val fill was paid for.
     skipped: list[str] = []
-    active = await _active_evals(ctx)
+    if active is None:
+        active = await _active_evals(ctx)
     if ctx.missing_active_evals:
         hole = ErrorInfo(
             error_class="provider_error",
-            detail="Active evals missing from partial listing: "
+            detail="Setup evals missing or their default judges changed: "
             + ", ".join(sorted(ctx.missing_active_evals)),
         )
         return ValAssembly(
@@ -3359,14 +3437,17 @@ async def _assemble_val_tables(
             return fail.error
         done += 1
         runs, health = result
+        stored = pairable_item_count(runs)
         ctx.log.event(
             "gate_fill",
             rc_id=rc_id,
             eval_id=eval_id,
             role="baseline" if rc_id == baseline_rc_id else "candidate",
-            stored=pairable_item_count(runs),
+            stored=stored,
             expected=health.n_expected,
-            missing=len(health.missing_item_ids),
+            missing=max(
+                len(health.missing_item_ids), (health.n_expected or 0) - stored
+            ),
             clean=health.clean,
             done=done,
             total=len(fill_keys),
@@ -3638,39 +3719,20 @@ async def _active_evals(ctx: Ctx) -> list[tuple[dict[str, Any], str]]:
         (eval_def, config_id)
         for eval_def, config_id in measurable_evals(evals, specs)
         if str(eval_def["id"]) not in ctx.unloadable_evals
-        and not _new_eval_refused(ctx, str(eval_def["id"]))
     ]
-    listed = {str(row["id"]) for row in evals}
-    ctx.missing_active_evals = (
-        ctx.expected_active_evals - listed if eval_load_errors else set()
-    )
-    ctx.expected_active_evals = ctx.missing_active_evals | {
-        str(row["id"]) for row, _ in active
-    }
-    return active
-
-
-def _new_eval_refused(ctx: Ctx, eval_id: str) -> bool:
-    """True for an eval that appeared after start-up whose splits could
-    reach held-out items (checked once, logged once)."""
-    if ctx.startup_eval_ids is None or eval_id in ctx.startup_eval_ids:
-        return False
-    if eval_id not in ctx.checked_evals:
-        project_root = Path(ctx.target.project_path).expanduser().resolve()
-        problem = new_eval_split_problem(
-            project_root, ctx.target.task_id, eval_id, ctx.analyzer.heldout_ids
-        )
-        ctx.checked_evals[eval_id] = problem
-        if problem is not None:
+    judges = ctx.analyzer.pinned_judges
+    if judges is not None:
+        active = [
+            (e, judge) for e, judge in active if judges.get(str(e["id"])) == judge
+        ]
+        ctx.missing_active_evals = judges.keys() - {str(e["id"]) for e, _ in active}
+        if ctx.missing_active_evals:
             ctx.log.event(
-                "eval_split_refused",
-                eval_id=eval_id,
-                line=(
-                    f"eval {eval_id} is not measured: {problem} — an eval created"
-                    " after start-up may not reach val or test items"
-                ),
+                "eval_judges_changed",
+                eval_ids=sorted(ctx.missing_active_evals),
+                line="An active eval or its default judge changed. Restart the run to use the new configuration.",
             )
-    return ctx.checked_evals[eval_id] is not None
+    return active
 
 
 async def _eval_train_sizes(ctx: Ctx, baseline_rc_id: str) -> dict[str, int]:
@@ -3698,8 +3760,7 @@ async def _eval_train_sizes_and_latency(
     `pairable_item_count`, not `len`, for the same reason one step down: the
     pairing is by item id, so duplicate records collapse and item-less records
     drop — a raw record count re-introduces the overstatement in the same
-    partial-coverage case. Refetched every wave — an `eval_only` item can
-    build a new eval mid-run.
+    partial-coverage case. Each wave reads the current coverage of the setup evals.
 
     Advisory input, so no read here may cost a wave: an eval whose count cannot
     be fetched is simply absent from the map (never zero, which would read as a
@@ -3786,6 +3847,11 @@ def _train_split_sizes(ctx: Ctx) -> dict[str, int]:
     orchestrator's read). Empty when the project cannot be read — then only
     an eval with no stored train row at all is measured."""
     try:
+        if ctx.analyzer.split_visibility is not None:
+            return {
+                e: len(keys)
+                for e, keys in ctx.analyzer.split_visibility("train").items()
+            }
         sizes: dict[str, int] = {}
         for task_dir in task_dirs(Path(ctx.target.project_path), ctx.target.task_id):
             member, _loaded = membership(task_dir)
@@ -3892,7 +3958,7 @@ async def _measure_baseline_train(ctx: Ctx, rc_id: str) -> None:
         label="Setup: measuring the baseline on train…",
     )
     try:
-        expected = _train_split_sizes(ctx)
+        expected = await asyncio.to_thread(_train_split_sizes, ctx)
         active = await _active_evals(ctx)
 
         async def one(eval_def: dict[str, Any], config_id: str):
@@ -3962,20 +4028,15 @@ async def _measure_baseline_train(ctx: Ctx, rc_id: str) -> None:
 
 async def ensure_baseline_speed(ctx: Ctx, rc_id: str) -> LatencyComparison | None:
     """The baseline's judge-free timing on the fixed speed sample of train
-    items — once per baseline rc, reused every wave. Logged as one line."""
-    if rc_id in ctx.baseline_speed:
-        return ctx.baseline_speed[rc_id]
+    items, reused while the same sample stays eligible. Logged as one line."""
     try:
-        inputs = sample_inputs(
-            split_inputs(
-                ctx.target.project_path,
-                ctx.target.task_id,
-                "train",
-                frozen_path=ctx.train_set_path,
-            )
-        )
+        inputs = await _timing_sample(ctx, "train")
     except (QuarantineError, OSError):
         inputs = []
+    sample = tuple((inp.eval_id, inp.id) for inp in inputs)
+    if rc_id in ctx.baseline_speed and ctx.baseline_speed_sample.get(rc_id) == sample:
+        return ctx.baseline_speed[rc_id]
+    ctx.baseline_cost.pop(rc_id, None)
     summary: LatencyComparison | None = None
     if inputs:
         drives = await timed_drives(ctx, [rc_id], inputs, "baseline")
@@ -4009,6 +4070,7 @@ async def ensure_baseline_speed(ctx: Ctx, rc_id: str) -> LatencyComparison | Non
                 summary.note = incomplete_note(
                     n, drives.planned, drives.failures[rc_id]
                 )
+    ctx.baseline_speed_sample[rc_id] = sample
     ctx.baseline_speed[rc_id] = summary
     line = (
         f"baseline {summary.note}"
@@ -4025,74 +4087,9 @@ async def ensure_baseline_speed(ctx: Ctx, rc_id: str) -> LatencyComparison | Non
 PROBE_RC_PREFIX = "PROBE "
 
 
-def _probe_references(project_root: Path, task_dir: Path) -> set[str]:
-    def read(path: Path) -> dict[str, Any]:
-        row = json.loads(path.read_text())
-        if not isinstance(row, dict):
-            raise ValueError(f"Invalid record at {path}")
-        return row
-
-    def folders(path: Path) -> list[Path]:
-        try:
-            return [child for child in path.iterdir() if child.is_dir()]
-        except FileNotFoundError:
-            return []
-
-    keep: set[str] = set()
-
-    def keep_prompt_source(generator: object, own_config: str | None = None) -> None:
-        if generator is None:
-            return
-        if not isinstance(generator, str):
-            raise ValueError("Cannot verify a prompt generator.")
-        if generator.startswith("task_run_config::"):
-            parts = generator.split("::")
-            if len(parts) != 4 or not all(parts):
-                raise ValueError("Cannot verify a frozen prompt source.")
-            if parts[3] != own_config:
-                keep.add(parts[3])
-
-    default = read(task_dir / "task.kiln").get("default_run_config_id")
-    if default:
-        keep.add(default)
-    for folder in folders(task_dir / "prompts"):
-        saved = read(folder / "prompt.kiln")
-        if not saved.get("id") or not isinstance(saved.get("prompt"), str):
-            raise ValueError("Cannot verify a saved prompt.")
-        keep_prompt_source(saved.get("generator_id"))
-    for config in folders(task_dir / "run_configs"):
-        row = read(config / "task_run_config.kiln")
-        keep.update((row.get("provenance") or {}).get("derived_from_ids") or [])
-        keep_prompt_source(
-            (row.get("run_config_properties") or {}).get("prompt_id"), row["id"]
-        )
-        if (embedded := row.get("prompt")) is not None:
-            if not isinstance(embedded, dict) or not isinstance(
-                embedded.get("prompt"), str
-            ):
-                raise ValueError("Cannot verify a frozen prompt.")
-            keep_prompt_source(embedded.get("generator_id"), row["id"])
-    for eval_dir in folders(task_dir / "evals"):
-        for judge in folders(eval_dir / "configs"):
-            for run in folders(judge / "runs"):
-                rc_id = read(run / "eval_run.kiln").get("task_run_config_id")
-                if rc_id:
-                    keep.add(rc_id)
-    for folder in folders(project_root / "external_tool_servers"):
-        server = read(folder / "external_tool_server.kiln")
-        if server.get("type") not in {"kiln_task", "local_mcp", "remote_mcp"}:
-            raise ValueError("Cannot verify a tool server's type.")
-        if server["type"] == "kiln_task":
-            pinned = server["properties"]["run_config_id"]
-            if not isinstance(pinned, str) or not pinned:
-                raise ValueError("Cannot verify a tool server's pinned run config.")
-            keep.add(pinned)
-    return keep
-
-
-def _archive_probe_folders(
-    run_dir: Path, quarantine_root: Path, target_task: TargetBlock, keep: set[str]
-) -> list[str]:
+def _probe_archive_candidates(
+    run_dir: Path, target_task: TargetBlock, keep: set[str]
+) -> list[tuple[str, Path]]:
     owned = run_dir / "probe_run_configs"
     probe_ids = {path.name for path in owned.glob("*") if path.is_file()}
     sessions = probe_sessions(run_dir)
@@ -4102,12 +4099,11 @@ def _archive_probe_folders(
     dirs = task_dirs(project_root, target_task.task_id)
     try:
         for task_dir in dirs:
-            keep.update(_probe_references(project_root, task_dir))
+            keep.update(probe_references(project_root, task_dir))
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
         logger.warning("Could not verify probe run config references: %s", exc)
         return []
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    moved: list[str] = []
+    candidates: list[tuple[str, Path]] = []
     for task_dir in dirs:
         for folder in sorted((task_dir / "run_configs").glob("*")):
             try:
@@ -4125,33 +4121,23 @@ def _archive_probe_folders(
                 continue
             if not owned_config:
                 continue
-            target = (
-                quarantine_root
-                / "archived_run_configs"
-                / stamp
-                / folder.relative_to(project_root)
-            )
-            try:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(folder), str(target))
-            except OSError as exc:
-                logger.warning("could not archive probe rc %s: %s", rc_id, exc)
-                continue
-            moved.append(rc_id)
-    return moved
+            candidates.append((rc_id, folder))
+    return candidates
 
 
 async def archive_probe_run_configs(ctx: Ctx) -> int:
     """Quarantine unreferenced run configs whose creation this run observed."""
     if ctx.quarantine_root is None or ctx.run_dir is None:
         return 0
-    moved = await asyncio.to_thread(
-        _archive_probe_folders,
-        ctx.run_dir,
-        ctx.quarantine_root,
-        ctx.target,
-        set(ctx.policy_exempt_rcs),
+    candidates = await asyncio.to_thread(
+        _probe_archive_candidates, ctx.run_dir, ctx.target, set(ctx.policy_exempt_rcs)
     )
+    sessions = await asyncio.to_thread(probe_sessions, ctx.run_dir)
+    moved = [
+        rc_id
+        for rc_id, folder in candidates
+        if await archive_tuner_config(ctx, rc_id, folder, probe_sessions=sessions)
+    ]
     if moved:
         ctx._rc_pairs.clear()
         ctx._rc_sub_agent_tools.clear()
@@ -4171,7 +4157,7 @@ async def _close_sub_agents_safely(ctx: Ctx) -> None:
 
 
 async def close_sub_agents(ctx: Ctx) -> int:
-    """The run-end step for the sub-agents recorded by this run’s build workflows: say which run configs of the subject task attach
+    """The run-end step for the sub-agents recorded by this run’s build workflows: say which project run configs can call
     each one, and archive the tool of each one that NO run config attaches.
     Such a tool is debris of a build: nothing can call it. A tool that a run
     config attaches is never archived, promoted or not, so every run config
@@ -4185,14 +4171,15 @@ async def close_sub_agents(ctx: Ctx) -> int:
         return 0
     project = f"/api/projects/{ctx.target.project_id}"
     try:
-        rows = await task_run_configs(ctx)
-    except KilnError as exc:
+        attached = await project_tool_attachments(
+            ctx.kiln.call,
+            ctx.target.project_id,
+            ctx.target.task_id,
+            KILN_TASK_TOOL_PREFIX,
+        )
+    except (KilnError, ValueError, OSError) as exc:
         ctx.log.event("sub_agents_unread", error=repr(exc)[:200])
-        rows = None
-    attached: dict[str, list[str]] = {}
-    for row in rows or []:
-        for tool_id in sub_agent_tool_ids(row.get("run_config_properties")):
-            attached.setdefault(tool_id, []).append(str(row.get("id")))
+        attached = None
     records: list[SubAgentRecord] = []
     archived = 0
     for made in created:
@@ -4200,7 +4187,9 @@ async def close_sub_agents(ctx: Ctx) -> int:
             task_id=made.task_id,
             tool_id=made.tool_id,
             run_config_id=made.run_config_id,
-            attached_by=attached.get(made.tool_id or "", []),
+            attached_by=attached.get(made.tool_id or "", [])
+            if attached is not None
+            else None,
         )
         records.append(record)
         if made.tool_id is None:
@@ -4215,9 +4204,13 @@ async def close_sub_agents(ctx: Ctx) -> int:
             record.tool_name = sub.tool_name or None
             record.model_provider_name, record.model_name = sub.pair
             record.archived = sub.archived
-        # `rows is None`: the run configs could not be listed, so nothing
-        # is known to be unattached, and nothing is archived.
-        if rows is None or record.attached_by or record.archived:
+        if (
+            sub is None
+            or sub.run_config is None
+            or record.attached_by is None
+            or record.attached_by
+            or record.archived
+        ):
             continue
         try:
             await ctx.kiln.call(
@@ -4304,13 +4297,9 @@ def run_quarantine(ctx: Ctx) -> None:
         train = compute_train_set(project_root, ctx.target.task_id)
         train.write(ctx.train_set_path)
 
-        def visible_train_keys() -> set[tuple[str, str]]:
-            return {
-                (record.source, record.id)
-                for record in eligible_records(project_root, ctx.target.task_id, train)
-            }
-
-        ctx.analyzer.train_visibility = visible_train_keys
+        ctx.analyzer.split_visibility = partial(
+            measurement_items, project_root, ctx.target.task_id, train
+        )
         if ctx.use_train_labels_for_open_questions:
             ctx.policy_train_ids = train.ids
         ctx.log.event(
@@ -4321,7 +4310,6 @@ def run_quarantine(ctx: Ctx) -> None:
             items=len(train.ids),
         )
     ctx.analyzer.heldout_ids = heldout_ids
-    ctx.startup_eval_ids = quarantine_eval_ids(project_root, ctx.target.task_id)
     for tag, count in sorted(report.orphan_tags.items()):
         # A tag whose name says held out, on items no current
         # eval's split defines — held out all the same, and said so.
@@ -4854,11 +4842,16 @@ def _landed_issue_ids(winner: GateCandidate) -> list[str]:
     return [row.issue_memory_id for row in outcomes if row.landed]
 
 
+class _PromotionDeferred(MemoryWriteRefused):
+    """A baseline pointer or its supporting evidence changed before the write."""
+
+
 async def _apply_promotion(
     ctx: Ctx,
     decision: PromotionDecision,
     candidates: list[GateCandidate],
     record: MemoryRecord,
+    table: CandidateValTable,
 ) -> None:
     """Code apply, strict order — most important first. No
     rollback, deliberately: the baseline PATCH is the authoritative pointer,
@@ -4889,9 +4882,39 @@ async def _apply_promotion(
     # lineage line names the baseline this promotion replaced.
     previous_rc_id = ctx.memory.baseline_rc_id(record)
     # (a) the baseline record — the authoritative pointer, and metric-free.
-    await _promotion_write(
-        ctx, lambda: ctx.memory.promote(decision, winner_label, record)
-    )
+    proposed = ctx.memory.promoted_baseline(decision, winner_label, record)
+    attempted = False
+
+    async def move_pointer() -> None:
+        nonlocal attempted
+        current = await ctx.memory.require_baseline_record()
+        if attempted and current == proposed:
+            return
+        if current != record:
+            raise _PromotionDeferred(
+                "the saved baseline changed during the promotion review"
+            )
+        if ctx.analyzer.pinned_judges is not None:
+            await _active_evals(ctx)
+            if ctx.missing_active_evals:
+                raise _PromotionDeferred(
+                    "the active evals or judges changed during the promotion review"
+                )
+        if await _val_membership_changed(ctx, table):
+            raise _PromotionDeferred(
+                "validation membership changed during the promotion review"
+            )
+        attempted = True
+        try:
+            await ctx.memory.write_baseline(proposed)
+        except KilnError:
+            # A reply can be lost after the server committed the PATCH, even
+            # on the final attempt. Continue bookkeeping for a confirmed write.
+            if await ctx.memory.require_baseline_record() != proposed:
+                raise
+
+    await _promotion_write(ctx, move_pointer)
+    ctx.log.event("promotion_applied", rc_id=winner_rc_id)
     if decision.grounds == "design":
         ctx.tie_promotions += 1  # the pointer moved: the run's limit counts it
     # (a2) the `val` stats record — the ONLY val-metrics memory write.

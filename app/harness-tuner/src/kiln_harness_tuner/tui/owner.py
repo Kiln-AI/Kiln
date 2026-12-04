@@ -75,6 +75,14 @@ class OwnerAsk:
     answer: Future[OwnerReplies] = field(default_factory=Future)
     use_train_labels_for_open_questions: bool = False
 
+    _submitted: list[OwnerReply] = field(default_factory=list, init=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
+
+    def submit(self, reply: OwnerReply) -> None:
+        with self._lock:
+            if not self.answer.done():
+                self._submitted.append(reply)
+
     def resolve(self, replies: Sequence[OwnerReply | None]) -> None:
         """The owner's replies. An ask that has ended keeps how it ended."""
         missing = any(reply is None for reply in replies)
@@ -82,7 +90,14 @@ class OwnerAsk:
 
     def abandon(self, reason: str) -> None:
         """Nobody answers this ask any more."""
-        self._set(OwnerReplies.none(len(self.questions), reason))
+        with self._lock:
+            remaining = len(self.questions) - len(self._submitted)
+            self._set(
+                OwnerReplies(
+                    (*self._submitted, *([None] * remaining)),
+                    reason if remaining else "",
+                )
+            )
 
     def _set(self, replies: OwnerReplies) -> None:
         # The run can have stopped waiting: the future is then cancelled.
@@ -121,12 +136,16 @@ class AppOwnerAsker:
             self._open = ask
         self._queue.put(Stamped.now(OWNER_ASK, {"request": ask}))
         try:
-            return await asyncio.wait_for(asyncio.wrap_future(ask.answer), wait_secs)
+            return await asyncio.wait_for(
+                asyncio.shield(asyncio.wrap_future(ask.answer)), wait_secs
+            )
         except TimeoutError:
-            return OwnerReplies.none(len(ask.questions), NO_ANSWER_IN_TIME)
+            ask.abandon(NO_ANSWER_IN_TIME)
+            return ask.answer.result()
         finally:
             # Also when the run is stopped while it waits: the app takes
             # the dialog away.
+            ask.answer.cancel()
             with self._lock:
                 self._open = None
             self._queue.put(Stamped.now(OWNER_ASK_CLOSED, {"request": ask}))

@@ -47,10 +47,12 @@ from collections.abc import (
     Awaitable,
     Callable,
     Iterable,
+    Iterator,
     Mapping,
     Sequence,
 )
-from dataclasses import asdict, dataclass
+from contextvars import ContextVar
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -77,7 +79,11 @@ from kiln_harness_tuner.latency import (
     latency_of_eval_run,
     task_cost_of_eval_run,
 )
-from kiln_harness_tuner.provider_errors import ProviderQuotaError, diagnose_job_errors
+from kiln_harness_tuner.provider_errors import (
+    ProviderQuotaError,
+    classify_provider_message,
+    diagnose_job_errors,
+)
 from kiln_harness_tuner.schemas import (
     AnalysisBundle,
     BaselineRef,
@@ -391,6 +397,17 @@ def _item_id(run: dict[str, Any]) -> str | None:
     return run.get("dataset_id") or run.get("eval_input_id")
 
 
+def _visible_rows(
+    rows: list[dict[str, Any]], keys: set[tuple[str, str]]
+) -> list[dict[str, Any]]:
+    return [
+        row
+        for row in rows
+        if ("task_run", row.get("dataset_id")) in keys
+        or ("eval_input", row.get("eval_input_id")) in keys
+    ]
+
+
 def _runs_by_item(runs: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """One record per item. Several stored records for one item are
     REPLICATES (a retried job, or concurrent items that
@@ -469,7 +486,9 @@ def _row_output(run: dict[str, Any]) -> str | None:
     return out if isinstance(out, str) else None
 
 
-def run_is_fresh(run: dict[str, Any], started_at: datetime | None) -> bool:
+def run_is_fresh(
+    run: dict[str, Any], started_at: datetime | None, *, timestamp: str = "created_at"
+) -> bool:
     """Did THIS run pay for this EvalRun? True when `created_at` is at or
     after `started_at` (naive local, as `datetime.now()` gives it — an
     offset-aware timestamp is converted to local first). No `started_at`,
@@ -477,7 +496,7 @@ def run_is_fresh(run: dict[str, Any], started_at: datetime | None) -> bool:
     never UNDER-count, so the unknown case books the row."""
     if started_at is None:
         return True
-    raw = run.get("created_at")
+    raw = run.get(timestamp)
     if not isinstance(raw, str):
         return True
     try:
@@ -575,10 +594,7 @@ def success_by_rule(
 
 
 def regressed_significantly(row: PerEvalResult) -> bool:
-    """Quality non-inferiority's test: the row fell and the fall
-    is significant — the paired test says so, or its CI lies below zero.
-    Stricter than the quality objective's "beyond doubt" (CI only), because
-    under the speed objective no quality loss is traded for time."""
+    """A directional loss supported by the paired test or confidence interval."""
     return row.delta < 0 and (
         row.significant or (row.ci_high is not None and row.ci_high < 0)
     )
@@ -1130,7 +1146,13 @@ class Analyzer:
         # HeldOutLeakError — the property itself, checked on the data, so a
         # moved split boundary cannot slip val/test rows to an agent.
         self.heldout_ids: frozenset[str] = frozenset()
-        self.train_visibility: Callable[[], set[tuple[str, str]]] | None = None
+        self.split_visibility: (
+            Callable[[str], dict[str, set[tuple[str, str]]]] | None
+        ) = None
+        self._measurement_membership: ContextVar[
+            tuple[str, dict[str, set[tuple[str, str]]] | None] | None
+        ] = ContextVar("measurement_membership", default=None)
+        self.pinned_judges: dict[str, str] | None = None
         # Awaited with every rc before it is measured; raises
         # ModelPolicyRefused for a model outside the policy. The one choke
         # point every eval job passes through. None = no policy.
@@ -1155,9 +1177,7 @@ class Analyzer:
         # result is also remembered for the run so a later item reads it
         # without spinning an empty job.
         self._measure_locks: dict[tuple[str, str, str, str], asyncio.Lock] = {}
-        self._measured: dict[
-            tuple[str, str, str, str], tuple[list[dict[str, Any]], JobHealth]
-        ] = {}
+        self._measured: dict[tuple[str, str, str, str], str | None] = {}
 
     @contextlib.asynccontextmanager
     async def _job_slot(self) -> AsyncIterator[None]:
@@ -1264,7 +1284,47 @@ class Analyzer:
                 f"eval {eval_def.get('id')} has no default eval config "
                 "(current_config_id) — the loop never chooses a judge"
             )
+        if (
+            self.pinned_judges is not None
+            and self.pinned_judges.get(str(eval_def["id"])) != config_id
+        ):
+            raise MissingDefaultEvalConfigError(
+                f"Eval {eval_def['id']} or its default judge differs from setup. Restart the run to use the new configuration."
+            )
         return config_id
+
+    async def membership_snapshot(
+        self, split: str, eval_ids: Iterable[str]
+    ) -> dict[str, set[tuple[str, str]]] | None:
+        if self.split_visibility is None:
+            return None
+        by_eval = await asyncio.to_thread(self.split_visibility, split)
+        return {e: set(by_eval.get(e, ())) for e in eval_ids}
+
+    @contextlib.contextmanager
+    def limit_measurement(
+        self, split: str, membership: dict[str, set[tuple[str, str]]] | None
+    ) -> Iterator[None]:
+        # Parallel arms share this analyzer. Their child jobs inherit only their own limit.
+        token = self._measurement_membership.set((split, membership))
+        try:
+            yield
+        finally:
+            self._measurement_membership.reset(token)
+
+    def measurement_limit(self, split: str) -> dict[str, set[tuple[str, str]]] | None:
+        limit = self._measurement_membership.get()
+        return limit[1] if limit is not None and limit[0] == split else None
+
+    async def eligible_keys(
+        self, eval_id: str, split: str
+    ) -> set[tuple[str, str]] | None:
+        snapshot = await self.membership_snapshot(split, [eval_id])
+        if snapshot is None:
+            return None
+        keys = snapshot[eval_id]
+        limit = self.measurement_limit(split)
+        return keys if limit is None else keys.intersection(limit.get(eval_id, ()))
 
     async def stored_results(
         self,
@@ -1285,14 +1345,9 @@ class Analyzer:
         )
         rows = response.get("results") if isinstance(response, dict) else response
         runs = [flatten_result_row(row) for row in rows or []]
-        if split == "train" and self.train_visibility is not None:
-            allowed = await asyncio.to_thread(self.train_visibility)
-            return [
-                row
-                for row in runs
-                if ("task_run", row.get("dataset_id")) in allowed
-                or ("eval_input", row.get("eval_input_id")) in allowed
-            ]
+        allowed = await self.eligible_keys(eval_id, split)
+        if allowed is not None:
+            return _visible_rows(runs, allowed)
         if split == "train" and self.heldout_ids:
             leaked = sorted(
                 {i for run in runs if (i := _item_id(run)) in self.heldout_ids}
@@ -1348,7 +1403,11 @@ class Analyzer:
             if subject_id:
                 task_cost = float((run.get("task_run_usage") or {}).get("cost") or 0)
                 judge_cost = float((run.get("eval_usage") or {}).get("cost") or 0)
-                total += self.book_task_usage(str(subject_id), task_cost) + judge_cost
+                if run_is_fresh(
+                    run, self.run_started_at, timestamp="task_run_created_at"
+                ):
+                    total += self.book_task_usage(str(subject_id), task_cost)
+                total += judge_cost
             else:
                 total += _run_cost(run)
         return total
@@ -1363,11 +1422,6 @@ class Analyzer:
         if self.rc_guard is not None:
             await self.rc_guard(rc_id)
         key = (eval_id, eval_config_id, rc_id, split)
-        if key in self._measured:
-            self.log.event(
-                "measurement_shared", eval_id=eval_id, rc_id=rc_id, split=split
-            )
-            return self._measured[key]
         lock = self._measure_locks.setdefault(key, asyncio.Lock())
         waited = lock.locked()
         # Inline in the caller's own task (never a detached future): a
@@ -1378,17 +1432,102 @@ class Analyzer:
                 self.log.event(
                     "measurement_shared", eval_id=eval_id, rc_id=rc_id, split=split
                 )
-                return self._measured[key]
+                runs = await self.stored_results(*key)
+                health = JobHealth(
+                    job_id=self._measured[key], n_expected=pairable_item_count(runs)
+                )
+                current = await self._current_measurement(eval_id, split, runs, health)
+                if current[1].clean:
+                    return current
+                del self._measured[key]
             if waited:
                 # The first caller's job did not come back clean — this
                 # caller's job tops up whatever it left dark.
                 self.log.event(
                     "measurement_topup", eval_id=eval_id, rc_id=rc_id, split=split
                 )
-            runs, health = await self._measure(eval_id, eval_config_id, rc_id, split)
+            try:
+                runs, health = await self._measure(
+                    eval_id, eval_config_id, rc_id, split
+                )
+            except MeasurementFailed as failed:
+                if self.split_visibility is None:
+                    raise
+                raise MeasurementFailed(
+                    ErrorInfo(
+                        error_class=failed.error.error_class,
+                        detail=failed.error.error_class,
+                    )
+                ) from None
+            runs, health = await self._current_measurement(eval_id, split, runs, health)
             if health.clean:
-                self._measured[key] = (runs, health)
+                self._measured[key] = health.job_id
             return runs, health
+
+    async def _current_measurement(
+        self, eval_id: str, split: str, runs: list[dict[str, Any]], health: JobHealth
+    ) -> tuple[list[dict[str, Any]], JobHealth]:
+        keys = await self.eligible_keys(eval_id, split)
+        if keys is None:
+            return runs, health
+        current = _visible_rows(runs, keys)
+        limit = self.measurement_limit(split)
+        expected = keys if limit is None else limit.get(eval_id, set())
+        missing = {item for _, item in keys} - {_item_id(row) for row in current}
+        errors = [classify_provider_message(msg) for msg in health.error_messages]
+        if keys != expected:
+            errors.append("Some inputs from the measured split are unavailable.")
+        return current, replace(
+            health,
+            n_expected=len(expected),
+            missing_item_ids=tuple(sorted(missing)),
+            error_messages=tuple(dict.fromkeys(errors)),
+        )
+
+    async def analyst_bundle(
+        self,
+        bundle: AnalysisBundle,
+        measured_membership: dict[str, set[tuple[str, str]]] | None = None,
+    ) -> AnalysisBundle:
+        """Restrict failure evidence to current train membership before model dispatch."""
+        eval_ids = (
+            measured_membership
+            if measured_membership is not None
+            else {row.eval_id for row in bundle.per_eval}
+        )
+        allowed = await self.membership_snapshot("train", eval_ids)
+        if measured_membership is not None and measured_membership != allowed:
+            raise AnalysisError(
+                "Train membership changed during measurement. Defer this comparison until it is measured again."
+            )
+        if not bundle.errors and not any(
+            row.missing_item_ids for row in bundle.per_eval
+        ):
+            return bundle
+        allowed = allowed or {}
+        rows = []
+        for row in bundle.per_eval:
+            eligible = {item for _, item in allowed.get(row.eval_id, ())}
+            rows.append(
+                row.model_copy(
+                    update={
+                        "missing_item_ids": [
+                            i for i in row.missing_item_ids if i in eligible
+                        ]
+                        if row.missing_item_ids
+                        else row.missing_item_ids
+                    }
+                )
+            )
+        return bundle.model_copy(
+            update={
+                "per_eval": rows,
+                "errors": [
+                    error.model_copy(update={"detail": error.error_class})
+                    for error in bundle.errors
+                ],
+            }
+        )
 
     async def _measure(
         self, eval_id: str, eval_config_id: str, rc_id: str, split: str
@@ -1713,6 +1852,19 @@ class Analyzer:
         create-and-wait can only hand its id back on the success path, so the
         ladder would name the last attempt that *returned* rather than the
         last attempt that *ran*."""
+        keys = await self.eligible_keys(eval_id, split)
+        if keys is not None:
+            eligible = {item for _, item in keys}
+            item_ids = sorted(
+                eligible if item_ids is None else eligible.intersection(item_ids)
+            )
+            if not item_ids:
+                raise MeasurementFailed(
+                    ErrorInfo(
+                        error_class="provider_error",
+                        detail=f"No eligible items in the {split} measurement.",
+                    )
+                )
         self.started_jobs.setdefault(
             (str(eval_id), str(eval_config_id), str(rc_id)), datetime.now()
         )
@@ -1729,7 +1881,7 @@ class Analyzer:
                 "split": split,
                 # A trial names the split items it wants; the
                 # server narrows the job (and its progress) to them.
-                **({"item_ids": list(item_ids)} if item_ids else {}),
+                **({"item_ids": list(item_ids)} if item_ids is not None else {}),
             },
         )
         return created["job_id"]

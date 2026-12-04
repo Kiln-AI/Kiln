@@ -102,24 +102,24 @@ class TestMeasureTheBaselineFirst:
 
     async def test_the_measurement_and_the_timing_run_concurrently(self, tmp_path):
         """The timing drives start while the baseline's eval job is still
-        running — not after it. Every fake call yields once, the way a real
-        request does, so the two coroutines can interleave."""
+        running. Hold the fake job open until the first timing drive starts."""
         import asyncio
 
         ctx = _setup_ctx(tmp_path, "speed")
         real = ctx.kiln.call
-
-        async def yielding(*args, **kwargs):
-            await asyncio.sleep(0)
-            return await real(*args, **kwargs)
-
-        ctx.kiln.call = yielding
-        await orchestrate(ctx, "g", timeout_mins=180)
-        order = [(m, u) for m, u, _q, _b in ctx.kiln.calls]
+        drive_started = asyncio.Event()
         drive = f"/api/projects/{ctx.target.project_id}/tasks/{ctx.target.task_id}/run"
-        first_drive = next(i for i, (_m, u) in enumerate(order) if u == drive)
-        job_done = next(i for i, (_m, u) in enumerate(order) if u == "/api/jobs/wait")
-        assert first_drive < job_done
+
+        async def pending_measurement(method, path, *args, **kwargs):
+            if path == "/api/jobs/wait":
+                await asyncio.wait_for(drive_started.wait(), 5)
+            if path == drive:
+                drive_started.set()
+            return await real(method, path, *args, **kwargs)
+
+        ctx.kiln.call = pending_measurement
+        await orchestrate(ctx, "g", timeout_mins=180)
+        assert drive_started.is_set()
 
     async def test_progress_lines_while_the_baseline_is_measured(self, tmp_path):
         """A line of items done per eval every `progress_interval_secs`
@@ -241,7 +241,17 @@ def _write_rc(project: Path, rc_id: str, name: str) -> Path:
     folder = project / "tasks" / "t1 - T" / "run_configs" / f"{rc_id} - {name[:20]}"
     folder.mkdir(parents=True)
     (folder / "task_run_config.kiln").write_text(
-        json.dumps({"id": rc_id, "name": name})
+        json.dumps(
+            {
+                "id": rc_id,
+                "name": name,
+                "description": "Kiln Harness Tuner probe w1-1",
+                "provenance": {
+                    "origin": "agent",
+                    "notes": "Kiln Harness Tuner probe w1-1",
+                },
+            }
+        )
     )
     return folder
 
@@ -275,6 +285,7 @@ async def test_probe_rcs_are_archived_and_measured_ones_are_kept(tmp_path):
     project = _project(tmp_path)
     ctx = make_ctx()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
+    ctx.kiln.archive_project = project
     ctx.quarantine_root = tmp_path / "q"
     ctx.run_dir = tmp_path / "run"
     record_probe_config(ctx.run_dir, "rc_p1")
@@ -296,6 +307,15 @@ async def test_probe_rcs_are_archived_and_measured_ones_are_kept(tmp_path):
         "rc_pin": _write_rc(project, "rc_pin", "PROBE now pinned"),
         "rc_arm": _write_rc(project, "rc_arm", "arm w1-3"),
     }
+    from kiln_harness_tuner.kiln_names import agent_provenance
+
+    long_question = "Kiln Harness Tuner probe w1-1: " + "question " * 579
+    saved = folders["rc_p1"] / "task_run_config.kiln"
+    record = json.loads(saved.read_text())
+    record.update(
+        description=long_question, provenance=agent_provenance(long_question, [])
+    )
+    saved.write_text(json.dumps(record))
     token = "5a" * 16
     record_session(ctx.run_dir, "probe", "w1", "ok", None, trial_id=token)
     stamp_probe_owner(
@@ -337,6 +357,7 @@ async def test_the_task_default_rc_is_never_archived(tmp_path):
     )
     ctx = make_ctx()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
+    ctx.kiln.archive_project = project
     ctx.quarantine_root = tmp_path / "q"
     ctx.run_dir = tmp_path / "run"
     record_probe_config(ctx.run_dir, "rc_p1")
@@ -352,6 +373,7 @@ async def test_the_loop_archives_at_wave_end(tmp_path):
     project = _project(tmp_path)
     ctx = make_ctx(gate_agent="auto")
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
+    ctx.kiln.archive_project = project
     ctx.quarantine_root = tmp_path / "q"
     ctx.run_dir = tmp_path / "run"
     record_probe_config(ctx.run_dir, "rc_p1")
@@ -460,6 +482,7 @@ async def test_unreadable_tool_pin_preserves_owned_probe(tmp_path):
     ctx = make_ctx()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.run_dir = tmp_path / "run"
+    ctx.kiln.archive_project = project
     ctx.quarantine_root = tmp_path / "q"
     record_probe_config(ctx.run_dir, "owned")
     folder = _write_rc(project, "owned", "PROBE")

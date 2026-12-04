@@ -302,7 +302,7 @@ class InputTransformValidate(In):
         default=None,
         min_length=1,
         max_length=200,
-        description="The train item whose rendered text `sample` shows.",
+        description="The train item whose rendered text `sample` shows. For a shared ID use eval_input:ID or task_run:ID.",
     )
 
 

@@ -47,8 +47,12 @@ async def role_analyzer(ctx: Ctx, host: str, profile: str) -> AsyncIterator[Anal
             client, project_id=ctx.target.project_id, task_id=ctx.target.task_id
         )
         analyzer.heldout_ids = ctx.analyzer.heldout_ids
-        analyzer.train_visibility = ctx.analyzer.train_visibility
-        yield analyzer
+        analyzer.split_visibility = ctx.analyzer.split_visibility
+        analyzer.pinned_judges = ctx.analyzer.pinned_judges
+        with analyzer.limit_measurement(
+            "train", ctx.analyzer.measurement_limit("train")
+        ):
+            yield analyzer
 
 
 def visible_train_item(row: dict[str, Any], allowed: frozenset[str]) -> str | None:

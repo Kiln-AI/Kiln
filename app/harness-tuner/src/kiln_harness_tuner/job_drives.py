@@ -434,6 +434,6 @@ async def eval_of_input(ctx: Any, inp: Any, split: str) -> str | None:
     first eval whose `split` holds it on disk."""
     if getattr(inp, "eval_id", None):
         return str(inp.eval_id)
-    return eval_of_item(
-        Path(ctx.target.project_path), ctx.target.task_id, inp.id, split
+    return await asyncio.to_thread(
+        eval_of_item, Path(ctx.target.project_path), ctx.target.task_id, inp.id, split
     )

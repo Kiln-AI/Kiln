@@ -241,11 +241,15 @@ async def test_escape_leaves_this_question_and_the_next_ones_for_later():
 
 
 async def test_the_dialog_goes_away_when_the_wait_is_over():
-    app, session, run = asking_app(REFUNDS, wait_secs=6.0)
+    app, session, run = asking_app(REFUNDS, TONE, wait_secs=6.0)
     async with app.run_test(size=SIZE) as pilot:
-        await dialog(pilot)
+        screen = await dialog(pilot)
+        await pilot.press("down", "enter")
+        await until(pilot, lambda: shown(screen, "question") == TONE.question)
         await until(pilot, lambda: run.got is not None, timeout=15.0)
-        assert run.got == OwnerReplies((None,), NO_ANSWER_IN_TIME)
+        assert run.got == OwnerReplies(
+            (OwnerReply("option", option=1), None), NO_ANSWER_IN_TIME
+        )
         await until(pilot, lambda: app.screen is app.run_screen)
         # The run goes on: the app is still open.
         assert app.return_code is None
@@ -310,11 +314,16 @@ async def test_a_closed_asker_answers_nothing_at_once():
 async def test_closing_the_asker_ends_the_open_ask():
     queue: SimpleQueue = SimpleQueue()
     asker = AppOwnerAsker(queue)
-    asking = asyncio.create_task(asker([REFUNDS], 30.0))
-    await asyncio.sleep(0.01)
+    asking = asyncio.create_task(asker([REFUNDS, TONE], 30.0))
+    await asyncio.sleep(0)
+    event = queue.get_nowait()
+    assert event.kind == OWNER_ASK
+    event.fields["request"].submit(OwnerReply("option", option=1))
     asker.close()
-    assert await asking == OwnerReplies((None,), DISPLAY_CLOSED)
-    assert [queue.get_nowait().kind for _ in range(2)] == [OWNER_ASK, OWNER_ASK_CLOSED]
+    assert await asking == OwnerReplies(
+        (OwnerReply("option", option=1), None), DISPLAY_CLOSED
+    )
+    assert queue.get_nowait().kind == OWNER_ASK_CLOSED
 
 
 def test_an_ask_keeps_how_it_ended():

@@ -405,6 +405,11 @@ def _parsed(command: str) -> AgentCli | None:
         return None  # the run's own start-up refuses it, with its message
 
 
+def ignores_turn_cap(command: str) -> bool:
+    parsed = _parsed(command)
+    return parsed is not None and parsed.kind == "codex"
+
+
 def agents_text(command: str) -> str:
     """`Claude Code (claude -p) · opus`: the CLI, the command without its
     model, and the model."""

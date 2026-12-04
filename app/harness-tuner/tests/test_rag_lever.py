@@ -159,6 +159,26 @@ class TestTheIndexBudget:
         )
         assert (new.paid_documents, new.paid_bytes) == (2, 150)
 
+    def test_only_embeddings_of_the_earliest_matching_chunked_document_count(
+        self, tmp_path
+    ):
+        add_document(tmp_path, "d1", "words", chunker=CHUNKER, embedding=EMBEDDING)
+        (newer,) = tmp_path.rglob("chunked_document.kiln")
+        _write(
+            newer,
+            {"chunker_config_id": CHUNKER, "created_at": "2026-10-01T00:00:00+00:00"},
+        )
+        older = newer.parent.parent / "z" / newer.name
+        _write(
+            older,
+            {"chunker_config_id": CHUNKER, "created_at": "2026-10-01T01:00:00+09:00"},
+        )
+        scope = rag_lever.read_scope(tmp_path, EXTRACTOR, None)
+        plan = rag_lever.index_plan(
+            scope, chunker_id=CHUNKER, embedding_id=EMBEDDING, semantic=False
+        )
+        assert plan.paid_documents == 1 and plan.paid_bytes == len("words")
+
     def test_a_semantic_chunker_pays_the_embedding_model_twice(self, tmp_path):
         add_document(tmp_path, "d1", "a" * 100)
         scope = rag_lever.read_scope(tmp_path, EXTRACTOR, None)

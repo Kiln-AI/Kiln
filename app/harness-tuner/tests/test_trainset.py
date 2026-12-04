@@ -89,3 +89,23 @@ class TestTheTrainSet:
         path.write_text('{"version": 2}')
         with pytest.raises(TrainSetError, match="fix: "):
             TrainSet.load(path)
+
+
+def test_changing_a_split_source_keeps_same_id_records_distinct(tmp_path):
+    from kiln_harness_tuner.trainset import measurement_items
+
+    p = Project(tmp_path / "proj")
+    p.eval("a", "a")
+    run_split = {"train": {"source": "task_run", "filter_id": "tag::train_b"}}
+    p.eval("b", "b", run_split)
+    p.eval_input("shared", ["train_a"])
+    p.task_run("shared", tags=["train_b"])
+    frozen = compute(p.root, TASK)
+    assert measurement_items(p.root, TASK, frozen, "train") == {
+        "a": {("eval_input", "shared")},
+        "b": {("task_run", "shared")},
+    }
+    p.eval("a", "a", run_split)
+    assert measurement_items(p.root, TASK, frozen, "train") == {
+        "b": {("task_run", "shared")}
+    }

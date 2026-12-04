@@ -136,6 +136,25 @@ def _ctx(tmp_path, *, booked=0.0):
 
 
 class TestReconcile:
+    def test_new_judgment_of_an_old_trace_only_books_the_judge(self, tmp_path):
+        ctx, disk, _ = _ctx(tmp_path)
+        disk.task_run("prior", -86400, 0.75)
+        disk.eval_run("grade", 6, judge=0.10, scored="prior")
+        judgment = {
+            "id": "grade",
+            "scored_run_id": "prior",
+            "created_at": (T0 + timedelta(seconds=6)).isoformat(),
+            "task_run_created_at": (T0 - timedelta(days=1)).isoformat(),
+            "task_run_usage": {"cost": 0.75},
+            "eval_usage": {"cost": 0.10},
+        }
+        charge = ctx.analyzer.fresh_runs_cost([judgment])
+        ctx.log.event("spend", source="eval_jobs", lane="provider", cost_usd=charge)
+        assert charge == pytest.approx(0.10)
+        assert ctx.analyzer.fresh_runs_cost([judgment]) == 0
+        assert reconcile(ctx, when="exit").gap == 0
+        assert ctx.spend.total == pytest.approx(0.10)
+
     def test_the_gap_is_booked_once_and_said_plainly(self, tmp_path):
         ctx, d, events = _ctx(tmp_path, booked=0.30)
         d.eval_run("er1", 5, judge=0.10, scored="tr1")

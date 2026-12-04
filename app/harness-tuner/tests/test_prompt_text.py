@@ -220,6 +220,10 @@ async def test_native_unreadable_file_marks_whole_skill_unreadable_despite_disk_
         respx.get(f"{base}/files/{path}").respond(
             status, json={"detail": f"{path} is not UTF-8 text"}
         )
+    respx.get(
+        "http://kiln/api/projects/p1/tasks/t1/run_configs",
+        headers={"X-Kiln-Role": "tuner_review"},
+    ).respond(json=[skill_rc("rc_base", PROMPT, "sk1")])
     async with KilnClient("http://kiln") as kiln:
         ctx.kiln = kiln
         read = await rc_texts(

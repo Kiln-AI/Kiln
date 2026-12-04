@@ -68,6 +68,7 @@ import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -78,7 +79,12 @@ from kiln_harness_tuner.integrity import QUOTE_NGRAM, _trace, _words, strings_in
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.levers import LeverVerdict
 from kiln_harness_tuner.model_policy import ModelPolicy
-from kiln_harness_tuner.sub_agents import Call, reachable_tool_paths, verified_tool_ids
+from kiln_harness_tuner.sub_agents import (
+    Call,
+    project_tool_attachments,
+    reachable_tool_paths,
+    verified_tool_ids,
+)
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx
@@ -289,24 +295,19 @@ def read_scope(
     return Scope(tuple(found))
 
 
-def _chunked(extraction_dir: Path, chunker_id: str) -> list[Path]:
-    return [
-        folder
-        for folder, record in _children(
-            extraction_dir / "chunked_documents", "chunked_document.kiln"
-        )
-        if str(record.get("chunker_config_id")) == chunker_id
-    ]
+def _canonical_chunked(extraction_dir: Path, chunker_id: str) -> Path | None:
+    from kiln_ai.datamodel.chunk import ChunkedDocument
 
-
-def _embedded(chunked_dirs: Iterable[Path], embedding_id: str) -> bool:
-    return any(
-        str(record.get("embedding_config_id")) == embedding_id
-        for folder in chunked_dirs
-        for _f, record in _children(
-            folder / "chunk_embeddings", "chunk_embeddings.kiln"
-        )
-    )
+    matches = []
+    for path in ChunkedDocument.iterate_children_paths_in_folder(extraction_dir):
+        record = _read(path)
+        if record.get("chunker_config_id") == chunker_id:
+            created = record.get("created_at")
+            when = (
+                datetime.fromisoformat(created).timestamp() if created else float("inf")
+            )
+            matches.append((when, path.parent))
+    return min(matches, key=lambda match: match[0])[1] if matches else None
 
 
 # ------------------------------------------------------------------ the index budget
@@ -354,8 +355,19 @@ def index_plan(
     for doc in scope.documents:
         if doc.extraction_dir is None:
             continue
-        chunked = _chunked(doc.extraction_dir, chunker_id) if chunker_id else []
-        embedded = bool(chunked and embedding_id and _embedded(chunked, embedding_id))
+        chunked = (
+            _canonical_chunked(doc.extraction_dir, chunker_id) if chunker_id else None
+        )
+        embedded = bool(
+            chunked
+            and embedding_id
+            and any(
+                row.get("embedding_config_id") == embedding_id
+                for _, row in _children(
+                    chunked / "chunk_embeddings", "chunk_embeddings.kiln"
+                )
+            )
+        )
         if not chunked:
             needs_chunking.add(doc.id)
         if not embedded:
@@ -940,33 +952,12 @@ async def saved_cost_reason(
 async def project_rag_attachments(
     call: Call, project_id: str, subject_task_id: str, run_dir: Path | None
 ) -> dict[str, list[str]]:
-    """Resolve every saved task's retrieval tools before archiving a project index."""
-    from kiln_harness_tuner.probes import run_config_rows
-
-    project = f"/api/projects/{project_id}"
-    tasks = await call("GET", f"{project}/tasks")
-    if not isinstance(tasks, list) or not all(
-        isinstance(task, dict)
-        and isinstance(task.get("id"), str)
-        and re.fullmatch(r"[A-Za-z0-9_-]+", task["id"])
-        for task in tasks
-    ):
-        raise ValueError("Could not verify the project's task listing.")
-    task_ids = {task["id"] for task in tasks}
-    if subject_task_id not in task_ids:
-        raise ValueError("The project's task listing is incomplete.")
-    attached = await asyncio.to_thread(subagent_rag_attachments, run_dir)
-    for task_id in sorted(task_ids):
-        configs = run_config_rows(
-            await call("GET", f"{project}/tasks/{task_id}/run_configs")
-        )
-        for row in configs:
-            for tool_id in await reachable_retrieval(
-                call, project_id, row.get("run_config_properties")
-            ):
-                owners = attached.setdefault(tool_id, [])
-                if row["id"] not in owners:
-                    owners.append(row["id"])
+    attached = await project_tool_attachments(
+        call, project_id, subject_task_id, RAG_TOOL_PREFIX
+    )
+    recorded = await asyncio.to_thread(subagent_rag_attachments, run_dir)
+    for tool, configs in recorded.items():
+        attached[tool] = list(dict.fromkeys([*configs, *attached.get(tool, [])]))
     return attached
 
 

@@ -94,26 +94,45 @@ async def rc_prompt_text(
     bare id, or it matches nothing and the prompt is never read)."""
     if row is None:
         return None
-    texts = prompt_strings(row)
+    from kiln_harness_tuner.probes import run_config_rows
+
+    base = (
+        f"/api/projects/{ctx.target.project_id}/tasks/{task_id or ctx.target.task_id}"
+    )
+    try:
+        configs = run_config_rows(
+            await ctx.kiln.call("GET", f"{base}/run_configs", role="tuner_review")
+        )
+    except KilnError:
+        return None
+    visible = next((r for r in configs if r["id"] == row.get("id")), None)
+    if visible is None or (row.get("prompt") and not visible.get("prompt")):
+        return None
+    texts = prompt_strings(visible)
     if texts:
         return "\n".join(texts)
-    props = row.get("run_config_properties") or {}
+    props = visible.get("run_config_properties") or {}
     prompt_id = props.get("prompt_id") if isinstance(props, dict) else None
     if not isinstance(prompt_id, str) or not prompt_id:
         # No frozen prompt and no prompt id: no instructions of its own to
         # read (Kiln requires a prompt id, so only a hand-made row is this).
         return ""
-    base = (
-        f"/api/projects/{ctx.target.project_id}/tasks/{task_id or ctx.target.task_id}"
-    )
     try:
-        rendered = await ctx.kiln.call("GET", f"{base}/gen_prompt/{prompt_id}")
+        rendered = await ctx.kiln.call(
+            "GET", f"{base}/gen_prompt/{prompt_id}", role="tuner_review"
+        )
+    except KilnAPIError as exc:
+        if exc.status_code in (401, 403):
+            return None
+        rendered = None
     except KilnError:
         rendered = None
     if isinstance(rendered, dict) and rendered.get("prompt"):
         return "\n".join(str(rendered[k]) for k in PROMPT_TEXT_KEYS if rendered.get(k))
     try:
-        prompts = await ctx.kiln.call("GET", f"{base}/prompts") or {}
+        prompts = (
+            await ctx.kiln.call("GET", f"{base}/prompts", role="tuner_review") or {}
+        )
     except KilnError:
         prompts = {}
     rows = prompts.get("prompts") if isinstance(prompts, dict) else prompts

@@ -1362,3 +1362,22 @@ async def test_missing_frozen_train_data_marks_trace_check_incomplete(tmp_path):
     assert result.status == "unchecked"
     assert "trace-copy check was incomplete" in result.note
     assert any(kind == "generality_traces_unread" for kind, _ in ctx.log.events)
+
+
+async def test_incomplete_role_visible_prompt_skips_the_offline_review():
+    ctx = _ctx(("rc_new", GENERAL))
+    call = ctx.kiln.call
+
+    async def scoped_listing(method, path, **kwargs):
+        rows = await call(method, path, **kwargs)
+        if path.endswith("/run_configs") and kwargs.get("role") == "tuner_review":
+            return [
+                {**row, "prompt": None} if row["id"] == "rc_base" else row
+                for row in rows
+            ]
+        return rows
+
+    ctx.kiln.call = scoped_listing
+    check = await check_generality(ctx, fix_item(), "rc_new", "rc_base")
+    assert check.status == "unchecked"
+    assert not ctx.dispatch.calls_to("generality_review")

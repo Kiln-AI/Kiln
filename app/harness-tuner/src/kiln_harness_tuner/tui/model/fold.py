@@ -165,10 +165,12 @@ class RunModel:
             clock=clock,
         )
         self.version = 0
+        self.tracks_applied_promotions = False
         self.objective = info.objective
         # The hand-off: the run's own start begins with the agent CLI test.
         self.started = started
         self.cli_checked: float | None = None
+        self.preflight_failed = False
         # The run's clock: `zero` is its start on the loop's own clock.
         self.zero: float | None = None
         self.zero_wall: datetime | None = None
@@ -238,8 +240,7 @@ class RunModel:
         self.version += 1
 
     def agent_cli_checked(self, at: float) -> None:
-        """The agent CLI answered its test prompt (`_RUN_PROGRESS.cli_checked`,
-        which no event carries)."""
+        """Record when the agent CLI first confirmed a successful check."""
         if self.cli_checked is None:
             self.cli_checked = at
             self.version += 1
@@ -556,6 +557,7 @@ class RunModel:
     # ---- the run and its start ----
 
     def _on_run_start(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        self.tracks_applied_promotions = f.get("tracks_applied_promotions") is True
         timeout = _number(f.get("timeout_mins"))
         deadline = _number(f.get("deadline"))
         self.limit = timeout * 60 if timeout is not None else None
@@ -574,9 +576,6 @@ class RunModel:
         self.budget = _number(f.get("budget_usd"))
         if f.get("objective") in ("quality", "speed", "cost"):
             self.objective = str(f["objective"])
-        # The loop starts only once the agent CLI answered its test prompt.
-        if self.cli_checked is None:
-            self.cli_checked = s.mono
         self._open_segment("setup", 0, s.mono)
         self.log.append(log.divider(s.wall, words.START_DIVIDER))
         self._say(
@@ -633,6 +632,9 @@ class RunModel:
         rc = _text(f.get("rc_id"))
         if not rc:
             return
+        if self.start_rc:
+            self._observe_legacy_gate(s, rc)
+            return
         self.start_rc = rc
         self.names.see(rc)
         self._step(words.BASELINE_STEP, "ok", self.rc_label(rc))
@@ -683,10 +685,10 @@ class RunModel:
             self._step(words.MODELS_STEP, "skip", words.skipped(result.skipped))
             return
         flagged = len(result.flagged())
-        text = words.models_text(
-            len(result.checks), flagged, len(result.inconclusive())
-        )
-        self._step(words.MODELS_STEP, "warn" if flagged else "ok", text)
+        inconclusive = len(result.inconclusive())
+        answered = len(result.checks) - flagged - inconclusive
+        text = words.models_text(answered, flagged, inconclusive, result.untested)
+        self._step(words.MODELS_STEP, "warn" if flagged or not answered else "ok", text)
 
     def _on_detectability(self, s: Stamped, f: Mapping[str, Any]) -> None:
         report = f.get("report")
@@ -784,11 +786,21 @@ class RunModel:
         elif name == "reporting":
             self._open_segment("report", self.cycle_wave or 0, s.mono)
 
+    def _on_preflight(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        self.agent_cli_checked(s.mono)
+        self._step(words.PREFLIGHT_STEP, "ok", words.PREFLIGHT_OK)
+
+    def _on_preflight_failed(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        self.preflight_failed = True
+        self._step(
+            words.PREFLIGHT_STEP,
+            "warn",
+            "Could not verify the agent CLI's Kiln connection",
+        )
+
     def _on_phase_end(self, s: Stamped, f: Mapping[str, Any]) -> None:
         name = f.get("name")
-        if name == "preflight":
-            self._step(words.PREFLIGHT_STEP, "ok", words.PREFLIGHT_OK)
-        elif name == "planning":
+        if name == "planning":
             steps = self.plans.get(_whole(f.get("wave")) or -1, [])
             if steps and steps[-1].kind in PLANNER_KINDS and steps[-1].ended is None:
                 steps[-1].ended = s.mono
@@ -888,6 +900,7 @@ class RunModel:
         probe_phase = bool(f.get("probe_phase"))
         wrap_up = bool(f.get("should_wrap_up"))
         parent = _text(f.get("baseline_rc_id")) or None
+        self._observe_legacy_gate(s, parent)
         self.names.see(parent)
         entries = _list(f.get("items"))
         items = [
@@ -1261,6 +1274,11 @@ class RunModel:
         if gate is not None and isinstance(decision, PromotionDecision):
             gate.decision = decision
 
+    def _on_promotion_applied(self, s: Stamped, f: Mapping[str, Any]) -> None:
+        gate = self._open_gate()
+        if gate is not None:
+            gate.promoted = _text(f.get("rc_id")) or None
+
     def _on_promotion_blocked(self, s: Stamped, f: Mapping[str, Any]) -> None:
         rc = _text(f.get("winner_rc_id"))
         reasons = _texts(f.get("reasons"))
@@ -1305,10 +1323,36 @@ class RunModel:
             if gate is not None and f.get("reason") == "val incomplete":
                 gate.incomplete_again.add(str(f["rc_id"]))
 
+    def _observe_legacy_gate(self, s: Stamped, rc: str | None) -> None:
+        gate = self.gate
+        if (
+            self.tracks_applied_promotions
+            or not rc
+            or gate is None
+            or gate.ended is None
+            or gate.promoted
+        ):
+            return
+        if (
+            not self.waves
+            or self.waves[-1].wave != gate.wave
+            or gate.decision is None
+            or gate.decision.winner_rc_id != rc
+            or rc in gate.blocked
+            or gate.skipped
+        ):
+            return
+        gate.promoted = rc
+        self._promote(gate, rc)
+        for item in self.waves[-1].items:
+            if item.gate == "pooled" and item.rc_id in gate.rc_ids:
+                self._settle(s, gate, item, None, rc)
+        for i, segment in enumerate(self.segments):
+            if segment.kind == "gate" and segment.wave == gate.wave:
+                self.segments[i] = replace(segment, mark="promotion")
+
     def _gate_ended(self, s: Stamped) -> None:
-        """The gate's results, settled once it has closed: a `promotion`
-        counts only with no `promotion_blocked` for its winner in between
-        (audit finding 11)."""
+        """Settle the gate from the baseline write receipt."""
         gate = self._open_gate()
         if gate is None:
             return
@@ -1316,9 +1360,17 @@ class RunModel:
         self._set_mode("running", s.mono)
         decision = gate.decision
         winner = decision.winner_rc_id if decision is not None else None
-        if winner and winner not in gate.blocked:
-            gate.promoted = winner
-            self._promote(gate, winner)
+        if (
+            not self.tracks_applied_promotions
+            and winner
+            and not gate.promoted
+            and winner not in gate.blocked
+        ):
+            self._say(
+                s, "gate", f"Nominated {self.who(winner)} · baseline write unconfirmed"
+            )
+        if gate.promoted:
+            self._promote(gate, gate.promoted)
         self._close_segment(
             "gate", s.mono, "promotion" if gate.promoted else "no_winner"
         )
@@ -1399,7 +1451,9 @@ class RunModel:
             item.gate = "held"
             self._say(s, "assumed", log.held(who, self.questions.get(held_on)))
         elif (
-            gate.decision is None or gate.skipped is not None or winner in gate.blocked
+            gate.decision is None
+            or gate.skipped is not None
+            or (winner and not gate.promoted)
         ):
             # No decision, or a winner refused at apply: no rejection is
             # written, and the candidates stay pooled.

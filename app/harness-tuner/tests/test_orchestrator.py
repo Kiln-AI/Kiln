@@ -1742,9 +1742,7 @@ async def test_eval_sizes_count_the_train_split_only():
     assert (row.n, row.room) == (2, 0)
 
 
-async def test_eval_sizes_are_refetched_every_wave():
-    # An `eval_only` item can build a new eval mid-run, so a wave-1 snapshot
-    # would go stale exactly when it matters.
+async def test_new_evals_wait_until_the_next_run_while_train_coverage_refreshes():
     ctx = make_ctx()
     kiln = ctx.kiln
     seed_baseline(kiln)
@@ -1753,6 +1751,7 @@ async def test_eval_sizes_are_refetched_every_wave():
     kiln.results[("eval_1", "rc_base", "train")] = [make_run("t1"), make_run("t2")]
 
     def build_the_second_eval(_req):
+        kiln.results[("eval_1", "rc_base", "train")].append(make_run("t3"))
         kiln.evals["eval_2"] = make_eval("eval_2", "ec_2")
         kiln.specs.append({"id": "spec_2", "eval_id": "eval_2", "status": "active"})
         kiln.results[("eval_2", "rc_base", "train")] = [make_run("t1")]
@@ -1767,7 +1766,7 @@ async def test_eval_sizes_are_refetched_every_wave():
     await orchestrate(ctx, "", timeout_mins=180)
     wave1, wave2 = ctx.dispatch.calls_to("batch_plan")
     assert wave1.eval_sizes == {"eval_1": 2}
-    assert wave2.eval_sizes == {"eval_1": 2, "eval_2": 1}
+    assert wave2.eval_sizes == {"eval_1": 3}
 
 
 async def test_a_failed_size_read_never_costs_a_wave():
@@ -2791,6 +2790,99 @@ async def test_code_rule_promotes_a_single_candidate_without_the_agent():
     assert promo["winner_rc_id"] == "rc_cand"
     # The winner's issue is closed from the train-side result, as before.
     assert ctx.kiln.memories["issue_1"]["overview"].startswith("FIXED:")
+
+
+@pytest.mark.parametrize("gate_agent", ["auto", "always"])
+async def test_guard_loss_significant_on_the_paired_test_blocks_a_target_win(
+    gate_agent,
+):
+    ctx = make_ctx(gate_agent=gate_agent)
+    _promotion_scenario(ctx)
+    kiln = ctx.kiln
+    kiln.evals["guard"] = make_eval("guard", "judge")
+    kiln.specs.append({"id": "guard_spec", "eval_id": "guard", "status": "active"})
+    for rc_id, scores in (
+        ("rc_base", [1] * 8 + [0] * 92),
+        ("rc_cand", [0] * 8 + [1] + [0] * 91),
+    ):
+        kiln.pending["guard", rc_id, "val"] = [
+            make_run(f"g{i}", accuracy=s) for i, s in enumerate(scores)
+        ]
+    if gate_agent == "always":
+        ctx.dispatch.queue("promote_best", decision("rc_cand"))
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_base"]
+    if gate_agent == "always":
+        (review,) = ctx.dispatch.calls_to("promote_best")
+        target, guard = sorted(
+            review.candidates[0].per_eval, key=lambda row: row.eval_id
+        )
+        assert target.delta > 0 and target.significant
+        assert guard.p_value == pytest.approx(0.0390625) and guard.ci_high > 0
+        assert any(k == "promotion_blocked" for k, _ in ctx.log.events)
+    else:
+        assert not ctx.dispatch.calls_to("promote_best")
+
+
+def test_live_plan_rejects_two_experiments_nominating_one_saved_config():
+    from kiln_harness_tuner.schemas import TuningPlan
+
+    items = [fix_item("w1-1"), fix_item("w1-2", issue_memory_id="issue_2")]
+    for item in items:
+        item.work.existing_rc_id = "rc_shared"
+    with pytest.raises(
+        ValueError, match="one experiment may nominate run config rc_shared"
+    ):
+        TuningPlan.model_validate(make_plan(*items).model_dump())
+
+
+async def test_two_builds_returning_the_same_config_cannot_promote_either_experiment():
+    ctx = make_ctx()
+    _two_candidate_scenario(ctx)
+    ctx.dispatch.queues["create_experiment_rc"] = [rc_ok("rc_w1-1"), rc_ok("rc_w1-1")]
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert ("eval_1", "rc_w1-1", "val") not in ctx.kiln.job_invocations
+    assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_base"]
+    assert all(
+        not ctx.kiln.memories[issue]["overview"].startswith("FIXED:")
+        for issue in ("issue_1", "issue_2")
+    )
+    assert any(
+        "Multiple experiments" in str(f.get("reasons"))
+        for k, f in ctx.log.events
+        if k == "promotion_blocked"
+    )
+
+
+def test_a_reviewer_cannot_nominate_a_winner_and_hold_it():
+    with pytest.raises(ValueError, match="on hold"):
+        decision("rc_cand", blocked_on="owner_approval")
+
+
+@pytest.mark.parametrize("objective", ["quality", "speed"])
+async def test_a_held_winner_is_refused_at_apply_even_if_validation_was_bypassed(
+    tmp_path, objective
+):
+    from test_speed_objective import _speed_ctx
+
+    if objective == "speed":
+        ctx = _speed_ctx(tmp_path, cand_ms=400.0)
+    else:
+        ctx = make_ctx()
+        _promotion_scenario(ctx)
+    result = decision("rc_cand")
+    result.data.blocked_on = "owner_approval"
+    ctx.dispatch.queue("promote_best", result)
+    await orchestrate(ctx, "Wait for my approval before promoting.", timeout_mins=180)
+    assert ctx.dispatch.calls_to("promote_best")
+    assert not any(k == "promotion_applied" for k, _ in ctx.log.events)
+    assert any(
+        "owner_approval" in str(f.get("reasons"))
+        for k, f in ctx.log.events
+        if k == "promotion_blocked"
+    )
+    assert ctx.kiln.memories["mem_baseline"]["tags"] == ["baseline", "rc_rc_base"]
 
 
 async def test_code_rule_rejects_on_a_regression_beyond_doubt():

@@ -1481,6 +1481,24 @@ class TuningPlan(BatchPlan):
         ]
     ]
 
+    @model_validator(mode="after")
+    def _distinct_nominations(self) -> TuningPlan:
+        seen: set[str] = set()
+        for item in self.items:
+            if (
+                isinstance(item, MeasuredExperiment)
+                and item.promotion_candidate
+                and isinstance(item.work, MeasuredFix)
+            ):
+                rc_id = item.work.existing_rc_id
+                if rc_id is not None:
+                    if rc_id in seen:
+                        raise ValueError(
+                            f"Only one experiment may nominate run config {rc_id} per wave."
+                        )
+                    seen.add(rc_id)
+        return self
+
 
 # ---- agent result envelope (every dispatch returns one) ----
 
@@ -1986,6 +2004,12 @@ class PromotionDecision(BaseModel):
     #   `evidence`: no agent promotes on a tie.
     grounds: Literal["evidence", "design", "reviewed_fix"] = "evidence"
     technique_id: str | None = None
+
+    @model_validator(mode="after")
+    def _held_decision_has_no_winner(self) -> PromotionDecision:
+        if self.blocked_on is not None and self.winner_rc_id is not None:
+            raise ValueError("A promotion on hold must leave winner_rc_id null.")
+        return self
 
 
 class ItemOutcome(BaseModel):
@@ -2864,6 +2888,8 @@ class CandidateValTable(BaseModel):
     the orchestrator blocks an ineligible winner regardless of what the
     promote_best agent decides."""
 
+    # Local eligibility evidence for the final gate. Pydantic private attributes stay off the wire.
+    _val_membership: dict[str, set[tuple[str, str]]] | None = None
     rc_id: str
     experiment_memory_id: str
     evaluation_target: list[EvalTarget] = []
@@ -2978,6 +3004,9 @@ class WaveStatus(BaseModel):
     rejected_summary: str
     items: list[ItemStatus]
     promotion: PromotionDecision | None
+    promotion_applied: bool | None = (
+        None  # absent in snapshots predating write receipts
+    )
     tripwire: str | None
     promotion_skipped: str | None = None  # a promote_best hard-fail must
     #   be noted in RunStatus/the report
@@ -2999,12 +3028,32 @@ class WaveStatus(BaseModel):
     # count against the candidates' bound. None in every other wave.
     baseline_val_holes: str | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _read_legacy_held_nomination(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or "promotion_applied" in data:
+            return data
+        decision = data.get("promotion")
+        if (
+            isinstance(decision, dict)
+            and decision.get("blocked_on")
+            and decision.get("winner_rc_id")
+        ):
+            # Older snapshots could record a nominee on a held decision.
+            return {
+                **data,
+                "promotion": {**decision, "winner_rc_id": None},
+                "promotion_applied": False,
+                "promotion_skipped": data.get("promotion_skipped")
+                or f"Held nomination {decision['winner_rc_id']} pending {decision['blocked_on']}",
+            }
+        return data
+
 
 class SubAgentRecord(BaseModel):
     """One sub-agent this run created (`sub_agents` event, written by code
     when the run ends): the task, the run config that its tool pins, and
-    the tool. `attached_by`: the run configs of the subject task that
-    attach the tool. `archived`: code archived the tool, because no run
+    the tool. `attached_by`: the project run configs that can call the tool directly or through another tool. `archived`: code archived the tool, because no run
     config attaches it. A field that could not be read is None."""
 
     task_id: str
@@ -3013,7 +3062,7 @@ class SubAgentRecord(BaseModel):
     run_config_id: str | None = None
     model_name: str | None = None
     model_provider_name: str | None = None
-    attached_by: list[str] = []
+    attached_by: list[str] | None = []
     archived: bool = False
 
 
@@ -3033,6 +3082,36 @@ class RagConfigRecord(BaseModel):
 
 
 class RunStatus(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _read_legacy_baseline_history(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        waves = data.get("waves")
+        history = data.get("baseline_history")
+        if (
+            not isinstance(history, list)
+            or not isinstance(waves, list)
+            or not any(
+                isinstance(w, dict) and "promotion_applied" not in w for w in waves
+            )
+        ):
+            return data
+        # The old tracker appended nominations before the baseline write. Only
+        # its starting entry and independently confirmed waves establish a baseline.
+        verified = history[:1]
+        for wave in waves:
+            if not isinstance(wave, dict) or wave.get("promotion_applied") is not True:
+                continue
+            decision = wave.get("promotion")
+            if (
+                isinstance(decision, dict)
+                and (winner := decision.get("winner_rc_id"))
+                and verified[-1:] != [winner]
+            ):
+                verified.append(winner)
+        return {**data, "baseline_history": verified}
+
     project_id: str
     task_id: str
     guidance: str

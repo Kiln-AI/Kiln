@@ -1025,3 +1025,193 @@ async def test_clearly_slower_than_its_parent_on_the_full_pass_does_not_land(
     assert outcome.measurement.stop_kind == "not_better"
     assert "clearly slower than its parent:" in outcome.speed_verdict
     assert not ctx.dispatch.calls_to("analyze_experiment_results")
+
+
+async def test_timing_uses_pinned_evals_and_refreshes_the_cached_train_sample(
+    tmp_path, monkeypatch
+):
+    from collections import defaultdict
+
+    from fake_kiln import make_eval
+
+    from kiln_harness_tuner import orchestrator
+    from kiln_harness_tuner.schemas import CandidateValTable
+    from kiln_harness_tuner.trainset import compute
+
+    ctx = _speed_ctx(tmp_path, cand_ms=350)
+    project = Path(ctx.target.project_path)
+    task = project / "tasks" / "t1 - T"
+    ctx.train_set_path = tmp_path / "train_set.json"
+    compute(project, "t1").write(ctx.train_set_path)
+    ctx.analyzer.pinned_judges = {"eval_1": "ec_1"}
+    late = task / "evals" / "late"
+    late.mkdir()
+    (late / "eval.kiln").write_text(
+        json.dumps(
+            {
+                "id": "late",
+                "splits": {
+                    split: {"source": "eval_input", "filter_id": f"tag::late_{split}"}
+                    for split in ("train", "val", "test")
+                },
+            }
+        )
+    )
+    ctx.kiln.evals["late"] = make_eval("late", "ec_late")
+    from test_viability import _write_input
+
+    _write_input(task, "added_train", "train", "added train")
+    _write_input(task, "late_val", "late_val", "late validation")
+    seen = defaultdict(list)
+    drive = orchestrator.timed_drives
+    paired = orchestrator.paired_drive_pass
+
+    async def time_train(context, arms, inputs, label):
+        seen["train"].append({i.id for i in inputs})
+        return await drive(context, arms, inputs, label)
+
+    async def time_val(context, base, arms, inputs, split, label):
+        seen["val"].append({i.id for i in inputs})
+        return await paired(context, base, arms, inputs, split, label)
+
+    monkeypatch.setattr(orchestrator, "timed_drives", time_train)
+    monkeypatch.setattr(orchestrator, "paired_drive_pass", time_val)
+    await orchestrator.ensure_baseline_speed(ctx, "rc_base")
+    for item in ("train0", "val0"):
+        path = task / "eval_inputs" / item / "eval_input.kiln"
+        doc = json.loads(path.read_text())
+        doc["tags"].append("late_test")
+        path.write_text(json.dumps(doc))
+    await orchestrator.ensure_baseline_speed(ctx, "rc_base")
+    table = CandidateValTable(rc_id="rc_cand", experiment_memory_id="m", per_eval=[])
+    await orchestrator._speed_val_pass(ctx, [table], "rc_base")
+    assert seen["train"] == [
+        {f"train{i}" for i in range(8)},
+        {f"train{i}" for i in range(1, 8)},
+    ]
+    assert seen["val"] == [{f"val{i}" for i in range(1, 8)}]
+
+
+def _speed_ctx_with_split_membership(tmp_path, objective="speed"):
+    ctx = _speed_ctx(tmp_path, cand_ms=350, cand_cost=0.0001, objective=objective)
+    ctx.quarantine_root = tmp_path / "quarantine"
+    ctx.train_set_path = tmp_path / "train_set.json"
+    for rc in ("rc_base", "rc_cand"):
+        ctx.kiln.pending[("eval_1", rc, "val")] = [
+            make_run(f"val{i}", accuracy=1.0) for i in range(8)
+        ]
+    for stored in (ctx.kiln.results, ctx.kiln.pending):
+        for rows in stored.values():
+            for row in rows:
+                row["eval_input_id"] = row.pop("dataset_id")
+    return ctx
+
+
+async def test_reopened_inputs_do_not_enter_an_in_progress_comparison(
+    tmp_path, monkeypatch
+):
+    from kiln_harness_tuner import items, orchestrator
+
+    ctx = _speed_ctx_with_split_membership(tmp_path)
+    task = Path(ctx.target.project_path) / "tasks" / "t1 - T"
+
+    def set_tags(split, *tags):
+        path = task / "eval_inputs" / f"{split}7" / "eval_input.kiln"
+        doc = json.loads(path.read_text())
+        doc["tags"] = list(tags)
+        path.write_text(json.dumps(doc, ensure_ascii=False))
+
+    set_tags("val", "test")
+
+    def build(_request):
+        # The train item was eligible when the run began, but isn't when this arm begins.
+        set_tags("train", "test")
+        return rc_ok("rc_cand")
+
+    ctx.dispatch.queues["create_experiment_rc"][0] = build
+    measure_arm = items._measure_arm
+    analyze = ctx.analyzer.analyst_bundle
+    assemble = orchestrator._assemble_val_tables
+    speed_pass = orchestrator._speed_val_pass
+
+    async def measure(*args, **kwargs):
+        set_tags("train", "train")
+        return await measure_arm(*args, **kwargs)
+
+    async def dispatch(bundle, membership):
+        set_tags("train", "test")
+        return await analyze(bundle, membership)
+
+    async def fill(*args, **kwargs):
+        set_tags("val", "val")
+        return await assemble(*args, **kwargs)
+
+    async def time_val(*args, **kwargs):
+        result = await speed_pass(*args, **kwargs)
+        set_tags("val", "test")
+        return result
+
+    monkeypatch.setattr(items, "_measure_arm", measure)
+    monkeypatch.setattr(ctx.analyzer, "analyst_bundle", dispatch)
+    monkeypatch.setattr(orchestrator, "_assemble_val_tables", fill)
+    monkeypatch.setattr(orchestrator, "_speed_val_pass", time_val)
+    assert await orchestrate(ctx, "", timeout_mins=180) == "done"
+    assert "rc_rc_cand" in ctx.kiln.memories["mem_baseline"]["tags"]
+    [analysis] = ctx.dispatch.calls_to("analyze_experiment_results")
+    assert analysis.bundle.per_eval[0].n_items == 7
+    assert analysis.bundle.latency.n_items == 7
+    [val] = [
+        event
+        for kind, event in ctx.log.events
+        if kind == "gate_fill" and event["role"] == "candidate"
+    ]
+    assert val["expected"] == val["stored"] == 7
+    [speed] = [event for kind, event in ctx.log.events if kind == "speed_result"]
+    assert speed["latency"]["n_items"] == 7
+    candidate_inputs = {
+        p["plaintext_input"]
+        for p in ctx.kiln.run_posts
+        if p["task_run_config_id"] == "rc_cand"
+    }
+    assert "train input 7" not in candidate_inputs
+    assert "val input 7" not in candidate_inputs
+
+
+@pytest.mark.parametrize("objective", ["speed", "cost"])
+async def test_contracted_validation_timing_sample_defers_the_gate(
+    tmp_path, monkeypatch, objective
+):
+    from kiln_harness_tuner import orchestrator
+
+    ctx = _speed_ctx_with_split_membership(tmp_path, objective)
+    inputs = Path(ctx.target.project_path) / "tasks" / "t1 - T" / "eval_inputs"
+    paths = [inputs / f"val{i}" / "eval_input.kiln" for i in (6, 7)]
+    originals = [path.read_text() for path in paths]
+    timing = orchestrator._speed_val_pass
+
+    async def time_remaining(*args):
+        for path, original in zip(paths, originals, strict=True):
+            doc = json.loads(original)
+            doc["tags"] = ["test"]
+            path.write_text(json.dumps(doc, ensure_ascii=False))
+        try:
+            return await timing(*args)
+        finally:
+            for path, original in zip(paths, originals, strict=True):
+                path.write_text(original)
+
+    monkeypatch.setattr(orchestrator, "_speed_val_pass", time_remaining)
+    await orchestrate(ctx, "", timeout_mins=180)
+    assert "rc_rc_base" in ctx.kiln.memories["mem_baseline"]["tags"]
+    [table] = [
+        e["tables"][0] for kind, e in ctx.log.events if kind == "gate_val_tables"
+    ]
+    assert table["per_eval"][0]["coverage"] == 1.0
+    assert table["latency"] is None and table["cost"] is None
+    assert any(
+        "membership changed during timing" in error["detail"]
+        for error in table["errors"]
+    )
+    assert not [
+        p for p in ctx.kiln.run_posts if p["plaintext_input"].startswith("val input ")
+    ]

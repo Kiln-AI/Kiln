@@ -61,12 +61,27 @@ def test_the_model_preflight_step():
     assert steps(run)[-1] == (
         "ok",
         "Models",
-        "2 models the run may use answered · 1 untested",
+        "1 model answered · 1 inconclusive",
     )
     checks.append(ModelCheck(provider="x", model="y", outcome="flagged"))
     result = ModelPreflightResult(baseline_rc_id=START_RC, checks=checks)
     run.emit("model_preflight", line="", result=result)
-    assert steps(run)[-1] == ("warn", "Models", "3 models checked · 1 flagged")
+    assert steps(run)[-1] == (
+        "warn",
+        "Models",
+        "1 model answered · 1 flagged · 1 inconclusive",
+    )
+    run.emit(
+        "model_preflight",
+        result=ModelPreflightResult(
+            baseline_rc_id=START_RC, checks=checks[1:2], untested=2
+        ),
+    )
+    assert steps(run)[-1] == (
+        "warn",
+        "Models",
+        "0 models answered · 1 inconclusive · 2 skipped by the sample limit",
+    )
     skipped = ModelPreflightResult(baseline_rc_id=START_RC, skipped="no policy")
     run.emit("model_preflight", line="", result=skipped)
     assert steps(run)[-1] == ("skip", "Models", "skipped: no policy")
@@ -211,3 +226,14 @@ def test_a_fatal_cancel_and_a_probe_answer_on_the_outcome():
     # The recon stretch ends with its last verdict.
     assert run.model.timeline(run.t).segments[-1].kind == "recon"
     assert "recon" not in run.model.open_segments
+
+
+def test_preflight_success_requires_the_confirmed_result_event():
+    run = Run().start()
+    run.emit("phase_start", name="preflight")
+    run.emit("phase_end", name="preflight")
+    statuses = {line.label: line.status for line in start_steps(run.model, run.t)}
+    assert statuses["Agent CLI"] == statuses["Preflight"] == "busy"
+    run.emit("preflight_failed")
+    statuses = {line.label: line.status for line in start_steps(run.model, run.t)}
+    assert statuses["Agent CLI"] == statuses["Preflight"] == "warn"

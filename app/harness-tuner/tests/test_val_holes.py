@@ -778,7 +778,7 @@ async def test_a_partial_gate_inventory_keeps_the_known_guard_and_defers_without
     seed_active_eval(ctx.kiln)
     ctx.kiln.evals["guard"] = make_eval("guard", "guard_config")
     await run_setup(ctx)
-    assert ctx.expected_active_evals == {"eval_1", "guard"}
+    assert ctx.analyzer.pinned_judges == {"eval_1": "ec_1", "guard": "guard_config"}
     hidden = ctx.kiln.evals.pop("guard")
     ctx.kiln.eval_load_error_count = 1
     outcome = ItemOutcome(
@@ -803,3 +803,20 @@ async def test_a_partial_gate_inventory_keeps_the_known_guard_and_defers_without
         "guard",
     }
     assert not ctx.missing_active_evals
+
+
+async def test_setup_judge_drift_defers_the_gate_and_train_comparison():
+    from kiln_harness_tuner.analysis import MissingDefaultEvalConfigError
+    from kiln_harness_tuner.setup import run_setup
+
+    ctx = make_ctx()
+    seed_baseline(ctx.kiln)
+    seed_active_eval(ctx.kiln)
+    await run_setup(ctx)
+    evaluation = ctx.kiln.evals["eval_1"]
+    evaluation["current_config_id"] = "replacement"
+    with pytest.raises(MissingDefaultEvalConfigError, match="Restart the run"):
+        ctx.analyzer.default_eval_config_id(evaluation)
+    assert await orchestrator._active_evals(ctx) == []
+    assert ctx.missing_active_evals == {"eval_1"}
+    assert not ctx.kiln.job_invocations

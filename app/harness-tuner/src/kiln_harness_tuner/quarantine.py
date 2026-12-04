@@ -83,6 +83,10 @@ class SplitMembership:
     # the held-out tags no current eval's split defines -> items carrying it
     orphan_tags: dict[str, int] = field(default_factory=dict)
 
+    def validation_items(self, eval_id: str) -> set[ItemKey]:
+        test_items = {key for splits in self.by_eval.values() for key in splits["test"]}
+        return self.by_eval[eval_id]["val"] - test_items
+
     @property
     def train_any(self) -> set[ItemKey]:
         return {k for splits in self.by_eval.values() for k in splits["train"]}
@@ -471,40 +475,3 @@ def train_eval_of(project_root: Path, task_id: str, item_id: str) -> str | None:
             if ("eval_input", item_id) in splits["train"]:
                 return eval_id
     return None
-
-
-def eval_ids(project_root: Path, task_id: str) -> frozenset[str]:
-    """Every eval of the task on disk."""
-    ids: set[str] = set()
-    for task_dir in task_dirs(project_root, task_id):
-        ids.update(
-            str(d.get("id")) for _p, d in _children(task_dir / "evals", "eval.kiln")
-        )
-    return frozenset(ids)
-
-
-def new_eval_split_problem(
-    project_root: Path, task_id: str, eval_id: str, heldout: frozenset[str]
-) -> str | None:
-    """Why an eval that appeared after start-up may not be measured, or
-    None. An eval created through a spec derives its splits on
-    the server, where the hook's check of a request body cannot see them.
-    So code reads the new eval's splits from disk: its train split must be
-    one the quarantine can evaluate, and must hold no item the start-up
-    pass found held out."""
-    try:
-        for task_dir in task_dirs(project_root, task_id):
-            member, _loaded = membership(task_dir)
-            splits = member.by_eval.get(eval_id)
-            if splits is None:
-                continue
-            leaked = sorted(i for _s, i in splits["train"] if i in heldout)
-            if leaked:
-                return (
-                    f"its train split holds {len(leaked)} held-out item(s)"
-                    f" ({', '.join(leaked[:3])})"
-                )
-            return None
-    except QuarantineError as exc:
-        return str(exc).split("\n")[0]
-    return "it is not on disk, so its splits cannot be checked"

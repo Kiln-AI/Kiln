@@ -282,10 +282,10 @@ async def test_the_read_gives_the_open_records_and_skips_the_resolved():
 
     found = await ctx.memory.open_external_defects()
 
-    assert [d.memory_id for d in found] == ["defect_1", "defect_3"]
-    assert found[0] == a_defect()
+    assert [d.memory_id for d in found] == ["defect_3", "defect_1"]
+    assert found[1] == a_defect()
     # A record with the tag and no content lines is shown, and blocks nothing.
-    assert found[1] == ExternalDefect(
+    assert found[0] == ExternalDefect(
         memory_id="defect_3", overview="FIX ELSEWHERE: by hand"
     )
 

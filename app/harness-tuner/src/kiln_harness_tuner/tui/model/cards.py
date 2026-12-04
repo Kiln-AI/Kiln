@@ -379,10 +379,12 @@ def _with_elapsed(text: str, since: float | None, now: float) -> str:
 
 
 def start_steps(model: RunModel, now: float) -> tuple[StepLine, ...]:
-    """The Starting checklist: the agent CLI test (which no event carries),
+    """The Starting checklist: the agent CLI test,
     then the run's own start steps in the order they began."""
     cmd = model.info.agent_cli_text
-    if model.cli_checked is None:
+    if model.preflight_failed:
+        first = StepLine("warn", words.AGENT_CLI_STEP, f"{cmd} failed preflight")
+    elif model.cli_checked is None:
         first = StepLine(
             "busy",
             words.AGENT_CLI_STEP,

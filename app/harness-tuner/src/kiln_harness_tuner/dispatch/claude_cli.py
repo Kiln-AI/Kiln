@@ -1127,15 +1127,20 @@ class ClaudeCliDispatcher:
         async with self._candidate_run.session(self._run_dir, "preflight") as session:
             bound = self._bound_dispatcher(session)
             session.record(self._run_dir, "preflight-loop", "started", None)
-            result = await bound._dispatch(
-                "preflight",
-                "preflight-loop",
-                f"Read {procedure('preflight')} with kiln_skill. Follow its GET /ping procedure. "
-                'Return one fenced json object {"status":"ok","data":{"ping":<response body>},'
-                '"detail":null}.',
-                CandidatePing,
-            )
-        session.record(self._run_dir, "preflight-loop", result.status, result.usage)
+            try:
+                result = await bound._dispatch(
+                    "preflight",
+                    "preflight-loop",
+                    f"Read {procedure('preflight')} with kiln_skill. Follow its GET /ping procedure. "
+                    'Return one fenced json object {"status":"ok","data":{"ping":<response body>},'
+                    '"detail":null}.',
+                    CandidatePing,
+                )
+            except ProviderQuotaError as exc:
+                session.record(
+                    self._run_dir, "preflight-loop", "failed_infra", exc.usage
+                )
+                raise
         evidence = session.evidence
         if (
             result.status != "ok"
@@ -1144,9 +1149,13 @@ class ClaudeCliDispatcher:
             or procedure("preflight") not in evidence.skill_reads
             or {"method": "GET", "url_path": "/ping"} not in evidence.api_calls
         ):
+            session.record(
+                self._run_dir, "preflight-loop", "failed_infra", result.usage
+            )
             raise PreflightError(
                 "The selected agent CLI failed its Kiln MCP role preflight.\nfix: check the CLI login and the job settings in docs/agent-cli.md."
             )
+        session.record(self._run_dir, "preflight-loop", result.status, result.usage)
         return result.usage
 
     async def _run(
@@ -1181,13 +1190,17 @@ class ClaudeCliDispatcher:
                 if feed and session.connection
                 else contextlib.nullcontext()
             ):
-                result = await bound._dispatch(
-                    agent,
-                    label,
-                    prompt,
-                    output_model,
-                    content_budget=content_budget,
-                )
+                try:
+                    result = await bound._dispatch(
+                        agent,
+                        label,
+                        prompt,
+                        output_model,
+                        content_budget=content_budget,
+                    )
+                except ProviderQuotaError as exc:
+                    session.record(self._run_dir, label, "failed_infra", exc.usage)
+                    raise
         if (
             session.connection
             and result.status in {"ok", "failed_expected"}
@@ -1729,6 +1742,9 @@ class ClaudeCliDispatcher:
             if not src.is_file():
                 return usage
             usage = transcript_usage(src)
+            if self._job is not None and self._job.connection:
+                with src.open(encoding="utf-8", errors="replace") as lines:
+                    self._job.evidence.recover_claude_reads(lines)
             usage.wall_secs = elapsed_secs
             self._timed_out_sessions[label] = session_id
             if self._traces_root is not None and self._run_id is not None:

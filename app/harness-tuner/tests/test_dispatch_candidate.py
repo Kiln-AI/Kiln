@@ -364,6 +364,8 @@ async def test_cli_preflight_requires_observed_tool_calls(
     )
     with pytest.raises(PreflightError, match="Kiln MCP role preflight"):
         await dispatch.preflight()
+    [receipt] = (tmp_path / "run" / "job_evidence").glob("*.json")
+    assert json.loads(receipt.read_text())["status"] == "failed_infra"
 
 
 @pytest.mark.parametrize(

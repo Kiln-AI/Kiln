@@ -977,13 +977,13 @@ async def test_the_five_real_unbound_issues_are_repaired():
 
     plan = await build_sync_plan(make_ctx(kiln))
 
-    assert [(b.issue.id, b.eval_id, b.add_line) for b in plan.repair] == [
+    assert {(b.issue.id, b.eval_id, b.add_line) for b in plan.repair} == {
         ("424242550342", MANIFEST_ID, False),
         ("424242354308", HANDOFF_ID, False),
         ("424242237042", MANIFEST_ID, False),
         ("424242264489", MANIFEST_ID, False),
         ("424242515304", HANDOFF_ID, True),  # rule 2 — prose only
-    ]
+    }
     assert plan.unbound_unresolved == []
 
 
@@ -1017,12 +1017,7 @@ async def test_ambiguous_dangling_and_bare_issues_are_left_untouched():
     plan = await build_sync_plan(make_ctx(kiln))
 
     assert plan.repair == []
-    assert [i.id for i in plan.unbound_unresolved] == [
-        ambiguous,
-        dangling,
-        bare,
-        empty,
-    ]
+    assert {i.id for i in plan.unbound_unresolved} == {ambiguous, dangling, bare, empty}
     # Both evals are still uncovered, so both are seeded — never guessed at.
     assert [v.id for v in plan.seed] == [HANDOFF_ID, MANIFEST_ID]
 

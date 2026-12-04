@@ -31,11 +31,13 @@ import asyncio
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Any
 
+from kiln_harness_tuner.concurrency import map_concurrently
 from kiln_harness_tuner.job_drives import EvalJobDriver, eval_of_input, probe_driver
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.kiln_names import agent_provenance, kiln_name
@@ -116,9 +118,10 @@ def load_train_inputs(
     frozen = TrainSet.load(frozen_path) if frozen_path is not None else None
     tag = train_filter.removeprefix("tag::")
     return [
-        inp
+        replace(inp, eval_id=min(record.eval_ids))
         for record in eligible_records(Path(project_path), task_id, frozen)
         if record.source == "eval_input"
+        and record.eval_ids
         and tag in (record.doc.get("tags") or [])
         and (inp := input_from_doc(record.doc)) is not None
     ]
@@ -520,7 +523,7 @@ async def drive_set(
             )
             return inp.id, value, outcome.book_spend(ctx.analyzer), error
 
-    for iid, value, cost, err in await asyncio.gather(*(one(i) for i in inputs)):
+    for iid, value, cost, err in await map_concurrently(one, inputs):
         out.cost_usd += cost
         if err is not None:
             out.errors.append(err)
@@ -627,9 +630,9 @@ async def run_code_probe(
     chosen = [inp for inp in chosen if latest.get(inp.id) == inp]
     parent: DriveSet | None = None
     if check.compare_to_parent:
-        fork, parent = await asyncio.gather(
-            drive_set(ctx, driver, rc_id, chosen, check.count),
-            drive_set(ctx, driver, parent_id, chosen, check.count),
+        fork, parent = await map_concurrently(
+            partial(drive_set, ctx, driver, inputs=chosen, count=check.count),
+            (rc_id, parent_id),
         )
     else:
         fork = await drive_set(ctx, driver, rc_id, chosen, check.count)

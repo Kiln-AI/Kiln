@@ -54,8 +54,9 @@ from pathlib import Path
 from statistics import median
 from typing import TYPE_CHECKING, Any, Literal
 
+from kiln_harness_tuner.concurrency import map_concurrently
 from kiln_harness_tuner.schemas import LatencyComparison
-from kiln_harness_tuner.sub_agents import LATENCY_NOT_MEASURED
+from kiln_harness_tuner.sub_agents import LATENCY_NOT_MEASURED, observed_usage_cost
 
 if TYPE_CHECKING:
     from kiln_harness_tuner.orchestrator import Ctx
@@ -121,7 +122,7 @@ def latency_of_eval_run(run: Mapping[str, Any]) -> float | None:
 def task_cost_of_eval_run(run: Mapping[str, Any]) -> float | None:
     """An EVAL run's task-call provider cost in USD: `task_run_usage.cost`
     and nothing else (the judge's cost is `eval_usage`, never read here)."""
-    return _usage_cost(run.get("task_run_usage"))
+    return observed_usage_cost(run.get("task_run_usage"))
 
 
 def item_latencies(runs: Iterable[Mapping[str, Any]]) -> dict[str, float]:
@@ -535,6 +536,10 @@ def latency_line(label: str, c: LatencyComparison | None) -> str:
 # ------------------------------------------------------------ paired drives
 
 
+class TimingMembershipChanged(ValueError):
+    """The original timing population cannot be sampled from the current split."""
+
+
 def split_inputs(
     project_path: str,
     task_id: str,
@@ -542,6 +547,7 @@ def split_inputs(
     eval_ids: Iterable[str] | None = None,
     *,
     frozen_path: Path | None = None,
+    membership_limit: dict[str, set[tuple[str, str]]] | None = None,
 ) -> list[Any]:
     """The drivable eval inputs in `split` of the named evals (every eval
     when None), read from disk by the orchestrator's code — never by an
@@ -554,30 +560,69 @@ def split_inputs(
     from kiln_harness_tuner.trainset import TrainSet, eligible_records
 
     wanted = set(eval_ids) if eval_ids is not None else None
+    remaining = {
+        (eval_id, item_id)
+        for eval_id, keys in (membership_limit or {}).items()
+        if wanted is None or eval_id in wanted
+        for source, item_id in keys
+        if source == "eval_input"
+    }
     out: dict[str, Any] = {}
     if split == "train":
         frozen = TrainSet.load(frozen_path) if frozen_path else None
         for record in eligible_records(Path(project_path), task_id, frozen):
             owners = record.eval_ids if wanted is None else wanted & record.eval_ids
+            if frozen is not None:
+                owners = {
+                    e for e in owners if frozen.contains(e, record.source, record.id)
+                }
+            if membership_limit is not None:
+                owners = {
+                    e
+                    for e in owners
+                    if (record.source, record.id) in membership_limit.get(e, ())
+                }
+                if record.source == "eval_input":
+                    remaining.difference_update((e, record.id) for e in owners)
             if (
                 record.source == "eval_input"
                 and owners
                 and (inp := input_from_doc(record.doc))
             ):
                 out[record.id] = replace(inp, eval_id=min(owners))
+        if remaining:
+            raise TimingMembershipChanged(
+                "Train membership changed during timing sample selection."
+            )
         return [out[i] for i in sorted(out)]
     for task_dir in task_dirs(Path(project_path), task_id):
         member, loaded = membership(task_dir)
         for eval_id, splits in sorted(member.by_eval.items()):
             if wanted is not None and eval_id not in wanted:
                 continue
-            for source, item_id in splits.get(split, set()):
+            keys = (
+                member.validation_items(eval_id)
+                if split == "val"
+                else splits.get(split, set())
+            )
+            if membership_limit is not None:
+                keys = keys.intersection(membership_limit.get(eval_id, ()))
+                remaining.difference_update(
+                    (eval_id, item_id)
+                    for source, item_id in keys
+                    if source == "eval_input"
+                )
+            for source, item_id in keys:
                 if source != "eval_input" or item_id in out:
                     continue
                 doc = loaded["eval_inputs"].get(item_id)
                 inp = input_from_doc(doc) if doc else None
                 if inp is not None:
                     out[item_id] = replace(inp, eval_id=eval_id)
+    if remaining:
+        raise TimingMembershipChanged(
+            "Validation membership changed during timing sample selection."
+        )
     return [out[i] for i in sorted(out)]
 
 
@@ -921,7 +966,7 @@ async def timed_drives(
         value = latency_of_task_run(run)
         outputs[rc][inp.id] = run_output(run)
         evidence[rc][inp.id] = lever_evidence(run, reach[rc])
-        observed_cost = _usage_cost(run.get("usage"))
+        observed_cost = observed_usage_cost(run.get("usage"))
         if observed_cost is not None:
             costs[rc][inp.id] = observed_cost
         if partial:
@@ -946,13 +991,14 @@ async def timed_drives(
         else:
             latencies[rc][inp.id] = value
 
-    async def one_item(index: int, inp: Any) -> None:
+    async def one_item(indexed_input: tuple[int, Any]) -> None:
+        index, inp = indexed_input
         order = arms[index % len(arms) :] + arms[: index % len(arms)]
         async with sem:
             for rc in order:
                 await drive(rc, inp)
 
-    await asyncio.gather(*(one_item(i, inp) for i, inp in enumerate(inputs)))
+    await map_concurrently(one_item, enumerate(inputs))
     # A run config with one such drive has no latency at all, and no cost
     # at all when a run does not hold the sub-agent's usage.
     lower_latencies: dict[str, dict[str, float]] = {}
@@ -1003,16 +1049,4 @@ async def timed_drives(
 
 def run_cost(run: Mapping[str, Any]) -> float:
     """A task run's provider cost from its own `usage`."""
-    return _usage_cost(run.get("usage")) or 0.0
-
-
-def _usage_cost(usage: Any) -> float | None:
-    value = usage.get("cost") if isinstance(usage, Mapping) else None
-    return (
-        float(value)
-        if isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and value >= 0
-        and math.isfinite(value)
-        else None
-    )
+    return observed_usage_cost(run.get("usage")) or 0.0

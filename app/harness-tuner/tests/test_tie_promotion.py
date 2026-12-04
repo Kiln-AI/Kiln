@@ -1476,7 +1476,7 @@ async def test_added_sub_agent_can_win_on_a_tie_with_complete_paired_metrics(
 
     def drive(body):
         candidate = body["task_run_config_id"] == "rc_new"
-        usage = {"cost": 0.004} if complete_cost else None
+        usage = {"cost": 0.004, "cost_complete": True} if complete_cost else None
         run = (
             _run(_tool_message(usage=usage), cost=0.01)
             if candidate
@@ -1545,7 +1545,7 @@ async def test_reachable_retrieval_controls_tie_cost_and_preserves_elapsed_speed
     def drive(body):
         candidate = body["task_run_config_id"] == "rc_new"
         run = (
-            _run(_tool_message(usage={"cost": 0.004}), cost=0.01)
+            _run(_tool_message(usage={"cost": 0.004, "cost_complete": True}), cost=0.01)
             if candidate
             else _run(cost=0.05)
         )
@@ -1656,7 +1656,7 @@ async def test_the_displays_and_the_report_mark_the_promotion(tmp_path):
     (promo,) = _events(ctx, "tie_promotion")
     assert {"tie_check", "tie_promotion"} <= SETUP_LINE_EVENTS
     assert own_line("tie_check", check) == "tie check rc_cand (t-keep): not worse"
-    assert own_line("tie_promotion", promo).startswith("promotion on a tie: rc_cand")
+    assert own_line("tie_promotion", promo).startswith("nominated on a tie: rc_cand")
 
 
 def test_the_fallback_report_marks_a_promotion_on_a_tie():
@@ -1674,6 +1674,7 @@ def test_the_fallback_report_marks_a_promotion_on_a_tie():
     tracker.event(
         "promotion", winner_rc_id="rc_cand", rationale=design.rationale, decision=design
     )
+    tracker.event("promotion_applied", rc_id="rc_cand")
     report = render_fallback_report(tracker.snapshot())
     assert (
         "- promotion (on design grounds: a tie on val, technique `t-keep`): rc_cand"

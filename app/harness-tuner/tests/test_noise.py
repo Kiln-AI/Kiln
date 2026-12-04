@@ -259,19 +259,51 @@ async def test_no_stored_rows_means_no_spend():
     assert ctx.kiln.created_run_configs == [] and ctx.kiln.job_invocations == []
 
 
-def test_the_judge_copy_leaves_the_project_after_use(tmp_path: Path):
+async def test_the_judge_copy_leaves_the_project_after_use(tmp_path: Path):
     ctx = make_ctx()
     project = tmp_path / "proj"
     config_dir = project / "tasks" / "t1 - T" / "evals" / "e1 - E" / "configs" / "c9"
     config_dir.mkdir(parents=True)
     (config_dir.parent.parent / "eval.kiln").write_text(json.dumps({"id": "eval_1"}))
-    (config_dir / "eval_config.kiln").write_text(json.dumps({"id": "ec_copy_1"}))
+    (config_dir / "eval_config.kiln").write_text(
+        json.dumps(
+            {
+                "id": "ec_copy_1",
+                "name": "NOISE copy of original",
+                "provenance": {
+                    "origin": "agent",
+                    "notes": "Kiln Harness Tuner noise check: a copy of the default config",
+                },
+            }
+        )
+    )
     (config_dir / "runs").mkdir()
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.quarantine_root = tmp_path / "quarantine"
-    assert archive_eval_config(ctx, "eval_1", "ec_copy_1")
+    ctx.kiln.archive_project = project
+    eval_path = config_dir.parent.parent / "eval.kiln"
+    eval_path.write_text(
+        json.dumps({"id": "eval_1", "evaluation_data_type": "reference_answer"})
+    )
+    for _ in range(2):
+        assert not await archive_eval_config(ctx, "eval_1", "ec_copy_1")
+        assert config_dir.exists()
+        assert (
+            len(
+                list(
+                    (ctx.quarantine_root / "archived_eval_configs").rglob(
+                        "eval_config.kiln"
+                    )
+                )
+            )
+            == 1
+        )
+    eval_path.write_text(
+        json.dumps({"id": "eval_1", "current_config_id": "another_judge"})
+    )
+    assert await archive_eval_config(ctx, "eval_1", "ec_copy_1")
     assert not config_dir.exists()
     moved = list((tmp_path / "quarantine" / "archived_eval_configs").rglob("c9"))
     assert len(moved) == 1 and (moved[0] / "eval_config.kiln").is_file()
     # Another eval's config of the same id is never moved.
-    assert not archive_eval_config(ctx, "eval_2", "ec_copy_1")
+    assert not await archive_eval_config(ctx, "eval_2", "ec_copy_1")

@@ -257,6 +257,17 @@ async def test_a_sub_agents_own_sub_agent_is_read_too():
     assert (info.calls, info.unread) == (2, 0)
 
 
+async def test_legacy_nested_subtotal_is_booked_once():
+    kiln = FakeKiln()
+    kiln.task_runs[SUB_RUN] = {
+        "usage": {"cost": 0.03},
+        "trace": [_tool_message(run_id=None, usage={"cost": 0.01})],
+    }
+    info = await read_sub_agent_usage(kiln.call, PROJECT, _run(_tool_message()))
+    assert info.cost == 0.03
+    assert not info.in_run_usage
+
+
 async def test_a_run_with_no_sub_agent_call_reads_nothing():
     kiln = FakeKiln()
     info = await read_sub_agent_usage(kiln.call, PROJECT, _run())
@@ -268,7 +279,11 @@ async def test_usage_that_kiln_wrote_on_the_tool_message_needs_no_saved_run():
     """A Kiln with Kiln-AI/Kiln#2077 writes the sub-agent's usage on the
     tool message and adds it to the run's usage, in an eval job too."""
     kiln = FakeKiln()
-    run = _run(_tool_message(run_id=None, usage={"cost": 0.02, "total_tokens": 90}))
+    run = _run(
+        _tool_message(
+            run_id=None, usage={"cost_complete": True, "cost": 0.02, "total_tokens": 90}
+        )
+    )
     info = await read_sub_agent_usage(kiln.call, PROJECT, run)
 
     assert (info.calls, info.unread, info.cost) == (1, 0, 0.02)
@@ -278,11 +293,19 @@ async def test_usage_that_kiln_wrote_on_the_tool_message_needs_no_saved_run():
 
 
 def test_the_cost_of_a_run_is_trusted_only_with_usage_on_every_tool_message():
-    counted = _tool_message(usage={"cost": 0.02})
+    counted = _tool_message(usage={"cost_complete": True, "cost": 0.02})
     assert cost_measured(_run(), NO_REACH) and latency_measured(_run(), NO_REACH)
     assert cost_measured(_run(counted, counted), NO_REACH)
     assert not cost_measured(_run(counted, _tool_message()), NO_REACH)
     assert not cost_measured(_run(_tool_message(usage={})), NO_REACH)
+    assert cost_measured(
+        _run(_tool_message(usage={"cost_complete": True, "cost": 0})), NO_REACH
+    )
+    legacy = _tool_message(usage={"cost": 0.01})
+    assert not cost_measured({"task_run_trace": json.dumps([legacy])}, NO_REACH)
+    assert not cost_measured(
+        {**_run(), "usage": {"cost": 0.01, "cost_complete": False}}, NO_REACH
+    )
     # The latency of a run never holds a sub-agent's time, on any Kiln.
     assert not latency_measured(_run(counted), NO_REACH)
     # A stored eval-run row is tested the same way.
@@ -320,11 +343,17 @@ def _answer(call_id: str, usage: dict | None = None, error: bool = True) -> dict
 
 
 def test_a_failed_sub_agent_call_is_a_call():
-    spent = _run(_call("c9", "ask_expert"), _answer("c9", {"cost": 0.01}))
+    spent = _run(
+        _call("c9", "ask_expert"), _answer("c9", {"cost_complete": True, "cost": 0.01})
+    )
     nothing = _run(_call("c9", "ask_expert"), _answer("c9"))
 
     (call,) = sub_agent_calls(spent, ASK)
-    assert call.failed and call.tool_id == TOOL and call.usage == {"cost": 0.01}
+    assert (
+        call.failed
+        and call.tool_id == TOOL
+        and call.usage == {"cost_complete": True, "cost": 0.01}
+    )
     assert calls_by_tool(nothing, ASK) == {TOOL: 1}
     assert lever_evidence(nothing, ASK)["sub_agent_calls"] == {TOOL: 1}
     # Without the run config's reach, only the `usage` key shows it.
@@ -341,7 +370,10 @@ def test_a_failed_sub_agent_call_is_a_call():
 
 
 def test_a_code_tool_that_can_call_a_sub_agent_is_guarded_too():
-    called = _run(_call("c3", "lookup"), _answer("c3", {"cost": 0.02}, error=False))
+    called = _run(
+        _call("c3", "lookup"),
+        _answer("c3", {"cost_complete": True, "cost": 0.02}, error=False),
+    )
     silent = _run(_call("c3", "lookup"), _answer("c3", error=False))
 
     assert not latency_measured(called, VIA_CODE)
@@ -456,7 +488,16 @@ async def test_a_run_config_that_calls_a_sub_agent_has_no_cost_and_no_latency(
     assert drives.evidence["rc_cand"][inputs[0].id]["sub_agent_calls"] == {TOOL: 1}
 
 
-async def test_a_paired_pass_with_a_sub_agent_side_gives_no_verdict(tmp_path):
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        {"input_tokens": 32, "cost": None},
+        {"cost": 0.00005},  # A legacy delegated subtotal cannot prove coverage.
+        {"cost": 0.00005, "cost_complete": False},
+    ],
+)
+async def test_a_paired_pass_with_a_sub_agent_side_gives_no_verdict(tmp_path, usage):
     """The gate's paired pass and the baseline timing read the same drives:
     a comparison with a side that calls a sub-agent is incomplete, and an
     incomplete comparison is never "clearly faster" or "clearly cheaper"."""
@@ -464,7 +505,7 @@ async def test_a_paired_pass_with_a_sub_agent_side_gives_no_verdict(tmp_path):
 
     def drive(body):  # the candidate is far cheaper and faster on paper
         if body["task_run_config_id"] == "rc_cand":
-            return _run(_tool_message(), cost=0.0001, latency=10)
+            return _run(_tool_message(usage=usage), cost=0.0001, latency=10)
         return _run(cost=0.05, latency=5000)
 
     ctx.kiln.run_handler = drive
@@ -487,7 +528,7 @@ async def test_with_the_kiln_fix_the_cost_is_read_as_kiln_gives_it(tmp_path):
     before and adds nothing, so nothing is counted twice. The latency
     stays not measured: no Kiln puts a sub-agent's time in it."""
     ctx, inputs = _drive_ctx(tmp_path)
-    counted = _tool_message(usage={"cost": 0.02})
+    counted = _tool_message(usage={"cost_complete": True, "cost": 0.02})
     ctx.kiln.run_handler = lambda _body: _run(counted, cost=0.03, latency=1000)
     drives = await timed_drives(ctx, ["rc_cand"], inputs, "x")
 
@@ -507,7 +548,9 @@ async def test_one_run_without_the_usage_key_withholds_the_cost_of_all(tmp_path)
     def drive(body):
         if body["plaintext_input"] == first:
             return _run(_tool_message())  # this run does not hold the usage
-        return _run(_tool_message(usage={"cost": 0.02}), cost=0.03)
+        return _run(
+            _tool_message(usage={"cost_complete": True, "cost": 0.02}), cost=0.03
+        )
 
     ctx.kiln.run_handler = drive
     drives = await timed_drives(ctx, ["rc_cand"], inputs, "x")
@@ -572,7 +615,9 @@ async def test_a_drive_through_a_code_tool_that_can_call_a_sub_agent(tmp_path):
     wraps["run_config_properties"]["tools_config"] = {"tools": ["kiln_tool::code::c1"]}
     ctx.kiln.run_configs = [wraps]
     ctx.kiln.run_handler = lambda _body: _run(
-        _call("c3", "lookup"), _answer("c3", {"cost": 0.02}, error=False), cost=0.03
+        _call("c3", "lookup"),
+        _answer("c3", {"cost_complete": True, "cost": 0.02}, error=False),
+        cost=0.03,
     )
     drives = await timed_drives(ctx, ["rc_cand"], inputs, "x")
     assert drives.unmeasured_latency == {"rc_cand"}
@@ -784,7 +829,9 @@ async def test_stored_runs_that_hold_the_sub_agents_usage_keep_their_cost():
         _attaches("rc_new", BASE_PROMPT + " Check the manifest first.", TOOL),
     ]
     seed_measurement(ctx.kiln)
-    counted = json.dumps([_tool_message(run_id=None, usage={"cost": 0.02})])
+    counted = json.dumps(
+        [_tool_message(run_id=None, usage={"cost_complete": True, "cost": 0.02})]
+    )
     for rows in (*ctx.kiln.results.values(), *ctx.kiln.pending.values()):
         for row in rows:
             row["task_run_usage"] = {"cost": 0.03, "total_llm_latency_ms": 300}
@@ -1269,6 +1316,38 @@ async def test_the_run_end_keeps_an_attached_tool_and_archives_an_orphan(tmp_pat
     assert "archived 1 tool(s)" in event["line"]
 
 
+@pytest.mark.parametrize("via", ["other_task", "code_tool", "unreadable_code_tool"])
+async def test_the_run_end_preserves_indirect_or_unverified_sub_agents(tmp_path, via):
+    ctx = make_ctx()
+    ctx.run_dir = tmp_path
+    _created(tmp_path)
+    ctx.kiln.add_sub_agent(SERVER, SUB_TASK, SUB_RC)
+    inner = ctx.kiln.call
+
+    async def call(method, path, **kwargs):
+        if path.endswith("/tasks"):
+            return [{"id": "t1"}, {"id": "other"}]
+        if path.endswith("/tasks/other/run_configs"):
+            return [
+                _attaches(
+                    "other_rc",
+                    "p",
+                    TOOL if via == "other_task" else "kiln_tool::code::wrapper",
+                )
+            ]
+        if path.endswith("/code_tools/wrapper"):
+            return {} if via == "unreadable_code_tool" else {"tool_allowlist": [TOOL]}
+        return await inner(method, path, **kwargs)
+
+    ctx.kiln.call = call
+    assert await close_sub_agents(ctx) == 0
+    assert not ctx.kiln.tool_server_archives
+    (event,) = [f for k, f in ctx.log.events if k == "sub_agents"]
+    assert event["sub_agents"][0]["attached_by"] == (
+        None if via == "unreadable_code_tool" else ["other_rc"]
+    )
+
+
 async def test_the_run_end_does_nothing_when_the_run_created_no_sub_agent(tmp_path):
     ctx = make_ctx()
     ctx.run_dir = tmp_path
@@ -1456,7 +1535,7 @@ def _fixed_kiln_drives(ctx) -> None:
 
     def drive(body):
         if body["task_run_config_id"] == "rc_new":
-            counted = _tool_message(usage={"cost": 0.004})
+            counted = _tool_message(usage={"cost_complete": True, "cost": 0.004})
             return _run(counted, cost=0.01, latency=10)
         return _run(cost=0.05, latency=5000)
 

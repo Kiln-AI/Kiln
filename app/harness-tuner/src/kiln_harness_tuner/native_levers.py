@@ -334,21 +334,34 @@ class BuildWorkflows:
         from kiln_harness_tuner.probes import input_from_doc
         from kiln_harness_tuner.trainset import eligible_records
 
-        inputs: dict[str, Any] = {}
+        inputs: dict[tuple[str, str], Any] = {}
         for record in eligible_records(
             self.s.project_path, self.s.task_id, self.s.train
         ):
             row = record.doc
             if record.source == "task_run":
                 if isinstance(row.get("input"), str):
-                    inputs[record.id] = row["input"]
+                    inputs[record.source, record.id] = row["input"]
             elif (inp := input_from_doc(row)) is not None and not inp.multi_turn:
-                inputs[record.id] = (
+                inputs[record.source, record.id] = (
                     inp.structured if inp.structured is not None else inp.plaintext
                 )
-        if sample_id is not None and sample_id not in inputs:
+        duplicates = {
+            item_id
+            for source, item_id in inputs
+            if source == "eval_input" and ("task_run", item_id) in inputs
+        }
+        if sample_id in duplicates:
+            raise LeverError(
+                f"Choose eval_input:{sample_id} or task_run:{sample_id} for this train item."
+            )
+        named = {
+            (f"{source}:{item_id}" if item_id in duplicates else item_id): value
+            for (source, item_id), value in inputs.items()
+        }
+        if sample_id is not None and sample_id not in named:
             raise LeverError(f"{sample_id} is not a train item this run can read")
-        return render_on_inputs(template, inputs, sample_id)
+        return render_on_inputs(template, named, sample_id)
 
     async def _multi_turn_for_transform(self) -> bool:
         """Is the task multi-turn? Read for the input transform rules, which

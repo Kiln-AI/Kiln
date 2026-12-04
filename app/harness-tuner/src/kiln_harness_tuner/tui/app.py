@@ -423,6 +423,9 @@ class TunerApp(App[None]):
         if self.phase == "done" or self.session.run.stopping:
             self.close_app()
             return
+        if not self.session.interactive:
+            self._stop_run(signal.SIGINT)
+            return
         if isinstance(self.screen, StopDialog):
             return
         model = self.model

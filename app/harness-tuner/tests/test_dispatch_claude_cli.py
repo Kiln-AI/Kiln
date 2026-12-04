@@ -171,6 +171,7 @@ def ok_proc(stdout: str) -> SubprocessResult:
 class ScriptedSessions:
     def __init__(self, root):
         self.root = root
+        self.assume_reads = True
 
     @asynccontextmanager
     async def session(self, run_dir, job):
@@ -181,7 +182,8 @@ class ScriptedSessions:
         session = CandidateSession(
             job, directory, AGENTS_DIR, directory, TARGET.kiln_host, connection
         )
-        session.evidence.skill_reads.append(procedure(job))
+        if self.assume_reads:
+            session.evidence.skill_reads.append(procedure(job))
         yield session
 
 
@@ -1511,7 +1513,33 @@ class TestResumeOnTimeout:
                 if len(calls) == 1:
                     session_id = argv[argv.index("--session-id") + 1]
                     (src_dir / f"{session_id}.jsonl").write_text(
-                        '{"message":{"usage":{"input_tokens":10,"output_tokens":5}}}\n'
+                        "\n".join(
+                            json.dumps({"message": message})
+                            for message in (
+                                {
+                                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                                    "content": [
+                                        {
+                                            "type": "tool_use",
+                                            "id": "read",
+                                            "name": "mcp__kiln__kiln_skill",
+                                            "input": {
+                                                "resource": f"skill://kiln/./{procedure('create_experiment_rc')}#instructions"
+                                            },
+                                        }
+                                    ],
+                                },
+                                {
+                                    "content": [
+                                        {
+                                            "type": "tool_result",
+                                            "tool_use_id": "read",
+                                            "content": "procedure",
+                                        }
+                                    ]
+                                },
+                            )
+                        )
                     )
                     raise DispatchTimeoutError("claude -p exceeded 1800s")
                 assert timeout_secs == 600.0  # the short resume cap
@@ -1521,6 +1549,7 @@ class TestResumeOnTimeout:
         from conftest import fix_item
 
         dispatcher, _ = make_wired_dispatcher(tmp_path, [])
+        dispatcher._candidate_run.assume_reads = False
         dispatcher._runner = TimesOutThenFinishes()
 
         result = await dispatcher.create_experiment_rc(
@@ -1615,17 +1644,28 @@ class TestReviewFollowUps:
         from kiln_harness_tuner.provider_errors import ProviderQuotaError
 
         payload = json.dumps(
-            {
-                "is_error": True,
-                "result": "Claude AI usage limit reached|1757400000",
-                "session_id": "sess-q",
-                "total_cost_usd": 0.75,
-            }
+            [
+                {
+                    "type": "result",
+                    "is_error": True,
+                    "result": "Claude AI usage limit reached|1757400000",
+                    "session_id": "sess-q",
+                    "total_cost_usd": 0.75,
+                    "usage": {"input_tokens": 15, "output_tokens": 8},
+                }
+            ]
         )
         dispatcher, _ = make_dispatcher([ok_proc(payload)])
         with pytest.raises(ProviderQuotaError) as info:
             await dispatcher.batch_plan(BATCH_PLAN_INPUT)
         assert info.value.usage is not None and info.value.usage.cost_usd == 0.75
+        [receipt] = (dispatcher._run_dir / "job_evidence").glob("*.json")
+        evidence = json.loads(receipt.read_text())
+        assert (evidence["status"], evidence["tokens"], evidence["failed_calls"]) == (
+            "failed_infra",
+            23,
+            0,
+        )
 
     async def test_a_stale_timed_out_entry_is_not_resumed_by_the_next_attempt(
         self, tmp_path

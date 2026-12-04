@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
@@ -566,7 +567,10 @@ async def execute_plan_item(
 ) -> ItemOutcome:
     """Instrumentation wrapper: every path lands exactly one
     `item_outcome` event (the UI's "replace running status with finding")."""
-    outcome = await _execute_plan_item(ctx, item, baseline, baseline_lineage, wave)
+    with ExitStack() as scope:
+        outcome = await _execute_plan_item(
+            ctx, item, baseline, baseline_lineage, wave, scope
+        )
     # What the reference check found on the run config this
     # item ended with (`kiln_harness_tuner.reference_check`), for the report.
     outcome.reference_findings = ctx.reference_findings.pop(item.id, [])
@@ -982,6 +986,7 @@ async def _execute_plan_item(
     baseline: BaselineRef,
     baseline_lineage: list[str],
     wave: int,
+    scope: ExitStack,
 ) -> ItemOutcome:
     if policy_item_refused(ctx, baseline.rc_id, item, wave):
         return _outcome(item, "abandoned")
@@ -1121,6 +1126,10 @@ async def _execute_plan_item(
     # rest — with the objective's stop rules after every chunk. A measurement
     # that completes IS the train measurement: the analysis below reads its stored rows.
     efficiency = is_efficiency(ctx.objective)
+    measured_membership = await ctx.analyzer.membership_snapshot(
+        "train", (t.eval_id for t in item.evaluation_target)
+    )
+    scope.enter_context(ctx.analyzer.limit_measurement("train", measured_membership))
     measurement = await _measure_arm(
         ctx, item, rc_id, parent_rc_id, baseline, keep=keep is not None
     )
@@ -1352,8 +1361,18 @@ async def _execute_plan_item(
     from kiln_harness_tuner.repeats import rows_for as repeat_rows_for
 
     await snapshot_memory(ctx, f"{item.id}-analysis-before")
+
+    async def dispatch_analysis(req: AnalysisInput):
+        try:
+            current = await ctx.analyzer.analyst_bundle(req.bundle, measured_membership)
+        except AnalysisError as exc:
+            return AgentResult(status="failed_expected", detail=str(exc))
+        return await ctx.dispatch.analyze_experiment_results(
+            req.model_copy(update={"bundle": current})
+        )
+
     res = await call_with_retries(
-        ctx.dispatch.analyze_experiment_results,
+        dispatch_analysis,
         AnalysisInput(
             parent_rc_id=parent_rc_id,
             item=item,
@@ -1390,6 +1409,21 @@ async def _execute_plan_item(
     )
     if res.data is None:
         return await _infra_outcome(ctx, item, res, exp_mem, rc_id=rc_id)
+    if (
+        measured_membership is not None
+        and measured_membership
+        != await ctx.analyzer.membership_snapshot("train", measured_membership)
+    ):
+        return await _infra_outcome(
+            ctx,
+            item,
+            AgentResult(
+                status="failed_expected",
+                detail="Train membership changed during analysis. Defer this comparison.",
+            ),
+            exp_mem,
+            rc_id=rc_id,
+        )
     store_failure_notes(
         ctx,
         res.data.failure_notes,

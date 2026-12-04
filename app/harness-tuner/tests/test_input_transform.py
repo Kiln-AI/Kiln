@@ -346,6 +346,41 @@ class TestTransformPreview:
                 service, "preview_transform", template=KEEP_TWO, item_id=hidden
             )
 
+    def test_mixed_source_ids_render_separately_and_can_be_selected(self, tmp_path):
+        from test_quarantine import Project
+
+        from kiln_harness_tuner.trainset import compute
+
+        service, _ = workflows(tmp_path, _routes())
+        _json_inputs(tmp_path)
+        project = Project(tmp_path / "proj")
+        project.eval(
+            "datasets",
+            "data",
+            {
+                split: {"source": "task_run", "filter_id": f"tag::{split}_data"}
+                for split in ("train", "test")
+            },
+        )
+        project.task_run(
+            "tr1", tags=["train_data"], input='{"depot":"D","question":"q"}'
+        )
+        service.s.train = compute(project.root, TASK)
+        for source, depot in (("task_run", "D"), ("eval_input", "A")):
+            sample = f"{source}:tr1"
+            result = run_workflow(
+                service, "preview_transform", template=KEEP_TWO, item_id=sample
+            )
+            assert (
+                result["sample_item_id"] == sample
+                and result["train_items_rendered"] == 3
+            )
+            assert result["sample"].startswith(f"Depot: {depot}")
+        with pytest.raises(
+            levers.LeverError, match="Choose eval_input:tr1 or task_run:tr1"
+        ):
+            run_workflow(service, "preview_transform", template=KEEP_TWO, item_id="tr1")
+
     def test_validate_shows_the_rendered_text_of_a_named_train_item(self, tmp_path):
         service, _ = workflows(tmp_path, _routes())
         _json_inputs(tmp_path)

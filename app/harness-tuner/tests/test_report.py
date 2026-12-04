@@ -90,6 +90,7 @@ async def test_hard_fail_ships_code_rendered_fallback_at_same_path(tmp_path):
             winner_rc_id="rc_cand", winner_experiment_memory_id=None, rationale="+9%"
         ),
     )
+    tracker.event("promotion_applied", rc_id="rc_cand")
     # Loop-level ladder: 5 calls, backoffs 30/60/120/300, then fallback.
     ctx.dispatch.queue("report_writer", *[infra("provider_error")] * 5)
 
@@ -557,8 +558,8 @@ async def test_the_report_time_read_keeps_open_issues_no_eval_binds():
     found = await read_issues_without_eval(ctx)
 
     assert [(i.issue_memory_id, i.overview) for i in found] == [
-        ("issue_2", "issue: tone is harsh"),
         ("issue_5", "UNMEASURED: issue: a new mechanism"),
+        ("issue_2", "issue: tone is harsh"),
     ]
 
 
@@ -667,8 +668,8 @@ async def test_the_written_report_names_the_issues_with_no_eval(tmp_path, agent_
     status = ctx.dispatch.calls_to("report_writer")[0].run_status
     assert [d.issue_memory_id for d in status.dropped_eval_items] == ["issue_2"]
     assert [i.issue_memory_id for i in status.issues_without_eval] == [
-        "issue_2",
         "issue_5",
+        "issue_2",
     ]
 
 

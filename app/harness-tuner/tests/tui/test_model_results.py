@@ -124,8 +124,13 @@ def test_a_rating_from_an_arm_on_another_parent_is_not_start():
     assert run.concern("Tone").start is None
 
 
-def promoted_run(*, blocked: bool = False) -> Run:
-    run = Run().standard_start()
+def promoted_run(
+    *,
+    blocked: bool = False,
+    tracks_applied_promotions: bool = True,
+    applied: bool = True,
+) -> Run:
+    run = Run().standard_start(tracks_applied_promotions=tracks_applied_promotions)
     run.wave_start(1, fix("w1-1", "e1"), fix("w1-2", "e2"))
     run.success("w1-1", "rc_a", row("e1", 0.6, 0.7))
     run.success("w1-2", "rc_b", row("e2", 0.8, 0.85))
@@ -134,6 +139,7 @@ def promoted_run(*, blocked: bool = False) -> Run:
         table("rc_a", val_row("e1", 0.62, 0.70), val_row("e2", 0.80, 0.78)),
         table("rc_b", val_row("e1", 0.62, 0.60), val_row("e2", 0.80, 0.84)),
         winner="rc_a",
+        applied=applied,
         blocked={"rc_a": ["integrity checks did not run on the winner"]}
         if blocked
         else None,
@@ -156,6 +162,29 @@ def test_a_promotion_is_confirmed_only_when_the_gate_ends_unblocked():
     assert run.line5("w1-2") == "○ Not selected · w1-1 promoted"
     assert run.card("w1-2").line5[0].tone == "warning"
     assert run.card("w1-2").steps[-1] == ("gate", "warned")
+
+
+@pytest.mark.parametrize("outcome", ["write_failed", "blocked", "applied"])
+def test_confirmed_tui_results_require_the_baseline_write(outcome):
+    run = promoted_run(blocked=outcome == "blocked", applied=False)
+    if outcome == "applied":
+        run.emit("promotion_applied", rc_id="rc_a")
+    run.gate_end(1)
+    assert run.model.confirmed_rc == ("rc_a" if outcome == "applied" else None)
+    assert ("Promoted" in run.line5("w1-1")) == (outcome == "applied")
+    if outcome == "write_failed":
+        assert "rc_a" not in run.model.rejected
+
+
+@pytest.mark.parametrize("next_baseline", [START_RC, "rc_a"])
+def test_legacy_gate_requires_later_observed_baseline(next_baseline):
+    run = promoted_run(tracks_applied_promotions=False)
+    run.gate_end(1)
+    assert run.model.confirmed_rc is None
+    assert any("baseline write unconfirmed" in line for line in run.log())
+    run.wave_start(2, parent=next_baseline)
+    assert run.model.confirmed_rc == ("rc_a" if next_baseline == "rc_a" else None)
+    assert (run.model.items["w1-1"].gate == "promoted") == (next_baseline == "rc_a")
 
 
 def test_reviewed_fix_and_deferred_fix_cards_state_the_uncertainty():

@@ -287,9 +287,11 @@ class Run:
         timeout_mins: int = 180,
         budget: float | None = 50.0,
         objective="quality",
+        tracks_applied_promotions: bool = True,
     ) -> Run:
         self.emit(
             "run_start",
+            tracks_applied_promotions=tracks_applied_promotions,
             timeout_mins=timeout_mins,
             deadline=self.t + timeout_mins * 60,
             deadline_iso=(self.wall + timedelta(minutes=timeout_mins)).isoformat(),
@@ -496,6 +498,7 @@ class Run:
         blocked_on: str | None = None,
         grounds: Literal["evidence", "design", "reviewed_fix"] = "evidence",
         end: bool = True,
+        applied: bool = True,
     ) -> Run:
         self.emit(
             "phase_start",
@@ -528,6 +531,13 @@ class Run:
         )
         for rc, reasons in (blocked or {}).items():
             self.emit("promotion_blocked", winner_rc_id=rc, reasons=reasons)
+        if (
+            applied
+            and winner
+            and winner not in (blocked or {})
+            and self.model.tracks_applied_promotions
+        ):
+            self.emit("promotion_applied", rc_id=winner)
         if end:
             self.gate_end(wave)
         return self

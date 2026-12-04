@@ -39,7 +39,7 @@ that fails before it spends, and every failed call on an earlier Kiln,
 leaves no mark but the call itself. The tuner reads cost from the same
 place as before and never adds a sub-agent's usage itself. It trusts the
 cost of a run only when each tool message that answers a call of a
-sub-agent, or of a code tool that can call one, has that key.
+sub-agent, or of a code tool that can call one, records a numeric cost.
 
 **Latency.** `usage.subject_elapsed_ms` includes time spent executing tools
 and sub-agents. On records carrying only provider latency, a tool call
@@ -52,6 +52,7 @@ value of that metric, on any item: no comparison of it gives a verdict.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -299,6 +300,45 @@ async def reachable_tool_paths(
         paths.extend((*path, child) for child in children)
 
 
+async def project_tool_attachments(
+    call: Call, project_id: str, subject_task_id: str, tool_prefix: str
+) -> dict[str, list[str]]:
+    """List the saved run configs reaching each tool of the requested type."""
+    from kiln_harness_tuner.probes import run_config_rows
+
+    project = f"/api/projects/{project_id}"
+    tasks = await call("GET", f"{project}/tasks")
+    if not isinstance(tasks, list) or not all(
+        isinstance(task, dict)
+        and isinstance(task.get("id"), str)
+        and re.fullmatch(r"[A-Za-z0-9_-]+", task["id"])
+        for task in tasks
+    ):
+        raise ValueError("Could not verify the project's task listing.")
+    task_ids = {task["id"] for task in tasks}
+    if subject_task_id not in task_ids:
+        raise ValueError("The project's task listing is incomplete.")
+    attached: dict[str, list[str]] = {}
+    for task_id in sorted(task_ids):
+        configs = run_config_rows(
+            await call("GET", f"{project}/tasks/{task_id}/run_configs")
+        )
+        for row in configs:
+            async for path in reachable_tool_paths(
+                call,
+                project_id,
+                verified_tool_ids(row.get("run_config_properties")),
+                expand_agents=True,
+            ):
+                tool_id = path[-1]
+                if not tool_id.startswith(tool_prefix):
+                    continue
+                owners = attached.setdefault(tool_id, [])
+                if row["id"] not in owners:
+                    owners.append(row["id"])
+    return attached
+
+
 async def wrapped_tool_lock_refusal(
     call: Call, project_id: str, lock: ToolLock, tools: Sequence[str]
 ) -> str | None:
@@ -529,6 +569,18 @@ def calls_no_tool(run: Mapping[str, Any]) -> bool:
     )
 
 
+def observed_usage_cost(usage: Any) -> float | None:
+    value = usage.get("cost") if isinstance(usage, Mapping) else None
+    return (
+        float(value)
+        if isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value >= 0
+        and math.isfinite(value)
+        else None
+    )
+
+
 def _usage_of(message: Mapping[str, Any]) -> Mapping[str, Any] | None:
     usage = message.get("usage")
     return usage if isinstance(usage, Mapping) and usage else None
@@ -618,22 +670,14 @@ def latency_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
 
 
 def cost_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
-    """Is the run's `usage.cost` the cost of the whole request? Yes when
-    EVERY tool message that answers a sub-agent call has a `usage` key: a
-    message with `kiln_task_tool_data`, and a message that answers a call
-    of a tool that `reach` names (a failed sub-agent call, or a code tool
-    that can call one). Kiln then added that usage to the run's
-    (Kiln-AI/Kiln#2077, which names this key as the way to tell). One such
-    message without it, and the run's cost may leave a sub-agent out: an
-    earlier Kiln drops that spend. Not measured either for a run of a run
-    config whose tools could not be read, or a run with no trace of a run
-    config that can call a sub-agent.
+    """Whether all delegated work has a verified price, including nested calls.
 
-    This is the one test of the cost guard, per run. The tuner never adds
-    a sub-agent's usage to a run's usage itself: on a Kiln with the fix
-    that would count it twice. A sub-agent call that ended the run (an
-    error that Kiln retries) fails the run, and a failed drive has no cost
-    here."""
+    Older tool messages may have a numeric subtotal even when a grandchild
+    had no price. Budget accounting still uses that observed subtotal.
+    """
+    usage = run.get("task_run_usage") or run.get("usage")
+    if isinstance(usage, Mapping) and usage.get("cost_complete") is False:
+        return False
     if calls_no_tool(run):
         return True
     trace = _trace_of(run)
@@ -647,8 +691,14 @@ def cost_measured(run: Mapping[str, Any], reach: SubAgentReach) -> bool:
         answers = isinstance(message.get(TOOL_DATA_KEY), str) or (
             names and called.get(str(message.get("tool_call_id")), "") in names
         )
-        if answers and _usage_of(message) is None:
-            return False
+        if answers:
+            delegated = _usage_of(message)
+            if (
+                delegated is None
+                or delegated.get("cost_complete") is not True
+                or observed_usage_cost(delegated) is None
+            ):
+                return False
     return True
 
 
@@ -761,6 +811,8 @@ async def read_sub_agent_usage(
     run: Mapping[str, Any],
     depth: int = MAX_USAGE_DEPTH,
     reach: SubAgentReach = NO_REACH,
+    *,
+    unreported_only: bool = False,
 ) -> SubAgentUsage:
     """What a task run shows of the sub-agents it called. The tokens and
     the cost of a call come from the tool message when Kiln wrote them
@@ -773,6 +825,8 @@ async def read_sub_agent_usage(
     saved sub-agent run is read with no reach: its own failed calls are
     not seen."""
     calls = sub_agent_calls(run, reach) or []
+    if unreported_only:
+        calls = [entry for entry in calls if entry.usage is None]
     if not calls:
         return SubAgentUsage()
     total = unread = len(calls)
@@ -806,10 +860,11 @@ async def read_sub_agent_usage(
         elif isinstance(sub_run, Mapping) and saved is not None:
             unread -= 1
             add(saved)
-            if not cost_measured(sub_run, NO_REACH):
-                # The saved run's usage leaves ITS sub-agents out.
+            if depth > 0:
+                # Only add calls omitted from the saved subtotal. A reported
+                # legacy subtotal may already include priced grandchildren.
                 nested = await read_sub_agent_usage(
-                    call, project_id, sub_run, depth - 1
+                    call, project_id, sub_run, depth - 1, unreported_only=True
                 )
                 total += nested.calls
                 unread += nested.unread

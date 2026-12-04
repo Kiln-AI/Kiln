@@ -509,7 +509,7 @@ def test_plain_ui_prints_one_line_per_event():
     )
     assert "w1-1: measuring eval_1 (1/2)" in lines[9]
     assert "w1-1: infra: ?" in lines[10]
-    assert "promotion: rc_207 — +9%" in lines[11]
+    assert "promotion nomination: rc_207 — +9%" in lines[11]
     assert "promotion skipped: promote_best returned no decision" in lines[12]
     assert (
         "memory write FAILED (stamp) for rc_208 / mem_9 — its val-gate"

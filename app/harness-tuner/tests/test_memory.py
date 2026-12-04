@@ -4,7 +4,7 @@ string-asserted here to freeze them. All against FakeKiln's memory routes.
 
 import json
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -2703,7 +2703,7 @@ async def test_issues_by_eval_maps_the_binding_tags():
     kiln.add_memory("a lesson", "task::t1", ["lesson", "eval_999999"], memory_id="l_1")
     writer = make_writer(kiln)
     mapping = await writer.issues_by_eval()
-    assert mapping == {"111111": ["i_a", "i_b"], "222222": ["i_b"]}
+    assert mapping == {"111111": ["i_b", "i_a"], "222222": ["i_b"]}
 
 
 async def test_lever_attempts_counts_arms_per_issue_and_technique():
@@ -3311,3 +3311,45 @@ async def test_rejected_ideas_is_empty_with_no_failed_arm():
     assert await writer.rejected_ideas() == []
     await _arm(writer, kiln, "", rc="rc_1")
     assert await writer.rejected_ideas() == []
+
+
+async def test_memory_pages_match_the_store_through_a_creation_cutoff(
+    tmp_path, monkeypatch
+):
+    from kiln_ai.datamodel import Project
+    from kiln_ai.datamodel.memory import Memory
+    from kiln_ai.memory.memory_store import MemoryStore
+
+    fake = FakeKiln()
+    project = Project(name="Paging", path=tmp_path / "project.kiln")
+    project.save_to_file()
+    store = MemoryStore(project)
+    for ident, when, tags in [
+        ("424242100001", "2026-07-28T00:00:00+00:00", ["old"]),
+        ("424242100003", "2026-07-30T00:00:00+00:00", ["recent"]),
+        ("424242100002", "2026-07-30T00:00:00+00:00", ["recent", "second"]),
+    ]:
+        fake.add_memory(ident, "project", tags, memory_id=ident, created_at=when)
+        Memory(
+            parent=project,
+            id=ident,
+            overview=ident,
+            scope="project",
+            created_at=datetime.fromisoformat(when),
+            tags=tags,
+        ).save_to_file()
+    for offset in (0, 2):
+        expected = store.list_memories(scope="project", limit=2, offset=offset)
+        observed = fake._list_memories(
+            {"scope": "project", "limit": 2, "offset": offset}
+        )
+        assert [row["id"] for row in observed["listings"]] == [
+            row.id for row in expected.listings
+        ]
+        assert observed["remaining_tag_counts"] == expected.remaining_tag_counts
+    monkeypatch.setattr(memory_module, "_LIST_PAGE_SIZE", 1)
+    writer = MemoryWriter(fake, project_id="p", task_id="t")
+    rows = await writer._list(
+        scope="project", tags=[], since=datetime(2026, 7, 29, tzinfo=UTC)
+    )
+    assert [r.id for r in rows] == ["424242100003", "424242100002"]

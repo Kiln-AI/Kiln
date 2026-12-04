@@ -565,9 +565,11 @@ class PlainUi:
         elif kind == "promotion":
             winner = fields.get("winner_rc_id")
             self._print(
-                f"promotion: {winner or 'no winner'}"
+                f"promotion nomination: {winner or 'no winner'}"
                 + (f" — {fields.get('rationale')}" if winner else "")
             )
+        elif kind == "promotion_applied":
+            self._print(f"promotion applied: {fields.get('rc_id')}")
         elif kind == "promotion_skipped":
             self._print(f"promotion skipped: {fields.get('reason')}")
         elif kind == "promotion_blocked":

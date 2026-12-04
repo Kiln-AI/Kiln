@@ -36,6 +36,7 @@ from kiln_harness_tuner.quarantine import (
     _children,
     _split_refs,
     looks_held_out,
+    membership,
     task_dirs,
 )
 
@@ -59,6 +60,21 @@ class TrainSet:
     per_eval: dict[str, frozenset[str]] = field(default_factory=dict)
     heldout_tags: frozenset[str] = frozenset()
 
+    # Version-one snapshots already partition ids by eval and by source globally.
+    # Persist the train source per eval so a split changing its source cannot
+    # substitute a different record with the same id.
+    train_sources: dict[str, str] = field(default_factory=dict)
+
+    def contains(self, eval_id: str, source: str, item_id: str) -> bool:
+        if item_id not in self.per_eval.get(eval_id, ()):
+            return False
+        if eval_id in self.train_sources:
+            return self.train_sources[eval_id] == source
+        # Historical files have no per-eval source. Only unambiguous ids
+        # can be attributed to a source.
+        inputs, runs = item_id in self.eval_inputs, item_id in self.task_runs
+        return inputs != runs and (inputs if source == "eval_input" else runs)
+
     @property
     def ids(self) -> frozenset[str]:
         return self.eval_inputs | self.task_runs
@@ -70,6 +86,7 @@ class TrainSet:
             "task_runs": sorted(self.task_runs),
             "per_eval": {e: sorted(v) for e, v in sorted(self.per_eval.items())},
             "heldout_tags": sorted(self.heldout_tags),
+            "train_sources": self.train_sources,
         }
 
     @staticmethod
@@ -97,7 +114,15 @@ class TrainSet:
                 "\nfix: start the run again — the loop writes train_set.json at"
                 " start-up."
             )
+        sources = data.get("train_sources", {})
+        if not isinstance(sources, dict) or any(
+            source not in ("eval_input", "task_run") for source in sources.values()
+        ):
+            raise TrainSetError(
+                "Invalid train source.\nfix: restart the run to rebuild its train set."
+            )
         return TrainSet(
+            train_sources=sources,
             eval_inputs=strings(data.get("eval_inputs")),
             task_runs=strings(data.get("task_runs")),
             per_eval={str(e): strings(v) for e, v in per_eval.items()},
@@ -156,6 +181,7 @@ def _task_snapshot(task_dir: Path) -> tuple[TrainSet, list[TrainRecord]]:
     split_tags: set[str] = set()
     train_tags: set[str] = set()
     train: dict[str, set[tuple[str, str]]] = {}
+    train_sources: dict[str, str] = {}
     held: set[tuple[str, str]] = set()
     for eval_dir, eval_def in _children(task_dir / "evals", "eval.kiln"):
         eval_id = str(eval_def.get("id"))
@@ -174,6 +200,7 @@ def _task_snapshot(task_dir: Path) -> tuple[TrainSet, list[TrainRecord]]:
                     filter_id.removeprefix("tag::")
                 )
             if name == TRAIN:
+                train_sources[eval_id] = kind
                 train.setdefault(eval_id, set()).update(members)
             else:
                 held |= members
@@ -211,6 +238,7 @@ def _task_snapshot(task_dir: Path) -> tuple[TrainSet, list[TrainRecord]]:
         task_runs=frozenset(i for k, i in owners if k == "task_run"),
         per_eval=per_eval,
         heldout_tags=frozenset(heldout_tags),
+        train_sources=train_sources,
     ), records
 
 
@@ -227,6 +255,26 @@ def eligible_records(
                 else frozen.task_runs
             ):
                 yield record
+
+
+def measurement_items(
+    project_root: Path, task_id: str, frozen: TrainSet, split: str
+) -> dict[str, set[tuple[str, str]]]:
+    """Current, source-qualified membership for train jobs and validation aggregates."""
+    by_eval: dict[str, set[tuple[str, str]]] = {}
+    if split == "train":
+        for record in eligible_records(project_root, task_id, frozen):
+            for eval_id in record.eval_ids:
+                if frozen.contains(eval_id, record.source, record.id):
+                    by_eval.setdefault(eval_id, set()).add((record.source, record.id))
+    elif split == "val":
+        for task_dir in task_dirs(project_root, task_id):
+            member, _ = membership(task_dir)
+            for eval_id in member.by_eval:
+                by_eval.setdefault(eval_id, set()).update(
+                    member.validation_items(eval_id)
+                )
+    return by_eval
 
 
 def compute(project_root: Path, task_id: str) -> TrainSet:
@@ -247,7 +295,10 @@ def merge(parts: Iterable[TrainSet]) -> TrainSet:
     runs: set[str] = set()
     per_eval: dict[str, set[str]] = {}
     tags: set[str] = set()
+    sources: dict[str, set[str]] = {}
     for p in parts:
+        for e, source in p.train_sources.items():
+            sources.setdefault(e, set()).add(source)
         inputs |= p.eval_inputs
         runs |= p.task_runs
         tags |= p.heldout_tags
@@ -258,4 +309,5 @@ def merge(parts: Iterable[TrainSet]) -> TrainSet:
         frozenset(runs),
         {e: frozenset(v) for e, v in per_eval.items()},
         frozenset(tags),
+        {e: next(iter(kinds)) for e, kinds in sources.items() if len(kinds) == 1},
     )

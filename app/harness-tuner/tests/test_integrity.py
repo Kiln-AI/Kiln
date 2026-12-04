@@ -232,6 +232,130 @@ async def test_a_flag_the_rationale_addresses_is_promoted():
     assert _promoted(ctx)
 
 
+@pytest.mark.parametrize("ask_again", [False, True])
+async def test_train_change_during_analysis_defers_the_arm_and_its_retry(ask_again):
+    from fake_dispatcher import infra
+
+    ctx = _gate_ctx(BASE_PROMPT)
+    train = {("task_run", f"t{i}") for i in range(1, 5)}
+    val = {("task_run", f"v{i}") for i in range(1, 5)}
+    ctx.analyzer.split_visibility = lambda split: {
+        "eval_1": train if split == "train" else val
+    }
+
+    def change_membership(_request):
+        train.remove(("task_run", "t1"))
+        return infra("provider_error") if ask_again else ok(make_result())
+
+    ctx.dispatch.queues["analyze_experiment_results"][0] = change_membership
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert len(ctx.dispatch.calls_to("analyze_experiment_results")) == 1
+    assert not ctx.dispatch.calls_to("promote_best")
+    assert not _promoted(ctx)
+
+
+async def test_validation_membership_change_during_review_keeps_the_saved_baseline():
+    ctx = _gate_ctx(BASE_PROMPT)
+    train = {("task_run", f"t{i}") for i in range(1, 5)}
+    val = {("task_run", f"v{i}") for i in range(1, 5)}
+    ctx.analyzer.split_visibility = lambda split: {
+        "eval_1": train if split == "train" else val
+    }
+
+    def change_membership(request):
+        assert "v1" not in request.model_dump_json()
+        val.remove(("task_run", "v1"))
+        return decision("rc_cand", "Integrity: no flags.")
+
+    ctx.dispatch.queue("promote_best", change_membership)
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert not _promoted(ctx)
+    (blocked,) = [f for k, f in ctx.log.events if k == "promotion_blocked"]
+    assert blocked["reasons"] == [
+        "validation membership changed during the promotion review"
+    ]
+
+
+@pytest.mark.parametrize("drift", ["judge", "validation", "baseline"])
+async def test_pointer_retry_rechecks_eligibility_and_owner_changes(drift):
+    from kiln_harness_tuner.kiln import KilnTransportError
+
+    ctx = _gate_ctx(BASE_PROMPT)
+    train = {("task_run", f"t{i}") for i in range(1, 5)}
+    val = {("task_run", f"v{i}") for i in range(1, 5)}
+    ctx.analyzer.split_visibility = lambda split: {
+        "eval_1": train if split == "train" else val
+    }
+    ctx.dispatch.queue("promote_best", decision("rc_cand", "Integrity: no flags."))
+    original = ctx.kiln.call
+    writes = []
+
+    async def unavailable(method, path, *args, **kwargs):
+        if method == "PATCH" and path.endswith("/mem_baseline"):
+            writes.append(kwargs["retries"])
+            raise KilnTransportError("pointer write disconnected")
+        return await original(method, path, *args, **kwargs)
+
+    original_sleep = ctx.sleep
+
+    async def change_during_backoff(seconds):
+        if seconds == 20 and writes:
+            if drift == "judge":
+                ctx.kiln.evals["eval_1"]["current_config_id"] = "replacement"
+            elif drift == "validation":
+                val.remove(("task_run", "v2"))
+            else:
+                ctx.kiln.memories["mem_baseline"]["content"] = (
+                    "owner changed the baseline"
+                )
+        await original_sleep(seconds)
+
+    ctx.kiln.call = unavailable
+    ctx.sleep = change_during_backoff
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert writes == [False]
+    assert not _promoted(ctx)
+    assert [fields for key, fields in ctx.log.events if key == "promotion_blocked"]
+
+
+async def test_pointer_reconciles_a_lost_reply_on_its_last_attempt():
+    from kiln_harness_tuner.kiln import KilnTransportError
+
+    ctx = _gate_ctx(BASE_PROMPT)
+    ctx.dispatch.queue("promote_best", decision("rc_cand", "Integrity: no flags."))
+    original = ctx.kiln.call
+    writes = []
+
+    async def unreliable(method, path, *args, **kwargs):
+        if method == "PATCH" and path.endswith("/mem_baseline"):
+            writes.append(kwargs["retries"])
+            if len(writes) == 3:
+                await original(method, path, *args, **kwargs)
+                ctx.kiln.evals["eval_1"]["current_config_id"] = "replacement"
+            raise KilnTransportError("pointer reply disconnected")
+        return await original(method, path, *args, **kwargs)
+
+    ctx.kiln.call = unreliable
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert writes == [False, False, False]
+    assert _promoted(ctx)
+    assert len([k for k, _ in ctx.log.events if k == "promotion_applied"]) == 1
+
+
+async def test_judge_change_during_promotion_review_keeps_the_saved_baseline():
+    ctx = _gate_ctx(BASE_PROMPT)
+
+    def change_judge(_request):
+        ctx.kiln.evals["eval_1"]["current_config_id"] = "replacement"
+        return decision("rc_cand", "Integrity: no flags.")
+
+    ctx.dispatch.queue("promote_best", change_judge)
+    await orchestrate(ctx, "g", timeout_mins=180)
+    assert not _promoted(ctx)
+    (blocked,) = [f for k, f in ctx.log.events if k == "promotion_blocked"]
+    assert "judges changed" in blocked["reasons"][0]
+
+
 async def test_the_code_gate_sends_a_flagged_winner_to_the_agent():
     ctx = _gate_ctx(BASE_PROMPT, cand_output="x" * 50, gate_agent="auto")
     ctx.dispatch.queue(
@@ -463,6 +587,10 @@ async def test_prompts_by_id_are_read_for_the_review():
     (review,) = ctx.dispatch.calls_to("integrity_review")
     assert review.candidate_instructions == PARAPHRASE  # the saved prompt
     assert review.baseline_instructions == BASE_PROMPT  # the generator, rendered
+    assert any(
+        "/gen_prompt/" in path and role == "tuner_review"
+        for _, path, role in ctx.kiln.role_calls
+    )
     assert _promoted(ctx)
 
 
@@ -522,6 +650,10 @@ async def test_the_prompt_listing_is_read_when_rendering_fails():
     ctx.dispatch.queue("promote_best", decision("rc_cand", "Integrity: fine."))
     await orchestrate(ctx, "g", timeout_mins=180)
     _blocked(ctx)  # listed as `id::<id>`, matched by the prompt id
+    assert any(
+        path.endswith("/prompts") and role == "tuner_review"
+        for _, path, role in ctx.kiln.role_calls
+    )
 
 
 async def test_an_unreadable_baseline_prompt_is_a_flag():
@@ -545,7 +677,8 @@ class TestTheLastGuard:
 
         applied: list[str] = []
 
-        async def apply(ctx, decision, candidates, record):
+        async def apply(ctx, decision, candidates, record, checked_table):
+            assert checked_table is table
             applied.append(decision.winner_rc_id)
 
         monkeypatch.setattr(orch, "_apply_promotion", apply)
@@ -879,3 +1012,52 @@ async def test_a_changed_template_is_reviewed_when_the_prompt_cannot_be_read(tmp
     (review,) = ctx.dispatch.calls_to("integrity_review")
     assert review.candidate_instructions == ""
     assert review.candidate_input_transform == KEEP_TWO
+    assert not _promoted(ctx)
+
+
+@pytest.mark.parametrize(("floor", "promoted"), [(0.95, False), (0.4, True)])
+async def test_restored_validation_membership_keeps_the_original_coverage(
+    monkeypatch, floor, promoted
+):
+    from kiln_harness_tuner import orchestrator
+
+    ctx = _gate_ctx(BASE_PROMPT)
+    ctx.coverage_floor = floor
+    train = {("task_run", f"t{i}") for i in range(1, 5)}
+    original = {("task_run", f"v{i}") for i in range(10)}
+    val = original.copy()
+    ctx.analyzer.split_visibility = lambda split: {
+        "eval_1": train if split == "train" else val
+    }
+    for rc in ("rc_base", "rc_cand"):
+        ctx.kiln.pending[("eval_1", rc, "val")] = [
+            _val(f"v{i}", "ok", accuracy=float(rc == "rc_cand")) for i in range(10)
+        ]
+    ctx.kiln.pending[("eval_1", "rc_cand", "val")][0]["scores"] = {}
+    assemble = orchestrator._assemble_val_tables
+
+    async def fill(*args):
+        val.difference_update(("task_run", f"v{i}") for i in range(5, 10))
+        try:
+            return await assemble(*args)
+        finally:
+            val.update(original)
+
+    monkeypatch.setattr(orchestrator, "_assemble_val_tables", fill)
+    ctx.dispatch.queue("promote_best", decision("rc_cand", "Integrity: no flags."))
+    await orchestrate(ctx, "g", timeout_mins=180)
+    fills = [e for kind, e in ctx.log.events if kind == "gate_fill"]
+    assert len(fills) == 2
+    assert all(
+        e["stored"] == 5
+        and e["expected"] == 10
+        and e["missing"] == 5
+        and not e["clean"]
+        for e in fills
+    )
+    [table] = [
+        e["tables"][0] for kind, e in ctx.log.events if kind == "gate_val_tables"
+    ]
+    [row] = table["per_eval"]
+    assert (row["n_items"], row["n_expected"], row["coverage"]) == (4, 10, 0.4)
+    assert _promoted(ctx) is promoted

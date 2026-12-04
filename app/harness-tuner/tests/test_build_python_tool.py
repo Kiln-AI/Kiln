@@ -235,6 +235,20 @@ async def test_tested_tool_receipts_bind_exact_project_expire_and_are_single_use
                 "kiln_server.tested_tool_handoff.time.time", lambda: float("inf")
             )
             save_tested_tool(project, token)
+    async with stage_tested_tool(project, tool) as token:
+
+        def fail_after_source(self):
+            self.path.with_name("tool.py").write_text(self.code)
+            self.path.touch()
+            assert project.code_tools() == []
+            raise OSError("interrupted metadata write")
+
+        with (
+            monkeypatch.context() as mp,
+            pytest.raises(OSError, match="interrupted metadata"),
+        ):
+            mp.setattr(CodeTool, "save_to_file", fail_after_source)
+            save_tested_tool(project, token)
     assert not project.code_tools()
     async with stage_tested_tool(project, tool) as token:
         assert save_tested_tool(project, token) == tool.id

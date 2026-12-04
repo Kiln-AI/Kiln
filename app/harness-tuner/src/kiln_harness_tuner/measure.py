@@ -68,7 +68,6 @@ row at all — infra), or `completed` (every item of the queue judged).
 
 from __future__ import annotations
 
-import asyncio
 import json
 import math
 import random
@@ -83,6 +82,7 @@ from kiln_harness_tuner.analysis import (
     MeasurementFailed,
     _run_cost,
     _runs_by_item,
+    _visible_rows,
     expand_targets,
     passes,
 )
@@ -95,6 +95,7 @@ from kiln_harness_tuner.budget import (
     remaining_run_budget,
     resolve_budget,
 )
+from kiln_harness_tuner.concurrency import map_concurrently
 from kiln_harness_tuner.estimate import (
     FAIL,
     NAMED,
@@ -203,21 +204,6 @@ class Queue:
         }
 
 
-def _train_ids(ctx: Ctx, eval_id: str) -> set[str] | None:
-    """The eval's train item ids from the project on disk, or None."""
-    from kiln_harness_tuner.quarantine import membership, task_dirs
-
-    try:
-        ids: set[str] = set()
-        for task_dir in task_dirs(Path(ctx.target.project_path), ctx.target.task_id):
-            member, _loaded = membership(task_dir)
-            splits = member.by_eval.get(eval_id) or {}
-            ids |= {i for _source, i in splits.get("train", ())}
-        return ids or None
-    except Exception:
-        return None
-
-
 def _read_json(path: Path) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text())
@@ -239,7 +225,7 @@ def _with_id(folder: Path, filename: str, wanted: str) -> list[Path]:
 
 
 def stored_rows_on_disk(
-    ctx: Ctx, eval_id: str, config_id: str
+    ctx: Ctx, eval_id: str, config_id: str, eligible: set[tuple[str, str]] | None
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """(run config id, item id, scores) of every stored row of one eval
     config, read from the project on disk. One pass over the
@@ -266,9 +252,14 @@ def stored_rows_on_disk(
                         if data is None:
                             continue  # not written yet, or unreadable: next time
                         item = data.get("dataset_id") or data.get("eval_input_id")
+                        source = "task_run" if data.get("dataset_id") else "eval_input"
                         scores = data.get("scores")
                         index[key] = (
-                            (str(data.get("task_run_config_id")), str(item), scores)
+                            (
+                                str(data.get("task_run_config_id")),
+                                (source, str(item)),
+                                scores,
+                            )
                             if item
                             and data.get("task_run_config_id")
                             and isinstance(scores, dict)
@@ -276,7 +267,9 @@ def stored_rows_on_disk(
                             else None
                         )
                     if index[key] is not None:
-                        rows.append(index[key])
+                        rc_id, item_key, scores = index[key]
+                        if eligible is None or item_key in eligible:
+                            rows.append((rc_id, item_key[1], scores))
     return rows
 
 
@@ -379,6 +372,18 @@ async def draw_queue(
             rows, _health = await ctx.analyzer.ensure_measured(
                 eval_id, configs[eval_id], parent_rc_id, "train"
             )
+            eligible = await ctx.analyzer.eligible_keys(eval_id, "train")
+            limit = ctx.analyzer.measurement_limit("train")
+            if limit is not None and eligible != limit.get(eval_id, set()):
+                return Queue(
+                    seed=seed,
+                    parent_rc_id=parent_rc_id,
+                    skipped={
+                        eval_id: "Train membership changed during queue selection."
+                    },
+                )
+            if eligible is not None:
+                rows = _visible_rows(rows, eligible)
             scored: dict[str, bool] = {}
             for item_id, row in _runs_by_item(rows).items():
                 value = (row.get("scores") or {}).get(spec.key)
@@ -396,9 +401,7 @@ async def draw_queue(
         drive_costs += [
             c for r in parent_rows if (c := task_cost_of_eval_run(r)) is not None
         ]
-        # The split on disk, plus any row the server stored on train (a
-        # row is the server's word that the item is in the split).
-        universe = (_train_ids(ctx, eval_id) or set()) | set(scored)
+        universe = {i for _, i in eligible} if eligible is not None else set(scored)
         named_here = [i for i in dict.fromkeys(named) if i in universe]
         rng = random.Random(f"{seed}:{eval_id}")
         groups = {
@@ -415,7 +418,7 @@ async def draw_queue(
             # order, which is the order with no other config's row.
             try:
                 counts[eval_id] = fragility_counts(
-                    stored_rows_on_disk(ctx, eval_id, configs[eval_id]),
+                    stored_rows_on_disk(ctx, eval_id, configs[eval_id], eligible),
                     spec,
                     set(universe),
                     {parent_rc_id, *exclude_rcs},
@@ -956,6 +959,7 @@ async def _measure(
                     "train",
                     list(queue.targets),
                     frozen_path=ctx.train_set_path,
+                    membership_limit=ctx.analyzer.measurement_limit("train"),
                 )
             }
         except Exception:
@@ -1310,7 +1314,8 @@ async def _measure(
         for q in chunk:
             by_eval.setdefault(q.eval_id, []).append(q)
 
-        async def judge(s: _State, eval_id: str, qs: list[QItem]):
+        async def judge(request: tuple[_State, str, list[QItem]]):
+            s, eval_id, qs = request
             try:
                 trial = await ctx.analyzer.trial(
                     queue.targets[eval_id], s.cand.rc_id, [q.item_id for q in qs]
@@ -1325,7 +1330,7 @@ async def _measure(
             for e, qs in by_eval.items()
             if (own := mine(s, qs))
         ]
-        results = await asyncio.gather(*(judge(s, e, qs) for s, e, qs in asks))
+        results = await map_concurrently(judge, asks)
         asked = {s.cand.rc_id for s, _e, _qs in asks}
         stored_any: dict[str, bool] = {s.cand.rc_id: False for s in live}
         for s, _e, qs, trial in results:

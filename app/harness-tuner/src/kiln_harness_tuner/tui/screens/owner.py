@@ -136,6 +136,7 @@ class OwnerQuestionsDialog(CardModal[list[OwnerReply | None]]):
             self._reply(OwnerReply("other", text=text))
 
     def _reply(self, reply: OwnerReply) -> None:
+        self.ask.submit(reply)
         self.replies.append(reply)
         if len(self.replies) < len(self.ask.questions):
             self._show()

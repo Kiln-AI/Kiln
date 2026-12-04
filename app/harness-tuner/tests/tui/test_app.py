@@ -472,3 +472,18 @@ async def test_the_stop_dialog_names_the_planner_only_while_it_plans():
         )
         session.run.stop(signal.SIGTERM)
         await until(pilot, lambda: closed(app))
+
+
+async def test_noninteractive_ctrl_c_stops_without_waiting_for_confirmation():
+    from dataclasses import replace
+
+    stopped_by = []
+    run = FakeRun([RUN_START])
+    session = replace(make_session(run=run, stopped_by=stopped_by), interactive=False)
+    app = make_app(session)
+    async with app.run_test(size=SIZE) as pilot:
+        await running(pilot, session)
+        await pilot.press("ctrl+c")
+        await until(pilot, lambda: closed(app))
+    assert stopped_by == [signal.SIGINT]
+    assert run.cancelled

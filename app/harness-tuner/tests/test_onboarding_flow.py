@@ -1330,3 +1330,23 @@ def test_native_onboarding_reuses_model_facts_for_the_run():
         "/api/model_info/models",
         "/api/model_info/providers",
     ]
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-interaction"], ["--no-progress"]])
+def test_unguided_owner_policy_and_codex_turn_limit_are_visible(flags):
+    terminal = ScriptedTerminal(interactive=False)
+    start(
+        two_projects(),
+        terminal,
+        [
+            *EVERY_FLAG,
+            *flags,
+            "--ask-owner",
+            "--agent-cli",
+            "codex exec",
+            "--max-turns",
+            "5",
+        ],
+    )
+    assert "Use conservative defaults for unanswered questions" in terminal.out[0]
+    assert any("without a turn cap" in message for message in terminal.err)

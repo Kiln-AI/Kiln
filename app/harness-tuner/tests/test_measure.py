@@ -64,6 +64,48 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "kiln_harness_tuner"
 
 
 class TestTheQueue:
+    async def test_queue_uses_only_current_members_of_the_frozen_eval(self, tmp_path):
+        from functools import partial
+
+        from test_viability import _write_input
+
+        from kiln_harness_tuner.trainset import compute, measurement_items
+
+        ctx = _ctx(tmp_path, objective="speed")
+        project = Path(ctx.target.project_path)
+        task = project / "tasks" / "t1 - T"
+        frozen = compute(project, "t1")
+        ctx.analyzer.split_visibility = partial(
+            measurement_items, project, "t1", frozen
+        )
+        _write_input(task, "added", "train_e1", "new input")
+        path = task / "eval_inputs" / "e1_0" / "eval_input.kiln"
+        doc = json.loads(path.read_text())
+        doc["tags"].append("test_e2")
+        path.write_text(json.dumps(doc))
+        rows = ctx.kiln.results[("e1", "rc_base", "train")]
+        for row in rows:
+            row["eval_input_id"] = row.pop("dataset_id")
+        rows.append({"eval_input_id": "added", "scores": {"accuracy": 1.0}})
+        # An older score on a different source with the same id must not
+        # affect the ranking of an eligible eval input.
+        _stored(ctx, "e1", "old", {"e1_1": 0.0})
+        run = next((task / "evals").rglob("eval_run.kiln"))
+        raw = json.loads(run.read_text())
+        raw["dataset_id"] = raw.pop("eval_input_id")
+        run.write_text(json.dumps(raw))
+        q = await draw_queue(
+            ctx,
+            "rc_base",
+            [EvalTarget(eval_id="e1")],
+            "s",
+            named=["e1_0", "added"],
+            objective="speed",
+        )
+        assert {x.item_id for x in q.items} == {f"e1_{i}" for i in range(1, 10)}
+        assert q.population["e1"] == {FAIL: 1, PASS: 8, "unscored": 0, "named": 0}
+        assert all(x.fragility == 0 for x in q.items)
+
     async def test_hard_first_then_the_rest_every_item_once(self, tmp_path):
         ctx = _ctx(tmp_path, objective="quality")
         targets = [EvalTarget(eval_id=e) for e in EVALS]
@@ -666,6 +708,48 @@ async def test_a_quality_arm_completes_and_its_rows_are_the_train_measurement(
     assert not [p for p in ctx.kiln.run_posts if "train" in p["plaintext_input"]]
     # Completed and successful: it reached the val gate.
     assert ("eval_1", "rc_cand", "val") in ctx.kiln.job_invocations
+
+
+async def test_fatal_judge_stops_siblings_before_releasing_their_budget(
+    tmp_path, monkeypatch
+):
+    import asyncio
+
+    from kiln_harness_tuner.measure import Candidate, MeasureSpec, measure
+    from kiln_harness_tuner.provider_errors import ProviderQuotaError
+    from kiln_harness_tuner.schemas import ErrorInfo
+
+    ctx = _ctx(tmp_path, objective="quality")
+    started = asyncio.Event()
+    held_during_cleanup = []
+
+    async def trial(target, rc_id, items):
+        if target.eval_id == "e1":
+            await started.wait()
+            raise ProviderQuotaError(
+                ErrorInfo(error_class="quota_exhausted", detail="HTTP 402")
+            )
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0)
+            held_during_cleanup.append(ctx.budget_holds.total())
+
+    monkeypatch.setattr(ctx.analyzer, "trial", trial)
+    spec = MeasureSpec(
+        targets=[EvalTarget(eval_id=e) for e in EVALS],
+        rules=[],
+        seed="test",
+        queue_parent_rc_id="rc_base",
+        reference_rc_id="rc_base",
+    )
+    with pytest.raises(ProviderQuotaError, match="402"):
+        await asyncio.wait_for(
+            measure(ctx, [Candidate("rc_cand", "arm", "rc_base", max_usd=2.0)], spec), 5
+        )
+    assert held_during_cleanup == [2.0]
+    assert ctx.budget_holds.total() == 0
 
 
 async def test_futility_stops_an_arm_that_can_no_longer_improve(tmp_path):

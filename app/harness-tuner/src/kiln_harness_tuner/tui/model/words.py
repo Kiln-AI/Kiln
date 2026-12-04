@@ -500,11 +500,15 @@ def baseline_failed(failed: int, total: int) -> str:
     return f"{failed} of {plural(total, 'eval')} could not be measured"
 
 
-def models_text(checked: int, flagged: int, untested: int) -> str:
+def models_text(answered: int, flagged: int, inconclusive: int, skipped: int) -> str:
+    parts = [f"{plural(answered, 'model')} answered"]
     if flagged:
-        return f"{plural(checked, 'model')} checked · {flagged} flagged"
-    text = f"{plural(checked, 'model')} the run may use answered"
-    return text + (f" · {untested} untested" if untested else "")
+        parts.append(f"{flagged} flagged")
+    if inconclusive:
+        parts.append(f"{inconclusive} inconclusive")
+    if skipped:
+        parts.append(f"{skipped} skipped by the sample limit")
+    return " · ".join(parts)
 
 
 def skipped(why: str) -> str:

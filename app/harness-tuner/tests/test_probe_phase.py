@@ -9,6 +9,7 @@ setup battery runs the standing code probes on the baseline as wave 0.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -227,6 +228,7 @@ def test_train_inputs_come_from_disk_by_split_tag(tmp_path: Path):
     project_with_train_inputs(tmp_path)
     inputs = load_train_inputs(str(tmp_path), "t1", "tag::train")
     assert [i.id for i in inputs] == ["in_0", "in_1", "in_2"]
+    assert all(i.eval_id == "eval_1" for i in inputs)
     assert inputs[0].structured == {"q": "x" * 10} and inputs[0].plaintext is None
     assert [i.id for i in select_inputs(inputs, 2, "longest")] == ["in_2", "in_1"]
     assert load_train_inputs(str(tmp_path), "t1", "tag::nope") == []
@@ -378,6 +380,45 @@ async def test_fresh_code_probe_discards_an_unrelated_trace(tmp_path):
     assert outcome.probe.drives == 0
     assert "other" not in outcome.probe.evidence
     assert not ctx.kiln.run_posts
+
+
+async def test_terminal_drive_failure_drains_both_arms_before_return(
+    tmp_path, monkeypatch
+):
+    from kiln_harness_tuner.job_drives import EvalJobDrive, EvalJobDriver
+    from kiln_harness_tuner.provider_errors import ProviderQuotaError
+
+    ctx = probe_ctx(tmp_path)
+    monkeypatch.setattr("kiln_harness_tuner.probes.MAX_CONCURRENT_DRIVES", 2)
+    ready = asyncio.Event()
+    started = set()
+    cleaned_up = set()
+
+    async def drive(self, rc_id, item_id, eval_id, split):
+        drive_id = (rc_id, item_id)
+        started.add(drive_id)
+        if len(started) == 4:
+            ready.set()
+        if drive_id == ("rc_probe_1", "in_0"):
+            await ready.wait()
+            return EvalJobDrive(None, error="HTTP 402: insufficient credits")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0)
+            cleaned_up.add(drive_id)
+
+    monkeypatch.setattr(EvalJobDriver, "drive", drive)
+    item = code_probe(ProbeCheck(count="reasoning_chars", compare_to_parent=True))
+    with pytest.raises(ProviderQuotaError, match="402"):
+        await asyncio.wait_for(
+            execute_plan_item(
+                ctx, item, BaselineRef(rc_id="rc_base"), ["rc_base"], wave=1
+            ),
+            5,
+        )
+    assert len(started) == 4
+    assert cleaned_up == started - {("rc_probe_1", "in_0")}
 
 
 async def test_code_probe_with_overrides_and_parent_comparison(tmp_path):

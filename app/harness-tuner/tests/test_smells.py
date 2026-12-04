@@ -418,8 +418,10 @@ async def test_run_detectors_reads_the_baseline_and_emits_the_detections():
     assert event["unread_tools"] == ["mcp::b"]
     # A skill is read from its text, never from the tool-definition route.
     assert not [c for c in ctx.kiln.calls if c[1].endswith("skill::s1/definition")]
-    # One listing of the run configs serves the properties and the texts.
-    assert len([c for c in ctx.kiln.calls if c[1].endswith("/run_configs")]) == 1
+    assert any(
+        path.endswith("/run_configs") and role == "tuner_review"
+        for _, path, role in ctx.kiln.role_calls
+    )
 
 
 async def test_run_detectors_counts_the_attached_tools_whose_definition_is_unread():

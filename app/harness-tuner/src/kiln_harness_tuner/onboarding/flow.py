@@ -54,6 +54,7 @@ from kiln_harness_tuner.onboarding.questions import (
     QuestionWalk,
     ask_one,
     changeable,
+    ignores_turn_cap,
 )
 from kiln_harness_tuner.onboarding.readiness import Readiness, readiness_problem
 from kiln_harness_tuner.onboarding.restrictions import route_problem
@@ -202,8 +203,28 @@ def prepare_start(
         _check_locked_tools(answers.restrictions, keys.baseline)
         _check_openenv(run, terminal, selection, keys.baseline)
 
+        cap_warning_shown = False
+
         def summary() -> str:
-            lines = summary_lines(selection, answers, keys.baseline, defaults)
+            nonlocal cap_warning_shown
+            if (
+                args.max_turns is not None
+                and not cap_warning_shown
+                and ignores_turn_cap(answers.agent_cli)
+            ):
+                terminal.warn(
+                    "--max-turns is unavailable for Codex. Its sessions will run without a turn cap."
+                )
+                cap_warning_shown = True
+            lines = summary_lines(
+                selection,
+                answers,
+                keys.baseline,
+                defaults,
+                owner_dialog=terminal.interactive
+                and not args.no_progress
+                and not args.no_interaction,
+            )
             return "\n" + summary_text(lines)
 
         def rerun() -> str:

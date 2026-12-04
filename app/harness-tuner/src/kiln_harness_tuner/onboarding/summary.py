@@ -148,6 +148,8 @@ def summary_lines(
     answers: Answers,
     baseline: Baseline | None,
     defaults: Answers,
+    *,
+    owner_dialog: bool = True,
 ) -> list[tuple[str, str]]:
     """The summary's rows, as `(label, text)`. "Starts from" is left out
     when the key check found no baseline run config, and "Advanced" names
@@ -175,6 +177,8 @@ def summary_lines(
         if answers.use_train_labels_for_open_questions
         else "Ask the owner and keep conservative defaults for unanswered questions"
     )
+    if not owner_dialog and not answers.use_train_labels_for_open_questions:
+        policy = "Use conservative defaults for unanswered questions"
     return [
         *lines,
         ("Improve", objective_text(answers.objective)),

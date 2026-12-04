@@ -1182,6 +1182,8 @@ def render_sub_agents_appendix(status: RunStatus) -> str:
     def state(record: SubAgentRecord) -> str:
         if record.tool_id is None:
             return "not complete: the create stopped before the tool existed"
+        if record.attached_by is None:
+            return "attachments could not be verified"
         if final is not None and final in record.attached_by:
             return f"in the final baseline `{_md(final)}`"
         if record.archived:
@@ -1213,7 +1215,7 @@ def render_sub_agents_appendix(status: RunStatus) -> str:
             if record.model_provider_name and record.model_name
             else None
         )
-        attached = ", ".join(code(rc) for rc in record.attached_by) or "—"
+        attached = ", ".join(code(rc) for rc in (record.attached_by or ())) or "—"
         lines.append(
             f"| {_md(record.tool_name or '—')} | {code(record.tool_id)}"
             f" | {code(record.task_id)} | {code(record.run_config_id)}"
@@ -1581,7 +1583,9 @@ def render_fallback_report(status: RunStatus) -> str:
                 # (`kiln_harness_tuner.predictions`).
                 lines += [f"  - {line}" for line in item.outcome.prediction.lines]
         if wave.promotion is not None:
-            winner = wave.promotion.winner_rc_id
+            nominee = wave.promotion.winner_rc_id
+            applied = wave.promotion_applied
+            winner = nominee if applied else None
             # A promotion on a tie is marked: no eval gain stands behind it.
             grounds = (
                 " (on design grounds: a tie on val, technique"
@@ -1589,9 +1593,13 @@ def render_fallback_report(status: RunStatus) -> str:
                 if winner and wave.promotion.grounds == "design"
                 else ""
             )
+            outcome = winner or (
+                f"no confirmed promotion (nominated {nominee})"
+                if nominee
+                else "no winner"
+            )
             lines.append(
-                f"- promotion{grounds}: {winner or 'no winner'}"
-                f" — {wave.promotion.rationale}"
+                f"- promotion{grounds}: {outcome} — {wave.promotion.rationale}"
             )
         if wave.promotion_skipped:  # Hard-fail noted in the report
             lines.append(f"- promotion skipped: {wave.promotion_skipped}")

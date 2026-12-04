@@ -2802,3 +2802,83 @@ async def test_passive_comparisons_yield_to_the_event_loop(monkeypatch):
     )
     assert rows[0].latency == compare_eval_runs(base, candidate, "val")
     assert rows[0].cost == compare_eval_run_costs(base, candidate, "val")
+
+
+@pytest.mark.parametrize("split", ["train", "val"])
+async def test_shared_job_refreshes_membership_and_coverage(split):
+    kiln = FakeKiln()
+    analyzer, _ = make_analyzer(kiln)
+    allowed = {("task_run", "one"), ("task_run", "two")}
+    analyzer.split_visibility = lambda _: {"eval_1": allowed.copy()}
+    key = ("eval_1", "rc", split)
+    kiln.pending[key] = [make_run(i, accuracy=1.0) for i in ("one", "two", "outside")]
+    args = ("eval_1", "ec_1", "rc", split)
+    rows, health = await analyzer.ensure_measured(*args)
+    assert {row["dataset_id"] for row in rows} == {"one", "two"}
+    assert health.n_expected == 2
+    [params] = [
+        body for _, path, _, body in kiln.calls if path == "/api/jobs/evals/run"
+    ]
+    assert params["item_ids"] == ["one", "two"]
+
+    allowed.remove(("task_run", "two"))
+    rows, health = await analyzer.ensure_measured(*args)
+    assert [row["dataset_id"] for row in rows] == ["one"]
+    assert health.n_expected == 1
+    assert kiln.job_invocations == [key]
+
+
+async def test_analyst_error_evidence_uses_current_ids_and_categories():
+    from kiln_harness_tuner.schemas import ErrorInfo
+
+    analyzer, _ = make_analyzer(FakeKiln())
+    analyzer.split_visibility = lambda _: {"eval_1": {("eval_input", "available")}}
+    row = _row()
+    row.missing_item_ids = ["available", "moved"]
+    bundle = _bundle(row)
+    bundle.errors = [
+        ErrorInfo(error_class="provider_error", detail="Unverified job details")
+    ]
+    current = await analyzer.analyst_bundle(bundle)
+    assert current.per_eval[0].missing_item_ids == ["available"]
+    assert current.errors[0].detail == "provider_error"
+    analyzer.split_visibility = lambda _: {}
+    assert (await analyzer.analyst_bundle(bundle)).per_eval[0].missing_item_ids == []
+
+
+@pytest.mark.parametrize("partial", [False, True])
+async def test_analyst_defers_changed_aggregate_without_naming_moved_items(partial):
+    from kiln_harness_tuner.analysis import AnalysisError
+    from kiln_harness_tuner.schemas import ErrorInfo
+
+    analyzer, _ = make_analyzer(FakeKiln())
+    keys = {("eval_input", "first"), ("eval_input", "removed")}
+    analyzer.split_visibility = lambda _split: {"eval_1": keys}
+    measured = await analyzer.membership_snapshot("train", ["eval_1"])
+    bundle = _bundle(_row())
+    if partial:
+        bundle.errors = [ErrorInfo(error_class="provider_error", detail="unverified")]
+    assert (await analyzer.analyst_bundle(bundle, measured)).per_eval == bundle.per_eval
+    keys.remove(("eval_input", "removed"))
+    with pytest.raises(AnalysisError, match="Train membership changed") as exc:
+        await analyzer.analyst_bundle(bundle, measured)
+    assert "removed" not in str(exc.value)
+
+
+async def test_overlapping_arms_keep_their_own_source_qualified_measurement():
+    analyzer, _ = make_analyzer(FakeKiln())
+    live = {("eval_input", "same"), ("task_run", "same"), ("eval_input", "extra")}
+    analyzer.split_visibility = lambda _split: {"eval_1": live}
+    both_measuring = asyncio.Barrier(2)
+
+    async def arm(source):
+        keys = {(source, "same")}
+        with analyzer.limit_measurement("train", {"eval_1": keys}):
+            await both_measuring.wait()
+            assert await analyzer.eligible_keys("eval_1", "train") == keys
+            assert await analyzer.membership_snapshot("train", ["eval_1"]) == {
+                "eval_1": live
+            }
+
+    await asyncio.gather(arm("eval_input"), arm("task_run"))
+    assert await analyzer.eligible_keys("eval_1", "train") == live

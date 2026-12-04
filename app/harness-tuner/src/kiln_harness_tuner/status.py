@@ -295,6 +295,7 @@ class RunStatusTracker:
             exit_reason=None,
         )
         self._clock = clock
+        self._tracks_applied_promotions = True
         # cli.py builds the tracker immediately before `orchestrate`, so
         # construction IS the run's start — and the totals row
         # must read truthfully from its first frame, before any event lands.
@@ -356,8 +357,10 @@ class RunStatusTracker:
         budget_usd: object = None,
         objective: object = None,
         eval_building: object = None,
+        tracks_applied_promotions: object = False,
         **_: object,
     ) -> None:
+        self._tracks_applied_promotions = tracks_applied_promotions is True
         if objective in ("quality", "speed", "cost"):
             self._status.objective = objective  # type: ignore[assignment]
         if isinstance(eval_building, bool):
@@ -483,6 +486,14 @@ class RunStatusTracker:
         # Pre-flight seed: the startup baseline
         # reaches the history even if the run exits before wave 1;
         # wave_start's consecutive dedup keeps it single.
+        if rc_id and not self._tracks_applied_promotions and self._status.waves:
+            prior = self._status.waves[-1]
+            if (
+                prior.promotion
+                and prior.promotion.winner_rc_id == rc_id
+                and not prior.promotion_skipped
+            ):
+                prior.promotion_applied = True
         if rc_id and (
             not self._status.baseline_history
             or self._status.baseline_history[-1] != rc_id
@@ -721,11 +732,7 @@ class RunStatusTracker:
         now = self._clock()
         self._item_started = {str(i["item_id"]): now for i in items}
         self._item_state_started = {str(i["item_id"]): ("planned", now) for i in items}
-        if baseline_rc_id and (
-            not self._status.baseline_history
-            or self._status.baseline_history[-1] != baseline_rc_id
-        ):
-            self._status.baseline_history.append(baseline_rc_id)
+        self._on_baseline_found(baseline_rc_id)
         self._status.waves.append(
             WaveStatus(
                 wave=wave,
@@ -747,6 +754,7 @@ class RunStatusTracker:
                     for i in items
                 ],
                 promotion=None,
+                promotion_applied=False if self._tracks_applied_promotions else None,
                 tripwire=None,
             )
         )
@@ -904,15 +912,11 @@ class RunStatusTracker:
     ) -> None:
         if self._status.waves and decision is not None:
             self._status.waves[-1].promotion = decision
-        if (
-            decision is not None
-            and decision.winner_rc_id
-            and (
-                not self._status.baseline_history
-                or self._status.baseline_history[-1] != decision.winner_rc_id
-            )
-        ):
-            self._status.baseline_history.append(decision.winner_rc_id)
+
+    def _on_promotion_applied(self, rc_id: str, **_: object) -> None:
+        self._on_baseline_found(rc_id)
+        if self._status.waves:
+            self._status.waves[-1].promotion_applied = True
 
     def _on_exit(self, reason: str, detail: object = None, **_: object) -> None:
         self._status.exit_reason = reason

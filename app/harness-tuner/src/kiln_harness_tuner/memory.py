@@ -29,7 +29,8 @@ so an issue writer handed an experiment id (or the reverse) refuses with
 Retry policy is the plain-REST row of docs/architecture.md section 10:
 `KilnClient` handles the 3 quick retries internally; a write still failing after them
 propagates — fatal (state integrity beats liveness). The promotion apply step layers its
-own 3-call/20s ladder in the orchestrator.
+own 3-call/20s ladder in the orchestrator. The baseline pointer uses only the
+outer ladder, which checks the evidence and reads back ambiguous writes.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -680,7 +682,9 @@ class MemoryWriter:
             return None
         return matches[0]
 
-    async def _patch(self, memory_id: str, body: dict[str, Any]) -> None:
+    async def _patch(
+        self, memory_id: str, body: dict[str, Any], *, retries: bool = True
+    ) -> None:
         if "overview" in body:
             body["overview"] = _fit_overview(body["overview"])
         if body.get("content") is not None:
@@ -696,7 +700,7 @@ class MemoryWriter:
         # re-runs the whole read-modify-write on a transport error and WOULD
         # duplicate a line that had landed.
         await self._kiln.call(
-            "PATCH", f"{self._memories_path}/{memory_id}", body=body, retries=True
+            "PATCH", f"{self._memories_path}/{memory_id}", body=body, retries=retries
         )
 
     async def agent_creations_since(self, start: datetime) -> list[MemorySummary]:
@@ -1668,7 +1672,12 @@ class MemoryWriter:
     async def promote(
         self, decision: PromotionDecision, winner_label: str, old: MemoryRecord
     ) -> None:
-        """PATCH the singleton `baseline` record — the pointer move, and
+        await self.write_baseline(self.promoted_baseline(decision, winner_label, old))
+
+    def promoted_baseline(
+        self, decision: PromotionDecision, winner_label: str, old: MemoryRecord
+    ) -> MemoryRecord:
+        """Prepare the singleton `baseline` record — the pointer move, and
         **metric-free**. The rc id moves to the `rc_<id>` tag,
         the winner joins the head of the promotion chain, and the overview is
         human prose nothing parses.
@@ -1685,19 +1694,27 @@ class MemoryWriter:
         # and ride into the `rc_` tag. An invented rc merely 404s; a broken
         # chain costs cache screens on every later wave.
         winner_rc = one_line(decision.winner_rc_id)
+        return replace(
+            old,
+            overview=_fit_overview(
+                baseline_promoted_overview(winner_rc, self._date(), winner_label)
+            ),
+            content=_fit_content_keep_head(
+                baseline_chain([winner_rc, *self.baseline_lineage(old)])
+            ),
+            tags=tags_with_baseline_rc(old.tags, winner_rc),
+        )
+
+    async def write_baseline(self, record: MemoryRecord) -> None:
+        # Only the gate can revalidate evidence for another pointer write.
         await self._patch(
-            old.id,
+            record.id,
             {
-                "overview": baseline_promoted_overview(
-                    winner_rc, self._date(), winner_label
-                ),
-                # Newest first, clamped oldest-first — what survives is the
-                # recent lineage the screen actually walks.
-                "content": _fit_content_keep_head(
-                    baseline_chain([winner_rc, *self.baseline_lineage(old)])
-                ),
-                "tags": tags_with_baseline_rc(old.tags, winner_rc),
+                "overview": record.overview,
+                "content": record.content,
+                "tags": record.tags,
             },
+            retries=False,
         )
 
     async def record_val_stats(
