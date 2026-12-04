@@ -1,7 +1,7 @@
 ---
 description: Download our app for MacOS, Windows or Linux
 icon: person-running-fast
-online_url: https://docs.kiln.tech/docs/quickstart
+online_url: https://docs.kiln.app/docs/quickstart
 ---
 
 # Quickstart

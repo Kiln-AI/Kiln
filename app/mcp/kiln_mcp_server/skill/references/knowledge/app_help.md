@@ -70,7 +70,7 @@ Read `references/knowledge/api_docs/get_ping.md`, then:
    - [Provider Settings](http://localhost:8757/settings/providers) — for connectivity issues
    - [Add/manage tools](http://localhost:8757/tools/{project_id}/add_tools) — for tool configuration issues
    - [Task settings](http://localhost:8757/settings/edit_task/{project_id}/{task_id}) — for task configuration issues
-5. **If you can't diagnose it:** ask the user to open the application logs in the app, at [Settings](http://localhost:8757/settings) (the row "Application Logs") — this connection cannot open them — or search [Kiln docs](https://docs.kiln.tech/)
+5. **If you can't diagnose it:** ask the user to open the application logs in the app, at [Settings](http://localhost:8757/settings) (the row "Application Logs") — this connection cannot open them — or search [Kiln docs](https://docs.kiln.app/)
 
 ### Handle "How Do I..." Questions
 

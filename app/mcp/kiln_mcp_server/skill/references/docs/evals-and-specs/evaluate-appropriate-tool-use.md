@@ -1,6 +1,6 @@
 ---
 description: Test your model's ability to appropriately invoke tools
-online_url: https://docs.kiln.tech/docs/evals-and-specs/evaluate-appropriate-tool-use
+online_url: https://docs.kiln.app/docs/evals-and-specs/evaluate-appropriate-tool-use
 ---
 
 # Evaluate Appropriate Tool Use

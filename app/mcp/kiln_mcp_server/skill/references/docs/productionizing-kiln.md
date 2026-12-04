@@ -1,7 +1,7 @@
 ---
 description: How to take ideas from the lab (Kiln) into your product
 icon: industry-windows
-online_url: https://docs.kiln.tech/docs/productionizing-kiln
+online_url: https://docs.kiln.app/docs/productionizing-kiln
 ---
 
 # Productionizing Kiln
@@ -14,7 +14,7 @@ Once you've found the ideal way to run your AI workload, you are ready to create
 
 #### Option 1: Use the Kiln Python Library
 
-The MIT open-source [Kiln python library](https://docs.kiln.tech/developers/python-library-quickstart) powers all of the requests in the Kiln app. You can use it in your app or server, pointing it to the Kiln project of your choice.
+The MIT open-source [Kiln python library](https://docs.kiln.app/developers/python-library-quickstart) powers all of the requests in the Kiln app. You can use it in your app or server, pointing it to the Kiln project of your choice.
 
 Our python library docs have instructions for [exporting your project and running it via python](https://kiln-ai.github.io/Kiln/kiln_core_docs/kiln_ai.html#run-a-kiln-task-from-python).
 

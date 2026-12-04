@@ -62,7 +62,7 @@ How to reply:
 
 ## Links into the app
 
-The Kiln app runs at `http://localhost:8757`. Write every link to an app page as `http://localhost:8757/<path>`, as a Markdown link: `[Run configs](http://localhost:8757/optimize/{project_id}/{task_id})`. Replace `{project_id}`, `{task_id}` and the other placeholders with real IDs. Never write a bare app path, and never another host: `https://kiln.tech` is Kiln's website, not the app. When no page fits, give no link; never invent a path.
+The Kiln app runs at `http://localhost:8757`. Write every link to an app page as `http://localhost:8757/<path>`, as a Markdown link: `[Run configs](http://localhost:8757/optimize/{project_id}/{task_id})`. Replace `{project_id}`, `{task_id}` and the other placeholders with real IDs. Never write a bare app path, and never another host: `https://kiln.app` is Kiln's website, not the app. When no page fits, give no link; never invent a path.
 
 Every table, result and created resource gets a link, so the user can follow along. The main pages:
 

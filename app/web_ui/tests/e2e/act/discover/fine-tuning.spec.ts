@@ -59,7 +59,7 @@ test.describe("Fine-tuning", () => {
     await expect(guideLink).toBeVisible()
     await expect(guideLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/fine-tuning-guide",
+      "https://docs.kiln.app/docs/fine-tuning-guide",
     )
   })
 
@@ -99,7 +99,7 @@ test.describe("Fine-tuning", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/fine-tuning-guide",
+      "https://docs.kiln.app/docs/fine-tuning-guide",
     )
 
     const optimizeBreadcrumb = page
@@ -327,7 +327,7 @@ test.describe("Fine-tuning", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/fine-tuning-guide",
+      "https://docs.kiln.app/docs/fine-tuning-guide",
     )
   })
 })

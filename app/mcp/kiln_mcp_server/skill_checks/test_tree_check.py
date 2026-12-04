@@ -55,7 +55,7 @@ CATALOGUE = """# Projects API
 """
 
 DOCS_README = """---
-online_url: https://docs.kiln.tech/docs/
+online_url: https://docs.kiln.app/docs/
 ---
 
 # Docs
@@ -65,7 +65,7 @@ See [Evals](references/docs/evals.md).
 
 EVALS_ARTICLE = """---
 description: Evals.
-online_url: https://docs.kiln.tech/docs/evals
+online_url: https://docs.kiln.app/docs/evals
 ---
 
 # Evals
@@ -168,7 +168,7 @@ def test_a_relative_path_is_one_problem(tmp_path):
 @pytest.mark.parametrize(
     "text",
     [
-        "[docs](https://docs.kiln.tech/docs/evals.md)",
+        "[docs](https://docs.kiln.app/docs/evals.md)",
         "See http://localhost:8757/references/x.md and `/api/references/x.md`.",
         "[Kiln](SKILL.md) and [app](/settings).",
     ],
@@ -257,7 +257,7 @@ def test_an_angle_bracket_link_target_is_a_reference(tmp_path):
 
 def test_ignored_refs_are_skipped(tmp_path):
     article = """---
-online_url: https://docs.kiln.tech/docs/skills
+online_url: https://docs.kiln.app/docs/skills
 ---
 
 A skill can hold `references/STYLE_GUIDE.md` and references/API_RESPONSE_FORMAT.md.
@@ -284,7 +284,7 @@ def test_anchor_and_folder_links_resolve(tmp_path):
     lines = (
         "[RAG setup](references/knowledge/rag.md#setup), [top](#kiln), "
         "[docs](references/docs/), `references/knowledge/api_docs/`, "
-        "[web](https://docs.kiln.tech/docs/evals)."
+        "[web](https://docs.kiln.app/docs/evals)."
     )
     changes = {
         "SKILL.md": SKILL_MD.replace(
@@ -481,14 +481,14 @@ def test_test_split_reader_needs_the_pointer(tmp_path):
         (
             "references/docs/evals.md",
             EVALS_ARTICLE.replace("/docs/evals", "/docs/other"),
-            "`online_url` must be `https://docs.kiln.tech/docs/evals`",
+            "`online_url` must be `https://docs.kiln.app/docs/evals`",
         ),
         (
             "references/docs/README.md",
             DOCS_README.replace(
-                "online_url: https://docs.kiln.tech/docs/\n", "title: Docs\n"
+                "online_url: https://docs.kiln.app/docs/\n", "title: Docs\n"
             ),
-            "`online_url` must be `https://docs.kiln.tech/docs/`",
+            "`online_url` must be `https://docs.kiln.app/docs/`",
         ),
     ],
 )

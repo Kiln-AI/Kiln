@@ -544,13 +544,13 @@
             </div>
             <div class="text-xs text-gray-500">
               Requirements have been replaced by <a
-                href="https://docs.kiln.tech/docs/evals-and-specs"
+                href="https://docs.kiln.app/docs/evals-and-specs"
                 target="_blank"
                 class="link">Evals</a
               >
               and
               <a
-                href="https://docs.kiln.tech/docs/prompts"
+                href="https://docs.kiln.app/docs/prompts"
                 target="_blank"
                 class="link">Prompts</a
               >, which offer more powerful ways to evaluate and improve your
