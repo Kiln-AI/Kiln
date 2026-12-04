@@ -268,6 +268,22 @@ Candidate `223104319761` attached the saved tool and retained the baseline’s D
 
 The trial used subscription Claude Code 2.1.333 (`claude-opus-5-5`), a $1 task-call cap and a ten-minute soft limit. It wrote its normal report in **5m 08s** and exited successfully. Kiln reconciled **$0.007076616** in task-model calls. The seven agent sessions reported 2,072,244 tokens. The frozen source snapshot used base `6ef503ddf` and manifest SHA-256 `4e723cbb5b9ab2adf142e16a21deaa1382937e6a9ba3e62703f2fc4e38fb4e16`.
 
+## December 4 native Opus moderation comparison
+
+Both native runs used Claude Code 2.1.286, Opus 5.5 for tuning and Sonnet 5.5 for generality review. The task model was DeepSeek V4.1 Flash 1017 on OpenRouter. Each run started from configuration `424242655065` with the same 252 training and 217 validation items, a 60-minute limit and the instruction “Improve the moderation decisions. Keep the output format.”
+
+| Revision and run | Starting correct | Saved winner correct | Wrongful removals by winner | Highest measured correct |
+| --- | ---: | ---: | ---: | ---: |
+| November standalone, `261111-0550` | 171 | 216 | 0 | 216 |
+| November standalone, `261111-2353` | 170 | 213 | 0 | 213 |
+| November standalone, `261119-2308` | 167 | 214 | 0 | 214 |
+| [Earlier native default](https://github.com/Kiln-AI/Kiln/commit/898eaabd2d6e236a3396571b5a107e329ca64008), `261204-0204` | 166 | 192 | 0 | 198 |
+| [Train-label inference by default](https://github.com/Kiln-AI/Kiln/commit/fe96c47acea104149ca03ffebd518b8fda1a8bef), `261204-0954` | 169 | 215 | 1 | 216 |
+
+In the earlier native run, the planner set aside 13 of its remaining 17 training failures as unanswered policy questions. An alternative fixed ten validation decisions and broke four relative to the saved winner. The gate retained the incumbent. In the revised run, the first wave tested four policy hypotheses derived from training labels in a single candidate. It fixed 48 validation decisions and broke two. The saved winner was `221573271156`. Wave 2 measured 216 correct and zero wrongful removals for `262571898575`. Only one paired case changed on each score, so the tuner retained the first-wave winner.
+
+The revised run completed three waves in 32m 57s. Kiln recorded $0.35424 in task and evaluation calls. This excludes Claude subscription usage. The saved winner reached the historical accuracy range with one additional wrongful removal. The runs sampled fresh outputs and changed both the policy default and the tuning logic. They cannot identify the effect of either change alone.
+
 ## Inherited conventions findings
 
 The conventions gate flags 32 lines from the pinned import. The move decision preserves these until work on their owning modules. The paths below are relative to `app/harness-tuner/`.

@@ -12,7 +12,7 @@ In shared-role mode the trusted loop reads every page of `GET /api/model_info/mo
 and the provider list from the configured Kiln server. Guided restrictions reuse those
 facts at startup. An unavailable source, failed page or incomplete list prevents applying
 a restriction that needs the missing information. `--no-model-catalog` disables the
-loop's model facts. Gateway mode retains its public downloads and per-run snapshot.
+loop's model facts. The historical gateway comparison used public downloads and saved a per-run snapshot.
 
 For generality, integrity and reference checks, the shared-role loop reads the project
 skill list, skill metadata, bundle manifest and text files through Kiln REST. This

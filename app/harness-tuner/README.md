@@ -41,9 +41,9 @@ It tries different methods, not just different words: one big prompt or skills, 
 
 [See the tuning loop diagram.](docs/how-it-works.md#the-path-of-a-run)
 
-- **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what not to touch, in plain English.
+- **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what to preserve. When your instructions leave a rule open, the tuner infers it from consistent training labels. Your explicit directions take priority. Use `--ask-owner` to answer open questions during an interactive run.
 - **Many goals, not one number.** Bring all your evals. It tracks every one.
-- **Fix one thing at a time.** Each experiment runs only the evals it targets, so trying an idea is cheap. Before promotion, the tuner checks the active evals on validation data. A missing known guard defers the decision.
+- **Test a proposed change.** A candidate can combine related fixes. Each experiment runs only the evals it targets, so trying an idea is cheap. Before promotion, the tuner checks the active evals on validation data. A missing known guard defers the decision.
 - **A graph, not a line.** Experiments branch from any earlier version, often from several parents, and the winners merge back.
 - **Train, val and test, enforced in code.** Planning and building roles see training examples. Promotion and reporting roles receive aggregate validation results. The tuner reserves test scores for your own evaluation.
 - **Several winners, your pick.** It finds the best quality, the cheapest at good quality, a balanced option and the fastest. Compare them side by side in [Kiln](https://github.com/Kiln-AI/Kiln).

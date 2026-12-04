@@ -49,7 +49,7 @@ record (`references/knowledge/memory.md`).
 | ` — PROMOTED <MM-DD>` | Appended when the experiment's rc becomes the baseline |
 | ` — INCONCLUSIVE (<candidate rc> vs <baseline rc>)` | The review kept the incumbent and the original train fix remains available. Reconsider the same candidate once a different baseline makes a new paired comparison meaningful. |
 | ` — REJECTED AT VAL <MM-DD>` | The confirmation on val compared the experiment's rc and passed it over. Never removed: the rc is never re-submitted unchanged, though it stays eligible as a merge ingredient; the same design re-enters as a new experiment |
-| ` — HELD (constraint <id>) <MM-DD>` | The confirmation on val escalated on that `OPEN: ` record (`references/knowledge/memory_formats/open_questions.md`) instead of judging the numbers. The rc is resubmitted unchanged once the constraint is answered, or when an opt-in run can support every unanswered policy with train evidence |
+| ` — HELD (constraint <id>) <MM-DD>` | The confirmation on val escalated on that `OPEN: ` record (`references/knowledge/memory_formats/open_questions.md`) instead of judging the numbers. The rc is resubmitted unchanged once the constraint is answered, or when train-label inference is enabled and fresh train evidence supports every unanswered policy. Explicit owner holds still require owner clearance. |
 
 ## The content
 
@@ -97,7 +97,7 @@ Line prefixes, also read back:
   - `not promoted at val; details in the run report.`
 
   Older records end `— did not beat it; details in the run report.`
-- `- held at the val gate <MM-DD> on OPEN constraint <id> — not judged on its numbers; resubmit this rc unchanged (existing_rc_id) once answered. An opt-in run may also reconsider an unanswered policy with sufficient new train evidence.`
+- `- held at the val gate <MM-DD> on OPEN constraint <id> — not judged on its numbers; resubmit this rc unchanged (existing_rc_id) once answered. Runs with train-label inference enabled can also reconsider an unanswered policy with sufficient new train evidence.`
 - `- blocked at the val gate <MM-DD>: <reasons> — the run config copies eval text; remove the copied phrase before you build on it or merge it.`
 
 These lines hold no val number: they are the outcome on val in words.
