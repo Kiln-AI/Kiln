@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from typing import Any, ClassVar
 from unittest.mock import patch
 
@@ -195,6 +196,35 @@ def _frames(response_text: str) -> list[Any]:
 
 
 class TestGroundCasesRoute:
+    def test_a_drop_is_logged_by_reason_with_its_detail_at_debug(
+        self, client, project_task_server, caplog
+    ):
+        _project, _task, server = project_task_server
+        fake = _fake_ground_cases(
+            [
+                CaseGrounded(1, _dropped()),
+                GroundingFinished(
+                    grounded=0, dropped=1, usage=Usage(), usage_complete=True
+                ),
+            ],
+            [],
+        )
+        with (
+            patch(f"{SERVICE}.ground_cases", new=fake),
+            caplog.at_level(logging.DEBUG, logger=SERVICE),
+        ):
+            client.post(GROUND_URL, json=_request(server))
+
+        detail = "No ticket is assigned to a support lead."
+        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+        assert len(info) == 1
+        assert "drop_reason=no_fit" in info[0]
+        assert "scenario 4" in info[0]
+        # The model-written detail never reaches the INFO line; it is DEBUG.
+        assert detail not in info[0]
+        assert [line for line in debug if detail in line] != []
+
     def test_frames_for_grounded_and_dropped_cases(self, client, project_task_server):
         _project, _task, server = project_task_server
         calls: list[dict[str, Any]] = []
@@ -276,6 +306,7 @@ class TestGroundCasesRoute:
         frames = _frames(resp.text)
         assert frames[-2]["type"] == "grounding_failed"
         assert frames[-2]["code"] == "openenv_unreachable"
+        assert frames[-2]["error_type"] == "OpenEnvError"
         assert server.url in frames[-2]["message"]
         assert "Could not open a session" in frames[-2]["message"]
         assert frames[-1] == "complete"
@@ -303,6 +334,7 @@ class TestGroundCasesRoute:
             "type": "grounding_failed",
             "code": "grounding_error",
             "message": "provider down",
+            "error_type": "RuntimeError",
         }
 
     @pytest.mark.parametrize(
@@ -337,6 +369,7 @@ class TestGroundCasesRoute:
         failed = _frames(resp.text)[-2]
         assert failed["code"] == "grounding_error"
         assert failed["message"] == message
+        assert failed["error_type"] == type(error).__name__
 
     def test_run_config_without_openenv_tools_is_400(self, client, project_task_server):
         _project, _task, server = project_task_server

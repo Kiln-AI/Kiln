@@ -10,14 +10,17 @@ attempt — without affecting other in-flight cases.
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import uuid
 from dataclasses import dataclass
 from typing import AsyncIterator
 
 from kiln_ai.adapters.adapter_registry import adapter_for_task, load_skills_for_task
+from kiln_ai.adapters.errors import FailureFacts
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig, SkillsDict
 from kiln_ai.adapters.retry_classification import (
+    failure_root,
     is_retryable_error,
     is_transient_openenv_error,
     unwrap_kiln_run_error,
@@ -30,12 +33,18 @@ from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
 from kiln_ai.openenv.session_manager import (
+    OpenEnvError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
     shared_session_manager,
 )
 from kiln_ai.synthetic_user.case import SyntheticUserCase
-from kiln_ai.synthetic_user.drive_loop import TargetInvoker, drive_case
+from kiln_ai.synthetic_user.drive_loop import (
+    CallHook,
+    DriveRole,
+    TargetInvoker,
+    drive_case,
+)
 from kiln_ai.synthetic_user.driver import SyntheticUserDriver
 from kiln_ai.synthetic_user.models import (
     TAG_SU_ENDED_CONVERSATION,
@@ -141,6 +150,17 @@ class CaseFailedEvent:
     # deterministic failures — `error_code` already names those, even the ones an
     # exception triggered.
     error_type: str | None = None
+    # Whose call raised on the last attempt; None when the failure wasn't a
+    # model call (a bad persona, an episode that couldn't start, an OpenEnv
+    # server error inside a turn).
+    role: DriveRole | None = None
+    # Characters of the input the failing call was given: the conversation so
+    # far as JSON, plus the new user message for an agent call.
+    input_chars: int | None = None
+    # HTTP status of the provider error behind the failure, when it had one.
+    http_status: int | None = None
+    # The provider's finish reason when the failure was unparseable output.
+    finish_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +197,7 @@ async def run_cases_batch(
     save_context: SaveContext | None = None,
     task_run_config_id: str | None = None,
     openenv_session_manager: OpenEnvSessionManager | None = None,
+    on_call: CallHook | None = None,
 ) -> AsyncIterator[BatchEvent]:
     """Drive `cases` concurrently against `target_task`, streaming progress.
 
@@ -199,6 +220,9 @@ async def run_cases_batch(
     config's tools reach an OpenEnv server, runs every turn in one episode
     on that server with no reset arguments. Either way its leaf run records
     the ended episode. `openenv_session_manager` defaults to the shared one.
+
+    `on_call`, when given, is called after every agent and synthetic-user model
+    call of every attempt, with its role and duration.
 
     Yields:
       BatchStartedEvent — once, before any case runs.
@@ -227,6 +251,8 @@ async def run_cases_batch(
     # (each attempt banks its spend before its chain is discarded) so the
     # case's completion/failure event can report what was actually billed.
     failed_attempt_spend: dict[int, float] = {}
+    # The call that raised in each case's latest attempt.
+    failed_calls: dict[int, _FailedCall] = {}
     openenv_targets = _OpenEnvTargets(
         target_task,
         target_run_config,
@@ -248,7 +274,9 @@ async def run_cases_batch(
             skills=skills,
             task_run_config_id=task_run_config_id,
             failed_attempt_spend=failed_attempt_spend,
+            failed_calls=failed_calls,
             openenv_targets=openenv_targets,
+            on_call=on_call,
         )
         return True
 
@@ -262,6 +290,11 @@ async def run_cases_batch(
         ) -> None:
             case_index, _case = job
             code, message, error_type = _failure_details(error)
+            root = failure_root(error)
+            facts = FailureFacts.from_error(root) if root is not None else None
+            failed_call = (
+                None if isinstance(root, OpenEnvError) else failed_calls.get(case_index)
+            )
             await queue.put(
                 CaseFailedEvent(
                     case_index=case_index,
@@ -269,6 +302,10 @@ async def run_cases_batch(
                     message=message,
                     total_cost=failed_attempt_spend.get(case_index, 0.0),
                     error_type=error_type,
+                    role=failed_call.role if failed_call else None,
+                    input_chars=failed_call.input_chars if failed_call else None,
+                    http_status=facts.http_status if facts else None,
+                    finish_reason=facts.finish_reason if facts else None,
                 )
             )
 
@@ -486,11 +523,20 @@ def _failure_details(error: Exception) -> tuple[str, str, str | None]:
     # orchestration error surfaced by the job runner). The retryable wrapper
     # is always raised `from` the provider error it classified, so its cause
     # names the real failure; an error that carries no cause falls back to None.
-    cause = error.__cause__
-    error_type = (
-        type(unwrap_kiln_run_error(cause)).__name__ if cause is not None else None
-    )
-    return "unexpected_error", str(error), error_type
+    root = failure_root(error)
+    return "unexpected_error", str(error), type(root).__name__ if root else None
+
+
+@dataclass(frozen=True)
+class _FailedCall:
+    role: DriveRole
+    input_chars: int | None
+
+
+def _conversation_chars(trace: list[ChatCompletionMessageParam] | None) -> int:
+    if not trace:
+        return 0
+    return len(json.dumps(trace, ensure_ascii=False, default=str))
 
 
 async def _drive_one_case_and_emit(
@@ -507,7 +553,9 @@ async def _drive_one_case_and_emit(
     skills: SkillsDict,
     task_run_config_id: str | None,
     failed_attempt_spend: dict[int, float],
+    failed_calls: dict[int, _FailedCall],
     openenv_targets: _OpenEnvTargets,
+    on_call: CallHook | None,
 ) -> None:
     """Run drive_case for one case (one ATTEMPT), emitting turn/completion
     events on `queue`.
@@ -526,6 +574,18 @@ async def _drive_one_case_and_emit(
     # SU spend of THIS attempt, accumulated per turn via the hook —
     # drive_case's own total is lost when it raises mid-case.
     attempt_su_cost = 0.0
+    failed_calls.pop(case_index, None)
+    # Size of the input the next call is given. Calls alternate agent, then
+    # synthetic user: an agent call reads the conversation so far plus the new
+    # message, and the SU call after it reads the agent's returned trace.
+    next_call_chars: int | None = None
+
+    def _on_call(*, role: DriveRole, duration_ms: int, failed: bool) -> None:
+        if failed:
+            failed_calls[case_index] = _FailedCall(role, next_call_chars)
+        if on_call is not None:
+            on_call(role=role, duration_ms=duration_ms, failed=failed)
+
     try:
         # Malformed blob fails this case without affecting others. Parsing
         # happens here — the wire boundary — so the driver only ever sees
@@ -555,6 +615,8 @@ async def _drive_one_case_and_emit(
             prior_trace: list[ChatCompletionMessageParam] | None,
             parent_task_run: TaskRun | None,
         ) -> TaskRun:
+            nonlocal next_call_chars
+            next_call_chars = _conversation_chars(prior_trace) + len(input)
             # Record each turn now: spend banking needs it if the SU reply fails.
             run = await adapter_invoker(
                 input=input,
@@ -563,6 +625,7 @@ async def _drive_one_case_and_emit(
             )
             if run.id is not None:
                 driven_runs[str(run.id)] = run
+            next_call_chars = _conversation_chars(run.trace)
             return run
 
         turns_completed = 0
@@ -600,6 +663,7 @@ async def _drive_one_case_and_emit(
                 su_driver=su_driver,
                 turns=turns,
                 on_turn=_on_turn,
+                on_call=_on_call,
             )
 
         ended_by_su = result.ended_early(turns)

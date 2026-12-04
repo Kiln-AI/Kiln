@@ -16,17 +16,22 @@ either way the judge input matches what the saved eval will judge.
 Nothing is driven and nothing is written.
 
 Emits (all frames `type`-discriminated; errors carry {code, message}):
-  - batch_started   { batch_tag: "", total_cases }
+  - batch_started   { batch_tag: "", total_cases,
+                      drive_concurrency: null, review_concurrency }
   - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
                       judge_score, judge_reasoning, total_cost: 0,
                       trace }
   - case_failed     { case_index, stage: "judge", code, message,
-                      error_type }
+                      error_type, role: "judge" | null, http_status,
+                      finish_reason, input_chars }
                       (batch continues; a run that cannot be
                       reloaded fails with code trace_not_found,
                       missing_trace, or missing_output)
-  - batch_completed { judged, failed, batch_tag: "", total_cost: 0 }
-  - batch_aborted   { error, stage: "judge" }  (in place of
+  - batch_completed { judged, failed, batch_tag: "", total_cost: 0,
+                      timing: {judge?: {...}} (empty when no
+                      saved run could be judged), total_turns: 0 }
+  - batch_aborted   { error, stage: "judge", error_type,
+                      http_status, timing, total_turns }  (in place of
                       batch_completed: a config-scoped judge failure
                       aborted the whole batch; results already
                       streamed remain valid)

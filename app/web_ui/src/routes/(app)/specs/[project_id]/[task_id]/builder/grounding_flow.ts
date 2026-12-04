@@ -55,7 +55,19 @@ export type GroundingFrame =
       type: "grounding_failed"
       code: "openenv_unreachable" | "grounding_error" | "internal_error"
       message: string
+      // Class name of the exception behind the failure.
+      error_type?: string | null
     }
+
+// The grounding step failed on an error that wasn't a case's fault.
+export class GroundingFailedError extends KilnError {
+  readonly error_type: string | null
+
+  constructor(message: string, code: string, error_type: string | null) {
+    super(message, null, code)
+    this.error_type = error_type
+  }
+}
 
 export type GroundingProgress = {
   total: number
@@ -211,7 +223,11 @@ export function apply_grounding_frame(
     case "grounding_finished":
       return { ...state, finished: true }
     case "grounding_failed":
-      throw new KilnError(frame.message, null, frame.code)
+      throw new GroundingFailedError(
+        frame.message,
+        frame.code,
+        frame.error_type ?? null,
+      )
   }
 }
 

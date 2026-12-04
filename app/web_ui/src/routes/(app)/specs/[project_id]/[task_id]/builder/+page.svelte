@@ -89,6 +89,7 @@
     type GroundingModel,
     type GroundingOutcome,
     type SingleTurnItem,
+    GroundingFailedError,
   } from "./grounding_flow"
   import {
     load_openenv_server_reset_arguments_brief,
@@ -278,7 +279,18 @@
     KilnAgentRunConfigProperties,
     DataGuide,
   } from "$lib/types"
-  import posthog from "posthog-js"
+  import {
+    DriveTracker,
+    EbAnalytics,
+    VisibilityClock,
+    drop_reason_counts,
+    refine_shown,
+    type ClockMark,
+    type DropsChoice,
+    type DropsScreen,
+    type StopChoice,
+  } from "./eb_analytics"
+  import type { PipelineFrame } from "./pipeline_frames"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
@@ -303,13 +315,26 @@
     | "save"
     | "done"
   let current_step: BuilderStep = "describe"
+  // Analytics for this builder session; see eb_analytics.ts for what is sent.
+  const eb = new EbAnalytics()
+  const visibility_clock = new VisibilityClock()
   let last_tracked_step: BuilderStep | null = null
-  $: if (current_step !== last_tracked_step && task) {
-    last_tracked_step = current_step
-    posthog.capture("eval_v2_step_entered", {
+  let last_step_entered: ClockMark | null = null
+  // Not until the task has loaded and any draft restored, so a restored step
+  // isn't recorded as reached from a describe step nobody saw.
+  $: if (current_step !== last_tracked_step && task && !task_loading) {
+    const on_prev_step = last_step_entered
+      ? visibility_clock.since(last_step_entered)
+      : null
+    eb.capture("eval_v2_step_entered", {
       step: current_step,
       is_multi_turn,
+      prev_step: last_tracked_step,
+      prev_step_ms: on_prev_step?.wait_ms ?? null,
+      prev_step_hidden_ms: on_prev_step?.hidden_ms ?? null,
     })
+    last_tracked_step = current_step
+    last_step_entered = visibility_clock.mark()
   }
   // The user makes five stops; saving is a transition, not a step.
   const TOTAL_STEPS = 5
@@ -711,7 +736,7 @@
     initCopilotConnectionStore()
     try {
       task = await load_task(project_id, task_id)
-      posthog.capture("eval_v2_builder_opened", {
+      eb.capture("eval_v2_builder_opened", {
         is_multi_turn: task?.turn_mode === "multiturn",
       })
       // Restore the saved draft after the task loads (a task error skips
@@ -754,8 +779,10 @@
     }
   })
 
+  const detach_visibility_clock = visibility_clock.attach(document)
   onDestroy(() => {
     abort_copilot_request()
+    detach_visibility_clock()
   })
 
   // ── Step 1 state
@@ -1035,12 +1062,9 @@
         RENDERED_REFINE_FIELDS,
       )
       if (split.dropped_fields.length > 0) {
-        // Field names are model-authored: dedupe and bound them before they
-        // ride to telemetry.
-        posthog.capture("eval_v2_refine_stray_edits_dropped", {
-          fields: [...new Set(split.dropped_fields)]
-            .slice(0, 10)
-            .map((f) => f.slice(0, 64)),
+        // Field names are model-authored, so only their count is sent.
+        eb.capture("eval_v2_refine_stray_edits_dropped", {
+          num_fields: new Set(split.dropped_fields).size,
         })
       }
       refined_property_values = {
@@ -1589,7 +1613,7 @@
   //      locally per prompt on the input-generator lane.
   //   5. One SSE stream runs the pipeline per case — multi_turn_pipeline
   //      ([drive → judge]) or single_turn_pipeline ([run → judge]) — and
-  //      the PipelineEvent frames drive progress + the review results.
+  //      the PipelineFrame frames drive progress + the review results.
   //
   // The default conversation length, matching the drive loop's own default
   // (MAX_TURNS_DEFAULT in libs/core/kiln_ai/synthetic_user/runner.py) so an
@@ -2068,11 +2092,11 @@
         // AbortError) in most engines, but engines vary — timed_out() is the
         // authoritative discriminator either way.
         if (timed_out()) {
-          posthog.capture("eval_v2_judge_author_failure", { reason: "timeout" })
+          eb.capture("eval_v2_judge_author_failure", { reason: "timeout" })
           throw new KilnError("Authoring your judge took too long. Try again.")
         }
         if (is_abort_error(e)) throw e
-        posthog.capture("eval_v2_judge_author_failure", {
+        eb.capture("eval_v2_judge_author_failure", {
           reason: "request_failed",
         })
         // Thrown = the request never completed (network/transport) — the one
@@ -2082,7 +2106,7 @@
         )
       }
       if (error || !data?.judge_prompt) {
-        posthog.capture("eval_v2_judge_author_failure", {
+        eb.capture("eval_v2_judge_author_failure", {
           reason: "request_failed",
         })
         // The request completed and the server said no — surface ITS detail
@@ -2100,7 +2124,7 @@
       // packaging: unwrap it and re-validate rather than spend another call.
       const unwrapped = strip_wrapping_code_fence(data.judge_prompt)
       if (!validate_refined_judge_prompt(unwrapped)) {
-        posthog.capture("eval_v2_judge_prompt_sanitized", { site: "author" })
+        eb.capture("eval_v2_judge_prompt_sanitized", { site: "author" })
         return unwrapped
       }
       return null
@@ -2117,7 +2141,7 @@
     if (prompt === null) {
       // Captured once, here: the event means the user saw the failure, not
       // that some attempt along the way came back unusable.
-      posthog.capture("eval_v2_judge_author_failure", {
+      eb.capture("eval_v2_judge_author_failure", {
         reason: "invalid_authored_prompt",
       })
       throw new KilnError("The authored judge prompt wasn't usable. Try again.")
@@ -2215,57 +2239,6 @@
     }
   }
 
-  // Events on the merged review-pipeline stream (one stream runs
-  // [drive → judge → claims] per case; see eval_builder_api.multi_turn_pipeline).
-  // All eval_builder frames share the `type` discriminator and the
-  // {code, message} error shape.
-  type PipelineEvent =
-    | { type: "batch_started"; batch_tag: string; total_cases: number }
-    | {
-        type: "turn_completed"
-        case_index: number
-        turns_completed: number
-        total_turns: number
-      }
-    | { type: "case_driven"; case_index: number; leaf_run_id: string }
-    | {
-        type: "case_judged"
-        case_index: number
-        leaf_run_id: string
-        raw_input: string
-        raw_output: string
-        judge_score: TraceClaims["judge_score"]
-        judge_reasoning: string
-        total_cost: number
-        // The structured conversation behind raw_output, on either arm; the
-        // trace modal renders it in the chat UI. Absent on legacy streams.
-        trace?: TraceClaims["trace"]
-      }
-    | {
-        type: "case_failed"
-        case_index: number
-        stage: "drive" | "run" | "judge"
-        code: string
-        message: string
-        // Exception class name behind a provider or unexpected failure, so
-        // analytics can aggregate by type. Null on deterministic failures the
-        // code already names, and absent from older streams.
-        error_type?: string | null
-      }
-    | {
-        type: "batch_completed"
-        judged: number
-        failed: number
-        batch_tag: string
-        total_cost: number
-      }
-    | { type: "batch_failed"; code: string; message: string }
-    | {
-        type: "batch_aborted"
-        error: string
-        stage: "drive" | "run" | "judge"
-      }
-
   // THE spec text — the single source every consumer reads (batch planning,
   // synthetic-user generation, the default judge prompt, and the saved Spec),
   // so no two stages can see different text. Step 3's refined values win;
@@ -2330,6 +2303,7 @@
     // Calibration rounds calibrated the discarded results' judge.
     reset_calibration_state()
     generation_phase = "planning"
+    const plan_started_ms = Date.now()
     try {
       // Single-turn grounding: re-pick with each plan (the dataset can have
       // changed since the last one). Best-effort — a fetch failure just
@@ -2370,6 +2344,11 @@
       )
       if (!planned) return
       batch_plan = planned
+      eb.capture("eval_v2_plan_generated", {
+        is_multi_turn,
+        num_items: planned.prompts.length,
+        duration_ms: Date.now() - plan_started_ms,
+      })
       // A plan landed, so the steer it was drafted under is spent. Every
       // earlier return in this function leaves it in place, which is what
       // makes Retry re-send the steer the user asked for. The dropped
@@ -2450,13 +2429,88 @@
   $: stop_lead = drive_stop ? stop_primary_action(drive_stop) : "rerun"
   $: stop_continue_action = {
     label: `Continue With ${drive_stop?.survivors ?? 0}`,
-    onClick: on_continue_with_survivors,
+    onClick: continue_from_stop,
     is_primary: stop_lead === "continue",
   }
   $: stop_rerun_action = {
     label: "Re-run Batch",
-    onClick: open_drive_settings,
+    onClick: rerun_from_stop,
     is_primary: stop_lead === "rerun",
+  }
+
+  // The latest drive's id (null when it stopped before its stream began), and
+  // when each decision screen appeared, for the decision events.
+  let last_drive_id: string | null = null
+  // Both screens live on Step 4: leaving the step and coming back starts the
+  // wait again.
+  $: stop_shown =
+    drive_stop && current_step === "generate" ? visibility_clock.mark() : null
+  $: grounding_stop_shown =
+    grounding_stop && current_step === "generate"
+      ? visibility_clock.mark()
+      : null
+  $: review_drops_shown = review_has_drops ? visibility_clock.mark() : null
+
+  function track_stop_action(choice: StopChoice) {
+    if (!drive_stop || !stop_shown) return
+    eb.capture("eval_v2_stop_action", {
+      drive_id: last_drive_id,
+      choice,
+      num_succeeded: drive_stop.survivors,
+      num_planned: drive_stop.survivors + drive_stop.failed,
+      ...visibility_clock.since(stop_shown),
+    })
+  }
+
+  function continue_from_stop() {
+    track_stop_action("continue_with_n")
+    on_continue_with_survivors()
+  }
+
+  function rerun_from_stop() {
+    track_stop_action("rerun_batch")
+    void open_drive_settings()
+  }
+
+  function refine_plan_from_grounding_stop() {
+    if (!grounding_stop) return
+    track_drops_action(
+      "grounding_stop",
+      "refine_plan",
+      grounding_stop.drops.length,
+      grounding_stop.planned,
+    )
+    open_refine_plan_after_drops(grounding_stop.drops)
+  }
+
+  function back_to_plan_from_grounding_stop() {
+    if (grounding_stop) {
+      track_drops_action(
+        "grounding_stop",
+        "back_to_plan",
+        grounding_stop.drops.length,
+        grounding_stop.planned,
+      )
+    }
+    grounding_stop = null
+  }
+
+  function track_drops_action(
+    screen: DropsScreen,
+    choice: DropsChoice,
+    num_dropped: number,
+    num_cases: number,
+  ) {
+    const shown =
+      screen === "grounding_stop" ? grounding_stop_shown : review_drops_shown
+    if (!shown) return
+    eb.capture("eval_v2_drops_action", {
+      choice,
+      screen,
+      num_dropped,
+      num_cases,
+      ...visibility_clock.since(shown),
+    })
   }
   // The lead renders first: the house offer screen stacks its primary above
   // the alternative, so the order and the emphasis say the same thing.
@@ -2637,7 +2691,7 @@
       spec_text(),
     )
     if (cached) {
-      posthog.capture("eval_v2_su_cases_reused", {
+      eb.capture("eval_v2_su_cases_reused", {
         num_cases: cached.length,
       })
       return cached
@@ -2743,7 +2797,7 @@
     if (!response.ok || !response.body) {
       const detail = await error_detail(response)
       console.error(`ground_cases failed (${response.status}): ${detail}`)
-      posthog.capture("eval_v2_grounding_failed", { status: response.status })
+      eb.capture("eval_v2_grounding_failed", { status: response.status })
       generation_error = eval_data_error(detail)
       return null
     }
@@ -2760,7 +2814,10 @@
       })
     } catch (e) {
       if (!(e instanceof KilnError)) throw e
-      posthog.capture("eval_v2_grounding_failed", { code: e.getCode() })
+      eb.capture("eval_v2_grounding_failed", {
+        code: e.getCode() ?? undefined,
+        error_type: e instanceof GroundingFailedError ? e.error_type : null,
+      })
       generation_error = eval_data_error(e.getMessage())
       return null
     }
@@ -2801,6 +2858,14 @@
   }
 
   function start_review() {
+    if (review_has_drops) {
+      track_drops_action(
+        "review_start",
+        "continue",
+        notice_drops?.length ?? 0,
+        driven_plan_size,
+      )
+    }
     mark_dropped_notice_seen()
     review_intro_dismissed = true
   }
@@ -2809,8 +2874,9 @@
   // pushed over, then the Refine Plan dialog over it. A cancelled dialog
   // leaves the plan and its results as they were, with Continue back to the
   // review.
-  function refine_plan_from_notice() {
+  function refine_plan_from_notice(screen: DropsScreen = "review_start") {
     const drops = notice_drops ?? []
+    track_drops_action(screen, "refine_plan", drops.length, driven_plan_size)
     mark_dropped_notice_seen()
     history.back()
     open_refine_plan_after_drops(drops)
@@ -2839,7 +2905,7 @@
         )
       : null
     if (grounded_cache) {
-      posthog.capture("eval_v2_su_cases_reused", {
+      eb.capture("eval_v2_su_cases_reused", {
         num_cases: grounded_cache.cases.length,
         grounded: true,
       })
@@ -2857,6 +2923,7 @@
     if (cases === null) return null
     if (!grounding_key) return { cases, grounding_drops: 0 }
     generation_phase = "grounding_cases"
+    const grounding_started_ms = Date.now()
     const outcome = await ground_planned_cases(
       cases,
       approved_prompts,
@@ -2866,10 +2933,23 @@
       new_copilot_abort_signal(),
     )
     if (outcome === null) return null
+    eb.capture("eval_v2_grounding_finished", {
+      num_cases: cases.length,
+      num_grounded: outcome.grounded.length,
+      num_dropped: outcome.drops.length,
+      duration_ms: Date.now() - grounding_started_ms,
+    })
     if (outcome.drops.length > 0) {
-      posthog.capture("eval_v2_grounding_dropped", {
+      eb.capture("eval_v2_grounding_dropped", {
         num_cases: cases.length,
         num_dropped: outcome.drops.length,
+        reasons: drop_reason_counts(outcome.drops),
+        // Against the approved plan, as the drops screens measure it.
+        refine_shown: refine_shown(
+          outcome.grounded.length,
+          outcome.drops.length,
+          approved_prompts.length,
+        ),
       })
     }
     // Measured against the approved plan, as the review and the drive are: a
@@ -2924,6 +3004,7 @@
     const chosen_turns = drive_turns_per_case
     const approved_prompts = batch_plan.prompts
     generation_loading = true
+    last_drive_id = null
     generation_error = null
     // Clear a previous drive's stop banner up front: authoring can fail
     // before the post-preflight clear, and its error must not render
@@ -2938,6 +3019,10 @@
     // grounding dropped. The shortfall the stop screen reports is measured
     // against it.
     let planned_cases = approved_prompts.length
+    // The pipeline stream's analytics, from the request to the last frame.
+    let drive_tracker: DriveTracker | null = null
+    let drive_errored = false
+    let drive_cancelled = false
 
     try {
       // 1. Resolve target_run_config (task default → first config). The
@@ -3074,7 +3159,7 @@
         undeleted_batch_tags,
       })
       if (drive_plan.top_off) {
-        posthog.capture("eval_v2_drive_top_off", {
+        eb.capture("eval_v2_drive_top_off", {
           num_missing: drive_plan.items.length,
         })
       }
@@ -3131,6 +3216,22 @@
       // per case. POST endpoint, so fetch + shared SSE reader (EventSource
       // is GET-only).
       generation_phase = "running_pipeline"
+      drive_tracker = new DriveTracker(eb, {
+        multi_turn: true,
+        num_cases: drive_plan.items.length,
+        num_planned: planned_cases,
+        is_top_off: drive_plan.top_off,
+        turns: chosen_turns,
+        models: {
+          agent_model_id: drive_config.model_name,
+          agent_provider: drive_config.model_provider,
+          su_model_id: chosen_su.model_name,
+          su_provider: chosen_su.model_provider,
+          judge_model_id: judge.model_name,
+          judge_provider: judge.model_provider,
+        },
+      })
+      last_drive_id = drive_tracker.drive_id
       const url = `${base_url}/api/projects/${project_id}/tasks/${task_id}/eval_builder/multi_turn_pipeline`
       const response = await fetch(url, {
         method: "POST",
@@ -3179,12 +3280,13 @@
       const reader = response.body.getReader()
       stream_loop: for await (const payload of sse_data_payloads(reader)) {
         if (payload === "complete") break
-        let event: PipelineEvent
+        let event: PipelineFrame
         try {
-          event = JSON.parse(payload) as PipelineEvent
+          event = JSON.parse(payload) as PipelineFrame
         } catch {
           continue
         }
+        drive_tracker.on_frame(event)
 
         if (event.type === "batch_started") {
           multi_turn_batch_tag = event.batch_tag
@@ -3271,24 +3373,13 @@
               case_number: failed_slot === undefined ? null : failed_slot + 1,
             },
           ]
-          posthog.capture("eval_v2_pipeline_case_failed", {
-            stage: event.stage,
-            code: event.code,
-            error_type: event.error_type ?? null,
-          })
         } else if (event.type === "batch_failed") {
-          posthog.capture("eval_v2_pipeline_batch_failed", {
-            code: event.code,
-          })
           // Same sentence as the request-level failure above: the pipeline
           // name is debugging detail, so it goes to the console only.
           console.error(`multi_turn_pipeline failed: ${event.message}`)
           generation_error = eval_data_error(event.message)
           break stream_loop
         } else if (event.type === "batch_aborted") {
-          posthog.capture("eval_v2_pipeline_batch_aborted", {
-            stage: event.stage,
-          })
           // Keep draining: results that raced past the abort frame are
           // still valid survivors; the server ends the stream right after.
           batch_abort = { error: event.error, stage: event.stage }
@@ -3374,6 +3465,7 @@
       start_claims_gate()
     } catch (e) {
       if (is_abort_error(e)) {
+        drive_cancelled = true
         // A user abort mid-stream leaves whatever cases completed as paid
         // results on disk. Once the drive was committed, compact them so
         // they stay visible, and restore the stop banner when the batch is
@@ -3397,10 +3489,15 @@
         }
         return
       }
+      drive_errored = true
       generation_error =
         e instanceof Error ? e.message : "Multi-turn generation failed."
     } finally {
       generation_loading = false
+      drive_tracker?.finish({
+        errored: drive_errored || generation_error !== null,
+        cancelled: drive_cancelled,
+      })
     }
   }
 
@@ -3534,6 +3631,7 @@
     }
     const approved_prompts = batch_plan.prompts
     generation_loading = true
+    last_drive_id = null
     generation_error = null
     // Clear a previous run's stop banner up front: authoring can fail
     // before the post-preflight clear, and its error must not render
@@ -3547,6 +3645,10 @@
     // grounding dropped. The shortfall the stop screen reports is measured
     // against it.
     let planned_inputs = approved_prompts.length
+    // The pipeline stream's analytics, from the request to the last frame.
+    let drive_tracker: DriveTracker | null = null
+    let drive_errored = false
+    let drive_cancelled = false
 
     try {
       // 1. Resolve target_run_config (task default → first config). The
@@ -3669,7 +3771,7 @@
           input_gen_config_key,
         )
         if (inputs) {
-          posthog.capture("eval_v2_minted_inputs_reused", {
+          eb.capture("eval_v2_minted_inputs_reused", {
             num_inputs: inputs.length,
           })
         } else {
@@ -3714,7 +3816,7 @@
         undeleted_batch_tags,
       })
       if (drive_plan.top_off) {
-        posthog.capture("eval_v2_drive_top_off", {
+        eb.capture("eval_v2_drive_top_off", {
           num_missing: drive_plan.items.length,
         })
       }
@@ -3758,6 +3860,22 @@
       // POST endpoint, so fetch + shared SSE reader (EventSource is
       // GET-only).
       generation_phase = "running_pipeline"
+      drive_tracker = new DriveTracker(eb, {
+        multi_turn: false,
+        num_cases: drive_plan.items.length,
+        num_planned: planned_inputs,
+        is_top_off: drive_plan.top_off,
+        turns: null,
+        models: {
+          agent_model_id: drive_config.model_name,
+          agent_provider: drive_config.model_provider,
+          su_model_id: null,
+          su_provider: null,
+          judge_model_id: judge.model_name,
+          judge_provider: judge.model_provider,
+        },
+      })
+      last_drive_id = drive_tracker.drive_id
       const url = `${base_url}/api/projects/${project_id}/tasks/${task_id}/eval_builder/single_turn_pipeline`
       const response = await fetch(url, {
         method: "POST",
@@ -3808,12 +3926,13 @@
       const reader = response.body.getReader()
       stream_loop: for await (const payload of sse_data_payloads(reader)) {
         if (payload === "complete") break
-        let event: PipelineEvent
+        let event: PipelineFrame
         try {
-          event = JSON.parse(payload) as PipelineEvent
+          event = JSON.parse(payload) as PipelineFrame
         } catch {
           continue
         }
+        drive_tracker.on_frame(event)
 
         if (event.type === "batch_started") {
           single_turn_batch_tag = event.batch_tag
@@ -3882,24 +4001,13 @@
               case_number: failed_slot === undefined ? null : failed_slot + 1,
             },
           ]
-          posthog.capture("eval_v2_pipeline_case_failed", {
-            stage: event.stage,
-            code: event.code,
-            error_type: event.error_type ?? null,
-          })
         } else if (event.type === "batch_failed") {
-          posthog.capture("eval_v2_pipeline_batch_failed", {
-            code: event.code,
-          })
           // Same sentence as the request-level failure above: the pipeline
           // name is debugging detail, so it goes to the console only.
           console.error(`single_turn_pipeline failed: ${event.message}`)
           generation_error = eval_data_error(event.message)
           break stream_loop
         } else if (event.type === "batch_aborted") {
-          posthog.capture("eval_v2_pipeline_batch_aborted", {
-            stage: event.stage,
-          })
           // Keep draining: results that raced past the abort frame are
           // still valid survivors; the server ends the stream right after.
           batch_abort = { error: event.error, stage: event.stage }
@@ -3972,6 +4080,7 @@
       start_claims_gate()
     } catch (e) {
       if (is_abort_error(e)) {
+        drive_cancelled = true
         // A user abort mid-stream leaves whatever cases completed as paid
         // results on disk. Once the run was committed, compact them so
         // they stay visible, and restore the stop banner when the batch is
@@ -3995,10 +4104,15 @@
         }
         return
       }
+      drive_errored = true
       generation_error =
         e instanceof Error ? e.message : "Single-turn generation failed."
     } finally {
       generation_loading = false
+      drive_tracker?.finish({
+        errored: drive_errored || generation_error !== null,
+        cancelled: drive_cancelled,
+      })
     }
   }
 
@@ -4239,7 +4353,7 @@
     // Converged: zero disagreement, so the judge whose verdicts were just
     // graded (the last refined one) ships through the normal save.
     if (calibration_rounds_completed > 0) {
-      posthog.capture("eval_v2_judge_calibration_converged", {
+      eb.capture("eval_v2_judge_calibration_converged", {
         is_multi_turn,
         rounds: calibration_rounds_completed,
       })
@@ -4473,7 +4587,7 @@
     selected_claims_resolved === selected_trace_indices.length
   ) {
     preparing_review = false
-    posthog.capture("eval_v2_claims_build_completed", {
+    eb.capture("eval_v2_claims_build_completed", {
       duration_ms: Date.now() - claims_gate_started_ms,
       num_selected: selected_trace_indices.length,
       num_errored: selected_trace_indices.filter(
@@ -4637,7 +4751,7 @@
       const unwrapped = strip_wrapping_code_fence(refined_prompt)
       validation_error = validate_refined_judge_prompt(unwrapped)
       if (!validation_error) {
-        posthog.capture("eval_v2_judge_prompt_sanitized", {
+        eb.capture("eval_v2_judge_prompt_sanitized", {
           site: "calibration_refine",
         })
         refined_prompt = unwrapped
@@ -4654,7 +4768,7 @@
     // happens and whether the refiner changed anything else that round, which
     // is what tuning the refiner needs; the text itself stays out of analytics.
     if ((proposal.not_incorporated_feedback ?? "").trim()) {
-      posthog.capture("eval_v2_judge_calibration_feedback_declined", {
+      eb.capture("eval_v2_judge_calibration_feedback_declined", {
         is_multi_turn,
         round: calibration_rounds_completed + 1,
         num_changes: proposal.changes.length,
@@ -4723,9 +4837,9 @@
     const reader = response.body.getReader()
     stream_loop: for await (const payload of sse_data_payloads(reader)) {
       if (payload === "complete") break
-      let event: PipelineEvent
+      let event: PipelineFrame
       try {
-        event = JSON.parse(payload) as PipelineEvent
+        event = JSON.parse(payload) as PipelineFrame
       } catch {
         continue
       }
@@ -4801,7 +4915,7 @@
             calibration_reviewed_keys.add(tc.leaf_run_id)
           }
         })
-        posthog.capture("eval_v2_judge_calibration_round_started", {
+        eb.capture("eval_v2_judge_calibration_round_started", {
           is_multi_turn,
           round,
           num_disagreements: disagreed.length,
@@ -4844,7 +4958,7 @@
         )
       }
       calibration_failed_count = trace_claims.length - results.size
-      posthog.capture("eval_v2_judge_calibration_round_completed", {
+      eb.capture("eval_v2_judge_calibration_round_completed", {
         is_multi_turn,
         round,
         num_flips: flipped.length,
@@ -4871,7 +4985,7 @@
       calibration_phase = "idle"
       if (is_abort_error(e)) return
       if (e instanceof CalibrationRefineError) {
-        posthog.capture("eval_v2_judge_calibration_refine_failed", {
+        eb.capture("eval_v2_judge_calibration_refine_failed", {
           is_multi_turn,
           round,
           reason: e.reason,
@@ -4898,7 +5012,7 @@
     selected_trace_indices.length > 0 &&
     selected_claims_resolved === selected_trace_indices.length
   ) {
-    posthog.capture("eval_v2_claims_build_completed", {
+    eb.capture("eval_v2_claims_build_completed", {
       duration_ms: Date.now() - claims_gate_started_ms,
       num_selected: selected_trace_indices.length,
       num_errored: selected_trace_indices.filter(
@@ -4918,7 +5032,7 @@
   // verdicts the reviewer actually graded — the latest refined one once a
   // round has run — grades carried as-is.
   function save_without_refining() {
-    posthog.capture("eval_v2_judge_calibration_opted_out", {
+    eb.capture("eval_v2_judge_calibration_opted_out", {
       is_multi_turn,
       rounds: calibration_rounds_completed,
       num_disagreements: review_disagreement_count,
@@ -4989,6 +5103,7 @@
   let save_error: string | null = null
 
   async function on_save() {
+    const save_started_ms = Date.now()
     saving = true
     save_error = null
     try {
@@ -5119,15 +5234,16 @@
         )
         if (error || !data) {
           save_error = createKilnError(error).getMessage()
-          posthog.capture("eval_v2_save_error", {
+          eb.capture("eval_v2_save_error", {
             is_multi_turn: true,
             error_code: (error as { status?: number } | undefined)?.status,
           })
           return
         }
-        posthog.capture("eval_v2_save_success", {
+        eb.capture("eval_v2_save_success", {
           is_multi_turn: true,
           num_cases: trace_claims.length,
+          duration_ms: Date.now() - save_started_ms,
         })
         const saved = data as { id?: string }
         // Persisted — the leave guard has nothing left to protect, and the
@@ -5221,15 +5337,16 @@
       )
       if (error || !data) {
         save_error = createKilnError(error).getMessage()
-        posthog.capture("eval_v2_save_error", {
+        eb.capture("eval_v2_save_error", {
           is_multi_turn: false,
           error_code: (error as { status?: number } | undefined)?.status,
         })
         return
       }
-      posthog.capture("eval_v2_save_success", {
+      eb.capture("eval_v2_save_success", {
         is_multi_turn: false,
         num_cases: trace_claims.length,
+        duration_ms: Date.now() - save_started_ms,
       })
       const saved = data as { id?: string }
       // Persisted — same draft retirement as multi-turn: carry only
@@ -5254,7 +5371,7 @@
   // Escape hatch from Step 1 to the legacy manual builder (template carousel),
   // for users who'd rather author the eval themselves than use the assistant.
   function create_manually() {
-    posthog.capture("eval_v2_create_manually_clicked")
+    eb.capture("eval_v2_create_manually_clicked", {})
     goto(`/specs/${project_id}/${task_id}/select_template`)
   }
 
@@ -5921,12 +6038,8 @@
               fit={grounding_stop.fit}
               unchecked={grounding_stop.drops.filter(is_unchecked_drop).length}
               noun={planned_noun}
-              on_refine_plan={() =>
-                grounding_stop &&
-                open_refine_plan_after_drops(grounding_stop.drops)}
-              on_back_to_plan={() => {
-                grounding_stop = null
-              }}
+              on_refine_plan={refine_plan_from_grounding_stop}
+              on_back_to_plan={back_to_plan_from_grounding_stop}
             />
           {/if}
 
@@ -6273,7 +6386,8 @@
                 planned={driven_plan_size}
                 unchecked={notice_drops?.filter(is_unchecked_drop).length ?? 0}
                 noun={planned_noun}
-                on_refine_plan={refine_plan_from_notice}
+                on_refine_plan={() =>
+                  refine_plan_from_notice("review_refine_only")}
               />
             {:else if !review_intro_dismissed || review_has_drops}
               <ReviewIntro
@@ -6289,7 +6403,7 @@
                 drops_action={review_drops_action}
                 kept_count={trace_claims.length}
                 on_start={start_review}
-                on_refine_plan={refine_plan_from_notice}
+                on_refine_plan={() => refine_plan_from_notice("review_start")}
               />
             {:else}
               {#key calibration_rounds_completed}

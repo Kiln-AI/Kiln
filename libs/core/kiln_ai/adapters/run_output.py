@@ -15,6 +15,9 @@ class RunOutput:
     intermediate_outputs: Dict[str, str] | None
     output_logprobs: ChoiceLogprobs | None = None
     trace: list[ChatCompletionMessageParam] | None = None
+    # The provider's finish reason for the final model call ("stop", "length",
+    # ...), or None when the provider reported none.
+    finish_reason: str | None = None
 
     @property
     def is_toolcall_pending(self) -> bool:

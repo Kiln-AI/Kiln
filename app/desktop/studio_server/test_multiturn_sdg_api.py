@@ -725,6 +725,10 @@ def test_run_cases_batch_emits_full_sse_event_stream(
         # A deterministic failure leaves error_type None even though a parse
         # error triggered it: error_code already names the bad input.
         "error_type": None,
+        "role": None,
+        "input_chars": None,
+        "http_status": None,
+        "finish_reason": None,
     }
     assert events[4] == {
         "event": "batch_completed",

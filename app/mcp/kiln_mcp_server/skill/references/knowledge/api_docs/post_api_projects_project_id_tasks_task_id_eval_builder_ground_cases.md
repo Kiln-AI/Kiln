@@ -21,7 +21,7 @@ Emits (all frames `type`-discriminated):
   - case_dropped       { case_index, scenario_index, drop_reason,
                          drop_detail }
   - grounding_finished { grounded, dropped, usage, usage_complete }
-  - grounding_failed   { code, message }  (in place of
+  - grounding_failed   { code, message, error_type }  (in place of
                          grounding_finished: an error that is not a
                          case's fault, such as an unreachable server,
                          stopped every case)

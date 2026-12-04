@@ -11,7 +11,10 @@ from litellm.types.utils import ChatCompletionMessageToolCall, Choices, ModelRes
 
 from kiln_ai.adapters.chat import ChatCompletionMessageIncludingLiteLLM
 from kiln_ai.adapters.chat.chat_formatter import ChatFormatter, chat_message_to_dict
-from kiln_ai.adapters.errors import EMPTY_RESPONSE_ERROR_MESSAGE
+from kiln_ai.adapters.errors import (
+    EMPTY_RESPONSE_ERROR_MESSAGE,
+    EmptyModelResponseError,
+)
 from kiln_ai.adapters.litellm_utils.litellm_streaming import StreamingCompletion
 from kiln_ai.adapters.litellm_utils.tool_calls import response_function_tool_calls
 from kiln_ai.adapters.ml_model_list import KilnModelProvider
@@ -77,11 +80,25 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
         message = getattr(response_choice, "message", None)
         refusal = getattr(message, "refusal", None) if message is not None else None
 
+    reason = finish_reason if isinstance(finish_reason, str) else None
     if refusal or _is_content_filter_finish_reason(finish_reason):
-        raise ValueError(
-            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason=finish_reason)
+        raise EmptyModelResponseError(
+            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason=finish_reason),
+            finish_reason=reason,
         )
-    raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
+    raise EmptyModelResponseError(EMPTY_RESPONSE_ERROR_MESSAGE, finish_reason=reason)
+
+
+def choice_finish_reason(choice: Any) -> str | None:
+    """The finish reason of a model response choice, dict- or object-shaped, or
+    None when the provider reported none."""
+    if choice is None:
+        return None
+    if isinstance(choice, dict):
+        reason = choice.get("finish_reason")
+    else:
+        reason = getattr(choice, "finish_reason", None)
+    return reason if isinstance(reason, str) and reason else None
 
 
 @dataclass
@@ -201,6 +218,7 @@ class AdapterStream:
                 intermediate_outputs=intermediate_outputs,
                 output_logprobs=logprobs,
                 trace=trace,
+                finish_reason=choice_finish_reason(final_choice),
             ),
             usage=usage,
         )

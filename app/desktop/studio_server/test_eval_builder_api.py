@@ -14,7 +14,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from kiln_ai.adapters.errors import KilnRunError
+from kiln_ai.adapters.errors import KilnRunError, StructuredOutputParseError
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.datamodel_enums import (
@@ -69,8 +69,10 @@ from app.desktop.studio_server.api_models.eval_builder_models import (
 )
 from app.desktop.studio_server.batch_plan_api import connect_batch_plan_api
 from app.desktop.studio_server.eval_builder_api import (
+    DRIVE_CONCURRENCY,
     JUDGE_MAX_RETRIES,
     JUDGE_RETRY_DELAY_SECONDS,
+    REVIEW_CONCURRENCY,
     SingleTurnPipelineRequest,
     SingleTurnPipelineRun,
     connect_eval_builder_api,
@@ -1187,21 +1189,35 @@ def _fake_run_cases_batch(*, fail_case: int | None = None):
         TurnCompletedEvent,
     )
 
-    async def fake(*, cases, turns, **_kwargs):
+    async def fake(*, cases, turns, on_call=None, **_kwargs):
         yield BatchStartedEvent(batch_tag="tag123", num_cases=len(cases))
         successful = 0
         failed = 0
         for i in range(len(cases)):
             if fail_case == i:
+                # The agent answers, then the synthetic user's reply fails, so
+                # the first turn never completes.
+                if on_call is not None:
+                    on_call(role="agent", duration_ms=40, failed=False)
+                    on_call(role="synthetic_user", duration_ms=20, failed=True)
                 yield CaseFailedEvent(
                     case_index=i,
                     error_code="unexpected_error",
                     message="drive blew up",
                     error_type="RateLimitError",
+                    role="synthetic_user",
+                    http_status=429,
+                    input_chars=1234,
                 )
                 failed += 1
                 continue
             for _turn in range(turns):
+                if on_call is not None:
+                    on_call(role="agent", duration_ms=100, failed=False)
+                    # Like the real runner, no synthetic-user reply after the
+                    # last turn.
+                    if _turn < turns - 1:
+                        on_call(role="synthetic_user", duration_ms=10, failed=False)
                 yield TurnCompletedEvent(
                     case_index=i,
                     turn_index=_turn + 1,
@@ -1304,10 +1320,15 @@ class TestRunJudgeWithRetry:
                 side_effect=lambda base, attempt: base * RETRY_BACKOFF_FACTOR**attempt,
             ) as mock_delay,
         ):
-            verdict = await run_judge_with_retry("p1", "t1", "in", "out", "judge")
+            attempts_ms: list[int] = []
+            verdict = await run_judge_with_retry(
+                "p1", "t1", "in", "out", "judge", on_attempt=attempts_ms.append
+            )
 
         assert verdict.judge_score == "pass"
         assert judge.await_count == 3
+        # One duration per attempt; the backoff sleeps aren't in them.
+        assert len(attempts_ms) == 3
         # Zero-indexed attempts: the first retry draws from the base window.
         assert [call.args for call in mock_delay.call_args_list] == [
             (JUDGE_RETRY_DELAY_SECONDS, 0),
@@ -1369,7 +1390,13 @@ class TestMultiTurnPipeline:
 
         started = _events_of(events, "batch_started")
         assert started == [
-            {"type": "batch_started", "batch_tag": "tag123", "total_cases": 2}
+            {
+                "type": "batch_started",
+                "batch_tag": "tag123",
+                "total_cases": 2,
+                "drive_concurrency": DRIVE_CONCURRENCY,
+                "review_concurrency": REVIEW_CONCURRENCY,
+            }
         ]
 
         turns = _events_of(events, "turn_completed")
@@ -1407,6 +1434,8 @@ class TestMultiTurnPipeline:
             assert e["trace"] == _real_trace(e["case_index"])
 
         completed = _events_of(events, "batch_completed")
+        assert len(completed) == 1
+        timing = completed[0].pop("timing")
         assert completed == [
             {
                 "type": "batch_completed",
@@ -1414,8 +1443,19 @@ class TestMultiTurnPipeline:
                 "failed": 0,
                 "batch_tag": "tag123",
                 "total_cost": 0.1,
+                "total_turns": 4,
             }
         ]
+        # Agent and synthetic-user calls come from the runner's call hook;
+        # the judge's are timed by the pipeline itself.
+        assert timing["agent"] == {
+            "calls": 4,
+            "total_ms": 400,
+            "p50_ms": 100,
+            "p95_ms": 100,
+        }
+        assert timing["synthetic_user"]["calls"] == 2
+        assert timing["judge"]["calls"] == 2
         assert events[-1] == "complete"
 
         # The judge received the runner's REAL trace, not a projection.
@@ -1429,13 +1469,18 @@ class TestMultiTurnPipeline:
         # No replace_batch_tag → no delete.
         pipeline_seams["delete"].assert_not_called()
 
-    def test_drive_failure_is_isolated(self, client, pipeline_request, pipeline_seams):
+    def test_drive_failure_is_isolated(
+        self, client, pipeline_request, pipeline_seams, caplog
+    ):
         """THE failure-isolation contract: a case dying in the drive stage
         must not discard the other case's completed review. The runner's
         error_type rides through onto the frame alongside the message."""
-        with patch(
-            "app.desktop.studio_server.eval_builder_api.run_cases_batch",
-            new=_fake_run_cases_batch(fail_case=0),
+        with (
+            patch(
+                "app.desktop.studio_server.eval_builder_api.run_cases_batch",
+                new=_fake_run_cases_batch(fail_case=0),
+            ),
+            caplog.at_level(logging.ERROR),
         ):
             resp = client.post(PIPELINE_URL, json=pipeline_request)
 
@@ -1449,6 +1494,11 @@ class TestMultiTurnPipeline:
                 "code": "unexpected_error",
                 "message": "drive blew up",
                 "error_type": "RateLimitError",
+                "role": "synthetic_user",
+                "http_status": 429,
+                "finish_reason": None,
+                # Passed through from the runner, which measured the call.
+                "input_chars": 1234,
             }
         ]
         judged = _events_of(events, "case_judged")
@@ -1456,7 +1506,17 @@ class TestMultiTurnPipeline:
         completed = _events_of(events, "batch_completed")[0]
         assert completed["judged"] == 1
         assert completed["failed"] == 1
+        # Only the completed conversation's turns count.
+        assert completed["total_turns"] == pipeline_request["turns"]
         assert events[-1] == "complete"
+        su = pipeline_request["su_driver"]
+        log_line = next(
+            r.getMessage()
+            for r in caplog.records
+            if "failed for case" in r.getMessage()
+        )
+        assert "role=synthetic_user" in log_line
+        assert f"model={su['model_provider']}/{su['model_name']}" in log_line
 
     def test_batch_total_includes_failed_and_retried_attempt_spend(
         self, client, pipeline_request, pipeline_seams
@@ -1568,7 +1628,52 @@ class TestMultiTurnPipeline:
             assert "KilnRunError" not in e["message"]
             assert "unexpected error" not in e["message"]
             assert e["error_type"] == "BadRequestError"
+            assert e["role"] == "judge"
+            assert e["http_status"] == 400
+            assert e["finish_reason"] is None
+            # The judge reads the whole trace; its size is what it was given.
+            assert e["input_chars"] == len(
+                json.dumps(_real_trace(e["case_index"]), ensure_ascii=False)
+            )
         assert events[-1] == "complete"
+
+    def test_judge_failure_logs_role_model_and_status(
+        self, client, pipeline_request, pipeline_seams, caplog
+    ):
+        """The local log line alone says whose call failed and why: role,
+        model, status, finish reason and the start of the message."""
+        root = StructuredOutputParseError("Expecting value", finish_reason="length")
+        with (
+            patch(
+                "app.desktop.studio_server.eval_builder_api.run_judge_for_trace",
+                new=AsyncMock(side_effect=root),
+            ),
+            patch(
+                "app.desktop.studio_server.eval_builder_api.JUDGE_RETRY_DELAY_SECONDS",
+                0,
+            ),
+            caplog.at_level(logging.ERROR),
+        ):
+            resp = client.post(PIPELINE_URL, json=pipeline_request)
+
+        failed = _events_of(_parse_sse(resp.text), "case_failed")
+        assert len(failed) == 2
+        assert {e["finish_reason"] for e in failed} == {"length"}
+        assert {e["error_type"] for e in failed} == {"StructuredOutputParseError"}
+        judge = pipeline_request["judge"]
+        lines = [
+            r.getMessage()
+            for r in caplog.records
+            if "failed for case" in r.getMessage()
+        ]
+        assert len(lines) == 2
+        for line in lines:
+            assert "role=judge" in line
+            assert f"model={judge['model_provider']}/{judge['model_name']}" in line
+            assert "error_type=StructuredOutputParseError" in line
+            assert "http_status=None" in line
+            assert "finish_reason=length" in line
+            assert "message=StructuredOutputParseError: Expecting value" in line
 
     def test_replace_batch_tags_has_no_upper_bound(
         self, client, pipeline_request, pipeline_seams
@@ -1791,6 +1896,9 @@ class TestMultiTurnPipeline:
         judged = _events_of(events, "case_judged")
         assert sorted(e["case_index"] for e in judged) == [0, 1]
         assert calls["case_0"] == 2  # first attempt + one retry
+        # Each attempt is one timed judge call: two cases, one retry.
+        completed = _events_of(events, "batch_completed")[0]
+        assert completed["timing"]["judge"]["calls"] == 3
         completed = _events_of(events, "batch_completed")[0]
         assert completed["judged"] == 2
         assert completed["failed"] == 0
@@ -1840,6 +1948,8 @@ class TestMultiTurnPipeline:
         assert len(aborted) == 1  # first batch-fatal error wins, exactly once
         assert aborted[0]["stage"] == "judge"
         assert "AuthenticationError" in aborted[0]["error"]
+        assert aborted[0]["error_type"] == "AuthenticationError"
+        assert aborted[0]["http_status"] == 401
         assert _events_of(events, "batch_completed") == []
         assert _events_of(events, "case_failed") == []
         assert events[-1] == "complete"
@@ -2021,6 +2131,8 @@ class TestJudgeTraces:
             "type": "batch_started",
             "batch_tag": "",
             "total_cases": 2,
+            "drive_concurrency": None,
+            "review_concurrency": REVIEW_CONCURRENCY,
         }
         assert _events_of(events, "turn_completed") == []
         assert _events_of(events, "case_driven") == []
@@ -2044,6 +2156,9 @@ class TestJudgeTraces:
             assert e["trace"] == _real_trace(e["case_index"])
 
         completed = _events_of(events, "batch_completed")
+        assert events[-2] == completed[0]
+        # Only the judge makes calls on the re-judge stream.
+        assert set(completed[0].pop("timing")) == {"judge"}
         assert completed == [
             {
                 "type": "batch_completed",
@@ -2051,9 +2166,9 @@ class TestJudgeTraces:
                 "failed": 0,
                 "batch_tag": "",
                 "total_cost": 0.0,
+                "total_turns": 0,
             }
         ]
-        assert events[-2] == completed[0]
         assert events[-1] == "complete"
 
         # The judge received the stored structured trace, not a projection.
@@ -2315,6 +2430,8 @@ class TestJudgeTracesSingleTurn:
             "type": "batch_started",
             "batch_tag": "",
             "total_cases": 2,
+            "drive_concurrency": None,
+            "review_concurrency": REVIEW_CONCURRENCY,
         }
         judged = _events_of(events, "case_judged")
         assert len(judged) == 2
@@ -2581,6 +2698,8 @@ class TestSingleTurnPipeline:
             assert by_index[i]["trace"][0]["role"] == "system"
 
         completed = _events_of(events, "batch_completed")
+        assert len(completed) == 1
+        timing = completed[0].pop("timing")
         assert completed == [
             {
                 "type": "batch_completed",
@@ -2588,8 +2707,12 @@ class TestSingleTurnPipeline:
                 "failed": 0,
                 "batch_tag": started[0]["batch_tag"],
                 "total_cost": 0.1,
+                "total_turns": 2,
             }
         ]
+        assert set(timing) == {"agent", "judge"}
+        assert timing["agent"]["calls"] == 2
+        assert timing["judge"]["calls"] == 2
         assert events[-1] == "complete"
 
     def test_judge_reads_the_trace_and_keeps_the_request_input(
@@ -2871,6 +2994,9 @@ class TestSingleTurnPipeline:
         assert failed[0]["stage"] == "run"
         assert "model exploded" in failed[0]["message"]
         assert failed[0]["error_type"] == "ValueError"
+        assert failed[0]["role"] == "agent"
+        assert failed[0]["http_status"] is None
+        assert failed[0]["input_chars"] == len(failed_input)
 
         judged = _events_of(events, "case_judged")
         assert [e["case_index"] for e in judged] == [1]
@@ -2916,6 +3042,8 @@ class TestSingleTurnPipeline:
         assert len(failed) == 1
         assert failed[0]["stage"] == "run"
         assert failed[0]["error_type"] == "RateLimitError"
+        assert failed[0]["role"] == "agent"
+        assert failed[0]["http_status"] == 429
         assert "upstream rate limit" in failed[0]["message"]
         assert [e["case_index"] for e in _events_of(events, "case_judged")] == [1]
 
@@ -3028,6 +3156,8 @@ class TestSingleTurnPipeline:
         assert failed[0]["code"] == "invalid_input"
         # The parse failure precedes any model call — nothing was invoked.
         assert single_turn_seams["invocations"] == []
+        assert failed[0]["role"] is None
+        assert failed[0]["input_chars"] is None
 
     def test_missing_output_fails_case_and_writes_nothing(
         self, client, single_turn_request, single_turn_seams
@@ -3042,8 +3172,10 @@ class TestSingleTurnPipeline:
         failed = _events_of(events, "case_failed")
         assert len(failed) == 1
         assert failed[0]["code"] == "missing_output"
-        # No exception underlies an empty output — nothing to name.
+        # No exception underlies an empty output — nothing to name, and the
+        # agent's call succeeded.
         assert failed[0]["error_type"] is None
+        assert failed[0]["role"] is None
         bad_run.save_to_file.assert_not_called()
         bad_run.delete.assert_not_called()
         # Cost honesty: the discarded run's spend was real — banked into the

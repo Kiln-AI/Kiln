@@ -4144,15 +4144,21 @@ export interface paths {
          *     The merged multi-turn stream: [drive → judge] per case.
          *
          *     Emits (all frames `type`-discriminated; errors carry {code, message}):
-         *       - batch_started   { batch_tag, total_cases }
+         *       - batch_started   { batch_tag, total_cases, drive_concurrency,
+         *                           review_concurrency }
          *       - turn_completed  { case_index, turns_completed, total_turns }
          *       - case_driven     { case_index, leaf_run_id }
          *       - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
          *                           judge_score, judge_reasoning, total_cost }
-         *       - case_failed     { case_index, stage, code, message, error_type }
+         *       - case_failed     { case_index, stage, code, message, error_type,
+         *                           role: "agent" | "synthetic_user" | "judge" |
+         *                           null, http_status, finish_reason, input_chars }
          *                           (batch continues)
-         *       - batch_completed { judged, failed, batch_tag, total_cost }
-         *       - batch_aborted   { error, stage }  (in place of batch_completed:
+         *       - batch_completed { judged, failed, batch_tag, total_cost,
+         *                           timing: {role: {calls, total_ms, p50_ms,
+         *                           p95_ms}}, total_turns }
+         *       - batch_aborted   { error, stage, error_type, http_status,
+         *                           timing, total_turns }  (in place of batch_completed:
          *                           a config-scoped judge failure aborted the whole
          *                           batch; results already streamed remain valid)
          *       - batch_failed    { code, message }  (in place of batch_completed:
@@ -4188,15 +4194,21 @@ export interface paths {
          *     each persisted, batch-tagged run is judged locally.
          *
          *     Emits (all frames `type`-discriminated; errors carry {code, message}):
-         *       - batch_started   { batch_tag, total_cases }
+         *       - batch_started   { batch_tag, total_cases, drive_concurrency,
+         *                           review_concurrency }
          *       - case_driven     { case_index, leaf_run_id }
          *       - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
          *                           judge_score, judge_reasoning, total_cost,
          *                           trace }
          *       - case_failed     { case_index, stage: "run" | "judge", code,
-         *                           message, error_type }  (batch continues)
-         *       - batch_completed { judged, failed, batch_tag, total_cost }
-         *       - batch_aborted   { error, stage }  (in place of batch_completed:
+         *                           message, error_type, role: "agent" | "judge" |
+         *                           null, http_status, finish_reason, input_chars }
+         *                           (batch continues)
+         *       - batch_completed { judged, failed, batch_tag, total_cost,
+         *                           timing: {role: {calls, total_ms, p50_ms,
+         *                           p95_ms}}, total_turns }
+         *       - batch_aborted   { error, stage, error_type, http_status,
+         *                           timing, total_turns }  (in place of batch_completed:
          *                           a config-scoped judge failure aborted the whole
          *                           batch; results already streamed remain valid)
          *       - batch_failed    { code, message }  (in place of batch_completed:
@@ -4241,17 +4253,22 @@ export interface paths {
          *     Nothing is driven and nothing is written.
          *
          *     Emits (all frames `type`-discriminated; errors carry {code, message}):
-         *       - batch_started   { batch_tag: "", total_cases }
+         *       - batch_started   { batch_tag: "", total_cases,
+         *                           drive_concurrency: null, review_concurrency }
          *       - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
          *                           judge_score, judge_reasoning, total_cost: 0,
          *                           trace }
          *       - case_failed     { case_index, stage: "judge", code, message,
-         *                           error_type }
+         *                           error_type, role: "judge" | null, http_status,
+         *                           finish_reason, input_chars }
          *                           (batch continues; a run that cannot be
          *                           reloaded fails with code trace_not_found,
          *                           missing_trace, or missing_output)
-         *       - batch_completed { judged, failed, batch_tag: "", total_cost: 0 }
-         *       - batch_aborted   { error, stage: "judge" }  (in place of
+         *       - batch_completed { judged, failed, batch_tag: "", total_cost: 0,
+         *                           timing: {judge?: {...}} (empty when no
+         *                           saved run could be judged), total_turns: 0 }
+         *       - batch_aborted   { error, stage: "judge", error_type,
+         *                           http_status, timing, total_turns }  (in place of
          *                           batch_completed: a config-scoped judge failure
          *                           aborted the whole batch; results already
          *                           streamed remain valid)
@@ -4297,7 +4314,7 @@ export interface paths {
          *       - case_dropped       { case_index, scenario_index, drop_reason,
          *                              drop_detail }
          *       - grounding_finished { grounded, dropped, usage, usage_complete }
-         *       - grounding_failed   { code, message }  (in place of
+         *       - grounding_failed   { code, message, error_type }  (in place of
          *                              grounding_finished: an error that is not a
          *                              case's fault, such as an unreachable server,
          *                              stopped every case)

@@ -1225,10 +1225,10 @@ describe("the stopped-drive screen", () => {
     const actions = normalize(stop_actions)
     expect(actions).toContain(
       "label: `Continue With ${drive_stop?.survivors ?? 0}`, " +
-        'onClick: on_continue_with_survivors, is_primary: stop_lead === "continue",',
+        'onClick: continue_from_stop, is_primary: stop_lead === "continue",',
     )
     expect(actions).toContain(
-      'label: "Re-run Batch", onClick: open_drive_settings, ' +
+      'label: "Re-run Batch", onClick: rerun_from_stop, ' +
         'is_primary: stop_lead === "rerun",',
     )
     expect(actions).toContain(
@@ -1373,9 +1373,15 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "<DropsRefineScreen dropped={grounding_stop.drops.length} planned={grounding_stop.planned} fit={grounding_stop.fit} unchecked={grounding_stop.drops.filter(is_unchecked_drop).length} noun={planned_noun}",
       ),
     ).toBe(true)
+    expect(contains("on_refine_plan={refine_plan_from_grounding_stop}")).toBe(
+      true,
+    )
     expect(
-      contains("open_refine_plan_after_drops(grounding_stop.drops)}"),
-    ).toBe(true)
+      normalize(function_body("function refine_plan_from_grounding_stop(")),
+    ).toContain("open_refine_plan_after_drops(grounding_stop.drops)")
+    expect(normalize(function_body("function rerun_from_stop("))).toContain(
+      "void open_drive_settings()",
+    )
     // The plan, its Continue and the keyboard's forward action all stand
     // down while it shows.
     expect(
@@ -1441,7 +1447,7 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "mark_dropped_notice_seen()",
       )
       const refine = normalize(
-        function_body("function refine_plan_from_notice() {"),
+        function_body("function refine_plan_from_notice("),
       )
       expect(refine).toContain("mark_dropped_notice_seen()")
       expect_in_order(
@@ -1449,7 +1455,12 @@ describe("grounding a build's cases in its OpenEnv server", () => {
         "history.back()",
         "open_refine_plan_after_drops(drops)",
       )
-      expect(contains("on_refine_plan={refine_plan_from_notice}")).toBe(true)
+      // A bare handler would get the click event as its screen.
+      expect(
+        contains(
+          'on_refine_plan={() => refine_plan_from_notice("review_start")}',
+        ),
+      ).toBe(true)
     })
   })
 
@@ -1636,5 +1647,87 @@ describe("Generation Settings summary", () => {
         "drive_settings_customizing = true drive_settings_error = new KilnError(",
       ),
     ).toBe(true)
+  })
+})
+
+describe("eval builder analytics wiring", () => {
+  const page = normalize(page_source)
+
+  it("feeds every pipeline frame of both drives to their tracker", () => {
+    expect(page.split("drive_tracker.on_frame(event)").length - 1).toBe(2)
+    for (const arm of ["Multi-turn", "Single-turn"]) {
+      expect(page).toContain(
+        `e instanceof Error ? e.message : "${arm} generation failed." } finally { generation_loading = false drive_tracker?.finish({ errored: drive_errored || generation_error !== null, cancelled: drive_cancelled, }) }`,
+      )
+    }
+    // A drive that stops before its stream starts leaves no stale id behind.
+    expect(
+      page.split("generation_loading = true last_drive_id = null").length - 1,
+    ).toBe(2)
+  })
+
+  it("records the stop screen's two choices, and only there", () => {
+    expect(normalize(function_body("function continue_from_stop("))).toContain(
+      'track_stop_action("continue_with_n") on_continue_with_survivors()',
+    )
+    expect(normalize(function_body("function rerun_from_stop("))).toContain(
+      'track_stop_action("rerun_batch")',
+    )
+    expect(
+      normalize(function_body("function on_continue_with_survivors(")),
+    ).not.toContain("track_stop_action")
+  })
+
+  it("records each drops screen choice", () => {
+    expect(contains("on_back_to_plan={back_to_plan_from_grounding_stop}")).toBe(
+      true,
+    )
+    const back = normalize(
+      function_body("function back_to_plan_from_grounding_stop("),
+    )
+    expect(back).toContain('"grounding_stop", "back_to_plan"')
+    expect(back).toContain("grounding_stop = null")
+    expect(
+      normalize(function_body("function refine_plan_from_grounding_stop(")),
+    ).toContain('"grounding_stop", "refine_plan"')
+    expect(normalize(function_body("function start_review("))).toContain(
+      '"review_start", "continue"',
+    )
+    const refine = normalize(function_body("function refine_plan_from_notice("))
+    expect(refine).toContain('screen: DropsScreen = "review_start"')
+    expect(refine).toContain('track_drops_action(screen, "refine_plan"')
+    expect(
+      contains(
+        'on_refine_plan={() => refine_plan_from_notice("review_refine_only")}',
+      ),
+    ).toBe(true)
+  })
+
+  it("times each step from its own entry, once the draft is restored", () => {
+    const step = normalize(
+      region(
+        "$: if (current_step !== last_tracked_step",
+        "// The user makes five stops",
+      ),
+    )
+    expect(step).toContain("&& task && !task_loading")
+    // prev_step is read before last_tracked_step moves on to this step.
+    expect(step.indexOf("prev_step: last_tracked_step")).toBeLessThan(
+      step.indexOf("last_tracked_step = current_step"),
+    )
+    expect(
+      step.indexOf("visibility_clock.since(last_step_entered)"),
+    ).toBeLessThan(step.indexOf("last_step_entered = visibility_clock.mark()"))
+  })
+
+  it("times the plan and the grounding", () => {
+    expect(normalize(function_body("async function on_plan_batch("))).toContain(
+      'eb.capture("eval_v2_plan_generated", { is_multi_turn, num_items: planned.prompts.length, duration_ms: Date.now() - plan_started_ms, })',
+    )
+    expect(
+      normalize(function_body("async function cases_for_plan(")),
+    ).toContain(
+      'eb.capture("eval_v2_grounding_finished", { num_cases: cases.length, num_grounded: outcome.grounded.length, num_dropped: outcome.drops.length, duration_ms: Date.now() - grounding_started_ms, })',
+    )
   })
 })

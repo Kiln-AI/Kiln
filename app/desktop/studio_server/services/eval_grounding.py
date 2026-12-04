@@ -182,6 +182,17 @@ def _case_frame(
     if outcome.status == "dropped":
         if outcome.drop_reason is None or outcome.drop_detail is None:
             raise ValueError("A dropped case has no drop reason or detail.")
+        logger.info(
+            "Grounding dropped case %d (scenario %d), drop_reason=%s",
+            item.case_index,
+            scenario_index,
+            outcome.drop_reason.value,
+        )
+        logger.debug(
+            "Grounding drop detail for case %d: %s",
+            item.case_index,
+            outcome.drop_detail,
+        )
         return CaseDroppedEvent(
             case_index=item.case_index,
             scenario_index=scenario_index,
@@ -205,16 +216,19 @@ def _failure_frame(
     error: Exception, openenv_server: OpenEnvServer
 ) -> GroundingFailedEvent:
     cause = error.error if isinstance(error, GroundingCaseError) else error
+    root = unwrap_kiln_run_error(cause)
     if isinstance(cause, OpenEnvError):
         return GroundingFailedEvent(
             code="openenv_unreachable",
             message=f"Couldn't use the OpenEnv server at {openenv_server.url}: {cause}",
+            error_type=type(root).__name__,
         )
     return GroundingFailedEvent(
         code="grounding_error"
         if isinstance(error, GroundingCaseError)
         else "internal_error",
-        message=_model_error_message(unwrap_kiln_run_error(cause)),
+        message=_model_error_message(root),
+        error_type=type(root).__name__,
     )
 
 

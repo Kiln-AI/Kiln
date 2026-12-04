@@ -9,15 +9,21 @@ Drive each multi-turn case against the task, then judge it, as one event stream.
 The merged multi-turn stream: [drive → judge] per case.
 
 Emits (all frames `type`-discriminated; errors carry {code, message}):
-  - batch_started   { batch_tag, total_cases }
+  - batch_started   { batch_tag, total_cases, drive_concurrency,
+                      review_concurrency }
   - turn_completed  { case_index, turns_completed, total_turns }
   - case_driven     { case_index, leaf_run_id }
   - case_judged     { case_index, leaf_run_id, raw_input, raw_output,
                       judge_score, judge_reasoning, total_cost }
-  - case_failed     { case_index, stage, code, message, error_type }
+  - case_failed     { case_index, stage, code, message, error_type,
+                      role: "agent" | "synthetic_user" | "judge" |
+                      null, http_status, finish_reason, input_chars }
                       (batch continues)
-  - batch_completed { judged, failed, batch_tag, total_cost }
-  - batch_aborted   { error, stage }  (in place of batch_completed:
+  - batch_completed { judged, failed, batch_tag, total_cost,
+                      timing: {role: {calls, total_ms, p50_ms,
+                      p95_ms}}, total_turns }
+  - batch_aborted   { error, stage, error_type, http_status,
+                      timing, total_turns }  (in place of batch_completed:
                       a config-scoped judge failure aborted the whole
                       batch; results already streamed remain valid)
   - batch_failed    { code, message }  (in place of batch_completed:

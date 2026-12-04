@@ -8,8 +8,11 @@ import pytest
 
 from kiln_ai.adapters.errors import (
     REASONING_SUMMARY_VERIFICATION_ERROR_MESSAGE,
+    EmptyModelResponseError,
     ErrorWithTrace,
+    FailureFacts,
     KilnRunError,
+    StructuredOutputParseError,
     format_error_message,
 )
 
@@ -286,3 +289,50 @@ class TestErrorWithTrace:
     def test_trace_defaults_to_none(self):
         err = ErrorWithTrace(message="m", error_type="E")
         assert err.trace is None
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            litellm.BadRequestError(message="bad", model="m", llm_provider="openai"),
+            FailureFacts("BadRequestError", 400, None),
+        ),
+        (
+            litellm.RateLimitError(message="slow", model="m", llm_provider="openai"),
+            FailureFacts("RateLimitError", 429, None),
+        ),
+        (
+            StructuredOutputParseError("Expecting value", finish_reason="length"),
+            FailureFacts("StructuredOutputParseError", None, "length"),
+        ),
+        (ValueError("plain"), FailureFacts("ValueError", None, None)),
+        (
+            EmptyModelResponseError("empty", finish_reason="length"),
+            FailureFacts("EmptyModelResponseError", None, "length"),
+        ),
+        # litellm invents 500 and 408 for these, though nothing answered.
+        (
+            litellm.APIConnectionError(message="down", model="m", llm_provider="x"),
+            FailureFacts("APIConnectionError", None, None),
+        ),
+        (
+            litellm.Timeout(message="slow", model="m", llm_provider="x"),
+            FailureFacts("Timeout", None, None),
+        ),
+    ],
+)
+def test_failure_facts_from_error(error: BaseException, expected: FailureFacts):
+    assert FailureFacts.from_error(error) == expected
+
+
+def test_failure_facts_reads_the_status_from_a_cause():
+    try:
+        try:
+            raise litellm.BadRequestError(message="bad", model="m", llm_provider="x")
+        except litellm.BadRequestError as provider_error:
+            raise RuntimeError("wrapped") from provider_error
+    except RuntimeError as wrapped:
+        facts = FailureFacts.from_error(wrapped)
+    assert facts.error_type == "RuntimeError"
+    assert facts.http_status == 400

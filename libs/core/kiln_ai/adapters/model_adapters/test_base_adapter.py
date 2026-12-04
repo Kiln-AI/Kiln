@@ -1641,7 +1641,7 @@ class TestFinalizeStream:
             ),
         )
 
-    def _make_adapter_stream(self, output, usage=None, trace=None):
+    def _make_adapter_stream(self, output, usage=None, trace=None, finish_reason=None):
         from kiln_ai.adapters.model_adapters.adapter_stream import AdapterStreamResult
 
         stream = MagicMock()
@@ -1650,6 +1650,7 @@ class TestFinalizeStream:
                 output=output,
                 intermediate_outputs={},
                 trace=trace,
+                finish_reason=finish_reason,
             ),
             usage=usage or Usage(),
         )
@@ -1726,6 +1727,23 @@ class TestFinalizeStream:
         with pytest.raises(StructuredOutputParseError) as exc_info:
             adapter._finalize_stream(adapter_stream, "test input", None)
         assert is_retryable_error(exc_info.value) is True
+        assert exc_info.value.finish_reason is None
+
+    def test_finalize_stream_parse_error_carries_the_finish_reason(self, base_task):
+        # Output cut off at the token limit reads as malformed JSON; the finish
+        # reason is what tells the two apart.
+        schema = '{"type": "object", "properties": {"val": {"type": "integer"}}, "required": ["val"]}'
+        adapter = self._make_structured_adapter(base_task, schema)
+
+        provider = MagicMock()
+        provider.parser = None
+        provider.reasoning_capable = False
+        adapter.model_provider = MagicMock(return_value=provider)
+
+        adapter_stream = self._make_adapter_stream('{"val": 4', finish_reason="length")
+        with pytest.raises(StructuredOutputParseError) as exc_info:
+            adapter._finalize_stream(adapter_stream, "test input", None)
+        assert exc_info.value.finish_reason == "length"
 
     @pytest.mark.parametrize(
         "stream_output,expected_message",

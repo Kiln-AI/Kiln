@@ -16,6 +16,7 @@ from litellm.types.utils import (
 )
 from litellm.types.utils import Message as LiteLLMMessage
 
+from kiln_ai.adapters.errors import EmptyModelResponseError
 from kiln_ai.adapters.ml_model_list import (
     KilnModelProvider,
     ModelName,
@@ -3812,6 +3813,29 @@ class TestUsageTracking:
         assert total_usage.cost == 0.42
 
     @pytest.mark.asyncio
+    async def test_run_records_the_final_finish_reason(self, mock_task, config):
+        adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+        response = self._make_response(
+            '{"test": "cut', prompt_tokens=1, completion_tokens=1, cost=0.0
+        )
+        response.choices[0].finish_reason = "length"
+
+        mock_config_obj = Mock()
+        mock_config_obj.open_ai_api_key = "mock_api_key"
+        mock_config_obj.user_id = "test_user"
+        with (
+            patch.object(
+                LiteLlmAdapter,
+                "acompletion_checking_response",
+                new=AsyncMock(return_value=(response, response.choices[0])),
+            ),
+            patch("kiln_ai.utils.config.Config.shared", return_value=mock_config_obj),
+        ):
+            run_output, _ = await adapter._run("Hi", [])
+
+        assert run_output.finish_reason == "length"
+
+    @pytest.mark.asyncio
     async def test_run_with_prior_trace_preserves_seeded_per_message_usage(
         self, mock_task
     ):
@@ -3923,6 +3947,8 @@ class TestEmptyResponseErrors:
         # It must NOT be the generic message.
         assert "no content or tool calls" not in str(exc_info.value)
         assert "finish_reason='content_filter'" in str(exc_info.value)
+        assert isinstance(exc_info.value, EmptyModelResponseError)
+        assert exc_info.value.finish_reason == "content_filter"
 
     @pytest.mark.asyncio
     async def test_refusal_finish_reason_raises_specific_error(self, adapter, provider):

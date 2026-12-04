@@ -43,6 +43,7 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
+    choice_finish_reason,
     raise_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.base_adapter import (
@@ -597,6 +598,7 @@ class LiteLlmAdapter(BaseAdapter):
             intermediate_outputs=intermediate_outputs,
             output_logprobs=logprobs,
             trace=trace,
+            finish_reason=choice_finish_reason(final_choice),
         )
 
         return output, usage
