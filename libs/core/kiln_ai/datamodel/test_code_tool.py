@@ -7,11 +7,8 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from kiln_ai.datamodel.code_tool import (
-    MAX_CODE_TOOL_BYTES,
-    TOOL_CODE_FILENAME,
-    CodeTool,
-)
+from kiln_ai.datamodel.code_tool import TOOL_CODE_FILENAME, CodeTool
+from kiln_ai.datamodel.code_validation import MAX_CODE_SOURCE_BYTES
 from kiln_ai.datamodel.project import Project
 
 VALID_SCHEMA = {
@@ -72,7 +69,7 @@ class TestCodeValidation:
         ("filler", "count", "expected_bytes"),
         [
             # 1-byte chars, exactly at the cap.
-            ("x", MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX), MAX_CODE_TOOL_BYTES),
+            ("x", MAX_CODE_SOURCE_BYTES - len(_SIZE_PREFIX), MAX_CODE_SOURCE_BYTES),
             # Well above the old 64KB cap.
             ("x", 64 * 1024 + 1, len(_SIZE_PREFIX) + 64 * 1024 + 1),
         ],
@@ -86,21 +83,21 @@ class TestCodeValidation:
         ("filler", "count", "chars_within_cap"),
         [
             # 1-byte chars, one byte over the cap.
-            ("x", MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX) + 1, False),
+            ("x", MAX_CODE_SOURCE_BYTES - len(_SIZE_PREFIX) + 1, False),
             # 3-byte chars: under the cap in characters, over it in bytes.
-            ("\u20ac", (MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX)) // 3 + 1, True),
+            ("\u20ac", (MAX_CODE_SOURCE_BYTES - len(_SIZE_PREFIX)) // 3 + 1, True),
         ],
     )
     def test_code_over_size_cap_rejected(self, filler, count, chars_within_cap):
         code = _SIZE_PREFIX + filler * count
-        assert (len(code) <= MAX_CODE_TOOL_BYTES) == chars_within_cap
-        assert len(code.encode("utf-8")) > MAX_CODE_TOOL_BYTES
+        assert (len(code) <= MAX_CODE_SOURCE_BYTES) == chars_within_cap
+        assert len(code.encode("utf-8")) > MAX_CODE_SOURCE_BYTES
         with pytest.raises(ValidationError, match=r"too large.*Maximum size is 2MB"):
             _make_code_tool(code=code)
 
     def test_size_cap_checked_before_compile(self):
         # Oversize code with a syntax error reports the size, not the syntax.
-        code = "def run(\n# " + "x" * MAX_CODE_TOOL_BYTES
+        code = "def run(\n# " + "x" * MAX_CODE_SOURCE_BYTES
         with pytest.raises(ValidationError, match="too large"):
             _make_code_tool(code=code)
 
@@ -116,7 +113,7 @@ class TestCodeValidation:
         def exhausted(*args, **kwargs):
             raise error()
 
-        with patch("kiln_ai.datamodel.code_tool.compile", exhausted, create=True):
+        with patch("kiln_ai.datamodel.code_validation.compile", exhausted, create=True):
             with pytest.raises(ValidationError, match="too deeply nested"):
                 _make_code_tool(code=SYNC_RUN)
 
@@ -421,7 +418,7 @@ class TestFileStorage:
     def test_oversize_tool_py_fails_load(self, saved_project):
         ct = _save_tool(saved_project)
         (ct.path.parent / TOOL_CODE_FILENAME).write_text(
-            _SIZE_PREFIX + "x" * MAX_CODE_TOOL_BYTES, encoding="utf-8"
+            _SIZE_PREFIX + "x" * MAX_CODE_SOURCE_BYTES, encoding="utf-8"
         )
 
         with pytest.raises(ValidationError, match="too large"):
