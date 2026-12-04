@@ -59,6 +59,7 @@ class ModelFamily(str, Enum):
     kt = "kt"
     radixark = "radixark"
     upstage = "upstage"
+    amazon = "amazon"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -324,6 +325,7 @@ class ModelName(str, Enum):
     kimi_k2_thinking = "kimi_k2_thinking"
     kimi_k2_5 = "kimi_k2_5"
     kimi_dev_72b = "kimi_dev_72b"
+    glm_5_4 = "glm_5_4"
     glm_5_3 = "glm_5_3"
     glm_5_3_fast = "glm_5_3_fast"
     glm_5_3_prime = "glm_5_3_prime"
@@ -399,6 +401,7 @@ class ModelName(str, Enum):
     midm_k_3_0_pro = "midm_k_3_0_pro"
     daisyrose_27b = "daisyrose_27b"
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
+    amazon_ergo_1_0 = "amazon_ergo_1_0"
 
 
 class ModelParserID(str, Enum):
@@ -11299,20 +11302,58 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # GLM 5.4
+    KilnModel(
+        family=ModelFamily.glm,
+        name=ModelName.glm_5_4,
+        friendly_name="GLM 5.4",
+        agent_notes=(
+            "Description: Z.ai's flagship in the GLM 5.4 generation, and its first flagship with native image and video input.\n"
+            "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3 < 5.4. Replaced GLM 5.3 at the base level."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="z-ai/glm-5.4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+            ),
+        ],
+    ),
     # GLM 5.3
     KilnModel(
         family=ModelFamily.glm,
         name=ModelName.glm_5_3,
         friendly_name="GLM 5.3",
         featured_rank=7,
-        editorial_notes="Z.ai's newest flagship, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
+        editorial_notes="Z.ai's flagship in the GLM 5.3 generation, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
         agent_notes=(
             "Description: Zhipu AI's open-weight flagship in the GLM 5.3 generation.\n"
             "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3. Within 5.3: Flash < FlashX < base < Prime. Replaced GLM 5.2.\n"
+            "Superseded by: GLM 5.4, the base-level model of the next GLM generation, which adds image and video input.\n"
             "Same weights: GLM 5.3 Fast is a faster hosted version.\n"
             "Strengths: Strong at coding and agentic tasks with hybrid reasoning."
         ),
-        tags=["current", "top_open"],
+        tags=["top_open"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -11367,6 +11408,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of GLM 5.3.\n"
             "Lineup: Within GLM 5.3: Flash < FlashX < base < Prime. Fast is a throughput variant of the base.\n"
+            "Superseded by: GLM 5.4, which replaced the standard GLM 5.3.\n"
             "Same weights: GLM 5.3 is the standard version; GLM 5.3 Fast is a faster hosted version.\n"
             "Useful for: Not the fastest model overall, but the faster way to run GLM 5.3."
         ),
@@ -14358,6 +14400,34 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=SOLAR_MINI_4_5_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openrouter_reasoning_object=True,
+            ),
+        ],
+    ),
+    # Amazon Ergo 1.0
+    KilnModel(
+        family=ModelFamily.amazon,
+        name=ModelName.amazon_ergo_1_0,
+        friendly_name="Amazon Ergo 1.0",
+        agent_notes=(
+            "Description: Amazon's open-weight agentic reasoning model for enterprise agents and software development, a mixture-of-experts model with 1.1T total and 55B active parameters.\n"
+            "Lineup: The first Ergo model. Kiln does not list Amazon's Nova models."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="amazon/ergo-1.0",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="Amazon-FMR/Ergo",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),
