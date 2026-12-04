@@ -5,4 +5,4 @@ the entry point and the composition root; `orchestrator.py` is the wave loop
 everything else hangs off.
 """
 
-__version__ = "1.2.2"
+__version__ = "1.3.1"

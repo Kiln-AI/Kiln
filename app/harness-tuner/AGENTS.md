@@ -67,9 +67,8 @@ it can never be mistaken for a resource on a real server.
 
 **Keep target-specific results out of the canonical skills.** Record a run's findings in its report. Use the repository-level knowledge-maintenance skill for the Kiln skill and optimization knowledge. Write short sentences in the general knowledge.
 
-**Run the checks before you call anything done.** CI runs the same three on
-every pull request (`.github/workflows/build_and_test.yml`). Its `package` job also builds
-the package and tests the installed wheel
+**Run the checks before you call anything done.** CI runs these checks on every pull request. The `harness_tuner` job in
+`.github/workflows/build_and_test.yml` also builds the package and tests the installed wheel
 (`tests/packaging/smoke_installed_wheel.py`). Run that one too when you change
 packaging, paths or start-up: `CONTRIBUTING.md` has the commands.
 

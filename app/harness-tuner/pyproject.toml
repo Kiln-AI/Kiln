@@ -10,7 +10,7 @@ dependencies = [
     "httpx>=0.27",
     "kiln-ai",
     "kiln-mcp-server==1.2.1",
-    "kiln-server==1.2.1",
+    "kiln-server==1.3.0",
     # mcp 2.0 renamed mcp.server.fastmcp -> mcp.server.mcpserver (FastMCP ->
     # MCPServer) and dropped mcp.client.streamable_http.streamablehttp_client,
     # which kiln-ai still imports. kiln-ai only asks for mcp>=1.10.1, so the
