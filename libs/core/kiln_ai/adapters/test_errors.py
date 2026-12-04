@@ -8,6 +8,7 @@ import pytest
 
 from kiln_ai.adapters.errors import (
     REASONING_SUMMARY_VERIFICATION_ERROR_MESSAGE,
+    EmptyModelResponseError,
     ErrorWithTrace,
     FailureFacts,
     KilnRunError,
@@ -306,6 +307,19 @@ class TestErrorWithTrace:
             FailureFacts("StructuredOutputParseError", None, "length"),
         ),
         (ValueError("plain"), FailureFacts("ValueError", None, None)),
+        (
+            EmptyModelResponseError("empty", finish_reason="length"),
+            FailureFacts("EmptyModelResponseError", None, "length"),
+        ),
+        # litellm invents 500 and 408 for these, though nothing answered.
+        (
+            litellm.APIConnectionError(message="down", model="m", llm_provider="x"),
+            FailureFacts("APIConnectionError", None, None),
+        ),
+        (
+            litellm.Timeout(message="slow", model="m", llm_provider="x"),
+            FailureFacts("Timeout", None, None),
+        ),
     ],
 )
 def test_failure_facts_from_error(error: BaseException, expected: FailureFacts):

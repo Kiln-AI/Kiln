@@ -2430,7 +2430,7 @@
   $: stop_lead = drive_stop ? stop_primary_action(drive_stop) : "rerun"
   $: stop_continue_action = {
     label: `Continue With ${drive_stop?.survivors ?? 0}`,
-    onClick: on_continue_with_survivors,
+    onClick: continue_from_stop,
     is_primary: stop_lead === "continue",
   }
   $: stop_rerun_action = {
@@ -2439,8 +2439,8 @@
     is_primary: stop_lead === "rerun",
   }
 
-  // The drive the stop screen and drop screens describe, and when each of
-  // those screens appeared, for the decision events.
+  // The latest drive's id (null when it stopped before its stream began), and
+  // when each decision screen appeared, for the decision events.
   let last_drive_id: string | null = null
   $: stop_shown = drive_stop ? visibility_clock.mark() : null
   $: grounding_stop_shown = grounding_stop ? visibility_clock.mark() : null
@@ -2455,6 +2455,11 @@
       num_planned: drive_stop.survivors + drive_stop.failed,
       ...visibility_clock.since(stop_shown),
     })
+  }
+
+  function continue_from_stop() {
+    track_stop_action("continue_with_n")
+    on_continue_with_survivors()
   }
 
   function rerun_from_stop() {
@@ -2941,6 +2946,7 @@
         reasons: drop_reason_counts(outcome.drops),
         // Against the approved plan, as the drops screens measure it.
         refine_shown: refine_shown(
+          outcome.grounded.length,
           outcome.drops.length,
           approved_prompts.length,
         ),
@@ -2998,6 +3004,7 @@
     const chosen_turns = drive_turns_per_case
     const approved_prompts = batch_plan.prompts
     generation_loading = true
+    last_drive_id = null
     generation_error = null
     // Clear a previous drive's stop banner up front: authoring can fail
     // before the post-preflight clear, and its error must not render
@@ -3624,6 +3631,7 @@
     }
     const approved_prompts = batch_plan.prompts
     generation_loading = true
+    last_drive_id = null
     generation_error = null
     // Clear a previous run's stop banner up front: authoring can fail
     // before the post-preflight clear, and its error must not render
@@ -4112,7 +4120,6 @@
   // has-data rules apply (Drive hidden; destructive actions confirm with
   // the review-progress clause).
   function on_continue_with_survivors() {
-    track_stop_action("continue_with_n")
     drive_stop = null
     continue_to_review()
   }

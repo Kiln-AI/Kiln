@@ -726,6 +726,7 @@ def test_run_cases_batch_emits_full_sse_event_stream(
         # error triggered it: error_code already names the bad input.
         "error_type": None,
         "role": None,
+        "input_chars": None,
         "http_status": None,
         "finish_reason": None,
     }

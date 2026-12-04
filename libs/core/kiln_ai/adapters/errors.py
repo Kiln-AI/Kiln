@@ -7,6 +7,7 @@ Provides:
   it to the client.
 - `StructuredOutputParseError`: on a structured-output task, the model's
   response wasn't parseable JSON, or parsed to something other than an object.
+- `EmptyModelResponseError`: the model returned no content and no tool calls.
 - `FailureFacts`: the error type, HTTP status and finish reason of a failed
   model call, for logs and analytics.
 - `format_error_message`: maps known exceptions to user-friendly text.
@@ -149,6 +150,21 @@ class StructuredOutputParseError(ValueError):
         self.finish_reason = finish_reason
 
 
+class EmptyModelResponseError(ValueError):
+    """Raised when a model returns an assistant message with no content and no
+    tool calls. `finish_reason` is the provider's finish reason for that call:
+    "length" means the token limit was spent (often all on reasoning) before
+    any content, "content_filter" a refusal.
+
+    Subclasses ValueError so existing handling and retry classification are
+    unchanged.
+    """
+
+    def __init__(self, message: str, finish_reason: str | None = None) -> None:
+        super().__init__(message)
+        self.finish_reason = finish_reason
+
+
 @dataclass(frozen=True)
 class FailureFacts:
     """Enum-like facts about a failed model call, safe to report in analytics
@@ -167,18 +183,20 @@ class FailureFacts:
             error_type=type(error).__name__,
             http_status=_http_status(error),
             finish_reason=error.finish_reason
-            if isinstance(error, StructuredOutputParseError)
+            if isinstance(error, (StructuredOutputParseError, EmptyModelResponseError))
             else None,
         )
 
 
 def _http_status(error: BaseException) -> int | None:
-    seen: set[int] = set()
     current: BaseException | None = error
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
+    while current is not None:
+        # litellm gives these a made-up status (500, 408) though no response
+        # came back, so they report none.
+        if isinstance(current, (litellm.APIConnectionError, litellm.Timeout)):
+            return None
         status = getattr(current, "status_code", None)
-        if isinstance(status, int) and not isinstance(status, bool):
+        if isinstance(status, int):
             return status
         current = current.__cause__
     return None

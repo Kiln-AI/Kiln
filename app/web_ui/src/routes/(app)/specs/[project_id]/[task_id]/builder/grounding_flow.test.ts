@@ -20,6 +20,7 @@ import {
   grounding_outcome,
   grounding_progress,
   grounding_request_cases,
+  GroundingFailedError,
   initial_grounding_state,
   model_choice_key,
   openenv_lookup_key,
@@ -287,6 +288,7 @@ describe("apply_grounding_frame", () => {
             type: "grounding_failed",
             code: "openenv_unreachable",
             message: "No OpenEnv server answered at http://127.0.0.1:8000.",
+            error_type: "OpenEnvTransientError",
           },
           CASES,
           request,
@@ -295,7 +297,10 @@ describe("apply_grounding_frame", () => {
         return e
       }
     })()
-    expect(failed).toBeInstanceOf(KilnError)
+    expect(failed).toBeInstanceOf(GroundingFailedError)
+    expect((failed as GroundingFailedError).error_type).toBe(
+      "OpenEnvTransientError",
+    )
     expect((failed as KilnError).getCode()).toBe("openenv_unreachable")
     expect((failed as KilnError).getMessage()).toBe(
       "No OpenEnv server answered at http://127.0.0.1:8000.",

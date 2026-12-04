@@ -10,6 +10,7 @@ attempt — without affecting other in-flight cases.
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import uuid
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
 from kiln_ai.openenv.session_manager import (
+    OpenEnvError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
     shared_session_manager,
@@ -147,9 +149,13 @@ class CaseFailedEvent:
     # deterministic failures — `error_code` already names those, even the ones an
     # exception triggered.
     error_type: str | None = None
-    # Whose model call raised on the last attempt; None when the failure wasn't
-    # a model call (a bad persona, an episode that couldn't start).
+    # Whose call raised on the last attempt; None when the failure wasn't a
+    # model call (a bad persona, an episode that couldn't start, an OpenEnv
+    # server error inside a turn).
     role: DriveRole | None = None
+    # Characters of the input the failing call was given: the conversation so
+    # far as JSON, plus the new user message for an agent call.
+    input_chars: int | None = None
     # HTTP status of the provider error behind the failure, when it had one.
     http_status: int | None = None
     # The provider's finish reason when the failure was unparseable output.
@@ -244,8 +250,8 @@ async def run_cases_batch(
     # (each attempt banks its spend before its chain is discarded) so the
     # case's completion/failure event can report what was actually billed.
     failed_attempt_spend: dict[int, float] = {}
-    # The role whose call raised in each case's latest attempt.
-    failed_roles: dict[int, DriveRole] = {}
+    # The call that raised in each case's latest attempt.
+    failed_calls: dict[int, _FailedCall] = {}
     openenv_targets = _OpenEnvTargets(
         target_task,
         target_run_config,
@@ -267,7 +273,7 @@ async def run_cases_batch(
             skills=skills,
             task_run_config_id=task_run_config_id,
             failed_attempt_spend=failed_attempt_spend,
-            failed_roles=failed_roles,
+            failed_calls=failed_calls,
             openenv_targets=openenv_targets,
             on_call=on_call,
         )
@@ -285,6 +291,9 @@ async def run_cases_batch(
             code, message, error_type = _failure_details(error)
             root = _failure_root(error)
             facts = FailureFacts.from_error(root) if root is not None else None
+            failed_call = (
+                None if isinstance(root, OpenEnvError) else failed_calls.get(case_index)
+            )
             await queue.put(
                 CaseFailedEvent(
                     case_index=case_index,
@@ -292,7 +301,8 @@ async def run_cases_batch(
                     message=message,
                     total_cost=failed_attempt_spend.get(case_index, 0.0),
                     error_type=error_type,
-                    role=failed_roles.get(case_index),
+                    role=failed_call.role if failed_call else None,
+                    input_chars=failed_call.input_chars if failed_call else None,
                     http_status=facts.http_status if facts else None,
                     finish_reason=facts.finish_reason if facts else None,
                 )
@@ -519,6 +529,18 @@ def _failure_details(error: Exception) -> tuple[str, str, str | None]:
     return "unexpected_error", str(error), error_type
 
 
+@dataclass(frozen=True)
+class _FailedCall:
+    role: DriveRole
+    input_chars: int | None
+
+
+def _conversation_chars(trace: list[ChatCompletionMessageParam] | None) -> int:
+    if not trace:
+        return 0
+    return len(json.dumps(trace, ensure_ascii=False, default=str))
+
+
 def _failure_root(error: Exception) -> BaseException | None:
     """The provider or unexpected exception behind a case's terminal failure.
     Both `_CaseFailure` and `RetryableError` are raised `from` it; None when
@@ -541,7 +563,7 @@ async def _drive_one_case_and_emit(
     skills: SkillsDict,
     task_run_config_id: str | None,
     failed_attempt_spend: dict[int, float],
-    failed_roles: dict[int, DriveRole],
+    failed_calls: dict[int, _FailedCall],
     openenv_targets: _OpenEnvTargets,
     on_call: CallHook | None,
 ) -> None:
@@ -562,11 +584,15 @@ async def _drive_one_case_and_emit(
     # SU spend of THIS attempt, accumulated per turn via the hook —
     # drive_case's own total is lost when it raises mid-case.
     attempt_su_cost = 0.0
-    failed_roles.pop(case_index, None)
+    failed_calls.pop(case_index, None)
+    # Size of the input the next call is given. Calls alternate agent, then
+    # synthetic user: an agent call reads the conversation so far plus the new
+    # message, and the SU call after it reads the agent's returned trace.
+    next_call_chars: int | None = None
 
     def _on_call(*, role: DriveRole, duration_ms: int, failed: bool) -> None:
         if failed:
-            failed_roles[case_index] = role
+            failed_calls[case_index] = _FailedCall(role, next_call_chars)
         if on_call is not None:
             on_call(role=role, duration_ms=duration_ms, failed=failed)
 
@@ -599,6 +625,8 @@ async def _drive_one_case_and_emit(
             prior_trace: list[ChatCompletionMessageParam] | None,
             parent_task_run: TaskRun | None,
         ) -> TaskRun:
+            nonlocal next_call_chars
+            next_call_chars = _conversation_chars(prior_trace) + len(input)
             # Record each turn now: spend banking needs it if the SU reply fails.
             run = await adapter_invoker(
                 input=input,
@@ -607,6 +635,7 @@ async def _drive_one_case_and_emit(
             )
             if run.id is not None:
                 driven_runs[str(run.id)] = run
+            next_call_chars = _conversation_chars(run.trace)
             return run
 
         turns_completed = 0

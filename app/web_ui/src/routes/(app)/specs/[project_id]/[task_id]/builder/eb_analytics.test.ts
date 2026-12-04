@@ -68,6 +68,18 @@ function judged(case_index: number): PipelineFrame {
 }
 
 describe("EbAnalytics", () => {
+  it("never throws when sending fails", () => {
+    const eb = new EbAnalytics(() => {
+      throw new Error("network")
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    expect(() =>
+      eb.capture("eval_v2_builder_opened", { is_multi_turn: false }),
+    ).not.toThrow()
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it("stamps every event with the builder session id", () => {
     const { eb, sent } = analytics()
     eb.capture("eval_v2_builder_opened", { is_multi_turn: true })
@@ -111,14 +123,18 @@ describe("drop_reason_counts", () => {
 
 describe("refine_shown", () => {
   it.each([
-    [0, 10, "none"],
-    [2, 10, "none"],
-    [3, 10, "refine_first"],
-    [5, 10, "refine_only"],
-    [1, 0, "refine_only"],
-  ])("%s of %s dropped → %s", (dropped, planned, expected) => {
-    expect(refine_shown(dropped, planned)).toBe(expected)
-  })
+    [10, 0, 10, "none"],
+    [8, 2, 10, "continue_first"],
+    [7, 3, 10, "refine_first"],
+    [5, 5, 10, "refine_only"],
+    // Nothing fit, though fewer than half dropped (generation lost the rest).
+    [0, 3, 10, "refine_only"],
+  ])(
+    "%s grounded, %s of %s dropped → %s",
+    (grounded, dropped, planned, expected) => {
+      expect(refine_shown(grounded, dropped, planned)).toBe(expected)
+    },
+  )
 })
 
 describe("VisibilityClock", () => {

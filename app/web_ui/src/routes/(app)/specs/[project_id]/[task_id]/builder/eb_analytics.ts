@@ -3,7 +3,7 @@
 // messages, eval descriptions or model output.
 import posthog from "posthog-js"
 import type { TraceClaims } from "./claim_evidence"
-import { drops_action } from "./grounding_flow"
+import { drops_action, stops_after_grounding } from "./grounding_flow"
 
 // ── The pipeline streams' frames (eval_builder_models.py) ─────────────────
 
@@ -18,9 +18,8 @@ export type RoleTiming = {
 }
 
 // Events on the merged review-pipeline streams (multi_turn_pipeline,
-// single_turn_pipeline and judge_traces). All eval_builder frames share the
-// `type` discriminator and the {code, message} error shape. Fields marked
-// optional are absent from older streams.
+// single_turn_pipeline and judge_traces), discriminated by `type`. Optional
+// fields are ones a stream may leave out (judge_traces drives nothing).
 export type PipelineFrame =
   | {
       type: "batch_started"
@@ -95,7 +94,13 @@ export type BuilderStepName =
 
 export type FailureRole = PipelineRole | "grounding" | "other"
 export type InputSizeBucket = "<32k" | "32-128k" | "128-512k" | ">512k"
-export type RefineShown = "refine_first" | "refine_only" | "none"
+// The drops screen the user is shown: none, Continue leading with Refine Plan
+// beside it, Refine Plan leading, or Refine Plan only.
+export type RefineShown =
+  | "none"
+  | "continue_first"
+  | "refine_first"
+  | "refine_only"
 export type DriveOutcome = "completed" | "aborted" | "failed"
 export type DropsChoice = "refine_plan" | "continue" | "back_to_plan"
 export type DropsScreen = "grounding_stop" | "review_start"
@@ -263,8 +268,13 @@ export class EbAnalytics {
     this.session_id = new_id()
   }
 
+  // Never throws: analytics must not stop the button or flow that sends it.
   capture<E extends EbEventName>(event: E, props: EbEventProps[E]): void {
-    this.send(event, { ...props, builder_session_id: this.session_id })
+    try {
+      this.send(event, { ...props, builder_session_id: this.session_id })
+    } catch (e) {
+      console.error(`Couldn't send ${event}`, e)
+    }
   }
 }
 
@@ -304,11 +314,16 @@ export function drop_reason_counts(
   return counts
 }
 
-// Which refine prompt the user sees for this many drops (drops_action's rule).
-export function refine_shown(dropped: number, planned: number): RefineShown {
+// Which drops screen grounding leads to, by the rules the screens follow:
+// a grounding that stops the build shows Refine Plan only.
+export function refine_shown(
+  grounded: number,
+  dropped: number,
+  planned: number,
+): RefineShown {
   if (dropped === 0) return "none"
-  const action = drops_action(dropped, planned)
-  return action === "continue_first" ? "none" : action
+  if (stops_after_grounding(grounded, dropped, planned)) return "refine_only"
+  return drops_action(dropped, planned)
 }
 
 // ── Visible time ──────────────────────────────────────────────────────────

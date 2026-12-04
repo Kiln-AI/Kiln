@@ -622,3 +622,46 @@ async def test_drive_case_on_call_marks_the_call_that_raised(
 
     assert log.calls[-1] == (failing_role, True)
     assert all(not failed for _role, failed in log.calls[:-1])
+
+
+@pytest.mark.asyncio
+async def test_drive_case_a_raising_hook_never_changes_the_drive() -> None:
+    def broken_hook(*, role: str, duration_ms: int, failed: bool) -> None:
+        raise RuntimeError("analytics bug")
+
+    result = await drive_case(
+        seed_prompt="hi there",
+        target_invoker=_FakeInvoker(assistant_replies=["a1", "a2"]),
+        su_driver=_su_driver_with_replies(["u2"]),
+        turns=2,
+        on_call=broken_hook,
+    )
+    assert len(result.chain) == 2
+
+
+@pytest.mark.asyncio
+async def test_drive_case_does_not_report_a_cancelled_call() -> None:
+    import asyncio
+
+    log = _CallLog()
+    started = asyncio.Event()
+
+    async def hanging_invoker(**_kwargs: Any) -> TaskRun:
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    task = asyncio.create_task(
+        drive_case(
+            seed_prompt="hi there",
+            target_invoker=hanging_invoker,
+            su_driver=_su_driver_with_replies([]),
+            turns=1,
+            on_call=log,
+        )
+    )
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert log.calls == []

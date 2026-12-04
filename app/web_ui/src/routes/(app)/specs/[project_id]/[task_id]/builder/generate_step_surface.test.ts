@@ -1225,7 +1225,7 @@ describe("the stopped-drive screen", () => {
     const actions = normalize(stop_actions)
     expect(actions).toContain(
       "label: `Continue With ${drive_stop?.survivors ?? 0}`, " +
-        'onClick: on_continue_with_survivors, is_primary: stop_lead === "continue",',
+        'onClick: continue_from_stop, is_primary: stop_lead === "continue",',
     )
     expect(actions).toContain(
       'label: "Re-run Batch", onClick: rerun_from_stop, ' +
@@ -1642,5 +1642,54 @@ describe("Generation Settings summary", () => {
         "drive_settings_customizing = true drive_settings_error = new KilnError(",
       ),
     ).toBe(true)
+  })
+})
+
+describe("eval builder analytics wiring", () => {
+  const page = normalize(page_source)
+
+  it("feeds every pipeline frame of both drives to their tracker", () => {
+    expect(page.split("drive_tracker.on_frame(event)").length - 1).toBe(2)
+    for (const arm of ["Multi-turn", "Single-turn"]) {
+      expect(page).toContain(
+        `e instanceof Error ? e.message : "${arm} generation failed." } finally { generation_loading = false drive_tracker?.finish({ errored: drive_errored || generation_error !== null, user_cancelled: drive_cancelled, }) }`,
+      )
+    }
+    // A drive that stops before its stream starts leaves no stale id behind.
+    expect(
+      page.split("generation_loading = true last_drive_id = null").length - 1,
+    ).toBe(2)
+  })
+
+  it("records the stop screen's two choices, and only there", () => {
+    expect(normalize(function_body("function continue_from_stop("))).toContain(
+      'track_stop_action("continue_with_n") on_continue_with_survivors()',
+    )
+    expect(normalize(function_body("function rerun_from_stop("))).toContain(
+      'track_stop_action("rerun_batch")',
+    )
+    expect(
+      normalize(function_body("function on_continue_with_survivors(")),
+    ).not.toContain("track_stop_action")
+  })
+
+  it("records each drops screen choice", () => {
+    expect(contains("on_back_to_plan={back_to_plan_from_grounding_stop}")).toBe(
+      true,
+    )
+    const back = normalize(
+      function_body("function back_to_plan_from_grounding_stop("),
+    )
+    expect(back).toContain('"grounding_stop", "back_to_plan"')
+    expect(back).toContain("grounding_stop = null")
+    expect(
+      normalize(function_body("function refine_plan_from_grounding_stop(")),
+    ).toContain('"grounding_stop", "refine_plan"')
+    expect(normalize(function_body("function start_review("))).toContain(
+      '"review_start", "continue"',
+    )
+    expect(
+      normalize(function_body("function refine_plan_from_notice(")),
+    ).toContain('"review_start", "refine_plan"')
   })
 })

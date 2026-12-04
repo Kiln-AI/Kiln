@@ -66,11 +66,13 @@ from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.openenv.episode_scope import EpisodeScope, openenv_episode_scope
 from kiln_ai.openenv.session_manager import (
+    OpenEnvError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
     shared_session_manager,
 )
 from kiln_ai.synthetic_user.case import SyntheticUserCase as RunnerCase
+from kiln_ai.synthetic_user.drive_loop import DriveRole
 from kiln_ai.synthetic_user.runner import (
     NUM_CASES_MAX,
     BatchStartedEvent,
@@ -668,6 +670,9 @@ class JudgeStreamBase:
         them per opened trace via build_claims."""
         async with self._review_sem:
             input_chars: int | None = None
+            # Set when the judge's own model call raised, as opposed to the
+            # steps around it.
+            judge_call_failed = False
             try:
                 raw_input, raw_output, judge_trace = self._judge_view(case_index, trace)
                 input_chars = _judge_input_chars(raw_input, raw_output, judge_trace)
@@ -683,6 +688,9 @@ class JudgeStreamBase:
                         judge_guidance=judge_guidance,
                         openenv_episode=openenv_episode,
                     )
+                except Exception:
+                    judge_call_failed = True
+                    raise
                 finally:
                     self._timings.record("judge", _elapsed_ms(judge_started))
                 # Frame construction/serialization is inside the try: a
@@ -721,7 +729,7 @@ class JudgeStreamBase:
                     "judge_failed",
                     f"{type(root).__name__}: {root}",
                     facts.error_type,
-                    role="judge",
+                    role="judge" if judge_call_failed else None,
                     http_status=facts.http_status,
                     finish_reason=facts.finish_reason,
                     input_chars=input_chars,
@@ -778,7 +786,9 @@ class JudgeStreamBase:
         `key=value` fields, so the local log alone says whose call failed and
         why.
         """
-        logger.exception(
+        # No traceback: it would repeat the message (for unparseable output, the
+        # model's whole response), and the runner already logged the error.
+        logger.error(
             "%s: %s failed for case %d, role=%s, model=%s, error_type=%s, "
             "http_status=%s, finish_reason=%s, input_chars=%s, message=%s",
             self._stream_name,
@@ -876,11 +886,7 @@ class MultiTurnPipelineRun(JudgeStreamBase):
         return super()._model_for_role(role)
 
     def _record_drive_call(
-        self,
-        *,
-        role: Literal["agent", "synthetic_user"],
-        duration_ms: int,
-        failed: bool,
+        self, *, role: DriveRole, duration_ms: int, failed: bool
     ) -> None:
         self._timings.record(role, duration_ms)
 
@@ -966,7 +972,7 @@ class MultiTurnPipelineRun(JudgeStreamBase):
             elif isinstance(event, CaseFailedEvent):
                 # A dead case still billed for every attempt it made.
                 self._total_cost += event.total_cost
-                last_trace = self._latest_trace.pop(event.case_index, None)
+                self._latest_trace.pop(event.case_index, None)
                 await self._fail_case(
                     event.case_index,
                     "drive",
@@ -976,7 +982,7 @@ class MultiTurnPipelineRun(JudgeStreamBase):
                     role=event.role,
                     http_status=event.http_status,
                     finish_reason=event.finish_reason,
-                    input_chars=_json_chars(last_trace) if last_trace else None,
+                    input_chars=event.input_chars,
                 )
             # The runner's BatchCompletedEvent is not forwarded: the
             # pipeline's own batch_completed fires after reviews drain.
@@ -1051,6 +1057,7 @@ class JudgeTracesRun(JudgeStreamBase):
                 # No drive, no new batch: the runs keep their original tags.
                 batch_tag="",
                 total_cases=len(self._leaf_run_ids),
+                review_concurrency=REVIEW_CONCURRENCY,
             )
         )
         # Bulk load: one pass over the run corpus instead of a per-id scan.
@@ -1202,11 +1209,8 @@ def _run_config_model(run_config: KilnAgentRunConfigProperties) -> str:
     return _model_label(run_config.model_provider_name, run_config.model_name)
 
 
-def _model_label(provider: ModelProviderName | str, model_name: str) -> str:
-    provider_id = (
-        provider.value if isinstance(provider, ModelProviderName) else provider
-    )
-    return f"{provider_id}/{model_name}"
+def _model_label(provider: ModelProviderName, model_name: str) -> str:
+    return f"{provider.value}/{model_name}"
 
 
 def _run_cost(run: TaskRun) -> float:
@@ -1381,7 +1385,7 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                     role="agent" if case_index in agent_failed else None,
                     http_status=facts.http_status if facts else None,
                     finish_reason=facts.finish_reason if facts else None,
-                    input_chars=len(input_text),
+                    input_chars=len(input_text) if case_index in agent_failed else None,
                 )
 
         async def _run_job(job: tuple[int, str]) -> bool:
@@ -1471,8 +1475,11 @@ class SingleTurnPipelineRun(JudgeStreamBase):
                         run = await adapter.invoke(
                             input=parsed_input, input_source=self._input_source()
                         )
-                    except Exception:
-                        self._agent_failed.add(case_index)
+                    except Exception as e:
+                        # An OpenEnv server error surfaces from the agent's
+                        # tool calls but isn't the agent's model failing.
+                        if not isinstance(unwrap_kiln_run_error(e), OpenEnvError):
+                            self._agent_failed.add(case_index)
                         raise
                     finally:
                         self._timings.record("agent", _elapsed_ms(run_started))

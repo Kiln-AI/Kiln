@@ -1214,6 +1214,7 @@ def _fake_run_cases_batch(*, fail_case: int | None = None):
                     error_type="RateLimitError",
                     role="synthetic_user",
                     http_status=429,
+                    input_chars=1234,
                 )
                 failed += 1
                 continue
@@ -1490,10 +1491,8 @@ class TestMultiTurnPipeline:
                 "role": "synthetic_user",
                 "http_status": 429,
                 "finish_reason": None,
-                # The conversation the failing call was given.
-                "input_chars": len(
-                    json.dumps(_real_trace(0), ensure_ascii=False, default=str)
-                ),
+                # Passed through from the runner, which measured the call.
+                "input_chars": 1234,
             }
         ]
         judged = _events_of(events, "case_judged")
@@ -2112,7 +2111,7 @@ class TestJudgeTraces:
             "batch_tag": "",
             "total_cases": 2,
             "drive_concurrency": None,
-            "review_concurrency": None,
+            "review_concurrency": REVIEW_CONCURRENCY,
         }
         assert _events_of(events, "turn_completed") == []
         assert _events_of(events, "case_driven") == []
@@ -2411,7 +2410,7 @@ class TestJudgeTracesSingleTurn:
             "batch_tag": "",
             "total_cases": 2,
             "drive_concurrency": None,
-            "review_concurrency": None,
+            "review_concurrency": REVIEW_CONCURRENCY,
         }
         judged = _events_of(events, "case_judged")
         assert len(judged) == 2
@@ -3136,6 +3135,8 @@ class TestSingleTurnPipeline:
         assert failed[0]["code"] == "invalid_input"
         # The parse failure precedes any model call — nothing was invoked.
         assert single_turn_seams["invocations"] == []
+        assert failed[0]["role"] is None
+        assert failed[0]["input_chars"] is None
 
     def test_missing_output_fails_case_and_writes_nothing(
         self, client, single_turn_request, single_turn_seams
@@ -3150,8 +3151,10 @@ class TestSingleTurnPipeline:
         failed = _events_of(events, "case_failed")
         assert len(failed) == 1
         assert failed[0]["code"] == "missing_output"
-        # No exception underlies an empty output — nothing to name.
+        # No exception underlies an empty output — nothing to name, and the
+        # agent's call succeeded.
         assert failed[0]["error_type"] is None
+        assert failed[0]["role"] is None
         bad_run.save_to_file.assert_not_called()
         bad_run.delete.assert_not_called()
         # Cost honesty: the discarded run's spend was real — banked into the

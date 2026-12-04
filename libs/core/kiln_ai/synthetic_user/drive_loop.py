@@ -11,6 +11,7 @@ Nothing here touches disk. `target_invoker(...)` returns in-memory TaskRuns
 that carry `trace` and `cumulative_usage`. The SU side produces no TaskRuns.
 """
 
+import logging
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
@@ -65,10 +66,15 @@ DriveRole = Literal["agent", "synthetic_user"]
 synthetic user driving it."""
 
 
+logger = logging.getLogger(__name__)
+
+
 class CallHook(Protocol):
-    """Optional callback invoked once per model call the drive makes, after it
-    returns or raises. `duration_ms` is wall-clock time for the call; `failed`
-    is True when the call raised (the exception still propagates)."""
+    """Optional callback invoked once per call the drive makes, after it returns
+    or raises. An agent call is one whole target turn, its tool calls included.
+    `duration_ms` is wall-clock time for the call; `failed` is True when the
+    call raised (the exception still propagates). A cancelled call isn't
+    reported, and an exception the hook raises is logged, never propagated."""
 
     def __call__(self, *, role: DriveRole, duration_ms: int, failed: bool) -> None: ...
 
@@ -82,17 +88,26 @@ async def _timed_call(
     if on_call is None:
         return await call
     start = time.monotonic()
-    failed = True
     try:
         result = await call
-        failed = False
-        return result
-    finally:
+    except Exception:
+        _report_call(on_call, role, start, failed=True)
+        raise
+    _report_call(on_call, role, start, failed=False)
+    return result
+
+
+def _report_call(
+    on_call: CallHook, role: DriveRole, start: float, *, failed: bool
+) -> None:
+    try:
         on_call(
             role=role,
             duration_ms=int((time.monotonic() - start) * 1000),
             failed=failed,
         )
+    except Exception:
+        logger.exception("drive_case: the on_call hook raised; ignoring it")
 
 
 @dataclass(frozen=True)

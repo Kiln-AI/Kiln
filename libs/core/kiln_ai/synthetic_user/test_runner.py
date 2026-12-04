@@ -9,6 +9,7 @@ ordering / per-case bookkeeping.
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 from typing import Any
@@ -30,6 +31,7 @@ from kiln_ai.datamodel.task_run import TaskRun
 from kiln_ai.datamodel.tool_id import build_openenv_tool_id
 from kiln_ai.datamodel.usage import Usage
 from kiln_ai.openenv.session_manager import (
+    OpenEnvRejectedError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
 )
@@ -715,7 +717,75 @@ async def test_su_failure_names_the_synthetic_user_and_times_every_call(
     failed = next(e for e in events if isinstance(e, CaseFailedEvent))
     assert failed.role == "synthetic_user"
     assert failed.error_type == "ValueError"
+    # The SU was given the agent's returned conversation.
+    assert failed.input_chars == len(json.dumps(_fake_run("r0").trace))
     assert calls == [("agent", False), ("synthetic_user", True)]
+
+
+@pytest.mark.asyncio
+async def test_failed_role_and_size_describe_the_last_attempt(
+    fake_task: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first attempt dies on a retryable SU error; the second on the
+    agent's first call. The event describes the second attempt only."""
+    monkeypatch.setattr(runner_mod, "DRIVE_RETRY_DELAY_SECONDS", 0)
+
+    def _ctor(info, config, grounded=False):
+        instance = Mock(spec=SyntheticUserDriver)
+        instance.respond = AsyncMock(
+            side_effect=litellm.RateLimitError(
+                message="slow down", model="m", llm_provider="openrouter"
+            )
+        )
+        return instance
+
+    _patch_su_driver_factory(monkeypatch, _ctor)
+    _patch_adapter_for_task(
+        monkeypatch,
+        [
+            _fake_run("r0"),
+            litellm.BadRequestError(message="bad", model="m", llm_provider="x"),
+        ],
+    )
+
+    events = await _collect(
+        run_cases_batch(
+            cases=[_case()],
+            target_task=fake_task,
+            target_run_config=_target_run_config(),
+            su_driver_config=_su_driver_config(),
+            turns=2,
+        )
+    )
+
+    failed = next(e for e in events if isinstance(e, CaseFailedEvent))
+    assert failed.role == "agent"
+    assert failed.http_status == 400
+    # The opening message alone: no conversation before the first call.
+    assert failed.input_chars == len("seed-0")
+
+
+@pytest.mark.asyncio
+async def test_an_openenv_error_inside_a_turn_has_no_role(
+    fake_task: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_adapter_for_task(monkeypatch, OpenEnvRejectedError("server said no"))
+    _patch_su_driver(monkeypatch, replies_per_case=["x"])
+
+    events = await _collect(
+        run_cases_batch(
+            cases=[_case()],
+            target_task=fake_task,
+            target_run_config=_target_run_config(),
+            su_driver_config=_su_driver_config(),
+            turns=1,
+        )
+    )
+
+    failed = next(e for e in events if isinstance(e, CaseFailedEvent))
+    assert failed.error_type == "OpenEnvRejectedError"
+    assert failed.role is None
+    assert failed.input_chars is None
 
 
 @pytest.mark.asyncio
@@ -1274,7 +1344,7 @@ async def test_cancelled_case_writes_nothing_and_reraises(
             skills={},
             task_run_config_id=None,
             failed_attempt_spend={},
-            failed_roles={},
+            failed_calls={},
             openenv_targets=runner_mod._OpenEnvTargets(
                 fake_task, _target_run_config(), Mock()
             ),

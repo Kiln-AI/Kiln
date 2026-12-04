@@ -16,6 +16,7 @@ from litellm.types.utils import (
 )
 from litellm.types.utils import Message as LiteLLMMessage
 
+from kiln_ai.adapters.errors import EmptyModelResponseError
 from kiln_ai.adapters.ml_model_list import (
     KilnModelProvider,
     ModelName,
@@ -3946,6 +3947,8 @@ class TestEmptyResponseErrors:
         # It must NOT be the generic message.
         assert "no content or tool calls" not in str(exc_info.value)
         assert "finish_reason='content_filter'" in str(exc_info.value)
+        assert isinstance(exc_info.value, EmptyModelResponseError)
+        assert exc_info.value.finish_reason == "content_filter"
 
     @pytest.mark.asyncio
     async def test_refusal_finish_reason_raises_specific_error(self, adapter, provider):
