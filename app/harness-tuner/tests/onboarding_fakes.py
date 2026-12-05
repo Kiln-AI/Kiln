@@ -13,11 +13,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from kiln_harness_tuner.analysis import KilnApi
+from kiln_harness_tuner import __version__
 from kiln_harness_tuner.cli import build_parser
 from kiln_harness_tuner.kiln import KilnAPIError
 from kiln_harness_tuner.onboarding.errors import GoBack, OnboardingStopped
-from kiln_harness_tuner.onboarding.flow import KilnRunner
+from kiln_harness_tuner.onboarding.flow import KilnRunner, OnboardingKiln
 from kiln_harness_tuner.onboarding.terminal import (
     WHAT_NEXT,
     Action,
@@ -257,6 +257,7 @@ class RouteKiln:
     is a 404, as Kiln answers one. Every call is recorded in `calls`."""
 
     def __init__(self, routes: dict[tuple[str, str], Any]):
+        self.version: str | None = __version__
         self.routes = dict(routes)
         self.calls: list[KilnCall] = []
 
@@ -284,6 +285,9 @@ class RouteKiln:
             raise answer
         return answer
 
+    async def desktop_version(self) -> str | None:
+        return self.version
+
     def paths(self) -> list[str]:
         return [call.path for call in self.calls]
 
@@ -299,7 +303,7 @@ def responses(*answers: Any) -> Callable[[Any, Any], Any]:
 
 
 def runner_for(kiln: RouteKiln) -> KilnRunner:
-    def run(fn: Callable[[KilnApi], Awaitable[T]], /) -> T:
+    def run(fn: Callable[[OnboardingKiln], Awaitable[T]], /) -> T:
         async def on_the_fake() -> T:
             return await fn(kiln)
 

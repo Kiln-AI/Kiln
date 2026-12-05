@@ -26,6 +26,7 @@ from onboarding_fakes import (
 )
 from textual.widgets import Static
 
+from kiln_harness_tuner import __version__
 from kiln_harness_tuner.cli import build_parser, load_model_policy
 from kiln_harness_tuner.onboarding import demo
 from kiln_harness_tuner.onboarding.demo import IMPORT_PATH
@@ -38,7 +39,7 @@ from kiln_harness_tuner.tui.widgets import BusyLine, TitleBar
 EVERY_FLAG = ["--project-id", PROJECT_ID, "--task-id", TASK_ID]
 EVERY_FLAG += ["--project-path", FOLDER]
 PASSED = [
-    "✓ Kiln      running at http://localhost:8757",
+    f"✓ Kiln      {__version__} at http://localhost:8757",
     "✓ Project   Forum Moderation (424242975950)",
     "✓ Task      Moderate posts (424242783061)",
     "✓ Ready     1 run config · 1 eval the tuner can measure",

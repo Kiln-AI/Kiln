@@ -1,6 +1,7 @@
 """Kiln liveness, through the check and the guided and unattended startup flows."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -25,7 +26,7 @@ from onboarding_fakes import (
 
 from kiln_harness_tuner import __version__
 from kiln_harness_tuner.cli import build_parser, load_model_policy
-from kiln_harness_tuner.kiln import KilnAPIError, KilnTransportError
+from kiln_harness_tuner.kiln import KilnAPIError, KilnClient, KilnTransportError
 from kiln_harness_tuner.onboarding.errors import OnboardingError, OnboardingStopped
 from kiln_harness_tuner.onboarding.flow import kiln_runner, prepare_start
 from kiln_harness_tuner.onboarding.kiln_check import (
@@ -97,11 +98,48 @@ def test_a_running_kiln_passes_with_its_step_line():
             " prompt, model, tools, skills and settings around it.",
         )
     ]
-    assert terminal.steps[0] == ("ok", "Kiln", "running at http://localhost:8757")
+    assert terminal.steps[0] == ("ok", "Kiln", f"{__version__} at {HOST}")
     assert terminal.busy_texts[0] == "Checking Kiln at http://localhost:8757…"
     assert terminal.blocks == [] and terminal.err == []
     assert terminal.questions == [ADVANCED_PROMPT, START_PROMPT]
     assert check_paths(kiln) == ["/ping"]
+
+
+def test_unattended_start_stops_before_project_selection_if_mcp_is_unavailable():
+    kiln = make_kiln()
+    kiln.version = None
+    terminal = ScriptedTerminal(interactive=False)
+    with pytest.raises(
+        OnboardingError, match="Kiln Desktop release through MCP"
+    ) as error:
+        start(kiln, terminal)
+    assert f"{HOST}/mcp/tuner_review" in str(error.value)
+    assert f"Start Kiln Desktop {__version__}" in str(error.value)
+    assert kiln.paths() == ["/ping"]
+    assert terminal.steps == []
+
+
+@pytest.mark.parametrize(
+    "reported, expected_title",
+    [
+        (None, "Could not verify the Kiln Desktop release through MCP"),
+        ("0.0.1", "The Kiln Desktop release does not match the tuner"),
+    ],
+)
+def test_interactive_start_retries_the_handshake(reported, expected_title):
+    kiln = make_kiln()
+    kiln.version = reported
+
+    def switch_desktop_and_retry():
+        assert kiln.paths() == ["/ping"]
+        kiln.version = __version__
+        return "r"
+
+    terminal = ScriptedTerminal([switch_desktop_and_retry])
+    start(kiln, terminal)
+    assert [title for title, _ in terminal.blocks] == [expected_title]
+    assert terminal.problem_menus == [("r", "x")]
+    assert terminal.steps[0] == ("ok", "Kiln", f"{__version__} at {HOST}")
 
 
 def test_kiln_not_running_check_again_succeeds():
@@ -206,7 +244,7 @@ def test_with_no_terminal_the_start_is_plain(capsys):
         runner=runner_for(make_kiln()),
     )
     captured = capsys.readouterr()
-    assert captured.out.splitlines()[0] == "Kiln      running at http://localhost:8757"
+    assert captured.out.splitlines()[0] == f"Kiln      {__version__} at {HOST}"
     assert captured.err == ""
 
 
@@ -254,3 +292,147 @@ def test_kiln_runner_runs_on_a_fresh_client_for_the_host():
         assert run(ping) == "pong"
         assert run(ping) == "pong"
     assert route.call_count == 2
+
+
+def mcp_response(message, name="kiln", version="1.4.0-beta"):
+    if message["method"] == "initialize":
+        result = {
+            "protocolVersion": message["params"]["protocolVersion"],
+            "capabilities": {},
+            "serverInfo": {"name": name, "version": version},
+        }
+    else:
+        assert message["method"] == "ping"
+        result = {}
+    response = {"jsonrpc": "2.0", "id": message["id"], "result": result}
+    return httpx.Response(
+        200,
+        headers={"Content-Type": "text/event-stream"},
+        text=f"event: message\ndata: {json.dumps(response, ensure_ascii=False)}\n\n",
+    )
+
+
+@pytest.mark.parametrize(
+    "name,version,expected",
+    [
+        ("kiln", "1.4.0", "1.4.0"),
+        ("kiln", "1.4.0-beta", "1.4.0-beta"),
+        ("kiln", "", None),
+        ("kiln", " Unknown ", None),
+        ("kiln", "development", None),
+        ("kiln", "1.3.1\nextra line", None),
+        ("other", "1.4.0", None),
+    ],
+)
+async def test_desktop_version_from_mcp(name, version, expected):
+    def handshake(request):
+        message = json.loads(request.content)
+        if message["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        return mcp_response(message, name, version)
+
+    async with KilnClient("http://kiln.test:9123") as kiln:
+        with respx.mock:
+            respx.post("http://kiln.test:9123/mcp/tuner_review").mock(
+                side_effect=handshake
+            )
+            assert await kiln.desktop_version() == expected
+
+
+@pytest.mark.parametrize(
+    "notification_status,ping_status,expected",
+    [
+        (202, 200, "1.4.0-beta"),
+        (403, 200, None),
+        (202, 503, None),
+    ],
+)
+async def test_desktop_version_requires_a_working_session(
+    notification_status, ping_status, expected
+):
+    notification_started = asyncio.Event()
+    finish_notification = asyncio.Event()
+    methods = []
+
+    async def handshake(request):
+        message = json.loads(request.content)
+        method = message["method"]
+        methods.append(method)
+        if method == "notifications/initialized":
+            notification_started.set()
+            await finish_notification.wait()
+            return httpx.Response(notification_status)
+        if method == "ping" and ping_status != 200:
+            return httpx.Response(ping_status)
+        return mcp_response(message)
+
+    async with KilnClient(
+        HOST, client=httpx.AsyncClient(transport=httpx.MockTransport(handshake))
+    ) as kiln:
+        async with asyncio.timeout(2):
+            probe = asyncio.create_task(kiln.desktop_version())
+            await notification_started.wait()
+            finish_notification.set()
+            assert await probe == expected
+    assert methods == (
+        ["initialize", "notifications/initialized", "ping"]
+        if notification_status == 202
+        else ["initialize", "notifications/initialized"]
+    )
+
+
+@pytest.mark.parametrize(
+    "cancel", [False, True], ids=["deadline", "caller-cancellation"]
+)
+async def test_desktop_version_bounds_a_stalled_handshake(monkeypatch, cancel):
+    monkeypatch.setattr("kiln_harness_tuner.kiln.MCP_PROBE_TIMEOUT_SECS", 0.1)
+    ping_started = asyncio.Event()
+    stall = asyncio.Event()
+    http_methods = []
+
+    async def handshake(request):
+        http_methods.append(request.method)
+        if request.method == "GET":
+            return httpx.Response(405)
+        if request.method == "DELETE":
+            await stall.wait()
+        message = json.loads(request.content)
+        if message["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        if message["method"] == "ping":
+            ping_started.set()
+            await stall.wait()
+        response = mcp_response(message)
+        response.headers["Mcp-Session-Id"] = "unexpected-stateful-peer"
+        return response
+
+    async with KilnClient(
+        HOST, client=httpx.AsyncClient(transport=httpx.MockTransport(handshake))
+    ) as kiln:
+        async with asyncio.timeout(2):
+            probe = asyncio.create_task(kiln.desktop_version())
+            await ping_started.wait()
+            if cancel:
+                probe.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await probe
+            else:
+                assert await probe is None
+    assert "DELETE" not in http_methods
+
+
+async def test_desktop_version_without_mcp():
+    async with KilnClient(HOST) as kiln:
+        with respx.mock:
+            respx.post(f"{HOST}/mcp/tuner_review").mock(
+                return_value=httpx.Response(404)
+            )
+            assert await kiln.desktop_version() is None
+
+
+async def test_desktop_version_with_an_older_sdk(monkeypatch):
+    from mcp.client import streamable_http
+
+    monkeypatch.delattr(streamable_http, "streamable_http_client")
+    async with KilnClient(HOST) as kiln:
+        assert await kiln.desktop_version() is None

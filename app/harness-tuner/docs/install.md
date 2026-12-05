@@ -195,10 +195,17 @@ What next?
 The explanation names the HTTP status, or says `returned an unexpected
 answer` for a 200 that isn't `"pong"`.
 
-When Kiln answers `pong`, the start continues:
+When Kiln answers `pong`, the tuner reads the Desktop release from the MCP
+handshake at `/mcp/tuner_review`. The Desktop and tuner releases must match
+exactly. If the release is unavailable or differs, startup stops before
+reading projects or copying and importing the demo. The error names the
+required Desktop release and, for a mismatch, the release the server reported.
+Start the required Desktop release, then choose **Check again** in a guided
+start. An unattended start exits 1 and can be run again after switching
+releases.
 
 ```
-✓ Kiln      running at http://localhost:8757
+✓ Kiln      1.3.1 at http://localhost:8757
 ```
 
 **Not guided** (CI, a script, a pipe, another agent, or `--no-interaction`),
@@ -221,7 +228,7 @@ The later start-up checks — the project and the task, the readiness of the
 task ([your-own-task.md](your-own-task.md) sections 1 and 5) and the API keys
 (section 5 below) — show their problems the same way.
 
-The preflight checks that the running Kiln desktop reports the same release as the tuner, then reads its procedures. If the versions differ, start the matching Kiln app or pass its address with `--kiln-host`. One session of the selected CLI must use its review role to read its procedure and call `GET /ping`. A missing role, unreadable procedure or unavailable CLI stops this check.
+Before tuning, the role preflight checks the release again on its own connection, verifies the required tools, and reads its procedures. If the versions differ, start the matching Kiln app or pass its address with `--kiln-host`. One session of the selected CLI must use its review role to read its procedure and call `GET /ping`. A missing role, unreadable procedure or unavailable CLI stops this check.
 
 ## 4. Claude Code, signed in
 
@@ -506,7 +513,7 @@ once the start has it. Colour is off when `NO_COLOR` is set.
 ╭─ Kiln Harness Tuner ─────────────────────────────────────────────╮
 │ Automatically improves an AI agent by tuning its harness: the    │
 │ prompt, model, tools, skills and settings around it.             │
-╰───────────────────────────────────────────────────────── v0.1.0 ─╯
+╰───────────────────────────────────────────────────────── v1.3.1 ─╯
 
 ⠸ Checking Kiln at http://localhost:8757…
 ```
@@ -638,9 +645,9 @@ questions. With each pre-filled answer accepted, the app shows this:
 ╭─ Kiln Harness Tuner ─────────────────────────────────────────────╮
 │ Automatically improves an AI agent by tuning its harness: the    │
 │ prompt, model, tools, skills and settings around it.             │
-╰───────────────────────────────────────────────────────── v0.1.0 ─╯
+╰───────────────────────────────────────────────────────── v1.3.1 ─╯
 
-✓ Kiln      running at http://localhost:8757
+✓ Kiln      1.3.1 at http://localhost:8757
 ✓ Demo      ~/Kiln Projects/Forum Moderation, imported as project 731954460212
 ✓ Project   Forum Moderation (731954460212)
 ✓ Task      Forum Moderation (424242783061)
