@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
+from kiln_harness_tuner import __version__
 from kiln_harness_tuner.cli import build_parser
 from kiln_harness_tuner.kiln import KilnAPIError
 from kiln_harness_tuner.onboarding.errors import GoBack, OnboardingStopped
@@ -256,7 +257,7 @@ class RouteKiln:
     is a 404, as Kiln answers one. Every call is recorded in `calls`."""
 
     def __init__(self, routes: dict[tuple[str, str], Any]):
-        self.version: str | None = "1.3.1"
+        self.version: str | None = __version__
         self.routes = dict(routes)
         self.calls: list[KilnCall] = []
 

@@ -15,6 +15,7 @@ unchanged.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from ipaddress import ip_address
 from typing import Any
@@ -24,6 +25,7 @@ import httpx
 
 DEFAULT_KILN_HOST = "http://localhost:8757"
 TUNER_REVIEW_MCP_PATH = "/mcp/tuner_review"
+MCP_PROBE_TIMEOUT_SECS = 3.0
 
 # 3 quick retries after the initial attempt, with backoff
 RETRY_BACKOFF_SECS: tuple[float, ...] = (2.0, 5.0, 10.0)
@@ -222,7 +224,7 @@ class KilnClient:
             )
 
     async def desktop_version(self) -> str | None:
-        """Read the Desktop release through the MCP role required for preflight."""
+        """Return the Desktop release if its MCP review role answers a ping."""
         from mcp import ClientSession
 
         try:
@@ -232,19 +234,27 @@ class KilnClient:
 
         try:
             async with (
-                asyncio.timeout(3),
+                asyncio.timeout(MCP_PROBE_TIMEOUT_SECS),
                 streamable_http_client(
-                    f"{self.kiln_host}{TUNER_REVIEW_MCP_PATH}", http_client=self._client
+                    f"{self.kiln_host}{TUNER_REVIEW_MCP_PATH}",
+                    http_client=self._client,
+                    # Desktop's role is stateless and has no session to DELETE.
+                    terminate_on_close=False,
                 ) as (reader, writer, _),
                 ClientSession(reader, writer) as session,
             ):
                 server = (await session.initialize()).serverInfo
-                version = server.version.strip()
-                if server.name == "kiln" and version and version.lower() != "unknown":
-                    return version
+                if server.name != "kiln" or not re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*)?",
+                    server.version,
+                ):
+                    return None
+                # initialize() queues the final notification. A ping round trip
+                # keeps the transport open until the role can process requests.
+                await session.send_ping()
+                return server.version
         except (ExceptionGroup, TimeoutError, httpx.HTTPError):
-            pass
-        return None
+            return None
 
     async def aclose(self) -> None:
         await self._client.aclose()

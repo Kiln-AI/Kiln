@@ -427,7 +427,7 @@ it asks for what the flags don't give. Without a terminal, or with
 `--no-interaction`, it asks nothing and takes the defaults. Either way, these
 steps come before any agent session, model call or run folder, in this order:
 
-1. The Kiln check ([install.md](install.md) section 3).
+1. The Kiln connection and Desktop release check ([install.md](install.md) section 3).
 2. With `--demo-project` only, the demo's copy and import
    ([install.md](install.md#try-the-demo)).
 3. The project and the task (section 5.1), and the project's folder
@@ -453,7 +453,7 @@ project and task reads:
 ╭─ Kiln Harness Tuner ─────────────────────────────────────────────╮
 │ Automatically improves an AI agent by tuning its harness: the    │
 │ prompt, model, tools, skills and settings around it.             │
-╰───────────────────────────────────────────────────────── v0.1.0 ─╯
+╰───────────────────────────────────────────────────────── v1.3.1 ─╯
 
 ✓ Kiln      1.3.1 at http://localhost:8757
 ✓ Project   Forum Moderation (424242975950)

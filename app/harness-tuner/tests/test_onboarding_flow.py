@@ -70,7 +70,7 @@ EVERY_FLAG = [
     FOLDER,
 ]
 PASSED = [
-    "Kiln: 1.3.1 at http://localhost:8757",
+    f"Kiln: {__version__} at http://localhost:8757",
     "Project: Forum Moderation (424242975950)",
     "Task: Moderate posts (424242783061)",
     "Ready: 1 run config · 1 eval the tuner can measure",
@@ -171,6 +171,19 @@ def rerun_commands(terminal: ScriptedTerminal) -> list[str]:
 # ---- the whole start ----
 
 
+def test_mismatched_desktop_stops_before_the_demo_or_project_selection(tmp_path):
+    kiln = two_projects()
+    kiln.version = "0.0.1"
+    terminal = ScriptedTerminal(interactive=False)
+    with pytest.raises(OnboardingError) as error:
+        start(kiln, terminal, ["--demo-project", "--no-interaction"], home=tmp_path)
+    assert f"Kiln Desktop {__version__}" in str(error.value)
+    assert f"{HOST} reports {kiln.version}" in str(error.value)
+    assert kiln.paths() == ["/ping"]
+    assert list(tmp_path.iterdir()) == []
+    assert terminal.steps == [] and terminal.asked == []
+
+
 def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
     kiln = two_projects()
     # The Fireworks key is added while the key menu waits.
@@ -213,7 +226,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
     assert terminal.transcript == [
         f"welcome Kiln Harness Tuner v{__version__}",
         "busy Checking Kiln at http://localhost:8757…",
-        "step Kiln: 1.3.1 at http://localhost:8757",
+        f"step Kiln: {__version__} at http://localhost:8757",
         "busy Reading projects…",
         "pick Which project do you want to tune?",
         "step Project: Forum Moderation (424242975950)",

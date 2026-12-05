@@ -147,8 +147,8 @@ def prepare_start(
     policy_dir: Path | None = None,
     catalog: Callable[[], Catalog] | None = None,
 ) -> argparse.Namespace:
-    """Check that Kiln answers and is new enough, make and import a copy of
-    the demo when `args.demo_project` asks for one, choose the project and
+    """Check that Kiln answers and matches the tuner release, make and import
+    the demo copy when `args.demo_project` asks for one, choose the project and
     the task, check that the task is ready to tune, check that Kiln has a
     key for every provider the run calls, and check that every OpenEnv
     server the task uses answers, asking the user to fix each problem when
@@ -426,26 +426,30 @@ def _choose_a_ready_task(
 
 
 def _check_kiln(run: KilnRunner, terminal: Terminal, host: str) -> None:
-    version: str | None = None
-
     async def check(kiln: OnboardingKiln) -> Problem | None:
-        nonlocal version
         if problem := await check_kiln(kiln, host):
             return problem
         version = await kiln.desktop_version()
+        if version == __version__:
+            return None
+        recovery = (
+            f"Start Kiln Desktop {__version__} or select its address with --kiln-host."
+        )
         if version is None:
             return Problem(
                 "Could not verify the Kiln Desktop release through MCP",
                 (
                     f"The tuner needs a Kiln MCP handshake at {host}{TUNER_REVIEW_MCP_PATH}.",
-                    "Start a matching Kiln Desktop build or select its address with --kiln-host.",
+                    recovery,
                 ),
             )
-        return None
+        return Problem(
+            "The Kiln Desktop release does not match the tuner",
+            (f"The server at {host} reports {version}.", recovery),
+        )
 
     resolve_problem(lambda: run(check), terminal, busy=f"Checking Kiln at {host}…")
-    assert version is not None
-    terminal.step("ok", "Kiln", f"{version} at {host}")
+    terminal.step("ok", "Kiln", f"{__version__} at {host}")
 
 
 def _check_ready(
