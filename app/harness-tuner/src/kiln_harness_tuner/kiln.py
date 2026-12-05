@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 import httpx
 
 DEFAULT_KILN_HOST = "http://localhost:8757"
+TUNER_REVIEW_MCP_PATH = "/mcp/tuner_review"
 
 # 3 quick retries after the initial attempt, with backoff
 RETRY_BACKOFF_SECS: tuple[float, ...] = (2.0, 5.0, 10.0)
@@ -221,7 +222,7 @@ class KilnClient:
             )
 
     async def desktop_version(self) -> str | None:
-        """Read the Desktop release for the startup display when MCP is available."""
+        """Read the Desktop release through the MCP role required for preflight."""
         from mcp import ClientSession
 
         try:
@@ -233,7 +234,7 @@ class KilnClient:
             async with (
                 asyncio.timeout(3),
                 streamable_http_client(
-                    f"{self.kiln_host}/mcp", http_client=self._client
+                    f"{self.kiln_host}{TUNER_REVIEW_MCP_PATH}", http_client=self._client
                 ) as (reader, writer, _),
                 ClientSession(reader, writer) as session,
             ):

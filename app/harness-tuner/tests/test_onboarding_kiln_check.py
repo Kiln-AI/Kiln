@@ -106,6 +106,36 @@ def test_a_running_kiln_passes_with_its_step_line():
     assert check_paths(kiln) == ["/ping"]
 
 
+def test_unattended_start_stops_before_project_selection_if_mcp_is_unavailable():
+    kiln = make_kiln()
+    kiln.version = None
+    terminal = ScriptedTerminal(interactive=False)
+    with pytest.raises(
+        OnboardingError, match="Kiln Desktop release through MCP"
+    ) as error:
+        start(kiln, terminal)
+    assert f"{HOST}/mcp/tuner_review" in str(error.value)
+    assert kiln.paths() == ["/ping"]
+    assert terminal.steps == []
+
+
+def test_interactive_start_retries_the_handshake(monkeypatch):
+    kiln = make_kiln()
+    versions = iter([None, "1.3.1"])
+
+    async def desktop_version():
+        return next(versions)
+
+    monkeypatch.setattr(kiln, "desktop_version", desktop_version)
+    terminal = ScriptedTerminal(["r"])
+    start(kiln, terminal)
+    assert len(terminal.blocks) == 1
+    assert (
+        terminal.blocks[0][0] == "Could not verify the Kiln Desktop release through MCP"
+    )
+    assert terminal.steps[0] == ("ok", "Kiln", f"1.3.1 at {HOST}")
+
+
 def test_kiln_not_running_check_again_succeeds():
     kiln = make_kiln(ping=responses(refused(), "pong"))
     terminal = ScriptedTerminal(["r"])
@@ -208,7 +238,7 @@ def test_with_no_terminal_the_start_is_plain(capsys):
         runner=runner_for(make_kiln()),
     )
     captured = capsys.readouterr()
-    assert captured.out.splitlines()[0] == "Kiln      running at http://localhost:8757"
+    assert captured.out.splitlines()[0] == "Kiln      1.3.1 at http://localhost:8757"
     assert captured.err == ""
 
 
@@ -289,12 +319,16 @@ async def test_desktop_version_from_mcp(name, version, expected):
 
     async with KilnClient("http://kiln.test:9123") as kiln:
         with respx.mock:
-            respx.post("http://kiln.test:9123/mcp").mock(side_effect=handshake)
+            respx.post("http://kiln.test:9123/mcp/tuner_review").mock(
+                side_effect=handshake
+            )
             assert await kiln.desktop_version() == expected
 
 
 async def test_desktop_version_without_mcp():
     async with KilnClient(HOST) as kiln:
         with respx.mock:
-            respx.post(f"{HOST}/mcp").mock(return_value=httpx.Response(404))
+            respx.post(f"{HOST}/mcp/tuner_review").mock(
+                return_value=httpx.Response(404)
+            )
             assert await kiln.desktop_version() is None

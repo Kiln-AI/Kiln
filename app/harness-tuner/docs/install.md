@@ -196,8 +196,10 @@ The explanation names the HTTP status, or says `returned an unexpected
 answer` for a 200 that isn't `"pong"`.
 
 When Kiln answers `pong`, the tuner reads the Desktop release from the MCP
-handshake at `/mcp`. If the handshake is unavailable, the line shows only
-`running at` and the host. The role preflight checks compatibility before tuning.
+handshake at `/mcp/tuner_review`. Startup stops before project selection if the
+tuner cannot verify the release through that connection. A guided start offers
+**Check again**. An unattended start exits with an error. The role preflight
+checks the exact release and required tools before tuning.
 
 ```
 ✓ Kiln      1.3.1 at http://localhost:8757

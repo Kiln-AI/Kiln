@@ -256,7 +256,7 @@ class RouteKiln:
     is a 404, as Kiln answers one. Every call is recorded in `calls`."""
 
     def __init__(self, routes: dict[tuple[str, str], Any]):
-        self.version: str | None = None
+        self.version: str | None = "1.3.1"
         self.routes = dict(routes)
         self.calls: list[KilnCall] = []
 

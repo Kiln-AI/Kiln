@@ -21,7 +21,7 @@ from typing import Any, Protocol, TypeVar
 
 from kiln_harness_tuner import __version__
 from kiln_harness_tuner.analysis import KilnApi
-from kiln_harness_tuner.kiln import KilnClient
+from kiln_harness_tuner.kiln import TUNER_REVIEW_MCP_PATH, KilnClient
 from kiln_harness_tuner.model_catalog import Catalog
 from kiln_harness_tuner.model_facts import read_model_facts
 from kiln_harness_tuner.model_policy import ModelPolicy
@@ -426,13 +426,26 @@ def _choose_a_ready_task(
 
 
 def _check_kiln(run: KilnRunner, terminal: Terminal, host: str) -> None:
-    resolve_problem(
-        lambda: run(lambda kiln: check_kiln(kiln, host)),
-        terminal,
-        busy=f"Checking Kiln at {host}…",
-    )
-    version = run(lambda kiln: kiln.desktop_version())
-    terminal.step("ok", "Kiln", f"{version or 'running'} at {host}")
+    version: str | None = None
+
+    async def check(kiln: OnboardingKiln) -> Problem | None:
+        nonlocal version
+        if problem := await check_kiln(kiln, host):
+            return problem
+        version = await kiln.desktop_version()
+        if version is None:
+            return Problem(
+                "Could not verify the Kiln Desktop release through MCP",
+                (
+                    f"The tuner needs a Kiln MCP handshake at {host}{TUNER_REVIEW_MCP_PATH}.",
+                    "Start a matching Kiln Desktop build or select its address with --kiln-host.",
+                ),
+            )
+        return None
+
+    resolve_problem(lambda: run(check), terminal, busy=f"Checking Kiln at {host}…")
+    assert version is not None
+    terminal.step("ok", "Kiln", f"{version} at {host}")
 
 
 def _check_ready(

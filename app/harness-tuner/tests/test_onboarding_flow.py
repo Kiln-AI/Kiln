@@ -70,7 +70,7 @@ EVERY_FLAG = [
     FOLDER,
 ]
 PASSED = [
-    "Kiln: running at http://localhost:8757",
+    "Kiln: 1.3.1 at http://localhost:8757",
     "Project: Forum Moderation (424242975950)",
     "Task: Moderate posts (424242783061)",
     "Ready: 1 run config · 1 eval the tuner can measure",
@@ -213,7 +213,7 @@ def test_no_flags_walks_every_check_and_question_and_returns_the_answers():
     assert terminal.transcript == [
         f"welcome Kiln Harness Tuner v{__version__}",
         "busy Checking Kiln at http://localhost:8757…",
-        "step Kiln: running at http://localhost:8757",
+        "step Kiln: 1.3.1 at http://localhost:8757",
         "busy Reading projects…",
         "pick Which project do you want to tune?",
         "step Project: Forum Moderation (424242975950)",
