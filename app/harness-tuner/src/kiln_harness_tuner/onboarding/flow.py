@@ -106,19 +106,23 @@ class StartReport:
     rerun: str | None  # None when the start isn't guided: it says none
 
 
+class OnboardingKiln(KilnApi, Protocol):
+    async def desktop_version(self) -> str | None: ...
+
+
 class KilnRunner(Protocol):
     """Runs one batch of Kiln reads to completion and returns its result.
 
     A Protocol rather than a `Callable` alias, so that `T` binds per call."""
 
-    def __call__(self, fn: Callable[[KilnApi], Awaitable[T]], /) -> T: ...
+    def __call__(self, fn: Callable[[OnboardingKiln], Awaitable[T]], /) -> T: ...
 
 
 def kiln_runner(host: str) -> KilnRunner:
     """Runs `fn` with a fresh KilnClient in its own `asyncio.run`, then
     closes the client."""
 
-    def run(fn: Callable[[KilnApi], Awaitable[T]], /) -> T:
+    def run(fn: Callable[[OnboardingKiln], Awaitable[T]], /) -> T:
         async def with_client() -> T:
             async with KilnClient(host) as kiln:
                 return await fn(kiln)
@@ -427,7 +431,8 @@ def _check_kiln(run: KilnRunner, terminal: Terminal, host: str) -> None:
         terminal,
         busy=f"Checking Kiln at {host}…",
     )
-    terminal.step("ok", "Kiln", f"running at {host}")
+    version = run(lambda kiln: kiln.desktop_version())
+    terminal.step("ok", "Kiln", f"{version or 'running'} at {host}")
 
 
 def _check_ready(

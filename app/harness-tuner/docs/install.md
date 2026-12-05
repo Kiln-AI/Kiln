@@ -195,10 +195,12 @@ What next?
 The explanation names the HTTP status, or says `returned an unexpected
 answer` for a 200 that isn't `"pong"`.
 
-When Kiln answers `pong`, the start continues:
+When Kiln answers `pong`, the tuner reads the Desktop release from the MCP
+handshake at `/mcp`. If the handshake is unavailable, the line shows only
+`running at` and the host. The role preflight checks compatibility before tuning.
 
 ```
-✓ Kiln      running at http://localhost:8757
+✓ Kiln      1.3.1 at http://localhost:8757
 ```
 
 **Not guided** (CI, a script, a pipe, another agent, or `--no-interaction`),
@@ -640,7 +642,7 @@ questions. With each pre-filled answer accepted, the app shows this:
 │ prompt, model, tools, skills and settings around it.             │
 ╰───────────────────────────────────────────────────────── v0.1.0 ─╯
 
-✓ Kiln      running at http://localhost:8757
+✓ Kiln      1.3.1 at http://localhost:8757
 ✓ Demo      ~/Kiln Projects/Forum Moderation, imported as project 731954460212
 ✓ Project   Forum Moderation (731954460212)
 ✓ Task      Forum Moderation (424242783061)

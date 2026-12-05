@@ -20,9 +20,8 @@ from concurrent.futures import Future, InvalidStateError
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from queue import SimpleQueue
-from typing import Any, Generic, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
 
-from kiln_harness_tuner.analysis import KilnApi
 from kiln_harness_tuner.kiln import KilnClient
 from kiln_harness_tuner.onboarding import demo
 from kiln_harness_tuner.onboarding.errors import OnboardingStopped
@@ -30,6 +29,9 @@ from kiln_harness_tuner.onboarding.summary import RERUN_HEADING, SUMMARY_HEADING
 from kiln_harness_tuner.onboarding.terminal import ENTER, Action, Option, StepStatus
 from kiln_harness_tuner.tui.model.events import Stamped
 from kiln_harness_tuner.tui.opener import open_link
+
+if TYPE_CHECKING:
+    from kiln_harness_tuner.onboarding.flow import OnboardingKiln
 
 T = TypeVar("T")
 
@@ -355,13 +357,15 @@ class CancellableRunner:
     the main thread. The flow's own cleanup (`except BaseException`) runs on
     the way out."""
 
-    def __init__(self, connect: Callable[[], AbstractAsyncContextManager[KilnApi]]):
+    def __init__(
+        self, connect: Callable[[], AbstractAsyncContextManager[OnboardingKiln]]
+    ):
         self._connect = connect
         self._lock = threading.Lock()
         self._cancelled = False
         self._call: tuple[asyncio.AbstractEventLoop, asyncio.Task[Any]] | None = None
 
-    def __call__(self, fn: Callable[[KilnApi], Awaitable[T]], /) -> T:
+    def __call__(self, fn: Callable[[OnboardingKiln], Awaitable[T]], /) -> T:
         async def with_client() -> T:
             task = asyncio.current_task()
             assert task is not None

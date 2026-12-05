@@ -455,7 +455,7 @@ project and task reads:
 │ prompt, model, tools, skills and settings around it.             │
 ╰───────────────────────────────────────────────────────── v0.1.0 ─╯
 
-✓ Kiln      running at http://localhost:8757
+✓ Kiln      1.3.1 at http://localhost:8757
 ✓ Project   Forum Moderation (424242975950)
 ✓ Task      Forum Moderation (424242783061)
 ✓ Ready     1 run config · 1 eval the tuner can measure
