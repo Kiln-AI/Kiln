@@ -12,6 +12,7 @@ from kiln_ai.datamodel.strict_mode import strict_mode
 from kiln_server.server import tags_metadata
 
 from app.desktop.desktop_server import make_app
+from app.desktop.studio_server._version import __version__ as desktop_version
 from app.desktop.studio_server.webhost import HTMLStaticFiles
 
 
@@ -61,6 +62,12 @@ def test_lifespan_closes_the_models_dev_cache():
         with TestClient(app):
             cache.aclose.assert_not_awaited()
         cache.aclose.assert_awaited_once()
+
+
+def test_openapi_reports_desktop_release(client):
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    assert response.json()["info"]["version"] == desktop_version
 
 
 def test_ping(client):

@@ -32,6 +32,7 @@ from app.desktop.git_sync.git_sync_api import connect_git_sync_api
 from app.desktop.git_sync.middleware import GitSyncMiddleware
 from app.desktop.git_sync.registry import GitSyncRegistry
 from app.desktop.log_config import log_config
+from app.desktop.studio_server._version import __version__ as desktop_version
 from app.desktop.studio_server.agent_api import connect_agent_api
 from app.desktop.studio_server.batch_plan_api import connect_batch_plan_api
 from app.desktop.studio_server.chat import connect_chat_api
@@ -175,6 +176,7 @@ def make_app(
     # app.add_middleware() would make it outermost, bypassing CORS and causing
     # the browser to block git-sync error responses ("origin not allowed").
     app = kiln_server.make_app(lifespan=lifespan, extra_middleware=[GitSyncMiddleware])
+    app.version = desktop_version
     connect_provider_api(app)
     models_dev_cache = ModelsDevCache(enabled=not config.skip_models_dev)
     app.state.models_dev_cache = models_dev_cache
