@@ -71,6 +71,13 @@ tr.sec td{background:var(--zone);font-weight:600;font-family:"Space Grotesk",san
 .opt .tag{display:inline-block;font-size:13px;font-weight:600;border-radius:6px;padding:2px 8px;margin-bottom:8px;background:var(--zone)}
 .opt.win .tag{background:var(--good);color:var(--bg)}
 .opt ul{margin:0;padding-left:18px;font-size:15px}
+.bars{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;align-items:center;margin-top:10px;font-size:14px}
+.bars .bl{text-align:right;white-space:nowrap}
+.bars .bt{display:flex;align-items:center;height:22px}
+.bars .bb{flex:none;height:16px;border-radius:0 4px 4px 0;background:var(--mute);opacity:.55}
+.bars .bb.k{opacity:1}
+.bars .bv{white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:8px}
+@media(max-width:600px){.bars{grid-template-columns:1fr}.bars .bl{text-align:left;margin-top:6px}.bars .sfx{display:none}}
 code{font-size:.92em;overflow-wrap:anywhere}
 @media(max-width:600px){th,td{padding:6px 6px}table{font-size:13px}}
 </style>
@@ -79,7 +86,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <header class="band strip">
 <div class="wrap">
 <h1>Move off LiteLLM to Pydantic AI, but only after a native-provider spike</h1>
-<p class="lede">LiteLLM works in practice, but it had two malicious releases in seven months, its compiled Windows wheel ships broken tokenizer files, and its share of LLM-SDK installs is shrinking. Pydantic AI's <code>direct</code> API has the strongest engineering record. any-llm is cleaner than LiteLLM but drops reasoning state and has little adoption.</p>
+<p class="lede">LiteLLM works in practice, but it had two malicious releases in seven months, its compiled Windows wheel ships broken tokenizer files, and its share of LLM-SDK installs is shrinking. Pydantic AI's <code>direct</code> API has the strongest engineering record. any-llm is cleaner than LiteLLM but drops reasoning state and has little adoption. Six more candidates (LangChain, Strands, Instructor, LlamaIndex, Vercel's <code>ai</code>, aisuite) were checked the same way; none changes the call, and LangChain's partner packages are the fallback.</p>
 <div class="figs">
 <div><b>2</b><span>malicious LiteLLM releases (Mar and Oct 2026); the Oct one came out of its own Trusted Publishing pipeline</span></div>
 <div><b>0 / 136</b><span>LiteLLM releases May–Oct 2026 with PyPI attestations (Pydantic AI: 172/172 in 2026)</span></div>
@@ -88,7 +95,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 </div>
 </div>
 </header>
-<nav class="nav" aria-label="Sections"><a href="#trend">Adoption trend</a><a href="#options">Options</a><a href="#wrong">What would make this wrong</a><a href="#next">Next steps</a><a href="#table">All metrics</a><a href="#gaps">Data gaps</a><a href="#sources">Sources</a></nav>
+<nav class="nav" aria-label="Sections"><a href="#trend">Adoption trend</a><a href="#options">Options</a><a href="#more">Six more checked</a><a href="#wrong">What would make this wrong</a><a href="#next">Next steps</a><a href="#table">All metrics</a><a href="#gaps">Data gaps</a><a href="#sources">Sources</a></nav>
 
 <section class="band" id="trend"><div class="wrap">
 <div class="chartHead">
@@ -126,6 +133,40 @@ code{font-size:.92em;overflow-wrap:anywhere}
 </div>
 </div></section>
 
+<section class="band" id="more"><div class="wrap">
+<h2>Six more candidates, checked: none changes the call</h2>
+<p class="note">About 60 Python packages were screened by November 2026 PyPI downloads and PyPI dependents. Six real "call any LLM" layers with traction went through the same adoption, health, code, sentiment and live-harness checks. Write-ups: <code>data/X_C_architecture.md</code>, <code>data/X_D_sentiment_security.md</code>, <code>data/X_E_harness.md</code>.</p>
+<h3 id="barsTitle" style="margin-top:18px">PyPI downloads, November 2026 (log scale)</h3>
+<p class="note">LangChain and LlamaIndex are measured by their core package, which every use of those frameworks installs, not only model calls. Vercel's <code>ai</code> took over the PyPI name in May 2026, so it has no year-over-year figure.</p>
+<div class="bars" id="bars" role="list" aria-labelledby="barsTitle"></div>
+<div class="verdict" style="margin-top:22px">
+<div class="opt"><span class="tag">Fallback if the spike fails</span><h3>LangChain chat models <small>langchain-core + partner packages</small></h3><ul>
+<li>Most complete reasoning round-trips of the six: Anthropic redacted thinking, Gemini signatures, Responses encrypted reasoning, Bedrock</li>
+<li>Normalized exceptions and a common embeddings API; 3,679 PyPI dependents</li>
+<li><span class="b">Against:</span> 3 converters with complexity ≥100; 31% of releases fixed within 48 h; 380 bugs open over 30 days; attestations turned off; 9 advisories incl. critical CVE-2025-68664; mandatory <code>langsmith</code></li></ul></div>
+<div class="opt"><span class="tag">Watch</span><h3>Strands Agents <small>AWS, strands.models</small></h3><ul>
+<li>Best reasoning design: blocks tagged by provider, replayed only to that provider</li>
+<li>Only library of all ten with its full unit suite on Windows; every 2026 release attested; 25× download growth</li>
+<li><span class="b">Against:</span> no logprobs, embeddings or rerank; Bedrock-shaped model; reasoning not replayed on the OpenAI-compatible route</li></ul></div>
+<div class="opt"><span class="tag">Not a translation layer</span><h3>Instructor <small>from_provider</small></h3><ul>
+<li>Excellent CI: 99% coverage gate, ty with warnings as errors</li>
+<li>Outside structured output it returns each provider's raw response</li>
+<li><span class="b">Against:</span> one person wrote 92% of commits; pins <code>anthropic==2.3.0</code>; every error is <code>InstructorRetryException</code></li></ul></div>
+<div class="opt"><span class="tag">Declining</span><h3>LlamaIndex LLMs <small>llama-index-llms-*</small></h3><ul>
+<li>Share of openai-SDK downloads fell from 4.6% to 1.4%; model layer gets about 1 commit a week; 213 of 2,188 PRs merged</li>
+<li><span class="b">Against:</span> drops Anthropic redacted thinking and Bedrock redacted content; silently ignores <code>reasoning_effort</code> for models it doesn't know; 90 packages, 275 MB</li></ul></div>
+<div class="opt"><span class="tag">Too early</span><h3>Vercel AI SDK for Python <small>ai, public beta</small></h3><ul>
+<li>Best typing of the six: mypy strict plus ty, no <code>type: ignore</code>; light install (19 packages)</li>
+<li><span class="b">Against:</span> 0.x with breaking releases; Gemini, Bedrock, embeddings and rerank only through Vercel's hosted gateway; no logprobs; default route returned an empty follow-up turn with no error</li></ul></div>
+<div class="opt"><span class="tag">Dormant</span><h3>aisuite <small>andrewyng/aisuite</small></h3><ul>
+<li>One release in 12 months, no commits since 2026-09-18, one person wrote 90% of commits</li>
+<li><span class="b">Against:</span> discards Anthropic thinking; no streaming on its OpenRouter route; every error is <code>LLMError(str)</code>; pins <code>openai&lt;2</code> (Kiln is on 2.41)</li></ul></div>
+</div>
+<h3 style="margin-top:28px">Metrics: six more, with LiteLLM and Pydantic AI for reference</h3>
+<p class="note">Issue and PR counts for LangChain, LlamaIndex and Strands cover each whole monorepo; their commit metrics are scoped to the model-layer folders. Code metrics cover only each library's provider-translation layer. Red marks a value that is bad relative to the others.</p>
+<div class="scroll"><table id="mt2"><thead><tr><th>Metric</th><th>LangChain</th><th>Strands</th><th>Instructor</th><th>LlamaIndex</th><th>Vercel ai</th><th>aisuite</th><th>LiteLLM</th><th class="pick">Pydantic AI</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
 <section class="band" id="wrong"><div class="wrap cols">
 <div><h2>What would make this call wrong</h2>
 <div class="card"><ul>
@@ -139,6 +180,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <div class="card"><ul>
 <li><b>Now:</b> exact-pin LiteLLM with hashes, take no release younger than 7 days (<code>uv</code> <code>exclude-newer</code> or Renovate <code>minimumReleaseAge</code>), and patch the CRLF tokenizer files in the Windows build (#50748).</li>
 <li><b>1–2 week spike:</b> put one model adapter on <code>model_request</code> / <code>model_request_stream</code>. Run Kiln's paid tests (thinking levels, structured output, tools, streaming) on native Anthropic, Gemini/Vertex, Bedrock and OpenAI with real keys, and re-run <code>scripts/E_harness.py</code> with native routes.</li>
+<li><b>If it fails on native providers:</b> try LangChain's partner packages next (<code>langchain-anthropic</code>, <code>-google-genai</code>, <code>-aws</code>, <code>-openai</code>), after accepting <code>langsmith</code> as a dependency and its release churn.</li>
 <li><b>If it passes:</b> migrate behind the adapter boundary. Map Kiln's types to <code>ModelMessage</code>, and keep LiteLLM only for rerank or implement rerank directly.</li>
 </ul></div></div>
 </div></section>
@@ -156,6 +198,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <li><b>GH Archive</b> (ClickHouse mirror) is incomplete from Oct 2025 and nearly empty from Jun 2026, so star history stops at Sep 2025 (<code>charts/github_stars.png</code>).</li>
 <li><b>GitHub "Used by"</b> was only readable from Wayback snapshots: LiteLLM 16.5k (Dec 2025) → 21.5k (Jun 2026), Pydantic AI 3.2k (Dec 2025).</li>
 <li><b>Reddit</b> from search snippets only; GitHub reaction counts not read.</li>
+<li><b>Six-library expansion:</b> live tests through OpenRouter only. strands-agents 1.68.0 and <code>ai</code> 0.10.1 were tested because the installer's date cutoff held back the newest releases. Monorepo issue counts include more than the model layer. The PyPI name <code>ai</code> changed owner in May 2026, so earlier downloads are excluded.</li>
 </ul></div>
 <div id="sources"><h2>Primary sources</h2><ul class="note" style="color:var(--ink)">
 <li>LiteLLM incident post-mortems: <a href="https://docs.litellm.ai/blog/security-incident-oct-21-2026">Oct 21 incident</a>, <a href="https://docs.litellm.ai/blog/security-changes-after-oct-21-2026">changes after it</a>, <a href="https://futuresearch.ai/blog/litellm-pypi-supply-chain-attack/">March attack (FutureSearch)</a>, <a href="https://github.com/BerriAI/litellm/issues/24512">#24512</a>, <a href="https://github.com/BerriAI/litellm/issues/47826">#47826</a></li>
@@ -262,6 +305,43 @@ const R=[
 ["Surprises","switches to /responses for GPT-5.4 + tools + effort, even on a custom base URL","–","generic OpenAI route silently drops thinking=","–"]];
 const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
 document.querySelector("#mt tbody").innerHTML=R.map(r=>r.length===1?`<tr class="sec"><td colspan="5">${esc(r[0])}</td></tr>`:`<tr>${r.map((c,j)=>j===0?`<td>${esc(c)}</td>`:c.startsWith("!")?`<td class="b">${esc(c.slice(1))}</td>`:`<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+const B=[["LangChain (core)",158033718,"2.1×",""],["LiteLLM",106681449,"2.6×","--s1"],["Strands Agents",38188560,"25×",""],["Pydantic AI (slim)",37129803,"5.2×","--s2"],["Instructor",10427289,"1.8×",""],["LlamaIndex (core)",5489897,"0.9×",""],["simonw/llm",659106,"3.8×","--s4"],["any-llm",246381,"20×","--s3"],["Vercel ai",181466,"new",""],["aisuite",73055,"1.1×",""]];
+const lg=v=>Math.log10(v),L0=4,L1=lg(4e8);
+document.getElementById("bars").innerHTML=B.map(([k,v,g,c])=>{const w=(100*(lg(v)-L0)/(L1-L0)).toFixed(1);
+return `<div class="bl" role="listitem">${k}</div><div class="bt"><div class="bb${c?" k":""}" style="width:${(w*0.6).toFixed(1)}%;${c?`background:var(${c})`:""}"></div><span class="bv">${fmtN(v)} <span style="color:var(--mute)">· ${g==="new"?"new":g}<span class="sfx">${g==="new"?" in 2026":" vs Nov 2025"}</span></span></span></div>`}).join("");
+const R2=[
+["A. Adoption"],
+["Downloads, Nov 2026","158M (core)","38.2M","10.4M","5.5M (core)","181k","73k","106.7M","37.1M (slim)"],
+["Growth, Nov 2025 → Nov 2026","2.1×","25×","1.8×","0.9×","new (May 2026)","1.1×","2.6×","5.2×"],
+["Share of openai-SDK downloads, Nov 2025 → Nov 2026","56.5% → 40.7%","1.2% → 9.8%","4.5% → 2.7%","!4.6% → 1.4%","– → 0.05%","0.05% → 0.02%","31.4% → 27.5%","5.5% → 9.6%"],
+["PyPI dependents (latest release)","3,679","186","324","1,399","2","22","2,248","514 + 422"],
+["GitHub stars","150k","9.4k","14k","53k","212","16k","65k","22k"],
+["B. Health"],
+["Issues opened, 6m (% closed now)","1,137 (64%)","1,105 (47%)","112 (88%)","!482 (17%)","7 (100%)","!17 (6%)","3,907 (65%)","3,913 (63%)"],
+["Open bug-labelled issues older than 30 days","!380","173","0","127","0","0","252","219"],
+["Closed within 7 d / 30 d (Sep 7 week cohort)","49% / 61%","32% / 42%","1 of 4","2 of 10","no issues","0 of 1","16% / 29%","18% / 55%"],
+["PRs merged, 6m","1,241","1,673","133","!213 of 2,188","166","71","11,490","4,309"],
+["Model-layer commits per week","14","24","5","!1.3","6.3","2.9","184 (repo)","152 (repo)"],
+["Top-3 share of commits; bus factor","67%; 2","35%; 6","!98%; 1","46%; 4","95%; 2","!97%; 1","35%; 6","79%; 2"],
+["Stable releases, 12m; fixed within 48 h","!92; 31%","57; 9%","12; 18%","15; 0%","17; 19%","!1; –","234; 13%","185; 7%"],
+["PyPI attestations on 2026 releases","!0/83","56/56","0/12","0/14","0/17","0/1","48/230","172/172"],
+["Maintainer advisories, 2025–26","!9 (1 critical)","3 (none in model layer)","0","0 (≈28 third-party)","0","0","~60 (mostly proxy)","14 (optional features)"],
+["C. Translation-layer code"],
+["Lines of code (4-provider scope for LiteLLM)","31.1k","10.7k","18.7k","11.3k","11.0k","4.5k","122.3k","–"],
+["Complex functions (D–F) per KLOC; complexity ≥100","!2.51; 3","1.87; 0","0.80; 0","1.59; 0","1.82; 1","0.22; 0","0.94; 5","lowest of first four"],
+["Duplicated lines (window)","15.8%","10.1%","24.4%","!33.7%","17.5%","13.2%","14.9%","–"],
+["Type checking in CI","mypy","mypy","ty, warnings fail","mypy, core only","mypy strict + ty","!none","basedpyright strict","pyright strict"],
+["Internal message model","pydantic + v1 standard blocks","Bedrock-shaped TypedDicts","none (raw SDK objects)","pydantic typed blocks","pydantic typed parts","OpenAI-shaped","OpenAI-shaped dicts","pydantic typed parts"],
+["Anthropic redacted thinking round-trips","yes","!lost on receive","n/a","!dropped","!dropped","!thinking discarded","yes","yes"],
+["Logprobs","OpenAI Chat only","!none","raw SDK only","OpenAI Chat, non-streaming","!none","raw OpenAI only","yes","partial"],
+["Embeddings / rerank","yes / per-package","!no / no","!no / no","yes / yes","gateway only","!no / no","yes / yes","yes / no"],
+["Install, 4 providers: packages / MB / warm import","65 / 215 / 2.3 s","62 / 126 / 2.0 s","62 / 131 / 1.8 s","!90 / 275 / 2.9 s","19 / 50 / 1.3 s (2 providers)","37 / 88 / 0.8 s","!60 / 271 / 3.8 s","17 / 27 / 0.6 s (base)"],
+["Windows in CI","none","full unit suite","none","build only","none","none","smoke test","narrow"],
+["E. Live harness (OpenRouter route only)"],
+["Tools, streaming, structured output, image","all pass","all pass","structured output + image only","all pass","all pass","!no streaming on OpenRouter route","all pass","all pass"],
+["Reasoning replayed to the provider","yes (ChatOpenRouter only)","!no","n/a","yes (needs extra_body)","yes (needs store=False)","!no (untyped string)","!no","yes (typed)"],
+["Silent surprises","ChatOpenAI on a custom base URL drops reasoning","reasoning tokens and cost missing from usage","every error is InstructorRetryException","reasoning_effort dropped for unknown models; multi-tool replies cut to one","default Responses route returns an empty follow-up turn","NameError on tool dicts without the mcp extra","switches to /responses silently","thinking= ignored on the generic route"]];
+document.querySelector("#mt2 tbody").innerHTML=R2.map(r=>r.length===1?`<tr class="sec"><td colspan="9">${esc(r[0])}</td></tr>`:`<tr>${r.map((c,j)=>j===0?`<td>${esc(c)}</td>`:c.startsWith("!")?`<td class="b">${esc(c.slice(1))}</td>`:`<td>${esc(c)}</td>`).join("")}</tr>`).join("");
 }
 </script>
 </body>
