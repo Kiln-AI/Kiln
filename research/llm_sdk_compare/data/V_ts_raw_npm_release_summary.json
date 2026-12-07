@@ -1,0 +1,324 @@
+{
+ "ai": {
+  "dist_tags": {
+   "alpha": "5.0.0-alpha.15",
+   "canary": "7.0.0-canary.176",
+   "beta": "7.0.0-beta.187",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "latest": "7.1.1",
+   "ai-v5": "5.0.296",
+   "ai-v6": "6.0.343"
+  },
+  "total_versions": 1696,
+  "stable_versions": 1223,
+  "first_stable_of_each_major": {
+   "0": "2014-02-21",
+   "1": "2014-08-15",
+   "2": "2023-06-14",
+   "3": "2024-02-29",
+   "4": "2024-11-18",
+   "5": "2025-07-31",
+   "6": "2025-12-22",
+   "7": "2026-06-25"
+  },
+  "releases_last_12m_all": 936,
+  "stable_releases_last_12m": 699,
+  "stable_releases_last_12m_by_major_line": {
+   "5": 184,
+   "6": 333,
+   "7": 182
+  },
+  "median_gap_days_stable_12m": 0.12,
+  "prereleases_last_12m": 237,
+  "attested_2026": "541/886",
+  "trusted_publisher_2026": "541/886",
+  "first_attested_version": [
+   "7.0.0-beta.112",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 345,
+   "GitHub Actions": 541
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/provider": {
+  "dist_tags": {
+   "alpha": "2.0.0-alpha.15",
+   "canary": "4.0.0-canary.18",
+   "beta": "4.0.0-beta.20",
+   "snapshot": "0.0.0-32724956-20260730201501",
+   "ai-v5": "2.0.5",
+   "ai-v6": "3.0.19",
+   "latest": "4.0.40"
+  },
+  "total_versions": 208,
+  "stable_versions": 110,
+  "first_stable_of_each_major": {
+   "0": "2024-04-10",
+   "1": "2024-11-18",
+   "2": "2025-07-31",
+   "3": "2025-12-22",
+   "4": "2026-06-25"
+  },
+  "releases_last_12m_all": 106,
+  "stable_releases_last_12m": 66,
+  "stable_releases_last_12m_by_major_line": {
+   "2": 5,
+   "3": 20,
+   "4": 41
+  },
+  "median_gap_days_stable_12m": 2.25,
+  "prereleases_last_12m": 40,
+  "attested_2026": "68/95",
+  "trusted_publisher_2026": "68/95",
+  "first_attested_version": [
+   "4.0.0-beta.13",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 27,
+   "GitHub Actions": 68
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/anthropic": {
+  "dist_tags": {
+   "alpha": "2.0.0-alpha.15",
+   "canary": "4.0.0-canary.66",
+   "beta": "4.0.0-beta.69",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "ai-v5": "2.0.117",
+   "ai-v6": "3.0.146",
+   "latest": "4.0.115"
+  },
+  "total_versions": 707,
+  "stable_versions": 471,
+  "first_stable_of_each_major": {
+   "0": "2024-04-12",
+   "1": "2024-11-18",
+   "2": "2025-07-31",
+   "3": "2025-12-22",
+   "4": "2026-06-25"
+  },
+  "releases_last_12m_all": 426,
+  "stable_releases_last_12m": 319,
+  "stable_releases_last_12m_by_major_line": {
+   "2": 63,
+   "3": 145,
+   "4": 111
+  },
+  "median_gap_days_stable_12m": 0.58,
+  "prereleases_last_12m": 107,
+  "attested_2026": "261/395",
+  "trusted_publisher_2026": "261/395",
+  "first_attested_version": [
+   "4.0.0-beta.38",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 134,
+   "GitHub Actions": 261
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/openai": {
+  "dist_tags": {
+   "alpha": "2.0.0-alpha.15",
+   "canary": "4.0.0-canary.73",
+   "beta": "4.0.0-beta.77",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "ai-v5": "2.0.145",
+   "ai-v6": "3.0.147",
+   "latest": "4.0.130"
+  },
+  "total_versions": 821,
+  "stable_versions": 560,
+  "first_stable_of_each_major": {
+   "0": "2024-04-12",
+   "1": "2024-11-18",
+   "2": "2025-07-31",
+   "3": "2025-12-22",
+   "4": "2026-06-25"
+  },
+  "releases_last_12m_all": 458,
+  "stable_releases_last_12m": 339,
+  "stable_releases_last_12m_by_major_line": {
+   "2": 66,
+   "3": 146,
+   "4": 127
+  },
+  "median_gap_days_stable_12m": 0.41,
+  "prereleases_last_12m": 119,
+  "attested_2026": "304/416",
+  "trusted_publisher_2026": "304/416",
+  "first_attested_version": [
+   "4.0.0-beta.39",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 112,
+   "GitHub Actions": 304
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/google": {
+  "dist_tags": {
+   "alpha": "2.0.0-alpha.15",
+   "canary": "4.0.0-canary.81",
+   "beta": "4.0.0-beta.85",
+   "snapshot": "0.0.0-7610ad78-20261024170522",
+   "ai-v5": "2.0.115",
+   "ai-v6": "3.0.152",
+   "latest": "4.0.133"
+  },
+  "total_versions": 771,
+  "stable_versions": 517,
+  "first_stable_of_each_major": {
+   "0": "2024-04-12",
+   "1": "2024-11-18",
+   "2": "2025-07-31",
+   "3": "2025-12-22",
+   "4": "2026-06-25"
+  },
+  "releases_last_12m_all": 474,
+  "stable_releases_last_12m": 348,
+  "stable_releases_last_12m_by_major_line": {
+   "2": 69,
+   "3": 149,
+   "4": 130
+  },
+  "median_gap_days_stable_12m": 0.4,
+  "prereleases_last_12m": 126,
+  "attested_2026": "305/439",
+  "trusted_publisher_2026": "305/439",
+  "first_attested_version": [
+   "4.0.0-beta.46",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 134,
+   "GitHub Actions": 305
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/amazon-bedrock": {
+  "dist_tags": {
+   "alpha": "3.0.0-alpha.15",
+   "canary": "5.0.0-canary.84",
+   "beta": "5.0.0-beta.89",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "ai-v5": "3.0.148",
+   "ai-v6": "4.0.222",
+   "latest": "5.0.155"
+  },
+  "total_versions": 862,
+  "stable_versions": 592,
+  "first_stable_of_each_major": {
+   "0": "2024-06-21",
+   "1": "2024-11-18",
+   "2": "2025-02-12",
+   "3": "2025-07-31",
+   "4": "2025-12-22",
+   "5": "2026-06-25"
+  },
+  "releases_last_12m_all": 575,
+  "stable_releases_last_12m": 446,
+  "stable_releases_last_12m_by_major_line": {
+   "3": 78,
+   "4": 218,
+   "5": 150
+  },
+  "median_gap_days_stable_12m": 0.22,
+  "prereleases_last_12m": 129,
+  "attested_2026": "373/538",
+  "trusted_publisher_2026": "373/538",
+  "first_attested_version": [
+   "5.0.0-beta.42",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 165,
+   "GitHub Actions": 373
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/openai-compatible": {
+  "dist_tags": {
+   "alpha": "1.0.0-alpha.15",
+   "canary": "3.0.0-canary.56",
+   "beta": "3.0.0-beta.58",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "ai-v5": "1.0.65",
+   "ai-v6": "2.0.96",
+   "latest": "3.0.100"
+  },
+  "total_versions": 491,
+  "stable_versions": 310,
+  "first_stable_of_each_major": {
+   "0": "2024-11-24",
+   "1": "2025-07-31",
+   "2": "2025-12-22",
+   "3": "2026-06-25"
+  },
+  "releases_last_12m_all": 318,
+  "stable_releases_last_12m": 229,
+  "stable_releases_last_12m_by_major_line": {
+   "1": 35,
+   "2": 97,
+   "3": 97
+  },
+  "median_gap_days_stable_12m": 0.66,
+  "prereleases_last_12m": 89,
+  "attested_2026": "213/297",
+  "trusted_publisher_2026": "213/297",
+  "first_attested_version": [
+   "3.0.0-beta.32",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 84,
+   "GitHub Actions": 213
+  },
+  "deprecated_versions": 0
+ },
+ "@ai-sdk/gateway": {
+  "dist_tags": {
+   "alpha": "1.0.0-alpha.6",
+   "canary": "4.0.0-canary.107",
+   "beta": "4.0.0-beta.114",
+   "snapshot": "0.0.0-f1630544-20260811180950",
+   "latest": "4.0.163",
+   "ai-v6": "3.0.248",
+   "ai-v5": "2.0.187"
+  },
+  "total_versions": 878,
+  "stable_versions": 625,
+  "first_stable_of_each_major": {
+   "1": "2025-07-31",
+   "2": "2025-10-16",
+   "3": "2025-12-22",
+   "4": "2026-06-25"
+  },
+  "releases_last_12m_all": 714,
+  "stable_releases_last_12m": 564,
+  "stable_releases_last_12m_by_major_line": {
+   "2": 164,
+   "3": 243,
+   "4": 157
+  },
+  "median_gap_days_stable_12m": 0.13,
+  "prereleases_last_12m": 150,
+  "attested_2026": "456/683",
+  "trusted_publisher_2026": "456/683",
+  "first_attested_version": [
+   "4.0.0-beta.63",
+   "2026-04-28"
+  ],
+  "publishers_2026": {
+   "vercel-release-bot": 227,
+   "GitHub Actions": 456
+  },
+  "deprecated_versions": 0
+ }
+}

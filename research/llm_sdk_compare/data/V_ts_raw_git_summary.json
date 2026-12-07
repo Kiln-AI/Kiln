@@ -1,0 +1,200 @@
+{
+ "vercel_ai_repo": {
+  "head": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
+  "total_first_parent_commits": 9935,
+  "first_commit": "2023-05-23T11:05:01-04:00",
+  "last_6m": {
+   "commits": 1837,
+   "contributors": 173,
+   "contributors_ge5_commits": 24,
+   "top1_share": 0.218,
+   "top3_share": 0.544,
+   "bus_factor_50pct": 3,
+   "top8": [
+    [
+     "gr2m",
+     401
+    ],
+    [
+     "aayush-kapoor",
+     325
+    ],
+    [
+     "felix.arntz@vercel.com",
+     274
+    ],
+    [
+     "n1ckoates",
+     200
+    ],
+    [
+     "lars.grammel@gmail.com",
+     86
+    ],
+    [
+     "kkdawkins@gmail.com",
+     66
+    ],
+    [
+     "r-taneja",
+     42
+    ],
+    [
+     "shaper@vercel.com",
+     38
+    ]
+   ],
+   "ai_trailer_share": 0.076,
+   "commits_per_week": 70.3,
+   "backport_subject_commits": 8,
+   "agent_bot_commits": 498,
+   "agent_bot_share_of_non_release_commits": 0.213
+  },
+  "last_12m": {
+   "commits": 3084,
+   "contributors": 336,
+   "contributors_ge5_commits": 37,
+   "top1_share": 0.188,
+   "top3_share": 0.49,
+   "bus_factor_50pct": 4,
+   "top8": [
+    [
+     "gr2m",
+     580
+    ],
+    [
+     "aayush-kapoor",
+     533
+    ],
+    [
+     "felix.arntz@vercel.com",
+     397
+    ],
+    [
+     "lars.grammel@gmail.com",
+     303
+    ],
+    [
+     "n1ckoates",
+     200
+    ],
+    [
+     "dancer",
+     127
+    ],
+    [
+     "shaper@vercel.com",
+     86
+    ],
+    [
+     "r-taneja",
+     79
+    ]
+   ],
+   "ai_trailer_share": 0.089,
+   "commits_per_week": 59.1,
+   "backport_subject_commits": 23,
+   "agent_bot_commits": 498,
+   "agent_bot_share_of_non_release_commits": 0.139
+  }
+ },
+ "vercel_ai_core_providers": {
+  "head": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
+  "total_first_parent_commits": 4510,
+  "first_commit": "2024-04-09T20:30:36+02:00",
+  "last_6m": {
+   "commits": 645,
+   "contributors": 63,
+   "contributors_ge5_commits": 13,
+   "top1_share": 0.226,
+   "top3_share": 0.625,
+   "bus_factor_50pct": 3,
+   "top8": [
+    [
+     "gr2m",
+     146
+    ],
+    [
+     "aayush-kapoor",
+     137
+    ],
+    [
+     "n1ckoates",
+     120
+    ],
+    [
+     "lars.grammel@gmail.com",
+     53
+    ],
+    [
+     "kkdawkins@gmail.com",
+     38
+    ],
+    [
+     "dancer",
+     24
+    ],
+    [
+     "r-taneja",
+     19
+    ],
+    [
+     "felix.arntz@vercel.com",
+     17
+    ]
+   ],
+   "ai_trailer_share": 0.084,
+   "commits_per_week": 24.7,
+   "backport_subject_commits": 0,
+   "agent_bot_commits": 250,
+   "agent_bot_share_of_non_release_commits": 0.279
+  },
+  "last_12m": {
+   "commits": 1292,
+   "contributors": 140,
+   "contributors_ge5_commits": 19,
+   "top1_share": 0.21,
+   "top3_share": 0.546,
+   "bus_factor_50pct": 3,
+   "top8": [
+    [
+     "aayush-kapoor",
+     271
+    ],
+    [
+     "lars.grammel@gmail.com",
+     229
+    ],
+    [
+     "gr2m",
+     205
+    ],
+    [
+     "n1ckoates",
+     120
+    ],
+    [
+     "felix.arntz@vercel.com",
+     98
+    ],
+    [
+     "dancer",
+     56
+    ],
+    [
+     "kkdawkins@gmail.com",
+     39
+    ],
+    [
+     "r-taneja",
+     39
+    ]
+   ],
+   "ai_trailer_share": 0.083,
+   "commits_per_week": 24.8,
+   "backport_subject_commits": 0,
+   "agent_bot_commits": 250,
+   "agent_bot_share_of_non_release_commits": 0.162
+  }
+ }
+}

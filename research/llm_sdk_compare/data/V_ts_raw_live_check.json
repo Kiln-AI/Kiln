@@ -1,0 +1,272 @@
+{
+ "ran_at": "2026-12-07T16:42:21.687Z",
+ "ai_version": "7.1.1",
+ "total_openrouter_cost_usd": 0.0016379,
+ "results": [
+  {
+   "name": "anthropic/claude-haiku-5.5 tool_roundtrip",
+   "ok": true,
+   "ms": 1159,
+   "steps": 2,
+   "tool_calls": [
+    {
+     "name": "weather",
+     "input": {
+      "city": "Paris"
+     }
+    }
+   ],
+   "text": "It's currently 18°C in Paris.",
+   "finish": "stop",
+   "cost": 0.00012350000000000002,
+   "n_requests": 2
+  },
+  {
+   "name": "anthropic/claude-haiku-5.5 stream_tool_deltas",
+   "ok": true,
+   "ms": 522,
+   "part_counts": {
+    "start": 1,
+    "start-step": 1,
+    "tool-input-start": 1,
+    "tool-input-delta": 3,
+    "tool-input-end": 1,
+    "tool-call": 1,
+    "tool-result": 1,
+    "finish-step": 1,
+    "finish": 1
+   },
+   "tool_calls": [
+    {
+     "name": "weather",
+     "input": {
+      "city": "Lisbon"
+     }
+    }
+   ],
+   "cost": 0.0000738,
+   "n_requests": 1
+  },
+  {
+   "name": "anthropic/claude-haiku-5.5 structured_output",
+   "ok": true,
+   "ms": 935,
+   "output": {
+    "city": "Lisbon",
+    "country": "Portugal",
+    "population_millions": 0.55
+   },
+   "cost": 0.0000455,
+   "response_format_sent": "json_schema",
+   "n_requests": 1
+  },
+  {
+   "name": "openai/gpt-5.4-mini tool_roundtrip",
+   "ok": true,
+   "ms": 1072,
+   "steps": 2,
+   "tool_calls": [
+    {
+     "name": "weather",
+     "input": {
+      "city": "Paris"
+     }
+    }
+   ],
+   "text": "Paris is 18°C right now.",
+   "finish": "stop",
+   "cost": 0.00024675,
+   "n_requests": 2
+  },
+  {
+   "name": "openai/gpt-5.4-mini stream_tool_deltas",
+   "ok": true,
+   "ms": 543,
+   "part_counts": {
+    "start": 1,
+    "start-step": 1,
+    "tool-input-start": 1,
+    "tool-input-delta": 7,
+    "tool-input-end": 1,
+    "tool-call": 1,
+    "tool-result": 1,
+    "finish-step": 1,
+    "finish": 1
+   },
+   "tool_calls": [
+    {
+     "name": "weather",
+     "input": {
+      "city": "Lisbon"
+     }
+    }
+   ],
+   "cost": 0.00012,
+   "n_requests": 1
+  },
+  {
+   "name": "openai/gpt-5.4-mini structured_output",
+   "ok": true,
+   "ms": 607,
+   "output": {
+    "city": "Lisbon",
+    "country": "Portugal",
+    "population_millions": 0.55
+   },
+   "cost": 0.0001605,
+   "response_format_sent": "json_schema",
+   "n_requests": 1
+  },
+  {
+   "name": "anthropic/claude-haiku-5.5 reasoning_replay via openrouter-provider",
+   "ok": true,
+   "ms": 1980,
+   "turn1_reasoning_parts": 1,
+   "turn1_reasoning_text_chars": 140,
+   "turn1_reasoning_provider_option_keys": [
+    [
+     "openrouter:reasoning_details"
+    ]
+   ],
+   "turn1_usage_reasoning_tokens": 67,
+   "turn2_request": {
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "n_messages": 3,
+    "assistant_keys": [
+     [
+      "content",
+      "reasoning",
+      "reasoning_details",
+      "role",
+      "tool_calls"
+     ]
+    ],
+    "assistant_has_reasoning_details": true,
+    "reasoning_detail_types": [
+     "reasoning.text"
+    ],
+    "reasoning_detail_has_signature": true,
+    "reasoning_detail_has_encrypted": false,
+    "assistant_has_reasoning_field": true,
+    "request_reasoning_param": {
+     "max_tokens": 1024
+    }
+   },
+   "turn2_text": "Paris is 18°C right now. I'll check Rome next so we can compare.",
+   "turn2_finish": "tool-calls",
+   "cost": 0.0001966,
+   "n_requests": 2
+  },
+  {
+   "name": "openai/gpt-5.4-mini reasoning_replay via openrouter-provider",
+   "ok": true,
+   "ms": 3000,
+   "turn1_reasoning_parts": 1,
+   "turn1_reasoning_text_chars": 413,
+   "turn1_reasoning_provider_option_keys": [
+    [
+     "openrouter:reasoning_details"
+    ]
+   ],
+   "turn1_usage_reasoning_tokens": 72,
+   "turn2_request": {
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "n_messages": 3,
+    "assistant_keys": [
+     [
+      "content",
+      "reasoning",
+      "reasoning_details",
+      "role",
+      "tool_calls"
+     ]
+    ],
+    "assistant_has_reasoning_details": true,
+    "reasoning_detail_types": [
+     "reasoning.summary",
+     "reasoning.encrypted"
+    ],
+    "reasoning_detail_has_signature": false,
+    "reasoning_detail_has_encrypted": true,
+    "assistant_has_reasoning_field": true,
+    "request_reasoning_param": {
+     "max_tokens": 1024
+    }
+   },
+   "turn2_text": "",
+   "turn2_finish": "tool-calls",
+   "cost": 0.00067125,
+   "n_requests": 2
+  },
+  {
+   "name": "anthropic/claude-haiku-5.5 reasoning_replay via openai-compatible",
+   "ok": true,
+   "ms": 2622,
+   "turn1_reasoning_parts": 1,
+   "turn1_reasoning_text_chars": 173,
+   "turn1_reasoning_provider_option_keys": [
+    []
+   ],
+   "turn1_usage_reasoning_tokens": 60,
+   "turn2_request": {
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "n_messages": 3,
+    "assistant_keys": [
+     [
+      "content",
+      "reasoning_content",
+      "role",
+      "tool_calls"
+     ]
+    ],
+    "assistant_has_reasoning_details": false,
+    "reasoning_detail_types": [],
+    "reasoning_detail_has_signature": false,
+    "reasoning_detail_has_encrypted": false,
+    "assistant_has_reasoning_field": true,
+    "request_reasoning_param": null
+   },
+   "turn2_text": "Paris is 18°C. Now I'll check Rome to compare.",
+   "turn2_finish": "tool-calls",
+   "cost": 0,
+   "n_requests": 2
+  },
+  {
+   "name": "openai/gpt-5.4-mini reasoning_replay via openai-compatible",
+   "ok": true,
+   "ms": 2959,
+   "turn1_reasoning_parts": 1,
+   "turn1_reasoning_text_chars": 341,
+   "turn1_reasoning_provider_option_keys": [
+    []
+   ],
+   "turn1_usage_reasoning_tokens": 31,
+   "turn2_request": {
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "n_messages": 3,
+    "assistant_keys": [
+     [
+      "content",
+      "reasoning_content",
+      "role",
+      "tool_calls"
+     ]
+    ],
+    "assistant_has_reasoning_details": false,
+    "reasoning_detail_types": [],
+    "reasoning_detail_has_signature": false,
+    "reasoning_detail_has_encrypted": false,
+    "assistant_has_reasoning_field": true,
+    "request_reasoning_param": null
+   },
+   "turn2_text": "",
+   "turn2_finish": "tool-calls",
+   "cost": 0,
+   "n_requests": 2
+  }
+ ]
+}

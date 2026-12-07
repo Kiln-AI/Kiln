@@ -1,0 +1,193 @@
+{
+ "fetched": "2026-12-07 from https://models.dev/api.json",
+ "providers": 327,
+ "by_npm": [
+  [
+   "@ai-sdk/openai-compatible",
+   286
+  ],
+  [
+   "@ai-sdk/anthropic",
+   9
+  ],
+  [
+   "@ai-sdk/openai",
+   7
+  ],
+  [
+   "@ai-sdk/azure",
+   2
+  ],
+  [
+   "@ai-sdk/perplexity",
+   1
+  ],
+  [
+   "@ai-sdk/cerebras",
+   1
+  ],
+  [
+   "@jerome-benoit/sap-ai-provider-v2",
+   1
+  ],
+  [
+   "@ai-sdk/mistral",
+   1
+  ],
+  [
+   "venice-ai-sdk-provider",
+   1
+  ],
+  [
+   "@ai-sdk/google",
+   1
+  ],
+  [
+   "@ai-sdk/google-vertex",
+   1
+  ],
+  [
+   "@qvac/ai-sdk-provider",
+   1
+  ],
+  [
+   "@ai-sdk/togetherai",
+   1
+  ],
+  [
+   "@ai-sdk/gateway",
+   1
+  ],
+  [
+   "@ai-sdk/deepinfra",
+   1
+  ],
+  [
+   "@saladtechnologies-oss/ai-sdk-provider",
+   1
+  ],
+  [
+   "watsonx-ai-provider",
+   1
+  ],
+  [
+   "merge-gateway-ai-sdk-provider",
+   1
+  ],
+  [
+   "ai-gateway-provider",
+   1
+  ],
+  [
+   "@ai-sdk/amazon-bedrock",
+   1
+  ],
+  [
+   "@ai-sdk/groq",
+   1
+  ],
+  [
+   "@ai-sdk/cohere",
+   1
+  ],
+  [
+   "gitlab-ai-provider",
+   1
+  ],
+  [
+   "@openrouter/ai-sdk-provider",
+   1
+  ],
+  [
+   "@ai-sdk/xai",
+   1
+  ],
+  [
+   "@ai-sdk/google-vertex/anthropic",
+   1
+  ],
+  [
+   "@aihubmix/ai-sdk-provider",
+   1
+  ]
+ ],
+ "python_direct_by_npm": 302,
+ "first_party_ai_sdk_npm": 317,
+ "kiln_providers": {
+  "openai": {
+   "npm": "@ai-sdk/openai",
+   "api": null,
+   "python_direct": true
+  },
+  "anthropic": {
+   "npm": "@ai-sdk/anthropic",
+   "api": null,
+   "python_direct": true
+  },
+  "google": {
+   "npm": "@ai-sdk/google",
+   "api": null,
+   "python_direct": false
+  },
+  "google-vertex": {
+   "npm": "@ai-sdk/google-vertex",
+   "api": null,
+   "python_direct": false
+  },
+  "amazon-bedrock": {
+   "npm": "@ai-sdk/amazon-bedrock",
+   "api": null,
+   "python_direct": false
+  },
+  "azure": {
+   "npm": "@ai-sdk/azure",
+   "api": null,
+   "python_direct": false
+  },
+  "groq": {
+   "npm": "@ai-sdk/groq",
+   "api": null,
+   "python_direct": false
+  },
+  "ollama-cloud": {
+   "npm": "@ai-sdk/openai-compatible",
+   "api": "https://ollama.com/v1",
+   "python_direct": true
+  },
+  "openrouter": {
+   "npm": "@openrouter/ai-sdk-provider",
+   "api": "https://openrouter.ai/api/v1",
+   "python_direct": false
+  },
+  "togetherai": {
+   "npm": "@ai-sdk/togetherai",
+   "api": null,
+   "python_direct": false
+  },
+  "cerebras": {
+   "npm": "@ai-sdk/cerebras",
+   "api": null,
+   "python_direct": false
+  },
+  "huggingface": {
+   "npm": "@ai-sdk/openai-compatible",
+   "api": "https://router.huggingface.co/v1",
+   "python_direct": true
+  },
+  "fireworks-ai": {
+   "npm": "@ai-sdk/openai-compatible",
+   "api": "https://api.fireworks.ai/inference/v1/",
+   "python_direct": true
+  },
+  "cloudflare-workers-ai": {
+   "npm": "@ai-sdk/openai-compatible",
+   "api": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+   "python_direct": true
+  },
+  "siliconflow-cn": {
+   "npm": "@ai-sdk/openai-compatible",
+   "api": "https://api.siliconflow.cn/v1",
+   "python_direct": true
+  }
+ }
+}
