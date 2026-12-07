@@ -1,0 +1,112 @@
+X_D_raw_osv_ghsa.txt
+Collected 2026-12-07 by research agent X-D. Text copied from osv.dev list pages and GitHub repo
+security-advisory pages, fetched via the Exa web_fetch tool (osv.dev / github.com not reachable by
+curl here). OSV "Published" dates without a year are 2026. OSV list pages show only the first page
+(about 16 rows), sorted by publish date descending; PYSEC-2026-* rows are mostly re-publications of
+earlier GHSAs (same title), so count unique titles, not rows.
+
+======================================================================
+1. https://osv.dev/list?ecosystem=PyPI&q=langchain-core
+======================================================================
+| PYSEC-2026-2564 | langchain-core | unsafe deserialization of attacker-controlled objects through overly broad `load()` allowlists | 13 Jul | 8.2 High |
+| PYSEC-2026-2563 | langchain-core | incomplete f-string validation in prompt templates | 13 Jul | 5.3 Medium |
+| PYSEC-2026-2562 | langchain-core | SSRF via image_url token counting in ChatOpenAI.get_num_tokens_from_messages | 13 Jul | 3.7 Low |
+| PYSEC-2026-1070 | langchain-core-mcp | Malicious code in langchain-core-mcp (PyPI) | 07 Jul | No fix |
+| PYSEC-2026-1518 | langchain-core | Template Injection via Attribute Access in Prompt Templates | 07 Jul | 8.3 High |
+| PYSEC-2026-1517 | langchain-core | allows unauthorized users to read arbitrary files from the host file system | 07 Jul | 5.3 Medium |
+| PYSEC-2026-1519 | langchain-core | XMLOutputParser vulnerable to XML Entity Expansion | 07 Jul | 5.9 Medium |
+| PYSEC-2026-373  | langchain-core | serialization injection vulnerability enables secret extraction in dumps/loads APIs | 29 Jun | 9.3 Critical |
+| MAL-2026-5318   | langchain-core-mcp | Malicious code in langchain-core-mcp (PyPI) | 06 Jun | No fix |
+| GHSA-pjwx-r37v-7724 | langchain-core | unsafe deserialization ... overly broad `load()` allowlists | 08 May | 8.2 High |
+| GHSA-926x-3r5x-gfhw | langchain-core | incomplete f-string validation in prompt templates | 08 Apr | 5.3 Medium |
+| PYSEC-2026-2193 | langchain-core | See record for full details | 31 Mar | 7.5 High |
+| GHSA-qh6h-p6c9-ff54 | langchain-core | Path Traversal vulnerabilities in legacy `load_prompt` functions | 27 Mar | 7.5 High |
+| GHSA-2g6r-c272-w58r | langchain-core | SSRF via image_url token counting in ChatOpenAI.get_num_tokens_from_messages | 11 Feb | 3.7 Low |
+| GHSA-c67j-w6g6-q2cm | langchain-core | serialization injection enables secret extraction (CVE-2025-68664, "LangGrinch") | 23 Dec 2025 | 9.3 Critical |
+| GHSA-6qv9-48xg-fc7f | langchain-core | Template Injection via Attribute Access in Prompt Templates | 20 Nov 2025 | 8.3 High |
+
+======================================================================
+2. https://osv.dev/list?ecosystem=PyPI&q=langchain   (first page only)
+======================================================================
+| MAL-2026-17213 | azure-langchain-example | Malicious code | 28 Sep | typosquat/lookalike |
+| GHSA-g28h-2cmm-rj9x | langchain-nvidia-ai-endpoints | local file disclosure through VLM image inputs | 24 Sep | 7.5 High |
+| PYSEC-2026-2556 | langchain-anthropic | Path traversal and sandbox escape in LangChain file-search middleware and loaders | 13 Jul | 5.1 Medium |
+| PYSEC-2026-2555 | langchain | LangSmith SDK: Public prompt pull deserializes untrusted manifests without trust boundary warning | 13 Jul | 7.1 High |
+| PYSEC-2026-2560 | langchain-classic | (same LangSmith prompt pull issue) | 13 Jul | 7.1 High |
+| PYSEC-2026-2557/2558/2559 | langchain-chatchat | (third-party project) | 13 Jul | 1.2 Low |
+| PYSEC-2026-2561 | langchain-community | Denial of service | 13 Jul | 4.2 Medium |
+| PYSEC-2026-1520 | langchain-text-splitters | XXE due to unsafe XSLT parsing | 07 Jul | 7.5 High |
+| PYSEC-2026-1515 | langchain-community | XXE | 07 Jul | 7.5 High |
+(+ langchain-core rows listed above)
+
+======================================================================
+3. Partner packages
+======================================================================
+https://osv.dev/list?ecosystem=PyPI&q=langchain-openai
+| PYSEC-2026-76 | langchain-openai | See record | 24 Apr | 3.1 Low |
+| GHSA-r7w7-9xr2-qq2r | langchain-openai | Image token counting SSRF protection can be bypassed via DNS rebinding | 16 Apr | 3.1 Low |
+https://osv.dev/list?ecosystem=PyPI&q=langchain-anthropic
+| PYSEC-2026-2556 | langchain-anthropic | Path traversal and sandbox escape in file-search middleware and loaders | 13 Jul | 5.1 Medium |
+| GHSA-gr75-jv2w-4656 | langchain, langchain-anthropic | same | 16 Jun | 5.1 Medium |
+https://osv.dev/list?ecosystem=PyPI&q=langchain-google-genai  -> No results
+https://osv.dev/list?ecosystem=PyPI&q=langchain-aws           -> No results
+
+======================================================================
+4. https://osv.dev/list?ecosystem=PyPI&q=llama-index-core  (first page only; 2024 entries not shown)
+======================================================================
+| PYSEC-2026-1560 | Uncontrolled Resource Consumption | 07 Jul | 5.3 Medium |
+| PYSEC-2026-1562 | insecurely handles temporary files | 07 Jul | 7.3 High |
+| PYSEC-2026-1561 | DoS in JSONReader | 07 Jul | 8.6 High |
+| PYSEC-2026-1558 | Path Traversal through encode_image function | 07 Jul | 7.5 High |
+| PYSEC-2026-1559 | DoS through uncontrolled recursive JSON parsing | 07 Jul | 6.5 Medium |
+| PYSEC-2026-1564 | Incomplete Documentation of Program Execution (JsonPickleSerializer) | 07 Jul | 5.0 Medium |
+| PYSEC-2026-1563 | Improper Handling of Exceptional Conditions | 07 Jul | 7.5 High |
+| PYSEC-2026-395 | exec call for `import {cls_name}` | 29 Jun | 9.3 Critical |
+| PYSEC-2026-396 | Command Injection | 29 Jun | 9.8 Critical |
+| PYSEC-2026-397 | Prompt Injection leading to Arbitrary Code Execution | 29 Jun | 9.8 Critical |
+| GHSA-488g-hw5f-x29p | Uncontrolled Resource Consumption | 02 Feb | 5.3 Medium |
+| GHSA-cr7q-2w66-hjcm | insecurely handles temporary files | 27 Sep 2025 | 7.3 High |
+| GHSA-7753-xrfw-ch36 | DoS in JSONReader | 26 Aug 2025 | 8.6 High |
+| GHSA-2rhq-96q8-4vjq | Path Traversal through encode_image | 07 Jul 2025 | 7.5 High |
+| GHSA-3wxx-q3gv-pvvv | DoS recursive JSON parsing | 07 Jul 2025 | 6.5 Medium |
+| GHSA-m84c-4c34-28gf | JsonPickleSerializer documentation | 07 Jul 2025 | 5.0 Medium |
+NOTE: the 29 Jun 2026 PYSEC rows (exec / command injection / prompt-injection ACE) carry old
+(2024-era) titles; they look like PYSEC re-publication of 2024 CVEs, not new 2026 bugs. Not verified
+one by one.
+https://osv.dev/list?ecosystem=PyPI&q=llama-index-llms
+| PYSEC-2026-1565 | llama-index-llms-rungpt | RunGptLLM class command injection | 07 Jul | 8.8 High |
+| GHSA-pw38-xv9x-h8ch | llama-index, llama-index-llms-rungpt | same | 16 May 2024 | 8.8 High |
+
+======================================================================
+5. Strands
+======================================================================
+https://osv.dev/list?ecosystem=PyPI&q=strands-agents
+| GHSA-3w55-933p-8pv5 | strands-agents | Local Privilege Escalation via Symlink Attack in Default (session file storage) | 27 Oct | 7.1 High |
+| GHSA-763v-5pjm-fx36 | strands-agents | Default FileSessionManager storage is world-readable on shared systems | 27 Oct | 5.7 Medium |
+| GHSA-4v6f-7vjh-6x4m | strands-agents, npm/@strands-agents/sdk | Exposure of data element to wrong session in the A2A Server | 23 Oct | 8.6 High |
+| MAL-2026-904 | strands-agents-anthropic | Malicious code in strands-agents-anthropic (PyPI) | 15 Feb | No fix (typosquat; not an official package) |
+https://osv.dev/list?ecosystem=PyPI&q=strands-agents-tools -> No results
+https://github.com/strands-agents/harness-sdk/security/advisories :
+  GHSA-4v6f-7vjh-6x4m  High      published Oct 22, 2026 by yonib05  (A2A Server session exposure)
+  GHSA-3w55-933p-8pv5  High      published Oct 5, 2026 by yonib05   (symlink LPE, session file storage)
+  GHSA-763v-5pjm-fx36  Moderate  published Oct 5, 2026 by yonib05   (FileSessionManager world-readable)
+
+======================================================================
+6. Instructor
+======================================================================
+https://osv.dev/list?ecosystem=PyPI&q=instructor
+| PYSEC-2026-1069 | instructor-mcp | Malicious code in instructor-mcp (PyPI) | 07 Jul | No fix |
+| MAL-2026-5317 | instructor-mcp | Malicious code in instructor-mcp (PyPI) | 06 Jun | No fix |
+(instructor-mcp is not an official 567-labs package; lookalike)
+https://github.com/567-labs/instructor/security/advisories -> no advisories listed
+
+======================================================================
+7. Vercel AI SDK for Python (PyPI `ai`)
+======================================================================
+https://github.com/vercel-labs/ai-python/security/advisories -> no advisories listed
+
+======================================================================
+8. aisuite
+======================================================================
+https://osv.dev/list?ecosystem=PyPI&q=aisuite -> No results
+https://github.com/andrewyng/aisuite/security/advisories -> no advisories listed
