@@ -1,0 +1,1648 @@
+[
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 1.65,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetTime(Paris)', 'GetWeather(Tokyo)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.1,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Define site goals and content\",\"priority\":\"high\",\"tags\":[\"content\",\"goals\",\"brand\"]},{\"title\":\"Design homepage and menu layout\",\"priority\":\"medium\",\"tags\":[\"design\",\"ux\",\"menu\"]},{\"title\":\"Set up hosting and launch\",\"priority\":\"high\",\"tags\":[\"hosting\",\"deploy\",\"launch\"]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 1.46,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 142,
+    "output_tokens": 88,
+    "reasoning_tokens": 0,
+    "total_tokens": 230,
+    "cost": 0.0005025
+   },
+   "wire": {
+    "input_tokens": 142,
+    "output_tokens": 88,
+    "reasoning_tokens": 0,
+    "cost": 0.0005025
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.44,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "InstructorRetryException: Error code: 400 - openai/no-such-model-x9 is not a valid model ID",
+  "detail": {
+   "exception": "instructor.v2.core.errors.InstructorRetryException",
+   "chain": [
+    "instructor.v2.core.errors.InstructorRetryException",
+    "openai.BadRequestError",
+    "httpx2.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "Error code: 400 - openai/no-such-model-x9 is not a valid model ID",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"model\": \"openai/no-such-model-x9\", \"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"max_tokens\": 50, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.31,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "InstructorRetryException: Error code: 401 - User not found.",
+  "detail": {
+   "exception": "instructor.v2.core.errors.InstructorRetryException",
+   "chain": [
+    "instructor.v2.core.errors.InstructorRetryException",
+    "openai.AuthenticationError",
+    "httpx2.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "Error code: 401 - User not found.",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"max_tokens\": 50, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 1.25,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetTime(Paris)', 'GetWeather(Tokyo)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.53,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Choose a domain name and hosting provider\",\"priority\":\"high\",\"tags\":[\"setup\",\"hosting\"]},{\"title\":\"Design menu and product photo pages\",\"priority\":\"medium\",\"tags\":[\"design\",\"content\"]},{\"title\":\"Add online ordering and test checkout\",\"priority\":\"high\",\"tags\":[\"ecommerce\",\"testing\"]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 1.04,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 793,
+    "output_tokens": 186,
+    "reasoning_tokens": 0,
+    "total_tokens": 979,
+    "cost": 0.0001723
+   },
+   "wire": {
+    "input_tokens": 793,
+    "output_tokens": 186,
+    "reasoning_tokens": 0,
+    "cost": 0.0001723
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 1.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetWeather(Tokyo)', 'GetTime(Paris)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 0.97,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "low"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Design homepage wireframes\",\"priority\":\"high\",\"tags\":[\"design\",\"frontend\"]},{\"title\":\"Set up online ordering system\",\"priority\":\"medium\",\"tags\":[\"backend\",\"ecommerce\"]},{\"title\":\"Publish and test website\",\"priority\":\"low\",\"tags\":[]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 1.08,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 119,
+    "output_tokens": 89,
+    "reasoning_tokens": 0,
+    "total_tokens": 208,
+    "cost": 0.0002582
+   },
+   "wire": {
+    "input_tokens": 119,
+    "output_tokens": 89,
+    "reasoning_tokens": 0,
+    "cost": 0.0002582
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_provider('openrouter/<id>') (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 0.82,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetTime(Paris)', 'GetWeather(Tokyo)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.04,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Define site goals and pages\",\"priority\":\"high\",\"tags\":[\"strategy\",\"content\"]},{\"title\":\"Design the homepage layout\",\"priority\":\"medium\",\"tags\":[\"design\",\"ux\"]},{\"title\":\"Build and test the website\",\"priority\":\"high\",\"tags\":[\"development\",\"testing\"]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.69,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 142,
+    "output_tokens": 80,
+    "reasoning_tokens": 0,
+    "total_tokens": 222,
+    "cost": 0.0004665
+   },
+   "wire": {
+    "input_tokens": 142,
+    "output_tokens": 80,
+    "reasoning_tokens": 0,
+    "cost": 0.0004665
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.53,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "InstructorRetryException: Error code: 400 - openai/no-such-model-x9 is not a valid model ID",
+  "detail": {
+   "exception": "instructor.v2.core.errors.InstructorRetryException",
+   "chain": [
+    "instructor.v2.core.errors.InstructorRetryException",
+    "openai.BadRequestError",
+    "httpx2.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "Error code: 400 - openai/no-such-model-x9 is not a valid model ID",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"model\": \"openai/no-such-model-x9\", \"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"max_tokens\": 50, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.31,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "InstructorRetryException: Error code: 401 - User not found.",
+  "detail": {
+   "exception": "instructor.v2.core.errors.InstructorRetryException",
+   "chain": [
+    "instructor.v2.core.errors.InstructorRetryException",
+    "openai.AuthenticationError",
+    "httpx2.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "Error code: 401 - User not found.",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"max_tokens\": 50, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 1.02,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetTime(Paris)', 'GetWeather(Tokyo)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.15,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Choose domain name and hosting\",\"priority\":\"high\",\"tags\":[\"setup\",\"hosting\"]},{\"title\":\"Design menu and product pages\",\"priority\":\"medium\",\"tags\":[\"design\",\"content\"]},{\"title\":\"Add online ordering and test checkout\",\"priority\":\"high\",\"tags\":[\"ecommerce\",\"testing\"]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.81,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 793,
+    "output_tokens": 181,
+    "reasoning_tokens": 0,
+    "total_tokens": 974,
+    "cost": 0.0001698
+   },
+   "wire": {
+    "input_tokens": 793,
+    "output_tokens": 181,
+    "reasoning_tokens": 0,
+    "cost": 0.0001698
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1_parallel_tools",
+  "status": "NA",
+  "latency_s": 0.94,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no tool-calling API: Mode.PARALLEL_TOOLS extracts Iterable[Union[...]] objects without call ids and cannot send results back (probe returned 4: ['GetWeather(Paris)', 'GetWeather(Tokyo)', 'GetTime(Paris)', 'GetTime(Tokyo)'])"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"max_tokens\": 2000, \"tool_choice\": \"auto\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"GetWeather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}, {\"type\": \"function\", \"function\": {\"name\": \"GetTime\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"properties\": {\"city\": {\"title\": \"City\", \"type\": \"string\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1b_tool_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 1_parallel_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2_stream_tools",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "streams partial structured objects (create_partial), not tool-call deltas"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2b_stream_roundtrip",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "depends on 2_stream_tools"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3_reasoning",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning knob or reasoning field; only the raw openai completion from create_with_completion carries it, untyped"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "NA",
+  "latency_s": 0.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no reasoning or tool-result API"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.14,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "low"
+   ],
+   "mode_on_wire": "tool_forcing(tool_choice={\"type\": \"function\", \"function\": {\"name\": \"Plan\"}})"
+  },
+  "raw_response_trimmed": "{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Design the website layout and UI\",\"priority\":\"high\",\"tags\":[\"design\",\"ui\",\"mockups\"]},{\"title\":\"Develop the menu and ordering system\",\"priority\":\"medium\",\"tags\":[\"backend\",\"cms\",\"menu\"]},{\"title\":\"Perform final QA testing and deploy\",\"priority\":\"low\",\"tags\":[\"testing\",\"launch\",\"qa\"]}]}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"Plan\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"Plan\", \"description\": \"Correctly extracted `Plan` with all the required parameters with correct types\", \"parameters\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.96,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"number\":\"42\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"max_tokens\": 2000, \"tool_choice\": {\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\"}}, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"ImageAnswer\", \"description\": \"Correctly extracted `ImageAnswer` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"number\": {\"description\": \"The number written in the image\", \"title\": \"Number\", \"type\": \"string\"}}, \"required\": [\"number\"], \"type\": \"object\"}}}]}"
+   }
+  ],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "structured",
+   "library": {
+    "input_tokens": 119,
+    "output_tokens": 114,
+    "reasoning_tokens": 0,
+    "total_tokens": 233,
+    "cost": 0.0003207
+   },
+   "wire": {
+    "input_tokens": 119,
+    "output_tokens": 114,
+    "reasoning_tokens": 0,
+    "cost": 0.0003207
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 0,
+   "reasoning_tokens_surfaced": null,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ },
+ {
+  "library": "instructor",
+  "library_version": "1.18.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6b_stream_usage",
+  "status": "NA",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 is not expressible"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "instructor.from_openai(OpenAI(base_url=OpenRouter)) (default Mode.TOOLS)"
+ }
+]

@@ -35,8 +35,6 @@ import json
 from collections.abc import Iterable
 from typing import Annotated, Any, get_type_hints
 
-from pydantic import BaseModel, Field
-
 from E_common import (
     IMAGE_PROMPT,
     MAX_TOKENS,
@@ -60,9 +58,12 @@ from E_common import (
     ToolCall,
     fake_tool_result,
 )
+from pydantic import BaseModel, Field
 
 BAD_MODEL = "openai/no-such-model-x9"
-BAD_KEY = "sk-or-v1-" + "0" * 64  # well-formed but invalid; built at runtime so secret scanners skip it
+BAD_KEY = (
+    "sk-or-v1-" + "0" * 64
+)  # well-formed but invalid; built at runtime so secret scanners skip it
 ERROR_PROMPT = "Say hi."
 
 
@@ -501,9 +502,7 @@ class LlamaIndexAdapter:
         )
 
     def _reasoning_fields(self, resp: Any) -> dict[str, Any]:
-        blocks = [
-            b for b in resp.message.blocks if isinstance(b, self.ThinkingBlock)
-        ]
+        blocks = [b for b in resp.message.blocks if isinstance(b, self.ThinkingBlock)]
         return {
             "reasoning_text": "".join(b.content or "" for b in blocks) or None,
             "field": "ChatResponse.message.blocks[ThinkingBlock].content",
@@ -522,7 +521,10 @@ class LlamaIndexAdapter:
         }, trim(resp.message)
 
     def thinking_tool(self, t: Target):
-        llm, tools = self._llm(t, effort=THINKING_TOOL_EFFORT), self._tools(TOOL_SPECS[:1])
+        llm, tools = (
+            self._llm(t, effort=THINKING_TOOL_EFFORT),
+            self._tools(TOOL_SPECS[:1]),
+        )
         user = self.ChatMessage(role="user", content=THINKING_TOOL_PROMPT)
         r1 = llm.chat_with_tools(tools, chat_history=[user])
         calls = self._calls(llm, r1)
@@ -602,7 +604,11 @@ class StrandsAdapter:
             raise NotExpressible(self.no_route_reason.get(t.route, t.route))
         params.setdefault("max_tokens", MAX_TOKENS)
         return self.OpenAIModel(
-            client_args={"base_url": OR_BASE, "api_key": key or OR_KEY, "timeout": TIMEOUT},
+            client_args={
+                "base_url": OR_BASE,
+                "api_key": key or OR_KEY,
+                "timeout": TIMEOUT,
+            },
             model_id=model or t.model,
             params=params,
             stream=stream,
@@ -634,7 +640,7 @@ class StrandsAdapter:
             return last
 
         last = self.loop.run_until_complete(go())
-        stop_reason, message, usage, _metrics = last["stop"]
+        _stop_reason, message, usage, _metrics = last["stop"]
         return raw, message, usage
 
     def _calls(self, message: dict[str, Any]) -> list[ToolCall]:
@@ -667,7 +673,9 @@ class StrandsAdapter:
                     "toolResult": {
                         "toolUseId": c.id,
                         "status": "success",
-                        "content": [{"text": fake_tool_result(c.name or "", _parsed(c))}],
+                        "content": [
+                            {"text": fake_tool_result(c.name or "", _parsed(c))}
+                        ],
                     }
                 }
                 for c in calls
@@ -709,10 +717,17 @@ class StrandsAdapter:
                 )
         self.last_stream_usage = self._usage(usage)
         # Strands buffers tool-call deltas until the provider's finish_reason, then emits them in a burst.
-        return deltas, self._calls(message), (model, specs, msgs, message), trim(message)
+        return (
+            deltas,
+            self._calls(message),
+            (model, specs, msgs, message),
+            trim(message),
+        )
 
     def _reasoning_fields(self, message: dict[str, Any]) -> dict[str, Any]:
-        rc = [b["reasoningContent"] for b in message["content"] if "reasoningContent" in b]
+        rc = [
+            b["reasoningContent"] for b in message["content"] if "reasoningContent" in b
+        ]
         text = "".join((r.get("reasoningText") or {}).get("text", "") for r in rc)
         return {
             "reasoning_text": text or None,
@@ -816,10 +831,7 @@ class StrandsAdapter:
             "final_text": text[:300],
             "mentions_both": "paris" in text.lower() and "tokyo" in text.lower(),
             "tool_calls": sum(
-                1
-                for m in agent.messages
-                for b in m["content"]
-                if "toolUse" in b
+                1 for m in agent.messages for b in m["content"] if "toolUse" in b
             ),
             "usage": dict(res.metrics.accumulated_usage),
         }
@@ -955,7 +967,9 @@ class InstructorAdapter:
         if model:
             if t.route == "openrouter":
                 client, kw = (
-                    self.instructor.from_provider(f"openrouter/{model}", api_key=OR_KEY),
+                    self.instructor.from_provider(
+                        f"openrouter/{model}", api_key=OR_KEY
+                    ),
                     {},
                 )
             else:
@@ -1000,7 +1014,9 @@ class VercelAIAdapter:
     def _run(self, coro: Any) -> Any:
         return self.loop.run_until_complete(coro)
 
-    def _model(self, t: Target, model: str | None = None, key: str | None = None) -> Any:
+    def _model(
+        self, t: Target, model: str | None = None, key: str | None = None
+    ) -> Any:
         if t.route not in self.routes:
             raise NotExpressible(self.no_route_reason.get(t.route, t.route))
         k = (t.route, model or t.model, key or OR_KEY)
@@ -1008,7 +1024,9 @@ class VercelAIAdapter:
             from ai.providers.openai import OpenAIChatCompletionsProtocol
 
             proto = (
-                OpenAIChatCompletionsProtocol() if t.route == "oai_compat_chat" else None
+                OpenAIChatCompletionsProtocol()
+                if t.route == "oai_compat_chat"
+                else None
             )
             provider = self.ai.get_provider(
                 "openai", base_url=OR_BASE, api_key=key or OR_KEY, protocol=proto
@@ -1144,7 +1162,8 @@ class VercelAIAdapter:
             ),
             "signature_present": '"signature"'
             in json.dumps([p.provider_metadata for p in parts], default=str)
-            or "encrypted" in json.dumps([p.provider_metadata for p in parts], default=str),
+            or "encrypted"
+            in json.dumps([p.provider_metadata for p in parts], default=str),
         }
 
     def reasoning(self, t: Target):
@@ -1225,7 +1244,10 @@ class AISuiteAdapter:
     def _client(self, key: str | None = None) -> Any:
         cfg = {"api_key": key or OR_KEY, "timeout": TIMEOUT}
         return self.aisuite.Client(
-            provider_configs={"openrouter": dict(cfg), "openai": {**cfg, "base_url": OR_BASE}}
+            provider_configs={
+                "openrouter": dict(cfg),
+                "openai": {**cfg, "base_url": OR_BASE},
+            }
         )
 
     def _mid(self, t: Target, model: str | None = None) -> str:
@@ -1234,7 +1256,9 @@ class AISuiteAdapter:
             raise NotExpressible(t.route)
         return f"{prefix}:{model or t.model}"
 
-    def _call(self, t: Target, key: str | None = None, model: str | None = None, **kw: Any) -> Any:
+    def _call(
+        self, t: Target, key: str | None = None, model: str | None = None, **kw: Any
+    ) -> Any:
         kw.setdefault("max_tokens", MAX_TOKENS)
         return self._client(key).chat.completions.create(self._mid(t, model), **kw)
 
@@ -1253,7 +1277,9 @@ class AISuiteAdapter:
 
     def tools_roundtrip(self, t: Target, state, calls: list[ToolCall]):
         msgs, msg = state
-        r = self._call(t, messages=[*msgs, msg, *_oai_tool_result_msgs(calls)], tools=OPENAI_TOOLS)
+        r = self._call(
+            t, messages=[*msgs, msg, *_oai_tool_result_msgs(calls)], tools=OPENAI_TOOLS
+        )
         return r.choices[0].message.content, trim(r)
 
     def stream_tools(self, t: Target):
@@ -1281,12 +1307,18 @@ class AISuiteAdapter:
                 slot["name"] = slot["name"] or d["name"]
                 slot["args"] += d["args"] or ""
         self.last_stream_usage = openai_usage(usage)
-        calls = [ToolCall(v["id"], v["name"], v["args"], k) for k, v in sorted(acc.items())]
+        calls = [
+            ToolCall(v["id"], v["name"], v["args"], k) for k, v in sorted(acc.items())
+        ]
         msg = {
             "role": "assistant",
             "content": None,
             "tool_calls": [
-                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.args}}
+                {
+                    "id": c.id,
+                    "type": "function",
+                    "function": {"name": c.name, "arguments": c.args},
+                }
                 for c in calls
             ],
         }
@@ -1326,9 +1358,15 @@ class AISuiteAdapter:
         info = {**self._reasoning_fields(msg), "calls": calls}
 
         def turn2():
-            r2 = self._call(t, messages=[*msgs, msg, *_oai_tool_result_msgs(calls)], **kw)
+            r2 = self._call(
+                t, messages=[*msgs, msg, *_oai_tool_result_msgs(calls)], **kw
+            )
             m2 = r2.choices[0].message
-            return m2.content, trim(r2), len(self._reasoning_fields(m2)["reasoning_text"] or "")
+            return (
+                m2.content,
+                trim(r2),
+                len(self._reasoning_fields(m2)["reasoning_text"] or ""),
+            )
 
         return info, turn2, trim(r1)
 
@@ -1336,10 +1374,16 @@ class AISuiteAdapter:
         # aisuite has no structured-output API; response_format is passed through untouched.
         rf = {
             "type": "json_schema",
-            "json_schema": {"name": "Plan", "schema": strict_schema(Plan), "strict": True},
+            "json_schema": {
+                "name": "Plan",
+                "schema": strict_schema(Plan),
+                "strict": True,
+            },
         }
         r = self._call(
-            t, messages=[{"role": "user", "content": STRUCTURED_PROMPT}], response_format=rf
+            t,
+            messages=[{"role": "user", "content": STRUCTURED_PROMPT}],
+            response_format=rf,
         )
         return r.choices[0].message.content, trim(r)
 
@@ -1357,7 +1401,9 @@ class AISuiteAdapter:
         return r.choices[0].message.content, trim(r)
 
     def err_bad_model(self, t: Target):
-        self._call(t, model=BAD_MODEL, messages=[{"role": "user", "content": ERROR_PROMPT}])
+        self._call(
+            t, model=BAD_MODEL, messages=[{"role": "user", "content": ERROR_PROMPT}]
+        )
 
     def err_bad_key(self, t: Target):
         self._call(t, key=BAD_KEY, messages=[{"role": "user", "content": ERROR_PROMPT}])

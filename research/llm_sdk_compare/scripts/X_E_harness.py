@@ -37,8 +37,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import E_harness  # noqa: E402  (also sets LITELLM_LOCAL_MODEL_COST_MAP; harmless here)
-from E_common import (  # noqa: E402
+import E_harness
+from E_common import (
     OPENROUTER_MODELS,
     StepResult,
     Target,
@@ -103,7 +103,9 @@ def install_response_recorder() -> None:
     for mod in mods:
         orig_send, orig_asend = mod.Client.send, mod.AsyncClient.send
 
-        def send(self: Any, request: Any, *a: Any, _o: Any = orig_send, **kw: Any) -> Any:
+        def send(
+            self: Any, request: Any, *a: Any, _o: Any = orig_send, **kw: Any
+        ) -> Any:
             resp = _o(self, request, *a, **kw)
             _keep_response(request, resp, bool(kw.get("stream")))
             return resp
@@ -188,7 +190,9 @@ def run_usage(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, li
     wire_rows = [r for r in ad.wire if r.get("usage")]
     if lib is None and not wire_rows:
         out["6_usage"] = (
-            StepResult("SKIPPED", {"reason": f"no usage-source call ({ad.source}) ran"}),
+            StepResult(
+                "SKIPPED", {"reason": f"no usage-source call ({ad.source}) ran"}
+            ),
             None,
             [],
         )
@@ -196,7 +200,10 @@ def run_usage(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, li
         out["6_usage"] = (
             StepResult(
                 "FAIL",
-                {"reason": "library exposed no usage", "wire": _wire_usage(wire_rows[-1]["usage"])},
+                {
+                    "reason": "library exposed no usage",
+                    "wire": _wire_usage(wire_rows[-1]["usage"]),
+                },
             ),
             None,
             [],
@@ -204,17 +211,26 @@ def run_usage(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, li
     else:
         wire = _wire_usage(wire_rows[-1]["usage"]) if wire_rows else None
         raw = lib.pop("raw", None)
-        detail: dict[str, Any] = {"source_case": ad.source, "library": lib, "wire": wire}
+        detail: dict[str, Any] = {
+            "source_case": ad.source,
+            "library": lib,
+            "wire": wire,
+        }
         if wire is None and isinstance(raw, dict):
             # The library only streams, so no JSON body was captured; its own unmodified copy
             # of the provider's usage payload stands in as ground truth.
             wire = _wire_usage(raw)
-            detail["wire"], detail["wire_source"] = wire, "library raw usage passthrough (streamed)"
+            detail["wire"], detail["wire_source"] = (
+                wire,
+                "library raw usage passthrough (streamed)",
+            )
         if wire is None:
             # The library streamed internally, so there is no JSON body to compare with.
             ok = bool(lib.get("input_tokens")) and bool(lib.get("output_tokens"))
             status = "PASS" if ok else "FAIL"
-            detail["unverified"] = "no non-streamed response body captured; checked > 0 only"
+            detail["unverified"] = (
+                "no non-streamed response body captured; checked > 0 only"
+            )
             detail["cost_surfaced"] = lib.get("cost") is not None
         else:
             match = (
@@ -237,7 +253,9 @@ def run_usage(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, li
         su = {k: v for k, v in su.items() if k != "raw"}
     if ad.stream_na:
         out["6b_stream_usage"] = (
-            StepResult("NA", {"reason": "case 2 is not expressible"}), None, []
+            StepResult("NA", {"reason": "case 2 is not expressible"}),
+            None,
+            [],
         )
     elif su is None:
         out["6b_stream_usage"] = (
@@ -247,7 +265,11 @@ def run_usage(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, li
         )
     else:
         ok = bool(su.get("input_tokens")) and bool(su.get("output_tokens"))
-        out["6b_stream_usage"] = (StepResult("PASS" if ok else "FAIL", {"library": su}), None, [])
+        out["6b_stream_usage"] = (
+            StepResult("PASS" if ok else "FAIL", {"library": su}),
+            None,
+            [],
+        )
     return out
 
 
@@ -262,7 +284,9 @@ def _status_attr(e: BaseException) -> int | None:
     return None
 
 
-def grade_error(e: BaseException, wire: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+def grade_error(
+    e: BaseException, wire: list[dict[str, Any]]
+) -> tuple[str, dict[str, Any]]:
     chain: list[BaseException] = []
     cur: BaseException | None = e
     while cur is not None and len(chain) < 6 and cur not in chain:
@@ -270,7 +294,9 @@ def grade_error(e: BaseException, wire: list[dict[str, Any]]) -> tuple[str, dict
         cur = cur.__cause__ or cur.__context__
     top_status = _status_attr(e)
     chain_status = next((s for s in map(_status_attr, chain[1:]) if s), None)
-    wire_err = next((r for r in reversed(wire) if r.get("error") or r["status"] >= 400), None)
+    wire_err = next(
+        (r for r in reversed(wire) if r.get("error") or r["status"] >= 400), None
+    )
     wire_msg = ""
     if wire_err and isinstance(wire_err.get("error"), dict):
         wire_msg = str(wire_err["error"].get("message") or "")
@@ -295,11 +321,18 @@ def grade_error(e: BaseException, wire: list[dict[str, Any]]) -> tuple[str, dict
 
 def run_errors(ad: UsageWindow, t: Target) -> dict[str, tuple[StepResult, Any, list]]:
     out: dict[str, tuple[StepResult, Any, list]] = {}
-    for case, fn_name in (("7a_err_bad_model", "err_bad_model"), ("7b_err_bad_key", "err_bad_key")):
+    for case, fn_name in (
+        ("7a_err_bad_model", "err_bad_model"),
+        ("7b_err_bad_key", "err_bad_key"),
+    ):
         fn = getattr(ad, fn_name, None)
         mark, rmark, t0 = record_mark(), resp_mark(), now()
         if fn is None:
-            out[case] = (StepResult("NA", {"reason": "adapter has no error case"}), None, [])
+            out[case] = (
+                StepResult("NA", {"reason": "adapter has no error case"}),
+                None,
+                [],
+            )
             continue
         try:
             fn(t)
@@ -325,7 +358,6 @@ X_GROUPS = [
 def scrub_ids(text: str) -> str:
     """OpenRouter error bodies echo the account's user id; keep it out of the saved files."""
     return re.sub(r"user_[A-Za-z0-9]{16,}", "user_<redacted>", text)
-
 
 
 def _na_fix(rows: list[dict[str, Any]]) -> None:
@@ -367,7 +399,9 @@ def cmd_run(a: argparse.Namespace) -> None:
             if reason:
                 for c in X_CASES:
                     rows.append(
-                        E_harness.row(a.lib, t, c, StepResult("NA", {"reason": reason}), None, [])
+                        E_harness.row(
+                            a.lib, t, c, StepResult("NA", {"reason": reason}), None, []
+                        )
                     )
             continue
         ad.wire, ad.stream_na = [], False
@@ -383,7 +417,11 @@ def cmd_run(a: argparse.Namespace) -> None:
             except Exception as e:  # a runner bug must not lose the other groups
                 results = {
                     c: (
-                        StepResult("ERROR", {"traceback_tail": traceback.format_exc()[-600:]}, f"runner: {e}"),
+                        StepResult(
+                            "ERROR",
+                            {"traceback_tail": traceback.format_exc()[-600:]},
+                            f"runner: {e}",
+                        ),
                         None,
                         [],
                     )
@@ -418,22 +456,49 @@ def cmd_probes(_: argparse.Namespace) -> None:
 
     def body_keys(mark: int) -> list[dict[str, Any]]:
         return [
-            {k: v for k, v in r["body"].items() if k in ("reasoning", "reasoning_effort", "response_format", "tool_choice", "max_tokens", "max_completion_tokens", "parallel_tool_calls", "stream_options")}
+            {
+                k: v
+                for k, v in r["body"].items()
+                if k
+                in (
+                    "reasoning",
+                    "reasoning_effort",
+                    "response_format",
+                    "tool_choice",
+                    "max_tokens",
+                    "max_completion_tokens",
+                    "parallel_tool_calls",
+                    "stream_options",
+                )
+            }
             for r in records_since(mark)
         ]
 
     # 1. Instructor's other structured modes, to show what each puts on the wire.
     ins = InstructorAdapter()
     res["instructor_modes"] = []
-    for route, mode in (("oai_compat", "JSON_SCHEMA"), ("openrouter", "OPENROUTER_STRUCTURED_OUTPUTS"), ("oai_compat", "TOOLS_STRICT")):
+    for route, mode in (
+        ("oai_compat", "JSON_SCHEMA"),
+        ("openrouter", "OPENROUTER_STRUCTURED_OUTPUTS"),
+        ("oai_compat", "TOOLS_STRICT"),
+    ):
         for lbl, mid in OPENROUTER_MODELS:
             mark = record_mark()
             try:
-                txt = ins.structured_mode(Target(route, lbl, mid), mode)
+                ins.structured_mode(Target(route, lbl, mid), mode)
                 ok, err = True, None
             except Exception as e:
-                ok, txt, err = False, None, f"{type(e).__name__}: {str(e)[:200]}"
-            res["instructor_modes"].append({"route": route, "mode": mode, "model": lbl, "ok": ok, "error": err, "wire": body_keys(mark)})
+                ok, err = False, f"{type(e).__name__}: {str(e)[:200]}"
+            res["instructor_modes"].append(
+                {
+                    "route": route,
+                    "mode": mode,
+                    "model": lbl,
+                    "ok": ok,
+                    "error": err,
+                    "wire": body_keys(mark),
+                }
+            )
 
     # 2. LlamaIndex: reasoning_effort only reaches the wire for model names in O1_MODELS.
     li = LlamaIndexAdapter()
@@ -441,19 +506,33 @@ def cmd_probes(_: argparse.Namespace) -> None:
     for name in ("gpt-5-mini", "openai/gpt-5.4-mini"):
         llm = li._llm(Target("oai_compat", name, name), effort="low")
         kw = llm._get_model_kwargs()
-        res["llamaindex_reasoning_effort"].append({"model": name, "reasoning_effort_in_request": kw.get("reasoning_effort"), "keys": sorted(kw)})
+        res["llamaindex_reasoning_effort"].append(
+            {
+                "model": name,
+                "reasoning_effort_in_request": kw.get("reasoning_effort"),
+                "keys": sorted(kw),
+            }
+        )
     # The documented escape hatch: additional_kwargs={"extra_body": {...}}.
+    from E_common import OR_KEY, REASONING_PROMPT
     from llama_index.core.base.llms.types import ChatMessage
     from llama_index.llms.openrouter import OpenRouter
 
-    from E_common import OR_KEY, REASONING_PROMPT
-
-    llm = OpenRouter(model="anthropic/claude-haiku-5.5", api_key=OR_KEY, max_tokens=4000, additional_kwargs={"extra_body": {"reasoning": {"effort": "low"}}})
+    llm = OpenRouter(
+        model="anthropic/claude-haiku-5.5",
+        api_key=OR_KEY,
+        max_tokens=4000,
+        additional_kwargs={"extra_body": {"reasoning": {"effort": "low"}}},
+    )
     mark = record_mark()
     r = llm.chat([ChatMessage(role="user", content=REASONING_PROMPT)])
     res["llamaindex_extra_body_reasoning"] = {
         "wire": body_keys(mark),
-        "thinking_chars": sum(len(b.content or "") for b in r.message.blocks if type(b).__name__ == "ThinkingBlock"),
+        "thinking_chars": sum(
+            len(b.content or "")
+            for b in r.message.blocks
+            if type(b).__name__ == "ThinkingBlock"
+        ),
         "default_parallel_tool_calls": "chat_with_tools(allow_parallel_tool_calls=False) by default -> force_single_tool_call",
     }
 
@@ -462,11 +541,65 @@ def cmd_probes(_: argparse.Namespace) -> None:
     res["strands_agent_roundtrip"] = []
     for lbl, mid in OPENROUTER_MODELS:
         try:
-            res["strands_agent_roundtrip"].append({"model": lbl, **st.agent_roundtrip_probe(Target("oai_compat", lbl, mid))})
+            res["strands_agent_roundtrip"].append(
+                {
+                    "model": lbl,
+                    **st.agent_roundtrip_probe(Target("oai_compat", lbl, mid)),
+                }
+            )
         except Exception as e:
-            res["strands_agent_roundtrip"].append({"model": lbl, "error": f"{type(e).__name__}: {str(e)[:300]}"})
+            res["strands_agent_roundtrip"].append(
+                {"model": lbl, "error": f"{type(e).__name__}: {str(e)[:300]}"}
+            )
 
-    (ROOT / "data" / "X_E_probes.json").write_text(json.dumps(res, indent=1, default=str))
+    # 4. ai on the Responses route: the default (store unset) replays history as item_reference ids,
+    #    and reasoning text needs OutputParams(reasoning_summary=...).
+    from X_E_adapters import VercelAIAdapter
+
+    va = VercelAIAdapter()
+    t = Target("oai_compat", "gpt-5.4-mini", "openai/gpt-5.4-mini")
+    orig_params = va._params
+    va._params = lambda effort=None, store=None: orig_params(effort, store=None)  # type: ignore[method-assign]
+    calls, state, _ = va.tools(t)
+    mark = record_mark()
+    msgs, msg, tools = state
+    m2 = va._run(
+        va.ai.generate(
+            va._model(t),
+            [*msgs, msg, va._tool_msg(calls)],
+            tools=tools,
+            params=va._params(),
+        )
+    )
+    res["ai_responses_default_store_roundtrip"] = {
+        "turn2_text": m2.text,
+        "turn2_provider_metadata": m2.provider_metadata,
+        "input_item_types": [
+            i.get("type", i.get("role"))
+            for i in records_since(mark)[-1]["body"].get("input", [])
+        ],
+        "raised": False,
+    }
+    va._params = orig_params  # type: ignore[method-assign]
+    p = va.ai.InferenceRequestParams(
+        reasoning=va.ai.ReasoningParams(effort="low"),
+        output=va.ai.OutputParams(max_tokens=4000, reasoning_summary="auto"),
+    ).with_provider_params(
+        __import__("ai.providers.openai", fromlist=["OpenAIParams"]).OpenAIParams(
+            store=False
+        )
+    )
+    m3 = va._run(
+        va.ai.generate(va._model(t), [va.ai.user_message(REASONING_PROMPT)], params=p)
+    )
+    res["ai_responses_reasoning_summary_auto"] = {
+        "reasoning_chars": len(m3.reasoning or ""),
+        "answer": m3.text,
+    }
+
+    (ROOT / "data" / "X_E_probes.json").write_text(
+        scrub_ids(json.dumps(res, indent=1, default=str))
+    )
     print(json.dumps(res, indent=1, default=str)[:6000])
 
 
@@ -474,9 +607,32 @@ def cmd_merge(_: argparse.Namespace) -> None:
     rows: list[dict[str, Any]] = []
     for p in sorted(PARTS.glob("*.json")):
         rows.extend(json.loads(p.read_text()))
+    # aisuite's OpenRouter provider declares streaming unsupported; count that as U, not a crash.
+    unsupported = {
+        (r["library"], r["route"], r["model_label"])
+        for r in rows
+        if r["case"] == "2_stream_tools"
+        and "does not support streaming" in (r["error"] or "")
+    }
+    for r in rows:
+        if (r["library"], r["route"], r["model_label"]) in unsupported and r[
+            "case"
+        ] in ("2_stream_tools", "2b_stream_roundtrip", "6b_stream_usage"):
+            r["status"] = "UNSUPPORTED"
     versions = {r["library"]: r["library_version"] for r in rows}
     deps = {}
-    for dep in ("langchain", "langchain-openai", "langchain-openrouter", "openrouter", "llama-index-llms-openrouter", "llama-index-llms-openai-like", "llama-index-llms-openai", "openai", "httpx", "pydantic"):
+    for dep in (
+        "langchain",
+        "langchain-openai",
+        "langchain-openrouter",
+        "openrouter",
+        "llama-index-llms-openrouter",
+        "llama-index-llms-openai-like",
+        "llama-index-llms-openai",
+        "openai",
+        "httpx",
+        "pydantic",
+    ):
         try:
             deps[dep] = md.version(dep)
         except md.PackageNotFoundError:
@@ -489,16 +645,33 @@ def cmd_merge(_: argparse.Namespace) -> None:
         "cases": X_CASES,
         "rows": rows,
     }
-    (ROOT / "data" / "X_E_results.json").write_text(json.dumps(out, indent=1, default=str))
+    (ROOT / "data" / "X_E_results.json").write_text(
+        json.dumps(out, indent=1, default=str)
+    )
     print(f"merged {len(rows)} rows")
 
 
-SHORT = {"PASS": "P", "FAIL": "**F**", "ERROR": "**E**", "UNSUPPORTED": "U", "SKIPPED": "skip", "NA": "n.a."}
+SHORT = {
+    "PASS": "P",
+    "FAIL": "**F**",
+    "ERROR": "**E**",
+    "UNSUPPORTED": "U",
+    "SKIPPED": "skip",
+    "NA": "n.a.",
+}
 COLS = [
-    ("1_parallel_tools", "1 tools"), ("1b_tool_roundtrip", "1b rt"), ("2_stream_tools", "2 stream"),
-    ("2b_stream_roundtrip", "2b rt"), ("3_reasoning", "3 reason"), ("3b_thinking_tool_multiturn", "3b think+tool"),
-    ("4_structured", "4 schema"), ("5_image", "5 image"), ("6_usage", "6 usage"), ("6b_stream_usage", "6b stream usage"),
-    ("7a_err_bad_model", "7a bad model"), ("7b_err_bad_key", "7b bad key"),
+    ("1_parallel_tools", "1 tools"),
+    ("1b_tool_roundtrip", "1b rt"),
+    ("2_stream_tools", "2 stream"),
+    ("2b_stream_roundtrip", "2b rt"),
+    ("3_reasoning", "3 reason"),
+    ("3b_thinking_tool_multiturn", "3b think+tool"),
+    ("4_structured", "4 schema"),
+    ("5_image", "5 image"),
+    ("6_usage", "6 usage"),
+    ("6b_stream_usage", "6b stream usage"),
+    ("7a_err_bad_model", "7a bad model"),
+    ("7b_err_bad_key", "7b bad key"),
 ]
 
 
@@ -510,17 +683,45 @@ def cell(r: dict[str, Any]) -> str:
         if '"reasoning' not in first:
             s += " (no thinking sent)"
         else:
-            s += " r+" if (d.get("turn2_request_echo") or {}).get("has_reasoning_details") else " r-"
-    if r["case"] == "3_reasoning" and r["status"] == "FAIL" and not d.get("request_reasoning_params"):
+            last = (r.get("http_requests") or [{}])[-1].get("body", "")
+            if "responses" in r.get("endpoints", []):
+                # Responses API: replay is a reasoning input item carrying encrypted_content or a signature.
+                replayed = '"type": "reasoning"' in last and (
+                    "encrypted_content" in last or "signature" in last
+                )
+                s += " r+" if replayed else " r-"
+            else:
+                s += (
+                    " r+"
+                    if (d.get("turn2_request_echo") or {}).get("has_reasoning_details")
+                    else " r-"
+                )
+    if (
+        r["case"] == "3_reasoning"
+        and r["status"] == "FAIL"
+        and not d.get("request_reasoning_params")
+    ):
         s += " (knob dropped)"
-    if r["case"] == "2_stream_tools" and r["status"] == "PASS" and d.get("multi_fragment_args"):
+    if (
+        r["case"] == "2_stream_tools"
+        and r["status"] == "PASS"
+        and d.get("multi_fragment_args")
+    ):
         s += " frag"
     if r["case"] == "4_structured" and r["status"] == "PASS":
         mode = d.get("mode_on_wire", "")
         first = (r.get("http_requests") or [{}])[-1].get("body", "")
-        if mode == "prompt_only/unknown" and '"format": {"type": "json_schema"' in first:
+        if (
+            mode == "prompt_only/unknown"
+            and '"format": {"type": "json_schema"' in first
+        ):
             mode = "response_format=json_schema"
-        s += " " + {"response_format=json_schema": "js", "prompt_only/unknown": "prompt"}.get(mode, "tool" if "tool_forcing" in mode else mode)
+        if "tool_forcing" in mode and '"tools"' not in first:
+            mode = "prompt_only/unknown"  # tool_choice sent with no tools: schema went in the prompt
+        s += " " + {
+            "response_format=json_schema": "js",
+            "prompt_only/unknown": "prompt",
+        }.get(mode, "tool" if "tool_forcing" in mode else mode)
     if r["case"] == "6_usage" and r["status"] == "PASS":
         if d.get("unverified"):
             s += " unv"
@@ -528,7 +729,11 @@ def cell(r: dict[str, Any]) -> str:
             s += " -rt"
         if not d.get("cost_surfaced"):
             s += " -cost"
-    if r["case"].startswith("7") and r["status"] == "PASS" and d.get("grade_note") == "chain":
+    if (
+        r["case"].startswith("7")
+        and r["status"] == "PASS"
+        and d.get("grade_note") == "chain"
+    ):
         s += " chain"
     if r["case"].startswith("7") and d.get("n_http_requests", 0) > 1:
         s += f" x{d['n_http_requests']}"
@@ -548,7 +753,11 @@ def cmd_report(_: argparse.Namespace) -> None:
         if "route_impl" not in r:  # the library has no code path for this route
             na_routes[(r["library"], r["route"])] = r["detail"].get("reason", "")
         grid.setdefault((r["library"], r["route"], r["model_label"]), {})[r["case"]] = r
-    print("Versions: " + ", ".join(f"{k} {v}" for k, v in data["versions"].items()) + f"; Python {data['python']}\n")
+    print(
+        "Versions: "
+        + ", ".join(f"{k} {v}" for k, v in data["versions"].items())
+        + f"; Python {data['python']}\n"
+    )
     print("| library | route | model | " + " | ".join(c[1] for c in COLS) + " |")
     print("|---|---|---|" + "---|" * len(COLS))
     for (lib, route, model), cases in grid.items():
@@ -575,7 +784,9 @@ def main() -> None:
     sub.add_parser("report")
     sub.add_parser("probes")
     a = p.parse_args()
-    {"run": cmd_run, "merge": cmd_merge, "report": cmd_report, "probes": cmd_probes}[a.cmd](a)
+    {"run": cmd_run, "merge": cmd_merge, "report": cmd_report, "probes": cmd_probes}[
+        a.cmd
+    ](a)
 
 
 if __name__ == "__main__":

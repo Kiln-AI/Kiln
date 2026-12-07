@@ -1,0 +1,2422 @@
+[
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 1.55,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_903c5687cd384dec92a2ee6a59c3745e",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_81d0b7c31ca144c3891aa0a01d91d9b5",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "call_0007d1ac1d7d402bad813d47bc779240",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "call_696ec044f9884a9aa0d7d117756d17dd",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612070-jlp8K9iF4uNoPV44ryqX\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_903c5687cd384dec92a2ee6a59c3745e\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_81d0b7c31ca144c3891aa0a01d91d9b5\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_0007d1ac1d7d402bad813d47bc779240\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_696ec044f9884a9aa0d7d117756d17dd\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"completed\"}],\"created\":1796612070,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":76,\"prompt_tokens\":122,\"total_tokens\":198,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0004335,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004335,\"upstream_inference_prompt_cost\":0.0000915,\"upstream_inference_completions_cost\":0.000342}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 0.99,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the current conditions:\n\n- Paris: 17\u00b0C, light rain; local time 14:05\n- Tokyo: 17\u00b0C, light rain; local time 14:05"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612071-kFXRWRatxi8p4asyplcG\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions:\\n\\n- Paris: 17\u00b0C, light rain; local time 14:05\\n- Tokyo: 17\u00b0C, light rain; local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612071,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":43,\"prompt_tokens\":306,\"total_tokens\":349,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.000423,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000423,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.0001935}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_903c5687cd384dec92a2ee6a59c3745e\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_81d0b7c31ca144c3891aa0a01d91d9b5\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_0007d1ac1d7d402bad813d47bc779240\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_696ec044f9884a9aa0d7d117756d17dd\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null}, {\"role\": \"tool\", \"tool_call_id\": \"call_903c5687cd384dec92a2ee6a59c3745e\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_81d0b7c31ca144c3891aa0a01d91d9b5\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_0007d1ac1d7d402bad813d47bc779240\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_696ec044f9884a9aa0d7d117756d17dd\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "ERROR",
+  "latency_s": 0.01,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: OpenrouterProvider does not support streaming chat completions.",
+  "detail": {
+   "traceback_tail": "es/aisuite/client.py\", line 502, in create\n    return provider.chat_completions_create_stream(\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        model_name, messages, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/provider.py\", line 54, in chat_completions_create_stream\n    raise LLMError(\n        f\"{type(self).__name__} does not support streaming chat completions.\"\n    )\naisuite.provider.LLMError: OpenrouterProvider does not support streaming chat completions.\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 2.6,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 390,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612072-jj2tO0UDurXfYBoexizH\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letters in words**\\n\\nI\u2019m counting the number of \\\"r\\\" letters in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" the \\\"r\\\" appears at positions 3, 8, and 9, giving a total of 3. In \\\"raspberry,\\\" it shows up at positions 1, 7, and 8, also totaling 3. So when I add them together, I have 6 \\\"r\\\"s combined from both words. It's interesting how just a couple of letters can add up like this!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting letters in words**\\n\\nI\u2019m counting the number of \\\"r\\\" letters in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" the \\\"r\\\" appears at positions 3, 8, and 9, giving a total of 3. In \\\"raspberry,\\\" it shows up at positions 1, 7, and 8, also totaling 3. So when I add them together, I have 6 \\\"r\\\"s combined from both words. It's interesting how just a couple of letters can add up like this!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFh_rmFagWXbj2vTEnUIK_4haHFJBN-HLaNE_LHD7J5hHWgNA39f49IhcIOE5SrjeYSH0RHVxsfYZrHKkGE-mhnrU37h1xpI5kSpWSuFH1pg6DtnKM3Ee99w-kJiPNfG1Vq2CgEftWCCaH8MMuYHXv-niD1BpWaTyZYVkfHHJl1jXHzkcf87ZYaMUedHFHcHayRa8e2dvcqHegPRx6h8b-89u8XlqoTFvYorggz_ap4An48pCnFN2ioDho97gplqdVrIwawDw2Zq2TyT9vKYibjeuoUwGO1IATobiZfj_9EGl7f2JgjnrTPSJyHhrDKjNMFdShIfuFxXDPdE0POgrQMbohAZvPsLJ3iiJYhYAXf4Rf_hCNZ7sZ4oKeJrQNBTHcw4PoF",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 4.57,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 513,
+   "signature_present": false,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "Since Paris is 17\u00b0C with light rain, take the umbrella.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": false,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612078-RmrlpYE33nWlAmqexKLw\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Since Paris is 17\u00b0C with light rain, take the umbrella.\",\"role\":\"assistant\",\"reasoning\":\"**Deciding on the weather report**\\n\\nI just need to craft a clear sentence with the key facts: it\u2019s light rain, and the temperature is 17\u00b0C. Based on this, it\u2019s a good idea to mention bringing an umbrella! So, I\u2019ll aim for one straightforward sentence that captures this information clearly. Keeping it concise should help ensure the user gets the message quickly without any extra fluff. Alright, let\u2019s get that sentence together!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Deciding on the weather report**\\n\\nI just need to craft a clear sentence with the key facts: it\u2019s light rain, and the temperature is 17\u00b0C. Based on this, it\u2019s a good idea to mention bringing an umbrella! So, I\u2019ll aim for one straightforward sentence that captures this information clearly. Keeping it concise should help ensure the user gets the message quickly without any extra fluff. Alright, let\u2019s get that sentence together!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFh_v9R0qraFsucF0B9Y2CN5c61SvoqG7KQLYRxBnpvIQKwKYTkFCkcyyLHqJPHBkmaKmTXTdOwXX8Pk_LEGPOdNieXAlHghOLekL6L3mXZb0RH4tU41o0neL1wHa_iTmtf0tPNAZ0vcBiz6MVnhaeEMs1D_4_exIo25UYgOJ-n3yuc5jmSW1sEiw-SdTPGsPhkyezQJf9ZEHSUUG_K2P-oxbplRjxFt3x4DmJeaJ-f9ipnXsFibLVW8PRjTq84Q3fBbkb087Csuk66tuZABoupQc2nT8",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_0c99969a9a614ad6b0b359e346c0e9e4\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"<str len=513 head='**Deciding on weather facts**\\\\n\\\\nI need to'>\", \"reasoning_details\": [{\"type\": \"reasoning.summary\", \"summary\": \"<str len=513 head='**Deciding on weather facts**\\\\n\\\\nI need to'>\", \"format\": \"openai-responses-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=3971 head='gAAAAABrFh_t6pE7gsPDQgvqFv4W2l23DljQUHHV'>\", \"format\": \"openai-responses-v1\", \"id\": \"rs_086bd80a0d8360a3016b161febe20487d1a725c18cdd057a50\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_0c99969a9a614ad6b0b359e346c0e9e4\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "high",
+    "medium"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612080-9gJDpqjOw59lEjoxM71V\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Define site goals and pages\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"content\\\",\\\"structure\\\"]},{\\\"title\\\":\\\"Design and build homepage\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"design\\\",\\\"development\\\"]},{\\\"title\\\":\\\"Test launch and publish\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"QA\\\",\\\"launch\\\"]}]}\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612080,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":74,\"prompt_tokens\":185,\"total_tokens\":259,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00047175,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00047175,\"upstream_inference_prompt_cost\":0.00013875,\"upstream_inference_completions_cost\":0.000333}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.94,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612081-HRWFHWaBrdO8kzSO26ca\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612081,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 38,
+    "output_tokens": 71,
+    "reasoning_tokens": 64,
+    "total_tokens": 109,
+    "cost": 0.000348
+   },
+   "wire": {
+    "input_tokens": 38,
+    "output_tokens": 71,
+    "reasoning_tokens": 64,
+    "cost": 0.000348
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 64,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "FAIL",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no usage exposed after the case-2 stream"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.26,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.BadRequestError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/no-such-model-x9\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.31,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.AuthenticationError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 1.27,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "toolu_01JS2JTEZnX18SbJUMSZC49z",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "toolu_01X5qD6HiuYWPUrHemiTryUK",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "toolu_01LWCSsoRxjb7BZ6RqqKt4RU",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "toolu_01YK9FkZevxESsh6uNVxHQZe",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612082-pdsbFF6aJ9Lw6rTMdrEc\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"toolu_01JS2JTEZnX18SbJUMSZC49z\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"toolu_01X5qD6HiuYWPUrHemiTryUK\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"toolu_01LWCSsoRxjb7BZ6RqqKt4RU\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"toolu_01YK9FkZevxESsh6uNVxHQZe\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"tool_use\"}],\"created\":1796612082,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":193,\"prompt_tokens\":538,\"total_tokens\":731,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0001503,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001503,\"upstream_inference_prompt_cost\":0.0000538,\"upstream_inference_completions_cost\":0.0000965}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 2.1,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the current readings for Paris and Tokyo:\n\n**Paris**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\n**Tokyo**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\nThe two cities report identical times, which doesn't make sense. Tokyo is usually 7 hours ahead of Paris, so their local times sho"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612083-iJqyxHFjZFta56se41oX\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current readings for Paris and Tokyo:\\n\\n**Paris**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\n**Tokyo**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\nThe two cities report identical times, which doesn't make sense. Tokyo is usually 7 hours ahead of Paris, so their local times should differ by about 7 hours. The identical weather is also a coincidence worth double-checking. One or both lookups may have returned bad data, so I'd recheck these before relying on them.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSlgcKEAgUGAI4AUIIdGhpbmtpbmcSDA/4V3zVyXxgIRUuUhoM9M3nJCDx6UsSryXaIjCAreM6E51MTxVHkBnjBkDbwV1dIsj8R0NktK4TjU1Yfd0Eeea8m9NfUgUhQ5Ej7KUqswbEIL/FP40DU86/UqiQLbbKH3hgIIbM4P2M8DfrXeIfIQ71ELA76anGwkdtyu0bnVeZs384B6gKGnauEljAllgrInNwUZDhOGLxAkld52m2ZG1dcSnJC+QZrY1ZYzNNPnyGLFeRmySar2r7I/h37PpYM3RMUYCeI8/erfg5ENy0QP92Y9um4xhYBdNKEZcHsu1XQFSOSaW8Swu8w5hhwVJJfNzhqzUZ7g/MRmj+3/kpTD8UR+Y8Wwi5VXkFMQJfvkJmXxktCWdNu0wQWKCgptfuMukCgSxDTzHe5Qgmceozvs64PpsosReuSWENvJV4wD32CNYtWsPl/mn7KTlgOvQu+VR/GAF74vHiu2/bcbvcVX8WETo+1Oitp6seEdi/UKhUuqtjeSuWKJdMrZ98jIbpO186e8IZL5T6uK83Hs9OQ9+FmUUK+vnygmrvV+uMITwCxvV7udG0PluqHDqSeOW/MoSU7kKI3h9EeTdRzQzqscc6tw0WLk/ZezmYmc0yvncZvSDVAyWMJDehxdRa4CspgJrW+YQsMlLcCPuLQdbihXoTDOtsc+C11OYgYbkMZA//2dslcvh2cuzaSB/THzIvKLn3mQGCJI1gSMJcnu3Tdch+z/49m2DyWNMAyNNfGBkC9pm6NjDwNB+irP+q10DRR5PXq7EB53w",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01JS2JTEZnX18SbJUMSZC49z\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"toolu_01X5qD6HiuYWPUrHemiTryUK\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"toolu_01LWCSsoRxjb7BZ6RqqKt4RU\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"toolu_01YK9FkZevxESsh6uNVxHQZe\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01JS2JTEZnX18SbJUMSZC49z\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01X5qD6HiuYWPUrHemiTryUK\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01LWCSsoRxjb7BZ6RqqKt4RU\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01YK9FkZevxESsh6uNVxHQZe\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2_stream_tools",
+  "status": "ERROR",
+  "latency_s": 0.01,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: OpenrouterProvider does not support streaming chat completions.",
+  "detail": {
+   "traceback_tail": "es/aisuite/client.py\", line 502, in create\n    return provider.chat_completions_create_stream(\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        model_name, messages, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/provider.py\", line 54, in chat_completions_create_stream\n    raise LLMError(\n        f\"{type(self).__name__} does not support streaming chat completions.\"\n    )\naisuite.provider.LLMError: OpenrouterProvider does not support streaming chat completions.\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2b_stream_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 1.37,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 127,
+   "signature_present": true,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612085-3iWgejbkmdoecJt6MWAb\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"I'm counting the r's in \\\"strawberry\\\" and \\\"raspberry\\\" one at a time: there are three in each word, so together that makes six.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I'm counting the r's in \\\"strawberry\\\" and \\\"raspberry\\\" one at a time: there are three in each word, so together that makes six.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS+gUKEAgUGAI4AUIIdGhpbmtpbmcSDGu1xPlipGQUvt2xGRoMegptiPosPfZ+sgsmIjBVp9f5LNOQPZQOrw9rQsUa4iLYighaHvP3pcVG1aSt9It3/vl7jWQpNYRMC0JGBosqlwWaW9IlB6Z1oPFe1AcOr5lJ4+loBytdjdJLaxlK7ooUdqHPPyjQdsnV+qa7w1QlcuwTCj3RgreABgi4GZLcEaS1/Oo5T1oaC/4PPpll77xu2vBrwk8q13V2saY4G+H55IGRux1g+LiIZFVUh9nB0y+TvWxOl/jB4Cwu7mwLYROfhhntWM5WmBapxd9pisMDlT2RdOHMP5Lm05Bsd7eSAZC+0aySkSJpwntvTngZyZv+F2yb4sDdH4TwvpkY+riMVLFNhsoef5CvqCuFmt4yOIt6V9oFWqY2V0DQvEpOM5Dl8TbAsHkpcHBjL0ChVb8mq84hw1tGl+9ksNScVezxT4aJsprbk67fzs+zxVxlkCbrPdJOsAmdF52STNljeVM4Uwbr5swGeohUmXaCr699sQKtchWeKV0/q2EwlqI101S7S7u4MyR0T9jLL6COutFSVZLT2GZnoFuVbgX6hBAiC2s2rxCqJ1G7T4H5JraSMDKeb2YDL1MnC0xDbQg3f3DQ9FxvTOZi8bLrYq70ka8FXm5tjcYiG96L79UvTGD+zkEQg20I1L46ida21YAddJWVcTTaQzGfIy2yQ5y9qHM3SBFqZLoMHxLfe6ZkCZp/XzZcOPn2QU61u43sKjwyiPDtXGZLFXsJxSo73LCaUTqeLJ/sD5a3H7WIZUORVFYLOtGnhGhZI/Nt3t/CyYsr9sGBYFmkCCxMX/iPIGGfGXC/K1PmLL6Tz8qfr2xHrAwO7j4wekDsoH2UYhnowEhVIvbrRJ1+JYFRADyy2H9JA1ceuB7xkQB+l9gmfwpQ3q1H3v/g1JpfhaOsM4SbvIAOzBw2BFEUwx2m",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 2.57,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 153,
+   "signature_present": true,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "Pack the umbrella, since Paris has light rain right now and at 17\u00b0C it's mild enough that you won't need the scarf.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": true,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612088-UiKTtTBJzQ2FQNAHGpYy\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Pack the umbrella, since Paris has light rain right now and at 17\u00b0C it's mild enough that you won't need the scarf.\",\"role\":\"assistant\",\"reasoning\":\"It's light rain at 17\u00b0C, so an umbrella is the sensible call. I'll keep the answer to a single sentence.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"It's light rain at 17\u00b0C, so an umbrella is the sensible call. I'll keep the answer to a single sentence.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS+gUKEAgUGAI4AUIIdGhpbmtpbmcSDA6Y76p4h1M3uqGBpRoMRUAoR5erXr99imW5IjCId0bCqPfPnj7VacCZ/Njilq5HworsKB8bDxZ87/qNez19SZBjv1hOol384SMJl0gqlwWRrXffw4F0U9Q4F0og2RTIjn4nK5c2UffbivoWbkmg3dq3EAkdaRx6tLiNeR6dZcheixYRNE+CtJUeMalVmJ550tLQqbL9PBEjSoaGX26NTEBsPW5aJewNSFfEfrgBlDOwK1OyYEz3OTvhHsOWG9Vy/WGJUoYuwX1EXGkKgWCX85tO4A9Rrs0k7PflSc1jDR8/dUy6KypYbk/kJkzhE189bM1CUUP1YDqHZt+PTgfckTlBc1ZEsvoANK1Gb32fLlhA3pbRV+HLEe/pBDmLnFm2pNaZi1Qe8j8bRa5oNIvtUCUlM6FvYSk2U6lInV/N4Ukrg8ThEY1z6M8dhCM0oQNyU+lafQIhkTAcZKdMRbs+gA4JNPwlwtHY4Sgs3Iv8RlSKOZi3fVmp/vgGQD6oQtD9H6nH1GdVUtIqvuL2OHadkpaxsRLJRV02JsBTE8hVzs14cq1ytRgtHHYomnG3w0ZzQXFnQj/Er2LGhg4YQk+eHrxcFHRzYzo+iYEXcXo+tQ0VP9aTLaqlIMvX89R+Z2FeTZFoswEb3Slwlr/Gyk4I0YUq5mmWrY1Suy99mngPwMxpPEzURkNXBm5NAaRqDMF4zdZiy1XhVmqq5rXMx5tg3T2+1yMKGVxbRqI/EFqcIJGaKxz7pN+dR9dM5AjYRw6iksNZdtLi/iwWigOtM1Qph9kDaohjMhdM15k1ZxiavrjUu7e/FHDSy9cMZe8hQtPitj0Lj80xqxFrxtsxCuYj+yU9yNuDpxL0B1uOAsouhPjYK25A",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"The decisive facts are the chance of rain (which favors the umbrella), the temperature (which favors the scarf if it's cold), and how sunny it will be (which favors sunglasses). I'll check Paris now.\", \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01Fj5zF1jLEQ5dMPr6KagPbB\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"I'm checking which weather facts matter here, like rain chance, temperature, and sunniness, and I can say so briefly before calling the tool for Paris.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"I'm checking which weather facts matter here, like rain chance, temperature, and sunniness, and I can say so briefly before calling the tool for Paris.\\n\\n\", \"format\": \"anthropic-claude-v1\", \"index\": 0, \"signature\": \"<str len=1497 head='CAQSlggKEAgUGAI4AUIIdGhpbmtpbmcSDOzj1trN'>\"}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01Fj5zF1jLEQ5dMPr6KagPbB\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.24,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612089-kTQNaI3ErWkKKTYNf6cx\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Choose domain name and hosting provider\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"setup\\\",\\\"planning\\\"]},{\\\"title\\\":\\\"Design homepage and online menu\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"design\\\",\\\"content\\\"]},{\\\"title\\\":\\\"Add online ordering and test checkout\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"development\\\",\\\"payments\\\"]}]}\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796612089,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":125,\"prompt_tokens\":589,\"total_tokens\":714,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0001214,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001214,\"upstream_inference_prompt_cost\":0.0000589,\"upstream_inference_completions_cost\":0.0000625}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.6,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612091-OSAfLeTc0h5lzeOi1Z16\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796612091,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":3,\"prompt_tokens\":63,\"total_tokens\":66,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":7.8e-6,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":7.8e-6,\"upstream_inference_prompt_cost\":6.3e-6,\"upstream_inference_completions_cost\":1.5e-6}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 51,
+    "output_tokens": 100,
+    "reasoning_tokens": 97,
+    "total_tokens": 151,
+    "cost": 5.51e-05
+   },
+   "wire": {
+    "input_tokens": 51,
+    "output_tokens": 100,
+    "reasoning_tokens": 97,
+    "cost": 5.51e-05
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 97,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6b_stream_usage",
+  "status": "FAIL",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no usage exposed after the case-2 stream"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 0.79,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_13532582396639597811",
+     "name": "get_weather",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_13532582396639598142",
+     "name": "get_weather",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 1
+    },
+    {
+     "id": "call_13532582396639598473",
+     "name": "get_time",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 2
+    },
+    {
+     "id": "call_13532582396639598804",
+     "name": "get_time",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612091-CyxmiNqrnOQNelSWGNmT\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_13532582396639597811\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_13532582396639598142\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_13532582396639598473\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_13532582396639598804\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}],\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1973RmmVP4ApHCZp8B3XGOdCrEoR6lwf31r57q5eB8zIAEUwssU85eHKaGgvtDVfFbbGHJf4LaFdR4/hMAKg65LXwv6EvtgV0HatJoxdMYogC0vJAFwDgOEr5HN/dhRkum15rb5+ZI8FN3l6LtcdVX3PrFNZ0D6E0h0MM29SECz81WLQBL7onoa.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"id\":\"call_13532582396639597811\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612091,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":64,\"prompt_tokens\":106,\"total_tokens\":170,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 1.09,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here is the current weather and local time for both Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** Light rain, 17\u00b0C\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** Light rain, 17\u00b0C"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612092-TNus5PzwnuoeLqrcxx51\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here is the current weather and local time for both Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** Light rain, 17\u00b0C\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** Light rain, 17\u00b0C\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a19jdOYYo0v3mapoYbuv7hrN0WKHrRKoa0yZasNHt+g3dMIA3F7U1zqFnucQOcVI4b0ewV87vjxaxw8IHSYF4FJu4Rs3MA6MREsH7qSpeqyjEJW7AsVHzMBezHCjprus5r/bS05v9g5TPOy8GkYJzCdH2WAc254g+aXyp/mPIZDcYdwSlL/sm0W3.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612092,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_13532582396639597811\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_13532582396639598142\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_13532582396639598473\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_13532582396639598804\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null, \"reasoning_details\": [{\"type\": \"reasoning.encrypted\", \"data\": \"AY89a1973RmmVP4ApHCZp8B3XGOdCrEoR6lwf31r57q5eB8zIAEUwssU85eHKaGgvtDVfFbbGHJf4LaFdR4/hMAKg65LXwv6EvtgV0HatJoxdMYogC0vJAFwDgOEr5HN/dhRkum15rb5+ZI8FN3l6LtcdVX3PrFNZ0D6E0h0MM29SECz81WLQBL7onoa.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\", \"format\": \"google-gemini-v1\", \"id\": \"call_13532582396639597811\", \"index\": 0}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_13532582396639597811\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_13532582396639598142\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_13532582396639598473\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_13532582396639598804\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2_stream_tools",
+  "status": "ERROR",
+  "latency_s": 0.01,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: OpenrouterProvider does not support streaming chat completions.",
+  "detail": {
+   "traceback_tail": "es/aisuite/client.py\", line 502, in create\n    return provider.chat_completions_create_stream(\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        model_name, messages, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/provider.py\", line 54, in chat_completions_create_stream\n    raise LLMError(\n        f\"{type(self).__name__} does not support streaming chat completions.\"\n    )\naisuite.provider.LLMError: OpenrouterProvider does not support streaming chat completions.\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2b_stream_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 1.21,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 0,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612093-D15b96GLlI6BmVwjHgGP\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a19G+81Ugcs3Uxgmyx4jfb5A/Q4yeKWjzenCoR4d4cFMYTzeGr0tnZFkCI3cuGZ7IlKCmZ0BYOVuBGqqtOW8kCAu8xN9QupszngFKv2lPQ3JH2nYW5HZwSQPbloYHrcfQPHhWs+M9BcBkIB8v9jMMlbu+P+t9P7sM3xj4cb5f5j3cqg4M2dr9xNajcSyfAl4qy/5CqCVfM/JJg6EZ2pMx1KLAXLMn8Qc0bzk0nFJAoB4cvPB3hR+f1FKK2GJzTdJhaCJ6RLVp5IRkN26z8kkBmGIMrkj58zZCn/7P+xmAPFehPiz6fxpO4JKbt/uTcFTs+mA0Wo+jJG0b19T5A9oVEyVpU2Bj5Pnsrq4dfYBc1hdHLqQ3mF+wgS+Sa+TzEu4Au4Thzd7AUpFtkFcjUae44pL2Q5/RUA7QecKhPtEbfKmC5VaQYCBrvb+7ogq1UglVrkQuy73gCkapF4IakVpqprdtDpQl+KJE1U7jxJMSfLliJtGE5LiewD3bAhi1AZkTenQJ7TwbOOG5P+RG0sOTbsbWEVyPhjrr12YDCiT52riobTaDSJBo5xSsZlVCSnS/GaHqNEVn9N6HPQCwmc3d8W09RNq0Ub09wvD397V6+Ch6l/+9bFGM1t6ERABuGtgX7DaZmfCchNjnkp5LAqdTDYvK/ERscdwK1MiXohbeoApMk139CQ3hXCC7NwY8Nk3Bilxxv0661FchGyHm83SShuU/D3aGiFbSSLMDY5e+sN18lsAVSy7O/r93wRlh5eCmlDu9UX1vF0hC7nq0fsEEap/Mu8pdcqJpthNRN13OBhiWtYB5Hop7j8aAzYPvr2BYUuFnAaHctxhIBZo14Scza5OCV2679f1QhNepTJS1QPwXnmyYne971XTo7/Cw5zGpp1jeM8iYc3ehcVQ2EBnXUQs7AimEZfsBPWMdwLd+/cDjG1T4ptQnflm2X+zADc9hBmrP+RqdgXbNvUo/JMTwp3W+v1vJFUmUqIjoaIoHY6ZQ7IRa9FtJefsDreImxeH3FOMJuZjbxoAmGXL3e6iz7FxVRZT6DZyQPPkndQ4eod4fE4eug0qKLARLBiakpoQrUZcjpE0QrVCgMIkNeH8L1egqUWTIfbo6rcwXuXl2DJWkEuzTg5CYm++xQaw409C2/ap8XkOebXoTfQVSYb0Iaf1dbCeahBxi6XCDTBdhhtrLXVuM/00zVvNQEuy1dV3otCoy79YEIrtc1p0vw4Dmy1lUZnAioXAAT3eUIeL/Y5Dj+bRVVtziqV7KLs=.eyJlbmRwb2ludF9zbHVnIjoiZ29",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 3.42,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 289,
+   "signature_present": false,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "You should pack an umbrella because it is currently experiencing light rain in Paris.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": false,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612097-By2gpnwOehTsfOa6AinI\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"You should pack an umbrella because it is currently experiencing light rain in Paris.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a19cK99dLdly7x4dE28UUdA0rnxtWtTp07DlCNfjtB2zJDg9HNDb59V+tiMQF5KVIOkN4fbdA2PSDyVRkxyzqVxZCz3jfNd80n18D3qnEW1ZNMX26O6LSxMuhkYTpMWWV1mSu1UgneklW8pwWkRA6oEOYOfZ7rGX7Yz2qikstgEa12zlwSvyEyqpP2Qz48UqvJAUJ62nu0ZERR9Q5N0m+hAhzaPYwLbMsAtPHCP0jaoSfgf31qJgKqXuaCwGbILAzZF6ocWu4nMWlUqxVdPnn43Q5r491saoCT5Bt13uxZoTZ9YAGP7gavS6QNXnN0X2EKPWUdaW1mjy9A5sP2pifiKhKAscS0gvi6qobrFHyu9BkpknCJHI/cEfMSHhMtBQHQuTozHN7so/HkikjPNI04HfMx2OyneYlsu2jj+RauRzyZ2+M2B418CQpYfJtkn4ZhaSFOlQNP6qlzjCKokzxjVnqOI3dF9WI9liD5Oym8e/nQuFmenWDqaIyxuaE/9H/AOzs6DrMFTucTb9U0pQ/GzYycDNeB74+lqUqnQnn4wHsd7NAK6S9HVOkb5LiZopMTSkySZAxuytBwobLC8RisVFWyfjmK6Cxj+1l7tw3woyrPjunI+RTwq1CHKZ1701xoF3mrcbga/IuBupYkkwAAmFia+lPyOtBAY3GsJjPX7efR7kmm+AV18c/X9Czi5yyVMqq843S/vVHTElbg==.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612097,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":99,\"prompt_tokens\":532,\"total_tokens\":631,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":84,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cach",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"To decide whether to pack an umbrella, sunglasses, or a warm scarf, the deciding weather facts are precipitation (rain or snow points to an umbrella), solar radiation or clear skies (bright sunshine points to sunglasses), and temperature or wind chill (cold or freezing conditions point to a warm scarf). \\n\\n\", \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_5408550103946189579\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"**Analyzing Paris Weather**\\n\\nI'm currently processing the key weather indicators that will help me decide between an umbrella, sunglasses, or a warm scarf for the Paris trip. My focus is on precipitation, sunlight levels, and ambient temperature to make the most informed recommendation.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"**Analyzing Paris Weather**\\n\\nI'm currently processing the key weather indicators that will help me decide between an umbrella, sunglasses, or a warm scarf for the Paris trip. My focus is on precipitation, sunlight levels, and ambient temperature to make the most informed recommendation.\\n\\n\", \"format\": \"google-gemini-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=2621 head='AY89a18MOHI77Q7pOdOmIYBH++Emh7B2zvXMoelm'>\", \"format\": \"google-gemini-v1\", \"id\": \"call_5408550103946189579\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_5408550103946189579\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.11,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "low"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612098-i3r6D95n0uSIcIThH8cM\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\n  \\\"project\\\": \\\"Launch a bakery website\\\",\\n  \\\"tasks\\\": [\\n    {\\n      \\\"title\\\": \\\"Design homepage layout\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\\"design\\\", \\\"ui\\\", \\\"web\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Write menu descriptions\\\",\\n      \\\"priority\\\": \\\"medium\\\",\\n      \\\"tags\\\": [\\\"content\\\", \\\"copywriting\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Configure domain and hosting\\\",\\n      \\\"priority\\\": \\\"low\\\",\\n      \\\"tags\\\": [\\\"setup\\\", \\\"hosting\\\"]\\n    }\\n  ]\\n}\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1/ys2bT6/avWhZm2oTB0hRelIe9nrKLW3sGTXKlrJlpKcjnBGN2ixczXLbAcBDbm3/RchJVPpvF6NgEdmM4/TOZ3TcX4rvVkMk9gOvGMPnQ/EcLO+qt9WsnlzJ6dapY0L5o9+RHoXc+yWENHXL3i0uN1k9D2IJ3hXjO3WhG2wwnlbWNepUMph7H.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612098,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":133,\"prompt_tokens\":249,\"total_tokens\":382,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0004072,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.84,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612099-8imVAEd9A7lKvF26aHRA\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1933TqFsp5SbJl3vvwo4q2slrcW1t6/B0jDBNmPBdzaiZc8npyfOloF94+mHk1uCe45QnxCjTTqo5KcQOXwsB6zro5KfWm/46WBMJ8T/CwDJvWXP3faiaudvIKJR84+VzGzRPmBgdiXiNzfEbjpN+3suF+qNHU4oWhrsqXUU5QFnim/DX2E9lHh.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612099,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":2,\"prompt_tokens\":1103,\"total_tokens\":1105,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0003359,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0003359,\"upstream_inference_prompt_cost\":0.0003309,\"upstream_inference_completions_cost\":5e-6}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 30,
+    "output_tokens": 239,
+    "reasoning_tokens": 238,
+    "total_tokens": 269,
+    "cost": 0.0006065
+   },
+   "wire": {
+    "input_tokens": 30,
+    "output_tokens": 239,
+    "reasoning_tokens": 238,
+    "cost": 0.0006065
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 238,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6b_stream_usage",
+  "status": "FAIL",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no usage exposed after the case-2 stream"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 1.05,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_88da0d77195e4bc1bb416ec3fd9d4904",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_8e7a4aa6d6d24b4584d524570d99f057",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "call_b230cf56d4b54598a65323bd943b3b44",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "call_5202676286b742998cce38821f8e977d",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612100-uRxzexuJTurwkQoj9x0W\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_88da0d77195e4bc1bb416ec3fd9d4904\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_8e7a4aa6d6d24b4584d524570d99f057\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_b230cf56d4b54598a65323bd943b3b44\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_5202676286b742998cce38821f8e977d\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"completed\"}],\"created\":1796612100,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":76,\"prompt_tokens\":122,\"total_tokens\":198,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0004335,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004335,\"upstream_inference_prompt_cost\":0.0000915,\"upstream_inference_completions_cost\":0.000342}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 0.93,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the current weather and local time for both cities:\n\n- Paris: 17\u00b0C, light rain; local time 14:05\n- Tokyo: 17\u00b0C, light rain; local time 14:05"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612101-eodxEHjulO9GMQNSQ0Sp\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current weather and local time for both cities:\\n\\n- Paris: 17\u00b0C, light rain; local time 14:05\\n- Tokyo: 17\u00b0C, light rain; local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612101,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":49,\"prompt_tokens\":306,\"total_tokens\":355,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00045,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00045,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.0002205}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_88da0d77195e4bc1bb416ec3fd9d4904\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_8e7a4aa6d6d24b4584d524570d99f057\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_b230cf56d4b54598a65323bd943b3b44\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_5202676286b742998cce38821f8e977d\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null}, {\"role\": \"tool\", \"tool_call_id\": \"call_88da0d77195e4bc1bb416ec3fd9d4904\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_8e7a4aa6d6d24b4584d524570d99f057\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_b230cf56d4b54598a65323bd943b3b44\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_5202676286b742998cce38821f8e977d\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "PASS",
+  "latency_s": 1.03,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_413c6a0421be4ede94afbd51f3e263e1",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_f87d513d783542a3be5e41caf3338028",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "call_ace51709aa274e98a64e9e3d351ab801",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "call_a1d2ecd6356f4276a109e3685f913b0a",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true,
+   "n_delta_events": 12,
+   "per_index": {
+    "0": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_413c6a0421be4ede94afbd51f3e263e1"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "1": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_f87d513d783542a3be5e41caf3338028"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    },
+    "2": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_ace51709aa274e98a64e9e3d351ab801"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "3": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_a1d2ecd6356f4276a109e3685f913b0a"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    }
+   },
+   "distinct_indexes": 4,
+   "multi_fragment_args": false,
+   "ids_consistent": true
+  },
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_413c6a0421be4ede94afbd51f3e263e1\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_f87d513d783542a3be5e41caf3338028\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 2, \"id\": \"call_ace51709aa274e98a64e9e3d351ab801\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}, {\"index\": 3, \"id\": \"call_a1d2ecd6356f4276a109e3685f913b0a\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"stream\": true, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "PASS",
+  "latency_s": 0.95,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the current conditions and local times:\n\n- Paris: 17\u00b0C, light rain, local time 14:05\n- Tokyo: 17\u00b0C, light rain, local time 14:05"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612103-eTi1Bjuetr9XDr2UX4bK\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions and local times:\\n\\n- Paris: 17\u00b0C, light rain, local time 14:05\\n- Tokyo: 17\u00b0C, light rain, local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612103,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":46,\"prompt_tokens\":306,\"total_tokens\":352,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0004365,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004365,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.000207}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_413c6a0421be4ede94afbd51f3e263e1\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_f87d513d783542a3be5e41caf3338028\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_ace51709aa274e98a64e9e3d351ab801\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"call_a1d2ecd6356f4276a109e3685f913b0a\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_413c6a0421be4ede94afbd51f3e263e1\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_f87d513d783542a3be5e41caf3338028\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_ace51709aa274e98a64e9e3d351ab801\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_a1d2ecd6356f4276a109e3685f913b0a\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 3.09,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 417,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612104-YEeyXPvmzgM2lwXOZAZr\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letter occurrences**\\n\\nI need to count the letter \\\"r\\\" in the phrase \\\"strawberry raspberry.\\\" For \\\"strawberry,\\\" I see the letters are s, t, r, a, w, b, e, r, r, y, and the \\\"r\\\" appears 3 times. I can find them at positions 3, 8, and 9, which confirms that count. Now, for \\\"raspberry,\\\" I have the letters r, a, s, p, b, e, r, r, y, with \\\"r\\\" also appearing 3 times at positions 1, 7, and 8. Altogether, that's 6.\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting letter occurrences**\\n\\nI need to count the letter \\\"r\\\" in the phrase \\\"strawberry raspberry.\\\" For \\\"strawberry,\\\" I see the letters are s, t, r, a, w, b, e, r, r, y, and the \\\"r\\\" appears 3 times. I can find them at positions 3, 8, and 9, which confirms that count. Now, for \\\"raspberry,\\\" I have the letters r, a, s, p, b, e, r, r, y, with \\\"r\\\" also appearing 3 times at positions 1, 7, and 8. Altogether, that's 6.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFiAKpPFLKNsSo7tmJ_yPYw27DzlF6jvlTrBpncWmI24yeTNcBCdEHkDLdOnqHI21knT-LFsHvh1ifQ7mxF8rgmbp6iOEkqQbGJGV7KjClrmfO86N-L8an5-pU7UztLtnTDEbjPJZemFS8JAqnAyuwRFRWXdcRRcTeh4gHGdtx4HPBZeKjsNu6Clkdtz_JpLmL3JVUf3vVw4ne7Jja4vIsng2lMMfUYtVVoh2GE8IogV-wTJL7hG3fPOZiHysx__q9ydOr2l5scyk4pEUUxqkXj6yQYWPP2-QvAfS-D_pi1VZ7swW6mb8knkP1CnZLsyrspFz768iY150EUKdjslI",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 4.71,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 477,
+   "signature_present": false,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "Paris is 17\u00b0C with light rain, so the best one to take is the umbrella.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": false,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612110-1x3Kd5bpfpDNzeYgFajo\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Paris is 17\u00b0C with light rain, so the best one to take is the umbrella.\",\"role\":\"assistant\",\"reasoning\":\"**Summarizing weather conditions**\\n\\nAlright, I need to craft a single sentence that mentions the key facts. It\u2019s light rain and around 17\u00b0C, so it sounds like bringing an umbrella would be a good idea. I want to make sure to keep it concise and to the point since the user asked for just one sentence. Okay, let\u2019s put this together neatly!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Summarizing weather conditions**\\n\\nAlright, I need to craft a single sentence that mentions the key facts. It\u2019s light rain and around 17\u00b0C, so it sounds like bringing an umbrella would be a good idea. I want to make sure to keep it concise and to the point since the user asked for just one sentence. Okay, let\u2019s put this together neatly!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFiAPhDtmnrIl2IhqqIlareXqkcgisjRUOazCSQREgoy39IkqOQ0doOSFDqiY-xXEcIVXHWv_sQiPkCayflmPkr98oMQn7Cr_ZDny8P8mkM3XdeBzOvoZqSg6cb0dwe2wRq_GxsstB5C_rGPkwT9A0jicHgkkNeXXMi1CpKh-e_9TjF9aTtmYXg2Xf5xKA4IFNOCGFoA8G83Njk7g0MLucSbbtRGBMFYoXgS6LinihAuhzooUFaTLGWXX5e6sdkUAOcUzdlbO-9SHbKqigrJTYsOSLWlz7Q8RQfv4RhLqUKqk1NaecHJuOU8EIqnvtf8IkgDNHTogqVeiroAAmRsWXjySO3p5GrUSRPfgHW2wpcoP0dOhOEFtCG7bTsx-kLBh5VK68npb6FdxfVnDs-TXDFrw-MDuwHGY2zK1Wy9nCoeE4PQajWculQBLSiHoAeOOTi",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_2a1e115d3eac43a1b2b005ffc939de73\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"<str len=477 head='**Getting weather facts for Paris**\\\\n\\\\nThe'>\", \"reasoning_details\": [{\"type\": \"reasoning.summary\", \"summary\": \"<str len=477 head='**Getting weather facts for Paris**\\\\n\\\\nThe'>\", \"format\": \"openai-responses-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=3863 head='gAAAAABrFiANvYSiAS1yNn7DIdTniY7AeiMg7Rii'>\", \"format\": \"openai-responses-v1\", \"id\": \"rs_0220a98688b2b3c5016b16200be23887d19863df3db0d4e913\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_2a1e115d3eac43a1b2b005ffc939de73\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 0.95,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612111-TdX7c6BuzQw91TKuT1Pe\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Define site goals and menu content\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"content\\\",\\\"menu\\\",\\\"goals\\\"]},{\\\"title\\\":\\\"Design homepage and order flow\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"design\\\",\\\"ux\\\",\\\"orders\\\"]},{\\\"title\\\":\\\"Set up hosting and publish site\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"hosting\\\",\\\"deploy\\\",\\\"launch\\\"]}]}\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612111,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":85,\"prompt_tokens\":185,\"total_tokens\":270,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00052125,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00052125,\"upstream_inference_prompt_cost\":0.00013875,\"upstream_inference_completions_cost\":0.0003825}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.77,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612112-ritPQ0XocNas9yBtv1fH\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796612112,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 38,
+    "output_tokens": 84,
+    "reasoning_tokens": 77,
+    "total_tokens": 122,
+    "cost": 0.0004065
+   },
+   "wire": {
+    "input_tokens": 38,
+    "output_tokens": 84,
+    "reasoning_tokens": 77,
+    "cost": 0.0004065
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 77,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "library": {
+    "input_tokens": 122,
+    "output_tokens": 76,
+    "reasoning_tokens": 0,
+    "total_tokens": 198,
+    "cost": 0.0004335
+   }
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.13,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.BadRequestError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/no-such-model-x9\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.13,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.AuthenticationError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 1.34,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "toolu_01MfuGyMxWMaxymR3oneABWp",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "toolu_01A8wiFPDinWpGAYmycUy225",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "toolu_01QQ9HrpcvjRUjbm6p9ht3HG",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "toolu_014Fpf66XqtkUw38wPWqdVTi",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612114-DKrhrUUjlN8IDfSnIGRb\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"toolu_01MfuGyMxWMaxymR3oneABWp\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"toolu_01A8wiFPDinWpGAYmycUy225\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"toolu_01QQ9HrpcvjRUjbm6p9ht3HG\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"toolu_014Fpf66XqtkUw38wPWqdVTi\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"tool_use\"}],\"created\":1796612114,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":193,\"prompt_tokens\":538,\"total_tokens\":731,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0001503,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001503,\"upstream_inference_prompt_cost\":0.0000538,\"upstream_inference_completions_cost\":0.0000965}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 2.28,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the results:\n\n| City | Temperature | Conditions | Local time |\n|---|---|---|---|\n| Paris | 17\u00b0C | Light rain | 14:05 |\n| Tokyo | 17\u00b0C | Light rain | 14:05 |\n\nThe two local times can't both be right. Paris and Tokyo are normally about 7 to 8 hours apart, so they should not show the same time"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612115-KX5NMGG53HETNd61No96\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the results:\\n\\n| City | Temperature | Conditions | Local time |\\n|---|---|---|---|\\n| Paris | 17\u00b0C | Light rain | 14:05 |\\n| Tokyo | 17\u00b0C | Light rain | 14:05 |\\n\\nThe two local times can't both be right. Paris and Tokyo are normally about 7 to 8 hours apart, so they should not show the same time at once. The time lookups may have returned bad data. The weather results could be correct, since identical conditions in two cities are possible. I can retry the time lookups if you'd like to confirm.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSpAkKEAgUGAI4AUIIdGhpbmtpbmcSDJLnfA4IpPm4SCqE3xoM116kbkk23VsLDIxAIjCeTr1QzCWtfxx4fRwujkNESEYhLOVAf9MNoftnEX7p/f5myy28YbNd41PSKME++r4qwQjoDz9yOeteyM4NTq79kTpz36FKiESZxdk6LpMEt8G9AsEThcZUjFbYZSk3hJ2gY+3AFktYC9oLBidtV0r8iNdp5E2PATS4GaZI4jghZPU7ElEo9vzY4ztCJyDLpoikql00FWLBYs4iEZr7h8pZfwHyvP4duU0pFmzvOeTHRsOHyD5j/nYCT7yv++2Ijob/kbcQOJQ1p/pQeedQpNCfBiI2qnY0YwUlMDwHymkASh07u/vPnq6FNPVr9XLVqjy6wn4KhbmBuViW0lG4/DfL6kVBwJz/G2OZ16Jq8GempuHbQz7D6AJcP/nvRy6HAaDkupqf1dSHIYRtsY6czN3wk1PUa/9GH4FKCx0ZcLtaH7P87nReq65i61wp691lku3YJxZqcVyN6FAWBkZIHWJ9qh/iQJSN2iMEADxSXR3eLE2gwcHEmxyrGaI1CNnd7XcXGv0lhzuR7Q2KSl3dnrcvOAgdM65LT/UNRQMyzeUV3p243RSLeyDhrzsloSl938TE7Ty5K2/Z8/kWeRpmDyNhMvOz7/fmF7xQXMpz/a+7X/O35IUe0ynKnc7nV12EMwz+zLkEEtVVKCNgozxOM3Nt3NIAjr8c0BLsn+tC/nk/XTDntO2Wrx7AVDqlmnAumYfv9zNXoQAftfr+GKuFShgcjfXC",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01MfuGyMxWMaxymR3oneABWp\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"toolu_01A8wiFPDinWpGAYmycUy225\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"toolu_01QQ9HrpcvjRUjbm6p9ht3HG\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"toolu_014Fpf66XqtkUw38wPWqdVTi\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01MfuGyMxWMaxymR3oneABWp\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01A8wiFPDinWpGAYmycUy225\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01QQ9HrpcvjRUjbm6p9ht3HG\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_014Fpf66XqtkUw38wPWqdVTi\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2_stream_tools",
+  "status": "PASS",
+  "latency_s": 1.27,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "toolu_013tzvE8VXhdhRrxT7hSUvsh",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "toolu_01S3FQCbeN7hfSMicFk8FLdj",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "toolu_01BQwZxmWbsJdmmi7TF5sVSn",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "toolu_01QjMdBiSrWhrh9BXH3bd569",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true,
+   "n_delta_events": 18,
+   "per_index": {
+    "0": {
+     "n_arg_fragments": 2,
+     "distinct_ids": [
+      "toolu_013tzvE8VXhdhRrxT7hSUvsh"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "1": {
+     "n_arg_fragments": 2,
+     "distinct_ids": [
+      "toolu_01S3FQCbeN7hfSMicFk8FLdj"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    },
+    "2": {
+     "n_arg_fragments": 3,
+     "distinct_ids": [
+      "toolu_01BQwZxmWbsJdmmi7TF5sVSn"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "3": {
+     "n_arg_fragments": 3,
+     "distinct_ids": [
+      "toolu_01QjMdBiSrWhrh9BXH3bd569"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    }
+   },
+   "distinct_indexes": 4,
+   "multi_fragment_args": true,
+   "ids_consistent": true
+  },
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"toolu_013tzvE8VXhdhRrxT7hSUvsh\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 1, \"id\": \"toolu_01S3FQCbeN7hfSMicFk8FLdj\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 2, \"id\": \"toolu_01BQwZxmWbsJdmmi7TF5sVSn\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Toky\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"o\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 3, \"id\": \"toolu_01QjMdBiSrWhrh9BXH3bd569\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Toky\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"o\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"stream\": true, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "2b_stream_roundtrip",
+  "status": "PASS",
+  "latency_s": 1.95,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here are the current conditions for Paris and Tokyo:\n\n**Paris**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\n**Tokyo**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\nThe two cities show identical times, which is unexpected because Tokyo is usually 7 hours ahead of Paris. The lookups may be ret"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612118-acpUm3verZM8Xqzq9pBM\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions for Paris and Tokyo:\\n\\n**Paris**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\n**Tokyo**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\nThe two cities show identical times, which is unexpected because Tokyo is usually 7 hours ahead of Paris. The lookups may be returning stale or incorrect data, so you may want to check the times again.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSzgcKEAgUGAI4AUIIdGhpbmtpbmcSDAfOx7bxp9jO82VRFhoMlMQo/8xgG11Y/MoxIjBUiYq8+w2RCAzCGU6fg1ZLTqktk49TEEcos/f5/CbpTwaw04HE0jTalxNlifpG6lgq6wadn9MVXBTZJY8K496XXFBoCPA3b/9YyRgoPf7Jt6JNfc4UgJKuOK8ycXqGAnzRRvAtsJ9+6yKmvEs2aYT8VRzO3Rxg0ZSSPtSdyAnffc504e6wvbQ8tYbteAMTS1Fp8um3LVhOR533QH6RqxgpoH4Ru9GxEGLKmhX/BhTeHNgByLjDYNyiJuZzXI5WvVXNDq9RXCLz3i1tzUehKB7OqH/ZRywbetIYhNBvBfqJ2JnFx83iBnQywpSh9Rf0PL9eY9HcRNIfMTOKYbhkYyNsvPOLZOWhNmdpN5xMsLKeFDLauSn1PD+JAFC82/0JA3VVrjVmbJ/jPOhHgHPNeT/fs0BpNCsmTL89nsaWb62J4W4arweWnYD1Vi7ykjI9ZcfCpFOM+NOFmG4BD2dBCiTQI9sJcFG1JhhEs6anZqmrbtyv6tMch0m+AY90IphVlMIrrBg7A/l5mwKsb3M6mLunv71STtkSdZGV/gkz7VIAE9T3NCCBI4hOznFMVvn9MYix+RV6E2wTSLEkOuGj+3oeuJcgOhnnYJlrF7nRGw5ZdLkbfM6N+qVOGHD4vW2qcSOX5BX4N5JLpmsPmARXpw3m7du+I4s2dtZS7Ic6vy4aEnDA8GTAP05jdeCn6wm/ruAumesT3/EGlq9KPabMe7PM8Lj6UucBwg1T+GyiWmHV696QmYZHJfTZsR8078JabEQHwHPFh8KvCaIuGoQ8S3qt4vA+0fzERbS/mwObmDDtc9SdVTqO0TCET/Adep+pPpORTQapchUmIPfhRBRJsby6GK",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"toolu_013tzvE8VXhdhRrxT7hSUvsh\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01S3FQCbeN7hfSMicFk8FLdj\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01BQwZxmWbsJdmmi7TF5sVSn\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"toolu_01QjMdBiSrWhrh9BXH3bd569\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_013tzvE8VXhdhRrxT7hSUvsh\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01S3FQCbeN7hfSMicFk8FLdj\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01BQwZxmWbsJdmmi7TF5sVSn\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01QjMdBiSrWhrh9BXH3bd569\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 1.48,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 155,
+   "signature_present": true,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612120-10WOa8aiO6iYNp5AAvbO\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"I'm counting the r's in each word by checking their letter positions: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, so that makes six in total.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I'm counting the r's in each word by checking their letter positions: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, so that makes six in total.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS9AUKEAgUGAI4AUIIdGhpbmtpbmcSDGgoVOSOYSdD3HrRCBoMJBVAukWZ1WUz/2mzIjBaaguKvIS72QLC0umX8xiYhqnfTHIFbFTyo99d4VgbikQTFS0ItLTjgzdkDUv4f5AqkQU59g7WKddo6CpJrUAp4OYp49sF1hdBQY5gzwmlMrPt/PzHQ/x9ofbQ+Nq5XIRHO97xeUIOqMbzPUkLglT4MdswV/BgcSYXM10L0VJxkUdAVC8LV1m23WOJt3MW+Yq/14Bc5uv1KXLN0WC4IurVPm6q8pz8bBBfeJLYeQp0GmD8GLTVJV0JnbNj9DK9ASLKDuKOjU+dPS+BRe8kCXKGKpwzHNpssEpntL++T78SNtEVj+kDPmMxkVJ5OAQWTRzxtpW9NQGBZRQq7BQJhlY48WVqFozQ/EGkka3BsAKoN4phCpYTvODnpfq3Lsv40DwrKsUY92kKgE1qthn8RtsRPFTK6L6vLbOzctMC7UkBaSnAUPALIqmg6H62WiYjcCGx+xOwSBYzo/sb4KNYk0ijmtuda9tm4C9vB7F4wa7EhuGsw6wajHAf/3X6jAXYpqBuTNxjNBD57mGSCM9n7XyZtX5RTYg44H/rPNe6M5e9kK0U0GpM6NuQeCepNqxZ2BM8M9ChIkNmSA8zsWcOeAQV6FswvTmIrHZbmmi0hWY+8oolBe/kbjqhjeC4mXETel/tBN+dpNC6CCSJ1OnQhzdkLjsK1bZ2Wbnm+xptGhutXRnfbt5KcEuYJWPBEjHhajOmF284hLvPiMSul12P0WWEa//7TvFILHoP67lXkIgGM+jhOgTreaFBqEA2+hHU5H+rBqXTKfVjn0/KxjOELElJv+3pesmJK2p3gpIN4eeqjwJBA7lyTBAX/cuLINEblxfh041Y2vi2A5qZFiE3",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 2.59,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 215,
+   "signature_present": true,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "Pack the umbrella, since Paris is currently experiencing light rain at 17\u00b0C, and that matters more than sunglasses or a warm scarf at that temperature.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": true,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612123-uHVTizCzbJvxJE5IOBa8\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Pack the umbrella, since Paris is currently experiencing light rain at 17\u00b0C, and that matters more than sunglasses or a warm scarf at that temperature.\",\"role\":\"assistant\",\"reasoning\":\"It's light rain at 17\u00b0C, so I'll go with an umbrella.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"It's light rain at 17\u00b0C, so I'll go with an umbrella.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS/AUKEAgUGAI4AUIIdGhpbmtpbmcSDExObaV3X/DcUJnZExoM5TSnpSAbbaHfWv5TIjCOGpp40j0I+dsJLnENLM40RtDp0aRqagvCTUd+gEoJ6ByO+I+ArYPxfb4noboYTMoqmQVc/2llqtKcCxtdLe7LUR8z5pgPBRn0A/XBp2W2KxeAF+3R5PrgJoxrWFJEIHvtQYOnSJ3Z9vpYTKOOTcsLlQnxFkStcAFIXuLxsg+JKsqacAckY9KqWTJ8ouYIDPU0/6Xb19ZwGboYxJvUeaB9T3f4n2mouzwP7BC+ai715UjzJYbBiFeNw+A96q4QEro9KnVBx1O7hMYwozG306+1kjzIcaT1VAmaBWrzSQ689W0+Wkl2iQiGTV2XyNDBg00aWgREpANzC4nna8vjSbFFzfCbx/DT1x5795dcKMQgyVgIej9GHv4qCmyQ0k44fEkOcHXwsgx9dCrbPIDZHPYQ/C/ZjHNUzyA/wWF4bMsnOVW4uWeoUB4kEkxN1jey9sQhb2ZRavHisFaBqu8ICcl/z7DSMIEOMWH51QGbsObVvuysVwn9oDjDMKayOhhhqVWWEQ4MH3CRXPKDYM3unVFts3oMHJSePXR85MLSuDl6+C94WH9LmW3iK4aN/b9rVxUH2Ok/G4//ZS4uH+hlBuwdCBXZQcTaA6xOnJYuqSbGByxZiGc6XBMICUny1sO62U7p9cnamGfVdOeAW4R1OqpH+ZsKsI1DywSfMwnkG1AxND1kMCxwNo7+vDafui15ZSQPM8SmptZUq5SYx8xtqTtmlauNRWBRySdyYAr9KBqKGmI8GX72MLtImC/eahYwU5gDSBp7IZM1VwEDcT2VOYK4T+/hRW4YaSraZDiiufmhzegCoQrkbxRZ2IAvDKA4t7h8l7o+ewCMciOAXnBmKZCVakLlY9WhWE99PrvUyVYPRHVxjJd47tkPV78JIu5QxD14z072fBcdUu",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"Rain chance decides the umbrella, sunshine and glare decide the sunglasses, and temperature decides the scarf. I'll check Paris's current conditions.\", \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_017PGHyror11ddxbPBZph3C9\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"I'm weighing which weather factors matter here: rain chance for an umbrella, sun and glare for sunglasses, and temperature for a scarf. Then I'll call get_weather for Paris and keep my answer to a single sentence.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"I'm weighing which weather factors matter here: rain chance for an umbrella, sun and glare for sunglasses, and temperature for a scarf. Then I'll call get_weather for Paris and keep my answer to a single sentence.\\n\\n\", \"format\": \"anthropic-claude-v1\", \"index\": 0, \"signature\": \"<str len=1321 head='CAQSkgcKEAgUGAI4AUIIdGhpbmtpbmcSDPWj/NWi'>\"}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_017PGHyror11ddxbPBZph3C9\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 2.07,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "high",
+    "medium"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612124-wt8GaNF7EtLFwqejEprV\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Define menu and pricing content\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"content\\\",\\\"planning\\\"]},{\\\"title\\\":\\\"Design and build the website pages\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"design\\\",\\\"development\\\"]},{\\\"title\\\":\\\"Set up online ordering and domain hosting\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"hosting\\\",\\\"ecommerce\\\"]}]}\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796612124,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":127,\"prompt_tokens\":589,\"total_tokens\":716,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0001224,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001224,\"upstream_inference_prompt_cost\":0.0000589,\"upstream_inference_completions_cost\":0.0000635}},\"provider\":\"Anthropic\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.78,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612127-PKCSgDgxCpWKeO4Nsemh\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796612127,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":3,\"prompt_tokens\":63,\"total_tokens\":66,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":7.8e-6,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":7.8e-6,\"upstream_inference_prompt_cost\":6.3e-6,\"upstream_inference_completions_cost\":1.5e-6}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"anthropic/claude-haiku-5.5\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 51,
+    "output_tokens": 100,
+    "reasoning_tokens": 97,
+    "total_tokens": 151,
+    "cost": 5.51e-05
+   },
+   "wire": {
+    "input_tokens": 51,
+    "output_tokens": 100,
+    "reasoning_tokens": 97,
+    "cost": 5.51e-05
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 97,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "claude-haiku-5.5",
+  "model": "anthropic/claude-haiku-5.5",
+  "case": "6b_stream_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "library": {
+    "input_tokens": 538,
+    "output_tokens": 193,
+    "reasoning_tokens": 0,
+    "total_tokens": 731,
+    "cost": 0.0001503
+   }
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1_parallel_tools",
+  "status": "PASS",
+  "latency_s": 0.96,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_9950890872480638955",
+     "name": "get_weather",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_9950890872480638572",
+     "name": "get_weather",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 1
+    },
+    {
+     "id": "call_9950890872480638189",
+     "name": "get_time",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 2
+    },
+    {
+     "id": "call_9950890872480637806",
+     "name": "get_time",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612127-VOWRyFsJTPFOh2ngnq18\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_9950890872480638955\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_9950890872480638572\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_9950890872480638189\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_9950890872480637806\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}],\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18nGkGLk/g+o4q5qHSQVJ/snJqni3b0f+P4wQ0GJwMmtiB9uN5rEtgZnaFbyY1rykORhJHtqYjePJxUpaPmoqueFfN/b6vwFxFDoFIrhDDfG6o7glJ04a2wJwfmvIjdUdtvlcNOkSkIsRGEuffe+tWaLV/l/GaJgA7lPdAGHjCKSJ2b6Stg6TeL.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"id\":\"call_9950890872480638955\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612127,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":64,\"prompt_tokens\":106,\"total_tokens\":170,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00019",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "1b_tool_roundtrip",
+  "status": "PASS",
+  "latency_s": 1.05,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here is the current weather and local time for both Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612128-sEfDTV64lMMFM6Kt3bOn\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here is the current weather and local time for both Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18WTeNkltYf7O0nnkwZRdK0QhQv/VTuTznG3FauKEUPdJve9Ao8nV6AKrRLeuJfo94jDRN7LxT8c9HtZyYXybkNItBNtlAT1oFFI41+HgaUOFtt0a9DlPbjZBo55FXjgtSXA/ozDX/PhgbiAZGj87YyJsjf1V8nJ2netvq5o5V/bhf0GIEjHMQX.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612128,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_9950890872480638955\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_9950890872480638572\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_9950890872480638189\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_9950890872480637806\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning\": null, \"reasoning_details\": [{\"type\": \"reasoning.encrypted\", \"data\": \"AY89a18nGkGLk/g+o4q5qHSQVJ/snJqni3b0f+P4wQ0GJwMmtiB9uN5rEtgZnaFbyY1rykORhJHtqYjePJxUpaPmoqueFfN/b6vwFxFDoFIrhDDfG6o7glJ04a2wJwfmvIjdUdtvlcNOkSkIsRGEuffe+tWaLV/l/GaJgA7lPdAGHjCKSJ2b6Stg6TeL.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\", \"format\": \"google-gemini-v1\", \"id\": \"call_9950890872480638955\", \"index\": 0}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_9950890872480638955\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_9950890872480638572\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_9950890872480638189\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_9950890872480637806\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2_stream_tools",
+  "status": "PASS",
+  "latency_s": 0.98,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_10325835668048328585",
+     "name": "get_weather",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_10325835668048329384",
+     "name": "get_weather",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 1
+    },
+    {
+     "id": "call_10325835668048330183",
+     "name": "get_time",
+     "args": "{\"city\":\"Paris\"}",
+     "index": 2
+    },
+    {
+     "id": "call_10325835668048326886",
+     "name": "get_time",
+     "args": "{\"city\":\"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true,
+   "n_delta_events": 8,
+   "per_index": {
+    "0": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_10325835668048328585"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "1": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_10325835668048329384"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "2": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_10325835668048330183"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    },
+    "3": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_10325835668048326886"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    }
+   },
+   "distinct_indexes": 4,
+   "multi_fragment_args": false,
+   "ids_consistent": true
+  },
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_10325835668048328585\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_10325835668048329384\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}, {\"index\": 2, \"id\": \"call_10325835668048330183\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 3, \"id\": \"call_10325835668048326886\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"stream\": true, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "2b_stream_roundtrip",
+  "status": "PASS",
+  "latency_s": 0.92,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "final_text": "Here is the current weather and local time for both Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612130-py6xFsOGAcskSCMRXvz1\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here is the current weather and local time for both Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1+q8H96S5Ig1WHFeKQ+UWRUrb2WFd73EpmTXPuQbDsEQmhWxDtq0SEQJ7tr5GSpVj1YBnWKqYreTSkFogJw774t11h1k9IfbRlMXUIrlJmZXkhP2ydrn2iV5boctDHQvyUoGmNlVa708J/Bq+t0owQcrfJK38Vh4Yw3f/E9NyOLX3lg1OhjxrZA.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612130,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_10325835668048328585\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_10325835668048329384\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}, {\"id\": \"call_10325835668048330183\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_10325835668048326886\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_10325835668048328585\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_10325835668048329384\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_10325835668048330183\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_10325835668048326886\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 1.36,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 275,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612131-AweYqH33I22iM1xGf75B\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letter occurrences**\\n\\nI'm focusing on identifying and tallying each instance of the letter 'r' within the provided text. My current thought is to iterate through the string, incrementing a counter for every 'r' encountered, ensuring case-insensitivity if needed.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"**Counting letter occurrences**\\n\\nI'm focusing on identifying and tallying each instance of the letter 'r' within the provided text. My current thought is to iterate through the string, incrementing a counter for every 'r' encountered, ensuring case-insensitivity if needed.\\n\\n\",\"format\":\"google-gemini-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18BGnAG4DFPaCJJ8pLGfJtjj3QV60a5WMJaM3Pgf04pbfYntpt+Z2T5rtkDCCnjKmYorIA0TIe25foWsSJ9WF/kGXdnZ9JXXZZ2gc3QdUq5XDqrHkfmqXFZOdJ5klrHjSkwNnHrigcG7iQ+yXwivhp5E1t2XC4QwJ7J/yaTi8j8sxJdUsfWtonwb8zHMbDp+5JNF0eJs7ag287TRk/Noz+eZVNQJiIMaO8VOTDf3+mQjSFpSJpiRIZJvIMgNAauMwz91fuHgQ6ZRnvnmC8DhZa+SzKxuFNCPVEI0QK2LGX452mq2yMGkwud5Yq+EEI4IyQPnYZJX4MTNTHuukrRsZJBSFV8omlKdCAi6jH1Apkrv4kMfXaOqiL2Viu4Tlh5iUcGhUVD/CD5I6bhyaTQi4Pi0kTmNCFh229hMPM7aBitLGvm1W9oEc3dJlaWCg4JF9a6ejl1/cCEnDxpM6pswNr+eAZMEX27sLXnRV4qtp3lk9rJu5O+/WOE2xQmCIUe4xH7VQWOLtn7qbFERPi/ARpwr8dCqODU3OY39cqT+KcH44kNH/8L0EE1qG+3RBxKNifCrYqJ9CfXmd2ps7yxQjzz8AcLVS73vAcuSI5ARfmmdVKUEJ2Wyu5Usyfjo1SJ9hrq/Emi2mXOKUY6k",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "PASS",
+  "latency_s": 3.12,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 278,
+   "signature_present": false,
+   "turn1_reasoning_chars": 0,
+   "turn1_n_calls": 1,
+   "turn2_text": "Because the current weather in Paris features light rain rather than bright sunshine or freezing temperatures, you should pack an umbrella.",
+   "turn2_reasoning_chars": 0,
+   "turn2_request_echo": {
+    "assistant_keys": [
+     "reasoning",
+     "reasoning_details",
+     "refusal",
+     "tool_calls"
+    ],
+    "has_reasoning_details": true,
+    "has_signature": false,
+    "has_reasoning_text": true
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612134-9OhiEOI5sRTG3K8b7cl9\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Because the current weather in Paris features light rain rather than bright sunshine or freezing temperatures, you should pack an umbrella.\",\"role\":\"assistant\",\"reasoning\":\"**Gauging Parisian Weather**\\n\\nI'm focusing on the Parisian weather data. The 17\u00b0C and light rain immediately rule out options like sunglasses, while strongly suggesting an umbrella is necessary. This precipitation detail is key to my decision-making.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"**Gauging Parisian Weather**\\n\\nI'm focusing on the Parisian weather data. The 17\u00b0C and light rain immediately rule out options like sunglasses, while strongly suggesting an umbrella is necessary. This precipitation detail is key to my decision-making.\\n\\n\",\"format\":\"google-gemini-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1/Tc70HYmEndWnCtGpbBEcLKctyNz9m8EjooFW+/bupv0l2DOsDpPeKL2iNq5its+7fWY4ZOGytB28w/pPXjGS1sb4Cm7rzMnzYihS/md2YWzc32AI7mdk04LlIiW3hqr5aWfCd0ciTrYcWhhac3etCQHjeiT7ScWeDeGrmXocK9oRqp2V4mRgsMOBmSQWV+mFKASLFhxoFjEu+Mog+Lmg2960NrqD3tI3qrXRRtQhdUcQ8CcxQzMiBY6l93nVkeJ8BSVeUMVsobrotaBdsftcnbe1O4N7GRZZuha8mg+YnZ5YT+rY/eY2U/rNXQGTmnS7YV7bI4q3O+xXRohDtBzmWvhghhHH1Ubx4R/0zErzAkc2DuPaDweA/8cLfQKphQxf5rICOf0PyXE55lClNAS6lxUdq6OH94ZrmDu0LN6GnPzcLRBQVcCr7khN2WQtKrLDgdVEAbu8lYvGYxds40yxOPnISUGJ70R9SYD0STtR9u34w2UVcZ4ee5QsxmGuaU+3nQctay3Lhk6olvA63PonuZeOjvGD5506thHnHFonOVhs7OaIO/",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   },
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": null, \"refusal\": null, \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_15413751067863365501\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"**Deciding What to Pack**\\n\\nI'm currently weighing the crucial weather factors that will dictate whether an umbrella, sunglasses, or a warm scarf is the essential Parisian accessory. My focus is on pinpointing the most influential meteorological elements to make this decision.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"**Deciding What to Pack**\\n\\nI'm currently weighing the crucial weather factors that will dictate whether an umbrella, sunglasses, or a warm scarf is the essential Parisian accessory. My focus is on pinpointing the most influential meteorological elements to make this decision.\\n\\n\", \"format\": \"google-gemini-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=1597 head='AY89a1/guVTWoiNc9jq5cB7agryS/clA3haLoMJZ'>\", \"format\": \"google-gemini-v1\", \"id\": \"call_15413751067863365501\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_15413751067863365501\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 4000, \"reasoning_effort\": \"high\", \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "4_structured",
+  "status": "PASS",
+  "latency_s": 1.54,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_tasks": 3,
+   "priorities": [
+    "high",
+    "medium",
+    "high"
+   ],
+   "mode_on_wire": "response_format=json_schema",
+   "json_schema_strict": true
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612136-AVgHZJJfzdqdYaH3zibS\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\n  \\\"project\\\": \\\"Launch a bakery website\\\",\\n  \\\"tasks\\\": [\\n    {\\n      \\\"title\\\": \\\"Design homepage layout and wireframes\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\\"design\\\", \\\"ui\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Write product descriptions and menu copy\\\",\\n      \\\"priority\\\": \\\"medium\\\",\\n      \\\"tags\\\": [\\\"content\\\", \\\"copywriting\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Deploy website to hosting server\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\\"launch\\\", \\\"tech\\\"]\\n    }\\n  ]\\n}\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18OGZxyJ3jwtnCJgGaJzevMqIDUrEmci8oHhESsuxCwfA+4J/4sGdYqizT8GpE6AbW4TP3FWWHPSEil2c0WIqwdQ/RQgtaOASwyNQ80z/H/vAZ+qCPVgg9BSFbdU1R5b9gAOmJHN1ivXGEYNRuX3SurX3+iLZhyLT8SnKlDb5p++fqU7q9R3hts.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612136,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":137,\"prompt_tokens\":249,\"total_tokens\":386,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0004172,\"is_byok\":false,\"cost_details\":{\"upstr",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\", \"additionalProperties\": false}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\", \"additionalProperties\": false}, \"strict\": true}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.93,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796612137-VRWyNEfbPHNwPKzPb5re\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18jdV40fFoJJc+/B8xIjo8NC/gqfE1WLA/p9DLTGoklyqwElQZ2s9tmA253flCVSYHFCmxKbf9DTFBvLzxAF+NIbqkYZqWVW/X+4Ad5rqjb2evhH36TzfzV5yML8YZ+4EbGxCRUf2yBKa69sSlEOsT7uJ9ctXjXoGHokbn9mA6D1xQaGnPXLy3w.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796612137,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":2,\"prompt_tokens\":1103,\"total_tokens\":1105,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.0003359,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0003359,\"upstream_inference_prompt_cost\":0.0003309,\"upstream_inference_completions_cost\":5e-6}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"google/gemini-3.5-flash-lite\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 30,
+    "output_tokens": 250,
+    "reasoning_tokens": 249,
+    "total_tokens": 280,
+    "cost": 0.000634
+   },
+   "wire": {
+    "input_tokens": 30,
+    "output_tokens": 250,
+    "reasoning_tokens": 249,
+    "cost": 0.000634
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 249,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gemini-3.5-flash-lite",
+  "model": "google/gemini-3.5-flash-lite",
+  "case": "6b_stream_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "library": {
+    "input_tokens": 106,
+    "output_tokens": 64,
+    "reasoning_tokens": 0,
+    "total_tokens": 170,
+    "cost": 0.0001918
+   }
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ }
+]
