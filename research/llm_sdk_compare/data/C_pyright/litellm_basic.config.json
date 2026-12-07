@@ -1,7 +1,6 @@
 {
-  "include": ["/home/user/src/litellm/litellm"],
+  "include": ["litellm"],
   "exclude": ["**/proxy/**","**/enterprise/**","**/proxy-extras/**","**/tests/**"],
-  "extraPaths": ["/home/user/src/litellm"],
   "pythonVersion": "3.13",
   "typeCheckingMode": "basic",
   "reportMissingImports": false,

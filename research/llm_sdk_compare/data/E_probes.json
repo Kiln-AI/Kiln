@@ -1,0 +1,159 @@
+{
+ "gemini_low_effort_rate": [
+  {
+   "effort": "low",
+   "reasoning_chars": 0,
+   "reasoning_tokens": 221,
+   "answer": "6"
+  },
+  {
+   "effort": "low",
+   "reasoning_chars": 261,
+   "reasoning_tokens": 237,
+   "answer": "6"
+  },
+  {
+   "effort": "low",
+   "reasoning_chars": 659,
+   "reasoning_tokens": 1178,
+   "answer": "6"
+  },
+  {
+   "effort": "low",
+   "reasoning_chars": 240,
+   "reasoning_tokens": 237,
+   "answer": "6"
+  },
+  {
+   "effort": "low",
+   "reasoning_chars": 262,
+   "reasoning_tokens": 231,
+   "answer": "6"
+  },
+  {
+   "effort": "low",
+   "reasoning_chars": 0,
+   "reasoning_tokens": 201,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 237,
+   "reasoning_tokens": 267,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 220,
+   "reasoning_tokens": 388,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 208,
+   "reasoning_tokens": 265,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 198,
+   "reasoning_tokens": 260,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 220,
+   "reasoning_tokens": 257,
+   "answer": "6"
+  },
+  {
+   "effort": "medium",
+   "reasoning_chars": 267,
+   "reasoning_tokens": 313,
+   "answer": "6"
+  }
+ ],
+ "pydantic_oai_compat_thinking": [
+  {
+   "model": "anthropic/claude-haiku-5.5",
+   "settings": {
+    "thinking": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {},
+   "response_parts": [
+    "TextPart"
+   ],
+   "warnings": []
+  },
+  {
+   "model": "anthropic/claude-haiku-5.5",
+   "settings": {
+    "openai_reasoning_effort": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {
+    "reasoning_effort": "low"
+   },
+   "response_parts": [
+    "ThinkingPart",
+    "TextPart"
+   ],
+   "warnings": []
+  },
+  {
+   "model": "openai/gpt-5.4-mini",
+   "settings": {
+    "thinking": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {},
+   "response_parts": [
+    "TextPart"
+   ],
+   "warnings": []
+  },
+  {
+   "model": "openai/gpt-5.4-mini",
+   "settings": {
+    "openai_reasoning_effort": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {
+    "reasoning_effort": "low"
+   },
+   "response_parts": [
+    "ThinkingPart",
+    "TextPart"
+   ],
+   "warnings": []
+  },
+  {
+   "model": "google/gemini-3.5-flash-lite",
+   "settings": {
+    "thinking": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {},
+   "response_parts": [
+    "TextPart"
+   ],
+   "warnings": []
+  },
+  {
+   "model": "google/gemini-3.5-flash-lite",
+   "settings": {
+    "openai_reasoning_effort": "low"
+   },
+   "profile_supports_thinking": false,
+   "request_reasoning_keys": {
+    "reasoning_effort": "low"
+   },
+   "response_parts": [
+    "ThinkingPart",
+    "TextPart"
+   ],
+   "warnings": []
+  }
+ ]
+}

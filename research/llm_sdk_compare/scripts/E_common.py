@@ -49,9 +49,16 @@ TARGETS: list[Target] = (
     [Target("openrouter", lbl, mid) for lbl, mid in OPENROUTER_MODELS]
     + [Target("oai_compat", lbl, mid) for lbl, mid in OPENROUTER_MODELS]
     + [
-        Target("bedrock", "claude-haiku-4.5", "us.anthropic.claude-haiku-4-5-20251001-v1:0", "us-east-1"),
+        Target(
+            "bedrock",
+            "claude-haiku-4.5",
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "us-east-1",
+        ),
         Target("bedrock", "nova-lite", "us.amazon.nova-lite-v1:0", "us-east-1"),
-        Target("cloudflare", "llama-3.3-70b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"),
+        Target(
+            "cloudflare", "llama-3.3-70b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        ),
         Target("openai", "gpt-5.4-mini", "gpt-5.4-mini"),
         Target("anthropic", "claude-haiku-4.5", "claude-haiku-4-5"),
         Target("gemini", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"),
@@ -99,7 +106,9 @@ TOOL_SPECS = [
         "description": "Get the current weather for a city.",
         "parameters": {
             "type": "object",
-            "properties": {"city": {"type": "string", "description": "City name, e.g. Paris"}},
+            "properties": {
+                "city": {"type": "string", "description": "City name, e.g. Paris"}
+            },
             "required": ["city"],
             "additionalProperties": False,
         },
@@ -109,7 +118,9 @@ TOOL_SPECS = [
         "description": "Get the current local time in a city.",
         "parameters": {
             "type": "object",
-            "properties": {"city": {"type": "string", "description": "City name, e.g. Paris"}},
+            "properties": {
+                "city": {"type": "string", "description": "City name, e.g. Paris"}
+            },
             "required": ["city"],
             "additionalProperties": False,
         },
@@ -192,12 +203,19 @@ def parse_args(s: str | None) -> tuple[bool, Any]:
 
 
 def grade_tool_calls(calls: list[ToolCall]) -> tuple[str, dict[str, Any]]:
-    valid = [c for c in calls if parse_args(c.args)[0] and c.name in ("get_weather", "get_time")]
+    valid = [
+        c
+        for c in calls
+        if parse_args(c.args)[0] and c.name in ("get_weather", "get_time")
+    ]
     ids = [c.id for c in calls]
     detail = {
         "n_calls": len(calls),
         "n_valid_json": len(valid),
-        "calls": [{"id": c.id, "name": c.name, "args": c.args, "index": c.index} for c in calls],
+        "calls": [
+            {"id": c.id, "name": c.name, "args": c.args, "index": c.index}
+            for c in calls
+        ],
         "unique_ids": len(set(ids)) == len(ids) and all(ids),
     }
     ok = len(valid) >= 2 and len(valid) == len(calls) and detail["unique_ids"]
@@ -213,9 +231,12 @@ def grade_roundtrip_text(text: str | None) -> tuple[str, dict[str, Any]]:
 def grade_structured(text: str | None) -> tuple[str, dict[str, Any]]:
     try:
         plan = Plan.model_validate_json(text or "")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return "FAIL", {"validation_error": str(e)[:300], "text": (text or "")[:300]}
-    return "PASS", {"n_tasks": len(plan.tasks), "priorities": [t.priority.value for t in plan.tasks]}
+    return "PASS", {
+        "n_tasks": len(plan.tasks),
+        "priorities": [t.priority.value for t in plan.tasks],
+    }
 
 
 def grade_image(text: str | None) -> tuple[str, dict[str, Any]]:
@@ -247,10 +268,12 @@ def _record(request: Any, status: int | None) -> None:
         return
     try:
         body = json.loads(request.content or b"{}")
-    except Exception:  # noqa: BLE001
+    except Exception:
         body = {"<non-json>": len(request.content or b"")}
     with _REC_LOCK:
-        _RECORDS.append({"url": f"{host}{request.url.path}", "status": status, "body": _scrub(body)})
+        _RECORDS.append(
+            {"url": f"{host}{request.url.path}", "status": status, "body": _scrub(body)}
+        )
 
 
 def install_http_recorder() -> None:
@@ -334,19 +357,38 @@ def echoed_reasoning_in_body(body: dict[str, Any]) -> dict[str, Any]:
         s = json.dumps(m)
         out["has_reasoning_details"] = bool(rd)
         out["has_signature"] = '"signature"' in s
-        out["has_reasoning_text"] = bool(m.get("reasoning") or m.get("reasoning_content"))
+        out["has_reasoning_text"] = bool(
+            m.get("reasoning") or m.get("reasoning_content")
+        )
         # Anthropic-style content blocks inside content
         if isinstance(m.get("content"), list):
-            out["content_block_types"] = [b.get("type") for b in m["content"] if isinstance(b, dict)]
+            out["content_block_types"] = [
+                b.get("type") for b in m["content"] if isinstance(b, dict)
+            ]
     return out
 
 
 def is_transient(err: BaseException) -> bool:
     s = f"{type(err).__name__} {err}".lower()
-    code = getattr(err, "status_code", None) or getattr(getattr(err, "response", None), "status_code", None)
+    code = getattr(err, "status_code", None) or getattr(
+        getattr(err, "response", None), "status_code", None
+    )
     if isinstance(code, int) and (code == 429 or code >= 500):
         return True
-    return any(k in s for k in ("429", "rate limit", "ratelimit", "overloaded", " 502", " 503", " 504", "timeout", "timed out"))
+    return any(
+        k in s
+        for k in (
+            "429",
+            "rate limit",
+            "ratelimit",
+            "overloaded",
+            " 502",
+            " 503",
+            " 504",
+            "timeout",
+            "timed out",
+        )
+    )
 
 
 def now() -> float:

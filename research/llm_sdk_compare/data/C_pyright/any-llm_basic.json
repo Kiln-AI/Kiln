@@ -1,13 +1,2894 @@
 {
     "version": "1.1.414",
-    "time": "1796608705357",
-    "generalDiagnostics": [],
+    "time": "1796608962150",
+    "generalDiagnostics": [
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/base.py",
+            "severity": "error",
+            "message": "\"AsyncAnthropicVertex\" is not exported from module \"anthropic\"\n  Import from \"._client\" instead",
+            "range": {
+                "start": {
+                    "line": 46,
+                    "character": 42
+                },
+                "end": {
+                    "line": 46,
+                    "character": 62
+                }
+            },
+            "rule": "reportPrivateImportUsage"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/files.py",
+            "severity": "error",
+            "message": "No overloads for \"join\" match the provided arguments",
+            "range": {
+                "start": {
+                    "line": 50,
+                    "character": 36
+                },
+                "end": {
+                    "line": 50,
+                    "character": 51
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/files.py",
+            "severity": "error",
+            "message": "Argument of type \"list[str | Any | _T@fromkeys]\" cannot be assigned to parameter \"iterable\" of type \"Iterable[str]\" in function \"join\"\n  \"list[str | Any | _T@fromkeys]\" is not assignable to \"Iterable[str]\"\n    Type parameter \"_T_co@Iterable\" is covariant, but \"str | Any | _T@fromkeys\" is not a subtype of \"str\"\n      Type \"str | Any | object*\" is not assignable to type \"str\"\n        \"object*\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 50,
+                    "character": 45
+                },
+                "end": {
+                    "line": 50,
+                    "character": 50
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/utils.py",
+            "severity": "error",
+            "message": "Argument of type \"dict[str, dict[str, dict[str, Any]]]\" cannot be assigned to parameter \"value\" of type \"str\" in function \"__setitem__\"\n  \"dict[str, dict[str, dict[str, Any]]]\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 364,
+                    "character": 12
+                },
+                "end": {
+                    "line": 364,
+                    "character": 34
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"message\" for class \"RawMessageStopEvent\"\n  Attribute \"message\" is unknown",
+            "range": {
+                "start": {
+                    "line": 369,
+                    "character": 47
+                },
+                "end": {
+                    "line": 369,
+                    "character": 54
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"message\" for class \"RawMessageStopEvent\"\n  Attribute \"message\" is unknown",
+            "range": {
+                "start": {
+                    "line": 370,
+                    "character": 55
+                },
+                "end": {
+                    "line": 370,
+                    "character": 62
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/anthropic/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"message\" for class \"RawMessageStopEvent\"\n  Attribute \"message\" is unknown",
+            "range": {
+                "start": {
+                    "line": 371,
+                    "character": 47
+                },
+                "end": {
+                    "line": 371,
+                    "character": 54
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/azureopenai/azureopenai.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"key\" of type \"str\" in function \"getenv\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 145,
+                    "character": 59
+                },
+                "end": {
+                    "line": 145,
+                    "character": 81
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/bedrock/utils.py",
+            "severity": "error",
+            "message": "Argument of type \"dict[str, dict[str, str]]\" cannot be assigned to parameter \"value\" of type \"list[Unknown]\" in function \"__setitem__\"\n  \"dict[str, dict[str, str]]\" is not assignable to \"list[Unknown]\"",
+            "range": {
+                "start": {
+                    "line": 472,
+                    "character": 4
+                },
+                "end": {
+                    "line": 472,
+                    "character": 29
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "\"AsyncClientV2\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 79,
+                    "character": 19
+                },
+                "end": {
+                    "line": 79,
+                    "character": 32
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 117,
+                    "character": 47
+                },
+                "end": {
+                    "line": 117,
+                    "character": 61
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "Argument of type \"Module(\"cohere\")\" cannot be assigned to parameter \"response\" of type \"Module(\"cohere\")\" in function \"_convert_response\"\n  Type \"Module(\"cohere\")\" is not assignable to type \"Module(\"cohere\")\"",
+            "range": {
+                "start": {
+                    "line": 121,
+                    "character": 33
+                },
+                "end": {
+                    "line": 121,
+                    "character": 41
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "\"AsyncClientV2\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 244,
+                    "character": 29
+                },
+                "end": {
+                    "line": 244,
+                    "character": 42
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "\"BadRequestError\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 258,
+                    "character": 22
+                },
+                "end": {
+                    "line": 258,
+                    "character": 37
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "\"BadRequestError\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 263,
+                    "character": 28
+                },
+                "end": {
+                    "line": 263,
+                    "character": 43
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/cohere.py",
+            "severity": "error",
+            "message": "\"BadRequestError\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 371,
+                    "character": 22
+                },
+                "end": {
+                    "line": 371,
+                    "character": 37
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 221,
+                    "character": 32
+                },
+                "end": {
+                    "line": 221,
+                    "character": 46
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 226,
+                    "character": 16
+                },
+                "end": {
+                    "line": 226,
+                    "character": 21
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 226,
+                    "character": 35
+                },
+                "end": {
+                    "line": 226,
+                    "character": 40
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 227,
+                    "character": 37
+                },
+                "end": {
+                    "line": 227,
+                    "character": 42
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 228,
+                    "character": 41
+                },
+                "end": {
+                    "line": 228,
+                    "character": 46
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 234,
+                    "character": 62
+                },
+                "end": {
+                    "line": 234,
+                    "character": 67
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"usage\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 234,
+                    "character": 81
+                },
+                "end": {
+                    "line": 234,
+                    "character": 86
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"finish_reason\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 237,
+                    "character": 16
+                },
+                "end": {
+                    "line": 237,
+                    "character": 29
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 237,
+                    "character": 58
+                },
+                "end": {
+                    "line": 237,
+                    "character": 65
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 240,
+                    "character": 29
+                },
+                "end": {
+                    "line": 240,
+                    "character": 36
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 250,
+                    "character": 35
+                },
+                "end": {
+                    "line": 250,
+                    "character": 42
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 265,
+                    "character": 16
+                },
+                "end": {
+                    "line": 265,
+                    "character": 23
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 265,
+                    "character": 49
+                },
+                "end": {
+                    "line": 265,
+                    "character": 56
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"message\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 266,
+                    "character": 29
+                },
+                "end": {
+                    "line": 266,
+                    "character": 36
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/cohere/utils.py",
+            "severity": "error",
+            "message": "\"finish_reason\" is not a known attribute of module \"cohere\"",
+            "range": {
+                "start": {
+                    "line": 274,
+                    "character": 55
+                },
+                "end": {
+                    "line": 274,
+                    "character": 68
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/deepseek/deepseek.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"openai_base\" of type \"str\" in function \"_derive_anthropic_base\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 113,
+                    "character": 44
+                },
+                "end": {
+                    "line": 113,
+                    "character": 57
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/fireworks.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 96,
+                    "character": 22
+                },
+                "end": {
+                    "line": 96,
+                    "character": 38
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/fireworks.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 101,
+                    "character": 32
+                },
+                "end": {
+                    "line": 105,
+                    "character": 9
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/fireworks.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"api_base\" of type \"str\" in function \"_sdk_base_url\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 103,
+                    "character": 35
+                },
+                "end": {
+                    "line": 103,
+                    "character": 60
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/fireworks.py",
+            "severity": "error",
+            "message": "\"chat\" is not a known attribute of module \"fireworks\"",
+            "range": {
+                "start": {
+                    "line": 154,
+                    "character": 47
+                },
+                "end": {
+                    "line": 154,
+                    "character": 51
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/fireworks.py",
+            "severity": "error",
+            "message": "\"post\" is not a known attribute of module \"fireworks\"",
+            "range": {
+                "start": {
+                    "line": 226,
+                    "character": 47
+                },
+                "end": {
+                    "line": 226,
+                    "character": 51
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFileSearchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionWebSearch\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"Program\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ProgramOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"AdditionalTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCompactionItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ImageGenerationCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCodeInterpreterToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpListTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalRequest\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalResponse\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 32,
+                    "character": 101
+                },
+                "end": {
+                    "line": 32,
+                    "character": 108
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFileSearchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionWebSearch\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"Program\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ProgramOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"AdditionalTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCompactionItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ImageGenerationCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCodeInterpreterToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpListTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalRequest\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalResponse\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 62
+                },
+                "end": {
+                    "line": 35,
+                    "character": 69
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"text\" for class \"ResponseOutputRefusal\"\n  Attribute \"text\" is unknown",
+            "range": {
+                "start": {
+                    "line": 35,
+                    "character": 73
+                },
+                "end": {
+                    "line": 35,
+                    "character": 77
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFileSearchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionWebSearch\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseComputerToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"Program\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ProgramOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseToolSearchOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"AdditionalTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCompactionItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ImageGenerationCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCodeInterpreterToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"LocalShellCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseFunctionShellToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseApplyPatchToolCallOutput\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpListTools\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalRequest\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"McpApprovalResponse\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCall\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"content\" for class \"ResponseCustomToolCallOutputItem\"\n  Attribute \"content\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 24
+                },
+                "end": {
+                    "line": 43,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/fireworks/utils.py",
+            "severity": "error",
+            "message": "Cannot assign to attribute \"text\" for class \"ResponseOutputRefusal\"\n  Attribute \"text\" is unknown",
+            "range": {
+                "start": {
+                    "line": 43,
+                    "character": 35
+                },
+                "end": {
+                    "line": 43,
+                    "character": 39
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 70,
+                    "character": 21
+                },
+                "end": {
+                    "line": 70,
+                    "character": 34
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 71,
+                    "character": 17
+                },
+                "end": {
+                    "line": 71,
+                    "character": 30
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 72,
+                    "character": 20
+                },
+                "end": {
+                    "line": 72,
+                    "character": 33
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 73,
+                    "character": 18
+                },
+                "end": {
+                    "line": 73,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 74,
+                    "character": 19
+                },
+                "end": {
+                    "line": 74,
+                    "character": 32
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 75,
+                    "character": 17
+                },
+                "end": {
+                    "line": 75,
+                    "character": 30
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 83,
+                    "character": 41
+                },
+                "end": {
+                    "line": 83,
+                    "character": 54
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 83,
+                    "character": 66
+                },
+                "end": {
+                    "line": 83,
+                    "character": 79
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 83,
+                    "character": 94
+                },
+                "end": {
+                    "line": 83,
+                    "character": 107
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 84,
+                    "character": 41
+                },
+                "end": {
+                    "line": 84,
+                    "character": 54
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 84,
+                    "character": 66
+                },
+                "end": {
+                    "line": 84,
+                    "character": 79
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 84,
+                    "character": 94
+                },
+                "end": {
+                    "line": 84,
+                    "character": 107
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 90,
+                    "character": 15
+                },
+                "end": {
+                    "line": 90,
+                    "character": 28
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 90,
+                    "character": 40
+                },
+                "end": {
+                    "line": 90,
+                    "character": 53
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 90,
+                    "character": 68
+                },
+                "end": {
+                    "line": 90,
+                    "character": 81
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 92,
+                    "character": 47
+                },
+                "end": {
+                    "line": 92,
+                    "character": 60
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 92,
+                    "character": 76
+                },
+                "end": {
+                    "line": 92,
+                    "character": 89
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 93,
+                    "character": 52
+                },
+                "end": {
+                    "line": 93,
+                    "character": 65
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"ThinkingLevel\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 93,
+                    "character": 81
+                },
+                "end": {
+                    "line": 93,
+                    "character": 94
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/base.py",
+            "severity": "error",
+            "message": "\"Tool\" is not a known attribute of module \"types\"",
+            "range": {
+                "start": {
+                    "line": 212,
+                    "character": 56
+                },
+                "end": {
+                    "line": 212,
+                    "character": 60
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/gemini.py",
+            "severity": "error",
+            "message": "Argument of type \"Interaction | AsyncStream[InteractionSSEEvent]\" cannot be assigned to parameter \"interaction\" of type \"Interaction | InteractionSseEventInteraction\" in function \"convert_interaction_to_response\"\n  Type \"Interaction | AsyncStream[InteractionSSEEvent]\" is not assignable to type \"Interaction | InteractionSseEventInteraction\"\n    Type \"AsyncStream[InteractionSSEEvent]\" is not assignable to type \"Interaction | InteractionSseEventInteraction\"\n      \"AsyncStream[InteractionSSEEvent]\" is not assignable to \"Interaction\"\n      \"AsyncStream[InteractionSSEEvent]\" is not assignable to \"InteractionSseEventInteraction\"",
+            "range": {
+                "start": {
+                    "line": 182,
+                    "character": 47
+                },
+                "end": {
+                    "line": 182,
+                    "character": 58
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/gemini.py",
+            "severity": "error",
+            "message": "Argument of type \"Interaction | AsyncStream[InteractionSSEEvent]\" cannot be assigned to parameter \"stream\" of type \"AsyncIterator[InteractionSSEEvent]\" in function \"convert_interaction_stream\"\n  Type \"Interaction | AsyncStream[InteractionSSEEvent]\" is not assignable to type \"AsyncIterator[InteractionSSEEvent]\"\n    \"Interaction\" is incompatible with protocol \"AsyncIterator[InteractionSSEEvent]\"\n      \"__anext__\" is not present\n      \"__aiter__\" is not present",
+            "range": {
+                "start": {
+                    "line": 190,
+                    "character": 54
+                },
+                "end": {
+                    "line": 190,
+                    "character": 60
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/gemini.py",
+            "severity": "error",
+            "message": "Argument of type \"Interaction | AsyncStream[InteractionSSEEvent]\" cannot be assigned to parameter \"interaction\" of type \"Interaction\" in function \"convert_interaction_to_video_job\"\n  Type \"Interaction | AsyncStream[InteractionSSEEvent]\" is not assignable to type \"Interaction\"\n    \"AsyncStream[InteractionSSEEvent]\" is not assignable to \"Interaction\"",
+            "range": {
+                "start": {
+                    "line": 228,
+                    "character": 48
+                },
+                "end": {
+                    "line": 228,
+                    "character": 59
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/image.py",
+            "severity": "error",
+            "message": "\"value\" is not a known attribute of \"None\"",
+            "range": {
+                "start": {
+                    "line": 248,
+                    "character": 69
+                },
+                "end": {
+                    "line": 248,
+                    "character": 74
+                }
+            },
+            "rule": "reportOptionalMemberAccess"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/gemini/utils.py",
+            "severity": "error",
+            "message": "Argument of type \"Any | bytearray | dict[Unknown, Unknown]\" cannot be assigned to parameter \"args\" of type \"dict[str, Any] | None\" in function \"__init__\"\n  Type \"Any | bytearray | dict[Unknown, Unknown]\" is not assignable to type \"dict[str, Any] | None\"\n    Type \"bytearray\" is not assignable to type \"dict[str, Any] | None\"\n      \"bytearray\" is not assignable to \"dict[str, Any]\"\n      \"bytearray\" is not assignable to \"None\"",
+            "range": {
+                "start": {
+                    "line": 605,
+                    "character": 106
+                },
+                "end": {
+                    "line": 605,
+                    "character": 110
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 80,
+                    "character": 12
+                },
+                "end": {
+                    "line": 80,
+                    "character": 21
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 134,
+                    "character": 22
+                },
+                "end": {
+                    "line": 134,
+                    "character": 82
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "\"chat\" is not a known attribute of module \"groq\"",
+            "range": {
+                "start": {
+                    "line": 140,
+                    "character": 77
+                },
+                "end": {
+                    "line": 140,
+                    "character": 81
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "\"chat\" is not a known attribute of module \"groq\"",
+            "range": {
+                "start": {
+                    "line": 176,
+                    "character": 57
+                },
+                "end": {
+                    "line": 176,
+                    "character": 61
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "\"models\" is not a known attribute of module \"groq\"",
+            "range": {
+                "start": {
+                    "line": 226,
+                    "character": 40
+                },
+                "end": {
+                    "line": 226,
+                    "character": 46
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/groq/groq.py",
+            "severity": "error",
+            "message": "\"audio\" is not a known attribute of module \"groq\"",
+            "range": {
+                "start": {
+                    "line": 258,
+                    "character": 37
+                },
+                "end": {
+                    "line": 258,
+                    "character": 42
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/liner/liner.py",
+            "severity": "error",
+            "message": "\"rstrip\" is not a known attribute of \"None\"",
+            "range": {
+                "start": {
+                    "line": 66,
+                    "character": 52
+                },
+                "end": {
+                    "line": 66,
+                    "character": 58
+                }
+            },
+            "rule": "reportOptionalMemberAccess"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Cannot assign to attribute \"api_host\" for class \"LmstudioProvider*\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 98,
+                    "character": 24
+                },
+                "end": {
+                    "line": 98,
+                    "character": 75
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 100,
+                    "character": 61
+                },
+                "end": {
+                    "line": 100,
+                    "character": 65
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 102,
+                    "character": 15
+                },
+                "end": {
+                    "line": 102,
+                    "character": 21
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 200,
+                    "character": 19
+                },
+                "end": {
+                    "line": 200,
+                    "character": 54
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 233,
+                    "character": 19
+                },
+                "end": {
+                    "line": 233,
+                    "character": 54
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 249,
+                    "character": 19
+                },
+                "end": {
+                    "line": 249,
+                    "character": 54
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/lmstudio.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 261,
+                    "character": 19
+                },
+                "end": {
+                    "line": 261,
+                    "character": 54
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/utils.py",
+            "severity": "error",
+            "message": "\"AnyAsyncDownloadedModel\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 27,
+                    "character": 8
+                },
+                "end": {
+                    "line": 27,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/utils.py",
+            "severity": "error",
+            "message": "\"LlmPredictionFragment\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 28,
+                    "character": 8
+                },
+                "end": {
+                    "line": 28,
+                    "character": 29
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/utils.py",
+            "severity": "error",
+            "message": "\"LlmPredictionStats\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 29,
+                    "character": 8
+                },
+                "end": {
+                    "line": 29,
+                    "character": 26
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/lmstudio/utils.py",
+            "severity": "error",
+            "message": "\"PredictionResult\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 30,
+                    "character": 8
+                },
+                "end": {
+                    "line": 30,
+                    "character": 24
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/meta/meta.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"openai_base\" of type \"str\" in function \"_derive_anthropic_base\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 96,
+                    "character": 44
+                },
+                "end": {
+                    "line": 96,
+                    "character": 57
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/mistral/utils.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"finish_reason\" of type \"str\" in function \"__init__\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 247,
+                    "character": 26
+                },
+                "end": {
+                    "line": 247,
+                    "character": 110
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "\"ChatResponse\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 31,
+                    "character": 23
+                },
+                "end": {
+                    "line": 31,
+                    "character": 35
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "Module cannot be used as a type",
+            "range": {
+                "start": {
+                    "line": 79,
+                    "character": 12
+                },
+                "end": {
+                    "line": 79,
+                    "character": 23
+                }
+            },
+            "rule": "reportGeneralTypeIssues"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 188,
+                    "character": 22
+                },
+                "end": {
+                    "line": 188,
+                    "character": 58
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "\"chat\" is not a known attribute of module \"ollama\"",
+            "range": {
+                "start": {
+                    "line": 248,
+                    "character": 72
+                },
+                "end": {
+                    "line": 248,
+                    "character": 76
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "\"chat\" is not a known attribute of module \"ollama\"",
+            "range": {
+                "start": {
+                    "line": 348,
+                    "character": 57
+                },
+                "end": {
+                    "line": 348,
+                    "character": 61
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "\"embed\" is not a known attribute of module \"ollama\"",
+            "range": {
+                "start": {
+                    "line": 369,
+                    "character": 37
+                },
+                "end": {
+                    "line": 369,
+                    "character": 42
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/ollama.py",
+            "severity": "error",
+            "message": "\"list\" is not a known attribute of module \"ollama\"",
+            "range": {
+                "start": {
+                    "line": 377,
+                    "character": 40
+                },
+                "end": {
+                    "line": 377,
+                    "character": 44
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/utils.py",
+            "severity": "error",
+            "message": "\"ChatResponse\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 5,
+                    "character": 19
+                },
+                "end": {
+                    "line": 5,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/utils.py",
+            "severity": "error",
+            "message": "\"EmbedResponse\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 6,
+                    "character": 19
+                },
+                "end": {
+                    "line": 6,
+                    "character": 32
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/utils.py",
+            "severity": "error",
+            "message": "\"ListResponse\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 7,
+                    "character": 19
+                },
+                "end": {
+                    "line": 7,
+                    "character": 31
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/ollama/utils.py",
+            "severity": "error",
+            "message": "\"Message\" is unknown import symbol",
+            "range": {
+                "start": {
+                    "line": 8,
+                    "character": 19
+                },
+                "end": {
+                    "line": 8,
+                    "character": 26
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/otari/otari.py",
+            "severity": "error",
+            "message": "Argument of type \"str | None\" cannot be assigned to parameter \"key\" of type \"str\" in function \"getenv\"\n  Type \"str | None\" is not assignable to type \"str\"\n    \"None\" is not assignable to \"str\"",
+            "range": {
+                "start": {
+                    "line": 244,
+                    "character": 25
+                },
+                "end": {
+                    "line": 244,
+                    "character": 46
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/sagemaker/utils.py",
+            "severity": "error",
+            "message": "Argument of type \"Any | Unknown | list[Unknown] | str\" cannot be assigned to parameter \"content\" of type \"str | None\" in function \"__init__\"\n  Type \"Any | Unknown | list[Unknown] | str\" is not assignable to type \"str | None\"\n    Type \"list[Unknown]\" is not assignable to type \"str | None\"\n      \"list[Unknown]\" is not assignable to \"str\"\n      \"list[Unknown]\" is not assignable to \"None\"",
+            "range": {
+                "start": {
+                    "line": 103,
+                    "character": 66
+                },
+                "end": {
+                    "line": 103,
+                    "character": 73
+                }
+            },
+            "rule": "reportArgumentType"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/tinfoil/tinfoil.py",
+            "severity": "error",
+            "message": "Module is not callable",
+            "range": {
+                "start": {
+                    "line": 141,
+                    "character": 24
+                },
+                "end": {
+                    "line": 141,
+                    "character": 73
+                }
+            },
+            "rule": "reportCallIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/together/together.py",
+            "severity": "error",
+            "message": "\"AsyncTogether\" is not a known attribute of module \"together\"",
+            "range": {
+                "start": {
+                    "line": 126,
+                    "character": 21
+                },
+                "end": {
+                    "line": 126,
+                    "character": 34
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/together/together.py",
+            "severity": "error",
+            "message": "\"AsyncTogether\" is not a known attribute of module \"together\"",
+            "range": {
+                "start": {
+                    "line": 246,
+                    "character": 31
+                },
+                "end": {
+                    "line": 246,
+                    "character": 44
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/providers/vertexaianthropic/vertexaianthropic.py",
+            "severity": "error",
+            "message": "\"AsyncAnthropicVertex\" is not exported from module \"anthropic\"\n  Import from \"._client\" instead",
+            "range": {
+                "start": {
+                    "line": 12,
+                    "character": 26
+                },
+                "end": {
+                    "line": 12,
+                    "character": 46
+                }
+            },
+            "rule": "reportPrivateImportUsage"
+        },
+        {
+            "file": "/tmp/tmp.ImsEtBBQxu/any-llm_basic/any_llm/utils/messages_compat.py",
+            "severity": "error",
+            "message": "Cannot access attribute \"function\" for class \"ChatCompletionMessageCustomToolCall\"\n  Attribute \"function\" is unknown",
+            "range": {
+                "start": {
+                    "line": 874,
+                    "character": 24
+                },
+                "end": {
+                    "line": 874,
+                    "character": 32
+                }
+            },
+            "rule": "reportAttributeAccessIssue"
+        }
+    ],
     "summary": {
-        "filesAnalyzed": 0,
-        "errorCount": 0,
+        "filesAnalyzed": 196,
+        "errorCount": 180,
         "warningCount": 0,
         "informationCount": 0,
-        "timeInSec": 0
+        "timeInSec": 13.067
     }
 }
 

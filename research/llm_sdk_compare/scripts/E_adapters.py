@@ -50,7 +50,7 @@ def trim(obj: Any, n: int = 1500) -> str:
             s = obj.model_dump_json(exclude_none=True)
         else:
             s = repr(obj)
-    except Exception:  # noqa: BLE001
+    except Exception:
         s = repr(obj)
     if "base64," in s:
         s = s.split("base64,")[0] + "base64,<trimmed>"
@@ -70,7 +70,11 @@ def _image_user_msg() -> dict[str, Any]:
 def _oai_calls(msg: Any) -> list[ToolCall]:
     out = []
     for i, tc in enumerate(getattr(msg, "tool_calls", None) or []):
-        out.append(ToolCall(tc.id, tc.function.name, tc.function.arguments, getattr(tc, "index", i)))
+        out.append(
+            ToolCall(
+                tc.id, tc.function.name, tc.function.arguments, getattr(tc, "index", i)
+            )
+        )
     return out
 
 
@@ -79,9 +83,15 @@ def _tool_result_msgs(calls: list[ToolCall]) -> list[dict[str, Any]]:
     for c in calls:
         try:
             args = json.loads(c.args or "{}")
-        except Exception:  # noqa: BLE001
+        except Exception:
             args = {}
-        msgs.append({"role": "tool", "tool_call_id": c.id, "content": fake_tool_result(c.name or "", args)})
+        msgs.append(
+            {
+                "role": "tool",
+                "tool_call_id": c.id,
+                "content": fake_tool_result(c.name or "", args),
+            }
+        )
     return msgs
 
 
@@ -100,9 +110,17 @@ class LiteLLMAdapter:
         if t.route == "openrouter":
             return {"model": f"openrouter/{t.model}", "api_key": OR_KEY}
         if t.route == "oai_compat":
-            return {"model": f"openai/{t.model}", "api_base": OR_BASE, "api_key": OR_KEY}
+            return {
+                "model": f"openai/{t.model}",
+                "api_base": OR_BASE,
+                "api_key": OR_KEY,
+            }
         if t.route == "cloudflare":
-            return {"model": f"openai/{t.model}", "api_base": CF_BASE, "api_key": CF_KEY}
+            return {
+                "model": f"openai/{t.model}",
+                "api_base": CF_BASE,
+                "api_key": CF_KEY,
+            }
         if t.route == "bedrock":
             return {"model": f"bedrock/{t.model}", "aws_region_name": t.region}
         raise ValueError(t.route)
@@ -132,7 +150,12 @@ class LiteLLMAdapter:
                 continue
             for tc in chunk.choices[0].delta.tool_calls or []:
                 deltas.append(
-                    {"index": tc.index, "id": tc.id, "name": tc.function.name, "args": tc.function.arguments}
+                    {
+                        "index": tc.index,
+                        "id": tc.id,
+                        "name": tc.function.name,
+                        "args": tc.function.arguments,
+                    }
                 )
         built = self.litellm.stream_chunk_builder(chunks, messages=msgs)
         msg = built.choices[0].message
@@ -144,7 +167,9 @@ class LiteLLMAdapter:
         return {
             "reasoning_text": getattr(msg, "reasoning_content", None),
             "field": "message.reasoning_content / message.thinking_blocks",
-            "signature_present": any(b.get("signature") for b in blocks if isinstance(b, dict))
+            "signature_present": any(
+                b.get("signature") for b in blocks if isinstance(b, dict)
+            )
             or "signature" in json.dumps(psf, default=str),
             "n_thinking_blocks": len(blocks),
         }
@@ -161,7 +186,11 @@ class LiteLLMAdapter:
 
     def thinking_tool(self, t: Target):
         msgs: list[Any] = [{"role": "user", "content": THINKING_TOOL_PROMPT}]
-        kw = {"reasoning_effort": THINKING_TOOL_EFFORT, "max_tokens": REASONING_MAX_TOKENS, "tools": OPENAI_WEATHER_TOOL}
+        kw = {
+            "reasoning_effort": THINKING_TOOL_EFFORT,
+            "max_tokens": REASONING_MAX_TOKENS,
+            "tools": OPENAI_WEATHER_TOOL,
+        }
         r1 = self._call(t, messages=msgs, **kw)
         msg = r1.choices[0].message
         calls = _oai_calls(msg)
@@ -170,12 +199,20 @@ class LiteLLMAdapter:
         def turn2():
             r2 = self._call(t, messages=[*msgs, msg, *_tool_result_msgs(calls)], **kw)
             m2 = r2.choices[0].message
-            return m2.content, trim(r2), len(self._reasoning_fields(m2)["reasoning_text"] or "")
+            return (
+                m2.content,
+                trim(r2),
+                len(self._reasoning_fields(m2)["reasoning_text"] or ""),
+            )
 
         return info, turn2, trim(r1)
 
     def structured(self, t: Target):
-        r = self._call(t, messages=[{"role": "user", "content": STRUCTURED_PROMPT}], response_format=Plan)
+        r = self._call(
+            t,
+            messages=[{"role": "user", "content": STRUCTURED_PROMPT}],
+            response_format=Plan,
+        )
         return r.choices[0].message.content, trim(r)
 
     def image(self, t: Target):
@@ -203,9 +240,13 @@ class AnyLLMAdapter:
             if t.route == "openrouter":
                 c = self.AnyLLM.create("openrouter", api_key=OR_KEY)
             elif t.route == "oai_compat":
-                c = self.AnyLLM.create_openai_compatible(name="openrouter-compat", api_base=OR_BASE, api_key=OR_KEY)
+                c = self.AnyLLM.create_openai_compatible(
+                    name="openrouter-compat", api_base=OR_BASE, api_key=OR_KEY
+                )
             elif t.route == "cloudflare":
-                c = self.AnyLLM.create_openai_compatible(name="cloudflare", api_base=CF_BASE, api_key=CF_KEY)
+                c = self.AnyLLM.create_openai_compatible(
+                    name="cloudflare", api_base=CF_BASE, api_key=CF_KEY
+                )
             elif t.route == "bedrock":
                 c = self.AnyLLM.create("bedrock", client_args={"region_name": t.region})
             else:
@@ -225,7 +266,9 @@ class AnyLLMAdapter:
 
     def tools_roundtrip(self, t: Target, state, calls: list[ToolCall]):
         msgs, msg = state
-        r = self._call(t, messages=[*msgs, msg, *_tool_result_msgs(calls)], tools=OPENAI_TOOLS)
+        r = self._call(
+            t, messages=[*msgs, msg, *_tool_result_msgs(calls)], tools=OPENAI_TOOLS
+        )
         return r.choices[0].message.content, trim(r)
 
     def stream_tools(self, t: Target):
@@ -258,7 +301,9 @@ class AnyLLMAdapter:
             "reasoning_text": reasoning.content if reasoning else None,
             "field": "message.reasoning.content (+ message.extra_content for signatures)",
             "signature_present": "signature" in json.dumps(extra, default=str),
-            "extra_content_keys": sorted(extra.keys()) if isinstance(extra, dict) else None,
+            "extra_content_keys": sorted(extra.keys())
+            if isinstance(extra, dict)
+            else None,
             "unmapped_extra_fields": sorted(model_extra.keys()),
         }
 
@@ -274,7 +319,11 @@ class AnyLLMAdapter:
 
     def thinking_tool(self, t: Target):
         msgs: list[Any] = [{"role": "user", "content": THINKING_TOOL_PROMPT}]
-        kw = {"reasoning_effort": THINKING_TOOL_EFFORT, "max_tokens": REASONING_MAX_TOKENS, "tools": OPENAI_WEATHER_TOOL}
+        kw = {
+            "reasoning_effort": THINKING_TOOL_EFFORT,
+            "max_tokens": REASONING_MAX_TOKENS,
+            "tools": OPENAI_WEATHER_TOOL,
+        }
         r1 = self._call(t, messages=msgs, **kw)
         msg = r1.choices[0].message
         calls = _oai_calls(msg)
@@ -283,12 +332,20 @@ class AnyLLMAdapter:
         def turn2():
             r2 = self._call(t, messages=[*msgs, msg, *_tool_result_msgs(calls)], **kw)
             m2 = r2.choices[0].message
-            return m2.content, trim(r2), len(self._reasoning_fields(m2)["reasoning_text"] or "")
+            return (
+                m2.content,
+                trim(r2),
+                len(self._reasoning_fields(m2)["reasoning_text"] or ""),
+            )
 
         return info, turn2, trim(r1)
 
     def structured(self, t: Target):
-        r = self._call(t, messages=[{"role": "user", "content": STRUCTURED_PROMPT}], response_format=Plan)
+        r = self._call(
+            t,
+            messages=[{"role": "user", "content": STRUCTURED_PROMPT}],
+            response_format=Plan,
+        )
         return r.choices[0].message.content, trim(r)
 
     def image(self, t: Target):
@@ -332,13 +389,19 @@ class PydanticAIAdapter:
             from pydantic_ai.models.openai import OpenAIChatModel
             from pydantic_ai.providers.openai import OpenAIProvider
 
-            base, key = (OR_BASE, OR_KEY) if t.route == "oai_compat" else (CF_BASE, CF_KEY)
-            m = OpenAIChatModel(t.model, provider=OpenAIProvider(base_url=base, api_key=key))
+            base, key = (
+                (OR_BASE, OR_KEY) if t.route == "oai_compat" else (CF_BASE, CF_KEY)
+            )
+            m = OpenAIChatModel(
+                t.model, provider=OpenAIProvider(base_url=base, api_key=key)
+            )
         elif t.route == "bedrock":
             from pydantic_ai.models.bedrock import BedrockConverseModel
             from pydantic_ai.providers.bedrock import BedrockProvider
 
-            m = BedrockConverseModel(t.model, provider=BedrockProvider(region_name=t.region))
+            m = BedrockConverseModel(
+                t.model, provider=BedrockProvider(region_name=t.region)
+            )
         else:
             raise ValueError(t.route)
         self._models[t] = m
@@ -348,7 +411,9 @@ class PydanticAIAdapter:
         return self.MRP(
             function_tools=[
                 self.pa.ToolDefinition(
-                    name=s["name"], description=s["description"], parameters_json_schema=s["parameters"]
+                    name=s["name"],
+                    description=s["description"],
+                    parameters_json_schema=s["parameters"],
                 )
                 for s in specs
             ],
@@ -370,11 +435,13 @@ class PydanticAIAdapter:
         for c in calls:
             try:
                 args = json.loads(c.args or "{}")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 args = {}
             parts.append(
                 self.m.ToolReturnPart(
-                    tool_name=c.name or "", content=fake_tool_result(c.name or "", args), tool_call_id=c.id or ""
+                    tool_name=c.name or "",
+                    content=fake_tool_result(c.name or "", args),
+                    tool_call_id=c.id or "",
                 )
             )
         return self.m.ModelRequest(parts=parts)
@@ -382,14 +449,24 @@ class PydanticAIAdapter:
     def tools(self, t: Target):
         msgs = [self.m.ModelRequest.user_text_prompt(TOOLS_PROMPT)]
         mrp = self._tools(TOOL_SPECS)
-        resp = self._run(self.direct.model_request(self._model(t), msgs, model_settings=self._settings(), model_request_parameters=mrp))
+        resp = self._run(
+            self.direct.model_request(
+                self._model(t),
+                msgs,
+                model_settings=self._settings(),
+                model_request_parameters=mrp,
+            )
+        )
         return self._calls(resp), (msgs, resp, mrp), trim(resp)
 
     def tools_roundtrip(self, t: Target, state, calls: list[ToolCall]):
         msgs, resp, mrp = state
         r2 = self._run(
             self.direct.model_request(
-                self._model(t), [*msgs, resp, self._returns(calls)], model_settings=self._settings(), model_request_parameters=mrp
+                self._model(t),
+                [*msgs, resp, self._returns(calls)],
+                model_settings=self._settings(),
+                model_request_parameters=mrp,
             )
         )
         return r2.text, trim(r2)
@@ -401,28 +478,39 @@ class PydanticAIAdapter:
         async def go():
             deltas = []
             async with self.direct.model_request_stream(
-                self._model(t), msgs, model_settings=self._settings(), model_request_parameters=mrp
+                self._model(t),
+                msgs,
+                model_settings=self._settings(),
+                model_request_parameters=mrp,
             ) as stream:
                 async for ev in stream:
-                    if isinstance(ev, self.m.PartStartEvent) and isinstance(ev.part, self.m.ToolCallPart):
+                    if isinstance(ev, self.m.PartStartEvent) and isinstance(
+                        ev.part, self.m.ToolCallPart
+                    ):
                         a = ev.part.args
                         deltas.append(
                             {
                                 "index": ev.index,
                                 "id": ev.part.tool_call_id,
                                 "name": ev.part.tool_name,
-                                "args": a if isinstance(a, str) or a is None else json.dumps(a),
+                                "args": a
+                                if isinstance(a, str) or a is None
+                                else json.dumps(a),
                                 "event": "start",
                             }
                         )
-                    elif isinstance(ev, self.m.PartDeltaEvent) and isinstance(ev.delta, self.m.ToolCallPartDelta):
+                    elif isinstance(ev, self.m.PartDeltaEvent) and isinstance(
+                        ev.delta, self.m.ToolCallPartDelta
+                    ):
                         a = ev.delta.args_delta
                         deltas.append(
                             {
                                 "index": ev.index,
                                 "id": ev.delta.tool_call_id,
                                 "name": ev.delta.tool_name_delta,
-                                "args": a if isinstance(a, str) or a is None else json.dumps(a),
+                                "args": a
+                                if isinstance(a, str) or a is None
+                                else json.dumps(a),
                                 "event": "delta",
                             }
                         )
@@ -434,7 +522,8 @@ class PydanticAIAdapter:
     def _reasoning_fields(self, resp: Any) -> dict[str, Any]:
         thinking = [p for p in resp.parts if isinstance(p, self.m.ThinkingPart)]
         return {
-            "reasoning_text": "\n".join(p.content for p in thinking if p.content) or None,
+            "reasoning_text": "\n".join(p.content for p in thinking if p.content)
+            or None,
             "field": "ModelResponse.parts[ThinkingPart].content (.signature)",
             "signature_present": any(p.signature for p in thinking),
             "n_thinking_parts": len(thinking),
@@ -444,7 +533,11 @@ class PydanticAIAdapter:
         msgs = [self.m.ModelRequest.user_text_prompt(REASONING_PROMPT)]
         resp = self._run(
             self.direct.model_request(
-                self._model(t), msgs, model_settings=self._settings(thinking="low", max_tokens=REASONING_MAX_TOKENS)
+                self._model(t),
+                msgs,
+                model_settings=self._settings(
+                    thinking="low", max_tokens=REASONING_MAX_TOKENS
+                ),
             )
         )
         return {**self._reasoning_fields(resp), "answer": resp.text}, trim(resp)
@@ -452,18 +545,34 @@ class PydanticAIAdapter:
     def thinking_tool(self, t: Target):
         msgs = [self.m.ModelRequest.user_text_prompt(THINKING_TOOL_PROMPT)]
         mrp = self._tools(TOOL_SPECS[:1])
-        settings = self._settings(thinking=THINKING_TOOL_EFFORT, max_tokens=REASONING_MAX_TOKENS)
-        r1 = self._run(self.direct.model_request(self._model(t), msgs, model_settings=settings, model_request_parameters=mrp))
+        settings = self._settings(
+            thinking=THINKING_TOOL_EFFORT, max_tokens=REASONING_MAX_TOKENS
+        )
+        r1 = self._run(
+            self.direct.model_request(
+                self._model(t),
+                msgs,
+                model_settings=settings,
+                model_request_parameters=mrp,
+            )
+        )
         calls = self._calls(r1)
         info = {**self._reasoning_fields(r1), "calls": calls}
 
         def turn2():
             r2 = self._run(
                 self.direct.model_request(
-                    self._model(t), [*msgs, r1, self._returns(calls)], model_settings=settings, model_request_parameters=mrp
+                    self._model(t),
+                    [*msgs, r1, self._returns(calls)],
+                    model_settings=settings,
+                    model_request_parameters=mrp,
                 )
             )
-            return r2.text, trim(r2), len(self._reasoning_fields(r2)["reasoning_text"] or "")
+            return (
+                r2.text,
+                trim(r2),
+                len(self._reasoning_fields(r2)["reasoning_text"] or ""),
+            )
 
         return info, turn2, trim(r1)
 
@@ -472,20 +581,42 @@ class PydanticAIAdapter:
         # is the like-for-like match for the other libraries' response_format=Plan.
         mrp = self.MRP(
             output_mode="native",
-            output_object=self.OOD(json_schema=Plan.model_json_schema(), name="Plan", strict=True),
+            output_object=self.OOD(
+                json_schema=Plan.model_json_schema(), name="Plan", strict=True
+            ),
             allow_text_output=False,
         )
         msgs = [self.m.ModelRequest.user_text_prompt(STRUCTURED_PROMPT)]
-        resp = self._run(self.direct.model_request(self._model(t), msgs, model_settings=self._settings(), model_request_parameters=mrp))
+        resp = self._run(
+            self.direct.model_request(
+                self._model(t),
+                msgs,
+                model_settings=self._settings(),
+                model_request_parameters=mrp,
+            )
+        )
         return resp.text, trim(resp)
 
     def image(self, t: Target):
         msgs = [
             self.m.ModelRequest(
-                parts=[self.m.UserPromptPart(content=[IMAGE_PROMPT, self.m.BinaryContent(data=PNG_BYTES, media_type="image/png")])]
+                parts=[
+                    self.m.UserPromptPart(
+                        content=[
+                            IMAGE_PROMPT,
+                            self.m.BinaryContent(
+                                data=PNG_BYTES, media_type="image/png"
+                            ),
+                        ]
+                    )
+                ]
             )
         ]
-        resp = self._run(self.direct.model_request(self._model(t), msgs, model_settings=self._settings()))
+        resp = self._run(
+            self.direct.model_request(
+                self._model(t), msgs, model_settings=self._settings()
+            )
+        )
         return resp.text, trim(resp)
 
 
@@ -520,7 +651,11 @@ class OpenAISDKControl:
 
     def tools_roundtrip(self, t: Target, state, calls: list[ToolCall]):
         msgs, msg = state
-        r = self._call(t, messages=[*msgs, self._as_dict(msg), *_tool_result_msgs(calls)], tools=OPENAI_TOOLS)
+        r = self._call(
+            t,
+            messages=[*msgs, self._as_dict(msg), *_tool_result_msgs(calls)],
+            tools=OPENAI_TOOLS,
+        )
         return r.choices[0].message.content, trim(r)
 
     def stream_tools(self, t: Target):
@@ -532,25 +667,39 @@ class OpenAISDKControl:
                 continue
             for tc in chunk.choices[0].delta.tool_calls or []:
                 fn = tc.function
-                d = {"index": tc.index, "id": tc.id, "name": fn.name if fn else None, "args": fn.arguments if fn else None}
+                d = {
+                    "index": tc.index,
+                    "id": tc.id,
+                    "name": fn.name if fn else None,
+                    "args": fn.arguments if fn else None,
+                }
                 deltas.append(d)
                 slot = acc.setdefault(tc.index, {"id": None, "name": None, "args": ""})
                 slot["id"] = slot["id"] or tc.id
                 slot["name"] = slot["name"] or d["name"]
                 slot["args"] += d["args"] or ""
-        calls = [ToolCall(v["id"], v["name"], v["args"], k) for k, v in sorted(acc.items())]
+        calls = [
+            ToolCall(v["id"], v["name"], v["args"], k) for k, v in sorted(acc.items())
+        ]
         msg = {
             "role": "assistant",
             "content": None,
             "tool_calls": [
-                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.args}} for c in calls
+                {
+                    "id": c.id,
+                    "type": "function",
+                    "function": {"name": c.name, "arguments": c.args},
+                }
+                for c in calls
             ],
         }
         return deltas, calls, (msgs, msg), json.dumps(deltas)[:1500]
 
     def stream_roundtrip(self, t: Target, state, calls: list[ToolCall]):
         msgs, msg = state
-        r = self._call(t, messages=[*msgs, msg, *_tool_result_msgs(calls)], tools=OPENAI_TOOLS)
+        r = self._call(
+            t, messages=[*msgs, msg, *_tool_result_msgs(calls)], tools=OPENAI_TOOLS
+        )
         return r.choices[0].message.content, trim(r)
 
     def _reasoning_fields(self, msg: Any) -> dict[str, Any]:
@@ -558,8 +707,11 @@ class OpenAISDKControl:
         return {
             "reasoning_text": extra.get("reasoning"),
             "field": "message.model_extra['reasoning'] (untyped)",
-            "signature_present": "signature" in json.dumps(extra.get("reasoning_details") or [], default=str),
-            "reasoning_details_types": [d.get("type") for d in extra.get("reasoning_details") or []],
+            "signature_present": "signature"
+            in json.dumps(extra.get("reasoning_details") or [], default=str),
+            "reasoning_details_types": [
+                d.get("type") for d in extra.get("reasoning_details") or []
+            ],
         }
 
     def reasoning(self, t: Target):
@@ -574,22 +726,35 @@ class OpenAISDKControl:
 
     def thinking_tool(self, t: Target):
         msgs: list[Any] = [{"role": "user", "content": THINKING_TOOL_PROMPT}]
-        kw = {"max_tokens": REASONING_MAX_TOKENS, "tools": OPENAI_WEATHER_TOOL, "extra_body": {"reasoning": {"effort": THINKING_TOOL_EFFORT}}}
+        kw = {
+            "max_tokens": REASONING_MAX_TOKENS,
+            "tools": OPENAI_WEATHER_TOOL,
+            "extra_body": {"reasoning": {"effort": THINKING_TOOL_EFFORT}},
+        }
         r1 = self._call(t, messages=msgs, **kw)
         msg = r1.choices[0].message
         calls = _oai_calls(msg)
         info = {**self._reasoning_fields(msg), "calls": calls}
 
         def turn2():
-            r2 = self._call(t, messages=[*msgs, self._as_dict(msg), *_tool_result_msgs(calls)], **kw)
+            r2 = self._call(
+                t, messages=[*msgs, self._as_dict(msg), *_tool_result_msgs(calls)], **kw
+            )
             m2 = r2.choices[0].message
-            return m2.content, trim(r2), len(self._reasoning_fields(m2)["reasoning_text"] or "")
+            return (
+                m2.content,
+                trim(r2),
+                len(self._reasoning_fields(m2)["reasoning_text"] or ""),
+            )
 
         return info, turn2, trim(r1)
 
     def structured(self, t: Target):
         r = self.client.chat.completions.parse(
-            model=t.model, messages=[{"role": "user", "content": STRUCTURED_PROMPT}], response_format=Plan, max_tokens=MAX_TOKENS
+            model=t.model,
+            messages=[{"role": "user", "content": STRUCTURED_PROMPT}],
+            response_format=Plan,
+            max_tokens=MAX_TOKENS,
         )
         return r.choices[0].message.content, trim(r)
 

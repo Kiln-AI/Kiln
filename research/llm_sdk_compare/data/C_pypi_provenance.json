@@ -1,0 +1,218 @@
+{
+ "litellm": {
+  "latest": "1.112.2",
+  "files": [
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-macosx_10_12_x86_64.whl",
+    "upload_time": "2026-12-04T22:26:26.453084Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-macosx_11_0_arm64.whl",
+    "upload_time": "2026-12-04T22:26:30.395832Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-manylinux_2_28_aarch64.whl",
+    "upload_time": "2026-12-04T22:26:34.228904Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-manylinux_2_28_x86_64.whl",
+    "upload_time": "2026-12-04T22:26:41.346065Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-musllinux_1_2_aarch64.whl",
+    "upload_time": "2026-12-04T22:26:52.090972Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-musllinux_1_2_x86_64.whl",
+    "upload_time": "2026-12-04T22:26:56.207733Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2-cp310-abi3-win_amd64.whl",
+    "upload_time": "2026-12-04T22:27:00.798990Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   },
+   {
+    "filename": "litellm-1.112.2.tar.gz",
+    "upload_time": "2026-12-04T22:27:04.343726Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi-publish",
+      "kind": "GitHub",
+      "repository": "BerriAI/project-releaser",
+      "workflow": "release.yml"
+     }
+    ]
+   }
+  ],
+  "n_releases": 964,
+  "yanked_recent": [
+   "0.1.2291",
+   "0.1.7701",
+   "0.1.7713"
+  ]
+ },
+ "any-llm-sdk": {
+  "latest": "1.57.0",
+  "files": [
+   {
+    "filename": "any_llm_sdk-1.57.0-py3-none-any.whl",
+    "upload_time": "2026-12-04T09:41:57.945371Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi",
+      "kind": "GitHub",
+      "repository": "mozilla-ai/any-llm",
+      "workflow": "release.yaml"
+     }
+    ]
+   },
+   {
+    "filename": "any_llm_sdk-1.57.0.tar.gz",
+    "upload_time": "2026-12-04T09:41:59.706535Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "pypi",
+      "kind": "GitHub",
+      "repository": "mozilla-ai/any-llm",
+      "workflow": "release.yaml"
+     }
+    ]
+   }
+  ],
+  "n_releases": 125,
+  "yanked_recent": []
+ },
+ "pydantic-ai-slim": {
+  "latest": "2.79.0",
+  "files": [
+   {
+    "filename": "pydantic_ai_slim-2.79.0-py3-none-any.whl",
+    "upload_time": "2026-12-04T21:58:44.099739Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "release",
+      "kind": "GitHub",
+      "repository": "pydantic/pydantic-ai",
+      "workflow": "ci.yml"
+     }
+    ]
+   },
+   {
+    "filename": "pydantic_ai_slim-2.79.0.tar.gz",
+    "upload_time": "2026-12-04T21:58:57.165699Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "release",
+      "kind": "GitHub",
+      "repository": "pydantic/pydantic-ai",
+      "workflow": "ci.yml"
+     }
+    ]
+   }
+  ],
+  "n_releases": 366,
+  "yanked_recent": [
+   "0.1.12"
+  ]
+ },
+ "llm": {
+  "latest": "0.38",
+  "files": [
+   {
+    "filename": "llm-0.38-py3-none-any.whl",
+    "upload_time": "2026-11-17T19:06:48.984256Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "release",
+      "kind": "GitHub",
+      "repository": "simonw/llm",
+      "workflow": "publish.yml"
+     }
+    ]
+   },
+   {
+    "filename": "llm-0.38.tar.gz",
+    "upload_time": "2026-11-17T19:06:50.595760Z",
+    "provenance": true,
+    "publisher": [
+     {
+      "environment": "release",
+      "kind": "GitHub",
+      "repository": "simonw/llm",
+      "workflow": "publish.yml"
+     }
+    ]
+   }
+  ],
+  "n_releases": 77,
+  "yanked_recent": []
+ }
+}

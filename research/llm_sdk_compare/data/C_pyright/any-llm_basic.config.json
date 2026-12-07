@@ -1,7 +1,6 @@
 {
-  "include": ["/home/user/src/any-llm/src/any_llm"],
+  "include": ["any_llm"],
   "exclude": [],
-  "extraPaths": ["/home/user/src/any-llm/src"],
   "pythonVersion": "3.13",
   "typeCheckingMode": "basic",
   "reportMissingImports": false,
