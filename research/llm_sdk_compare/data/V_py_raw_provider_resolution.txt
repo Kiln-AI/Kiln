@@ -1,0 +1,67 @@
+ai 0.10.3 modelsdotdev 0.20261203.0
+
+== Kiln providers -> ai.get_provider()  (models.dev entries: 326)
+openai                 openai                       npm=@ai-sdk/openai                     -> OpenAICompatibleProvider base_url=https://api.openai.com/v1
+anthropic              anthropic                    npm=@ai-sdk/anthropic                  -> AnthropicCompatibleProvider base_url=https://api.anthropic.com
+gemini_api             google                       npm=@ai-sdk/google                     -> ERROR UnsupportedProviderError: unsupported provider 'google'
+vertex                 google-vertex                npm=@ai-sdk/google-vertex              -> ERROR UnsupportedProviderError: unsupported provider 'google-vertex'
+amazon_bedrock         amazon-bedrock               npm=@ai-sdk/amazon-bedrock             -> ERROR UnsupportedProviderError: unsupported provider 'amazon-bedrock'
+azure_openai           azure                        npm=@ai-sdk/azure                      -> ERROR UnsupportedProviderError: unsupported provider 'azure'
+groq                   groq                         npm=@ai-sdk/groq                       -> ERROR UnsupportedProviderError: unsupported provider 'groq'
+ollama                 ollama                       npm=NOT IN models.dev                  -> ERROR ValueError: unknown provider id: 'ollama'
+openrouter             openrouter                   npm=@openrouter/ai-sdk-provider        -> ERROR UnsupportedProviderError: unsupported provider 'openrouter'
+together_ai            togetherai                   npm=@ai-sdk/togetherai                 -> ERROR UnsupportedProviderError: unsupported provider 'togetherai'
+cerebras               cerebras                     npm=@ai-sdk/cerebras                   -> ERROR UnsupportedProviderError: unsupported provider 'cerebras'
+huggingface            huggingface                  npm=@ai-sdk/openai-compatible          -> OpenAICompatibleProvider base_url=https://router.huggingface.co/v1
+fireworks_ai           fireworks-ai                 npm=@ai-sdk/openai-compatible          -> OpenAICompatibleProvider base_url=https://api.fireworks.ai/inference/v1/
+cloudflare             cloudflare-workers-ai        npm=@ai-sdk/openai-compatible          -> OpenAICompatibleProvider base_url=https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1
+typesafe               typesafe                     npm=NOT IN models.dev                  -> ERROR ValueError: unknown provider id: 'typesafe'
+siliconflow_cn         siliconflow-cn               npm=@ai-sdk/openai-compatible          -> OpenAICompatibleProvider base_url=https://api.siliconflow.cn/v1
+docker_model_runner    (none: OpenAI-compatible base_url) use ai.get_provider('openai', base_url=...)
+featherless_ai         featherless                  npm=NOT IN models.dev                  -> ERROR ValueError: unknown provider id: 'featherless'
+openai_compatible      (none: OpenAI-compatible base_url) use ai.get_provider('openai', base_url=...)
+kiln_custom_registry   (none: OpenAI-compatible base_url) use ai.get_provider('openai', base_url=...)
+vercel (gateway)       vercel                       npm=@ai-sdk/gateway                    -> GatewayProvider base_url=https://ai-gateway.vercel.sh/v4/ai
+
+== all models.dev providers by outcome
+  OpenAICompatibleProvider: 292
+  ERROR UnsupportedProviderError: 24
+  AnthropicCompatibleProvider: 9
+  GatewayProvider: 1
+
+== npm package -> outcome (top 40)
+   285 @ai-sdk/openai-compatible -> OpenAICompatibleProvider
+     9 @ai-sdk/anthropic -> AnthropicCompatibleProvider
+     7 @ai-sdk/openai -> OpenAICompatibleProvider
+     2 @ai-sdk/azure -> ERROR UnsupportedProviderError
+     1 @aihubmix/ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/amazon-bedrock -> ERROR UnsupportedProviderError
+     1 @ai-sdk/cerebras -> ERROR UnsupportedProviderError
+     1 ai-gateway-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/cohere -> ERROR UnsupportedProviderError
+     1 @ai-sdk/deepinfra -> ERROR UnsupportedProviderError
+     1 gitlab-ai-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/google -> ERROR UnsupportedProviderError
+     1 @ai-sdk/google-vertex -> ERROR UnsupportedProviderError
+     1 @ai-sdk/google-vertex/anthropic -> ERROR UnsupportedProviderError
+     1 @ai-sdk/groq -> ERROR UnsupportedProviderError
+     1 merge-gateway-ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/mistral -> ERROR UnsupportedProviderError
+     1 @openrouter/ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/perplexity -> ERROR UnsupportedProviderError
+     1 @qvac/ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @saladtechnologies-oss/ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @jerome-benoit/sap-ai-provider-v2 -> ERROR UnsupportedProviderError
+     1 @ai-sdk/togetherai -> ERROR UnsupportedProviderError
+     1 venice-ai-sdk-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/gateway -> GatewayProvider
+     1 watsonx-ai-provider -> ERROR UnsupportedProviderError
+     1 @ai-sdk/xai -> ERROR UnsupportedProviderError
+
+== bare and prefixed model ids
+  anthropic/claude-haiku-5.5               -> provider=GatewayProvider id=anthropic/claude-haiku-5.5
+  openai:gpt-5.4-mini                      -> provider=OpenAICompatibleProvider id=gpt-5.4-mini
+  google:gemini-3.5-flash-lite             -> ERROR UnsupportedProviderError: unsupported provider 'google'
+  groq:llama-3.3-70b-versatile             -> ERROR UnsupportedProviderError: unsupported provider 'groq'
+  openrouter:openai/gpt-5.4-mini           -> ERROR UnsupportedProviderError: unsupported provider 'openrouter'
+  amazon-bedrock:anthropic.claude          -> ERROR UnsupportedProviderError: unsupported provider 'amazon-bedrock'

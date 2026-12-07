@@ -1,0 +1,151 @@
+{
+ "ai_version": "0.10.3",
+ "anthropic_auth_mode_used": "api_key",
+ "B2_thinking_tool_roundtrip": {
+  "turn1_parts": [
+   {
+    "type": "ReasoningPart",
+    "text_chars": 106,
+    "provider_metadata": {
+     "anthropic": {
+      "signature": "<1121 chars>"
+     }
+    }
+   },
+   {
+    "type": "ToolCallPart"
+   }
+  ],
+  "turn2_request_assistant_blocks": [
+   "thinking",
+   "tool_use"
+  ],
+  "signature_replayed": true,
+  "turn2_text": "**Paris weather:** 17\u00b0C with light rain. That's mild, so the weather alone doesn't argue for starting in Paris. Pack a light rain jacket and keep indoor options like museums ready for a wet day.\n\n**Sh",
+  "turn2_parts": [
+   {
+    "type": "ReasoningPart",
+    "text_chars": 1540,
+    "provider_metadata": {
+     "anthropic": {
+      "signature": "<5789 chars>"
+     }
+    }
+   },
+   {
+    "type": "TextPart",
+    "text_chars": 372
+   }
+  ],
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Think carefully: plan a 3-city trip (Paris, Oslo, Rome) next week. First check the weather in Paris with the tool, then decide whether Paris should be first and explain the trade-offs."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+     },
+     "stream": true
+    }
+   },
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Think carefully: plan a 3-city trip (Paris, Oslo, Rome) next week. First check the weather in Paris with the tool, then decide whether Paris should be first and explain the trade-offs."
+      },
+      {
+       "role": "assistant",
+       "content": [
+        {
+         "type": "thinking",
+         "thinking": "I need to check Paris's weather first, so I'll call get_weather for Paris before deciding anything else.\n\n",
+         "signature": "<str len=1121 head='CAQS+gUKEAgUGAI4AUIIdGhpbmtpbmcSDJ0lqSzo'>"
+        },
+        {
+         "type": "tool_use",
+         "id": "toolu_01ScmH17GUgK5gzjxH3CiVQW",
+         "name": "get_weather",
+         "input": {
+          "city": "Paris"
+         }
+        }
+       ]
+      },
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_01ScmH17GUgK5gzjxH3CiVQW",
+         "content": "{\"temp_c\":17,\"sky\":\"light rain\"}"
+        }
+       ]
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+     },
+     "stream": true
+    }
+   }
+  ]
+ }
+}

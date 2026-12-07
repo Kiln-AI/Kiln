@@ -1,0 +1,549 @@
+{
+ "ai_version": "0.10.3",
+ "A_responses_default_store": {
+  "turn1_calls": 1,
+  "turn2_text_chars": 0,
+  "turn2_parts": [],
+  "turn2_provider_metadata_status": null,
+  "turn2_message_provider_metadata": {
+   "openai": {
+    "response_id": "gen-1796661742-XAf5hNsqoJospxrkxLmI",
+    "model": "openai/gpt-5.4-mini",
+    "status": "failed"
+   }
+  },
+  "raised": false,
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/responses",
+    "status": 200,
+    "body": {
+     "model": "openai/gpt-5.4-mini",
+     "stream": true,
+     "input": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "input_text",
+         "text": "Use the tool: what's the weather in Paris? Then answer in one sentence."
+        }
+       ]
+      }
+     ],
+     "max_output_tokens": 400,
+     "tools": [
+      {
+       "type": "function",
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ]
+    }
+   },
+   {
+    "path": "openrouter.ai/api/v1/responses",
+    "status": 200,
+    "body": {
+     "model": "openai/gpt-5.4-mini",
+     "stream": true,
+     "input": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "input_text",
+         "text": "Use the tool: what's the weather in Paris? Then answer in one sentence."
+        }
+       ]
+      },
+      {
+       "type": "item_reference",
+       "id": "fc_tmp_zd2n2gj5v9k"
+      },
+      {
+       "type": "function_call_output",
+       "call_id": "call_a2fa7147516f4e2d813219cb66bd1052",
+       "output": "{\"temp_c\":17,\"sky\":\"light rain\"}"
+      }
+     ],
+     "max_output_tokens": 400,
+     "tools": [
+      {
+       "type": "function",
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "B0_auth_api_key": {
+  "text": "OK",
+  "usage": {
+   "input_tokens": 13,
+   "output_tokens": 4,
+   "reasoning_tokens": null,
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "raw": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 13,
+    "output_tokens": 4,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  },
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Say OK."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B0_auth_auth_token_client": {
+  "text": "OK",
+  "usage": {
+   "input_tokens": 13,
+   "output_tokens": 4,
+   "reasoning_tokens": null,
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "raw": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 13,
+    "output_tokens": 4,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  },
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Say OK."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "stream": true
+    }
+   }
+  ]
+ },
+ "anthropic_auth_mode_used": "api_key",
+ "B1_reasoning_default": {
+  "answer": "Primes below 14: 2, 3, 5, 7, 11, 13.\n\n6",
+  "reasoning_chars": 0,
+  "parts": [
+   {
+    "type": "TextPart",
+    "text_chars": 39
+   }
+  ],
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "How many prime numbers are below 14? Answer with a number."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "low"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B1_reasoning_summary_auto": {
+  "exception": "ProviderBadRequestError",
+  "mro": [
+   "ProviderBadRequestError",
+   "ProviderStatusError",
+   "ProviderAPIError",
+   "ProviderError",
+   "AIError",
+   "Exception"
+  ],
+  "status_code": null,
+  "is_retryable": false,
+  "message": "Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\",
+  "tb_tail": "'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\n      \"updates\"\\n    ],\\n    \"path\": [\\n      \"thinking\",\\n      \"display\"\\n    ],\\n    \"message\": \"Invalid option: expected one of \\\\\"summarized\\\\\"|\\\\\"omitted\\\\\"|\\\\\"updates\\\\\"\"\\n  }\\n]'}}\n",
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 400,
+    "body": {
+     "max_tokens": 1200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "How many prime numbers are below 14? Answer with a number."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "low"
+     },
+     "thinking": {
+      "type": "adaptive",
+      "display": "auto"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B2_thinking_tool_roundtrip": {
+  "exception": "ProviderBadRequestError",
+  "mro": [
+   "ProviderBadRequestError",
+   "ProviderStatusError",
+   "ProviderAPIError",
+   "ProviderError",
+   "AIError",
+   "Exception"
+  ],
+  "status_code": null,
+  "is_retryable": false,
+  "message": "Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\",
+  "tb_tail": "'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\n      \"updates\"\\n    ],\\n    \"path\": [\\n      \"thinking\",\\n      \"display\"\\n    ],\\n    \"message\": \"Invalid option: expected one of \\\\\"summarized\\\\\"|\\\\\"omitted\\\\\"|\\\\\"updates\\\\\"\"\\n  }\\n]'}}\n",
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 400,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Check the weather in Paris with the tool, then say whether to take an umbrella."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "low"
+     },
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "thinking": {
+      "type": "adaptive",
+      "display": "auto"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B3_redacted_raw_sdk": {
+  "block_types": [
+   "redacted_thinking",
+   "redacted_thinking",
+   "redacted_thinking",
+   "text"
+  ],
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB"
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "thinking": {
+      "type": "enabled",
+      "budget_tokens": 1024
+     }
+    }
+   }
+  ]
+ },
+ "B3_redacted_ai": {
+  "exception": "ProviderBadRequestError",
+  "mro": [
+   "ProviderBadRequestError",
+   "ProviderStatusError",
+   "ProviderAPIError",
+   "ProviderError",
+   "AIError",
+   "Exception"
+  ],
+  "status_code": null,
+  "is_retryable": false,
+  "message": "Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\",
+  "tb_tail": "'Invalid Anthropic Messages API request', 'error_type': 'invalid_request'}, 'request_id': None, 'metadata': {'raw': '[\\n  {\\n    \"code\": \"invalid_value\",\\n    \"values\": [\\n      \"summarized\",\\n      \"omitted\",\\n      \"updates\"\\n    ],\\n    \"path\": [\\n      \"thinking\",\\n      \"display\"\\n    ],\\n    \"message\": \"Invalid option: expected one of \\\\\"summarized\\\\\"|\\\\\"omitted\\\\\"|\\\\\"updates\\\\\"\"\\n  }\\n]'}}\n",
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 400,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB"
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "low"
+     },
+     "thinking": {
+      "type": "adaptive",
+      "display": "auto"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B4_structured": {
+  "plan": {
+   "steps": [
+    "Learn the basic three-ball pattern by practicing throwing one ball from hand to hand, then two balls with one in each hand, and finally the full cascade using the 'toss-the-second-ball-when-the-first-peaks' rhythm.",
+    "Practice the three-ball cascade in short sessions of 10 to 15 minutes, starting by juggling with a wall or a bed nearby so you can pick up dropped balls easily, and gradually increase how many consecutive catches you can make.",
+    "Build consistency by juggling for 15 to 20 minutes daily, aiming for 10 or more catches in a row, and then practice without looking at your hands and at varying speeds until the pattern feels automatic."
+   ],
+   "days": 30
+  },
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 600,
+     "messages": [
+      {
+       "role": "user",
+       "content": "A 3-step plan to learn to juggle, and how many days it takes."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "format": {
+       "schema": {
+        "type": "object",
+        "title": "Plan",
+        "properties": {
+         "steps": {
+          "type": "array",
+          "title": "Steps",
+          "items": {
+           "type": "string"
+          }
+         },
+         "days": {
+          "type": "integer",
+          "title": "Days"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "steps",
+         "days"
+        ]
+       },
+       "type": "json_schema"
+      }
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B6_bad_key": {
+  "exception": "ProviderAuthenticationError",
+  "mro": [
+   "ProviderAuthenticationError",
+   "ProviderStatusError",
+   "ProviderAPIError",
+   "ProviderError",
+   "AIError",
+   "Exception"
+  ],
+  "status_code": null,
+  "is_retryable": false,
+  "message": "Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'Invalid API key: this is not an OpenRouter API key. OpenRouter keys start with \"sk-or-\". If you use an OpenAI or Anthropic SDK, check that it is not picking up OPENAI_API_KEY or ANTHROPIC_API_KEY instead of you",
+  "tb_tail": "roviderAuthenticationError: Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'Invalid API key: this is not an OpenRouter API key. OpenRouter keys start with \"sk-or-\". If you use an OpenAI or Anthropic SDK, check that it is not picking up OPENAI_API_KEY or ANTHROPIC_API_KEY instead of your OpenRouter key', 'error_type': 'authentication'}, 'request_id': None}\n",
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 401,
+    "body": {
+     "max_tokens": 200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B7_stream_tools": {
+  "event_counts": {
+   "StreamStart": 1,
+   "ToolStart": 2,
+   "ToolDelta": 4,
+   "ToolEnd": 2,
+   "StreamEnd": 1
+  },
+  "tool_calls": [
+   [
+    "get_weather",
+    "{\"city\": \"Paris\"}"
+   ],
+   [
+    "get_weather",
+    "{\"city\": \"Tokyo\"}"
+   ]
+  ],
+  "usage": {
+   "input_tokens": 399,
+   "output_tokens": 99,
+   "reasoning_tokens": null,
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "raw": {
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "inference_geo": "global",
+    "input_tokens": 399,
+    "output_tokens": 99,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "speed": "standard"
+   }
+  },
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 400,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Get the weather for Paris and for Tokyo using the tool (two calls)."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "stream": true
+    }
+   }
+  ]
+ }
+}

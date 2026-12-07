@@ -1,0 +1,33 @@
+main commits total: 532
+
+month | commits | distinct authors | top authors
+2026-01 | 60 | 1 | Andrey Buzin 60
+2026-02 | 89 | 2 | Andrey Buzin 87, Ricardo Gonzalez 2
+2026-03 | 37 | 1 | Andrey Buzin 37
+2026-04 | 92 | 2 | Andrey Buzin 85, Michael J. Sullivan 7
+2026-05 | 88 | 4 | Michael J. Sullivan 62, Andrey Buzin 13, Elvis Pranskevichus 12, Yury Selivanov 1
+2026-06 | 18 | 2 | Michael J. Sullivan 14, Andrey Buzin 4
+2026-07 | 48 | 3 | Andrey Buzin 27, Michael J. Sullivan 20, Yury Selivanov 1
+2026-08 | 22 | 3 | Andrey Buzin 14, Michael J. Sullivan 6, Jay Gupta 2
+2026-09 | 27 | 3 | Michael J. Sullivan 20, Andrey Buzin 6, Yury Selivanov 1
+2026-10 | 14 | 3 | Michael J. Sullivan 12, Andrey Buzin 1, Yury Selivanov 1
+2026-11 | 25 | 5 | Andrey Buzin 20, Michael J. Sullivan 2, Efe Baran Durmaz 1, Wu Shuwen 1, Frank Li 1
+2026-12 | 12 | 4 | Andrey Buzin 9, whoalin1 1, Kobiljon Erkinjonov 1, Jay Gupta 1
+
+authors on main (all time):
+  Andrey Buzin: 363 (68.2%)
+  Michael J. Sullivan: 143 (26.9%)
+  Elvis Pranskevichus: 12 (2.3%)
+  Yury Selivanov: 4 (0.8%)
+  Jay Gupta: 3 (0.6%)
+  Ricardo Gonzalez: 2 (0.4%)
+  whoalin1: 1 (0.2%)
+  Kobiljon Erkinjonov: 1 (0.2%)
+  Efe Baran Durmaz: 1 (0.2%)
+  Wu Shuwen: 1 (0.2%)
+  Frank Li: 1 (0.2%)
+
+author email domains on main: {'gmail.com': 365, 'msully.net': 143, 'vercel.com': 16, 'users.noreply.github.com': 6, 'outlook.com': 1, 'live.com': 1}
+
+commits on all refs: 745; authors on all refs: 12
+first month on main: 2026-01

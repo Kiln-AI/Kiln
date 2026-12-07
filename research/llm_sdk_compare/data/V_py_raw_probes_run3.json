@@ -1,0 +1,218 @@
+{
+ "ai_version": "0.10.3",
+ "anthropic_auth_mode_used": "api_key",
+ "B1_reasoning_default": {
+  "answer": "6",
+  "reasoning_chars": 0,
+  "parts": [
+   {
+    "type": "ReasoningPart",
+    "text_chars": 0,
+    "provider_metadata": {
+     "anthropic": {
+      "signature": "<981 chars>"
+     }
+    }
+   },
+   {
+    "type": "TextPart",
+    "text_chars": 1
+   }
+  ],
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "How many prime numbers are below 14? Answer with a number."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B1_reasoning_summary_summarized": {
+  "answer": "6",
+  "reasoning_chars": 80,
+  "parts": [
+   {
+    "type": "ReasoningPart",
+    "text_chars": 80,
+    "provider_metadata": {
+     "anthropic": {
+      "signature": "<981 chars>"
+     }
+    }
+   },
+   {
+    "type": "TextPart",
+    "text_chars": 1
+   }
+  ],
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1200,
+     "messages": [
+      {
+       "role": "user",
+       "content": "How many prime numbers are below 14? Answer with a number."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+     },
+     "stream": true
+    }
+   }
+  ]
+ },
+ "B2_thinking_tool_roundtrip": {
+  "turn1_parts": [
+   {
+    "type": "ReasoningPart",
+    "text_chars": 125,
+    "provider_metadata": {
+     "anthropic": {
+      "signature": "<1289 chars>"
+     }
+    }
+   },
+   {
+    "type": "ToolCallPart"
+   }
+  ],
+  "turn2_request_assistant_blocks": [
+   "thinking",
+   "tool_use"
+  ],
+  "signature_replayed": true,
+  "turn2_text": "",
+  "wire": [
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Think carefully: plan a 3-city trip (Paris, Oslo, Rome) next week. First check the weather in Paris with the tool, then decide whether Paris should be first and explain the trade-offs."
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+     },
+     "stream": true
+    }
+   },
+   {
+    "path": "openrouter.ai/api/v1/messages",
+    "status": 200,
+    "body": {
+     "max_tokens": 1500,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Think carefully: plan a 3-city trip (Paris, Oslo, Rome) next week. First check the weather in Paris with the tool, then decide whether Paris should be first and explain the trade-offs."
+      },
+      {
+       "role": "assistant",
+       "content": [
+        {
+         "type": "thinking",
+         "thinking": "I'll check Paris's weather first with the get_weather tool, as asked, and hold off on Oslo and Rome until I see the result.\n\n",
+         "signature": "<str len=1289 head='CAQS+AYKEAgUGAI4AUIIdGhpbmtpbmcSDJW+XhrK'>"
+        },
+        {
+         "type": "tool_use",
+         "id": "toolu_01KwEQFtvMyvR1QJRvHMyEsa",
+         "name": "get_weather",
+         "input": {
+          "city": "Paris"
+         }
+        }
+       ]
+      },
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_01KwEQFtvMyvR1QJRvHMyEsa",
+         "content": "{\"temp_c\":17,\"sky\":\"light rain\"}"
+        }
+       ]
+      }
+     ],
+     "model": "anthropic/claude-haiku-5.5",
+     "output_config": {
+      "effort": "high"
+     },
+     "tools": [
+      {
+       "name": "get_weather",
+       "description": "Current weather for a city.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "additionalProperties": false
+       }
+      }
+     ],
+     "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+     },
+     "stream": true
+    }
+   }
+  ]
+ }
+}

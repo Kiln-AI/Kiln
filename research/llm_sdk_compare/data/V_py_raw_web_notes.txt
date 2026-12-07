@@ -1,0 +1,108 @@
+V_py raw web notes: Vercel AI SDK for Python (PyPI `ai`, vercel-labs/ai-python). Collected 2026-12-07.
+Fetched via Exa web_fetch / Tavily (GitHub REST via api.github.com URLs through Exa).
+
+== Repo / GitHub API (fetched 2026-12-07)
+https://api.github.com/repos/vercel-labs/ai-python : created 2026-01-16, owner org vercel-labs, desc "AI SDK for Python",
+  homepage https://ai-python.dev. Exa snapshot: 211-212 stars, 31 forks, "open issues 16" (this GitHub field counts PRs too).
+Search API counts (2026-12-07):
+  issues open: 0 ; issues closed: 15  (all-time 15 issues; 6 of them opened by 1st1 = Yury Selivanov, maintainers)
+  PRs open: 17 (search index; the HTML list showed several PRs bulk-closed 2026-11-30..12-01, so the index may lag)
+  PRs merged: 312 ; PRs closed unmerged: 34
+  Discussions: enabled, only the default "Welcome to discussions!" post.
+Newest open PR: #399 "Preserve Gateway finish provider metadata" (ricardo-agz, 2026-12-07), adds gateway.cost etc. to finish metadata.
+
+== Issue #224 "Proposal: parity and conformance with the TypeScript AI SDK" (EfeDurmaz16, 2026-07-18)
+https://github.com/vercel-labs/ai-python/issues/224
+anbuzin (2026-07-20): "I wouldn't target parity with the TypeScript AI SDK in the abstract, because this is not a goal
+  for this project." ... "Re: embeddings & reranking: we intend to support those through the `ai.generate` core API that is
+  currently marked as experimental. Feel free to provide use cases and design input, but please note that this area is
+  under active construction."  (issue list page shows it closed 2026-11-20)
+
+== Issue #161 "When can we start production?" (2026-05-30) -> closed by anbuzin 2026-07-06 with no comment.
+
+== PR #225 "Add Google provider with generateContent protocol" (aisk, 2026-07-19, +2945 -10, 23 files)
+https://github.com/vercel-labs/ai-python/pull/225
+  Native google-genai provider, thought_signature round-trip, finish-reason mapping, error mapping; "Vertex AI is not supported yet".
+  msullivan (2026-08-17): "Thanks! This is on our road-map but I think we'll drive this ourselves." -> closed.
+  As of main 9ba5917 (2026-12-03) no Google provider exists.
+PR #99 "Implement a Gemini wrapper" (anbuzin, 2026-05-11, +1990) closed unmerged 2026-06-16; branch origin/implement-gemini still exists (last commit 2026-05-11).
+
+== PR #228 "fix(openai): surface failed response streams" (EfeDurmaz16, 2026-07-20) closed unmerged 2026-09-11.
+  msullivan 2026-08-17: "We seem to have some inconsistencies in how we handle stream time errors from different models, and
+  ... between what is documented as the protocol and what the SDKs were doing."
+  Author closing: "#222 now exposes failed responses through finish_reason="error" and status="failed" metadata."
+  => Responses `response.failed` is by design a non-raising StreamEnd(finish_reason="error"); matches X_E finding.
+
+== PR #255 "Implement embedding model support" (anbuzin, merged 2026-08-14, +343 -4).
+
+== Releases page https://github.com/vercel-labs/ai-python/releases (all published by anbuzin)
+  v0.10.0 (2026-11-18) "Breaking Changes": OpenAI decisions protocol, OpenAI SDK >= 3.42.0, evaluate -> decide.
+  v0.10.1 (2026-11-19) "Unexperiment telemetry and generate APIs" (#371).
+  v0.10.2 (2026-12-02) gateway SSE parser fix (#389), Annotated tool params (#271), MCP stdio (#311).
+  v0.10.3 (2026-12-03) fixes: error for unknown providers (#374), pickling exceptions (#376), OTel parents, MCP.
+  v0.9.0 (2026-11-04) native TypeSafe adapter (#321), DurableAgent. v0.8.0 (2026-09-29) breaking (stream buffering, evaluate).
+  v0.6.0 (2026-09-16) httpx2, mcp>=2. v0.7.0 (2026-09-18) ai.ops.evaluate "specifically to support Jev".
+CHANGELOG.md in repo: "`ai` is in public beta starting with 0.3.0." (0.3.0 = 2026-07-15 on PyPI).
+
+== PyPI https://pypi.org/pypi/ai/json (curl, 2026-12-07)
+  latest 0.10.3 (2026-12-03), "Development Status :: 4 - Beta", requires_python >=3.12, author Andrey Buzin <andrey.buzin@vercel.com>.
+  17 releases 0.2.0 (2026-05-14) .. 0.10.3; none yanked. Extras: anthropic, openai, claude-code, mcp, otel, typesafe, vercel.
+  No google / bedrock / mistral / groq extra.
+
+== Vercel docs
+https://vercel.com/kb/guide/python-and-ai-sdk : "The AI SDK for Python is in beta. APIs may change before general availability."
+  "It's the Python counterpart to the TypeScript AI SDK, with its own version cycle and APIs that follow Python conventions."
+  "Model IDs such as `anthropic/claude-sonnet-5` route through AI Gateway by default." Prerequisites list "A Vercel account."
+  "For features specific to a provider's Python client, call the OpenAI or Anthropic SDK through AI Gateway directly."
+https://vercel.com/docs/ai-gateway/sdks-and-apis/ai-sdk-python : "It uses AI Gateway to route requests by default."
+  "The Python beta has a separate version cycle from AI SDK 7 for TypeScript." (page last updated 2026-09-08 per Tavily)
+https://vercel.com/docs/ai-gateway/sdks-and-apis : "The Python package has its own version cycle. It doesn't use the
+  TypeScript SDK's functions or version numbers."
+
+== Vercel blog / changelog
+https://vercel.com/blog/python-on-vercel-is-now-generally-available (2026-10-15, Yury Selivanov): lists "AI SDK for Python"
+  among Vercel Python SDKs; "Last December, the Gel Data team, led by me and Elvis Pranskevichus, joined Vercel to build
+  Python support". No roadmap for the AI SDK specifically.
+https://vercel.com/changelog/python-on-vercel-is-now-generally-available (2026-10-15): "AI SDK for Python (Beta)".
+  Contributors: Ricardo Gonzalez, Scott Trinh, Michael J. Sullivan, Greg Schofield, Nik Sidnev, Fantix King, Elvis
+  Pranskevichus, George Fahmy, Daniel Park, James Clarke (the Python team; most are ex-EdgeDB).
+https://vercel.com/blog/jev-for-python-engineers (2026-10-02, Selivanov): "The job of the Python team at Vercel is to make it
+  easy for Python devs to tinker with Jev, among a few other things." Example requires AI_GATEWAY_API_KEY.
+https://x.com/vercel/status/2106139101422567748 (2026-10-02): "Jev is now in the AI SDK for Python." 104k views.
+No dedicated launch blog post for the AI SDK for Python found on vercel.com/blog (searched Exa + Tavily).
+Third-party: https://kaleidofield.com/news/vercel-ai-sdk-python-public-beta-agent-loops (2026-07-20) "public beta on July 19";
+  "found no stable-version commitment or compatibility guarantee".
+
+== Talks
+EuroPython 2026, 2026-07-17, "import ai: building agents can be simple", Yury Selivanov + Michael Sullivan
+  https://ep2026.europython.eu/session/import-ai-building-agents-can-be-simple/
+  Transcript: https://tidytalks.com/talks/europython-2026/import-ai-building-agents-can-be-simple-yury-selivanov-michael-sullivan--CMuvmaJNRyGVTt3gNgpcJQ
+  0:28 "both Yuri and I used to build gel data slash edge DB, which was later acquired by Vercel."
+  1:06 "Andrew [Andrey] Buzin, the first core developer of Python AI SDK"
+  1:38 "it's fully generic. Like, it's not attached to Vercel in any way."
+  6:30 "all of the public API was designed ... by three people"
+  18:10 "Believe it or not, we were not looking much into JavaScript at all. This is from ground up written for Python ...
+         We optimized for Python and nothing else."
+  24:13 (adding a local/new model) "More annoying than zero, but not too annoying ... five lines of config"; 24:30 "a lot of
+        models support OpenAI protocol ... that is the lingua franca"; 24:42 "maybe it's not documented super well yet."
+  25:38 "Sort of none of this is quite a stable API yet".
+EuroPython sponsor interview https://www.youtube.com/watch?v=EhfQUtZHgaM (Selivanov): "my team and I are building Python
+  AI SDK which is actually quite different from its [JS] counterpart because it's specifically designed to work with
+  Python"; AI Gateway "makes zero markup ... I think it's no-brainer to use it"; "Python AI SDK wouldn't happen without
+  Vercel ... we started building at Vercel and we will continue building it at Vercel".
+X: https://twitter.com/1st1/status/2090871481773506838 (2026-08-21) "the new Python AI SDK my team and I are working on at Vercel".
+
+== People
+Andrey Buzin (anbuzin): LinkedIn https://linkedin.com/in/buzindotsh "Member of Technical Staff @ Vercel", Vercel since Dec 2025,
+  Gel Senior Software Engineer Oct 2024 - Dec 2025. Commits with a gmail address; PyPI author email @vercel.com.
+Michael J. Sullivan (msullivan): mypy core dev (emeritus), ex-EdgeDB; Vercel changelog contributor.
+Yury Selivanov (1st1): Director of Engineering at Vercel, leads the Python team (EuroPython bio).
+Elvis Pranskevichus (elprans): Gel/EdgeDB co-founder, Vercel.
+George Fahmy (kajogo777): Vercel; 44 commits on harnesses-experimental branch, none on main.
+Ricardo Gonzalez (ricardo-agz): Vercel (Python SDK beta changelog 2025-10-23 author); 2 commits on main, open PR #399.
+
+== Not found
+No ROADMAP file, no milestones, no "Roadmap" issue/discussion, no GA/1.0 date or criteria anywhere (repo, docs, blog, X).
+No statement on mirroring the TS LanguageModelV2/V3 spec; the opposite: "not a goal" (#224), "not looking much into JavaScript".
+No public statement on Bedrock, Vertex, Mistral, Groq native providers. Only Google: "on our road-map" (PR #225, 2026-08-17).
+No statement about logprobs.
