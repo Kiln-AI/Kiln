@@ -1,0 +1,2676 @@
+{
+ "source": "pypi.org JSON API + https://pypi.org/integrity/<pkg>/<ver>/<file>/provenance, fetched 2026-12-07",
+ "packages": {
+  "langchain-core": {
+   "latest": "1.9.2",
+   "summary": "Building applications with LLMs through composability",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/langchain-ai/langchain/releases?q=%22langchain-core%3D%3D1%22",
+    "Documentation": "https://reference.langchain.com/python/langchain_core/",
+    "Homepage": "https://docs.langchain.com/",
+    "Issues": "https://github.com/langchain-ai/langchain/issues",
+    "Reddit": "https://www.reddit.com/r/LangChain/",
+    "Repository": "https://github.com/langchain-ai/langchain",
+    "Slack": "https://www.langchain.com/join-community",
+    "Twitter": "https://x.com/langchain_oss"
+   },
+   "requires_python": "<4.0.0,>=3.11.0",
+   "n_releases": 331,
+   "first_upload": "2023-11-20T21:11:56.275364Z",
+   "yanked_versions": [
+    "0.1.5",
+    "0.2.16",
+    "0.2.31",
+    "0.3.42"
+   ],
+   "recent": [
+    {
+     "version": "1.8.4",
+     "files": [
+      {
+       "filename": "langchain_core-1.8.4-py3-none-any.whl",
+       "upload_time": "2026-11-19T22:35:41.819204Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_core-1.8.4.tar.gz",
+       "upload_time": "2026-11-19T22:35:43.367213Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.8.5",
+     "files": [
+      {
+       "filename": "langchain_core-1.8.5-py3-none-any.whl",
+       "upload_time": "2026-11-25T21:52:24.346435Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_core-1.8.5.tar.gz",
+       "upload_time": "2026-11-25T21:52:26.149801Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.9.0",
+     "files": [
+      {
+       "filename": "langchain_core-1.9.0-py3-none-any.whl",
+       "upload_time": "2026-12-03T16:25:24.311976Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_core-1.9.0.tar.gz",
+       "upload_time": "2026-12-03T16:25:25.441673Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.9.1",
+     "files": [
+      {
+       "filename": "langchain_core-1.9.1-py3-none-any.whl",
+       "upload_time": "2026-12-04T21:00:01.991245Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_core-1.9.1.tar.gz",
+       "upload_time": "2026-12-04T21:00:03.850343Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.9.2",
+     "files": [
+      {
+       "filename": "langchain_core-1.9.2-py3-none-any.whl",
+       "upload_time": "2026-12-07T02:05:16.701502Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_core-1.9.2.tar.gz",
+       "upload_time": "2026-12-07T02:05:18.657158Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.6.11",
+     "2026-10-15"
+    ],
+    [
+     "1.6.12",
+     "2026-10-16"
+    ],
+    [
+     "1.6.13",
+     "2026-10-21"
+    ],
+    [
+     "1.7.0",
+     "2026-10-22"
+    ],
+    [
+     "1.7.1",
+     "2026-10-28"
+    ],
+    [
+     "1.7.2",
+     "2026-10-29"
+    ],
+    [
+     "1.7.3",
+     "2026-10-29"
+    ],
+    [
+     "1.7.4",
+     "2026-11-02"
+    ],
+    [
+     "1.7.5",
+     "2026-11-04"
+    ],
+    [
+     "1.7.6",
+     "2026-11-05"
+    ],
+    [
+     "1.7.7",
+     "2026-11-10"
+    ],
+    [
+     "1.8.0",
+     "2026-11-11"
+    ],
+    [
+     "1.8.1",
+     "2026-11-15"
+    ],
+    [
+     "1.8.2",
+     "2026-11-17"
+    ],
+    [
+     "1.8.3",
+     "2026-11-18"
+    ],
+    [
+     "1.8.4",
+     "2026-11-19"
+    ],
+    [
+     "1.8.5",
+     "2026-11-25"
+    ],
+    [
+     "1.9.0",
+     "2026-12-03"
+    ],
+    [
+     "1.9.1",
+     "2026-12-04"
+    ],
+    [
+     "1.9.2",
+     "2026-12-07"
+    ]
+   ]
+  },
+  "langchain": {
+   "latest": "1.5.2",
+   "summary": "Building applications with LLMs through composability",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/langchain-ai/langchain/releases?q=tag%3A%22langchain%3D%3D1%22",
+    "Documentation": "https://reference.langchain.com/python/langchain/langchain/",
+    "Homepage": "https://docs.langchain.com/",
+    "Issues": "https://github.com/langchain-ai/langchain/issues",
+    "Reddit": "https://www.reddit.com/r/LangChain/",
+    "Repository": "https://github.com/langchain-ai/langchain",
+    "Slack": "https://www.langchain.com/join-community",
+    "Twitter": "https://x.com/langchain_oss"
+   },
+   "requires_python": "<4.0.0,>=3.11.0",
+   "n_releases": 531,
+   "first_upload": "2022-10-25T04:10:02.367794Z",
+   "yanked_versions": [
+    "1.2.5",
+    "1.3.5"
+   ],
+   "recent": [
+    {
+     "version": "1.4.10",
+     "files": [
+      {
+       "filename": "langchain-1.4.10-py3-none-any.whl",
+       "upload_time": "2026-11-10T18:37:17.415898Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain-1.4.10.tar.gz",
+       "upload_time": "2026-11-10T18:37:19.035692Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.5.0",
+     "files": [
+      {
+       "filename": "langchain-1.5.0-py3-none-any.whl",
+       "upload_time": "2026-11-11T15:47:07.964326Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain-1.5.0.tar.gz",
+       "upload_time": "2026-11-11T15:47:09.605397Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.5.1",
+     "files": [
+      {
+       "filename": "langchain-1.5.1-py3-none-any.whl",
+       "upload_time": "2026-11-18T15:44:56.211835Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain-1.5.1.tar.gz",
+       "upload_time": "2026-11-18T15:44:57.826146Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.5.2",
+     "files": [
+      {
+       "filename": "langchain-1.5.2-py3-none-any.whl",
+       "upload_time": "2026-11-18T22:30:28.626990Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain-1.5.2.tar.gz",
+       "upload_time": "2026-11-18T22:30:30.058572Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.5.3.dev1",
+     "files": [
+      {
+       "filename": "langchain-1.5.3.dev1-py3-none-any.whl",
+       "upload_time": "2026-12-04T21:42:54.339117Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain-1.5.3.dev1.tar.gz",
+       "upload_time": "2026-12-04T21:42:55.423492Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.3.18",
+     "2026-08-27"
+    ],
+    [
+     "1.4.0a1",
+     "2026-08-27"
+    ],
+    [
+     "1.4.0a2",
+     "2026-08-28"
+    ],
+    [
+     "1.4.0a3",
+     "2026-09-01"
+    ],
+    [
+     "1.4.0a4",
+     "2026-09-02"
+    ],
+    [
+     "1.4.0",
+     "2026-09-03"
+    ],
+    [
+     "1.4.1",
+     "2026-09-16"
+    ],
+    [
+     "1.4.2",
+     "2026-09-18"
+    ],
+    [
+     "1.4.3",
+     "2026-09-28"
+    ],
+    [
+     "1.4.4",
+     "2026-10-08"
+    ],
+    [
+     "1.4.5",
+     "2026-10-12"
+    ],
+    [
+     "1.4.6",
+     "2026-10-14"
+    ],
+    [
+     "1.4.7",
+     "2026-10-21"
+    ],
+    [
+     "1.4.8",
+     "2026-11-02"
+    ],
+    [
+     "1.4.9",
+     "2026-11-04"
+    ],
+    [
+     "1.4.10",
+     "2026-11-10"
+    ],
+    [
+     "1.5.0",
+     "2026-11-11"
+    ],
+    [
+     "1.5.1",
+     "2026-11-18"
+    ],
+    [
+     "1.5.2",
+     "2026-11-18"
+    ],
+    [
+     "1.5.3.dev1",
+     "2026-12-04"
+    ]
+   ]
+  },
+  "llama-index-core": {
+   "latest": "0.14.26",
+   "summary": "Interface between LLMs and your data",
+   "author": null,
+   "author_email": "Jerry Liu <jerry@llamaindex.ai>",
+   "home": null,
+   "project_urls": {
+    "Documentation": "https://docs.llamaindex.ai/en/stable/",
+    "Homepage": "https://llamaindex.ai",
+    "Repository": "https://github.com/run-llama/llama_index"
+   },
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 259,
+   "first_upload": "2024-02-02T22:24:44.788867Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.14.22",
+     "files": [
+      {
+       "filename": "llama_index_core-0.14.22-py3-none-any.whl",
+       "upload_time": "2026-05-14T20:21:40.409828Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_core-0.14.22.tar.gz",
+       "upload_time": "2026-05-14T20:21:37.271530Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.14.23",
+     "files": [
+      {
+       "filename": "llama_index_core-0.14.23-py3-none-any.whl",
+       "upload_time": "2026-06-24T19:35:52.833783Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_core-0.14.23.tar.gz",
+       "upload_time": "2026-06-24T19:35:55.430387Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.14.24",
+     "files": [
+      {
+       "filename": "llama_index_core-0.14.24-py3-none-any.whl",
+       "upload_time": "2026-08-19T18:47:18.772248Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_core-0.14.24.tar.gz",
+       "upload_time": "2026-08-19T18:47:21.401137Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.14.25",
+     "files": [
+      {
+       "filename": "llama_index_core-0.14.25-py3-none-any.whl",
+       "upload_time": "2026-09-21T16:21:48.626019Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_core-0.14.25.tar.gz",
+       "upload_time": "2026-09-21T16:21:51.975681Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.14.26",
+     "files": [
+      {
+       "filename": "llama_index_core-0.14.26-py3-none-any.whl",
+       "upload_time": "2026-11-13T22:37:36.634460Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_core-0.14.26.tar.gz",
+       "upload_time": "2026-11-13T22:37:39.586623Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.14.6",
+     "2025-10-26"
+    ],
+    [
+     "0.14.7",
+     "2025-10-30"
+    ],
+    [
+     "0.14.8",
+     "2025-11-10"
+    ],
+    [
+     "0.14.9",
+     "2025-12-02"
+    ],
+    [
+     "0.14.10",
+     "2025-12-04"
+    ],
+    [
+     "0.14.12",
+     "2025-12-30"
+    ],
+    [
+     "0.14.13",
+     "2026-01-21"
+    ],
+    [
+     "0.14.14",
+     "2026-02-10"
+    ],
+    [
+     "0.14.15",
+     "2026-02-18"
+    ],
+    [
+     "0.14.16",
+     "2026-03-10"
+    ],
+    [
+     "0.14.17",
+     "2026-03-12"
+    ],
+    [
+     "0.14.18",
+     "2026-03-16"
+    ],
+    [
+     "0.14.19",
+     "2026-03-25"
+    ],
+    [
+     "0.14.20",
+     "2026-04-03"
+    ],
+    [
+     "0.14.21",
+     "2026-04-21"
+    ],
+    [
+     "0.14.22",
+     "2026-05-14"
+    ],
+    [
+     "0.14.23",
+     "2026-06-24"
+    ],
+    [
+     "0.14.24",
+     "2026-08-19"
+    ],
+    [
+     "0.14.25",
+     "2026-09-21"
+    ],
+    [
+     "0.14.26",
+     "2026-11-13"
+    ]
+   ]
+  },
+  "strands-agents": {
+   "latest": "1.69.0",
+   "summary": "A model-driven approach to building AI agents in just a few lines of code",
+   "author": null,
+   "author_email": "AWS <opensource@amazon.com>",
+   "home": null,
+   "project_urls": {
+    "Bug Tracker": "https://github.com/strands-agents/harness-sdk/issues",
+    "Documentation": "https://strandsagents.com",
+    "Homepage": "https://github.com/strands-agents/harness-sdk"
+   },
+   "requires_python": ">=3.10",
+   "n_releases": 94,
+   "first_upload": "2025-05-14T21:13:27.589676Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "1.65.0",
+     "files": [
+      {
+       "filename": "strands_agents-1.65.0-py3-none-any.whl",
+       "upload_time": "2026-11-13T18:46:14.900106Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      },
+      {
+       "filename": "strands_agents-1.65.0.tar.gz",
+       "upload_time": "2026-11-13T18:46:16.969278Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "version": "1.66.0",
+     "files": [
+      {
+       "filename": "strands_agents-1.66.0-py3-none-any.whl",
+       "upload_time": "2026-11-23T17:42:43.821860Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      },
+      {
+       "filename": "strands_agents-1.66.0.tar.gz",
+       "upload_time": "2026-11-23T17:42:45.709681Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "version": "1.67.0",
+     "files": [
+      {
+       "filename": "strands_agents-1.67.0-py3-none-any.whl",
+       "upload_time": "2026-11-25T16:27:09.060966Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      },
+      {
+       "filename": "strands_agents-1.67.0.tar.gz",
+       "upload_time": "2026-11-25T16:27:10.676580Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "version": "1.68.0",
+     "files": [
+      {
+       "filename": "strands_agents-1.68.0-py3-none-any.whl",
+       "upload_time": "2026-11-27T23:37:24.312215Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      },
+      {
+       "filename": "strands_agents-1.68.0.tar.gz",
+       "upload_time": "2026-11-27T23:37:26.057745Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "version": "1.69.0",
+     "files": [
+      {
+       "filename": "strands_agents-1.69.0-py3-none-any.whl",
+       "upload_time": "2026-12-03T00:21:49.433794Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      },
+      {
+       "filename": "strands_agents-1.69.0.tar.gz",
+       "upload_time": "2026-12-03T00:21:51.624819Z",
+       "yanked": false,
+       "provenance": true,
+       "publisher": [
+        {
+         "environment": "pypi",
+         "kind": "GitHub",
+         "repository": "strands-agents/harness-sdk",
+         "workflow": "release-python.yml"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.55.0",
+     "2026-09-08"
+    ],
+    [
+     "1.55.1",
+     "2026-09-09"
+    ],
+    [
+     "1.56.0",
+     "2026-09-15"
+    ],
+    [
+     "1.57.0",
+     "2026-09-22"
+    ],
+    [
+     "1.57.1",
+     "2026-09-25"
+    ],
+    [
+     "1.57.2",
+     "2026-10-01"
+    ],
+    [
+     "1.58.0",
+     "2026-10-06"
+    ],
+    [
+     "1.58.1",
+     "2026-10-06"
+    ],
+    [
+     "1.59.0",
+     "2026-10-08"
+    ],
+    [
+     "1.60.0",
+     "2026-10-12"
+    ],
+    [
+     "1.61.0",
+     "2026-10-14"
+    ],
+    [
+     "1.61.1",
+     "2026-10-15"
+    ],
+    [
+     "1.62.0",
+     "2026-10-21"
+    ],
+    [
+     "1.63.0",
+     "2026-10-30"
+    ],
+    [
+     "1.64.0",
+     "2026-11-04"
+    ],
+    [
+     "1.65.0",
+     "2026-11-13"
+    ],
+    [
+     "1.66.0",
+     "2026-11-23"
+    ],
+    [
+     "1.67.0",
+     "2026-11-25"
+    ],
+    [
+     "1.68.0",
+     "2026-11-27"
+    ],
+    [
+     "1.69.0",
+     "2026-12-03"
+    ]
+   ]
+  },
+  "instructor": {
+   "latest": "1.18.0",
+   "summary": "Extract, validate, and stream structured LLM outputs in Python with Pydantic.",
+   "author": "Jason Liu, Ivan Leo",
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "changelog": "https://github.com/567-labs/instructor/blob/main/CHANGELOG.md",
+    "documentation": "https://python.useinstructor.com/",
+    "repository": "https://github.com/567-labs/instructor"
+   },
+   "requires_python": "<4.0,>=3.10",
+   "n_releases": 99,
+   "first_upload": "2023-07-28T04:55:40.579777Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "1.15.3",
+     "files": [
+      {
+       "filename": "instructor-1.15.3-py3-none-any.whl",
+       "upload_time": "2026-06-15T05:51:21.428285Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "instructor-1.15.3.tar.gz",
+       "upload_time": "2026-06-15T05:51:17.519359Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.15.4",
+     "files": [
+      {
+       "filename": "instructor-1.15.4-py3-none-any.whl",
+       "upload_time": "2026-06-28T07:36:36.863137Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "instructor-1.15.4.tar.gz",
+       "upload_time": "2026-06-28T07:36:43.458297Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.16.0",
+     "files": [
+      {
+       "filename": "instructor-1.16.0-py3-none-any.whl",
+       "upload_time": "2026-08-27T15:33:58.515672Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "instructor-1.16.0.tar.gz",
+       "upload_time": "2026-08-27T15:34:05.340602Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.17.0",
+     "files": [
+      {
+       "filename": "instructor-1.17.0-py3-none-any.whl",
+       "upload_time": "2026-09-09T02:25:54.888746Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "instructor-1.17.0.tar.gz",
+       "upload_time": "2026-09-09T02:26:00.614481Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.18.0",
+     "files": [
+      {
+       "filename": "instructor-1.18.0-py3-none-any.whl",
+       "upload_time": "2026-11-26T21:23:37.502557Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "instructor-1.18.0.tar.gz",
+       "upload_time": "2026-11-26T21:23:38.875017Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.9.1",
+     "2025-07-07"
+    ],
+    [
+     "1.9.2",
+     "2025-07-07"
+    ],
+    [
+     "1.10.0",
+     "2025-07-18"
+    ],
+    [
+     "1.11.0",
+     "2025-08-27"
+    ],
+    [
+     "1.11.2",
+     "2025-08-27"
+    ],
+    [
+     "1.11.3",
+     "2025-09-09"
+    ],
+    [
+     "1.12.0",
+     "2025-10-27"
+    ],
+    [
+     "1.13.0",
+     "2025-11-06"
+    ],
+    [
+     "1.14.1",
+     "2026-01-08"
+    ],
+    [
+     "1.14.2",
+     "2026-01-13"
+    ],
+    [
+     "1.14.3",
+     "2026-01-13"
+    ],
+    [
+     "1.14.4",
+     "2026-01-16"
+    ],
+    [
+     "1.14.5",
+     "2026-01-29"
+    ],
+    [
+     "1.15.0",
+     "2026-04-02"
+    ],
+    [
+     "1.15.1",
+     "2026-04-03"
+    ],
+    [
+     "1.15.3",
+     "2026-06-15"
+    ],
+    [
+     "1.15.4",
+     "2026-06-28"
+    ],
+    [
+     "1.16.0",
+     "2026-08-27"
+    ],
+    [
+     "1.17.0",
+     "2026-09-09"
+    ],
+    [
+     "1.18.0",
+     "2026-11-26"
+    ]
+   ]
+  },
+  "ai": {
+   "latest": "0.10.3",
+   "summary": "AI Agent Framework for Python",
+   "author": null,
+   "author_email": "Andrey Buzin <andrey.buzin@vercel.com>",
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/vercel-labs/ai-python/releases",
+    "Homepage": "https://ai-python.dev",
+    "Issues": "https://github.com/vercel-labs/ai-python/issues",
+    "Repository": "https://github.com/vercel-labs/ai-python"
+   },
+   "requires_python": ">=3.12",
+   "n_releases": 17,
+   "first_upload": "2026-05-14T23:10:13.487042Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.9.0",
+     "files": [
+      {
+       "filename": "ai-0.9.0-py3-none-any.whl",
+       "upload_time": "2026-11-04T17:53:59.366727Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "ai-0.9.0.tar.gz",
+       "upload_time": "2026-11-04T17:54:00.617502Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.10.0",
+     "files": [
+      {
+       "filename": "ai-0.10.0-py3-none-any.whl",
+       "upload_time": "2026-11-18T00:18:19.360561Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "ai-0.10.0.tar.gz",
+       "upload_time": "2026-11-18T00:18:21.146840Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.10.1",
+     "files": [
+      {
+       "filename": "ai-0.10.1-py3-none-any.whl",
+       "upload_time": "2026-11-19T01:18:38.518031Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "ai-0.10.1.tar.gz",
+       "upload_time": "2026-11-19T01:18:39.906813Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.10.2",
+     "files": [
+      {
+       "filename": "ai-0.10.2-py3-none-any.whl",
+       "upload_time": "2026-12-02T19:14:01.366979Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "ai-0.10.2.tar.gz",
+       "upload_time": "2026-12-02T19:14:02.767412Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.10.3",
+     "files": [
+      {
+       "filename": "ai-0.10.3-py3-none-any.whl",
+       "upload_time": "2026-12-03T18:14:26.437153Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "ai-0.10.3.tar.gz",
+       "upload_time": "2026-12-03T18:14:27.509140Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.2.0",
+     "2026-05-14"
+    ],
+    [
+     "0.2.1",
+     "2026-06-23"
+    ],
+    [
+     "0.3.0",
+     "2026-07-15"
+    ],
+    [
+     "0.4.0",
+     "2026-07-28"
+    ],
+    [
+     "0.4.1",
+     "2026-07-30"
+    ],
+    [
+     "0.4.2",
+     "2026-08-05"
+    ],
+    [
+     "0.5.0",
+     "2026-08-24"
+    ],
+    [
+     "0.5.1",
+     "2026-09-02"
+    ],
+    [
+     "0.5.2",
+     "2026-09-04"
+    ],
+    [
+     "0.6.0",
+     "2026-09-16"
+    ],
+    [
+     "0.7.0",
+     "2026-09-18"
+    ],
+    [
+     "0.8.0",
+     "2026-09-29"
+    ],
+    [
+     "0.9.0",
+     "2026-11-04"
+    ],
+    [
+     "0.10.0",
+     "2026-11-18"
+    ],
+    [
+     "0.10.1",
+     "2026-11-19"
+    ],
+    [
+     "0.10.2",
+     "2026-12-02"
+    ],
+    [
+     "0.10.3",
+     "2026-12-03"
+    ]
+   ]
+  },
+  "aisuite": {
+   "latest": "0.2.0",
+   "summary": "Uniform access layer for LLMs",
+   "author": "Andrew Ng",
+   "author_email": "ng@deeplearning.ai",
+   "home": null,
+   "project_urls": null,
+   "requires_python": "<4.0,>=3.10",
+   "n_releases": 16,
+   "first_upload": "2024-07-05T22:28:24.010562Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.1.11",
+     "files": [
+      {
+       "filename": "aisuite-0.1.11-py3-none-any.whl",
+       "upload_time": "2025-03-26T12:04:42.472117Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "aisuite-0.1.11.tar.gz",
+       "upload_time": "2025-03-26T12:04:44.068824Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.1.12",
+     "files": [
+      {
+       "filename": "aisuite-0.1.12-py3-none-any.whl",
+       "upload_time": "2025-10-02T05:22:17.420698Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "aisuite-0.1.12.tar.gz",
+       "upload_time": "2025-10-02T05:22:18.562172Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.1.13",
+     "files": [
+      {
+       "filename": "aisuite-0.1.13-py3-none-any.whl",
+       "upload_time": "2025-11-10T21:09:29.908609Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "aisuite-0.1.13.tar.gz",
+       "upload_time": "2025-11-10T21:09:31.228747Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.1.14",
+     "files": [
+      {
+       "filename": "aisuite-0.1.14-py3-none-any.whl",
+       "upload_time": "2025-11-25T23:11:39.135798Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "aisuite-0.1.14.tar.gz",
+       "upload_time": "2025-11-25T23:11:40.228393Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.2.0",
+     "files": [
+      {
+       "filename": "aisuite-0.2.0-py3-none-any.whl",
+       "upload_time": "2026-09-18T23:31:46.028617Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "aisuite-0.2.0.tar.gz",
+       "upload_time": "2026-09-18T23:31:47.447957Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.1.0",
+     "2024-07-05"
+    ],
+    [
+     "0.1.1",
+     "2024-08-15"
+    ],
+    [
+     "0.1.2",
+     "2024-08-15"
+    ],
+    [
+     "0.1.3",
+     "2024-09-22"
+    ],
+    [
+     "0.1.4",
+     "2024-09-26"
+    ],
+    [
+     "0.1.5",
+     "2024-10-07"
+    ],
+    [
+     "0.1.6",
+     "2024-11-24"
+    ],
+    [
+     "0.1.7",
+     "2024-12-26"
+    ],
+    [
+     "0.1.8",
+     "2025-01-29"
+    ],
+    [
+     "0.1.9",
+     "2025-02-10"
+    ],
+    [
+     "0.1.10",
+     "2025-02-18"
+    ],
+    [
+     "0.1.11",
+     "2025-03-26"
+    ],
+    [
+     "0.1.12",
+     "2025-10-02"
+    ],
+    [
+     "0.1.13",
+     "2025-11-10"
+    ],
+    [
+     "0.1.14",
+     "2025-11-25"
+    ],
+    [
+     "0.2.0",
+     "2026-09-18"
+    ]
+   ]
+  },
+  "langchain-openai": {
+   "latest": "1.8.7",
+   "summary": "An integration package connecting OpenAI and LangChain",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/langchain-ai/langchain/releases?q=%22langchain-openai%22",
+    "Documentation": "https://reference.langchain.com/python/integrations/langchain_openai/",
+    "Homepage": "https://docs.langchain.com/oss/python/integrations/providers/openai",
+    "Issues": "https://github.com/langchain-ai/langchain/issues",
+    "Reddit": "https://www.reddit.com/r/LangChain/",
+    "Repository": "https://github.com/langchain-ai/langchain",
+    "Slack": "https://www.langchain.com/join-community",
+    "Twitter": "https://x.com/langchain_oss"
+   },
+   "requires_python": "<4.0.0,>=3.11.0",
+   "n_releases": 161,
+   "first_upload": "2024-01-05T23:12:33.907998Z",
+   "yanked_versions": [
+    "0.0.1",
+    "0.1.0",
+    "0.1.21"
+   ],
+   "recent": [
+    {
+     "version": "1.8.6",
+     "files": [
+      {
+       "filename": "langchain_openai-1.8.6-py3-none-any.whl",
+       "upload_time": "2026-12-03T16:59:19.053894Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_openai-1.8.6.tar.gz",
+       "upload_time": "2026-12-03T16:59:20.834441Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.8.7",
+     "files": [
+      {
+       "filename": "langchain_openai-1.8.7-py3-none-any.whl",
+       "upload_time": "2026-12-04T21:18:30.814008Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_openai-1.8.7.tar.gz",
+       "upload_time": "2026-12-04T21:18:32.043500Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.6.1",
+     "2026-09-08"
+    ],
+    [
+     "1.6.2",
+     "2026-09-09"
+    ],
+    [
+     "1.6.3",
+     "2026-09-21"
+    ],
+    [
+     "1.6.4",
+     "2026-09-22"
+    ],
+    [
+     "1.6.5",
+     "2026-09-23"
+    ],
+    [
+     "1.6.6",
+     "2026-09-24"
+    ],
+    [
+     "1.6.7",
+     "2026-09-30"
+    ],
+    [
+     "1.7.0",
+     "2026-10-08"
+    ],
+    [
+     "1.7.1",
+     "2026-10-12"
+    ],
+    [
+     "1.7.2",
+     "2026-10-14"
+    ],
+    [
+     "1.7.3",
+     "2026-10-26"
+    ],
+    [
+     "1.7.4",
+     "2026-11-04"
+    ],
+    [
+     "1.8.0",
+     "2026-11-13"
+    ],
+    [
+     "1.8.1",
+     "2026-11-17"
+    ],
+    [
+     "1.8.2",
+     "2026-11-18"
+    ],
+    [
+     "1.8.3",
+     "2026-11-19"
+    ],
+    [
+     "1.8.4",
+     "2026-11-19"
+    ],
+    [
+     "1.8.5",
+     "2026-11-19"
+    ],
+    [
+     "1.8.6",
+     "2026-12-03"
+    ],
+    [
+     "1.8.7",
+     "2026-12-04"
+    ]
+   ]
+  },
+  "langchain-anthropic": {
+   "latest": "1.9.0",
+   "summary": "Integration package connecting Claude (Anthropic) APIs and LangChain",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/langchain-ai/langchain/releases?q=%22langchain-anthropic%22",
+    "Documentation": "https://reference.langchain.com/python/integrations/langchain_anthropic/",
+    "Homepage": "https://docs.langchain.com/oss/python/integrations/providers/anthropic",
+    "Issues": "https://github.com/langchain-ai/langchain/issues",
+    "Reddit": "https://www.reddit.com/r/LangChain/",
+    "Repository": "https://github.com/langchain-ai/langchain",
+    "Slack": "https://www.langchain.com/join-community",
+    "Twitter": "https://x.com/langchain_oss"
+   },
+   "requires_python": "<4.0.0,>=3.11.0",
+   "n_releases": 112,
+   "first_upload": "2023-12-20T17:45:39.549198Z",
+   "yanked_versions": [
+    "0.2.2",
+    "0.3.2"
+   ],
+   "recent": [
+    {
+     "version": "1.8.0",
+     "files": [
+      {
+       "filename": "langchain_anthropic-1.8.0-py3-none-any.whl",
+       "upload_time": "2026-12-03T17:02:00.280861Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_anthropic-1.8.0.tar.gz",
+       "upload_time": "2026-12-03T17:02:01.556374Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.9.0",
+     "files": [
+      {
+       "filename": "langchain_anthropic-1.9.0-py3-none-any.whl",
+       "upload_time": "2026-12-04T21:15:03.109449Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_anthropic-1.9.0.tar.gz",
+       "upload_time": "2026-12-04T21:15:04.303318Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.5.5",
+     "2026-08-11"
+    ],
+    [
+     "1.5.6",
+     "2026-08-13"
+    ],
+    [
+     "1.6.0",
+     "2026-08-19"
+    ],
+    [
+     "1.6.1",
+     "2026-08-20"
+    ],
+    [
+     "1.7.0",
+     "2026-08-27"
+    ],
+    [
+     "1.7.1",
+     "2026-09-03"
+    ],
+    [
+     "1.7.2",
+     "2026-09-10"
+    ],
+    [
+     "1.7.3",
+     "2026-09-22"
+    ],
+    [
+     "1.7.4",
+     "2026-09-23"
+    ],
+    [
+     "1.7.5",
+     "2026-09-29"
+    ],
+    [
+     "1.7.6",
+     "2026-10-12"
+    ],
+    [
+     "1.7.7",
+     "2026-10-27"
+    ],
+    [
+     "1.7.8",
+     "2026-11-02"
+    ],
+    [
+     "1.7.9",
+     "2026-11-02"
+    ],
+    [
+     "1.7.10",
+     "2026-11-04"
+    ],
+    [
+     "1.7.11",
+     "2026-11-18"
+    ],
+    [
+     "1.7.12",
+     "2026-11-19"
+    ],
+    [
+     "1.7.13",
+     "2026-11-25"
+    ],
+    [
+     "1.8.0",
+     "2026-12-03"
+    ],
+    [
+     "1.9.0",
+     "2026-12-04"
+    ]
+   ]
+  },
+  "langchain-google-genai": {
+   "latest": "4.5.4",
+   "summary": "An integration package connecting Google's genai package and LangChain",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Changelog": "https://github.com/langchain-ai/langchain-google/releases?q=%22genai%22",
+    "Documentation": "https://reference.langchain.com/python/integrations/langchain_google_genai/",
+    "Homepage": "https://docs.langchain.com/oss/python/integrations/providers/google",
+    "Reddit": "https://www.reddit.com/r/LangChain/",
+    "Slack": "https://www.langchain.com/join-community",
+    "Source": "https://github.com/langchain-ai/langchain-google/tree/master/libs/genai",
+    "Twitter": "https://x.com/LangChainAI"
+   },
+   "requires_python": "<4.0.0,>=3.11.0",
+   "n_releases": 86,
+   "first_upload": "2023-12-13T16:03:32.217311Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "4.5.3",
+     "files": [
+      {
+       "filename": "langchain_google_genai-4.5.3-py3-none-any.whl",
+       "upload_time": "2026-11-25T21:58:59.333610Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_google_genai-4.5.3.tar.gz",
+       "upload_time": "2026-11-25T21:59:00.289591Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "4.5.4",
+     "files": [
+      {
+       "filename": "langchain_google_genai-4.5.4-py3-none-any.whl",
+       "upload_time": "2026-12-01T21:26:22.219300Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_google_genai-4.5.4.tar.gz",
+       "upload_time": "2026-12-01T21:26:23.576222Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "4.2.5",
+     "2026-06-10"
+    ],
+    [
+     "4.2.6",
+     "2026-06-26"
+    ],
+    [
+     "4.2.7",
+     "2026-07-06"
+    ],
+    [
+     "4.3.0",
+     "2026-07-21"
+    ],
+    [
+     "4.3.1",
+     "2026-07-21"
+    ],
+    [
+     "4.3.2",
+     "2026-07-27"
+    ],
+    [
+     "4.3.3",
+     "2026-08-10"
+    ],
+    [
+     "4.3.4",
+     "2026-08-14"
+    ],
+    [
+     "4.3.5",
+     "2026-08-20"
+    ],
+    [
+     "4.3.6",
+     "2026-08-26"
+    ],
+    [
+     "4.3.7",
+     "2026-08-27"
+    ],
+    [
+     "4.4.0",
+     "2026-09-01"
+    ],
+    [
+     "4.4.1",
+     "2026-10-10"
+    ],
+    [
+     "4.4.2",
+     "2026-10-13"
+    ],
+    [
+     "4.4.3",
+     "2026-11-04"
+    ],
+    [
+     "4.5.0",
+     "2026-11-11"
+    ],
+    [
+     "4.5.1",
+     "2026-11-18"
+    ],
+    [
+     "4.5.2",
+     "2026-11-19"
+    ],
+    [
+     "4.5.3",
+     "2026-11-25"
+    ],
+    [
+     "4.5.4",
+     "2026-12-01"
+    ]
+   ]
+  },
+  "langchain-aws": {
+   "latest": "1.10.0",
+   "summary": "An integration package connecting AWS and LangChain",
+   "author": null,
+   "author_email": null,
+   "home": null,
+   "project_urls": {
+    "Repository": "https://github.com/langchain-ai/langchain-aws",
+    "Source Code": "https://github.com/langchain-ai/langchain-aws/tree/main/libs/aws"
+   },
+   "requires_python": ">=3.11",
+   "n_releases": 101,
+   "first_upload": "2024-04-05T16:53:33.299664Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "1.9.3",
+     "files": [
+      {
+       "filename": "langchain_aws-1.9.3-py3-none-any.whl",
+       "upload_time": "2026-11-10T23:08:19.692916Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_aws-1.9.3.tar.gz",
+       "upload_time": "2026-11-10T23:08:21.243014Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "1.10.0",
+     "files": [
+      {
+       "filename": "langchain_aws-1.10.0-py3-none-any.whl",
+       "upload_time": "2026-11-20T02:24:52.966486Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "langchain_aws-1.10.0.tar.gz",
+       "upload_time": "2026-11-20T02:24:54.352851Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "1.6.3",
+     "2026-07-22"
+    ],
+    [
+     "1.6.4",
+     "2026-07-28"
+    ],
+    [
+     "1.7.0",
+     "2026-08-05"
+    ],
+    [
+     "1.7.1",
+     "2026-08-14"
+    ],
+    [
+     "1.7.2",
+     "2026-08-18"
+    ],
+    [
+     "1.7.3",
+     "2026-08-20"
+    ],
+    [
+     "1.7.4",
+     "2026-08-26"
+    ],
+    [
+     "1.7.5",
+     "2026-09-02"
+    ],
+    [
+     "1.7.6",
+     "2026-09-11"
+    ],
+    [
+     "1.7.7",
+     "2026-09-16"
+    ],
+    [
+     "1.7.8",
+     "2026-09-16"
+    ],
+    [
+     "1.7.9",
+     "2026-09-22"
+    ],
+    [
+     "1.8.0",
+     "2026-09-30"
+    ],
+    [
+     "1.8.1",
+     "2026-10-06"
+    ],
+    [
+     "1.8.2",
+     "2026-10-12"
+    ],
+    [
+     "1.9.0",
+     "2026-10-15"
+    ],
+    [
+     "1.9.1",
+     "2026-10-26"
+    ],
+    [
+     "1.9.2",
+     "2026-11-06"
+    ],
+    [
+     "1.9.3",
+     "2026-11-10"
+    ],
+    [
+     "1.10.0",
+     "2026-11-20"
+    ]
+   ]
+  },
+  "llama-index-llms-openai": {
+   "latest": "0.9.1",
+   "summary": "llama-index llms openai integration",
+   "author": "llama-index",
+   "author_email": null,
+   "home": null,
+   "project_urls": null,
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 155,
+   "first_upload": "2024-02-02T22:27:19.786893Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.9.0",
+     "files": [
+      {
+       "filename": "llama_index_llms_openai-0.9.0-py3-none-any.whl",
+       "upload_time": "2026-11-14T02:18:38.296203Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_openai-0.9.0.tar.gz",
+       "upload_time": "2026-11-14T02:18:39.268529Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.9.1",
+     "files": [
+      {
+       "filename": "llama_index_llms_openai-0.9.1-py3-none-any.whl",
+       "upload_time": "2026-12-02T20:08:29.207966Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_openai-0.9.1.tar.gz",
+       "upload_time": "2026-12-02T20:08:29.962113Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.6.25",
+     "2026-03-03"
+    ],
+    [
+     "0.6.26",
+     "2026-03-05"
+    ],
+    [
+     "0.7.0",
+     "2026-03-12"
+    ],
+    [
+     "0.7.1",
+     "2026-03-13"
+    ],
+    [
+     "0.7.2",
+     "2026-03-13"
+    ],
+    [
+     "0.7.3",
+     "2026-03-20"
+    ],
+    [
+     "0.7.4",
+     "2026-03-27"
+    ],
+    [
+     "0.7.5",
+     "2026-03-30"
+    ],
+    [
+     "0.7.6",
+     "2026-04-27"
+    ],
+    [
+     "0.7.7",
+     "2026-04-28"
+    ],
+    [
+     "0.7.8",
+     "2026-05-08"
+    ],
+    [
+     "0.7.9",
+     "2026-05-29"
+    ],
+    [
+     "0.7.10",
+     "2026-07-21"
+    ],
+    [
+     "0.8.0",
+     "2026-08-31"
+    ],
+    [
+     "0.8.1",
+     "2026-09-03"
+    ],
+    [
+     "0.8.2",
+     "2026-09-25"
+    ],
+    [
+     "0.8.3",
+     "2026-10-12"
+    ],
+    [
+     "0.8.4",
+     "2026-11-11"
+    ],
+    [
+     "0.9.0",
+     "2026-11-14"
+    ],
+    [
+     "0.9.1",
+     "2026-12-02"
+    ]
+   ]
+  },
+  "llama-index-llms-anthropic": {
+   "latest": "0.13.1",
+   "summary": "llama-index llms anthropic integration",
+   "author": null,
+   "author_email": "Your Name <you@example.com>",
+   "home": null,
+   "project_urls": null,
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 104,
+   "first_upload": "2024-02-03T04:54:51.259922Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.13.0",
+     "files": [
+      {
+       "filename": "llama_index_llms_anthropic-0.13.0-py3-none-any.whl",
+       "upload_time": "2026-11-14T02:11:07.679562Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_anthropic-0.13.0.tar.gz",
+       "upload_time": "2026-11-14T02:11:08.903832Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.13.1",
+     "files": [
+      {
+       "filename": "llama_index_llms_anthropic-0.13.1-py3-none-any.whl",
+       "upload_time": "2026-11-30T22:46:44.421302Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_anthropic-0.13.1.tar.gz",
+       "upload_time": "2026-11-30T22:46:45.543177Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.10.9",
+     "2026-02-17"
+    ],
+    [
+     "0.10.10",
+     "2026-02-23"
+    ],
+    [
+     "0.10.11",
+     "2026-03-09"
+    ],
+    [
+     "0.11.0",
+     "2026-03-12"
+    ],
+    [
+     "0.11.1",
+     "2026-03-16"
+    ],
+    [
+     "0.11.2",
+     "2026-03-28"
+    ],
+    [
+     "0.11.3",
+     "2026-04-21"
+    ],
+    [
+     "0.11.4",
+     "2026-05-04"
+    ],
+    [
+     "0.11.5",
+     "2026-05-28"
+    ],
+    [
+     "0.11.6",
+     "2026-06-10"
+    ],
+    [
+     "0.11.7",
+     "2026-06-30"
+    ],
+    [
+     "0.11.8",
+     "2026-07-01"
+    ],
+    [
+     "0.11.9",
+     "2026-07-24"
+    ],
+    [
+     "0.11.10",
+     "2026-08-04"
+    ],
+    [
+     "0.12.0",
+     "2026-08-31"
+    ],
+    [
+     "0.12.1",
+     "2026-09-25"
+    ],
+    [
+     "0.12.2",
+     "2026-09-29"
+    ],
+    [
+     "0.12.3",
+     "2026-10-12"
+    ],
+    [
+     "0.13.0",
+     "2026-11-14"
+    ],
+    [
+     "0.13.1",
+     "2026-11-30"
+    ]
+   ]
+  },
+  "llama-index-llms-bedrock-converse": {
+   "latest": "0.16.0",
+   "summary": "llama-index llms bedrock converse integration",
+   "author": null,
+   "author_email": "Your Name <you@example.com>",
+   "home": null,
+   "project_urls": null,
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 112,
+   "first_upload": "2024-06-17T16:31:44.173229Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.15.5",
+     "files": [
+      {
+       "filename": "llama_index_llms_bedrock_converse-0.15.5-py3-none-any.whl",
+       "upload_time": "2026-10-14T14:54:16.309087Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_bedrock_converse-0.15.5.tar.gz",
+       "upload_time": "2026-10-14T14:54:17.371385Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.16.0",
+     "files": [
+      {
+       "filename": "llama_index_llms_bedrock_converse-0.16.0-py3-none-any.whl",
+       "upload_time": "2026-11-14T02:11:33.100274Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_bedrock_converse-0.16.0.tar.gz",
+       "upload_time": "2026-11-14T02:11:34.267835Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.14.6",
+     "2026-04-16"
+    ],
+    [
+     "0.14.7",
+     "2026-04-21"
+    ],
+    [
+     "0.14.8",
+     "2026-04-21"
+    ],
+    [
+     "0.14.9",
+     "2026-04-21"
+    ],
+    [
+     "0.14.10",
+     "2026-05-08"
+    ],
+    [
+     "0.14.11",
+     "2026-05-15"
+    ],
+    [
+     "0.14.12",
+     "2026-05-28"
+    ],
+    [
+     "0.14.13",
+     "2026-05-28"
+    ],
+    [
+     "0.14.14",
+     "2026-06-17"
+    ],
+    [
+     "0.14.15",
+     "2026-06-30"
+    ],
+    [
+     "0.14.16",
+     "2026-07-01"
+    ],
+    [
+     "0.14.17",
+     "2026-07-24"
+    ],
+    [
+     "0.14.18",
+     "2026-08-04"
+    ],
+    [
+     "0.15.0",
+     "2026-08-31"
+    ],
+    [
+     "0.15.1",
+     "2026-09-25"
+    ],
+    [
+     "0.15.2",
+     "2026-09-25"
+    ],
+    [
+     "0.15.3",
+     "2026-09-29"
+    ],
+    [
+     "0.15.4",
+     "2026-10-12"
+    ],
+    [
+     "0.15.5",
+     "2026-10-14"
+    ],
+    [
+     "0.16.0",
+     "2026-11-14"
+    ]
+   ]
+  },
+  "llama-index-llms-google-genai": {
+   "latest": "0.12.1",
+   "summary": "llama-index llms google genai integration",
+   "author": null,
+   "author_email": "Your Name <you@example.com>",
+   "home": null,
+   "project_urls": null,
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 58,
+   "first_upload": "2025-03-08T05:19:29.191598Z",
+   "yanked_versions": [],
+   "recent": [
+    {
+     "version": "0.12.0",
+     "files": [
+      {
+       "filename": "llama_index_llms_google_genai-0.12.0-py3-none-any.whl",
+       "upload_time": "2026-11-14T02:12:39.639369Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_google_genai-0.12.0.tar.gz",
+       "upload_time": "2026-11-14T02:12:40.585626Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.12.1",
+     "files": [
+      {
+       "filename": "llama_index_llms_google_genai-0.12.1-py3-none-any.whl",
+       "upload_time": "2026-12-01T01:52:01.630770Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index_llms_google_genai-0.12.1.tar.gz",
+       "upload_time": "2026-12-01T01:52:02.633075Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.8.2",
+     "2025-12-16"
+    ],
+    [
+     "0.8.3",
+     "2025-12-26"
+    ],
+    [
+     "0.8.4",
+     "2026-01-22"
+    ],
+    [
+     "0.8.5",
+     "2026-01-30"
+    ],
+    [
+     "0.8.6",
+     "2026-02-03"
+    ],
+    [
+     "0.8.7",
+     "2026-02-06"
+    ],
+    [
+     "0.9.0",
+     "2026-03-18"
+    ],
+    [
+     "0.9.1",
+     "2026-03-25"
+    ],
+    [
+     "0.9.2",
+     "2026-04-28"
+    ],
+    [
+     "0.9.3",
+     "2026-05-13"
+    ],
+    [
+     "0.9.4",
+     "2026-05-14"
+    ],
+    [
+     "0.9.5",
+     "2026-05-19"
+    ],
+    [
+     "0.9.6",
+     "2026-07-08"
+    ],
+    [
+     "0.10.0",
+     "2026-08-18"
+    ],
+    [
+     "0.11.0",
+     "2026-08-31"
+    ],
+    [
+     "0.11.1",
+     "2026-09-03"
+    ],
+    [
+     "0.11.2",
+     "2026-09-11"
+    ],
+    [
+     "0.11.3",
+     "2026-10-14"
+    ],
+    [
+     "0.12.0",
+     "2026-11-14"
+    ],
+    [
+     "0.12.1",
+     "2026-12-01"
+    ]
+   ]
+  },
+  "llama-index": {
+   "latest": "0.14.26",
+   "summary": "Interface between LLMs and your data",
+   "author": null,
+   "author_email": "Jerry Liu <jerry@llamaindex.ai>",
+   "home": null,
+   "project_urls": {
+    "Documentation": "https://docs.llamaindex.ai/en/stable/",
+    "Homepage": "https://llamaindex.ai",
+    "Repository": "https://github.com/run-llama/llama_index"
+   },
+   "requires_python": "<4.0,>=3.11",
+   "n_releases": 506,
+   "first_upload": "2023-02-16T08:29:13.653135Z",
+   "yanked_versions": [
+    "0.4.4",
+    "0.4.4.post1"
+   ],
+   "recent": [
+    {
+     "version": "0.14.25",
+     "files": [
+      {
+       "filename": "llama_index-0.14.25-py3-none-any.whl",
+       "upload_time": "2026-09-21T16:22:20.056831Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index-0.14.25.tar.gz",
+       "upload_time": "2026-09-21T16:22:21.028467Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    },
+    {
+     "version": "0.14.26",
+     "files": [
+      {
+       "filename": "llama_index-0.14.26-py3-none-any.whl",
+       "upload_time": "2026-11-13T22:38:11.236664Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      },
+      {
+       "filename": "llama_index-0.14.26.tar.gz",
+       "upload_time": "2026-11-13T22:38:12.222364Z",
+       "yanked": false,
+       "provenance": false,
+       "http": 404
+      }
+     ]
+    }
+   ],
+   "release_dates_last20": [
+    [
+     "0.14.5",
+     "2025-10-15"
+    ],
+    [
+     "0.14.6",
+     "2025-10-26"
+    ],
+    [
+     "0.14.7",
+     "2025-10-30"
+    ],
+    [
+     "0.14.8",
+     "2025-11-10"
+    ],
+    [
+     "0.14.9",
+     "2025-12-02"
+    ],
+    [
+     "0.14.10",
+     "2025-12-04"
+    ],
+    [
+     "0.14.12",
+     "2025-12-30"
+    ],
+    [
+     "0.14.13",
+     "2026-01-21"
+    ],
+    [
+     "0.14.14",
+     "2026-02-10"
+    ],
+    [
+     "0.14.15",
+     "2026-02-18"
+    ],
+    [
+     "0.14.16",
+     "2026-03-10"
+    ],
+    [
+     "0.14.18",
+     "2026-03-16"
+    ],
+    [
+     "0.14.19",
+     "2026-03-25"
+    ],
+    [
+     "0.14.20",
+     "2026-04-03"
+    ],
+    [
+     "0.14.21",
+     "2026-04-21"
+    ],
+    [
+     "0.14.22",
+     "2026-05-14"
+    ],
+    [
+     "0.14.23",
+     "2026-06-24"
+    ],
+    [
+     "0.14.24",
+     "2026-08-19"
+    ],
+    [
+     "0.14.25",
+     "2026-09-21"
+    ],
+    [
+     "0.14.26",
+     "2026-11-13"
+    ]
+   ]
+  }
+ }
+}

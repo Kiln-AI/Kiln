@@ -1,0 +1,605 @@
+{
+ "langchain (repo)": {
+  "total_first_parent_commits": 16951,
+  "last_6m": {
+   "commits": 682,
+   "contributors": 91,
+   "contributors_ge5_commits": 14,
+   "top1_share": 0.326,
+   "top3_share": 0.652,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "mason@langchain.dev",
+     222
+    ],
+    [
+     "chester.curme@gmail.com",
+     189
+    ],
+    [
+     "hunter lovell",
+     34
+    ],
+    [
+     "cbornet@hotmail.com",
+     32
+    ],
+    [
+     "nishitha m",
+     23
+    ]
+   ],
+   "ai_trailer_share": 0.026,
+   "commits_per_week": 26.1
+  },
+  "last_12m": {
+   "commits": 1558,
+   "contributors": 226,
+   "contributors_ge5_commits": 16,
+   "top1_share": 0.356,
+   "top3_share": 0.641,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "mason@langchain.dev",
+     555
+    ],
+    [
+     "chester.curme@gmail.com",
+     344
+    ],
+    [
+     "cbornet@hotmail.com",
+     100
+    ],
+    [
+     "eyurtsev@gmail.com",
+     50
+    ],
+    [
+     "sydney runkle",
+     47
+    ]
+   ],
+   "ai_trailer_share": 0.021,
+   "commits_per_week": 29.9
+  }
+ },
+ "langchain (core+openai+anthropic)": {
+  "total_first_parent_commits": 2955,
+  "last_6m": {
+   "commits": 368,
+   "contributors": 52,
+   "contributors_ge5_commits": 13,
+   "top1_share": 0.334,
+   "top3_share": 0.666,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "chester.curme@gmail.com",
+     123
+    ],
+    [
+     "mason@langchain.dev",
+     99
+    ],
+    [
+     "hunter lovell",
+     23
+    ],
+    [
+     "cbornet@hotmail.com",
+     14
+    ],
+    [
+     "win10790@gmail.com",
+     10
+    ]
+   ],
+   "ai_trailer_share": 0.016,
+   "commits_per_week": 14.1
+  },
+  "last_12m": {
+   "commits": 757,
+   "contributors": 133,
+   "contributors_ge5_commits": 16,
+   "top1_share": 0.3,
+   "top3_share": 0.638,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "mason@langchain.dev",
+     227
+    ],
+    [
+     "chester.curme@gmail.com",
+     222
+    ],
+    [
+     "cbornet@hotmail.com",
+     34
+    ],
+    [
+     "hunter lovell",
+     26
+    ],
+    [
+     "eyurtsev@gmail.com",
+     23
+    ]
+   ],
+   "ai_trailer_share": 0.016,
+   "commits_per_week": 14.5
+  }
+ },
+ "llama_index (repo)": {
+  "total_first_parent_commits": 8031,
+  "last_6m": {
+   "commits": 162,
+   "contributors": 82,
+   "contributors_ge5_commits": 3,
+   "top1_share": 0.173,
+   "top3_share": 0.34,
+   "bus_factor_50pct": 11,
+   "top5": [
+    [
+     "kevin meyer",
+     28
+    ],
+    [
+     "logan.markewich@live.com",
+     18
+    ],
+    [
+     "matt",
+     9
+    ],
+    [
+     "shivam lalakiya",
+     4
+    ],
+    [
+     "\u51af\u57fa\u9b41",
+     4
+    ]
+   ],
+   "ai_trailer_share": 0.105,
+   "commits_per_week": 6.2
+  },
+  "last_12m": {
+   "commits": 583,
+   "contributors": 271,
+   "contributors_ge5_commits": 17,
+   "top1_share": 0.11,
+   "top3_share": 0.197,
+   "bus_factor_50pct": 34,
+   "top5": [
+    [
+     "logan.markewich@live.com",
+     64
+    ],
+    [
+     "kevin meyer",
+     28
+    ],
+    [
+     "clelia (astra) bertelli",
+     23
+    ],
+    [
+     "gautam v datla",
+     17
+    ],
+    [
+     "matt",
+     16
+    ]
+   ],
+   "ai_trailer_share": 0.048,
+   "commits_per_week": 11.2
+  }
+ },
+ "llama_index (llms core+4 providers)": {
+  "total_first_parent_commits": 540,
+  "last_6m": {
+   "commits": 35,
+   "contributors": 16,
+   "contributors_ge5_commits": 1,
+   "top1_share": 0.257,
+   "top3_share": 0.457,
+   "bus_factor_50pct": 4,
+   "top5": [
+    [
+     "matt",
+     9
+    ],
+    [
+     "logan.markewich@live.com",
+     4
+    ],
+    [
+     "kevin meyer",
+     3
+    ],
+    [
+     "joshuakilts",
+     3
+    ],
+    [
+     "macd@google.com",
+     3
+    ]
+   ],
+   "ai_trailer_share": 0.0,
+   "commits_per_week": 1.3
+  },
+  "last_12m": {
+   "commits": 137,
+   "contributors": 67,
+   "contributors_ge5_commits": 6,
+   "top1_share": 0.131,
+   "top3_share": 0.307,
+   "bus_factor_50pct": 9,
+   "top5": [
+    [
+     "logan.markewich@live.com",
+     18
+    ],
+    [
+     "matt",
+     15
+    ],
+    [
+     "joshuakilts",
+     9
+    ],
+    [
+     "macd@google.com",
+     6
+    ],
+    [
+     "clelia (astra) bertelli",
+     6
+    ]
+   ],
+   "ai_trailer_share": 0.036,
+   "commits_per_week": 2.6
+  }
+ },
+ "strands (repo: py+ts+rust)": {
+  "total_first_parent_commits": 2429,
+  "last_6m": {
+   "commits": 1465,
+   "contributors": 205,
+   "contributors_ge5_commits": 31,
+   "top1_share": 0.107,
+   "top3_share": 0.278,
+   "bus_factor_50pct": 8,
+   "top5": [
+    [
+     "strands-agents+strandly@amazon.com",
+     157
+    ],
+    [
+     "jsegev01@gmail.com",
+     146
+    ],
+    [
+     "liz",
+     105
+    ],
+    [
+     "pgrayy@amazon.com",
+     97
+    ],
+    [
+     "opieter@amazon.com",
+     83
+    ]
+   ],
+   "ai_trailer_share": 0.035,
+   "commits_per_week": 56.0
+  },
+  "last_12m": {
+   "commits": 1778,
+   "contributors": 262,
+   "contributors_ge5_commits": 39,
+   "top1_share": 0.088,
+   "top3_share": 0.24,
+   "bus_factor_50pct": 8,
+   "top5": [
+    [
+     "strands-agents+strandly@amazon.com",
+     157
+    ],
+    [
+     "jsegev01@gmail.com",
+     150
+    ],
+    [
+     "pgrayy@amazon.com",
+     119
+    ],
+    [
+     "liz",
+     117
+    ],
+    [
+     "mackenzie zastrow",
+     101
+    ]
+   ],
+   "ai_trailer_share": 0.033,
+   "commits_per_week": 34.1
+  }
+ },
+ "strands (strands-py)": {
+  "total_first_parent_commits": 678,
+  "last_6m": {
+   "commits": 630,
+   "contributors": 107,
+   "contributors_ge5_commits": 19,
+   "top1_share": 0.163,
+   "top3_share": 0.348,
+   "bus_factor_50pct": 6,
+   "top5": [
+    [
+     "strands-agents+strandly@amazon.com",
+     103
+    ],
+    [
+     "pgrayy@amazon.com",
+     67
+    ],
+    [
+     "liz",
+     49
+    ],
+    [
+     "opieter@amazon.com",
+     49
+    ],
+    [
+     "mehtarac@amazon.com",
+     41
+    ]
+   ],
+   "ai_trailer_share": 0.033,
+   "commits_per_week": 24.1
+  },
+  "last_12m": {
+   "commits": 651,
+   "contributors": 110,
+   "contributors_ge5_commits": 19,
+   "top1_share": 0.158,
+   "top3_share": 0.338,
+   "bus_factor_50pct": 6,
+   "top5": [
+    [
+     "strands-agents+strandly@amazon.com",
+     103
+    ],
+    [
+     "pgrayy@amazon.com",
+     67
+    ],
+    [
+     "liz",
+     50
+    ],
+    [
+     "opieter@amazon.com",
+     50
+    ],
+    [
+     "mehtarac@amazon.com",
+     41
+    ]
+   ],
+   "ai_trailer_share": 0.032,
+   "commits_per_week": 12.5
+  }
+ },
+ "instructor": {
+  "total_first_parent_commits": 1519,
+  "last_6m": {
+   "commits": 131,
+   "contributors": 5,
+   "contributors_ge5_commits": 2,
+   "top1_share": 0.924,
+   "top3_share": 0.985,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "jason liu",
+     121
+    ],
+    [
+     "x07514475479@gmail.com",
+     7
+    ],
+    [
+     "fei76161@gmail.com",
+     1
+    ],
+    [
+     "shuaiyafei@foxmail.com",
+     1
+    ],
+    [
+     "jason@jxnl.co",
+     1
+    ]
+   ],
+   "ai_trailer_share": 0.008,
+   "commits_per_week": 5.0
+  },
+  "last_12m": {
+   "commits": 197,
+   "contributors": 23,
+   "contributors_ge5_commits": 3,
+   "top1_share": 0.741,
+   "top3_share": 0.853,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "jason liu",
+     146
+    ],
+    [
+     "jason@jxnl.co",
+     15
+    ],
+    [
+     "x07514475479@gmail.com",
+     7
+    ],
+    [
+     "mohd waqar azim",
+     4
+    ],
+    [
+     "thomas dybdahl ahle",
+     4
+    ]
+   ],
+   "ai_trailer_share": 0.122,
+   "commits_per_week": 3.8
+  }
+ },
+ "ai-python": {
+  "total_first_parent_commits": 322,
+  "last_6m": {
+   "commits": 165,
+   "contributors": 9,
+   "contributors_ge5_commits": 2,
+   "top1_share": 0.491,
+   "top3_share": 0.952,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "contactbuzin@gmail.com",
+     81
+    ],
+    [
+     "sully@msully.net",
+     73
+    ],
+    [
+     "jay gupta",
+     3
+    ],
+    [
+     "yury@vercel.com",
+     3
+    ],
+    [
+     "whoalin414@gmail.com",
+     1
+    ]
+   ],
+   "ai_trailer_share": 0.006,
+   "commits_per_week": 6.3
+  },
+  "last_12m": {
+   "commits": 322,
+   "contributors": 10,
+   "contributors_ge5_commits": 3,
+   "top1_share": 0.481,
+   "top3_share": 0.963,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "contactbuzin@gmail.com",
+     155
+    ],
+    [
+     "sully@msully.net",
+     143
+    ],
+    [
+     "elvis@vercel.com",
+     12
+    ],
+    [
+     "yury@vercel.com",
+     4
+    ],
+    [
+     "jay gupta",
+     3
+    ]
+   ],
+   "ai_trailer_share": 0.003,
+   "commits_per_week": 6.2
+  }
+ },
+ "aisuite": {
+  "total_first_parent_commits": 189,
+  "last_6m": {
+   "commits": 76,
+   "contributors": 5,
+   "contributors_ge5_commits": 2,
+   "top1_share": 0.895,
+   "top3_share": 0.974,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "rohit.prasad15@gmail.com",
+     68
+    ],
+    [
+     "dr.drp8226@gmail.com",
+     5
+    ],
+    [
+     "rabbitdy0101@lemong.ai",
+     1
+    ],
+    [
+     "umutonuryasar@gmail.com",
+     1
+    ],
+    [
+     "rakesh utekar",
+     1
+    ]
+   ],
+   "ai_trailer_share": 0.0,
+   "commits_per_week": 2.9
+  },
+  "last_12m": {
+   "commits": 78,
+   "contributors": 5,
+   "contributors_ge5_commits": 2,
+   "top1_share": 0.897,
+   "top3_share": 0.974,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "rohit.prasad15@gmail.com",
+     70
+    ],
+    [
+     "dr.drp8226@gmail.com",
+     5
+    ],
+    [
+     "rabbitdy0101@lemong.ai",
+     1
+    ],
+    [
+     "umutonuryasar@gmail.com",
+     1
+    ],
+    [
+     "rakesh utekar",
+     1
+    ]
+   ],
+   "ai_trailer_share": 0.0,
+   "commits_per_week": 1.5
+  }
+ }
+}

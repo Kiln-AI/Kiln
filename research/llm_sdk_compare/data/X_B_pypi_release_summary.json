@@ -1,0 +1,516 @@
+{
+ "langchain-core": {
+  "latest": "1.9.2",
+  "latest_time": "2026-12-07 02:05:16.701502+00:00",
+  "stable_releases_12m": 92,
+  "stable_releases_6m": 46,
+  "prereleases_12m": 5,
+  "median_days_between_releases_12m": 3.04,
+  "hotfix_shaped_followups_lt48h_12m": 28,
+  "share_releases_followed_by_hotfix_lt48h": 0.308,
+  "yanked_all_time": [
+   [
+    "0.1.5",
+    "breaking changes"
+   ],
+   [
+    "0.2.16",
+    "Outdated ToolMessage interface. Replaced ToolMessage.raw_output with ToolMessage.artifact."
+   ],
+   [
+    "0.2.31",
+    "Regression. Broke imports of `from langchain_core.tools import ToolsRenderer,  RetrieverInput`."
+   ],
+   [
+    "0.3.42",
+    "Backwards-incompatible change in structured output tracing"
+   ]
+  ],
+  "releases_per_month_12m": {
+   "2025-12": 9,
+   "2026-01": 4,
+   "2026-02": 9,
+   "2026-03": 7,
+   "2026-04": 12,
+   "2026-05": 4,
+   "2026-06": 8,
+   "2026-07": 5,
+   "2026-08": 5,
+   "2026-09": 5,
+   "2026-10": 11,
+   "2026-11": 10,
+   "2026-12": 3
+  },
+  "provenance_latest5": {
+   "1.8.4": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.5": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.9.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.9.1": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.9.2": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "langchain-openai": {
+  "latest": "1.8.7",
+  "latest_time": "2026-12-04 21:18:30.814008+00:00",
+  "stable_releases_12m": 53,
+  "stable_releases_6m": 34,
+  "prereleases_12m": 1,
+  "median_days_between_releases_12m": 3.25,
+  "hotfix_shaped_followups_lt48h_12m": 20,
+  "share_releases_followed_by_hotfix_lt48h": 0.385,
+  "yanked_all_time": [
+   [
+    "0.0.1",
+    "need new core release"
+   ],
+   [
+    "0.1.0",
+    "Contained a regression that prevented passing ToolMessage in the input to ChatOpenAI, fixed in 0.1.1"
+   ],
+   [
+    "0.1.21",
+    "Regression. AzureChatOpenAI json-mode broken. Fixed in 0.1.22."
+   ]
+  ],
+  "releases_per_month_12m": {
+   "2025-12": 6,
+   "2026-01": 1,
+   "2026-02": 3,
+   "2026-03": 2,
+   "2026-04": 6,
+   "2026-05": 1,
+   "2026-06": 4,
+   "2026-07": 4,
+   "2026-08": 6,
+   "2026-09": 7,
+   "2026-10": 4,
+   "2026-11": 7,
+   "2026-12": 2
+  },
+  "provenance_latest5": {
+   "1.8.3": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.4": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.5": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.6": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.7": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "langchain-anthropic": {
+  "latest": "1.9.0",
+  "latest_time": "2026-12-04 21:15:03.109449+00:00",
+  "stable_releases_12m": 40,
+  "stable_releases_6m": 29,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 6.8,
+  "hotfix_shaped_followups_lt48h_12m": 8,
+  "share_releases_followed_by_hotfix_lt48h": 0.205,
+  "yanked_all_time": [
+   [
+    "0.2.2",
+    "Cached input token counting incorrect, fixed in 0.2.3"
+   ],
+   [
+    "0.3.2",
+    "Specified undesirable value for tool_choice when setting parallel_tool_calls"
+   ]
+  ],
+  "releases_per_month_12m": {
+   "2025-12": 1,
+   "2026-01": 1,
+   "2026-02": 3,
+   "2026-03": 2,
+   "2026-04": 2,
+   "2026-05": 2,
+   "2026-06": 4,
+   "2026-07": 4,
+   "2026-08": 6,
+   "2026-09": 5,
+   "2026-10": 2,
+   "2026-11": 6,
+   "2026-12": 2
+  },
+  "provenance_latest5": {
+   "1.7.11": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.7.12": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.7.13": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.8.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.9.0": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "llama-index-core": {
+  "latest": "0.14.26",
+  "latest_time": "2026-11-13 22:37:36.634460+00:00",
+  "stable_releases_12m": 15,
+  "stable_releases_6m": 4,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 20.1,
+  "hotfix_shaped_followups_lt48h_12m": 0,
+  "share_releases_followed_by_hotfix_lt48h": 0.0,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 1,
+   "2026-01": 1,
+   "2026-02": 2,
+   "2026-03": 4,
+   "2026-04": 2,
+   "2026-05": 1,
+   "2026-06": 1,
+   "2026-08": 1,
+   "2026-09": 1,
+   "2026-11": 1
+  },
+  "provenance_latest5": {
+   "0.14.22": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.14.23": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.14.24": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.14.25": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.14.26": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "llama-index-llms-openai": {
+  "latest": "0.9.1",
+  "latest_time": "2026-12-02 20:08:29.207966+00:00",
+  "stable_releases_12m": 34,
+  "stable_releases_6m": 8,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 5.71,
+  "hotfix_shaped_followups_lt48h_12m": 10,
+  "share_releases_followed_by_hotfix_lt48h": 0.303,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 2,
+   "2026-01": 3,
+   "2026-02": 6,
+   "2026-03": 11,
+   "2026-04": 2,
+   "2026-05": 2,
+   "2026-07": 1,
+   "2026-08": 1,
+   "2026-09": 2,
+   "2026-10": 1,
+   "2026-11": 2,
+   "2026-12": 1
+  },
+  "provenance_latest5": {
+   "0.8.2": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.8.3": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.8.4": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.9.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.9.1": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "llama-index-llms-anthropic": {
+  "latest": "0.13.1",
+  "latest_time": "2026-11-30 22:46:44.421302+00:00",
+  "stable_releases_12m": 25,
+  "stable_releases_6m": 11,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 12.69,
+  "hotfix_shaped_followups_lt48h_12m": 1,
+  "share_releases_followed_by_hotfix_lt48h": 0.042,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 1,
+   "2026-01": 3,
+   "2026-02": 3,
+   "2026-03": 4,
+   "2026-04": 1,
+   "2026-05": 2,
+   "2026-06": 2,
+   "2026-07": 2,
+   "2026-08": 2,
+   "2026-09": 2,
+   "2026-10": 1,
+   "2026-11": 2
+  },
+  "provenance_latest5": {
+   "0.12.1": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.12.2": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.12.3": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.13.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.13.1": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "strands-agents": {
+  "latest": "1.69.0",
+  "latest_time": "2026-12-03 00:21:49.433794+00:00",
+  "stable_releases_12m": 57,
+  "stable_releases_6m": 33,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 6.88,
+  "hotfix_shaped_followups_lt48h_12m": 5,
+  "share_releases_followed_by_hotfix_lt48h": 0.089,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 1,
+   "2026-01": 4,
+   "2026-02": 4,
+   "2026-03": 6,
+   "2026-04": 5,
+   "2026-05": 3,
+   "2026-06": 4,
+   "2026-07": 6,
+   "2026-08": 4,
+   "2026-09": 5,
+   "2026-10": 9,
+   "2026-11": 5,
+   "2026-12": 1
+  },
+  "provenance_latest5": {
+   "1.65.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "strands-agents/harness-sdk",
+     "workflow": "release-python.yml"
+    }
+   },
+   "1.66.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "strands-agents/harness-sdk",
+     "workflow": "release-python.yml"
+    }
+   },
+   "1.67.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "strands-agents/harness-sdk",
+     "workflow": "release-python.yml"
+    }
+   },
+   "1.68.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "strands-agents/harness-sdk",
+     "workflow": "release-python.yml"
+    }
+   },
+   "1.69.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "strands-agents/harness-sdk",
+     "workflow": "release-python.yml"
+    }
+   }
+  }
+ },
+ "instructor": {
+  "latest": "1.18.0",
+  "latest_time": "2026-11-26 21:23:37.502557+00:00",
+  "stable_releases_12m": 12,
+  "stable_releases_6m": 5,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 12.65,
+  "hotfix_shaped_followups_lt48h_12m": 2,
+  "share_releases_followed_by_hotfix_lt48h": 0.182,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2026-01": 5,
+   "2026-04": 2,
+   "2026-06": 2,
+   "2026-08": 1,
+   "2026-09": 1,
+   "2026-11": 1
+  },
+  "provenance_latest5": {
+   "1.15.3": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.15.4": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.16.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.17.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "1.18.0": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "ai": {
+  "latest": "0.10.3",
+  "latest_time": "2026-12-03 18:14:26.437153+00:00",
+  "stable_releases_12m": 17,
+  "stable_releases_6m": 16,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 12.05,
+  "hotfix_shaped_followups_lt48h_12m": 3,
+  "share_releases_followed_by_hotfix_lt48h": 0.188,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2026-05": 1,
+   "2026-06": 1,
+   "2026-07": 3,
+   "2026-08": 2,
+   "2026-09": 5,
+   "2026-11": 3,
+   "2026-12": 2
+  },
+  "provenance_latest5": {
+   "0.9.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.10.0": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.10.1": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.10.2": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.10.3": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ },
+ "aisuite": {
+  "latest": "0.2.0",
+  "latest_time": "2026-09-18 23:31:46.028617+00:00",
+  "stable_releases_12m": 1,
+  "stable_releases_6m": 1,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": null,
+  "hotfix_shaped_followups_lt48h_12m": 0,
+  "share_releases_followed_by_hotfix_lt48h": 0.0,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2026-09": 1
+  },
+  "provenance_latest5": {
+   "0.1.11": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.1.12": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.1.13": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.1.14": {
+    "http": 404,
+    "publisher": null
+   },
+   "0.2.0": {
+    "http": 404,
+    "publisher": null
+   }
+  }
+ }
+}

@@ -1,0 +1,179 @@
+repo,month,first_parent_commits,distinct_human_authors,bot_commits,ai_trailer_commits
+langchain (repo),2024-12,313,146,0,0
+langchain (repo),2025-01,225,99,0,0
+langchain (repo),2025-02,217,100,0,0
+langchain (repo),2025-03,237,93,0,0
+langchain (repo),2025-04,231,81,0,0
+langchain (repo),2025-05,198,60,4,0
+langchain (repo),2025-06,167,56,0,0
+langchain (repo),2025-07,286,54,1,11
+langchain (repo),2025-08,163,64,1,7
+langchain (repo),2025-09,248,67,8,3
+langchain (repo),2025-10,347,31,3,0
+langchain (repo),2025-11,141,33,2,3
+langchain (repo),2025-12,199,41,2,2
+langchain (repo),2026-01,181,54,6,2
+langchain (repo),2026-02,195,37,47,1
+langchain (repo),2026-03,233,29,82,4
+langchain (repo),2026-04,201,25,77,3
+langchain (repo),2026-05,241,13,148,1
+langchain (repo),2026-06,278,13,130,2
+langchain (repo),2026-07,145,21,68,2
+langchain (repo),2026-08,193,38,46,3
+langchain (repo),2026-09,187,16,100,1
+langchain (repo),2026-10,228,18,160,1
+langchain (repo),2026-11,198,15,57,10
+langchain (repo),2026-12,44,9,13,0
+langchain (core+openai+anthropic),2024-12,53,13,0,0
+langchain (core+openai+anthropic),2025-01,49,13,0,0
+langchain (core+openai+anthropic),2025-02,57,19,0,0
+langchain (core+openai+anthropic),2025-03,74,15,0,0
+langchain (core+openai+anthropic),2025-04,86,17,0,0
+langchain (core+openai+anthropic),2025-05,55,13,0,0
+langchain (core+openai+anthropic),2025-06,68,15,0,0
+langchain (core+openai+anthropic),2025-07,69,22,1,5
+langchain (core+openai+anthropic),2025-08,44,14,0,1
+langchain (core+openai+anthropic),2025-09,80,26,0,1
+langchain (core+openai+anthropic),2025-10,124,18,0,0
+langchain (core+openai+anthropic),2025-11,68,22,0,2
+langchain (core+openai+anthropic),2025-12,111,25,0,2
+langchain (core+openai+anthropic),2026-01,62,36,2,2
+langchain (core+openai+anthropic),2026-02,96,24,10,1
+langchain (core+openai+anthropic),2026-03,68,17,16,1
+langchain (core+openai+anthropic),2026-04,77,14,16,0
+langchain (core+openai+anthropic),2026-05,49,4,23,0
+langchain (core+openai+anthropic),2026-06,88,7,18,0
+langchain (core+openai+anthropic),2026-07,48,13,12,1
+langchain (core+openai+anthropic),2026-08,92,21,4,2
+langchain (core+openai+anthropic),2026-09,58,9,13,0
+langchain (core+openai+anthropic),2026-10,67,12,27,1
+langchain (core+openai+anthropic),2026-11,78,12,9,2
+langchain (core+openai+anthropic),2026-12,26,8,2,0
+llama_index (repo),2024-12,143,68,0,0
+llama_index (repo),2025-01,126,69,1,0
+llama_index (repo),2025-02,141,74,0,0
+llama_index (repo),2025-03,160,79,2,0
+llama_index (repo),2025-04,121,47,6,0
+llama_index (repo),2025-05,212,80,0,0
+llama_index (repo),2025-06,179,66,2,0
+llama_index (repo),2025-07,153,64,4,0
+llama_index (repo),2025-08,110,57,1,0
+llama_index (repo),2025-09,118,43,2,0
+llama_index (repo),2025-10,128,55,8,0
+llama_index (repo),2025-11,61,33,2,0
+llama_index (repo),2025-12,55,34,7,0
+llama_index (repo),2026-01,83,53,5,1
+llama_index (repo),2026-02,119,61,11,3
+llama_index (repo),2026-03,140,57,25,4
+llama_index (repo),2026-04,55,25,20,2
+llama_index (repo),2026-05,63,26,21,1
+llama_index (repo),2026-06,14,11,1,1
+llama_index (repo),2026-07,36,26,0,1
+llama_index (repo),2026-08,46,28,6,0
+llama_index (repo),2026-09,33,17,6,1
+llama_index (repo),2026-10,11,8,0,0
+llama_index (repo),2026-11,40,6,21,9
+llama_index (repo),2026-12,29,2,13,5
+llama_index (llms core+4 providers),2024-12,20,7,0,0
+llama_index (llms core+4 providers),2025-01,11,8,0,0
+llama_index (llms core+4 providers),2025-02,18,10,0,0
+llama_index (llms core+4 providers),2025-03,24,9,0,0
+llama_index (llms core+4 providers),2025-04,18,7,0,0
+llama_index (llms core+4 providers),2025-05,33,13,0,0
+llama_index (llms core+4 providers),2025-06,24,12,0,0
+llama_index (llms core+4 providers),2025-07,14,7,0,0
+llama_index (llms core+4 providers),2025-08,13,8,0,0
+llama_index (llms core+4 providers),2025-09,18,11,0,0
+llama_index (llms core+4 providers),2025-10,20,7,0,0
+llama_index (llms core+4 providers),2025-11,18,11,0,0
+llama_index (llms core+4 providers),2025-12,10,7,0,0
+llama_index (llms core+4 providers),2026-01,14,12,0,0
+llama_index (llms core+4 providers),2026-02,27,21,1,1
+llama_index (llms core+4 providers),2026-03,28,20,1,2
+llama_index (llms core+4 providers),2026-04,15,8,4,1
+llama_index (llms core+4 providers),2026-05,16,9,1,1
+llama_index (llms core+4 providers),2026-06,5,3,0,0
+llama_index (llms core+4 providers),2026-07,5,5,0,0
+llama_index (llms core+4 providers),2026-08,5,4,0,0
+llama_index (llms core+4 providers),2026-09,9,6,0,0
+llama_index (llms core+4 providers),2026-10,5,3,0,0
+llama_index (llms core+4 providers),2026-11,5,3,1,0
+llama_index (llms core+4 providers),2026-12,3,2,1,0
+strands (repo: py+ts+rust),2025-05,57,22,0,0
+strands (repo: py+ts+rust),2025-06,54,16,0,0
+strands (repo: py+ts+rust),2025-07,110,23,0,0
+strands (repo: py+ts+rust),2025-08,50,17,6,0
+strands (repo: py+ts+rust),2025-09,62,22,10,0
+strands (repo: py+ts+rust),2025-10,47,17,0,0
+strands (repo: py+ts+rust),2025-11,35,11,0,0
+strands (repo: py+ts+rust),2025-12,44,17,9,1
+strands (repo: py+ts+rust),2026-01,70,30,4,1
+strands (repo: py+ts+rust),2026-02,52,16,7,0
+strands (repo: py+ts+rust),2026-03,48,25,2,1
+strands (repo: py+ts+rust),2026-04,54,28,2,4
+strands (repo: py+ts+rust),2026-05,45,23,0,1
+strands (repo: py+ts+rust),2026-06,276,47,28,5
+strands (repo: py+ts+rust),2026-07,235,46,52,11
+strands (repo: py+ts+rust),2026-08,255,57,42,9
+strands (repo: py+ts+rust),2026-09,245,55,19,9
+strands (repo: py+ts+rust),2026-10,361,72,56,9
+strands (repo: py+ts+rust),2026-11,306,54,7,5
+strands (repo: py+ts+rust),2026-12,23,16,0,3
+strands (strands-py),2026-05,16,10,0,0
+strands (strands-py),2026-06,104,28,8,2
+strands (strands-py),2026-07,81,31,8,4
+strands (strands-py),2026-08,97,34,3,2
+strands (strands-py),2026-09,134,32,2,7
+strands (strands-py),2026-10,126,33,6,2
+strands (strands-py),2026-11,115,27,0,4
+strands (strands-py),2026-12,5,4,0,0
+instructor,2024-12,20,7,2,0
+instructor,2025-01,3,3,0,0
+instructor,2025-02,4,2,0,0
+instructor,2025-03,43,10,0,0
+instructor,2025-04,22,12,0,0
+instructor,2025-05,35,5,4,4
+instructor,2025-06,29,7,4,12
+instructor,2025-07,65,7,1,18
+instructor,2025-08,16,6,0,10
+instructor,2025-09,14,2,0,0
+instructor,2025-10,30,7,2,9
+instructor,2025-11,12,3,0,8
+instructor,2025-12,8,6,0,1
+instructor,2026-01,29,6,1,16
+instructor,2026-02,6,3,0,1
+instructor,2026-03,4,4,0,1
+instructor,2026-04,13,2,2,3
+instructor,2026-05,6,5,0,0
+instructor,2026-06,6,1,0,1
+instructor,2026-07,4,1,0,0
+instructor,2026-08,11,1,0,0
+instructor,2026-09,16,2,0,0
+instructor,2026-10,2,1,0,0
+instructor,2026-11,96,4,1,1
+ai-python,2026-01,22,1,0,0
+ai-python,2026-02,15,1,0,0
+ai-python,2026-03,8,1,0,0
+ai-python,2026-04,23,2,0,0
+ai-python,2026-05,88,4,0,0
+ai-python,2026-06,18,2,0,0
+ai-python,2026-07,48,3,0,0
+ai-python,2026-08,22,3,0,0
+ai-python,2026-09,27,3,0,0
+ai-python,2026-10,14,3,0,0
+ai-python,2026-11,26,6,0,0
+ai-python,2026-12,11,3,0,1
+aisuite,2024-12,21,11,0,0
+aisuite,2025-01,3,2,0,0
+aisuite,2025-02,7,2,0,0
+aisuite,2025-03,4,3,0,0
+aisuite,2025-05,1,1,0,0
+aisuite,2025-07,9,2,0,0
+aisuite,2025-08,1,1,0,0
+aisuite,2025-10,4,1,0,0
+aisuite,2025-11,5,1,0,0
+aisuite,2025-12,2,1,0,0
+aisuite,2026-06,33,5,0,0
+aisuite,2026-07,41,1,0,0
+aisuite,2026-08,1,1,0,0
+aisuite,2026-09,1,1,0,0

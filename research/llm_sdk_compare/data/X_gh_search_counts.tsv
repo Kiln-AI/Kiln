@@ -1,0 +1,103 @@
+repo	query	total_count	source_url
+langchain-ai/langchain	is:issue created:2026-06-07..2026-12-07	1137	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-06-07..2026-12-07
+langchain-ai/langchain	is:issue created:2026-06-07..2026-12-07 is:closed	722	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+langchain-ai/langchain	is:issue created:2026-08-01..2026-09-30	492	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-08-01..2026-09-30
+langchain-ai/langchain	is:issue created:2026-08-01..2026-09-30 comments:0	6	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+langchain-ai/langchain	is:issue created:2026-08-01..2026-09-30 is:closed	329	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+langchain-ai/langchain	is:issue created:2026-09-07..2026-09-13	77	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-09-07..2026-09-13
+langchain-ai/langchain	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	38	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+langchain-ai/langchain	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	47	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+langchain-ai/langchain	is:issue is:closed	10099	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20is:closed
+langchain-ai/langchain	is:issue is:open	655	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20is:open
+langchain-ai/langchain	is:issue is:open created:2026-06-07..2026-11-07 comments:0	4	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+langchain-ai/langchain	is:issue is:open label:bug created:<2026-11-07	380	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+langchain-ai/langchain	is:issue regression in:title,body created:2026-06-07..2026-12-07	217	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+langchain-ai/langchain	is:issue windows in:title created:2026-06-07..2026-12-07	15	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+langchain-ai/langchain	is:issue windows in:title is:open	8	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:issue%20windows%20in:title%20is:open
+langchain-ai/langchain	is:pr created:2026-06-07..2026-12-07	2883	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:pr%20created:2026-06-07..2026-12-07
+langchain-ai/langchain	is:pr is:merged merged:2026-06-07..2026-12-07	1241	https://api.github.com/search/issues?per_page=1&q=repo:langchain-ai/langchain%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
+run-llama/llama_index	is:issue created:2026-06-07..2026-12-07	482	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-06-07..2026-12-07
+run-llama/llama_index	is:issue created:2026-06-07..2026-12-07 is:closed	82	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+run-llama/llama_index	is:issue created:2026-08-01..2026-09-30	134	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-08-01..2026-09-30
+run-llama/llama_index	is:issue created:2026-08-01..2026-09-30 comments:0	41	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+run-llama/llama_index	is:issue created:2026-08-01..2026-09-30 is:closed	27	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+run-llama/llama_index	is:issue created:2026-09-07..2026-09-13	10	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-09-07..2026-09-13
+run-llama/llama_index	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	2	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+run-llama/llama_index	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	2	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+run-llama/llama_index	is:issue is:closed	7113	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20is:closed
+run-llama/llama_index	is:issue is:open	480	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20is:open
+run-llama/llama_index	is:issue is:open created:2026-06-07..2026-11-07 comments:0	106	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+run-llama/llama_index	is:issue is:open label:bug created:<2026-11-07	127	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+run-llama/llama_index	is:issue regression in:title,body created:2026-06-07..2026-12-07	74	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+run-llama/llama_index	is:issue windows in:title created:2026-06-07..2026-12-07	4	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+run-llama/llama_index	is:issue windows in:title is:open	4	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:issue%20windows%20in:title%20is:open
+run-llama/llama_index	is:pr created:2026-06-07..2026-12-07	2188	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:pr%20created:2026-06-07..2026-12-07
+run-llama/llama_index	is:pr is:merged merged:2026-06-07..2026-12-07	213	https://api.github.com/search/issues?per_page=1&q=repo:run-llama/llama_index%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
+strands-agents/harness-sdk	is:issue created:2026-06-07..2026-12-07	1105	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-06-07..2026-12-07
+strands-agents/harness-sdk	is:issue created:2026-06-07..2026-12-07 is:closed	523	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+strands-agents/harness-sdk	is:issue created:2026-08-01..2026-09-30	271	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-08-01..2026-09-30
+strands-agents/harness-sdk	is:issue created:2026-08-01..2026-09-30 comments:0	109	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+strands-agents/harness-sdk	is:issue created:2026-08-01..2026-09-30 is:closed	167	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+strands-agents/harness-sdk	is:issue created:2026-09-07..2026-09-13	19	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-09-07..2026-09-13
+strands-agents/harness-sdk	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	6	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+strands-agents/harness-sdk	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	8	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+strands-agents/harness-sdk	is:issue is:closed	1377	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20is:closed
+strands-agents/harness-sdk	is:issue is:open	819	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20is:open
+strands-agents/harness-sdk	is:issue is:open created:2026-06-07..2026-11-07 comments:0	178	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+strands-agents/harness-sdk	is:issue is:open label:bug created:<2026-11-07	173	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+strands-agents/harness-sdk	is:issue regression in:title,body created:2026-06-07..2026-12-07	75	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+strands-agents/harness-sdk	is:issue windows in:title created:2026-06-07..2026-12-07	5	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+strands-agents/harness-sdk	is:issue windows in:title is:open	4	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:issue%20windows%20in:title%20is:open
+strands-agents/harness-sdk	is:pr created:2026-06-07..2026-12-07	2932	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:pr%20created:2026-06-07..2026-12-07
+strands-agents/harness-sdk	is:pr is:merged merged:2026-06-07..2026-12-07	1673	https://api.github.com/search/issues?per_page=1&q=repo:strands-agents/harness-sdk%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
+567-labs/instructor	is:issue created:2026-06-07..2026-12-07	112	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-06-07..2026-12-07
+567-labs/instructor	is:issue created:2026-06-07..2026-12-07 is:closed	99	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+567-labs/instructor	is:issue created:2026-08-01..2026-09-30	36	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-08-01..2026-09-30
+567-labs/instructor	is:issue created:2026-08-01..2026-09-30 comments:0	13	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+567-labs/instructor	is:issue created:2026-08-01..2026-09-30 is:closed	36	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+567-labs/instructor	is:issue created:2026-09-07..2026-09-13	4	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-09-07..2026-09-13
+567-labs/instructor	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	1	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+567-labs/instructor	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	1	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+567-labs/instructor	is:issue is:closed	748	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20is:closed
+567-labs/instructor	is:issue is:open	13	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20is:open
+567-labs/instructor	is:issue is:open created:2026-06-07..2026-11-07 comments:0	0	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+567-labs/instructor	is:issue is:open label:bug created:<2026-11-07	0	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+567-labs/instructor	is:issue regression in:title,body created:2026-06-07..2026-12-07	20	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+567-labs/instructor	is:issue windows in:title created:2026-06-07..2026-12-07	0	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+567-labs/instructor	is:issue windows in:title is:open	0	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:issue%20windows%20in:title%20is:open
+567-labs/instructor	is:pr created:2026-06-07..2026-12-07	704	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:pr%20created:2026-06-07..2026-12-07
+567-labs/instructor	is:pr is:merged merged:2026-06-07..2026-12-07	133	https://api.github.com/search/issues?per_page=1&q=repo:567-labs/instructor%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
+vercel-labs/ai-python	is:issue created:2026-06-07..2026-12-07	7	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-06-07..2026-12-07
+vercel-labs/ai-python	is:issue created:2026-06-07..2026-12-07 is:closed	7	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+vercel-labs/ai-python	is:issue created:2026-08-01..2026-09-30	3	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-08-01..2026-09-30
+vercel-labs/ai-python	is:issue created:2026-08-01..2026-09-30 comments:0	2	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+vercel-labs/ai-python	is:issue created:2026-08-01..2026-09-30 is:closed	3	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+vercel-labs/ai-python	is:issue created:2026-09-07..2026-09-13	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-09-07..2026-09-13
+vercel-labs/ai-python	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+vercel-labs/ai-python	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+vercel-labs/ai-python	is:issue is:closed	15	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20is:closed
+vercel-labs/ai-python	is:issue is:open	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20is:open
+vercel-labs/ai-python	is:issue is:open created:2026-06-07..2026-11-07 comments:0	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+vercel-labs/ai-python	is:issue is:open label:bug created:<2026-11-07	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+vercel-labs/ai-python	is:issue regression in:title,body created:2026-06-07..2026-12-07	1	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+vercel-labs/ai-python	is:issue windows in:title created:2026-06-07..2026-12-07	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+vercel-labs/ai-python	is:issue windows in:title is:open	0	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:issue%20windows%20in:title%20is:open
+vercel-labs/ai-python	is:pr created:2026-06-07..2026-12-07	208	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:pr%20created:2026-06-07..2026-12-07
+vercel-labs/ai-python	is:pr is:merged merged:2026-06-07..2026-12-07	166	https://api.github.com/search/issues?per_page=1&q=repo:vercel-labs/ai-python%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
+andrewyng/aisuite	is:issue created:2026-06-07..2026-12-07	17	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-06-07..2026-12-07
+andrewyng/aisuite	is:issue created:2026-06-07..2026-12-07 is:closed	1	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-06-07..2026-12-07%20is:closed
+andrewyng/aisuite	is:issue created:2026-08-01..2026-09-30	4	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-08-01..2026-09-30
+andrewyng/aisuite	is:issue created:2026-08-01..2026-09-30 comments:0	4	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-08-01..2026-09-30%20comments:0
+andrewyng/aisuite	is:issue created:2026-08-01..2026-09-30 is:closed	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-08-01..2026-09-30%20is:closed
+andrewyng/aisuite	is:issue created:2026-09-07..2026-09-13	1	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-09-07..2026-09-13
+andrewyng/aisuite	is:issue created:2026-09-07..2026-09-13 closed:<=2026-09-14	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-09-14
+andrewyng/aisuite	is:issue created:2026-09-07..2026-09-13 closed:<=2026-10-13	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20created:2026-09-07..2026-09-13%20closed:%3C%3D2026-10-13
+andrewyng/aisuite	is:issue is:closed	29	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20is:closed
+andrewyng/aisuite	is:issue is:open	78	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20is:open
+andrewyng/aisuite	is:issue is:open created:2026-06-07..2026-11-07 comments:0	15	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20is:open%20created:2026-06-07..2026-11-07%20comments:0
+andrewyng/aisuite	is:issue is:open label:bug created:<2026-11-07	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20is:open%20label:bug%20created:%3C2026-11-07
+andrewyng/aisuite	is:issue regression in:title,body created:2026-06-07..2026-12-07	1	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20regression%20in:title%2Cbody%20created:2026-06-07..2026-12-07
+andrewyng/aisuite	is:issue windows in:title created:2026-06-07..2026-12-07	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20windows%20in:title%20created:2026-06-07..2026-12-07
+andrewyng/aisuite	is:issue windows in:title is:open	0	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:issue%20windows%20in:title%20is:open
+andrewyng/aisuite	is:pr created:2026-06-07..2026-12-07	145	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:pr%20created:2026-06-07..2026-12-07
+andrewyng/aisuite	is:pr is:merged merged:2026-06-07..2026-12-07	71	https://api.github.com/search/issues?per_page=1&q=repo:andrewyng/aisuite%20is:pr%20is:merged%20merged:2026-06-07..2026-12-07
