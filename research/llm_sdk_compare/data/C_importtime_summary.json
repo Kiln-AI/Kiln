@@ -1,0 +1,158 @@
+{
+ "anyllm_base_importtime_cold.txt": {
+  "total_ms": 2580,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 1475,
+   "openai": 439,
+   "any_llm": 129,
+   "pydantic": 108,
+   "openresponses_types": 94,
+   "httpx": 46,
+   "httpx2": 46,
+   "rich": 39
+  }
+ },
+ "anyllm_base_importtime_warm.txt": {
+  "total_ms": 1428,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 797,
+   "openai": 246,
+   "any_llm": 106,
+   "openresponses_types": 96,
+   "pydantic": 40,
+   "httpx2": 13,
+   "pydantic_core": 11,
+   "httpx": 10
+  }
+ },
+ "anyllm_extras_importtime_cold.txt": {
+  "total_ms": 2620,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 1489,
+   "openai": 475,
+   "any_llm": 135,
+   "pydantic": 112,
+   "openresponses_types": 92,
+   "httpx2": 50,
+   "httpx": 44,
+   "rich": 42
+  }
+ },
+ "anyllm_extras_importtime_warm.txt": {
+  "total_ms": 1524,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 851,
+   "openai": 276,
+   "any_llm": 119,
+   "openresponses_types": 96,
+   "pydantic": 34,
+   "httpx2": 12,
+   "pydantic_core": 9,
+   "rich": 9
+  }
+ },
+ "litellm_importtime_cold.txt": {
+  "total_ms": 6369,
+  "top_self_ms_by_toplevel_pkg": {
+   "litellm": 4234,
+   "openai": 807,
+   "tiktoken": 417,
+   "pydantic": 123,
+   "aiohttp": 108,
+   "jinja2": 66,
+   "httpx2": 52,
+   "urllib3": 51
+  }
+ },
+ "litellm_importtime_warm.txt": {
+  "total_ms": 2851,
+  "top_self_ms_by_toplevel_pkg": {
+   "litellm": 1895,
+   "openai": 646,
+   "aiohttp": 37,
+   "pydantic": 25,
+   "pydantic_core": 17,
+   "httpx": 15,
+   "jinja2": 12,
+   "urllib3": 12
+  }
+ },
+ "llm_importtime_cold.txt": {
+  "total_ms": 857,
+  "top_self_ms_by_toplevel_pkg": {
+   "pluggy": 244,
+   "pydantic": 136,
+   "sqlite_utils": 79,
+   "llm": 60,
+   "click": 60,
+   "httpx2": 53,
+   "dateutil": 30,
+   "puremagic": 23
+  }
+ },
+ "llm_importtime_warm.txt": {
+  "total_ms": 177,
+  "top_self_ms_by_toplevel_pkg": {
+   "pydantic": 29,
+   "sqlite_utils": 15,
+   "llm": 14,
+   "httpx2": 10,
+   "pydantic_core": 8,
+   "asyncio": 7,
+   "urllib": 6,
+   "puremagic": 6
+  }
+ },
+ "pydanticai_base_importtime_cold.txt": {
+  "total_ms": 1545,
+  "top_self_ms_by_toplevel_pkg": {
+   "pydantic_ai": 833,
+   "pydantic": 129,
+   "griffe": 98,
+   "httpx2": 74,
+   "httpcore2": 58,
+   "pydantic_graph": 49,
+   "unittest": 37,
+   "anyio": 30
+  }
+ },
+ "pydanticai_base_importtime_warm.txt": {
+  "total_ms": 537,
+  "top_self_ms_by_toplevel_pkg": {
+   "pydantic_ai": 303,
+   "griffe": 30,
+   "pydantic": 23,
+   "httpx2": 20,
+   "pydantic_graph": 16,
+   "genai_prices": 11,
+   "anyio": 9,
+   "pydantic_core": 9
+  }
+ },
+ "pydanticai_extras_importtime_cold.txt": {
+  "total_ms": 4368,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 1496,
+   "pydantic_ai": 1022,
+   "google": 432,
+   "openai": 378,
+   "botocore": 179,
+   "pydantic": 118,
+   "griffe": 92,
+   "urllib3": 52
+  }
+ },
+ "pydanticai_extras_importtime_warm.txt": {
+  "total_ms": 1768,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 697,
+   "pydantic_ai": 376,
+   "openai": 185,
+   "google": 152,
+   "botocore": 34,
+   "griffe": 28,
+   "pydantic": 28,
+   "pydantic_graph": 23
+  }
+ }
+}

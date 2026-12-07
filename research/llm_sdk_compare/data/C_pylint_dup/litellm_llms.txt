@@ -1,0 +1,2124 @@
+************* Module litellm.llms.langflow.chat.__init__
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bytedance_transformation:[15:85]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_transformation:[20:90]
+    _OPENAI_SIZE_TO_IMAGE_SIZE = {
+        "1024x1024": "square_hd",
+        "512x512": "square",
+        "1792x1024": "landscape_16_9",
+        "1024x1792": "portrait_16_9",
+        "1024x768": "landscape_4_3",
+        "768x1024": "portrait_4_3",
+    }
+
+    def map_openai_params(
+        self,
+        non_default_params: Mapping[str, object],
+        optional_params: dict[str, object],
+        model: str,
+        drop_params: bool,
+    ) -> dict[str, object]:
+        """
+        Override size handling to map to Flux Pro v1.1 image_size enums/object.
+        """
+        supported_params: Final = self.get_supported_openai_params(model)
+
+        param_mapping: Final = {
+            "n": "num_images",
+            "response_format": "output_format",
+            "size": "image_size",
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    if k == "response_format":
+                        if mapped_value in ["b64_json", "url"]:
+                            mapped_value = "jpeg"
+                    elif k == "size":
+                        mapped_value = self._map_image_size(mapped_value)
+
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    continue
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. "
+                        f"Supported parameters are {supported_params}. "
+                        "Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_image_size(self, size: object) -> object:
+        if isinstance(size, dict):
+            return size
+        if not isinstance(size, str):
+            return size
+
+        if size in self._OPENAI_SIZE_TO_IMAGE_SIZE:
+            return self._OPENAI_SIZE_TO_IMAGE_SIZE[size]
+
+        if "x" in size:
+            try:
+                width_str, height_str = size.split("x")
+                width: Final = int(width_str)
+                height: Final = int(height_str)
+                return {"width": width, "height": height}
+            except (ValueError, AttributeError, ZeroDivisionError):
+                pass
+
+        return "landscape_4_3" (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[211:250]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[240:278]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Handle Imagen4 response format
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        images: Final = response_object.get("images", [])
+        if isinstance(images, list):
+            for image_data in images:
+                if isinstance(image_data, dict):
+                    model_response.data.append(
+                        ImageObject(
+                            url=image_data.get("url", None),
+                            b64_json=None,  # Imagen4 returns URLs only
+                        )
+                    )
+                elif isinstance(image_data, str):
+                    # If images is just a list of URLs
+                    model_response.data.append(
+                        ImageObject(
+                            url=image_data,
+                            b64_json=None,
+                        )
+                    )
+
+        # Add seed metadata from Imagen4 response
+        if hasattr(model_response, HIDDEN_PARAMS_ATTR):
+            hidden_params: Final = cast(  # cast-ok: preserve mapping operations on dynamic response metadata
+                dict[str, object], getattr(model_response, HIDDEN_PARAMS_ATTR)
+            )
+            if "seed" in response_object:
+                hidden_params["seed"] = response_object["seed"]
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[352:396]
+==litellm.llms.black_forest_labs.image_generation.handler:[327:371]
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"Error parsing initial response: {e}",
+            )
+
+        # Check for immediate errors
+        if "errors" in response_data:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"BFL error: {response_data['errors']}",
+            )
+
+        polling_url: Final = response_data.get("polling_url")
+        if not polling_url:
+            raise BlackForestLabsError(
+                status_code=500,
+                message="No polling_url in BFL response",
+            )
+
+        # Reject polling URLs that don't belong to BFL-controlled infrastructure.
+        # BFL uses regional subdomains (e.g. gateway.bfl.ai) that differ from the
+        # submission host (api.bfl.ai), so we validate against the registered
+        # domain rather than doing a strict same-origin check. VERIA-51.
+        assert_bfl_polling_url(polling_url)
+
+        # Get just the auth header for polling
+        polling_headers: Final = {"x-key": headers.get("x-key", "")}
+
+        start_time: Final = time.time()
+        verbose_logger.debug("BFL starting sync polling at %s", polling_url)
+
+        while time.time() - start_time < max_wait:
+            response = sync_client.get(
+                url=polling_url,
+                headers=polling_headers,
+            )
+
+            if response.status_code != 200:
+                raise BlackForestLabsError(
+                    status_code=response.status_code,
+                    message=f"Polling failed: {response.text}",
+                )
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[442:486]
+==litellm.llms.black_forest_labs.image_generation.handler:[418:462]
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"Error parsing initial response: {e}",
+            )
+
+        # Check for immediate errors
+        if "errors" in response_data:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"BFL error: {response_data['errors']}",
+            )
+
+        polling_url: Final = response_data.get("polling_url")
+        if not polling_url:
+            raise BlackForestLabsError(
+                status_code=500,
+                message="No polling_url in BFL response",
+            )
+
+        # Reject polling URLs that don't belong to BFL-controlled infrastructure.
+        # BFL uses regional subdomains (e.g. gateway.bfl.ai) that differ from the
+        # submission host (api.bfl.ai), so we validate against the registered
+        # domain rather than doing a strict same-origin check. VERIA-51.
+        assert_bfl_polling_url(polling_url)
+
+        # Get just the auth header for polling
+        polling_headers: Final = {"x-key": headers.get("x-key", "")}
+
+        start_time: Final = time.time()
+        verbose_logger.debug("BFL starting async polling at %s", polling_url)
+
+        while time.time() - start_time < max_wait:
+            response = await async_client.get(
+                url=polling_url,
+                headers=polling_headers,
+            )
+
+            if response.status_code != 200:
+                raise BlackForestLabsError(
+                    status_code=response.status_code,
+                    message=f"Polling failed: {response.text}",
+                )
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[173:210]
+==litellm.llms.black_forest_labs.image_generation.handler:[151:188]
+            litellm_params=litellm_params_dict,
+            headers=headers,
+        )
+
+        # Logging
+        logging_obj.pre_call(
+            input=prompt,
+            api_key="",
+            additional_args={
+                "complete_input_dict": data,
+                "api_base": complete_url,
+                "headers": headers,
+            },
+        )
+
+        # Make initial request
+        try:
+            response: Final = sync_client.post(
+                url=complete_url,
+                headers=headers,
+                json=data,
+                timeout=timeout,
+            )
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=500,
+                message=f"Request failed: {e}",
+            )
+
+        # Poll for result
+        final_response: Final = self._poll_for_result_sync(
+            initial_response=response,
+            headers=headers,
+            sync_client=sync_client,
+        )
+
+        # Transform response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[276:313]
+==litellm.llms.black_forest_labs.image_generation.handler:[257:294]
+            litellm_params=litellm_params_dict,
+            headers=headers,
+        )
+
+        # Logging
+        logging_obj.pre_call(
+            input=prompt,
+            api_key="",
+            additional_args={
+                "complete_input_dict": data,
+                "api_base": complete_url,
+                "headers": headers,
+            },
+        )
+
+        # Make initial request
+        try:
+            response: Final = await async_client.post(
+                url=complete_url,
+                headers=headers,
+                json=data,
+                timeout=timeout,
+            )
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=500,
+                message=f"Request failed: {e}",
+            )
+
+        # Poll for result
+        final_response: Final = await self._poll_for_result_async(
+            initial_response=response,
+            headers=headers,
+            async_client=async_client,
+        )
+
+        # Transform response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[82:136]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[118:172]
+                    elif k == "size":
+                        # Map OpenAI size format to Stable Diffusion image_size
+                        mapped_value = self._map_image_size(mapped_value)
+
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_image_size(self, size: str) -> str | Mapping[str, int]:
+        """
+        Map OpenAI size format to Stable Diffusion image_size format.
+
+        OpenAI format: "1024x1024", "1792x1024", etc.
+        Stable Diffusion format: Can be preset strings or {"width": int, "height": int}
+
+        Available presets:
+        - square_hd
+        - square
+        - portrait_4_3
+        - portrait_16_9
+        - landscape_4_3 (default)
+        - landscape_16_9
+        """
+        # Map common OpenAI sizes to Stable Diffusion presets
+        size_mapping: Final = {
+            "1024x1024": "square_hd",
+            "512x512": "square",
+            "768x1024": "portrait_4_3",
+            "576x1024": "portrait_16_9",
+            "1024x768": "landscape_4_3",
+            "1024x576": "landscape_16_9",
+        }
+
+        if size in size_mapping:
+            return size_mapping[size]
+
+        # Parse custom size format "WIDTHxHEIGHT"
+        if "x" in size:
+            try:
+                width, height = size.split("x")
+                return {
+                    "width": int(width),
+                    "height": int(height),
+                }
+            except (ValueError, AttributeError):
+                pass
+
+        # Default to landscape_4_3 (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[398:441]
+==litellm.llms.black_forest_labs.image_generation.handler:[374:417]
+            verbose_logger.debug("BFL poll status: %s", status)
+
+            if status == "Ready":
+                return response
+            elif status in [
+                "Error",
+                "Failed",
+                "Content Moderated",
+                "Request Moderated",
+            ]:
+                raise BlackForestLabsError(
+                    status_code=400,
+                    message=f"Image generation failed: {status}",
+                )
+
+            time.sleep(interval)
+
+        raise BlackForestLabsError(
+            status_code=408,
+            message=f"Polling timed out after {max_wait} seconds",
+        )
+
+    async def _poll_for_result_async(
+        self,
+        initial_response: httpx.Response,
+        headers: Mapping[str, object],
+        async_client: AsyncHTTPHandler,
+        max_wait: float = DEFAULT_MAX_POLLING_TIME,
+        interval: float = DEFAULT_POLLING_INTERVAL,
+        timeout: float | httpx.Timeout | None = None,
+    ) -> httpx.Response:
+        """
+        Poll BFL API until result is ready (async version).
+        """
+        # Validate initial response status code
+        if initial_response.status_code >= 400:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"BFL initial request failed: {initial_response.text}",
+            )
+
+        # Parse initial response to get polling URL
+        try: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[352:382]
+==litellm.llms.black_forest_labs.image_generation.handler:[418:448]
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"Error parsing initial response: {e}",
+            )
+
+        # Check for immediate errors
+        if "errors" in response_data:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"BFL error: {response_data['errors']}",
+            )
+
+        polling_url: Final = response_data.get("polling_url")
+        if not polling_url:
+            raise BlackForestLabsError(
+                status_code=500,
+                message="No polling_url in BFL response",
+            )
+
+        # Reject polling URLs that don't belong to BFL-controlled infrastructure.
+        # BFL uses regional subdomains (e.g. gateway.bfl.ai) that differ from the
+        # submission host (api.bfl.ai), so we validate against the registered
+        # domain rather than doing a strict same-origin check. VERIA-51.
+        assert_bfl_polling_url(polling_url)
+
+        # Get just the auth header for polling
+        polling_headers: Final = {"x-key": headers.get("x-key", "")}
+
+        start_time: Final = time.time() (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[442:472]
+==litellm.llms.black_forest_labs.image_generation.handler:[327:357]
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"Error parsing initial response: {e}",
+            )
+
+        # Check for immediate errors
+        if "errors" in response_data:
+            raise BlackForestLabsError(
+                status_code=initial_response.status_code,
+                message=f"BFL error: {response_data['errors']}",
+            )
+
+        polling_url: Final = response_data.get("polling_url")
+        if not polling_url:
+            raise BlackForestLabsError(
+                status_code=500,
+                message="No polling_url in BFL response",
+            )
+
+        # Reject polling URLs that don't belong to BFL-controlled infrastructure.
+        # BFL uses regional subdomains (e.g. gateway.bfl.ai) that differ from the
+        # submission host (api.bfl.ai), so we validate against the registered
+        # domain rather than doing a strict same-origin check. VERIA-51.
+        assert_bfl_polling_url(polling_url)
+
+        # Get just the auth header for polling
+        polling_headers: Final = {"x-key": headers.get("x-key", "")}
+
+        start_time: Final = time.time() (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[488:512]
+==litellm.llms.black_forest_labs.image_generation.handler:[465:489]
+            verbose_logger.debug("BFL poll status: %s", status)
+
+            if status == "Ready":
+                return response
+            elif status in [
+                "Error",
+                "Failed",
+                "Content Moderated",
+                "Request Moderated",
+            ]:
+                raise BlackForestLabsError(
+                    status_code=400,
+                    message=f"Image generation failed: {status}",
+                )
+
+            await asyncio.sleep(interval)
+
+        raise BlackForestLabsError(
+            status_code=408,
+            message=f"Polling timed out after {max_wait} seconds",
+        )
+
+
+# Singleton instance for use in images/main.py (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[81:111]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[83:120]
+                        continue
+                    elif k == "size":
+                        # Map OpenAI size format to Bria aspect ratio
+                        mapped_value = self._map_aspect_ratio(mapped_value)
+
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_aspect_ratio(self, size: str) -> str:
+        """
+        Map OpenAI size format to Bria aspect ratio format.
+
+        OpenAI format: "1024x1024", "1792x1024", etc.
+        Bria format: "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"
+        """
+        # Map common OpenAI sizes to Bria aspect ratios
+        size_to_aspect_ratio: Final = {
+            "1024x1024": "1:1",
+            "512x512": "1:1",
+            "1792x1024": "16:9",
+            "1024x1792": "9:16",
+            "1024x768": "4:3",
+            "768x1024": "3:4", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bytedance_transformation:[31:53]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[97:124]
+        supported_params: Final = self.get_supported_openai_params(model)
+
+        param_mapping: Final = {
+            "n": "num_images",
+            "response_format": "output_format",
+            "size": "image_size",
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    if k == "response_format":
+                        if mapped_value in ["b64_json", "url"]:
+                            mapped_value = "jpeg"
+                    elif k == "size":
+                        mapped_value = self._map_image_size(mapped_value)
+
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[82:111]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[84:115]
+                    elif k == "size":
+                        # Map OpenAI size format to Flux aspect ratio
+                        mapped_value = self._map_aspect_ratio(mapped_value)
+
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_aspect_ratio(self, size: str) -> str:
+        """
+        Map OpenAI size format to Flux Pro aspect ratio format.
+
+        OpenAI format: "1024x1024", "1792x1024", etc.
+        Flux format: "21:9", "16:9", "4:3", "3:2", "1:1", "2:3", "3:4", "9:16", "9:21"
+
+        Default: "16:9"
+        """
+        # Map common OpenAI sizes to Flux aspect ratios
+        size_to_aspect_ratio: Final = {
+            "1024x1024": "1:1",
+            "512x512": "1:1",
+            "1792x1024": "16:9",
+            "1024x1792": "9:16",
+            "1024x768": "4:3",
+            "768x1024": "3:4", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[211:229]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[253:272]
+        if isinstance(images, list):
+            for image_data in images:
+                if isinstance(image_data, dict):
+                    model_response.data.append(
+                        ImageObject(
+                            url=image_data.get("url", None),
+                            b64_json=None,  # Stable Diffusion returns URLs only
+                        )
+                    )
+                elif isinstance(image_data, str):
+                    # If images is just a list of URLs
+                    model_response.data.append(
+                        ImageObject(
+                            url=image_data,
+                            b64_json=None,
+                        )
+                    )
+
+        # Add additional metadata from Stable Diffusion response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.base_llm.auth.client_credentials:[67:87]
+==litellm.llms.base_llm.auth.token_exchange:[409:429]
+        self._lock: Final = threading.Lock()
+        self._handler_factory: Final = handler_factory
+        self._handler: HTTPHandler | None = None
+
+    def _handler_instance(self) -> "HTTPHandler":
+        with self._lock:
+            if self._handler is None:
+                self._handler = self._handler_factory()
+            return self._handler
+
+    def post(self, url: str, *, content: bytes, headers: Mapping[str, str], timeout: float) -> httpx.Response:
+        try:
+            response: Final[httpx.Response | None] = self._handler_instance().post(  # pyright: ignore[reportUnknownMemberType]  # HTTPHandler.post is legacy-untyped; the result is validated below
+                url,
+                content=content,
+                headers=dict(headers),
+                timeout=timeout,
+            )
+        except httpx.HTTPStatusError as e:
+            return e.response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[113:135]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[120:142]
+        }
+
+        if size in size_to_aspect_ratio:
+            return size_to_aspect_ratio[size]
+
+        # Parse custom size format "WIDTHxHEIGHT" and calculate aspect ratio
+        if "x" in size:
+            try:
+                width_str, height_str = size.split("x")
+                width: Final = int(width_str)
+                height: Final = int(height_str)
+
+                # Calculate aspect ratio and find closest match
+                ratio: Final = width / height
+
+                # Map to closest supported aspect ratio
+                if 0.95 <= ratio <= 1.05:  # Close to 1:1
+                    return "1:1"
+                elif ratio >= 1.7:  # Close to 16:9
+                    return "16:9"
+                elif ratio <= 0.6:  # Close to 9:16
+                    return "9:16" (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fastcrw.search.transformation:[165:180]
+==litellm.llms.firecrawl.search.transformation:[179:194]
+        if isinstance(data, list):
+            for raw_result in _JSON_VALUES.validate_python(data):
+                result = _JSON_OBJECT.validate_python(raw_result)
+                snippet = result.get("markdown") or result.get("description", "")
+                search_result = SearchResult.model_validate(
+                    {
+                        "title": result.get("title", ""),
+                        "url": result.get("url", ""),
+                        "snippet": snippet,
+                        "date": None,
+                        "last_updated": None,
+                    }
+                )
+                results.append(search_result)
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.minimax.image_edit.transformation:[47:84]
+==litellm.llms.minimax.image_generation.transformation:[35:77]
+        return [
+            "n",
+            "response_format",
+            "size",
+            "aspect_ratio",
+            "area",
+            "output_format",
+            "output_compression",
+        ]
+
+    def validate_environment(
+        self,
+        headers: Mapping[str, object],
+        model: str,
+        api_key: str | None = None,
+        litellm_params: Mapping[str, object] | None = None,
+        api_base: str | None = None,
+    ) -> dict[str, object]:  # mutable-ok: mirrors override contract
+        resolved_key: Final = MinimaxChatConfig.get_api_key(api_key=api_key)
+        if not resolved_key:
+            raise ValueError("Missing MiniMax API Key - set MINIMAX_API_KEY or pass api_key")
+        return {**headers, "Authorization": f"Bearer {resolved_key}"}
+
+    def get_error_class(
+        self,
+        error_message: str,
+        status_code: int,
+        headers: dict[str, object] | httpx.Headers,  # mutable-ok: mirrors override contract
+    ) -> BaseLLMException:
+        return MinimaxImageError(status_code=status_code, message=error_message, headers=headers)
+
+    def get_complete_url(
+        self,
+        model: str,
+        api_base: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> str: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.watsonx.common_utils:[260:276]
+==litellm.llms.watsonx.rerank.transformation:[85:118]
+        )
+        zen_api_key: Final = cast(
+            str | None,
+            optional_params.pop("zen_api_key", None) or get_secret_str("WATSONX_ZENAPIKEY"),
+        )
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        elif zen_api_key:
+            headers["Authorization"] = f"ZenApiKey {zen_api_key}"
+        else:
+            token = generate_watsonx_token(api_key=api_key, token=token)
+            # build auth headers
+            headers["Authorization"] = f"Bearer {token}"
+        return {**default_headers, **headers}
+
+    def map_cohere_rerank_params(
+        self,
+        non_default_params: dict | None,
+        model: str,
+        drop_params: bool,
+        query: str,
+        documents: Sequence[str | Mapping[str, object]],
+        custom_llm_provider: str | None = None,
+        top_n: int | None = None,
+        rank_fields: list[str] | None = None,
+        return_documents: bool | None = True,
+        max_chunks_per_doc: int | None = None,
+        max_tokens_per_doc: int | None = None,
+        instruction: str | None = None,
+    ) -> dict[str, object]:
+        """
+        Map Cohere rerank params to IBM watsonx.ai rerank params
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[173:190]
+==litellm.llms.black_forest_labs.image_generation.handler:[257:274]
+            litellm_params=litellm_params_dict,
+            headers=headers,
+        )
+
+        # Logging
+        logging_obj.pre_call(
+            input=prompt,
+            api_key="",
+            additional_args={
+                "complete_input_dict": data,
+                "api_base": complete_url,
+                "headers": headers,
+            },
+        )
+
+        # Make initial request
+        try: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[276:293]
+==litellm.llms.black_forest_labs.image_generation.handler:[151:168]
+            litellm_params=litellm_params_dict,
+            headers=headers,
+        )
+
+        # Logging
+        logging_obj.pre_call(
+            input=prompt,
+            api_key="",
+            additional_args={
+                "complete_input_dict": data,
+                "api_base": complete_url,
+                "headers": headers,
+            },
+        )
+
+        # Make initial request
+        try: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[398:413]
+==litellm.llms.black_forest_labs.image_generation.handler:[465:480]
+            verbose_logger.debug("BFL poll status: %s", status)
+
+            if status == "Ready":
+                return response
+            elif status in [
+                "Error",
+                "Failed",
+                "Content Moderated",
+                "Request Moderated",
+            ]:
+                raise BlackForestLabsError(
+                    status_code=400,
+                    message=f"Image generation failed: {status}",
+                )
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[488:503]
+==litellm.llms.black_forest_labs.image_generation.handler:[374:389]
+            verbose_logger.debug("BFL poll status: %s", status)
+
+            if status == "Ready":
+                return response
+            elif status in [
+                "Error",
+                "Failed",
+                "Content Moderated",
+                "Request Moderated",
+            ]:
+                raise BlackForestLabsError(
+                    status_code=400,
+                    message=f"Image generation failed: {status}",
+                )
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.ideogram_v3_transformation:[165:180]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[238:254]
+        try:
+            response_data: Final = _DECODED_JSON.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Handle Stable Diffusion response format
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        images: Final = response_object.get("images", [])
+        if isinstance(images, list): (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.transformation:[158:178]
+==litellm.llms.black_forest_labs.image_generation.transformation:[160:181]
+        final_api_key: Final[str | None] = (
+            api_key or get_secret_str("BFL_API_KEY") or get_secret_str("BLACK_FOREST_LABS_API_KEY")
+        )
+
+        if not final_api_key:
+            raise BlackForestLabsError(
+                status_code=401,
+                message="BFL_API_KEY is not set. Please set it via environment variable or pass api_key parameter.",
+            )
+
+        headers["x-key"] = final_api_key
+        headers["Content-Type"] = "application/json"
+        headers["Accept"] = "application/json"
+
+        return headers
+
+    def use_multipart_form_data(self) -> bool:
+        """
+        BFL uses JSON requests, not multipart/form-data.
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[131:147]
+==litellm.llms.black_forest_labs.image_generation.handler:[112:128]
+                litellm_params=litellm_params,
+                logging_obj=logging_obj,
+                timeout=timeout,
+                extra_headers=extra_headers,
+                client=client if isinstance(client, AsyncHTTPHandler) else None,
+            )
+
+        # Sync version
+        if client is None or not isinstance(client, HTTPHandler):
+            sync_client = get_httpx_client()
+        else:
+            sync_client = client
+
+        # Validate environment and get headers
+        headers: Final = self.config.validate_environment(
+            api_key=api_key, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[225:239]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[238:253]
+        try:
+            response_data: Final = _DECODED_JSON.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        images: Final = response_object.get("images", []) (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fastcrw.search.transformation:[167:180]
+==litellm.llms.firecrawl.search.transformation:[200:216]
+                result = _JSON_OBJECT.validate_python(raw_result)
+                snippet = result.get("markdown") or result.get("description", "")
+                search_result = SearchResult.model_validate(
+                    {
+                        "title": result.get("title", ""),
+                        "url": result.get("url", ""),
+                        "snippet": snippet,
+                        "date": None,
+                        "last_updated": None,
+                    }
+                )
+                results.append(search_result)
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.transformation:[176:200]
+==litellm.llms.runwayml.image_generation.transformation:[480:509]
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    optional_params[k] = non_default_params[k]
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def transform_image_generation_request(
+        self,
+        model: str,
+        prompt: str,
+        optional_params: Mapping[str, object],
+        litellm_params: Mapping[str, object],
+        headers: Mapping[str, object],
+    ) -> dict[str, object]:
+        """
+        Transform the image generation request to the fal.ai image generation request body
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.manus.files.transformation:[93:113]
+==litellm.llms.manus.responses.transformation:[94:120]
+        if not api_key:
+            raise ValueError(
+                "Manus API key is required. Set MANUS_API_KEY environment variable or pass api_key parameter."
+            )
+
+        # Manus uses API_KEY header, not Authorization: Bearer
+        # Content-Type is required for all requests (including GET)
+        headers.update(
+            {
+                "API_KEY": api_key,
+                "Content-Type": "application/json",
+            }
+        )
+        return headers
+
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> str:
+        """
+        Get the complete URL for Manus Responses API endpoint.
+
+        Returns:
+            str: The full URL for the Manus /v1/responses endpoint
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[113:131]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[119:137]
+        }
+
+        if size in size_to_aspect_ratio:
+            return size_to_aspect_ratio[size]
+
+        # Parse custom size format "WIDTHxHEIGHT" and calculate aspect ratio
+        if "x" in size:
+            try:
+                width_str, height_str = size.split("x")
+                width: Final = int(width_str)
+                height: Final = int(height_str)
+
+                # Calculate aspect ratio and find closest match
+                ratio: Final = width / height
+
+                # Map to closest supported aspect ratio
+                if 0.95 <= ratio <= 1.05:  # Close to 1:1
+                    return "1:1" (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[66:84]
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[66:84]
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    # Use mapped parameter name if exists
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    # Transform specific parameters
+                    if k == "response_format":
+                        # Bria always returns URLs, so we can ignore this
+                        continue
+                    elif k == "n":
+                        # Bria doesn't support multiple images, ignore
+                        continue
+                    elif k == "size":
+                        # Map OpenAI size format to Bria aspect ratio (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[242:254]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[272:284]
+        if hasattr(model_response, HIDDEN_PARAMS_ATTR):
+            hidden_params: Final = cast(  # cast-ok: preserve mapping operations on dynamic response metadata
+                dict[str, object], getattr(model_response, HIDDEN_PARAMS_ATTR)
+            )
+            if "seed" in response_object:
+                hidden_params["seed"] = response_object["seed"]
+            if "timings" in response_object:
+                hidden_params["timings"] = response_object["timings"]
+            if "has_nsfw_concepts" in response_object:
+                hidden_params["has_nsfw_concepts"] = response_object["has_nsfw_concepts"]
+
+        return model_response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fastcrw.search.transformation:[123:161]
+==litellm.llms.firecrawl.search.transformation:[131:175]
+        result_data: Final = dict(request_data)
+
+        # pass through all other parameters as-is
+        for param, value in optional_params.items():
+            if param not in self.get_supported_perplexity_optional_params() and param not in result_data:
+                result_data[param] = value
+
+        # By default, request markdown content if not explicitly specified
+        # fastCRW doesn't return content unless explicitly requested via scrapeOptions
+        if "scrapeOptions" not in result_data:
+            result_data["scrapeOptions"] = {
+                "formats": ["markdown"],
+                "onlyMainContent": True,
+            }
+
+        return result_data
+
+    def transform_search_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+        **kwargs: object,
+    ) -> SearchResponse:
+        """
+        Transform fastCRW API response to LiteLLM unified SearchResponse format.
+
+        fastCRW (Firecrawl-compatible) returns:
+            {"success": true, "data": [{"url": "...", "title": "...", "description": "...", "markdown"?: "..."}, ...]}
+
+        Args:
+            raw_response: Raw httpx response from fastCRW API
+            logging_obj: Logging object for tracking
+
+        Returns:
+            SearchResponse with standardized format
+        """
+        response_json: Final = _JSON_OBJECT.validate_python(raw_response.json())
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.base_llm.interactions.transformation:[69:94]
+==litellm.llms.gigachat.embedding.transformation:[74:88]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @abstractmethod
+    def get_supported_params(self, model: str) -> list[str]:
+        """
+        Return the list of supported parameters for the given model.
+        """
+
+    @abstractmethod
+    def validate_environment(
+        self, headers: dict[str, str], model: str, litellm_params: GenericLiteLLMParams | None
+    ) -> dict[str, str]:
+        """
+        Validate and prepare environment settings including headers.
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.base_llm.evals.transformation:[41:521]
+==litellm.llms.base_llm.skills.transformation:[34:237]
+        pass
+
+    @property
+    @abstractmethod
+    def custom_llm_provider(self) -> LlmProviders:
+        pass
+
+    @abstractmethod
+    def validate_environment(self, headers: dict, litellm_params: GenericLiteLLMParams | None) -> dict[str, object]:
+        """
+        Validate and update headers with provider-specific requirements
+
+        Args:
+            headers: Base headers dictionary
+            litellm_params: LiteLLM parameters
+
+        Returns:
+            Updated headers dictionary
+        """
+        return headers
+
+    @abstractmethod
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        endpoint: str,
+        skill_id: str | None = None,
+    ) -> str:
+        """
+        Get the complete URL for the API request
+
+        Args:
+            api_base: Base API URL
+            endpoint: API endpoint (e.g., 'skills', 'skills/{id}')
+            skill_id: Optional skill ID for specific skill operations
+
+        Returns:
+            Complete URL
+        """
+        if api_base is None:
+            raise ValueError("api_base is required")
+        return join_api_base(api_base, f"v1/{endpoint}")
+
+    @abstractmethod
+    def transform_create_skill_request(
+        self,
+        create_request: CreateSkillRequest,
+        litellm_params: GenericLiteLLMParams,
+        headers: Mapping[str, object],
+    ) -> dict[str, object]:
+        """
+        Transform create skill request to provider-specific format
+
+        Args:
+            create_request: Skill creation parameters
+            litellm_params: LiteLLM parameters
+            headers: Request headers
+
+        Returns:
+            Provider-specific request body
+        """
+
+    @abstractmethod
+    def transform_create_skill_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+    ) -> Skill:
+        """
+        Transform provider response to Skill object
+
+        Args:
+            raw_response: Raw HTTP response
+            logging_obj: Logging object
+
+        Returns:
+            Skill object
+        """
+
+    @abstractmethod
+    def transform_list_skills_request(
+        self,
+        list_params: ListSkillsParams,
+        litellm_params: GenericLiteLLMParams,
+        headers: Mapping[str, object],
+    ) -> tuple[str, dict[str, object]]:
+        """
+        Transform list skills request parameters
+
+        Args:
+            list_params: List parameters (pagination, filters)
+            litellm_params: LiteLLM parameters
+            headers: Request headers
+
+        Returns:
+            Tuple of (url, query_params)
+        """
+
+    @abstractmethod
+    def transform_list_skills_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+    ) -> ListSkillsResponse:
+        """
+        Transform provider response to ListSkillsResponse
+
+        Args:
+            raw_response: Raw HTTP response
+            logging_obj: Logging object
+
+        Returns:
+            ListSkillsResponse object
+        """
+
+    @abstractmethod
+    def transform_get_skill_request(
+        self,
+        skill_id: str,
+        api_base: str,
+        litellm_params: GenericLiteLLMParams,
+        headers: dict[str, object],
+    ) -> tuple[str, dict[str, object]]:
+        """
+        Transform get skill request
+
+        Args:
+            skill_id: Skill ID
+            api_base: Base API URL
+            litellm_params: LiteLLM parameters
+            headers: Request headers
+
+        Returns:
+            Tuple of (url, headers)
+        """
+
+    @abstractmethod
+    def transform_get_skill_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+    ) -> Skill:
+        """
+        Transform provider response to Skill object
+
+        Args:
+            raw_response: Raw HTTP response
+            logging_obj: Logging object
+
+        Returns:
+            Skill object
+        """
+
+    @abstractmethod
+    def transform_delete_skill_request(
+        self,
+        skill_id: str,
+        api_base: str,
+        litellm_params: GenericLiteLLMParams,
+        headers: dict[str, object],
+    ) -> tuple[str, dict[str, object]]:
+        """
+        Transform delete skill request
+
+        Args:
+            skill_id: Skill ID
+            api_base: Base API URL
+            litellm_params: LiteLLM parameters
+            headers: Request headers
+
+        Returns:
+            Tuple of (url, headers)
+        """
+
+    @abstractmethod
+    def transform_delete_skill_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+    ) -> DeleteSkillResponse:
+        """
+        Transform provider response to DeleteSkillResponse
+
+        Args:
+            raw_response: Raw HTTP response
+            logging_obj: Logging object
+
+        Returns:
+            DeleteSkillResponse object
+        """
+
+    def get_error_class(
+        self,
+        error_message: str,
+        status_code: int,
+        headers: dict,
+    ) -> Exception:
+        """Get appropriate error class for the provider."""
+        return BaseLLMException(
+            status_code=status_code,
+            message=error_message,
+            headers=headers,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.ideogram_v3_transformation:[167:180]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[211:225]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        images: Final = response_object.get("images", [])
+        if isinstance(images, list): (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.aiml.image_generation.transformation:[190:207]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[225:237]
+        try:
+            response_data: Final = _DECODED_JSON.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # AI/ML API can return images in multiple formats:
+        # 1. Top-level data array with url (OpenAI-like format)
+        # 2. output.choices array with image_base64
+        # 3. images array with url (and optional width, height, content_type)
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1650:1662]
+==litellm.llms.base_llm.base_model_iterator:[224:238]
+                raise StopIteration
+            except ValueError as e:
+                raise RuntimeError(f"Error receiving chunk from stream: {e}")
+
+            try:
+                str_line = chunk
+                if isinstance(chunk, bytes):  # Handle binary data
+                    str_line = chunk.decode("utf-8")  # Convert bytes to string
+                    index = str_line.find("data:")
+                    if index != -1:
+                        str_line = str_line[index:]
+
+                # Only apply to str chunks — non-string objects (e.g. Pydantic
+                # BaseModel events from the Responses API) must pass through. (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1676:1692]
+==litellm.llms.base_llm.base_model_iterator:[243:259]
+            except StopIteration:
+                raise StopIteration
+            except ValueError as e:
+                raise RuntimeError(f"Error parsing chunk: {e},\nReceived chunk: {chunk}")
+
+    # Async iterator
+    def __aiter__(self):
+        self.async_response_iterator = self.streaming_response.__aiter__()
+        return self
+
+    async def __anext__(self):
+        while True:
+            try:
+                chunk = await self.async_response_iterator.__anext__()
+
+            except StopAsyncIteration: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[191:203]
+==litellm.llms.black_forest_labs.image_generation.handler:[275:287]
+                url=complete_url,
+                headers=headers,
+                json=data,
+                timeout=timeout,
+            )
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=500,
+                message=f"Request failed: {e}",
+            )
+
+        # Poll for result (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[294:306]
+==litellm.llms.black_forest_labs.image_generation.handler:[169:181]
+                url=complete_url,
+                headers=headers,
+                json=data,
+                timeout=timeout,
+            )
+        except Exception as e:
+            raise BlackForestLabsError(
+                status_code=500,
+                message=f"Request failed: {e}",
+            )
+
+        # Poll for result (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.claude_code.harness.transformation:[275:287]
+==litellm.llms.opencode.harness.transformation:[401:413]
+    capabilities = Capabilities(
+        structured_output=True,
+        tool_approval=False,
+        tool_filtering=True,
+        history=False,
+        custom_tools=False,
+        skills=True,
+        resume=True,
+        permission_modes=frozenset({"read-only", "edit", "full"}),
+    )
+
+    def get_binary(self) -> str: (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[212:225]
+==litellm.llms.fal_ai.image_generation.transformation:[136:147]
+        try:
+            response_data: Final = _JSON_VALUE.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+        if not model_response.data:
+            model_response.data = []
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bytedance_transformation:[37:49]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[70:86]
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    if k == "response_format":
+                        if mapped_value in ["b64_json", "url"]:
+                            mapped_value = "jpeg"
+                    elif k == "size": (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[227:239]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[211:224]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Handle Imagen4 response format
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        images: Final = response_object.get("images", []) (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[197:210]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[238:251]
+        try:
+            response_data: Final = _DECODED_JSON.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Handle Recraft v3 response format (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.transformation:[1926:1947]
+==litellm.llms.anthropic.common_utils:[984:1002]
+        if not tools:
+            return False
+
+        for tool in tools:
+            tool_type = tool.get("type", "")
+            if tool_type in [
+                "tool_search_tool_regex_20251119",
+                "tool_search_tool_bm25_20251119",
+            ]:
+                return True
+        return False
+
+    def _separate_deferred_tools(
+        self, tools: Sequence[Mapping[str, object]]
+    ) -> tuple[list[Mapping[str, object]], list[Mapping[str, object]]]:
+        """
+        Separate tools into deferred and non-deferred lists.
+
+        Returns:
+            Tuple of (non_deferred_tools, deferred_tools)
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1651:1662]
+==litellm.llms.base_llm.base_model_iterator:[260:273]
+            except ValueError as e:
+                raise RuntimeError(f"Error receiving chunk from stream: {e}")
+
+            try:
+                str_line = chunk
+                if isinstance(chunk, bytes):  # Handle binary data
+                    str_line = chunk.decode("utf-8")  # Convert bytes to string
+                    index = str_line.find("data:")
+                    if index != -1:
+                        str_line = str_line[index:]
+
+                # Only apply to str chunks — non-string objects (e.g. Pydantic
+                # BaseModel events from the Responses API) must pass through. (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1700:1711]
+==litellm.llms.base_llm.base_model_iterator:[225:238]
+            except ValueError as e:
+                raise RuntimeError(f"Error receiving chunk from stream: {e}")
+
+            try:
+                str_line = chunk
+                if isinstance(chunk, bytes):  # Handle binary data
+                    str_line = chunk.decode("utf-8")  # Convert bytes to string
+                    index = str_line.find("data:")
+                    if index != -1:
+                        str_line = str_line[index:]
+
+                # Only apply to str chunks — non-string objects (e.g. Pydantic
+                # BaseModel events from the Responses API) must pass through. (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1667:1676]
+==litellm.llms.base_llm.base_model_iterator:[209:220]
+                else:
+                    return GenericStreamingChunk(
+                        text="",
+                        is_finished=False,
+                        finish_reason="",
+                        usage=None,
+                        index=0,
+                        tool_use=None,
+                    ) (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[65:79]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[70:84]
+            "size": "aspect_ratio",
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    # Use mapped parameter name if exists
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    # Transform specific parameters
+                    if k == "response_format":
+                        # Bria always returns URLs, so we can ignore this
+                        continue (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[42:69]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[76:103]
+        return [
+            "n",
+            "response_format",
+            "size",
+        ]
+
+    def map_openai_params(
+        self,
+        non_default_params: dict,
+        optional_params: dict[str, object],
+        model: str,
+        drop_params: bool,
+    ) -> dict[str, object]:
+        """
+        Map OpenAI parameters to Stable Diffusion parameters.
+
+        Mappings:
+        - n -> num_images (1-4, default 1)
+        - response_format -> output_format (jpeg or png)
+        - size -> image_size (can be preset or custom width/height)
+        """
+        supported_params: Final = self.get_supported_openai_params(model)
+
+        # Map OpenAI params to Stable Diffusion params
+        param_mapping: Final = {
+            "n": "num_images",
+            "response_format": "output_format", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.nvidia_riva.audio_transcription.handler:[138:147]
+==litellm.llms.soniox.audio_transcription.handler:[181:190]
+                model=model,
+                audio_file=audio_file,
+                optional_params=optional_params,
+                litellm_params=litellm_params,
+                model_response=model_response,
+                timeout=timeout,
+                logging_obj=logging_obj,
+                api_key=api_key,
+                api_base=api_base, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.nvidia_riva.audio_transcription.handler:[151:160]
+==litellm.llms.soniox.audio_transcription.handler:[196:205]
+            model=model,
+            audio_file=audio_file,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            model_response=model_response,
+            timeout=timeout,
+            logging_obj=logging_obj,
+            api_key=api_key,
+            api_base=api_base, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.aiml.image_generation.transformation:[192:207]
+==litellm.llms.fal_ai.image_generation.bria_transformation:[214:225]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # AI/ML API can return images in multiple formats:
+        # 1. Top-level data array with url (OpenAI-like format)
+        # 2. output.choices array with image_base64
+        # 3. images array with url (and optional width, height, content_type)
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.runwayml.videos.transformation:[133:141]
+==litellm.llms.volcengine.videos.transformation:[539:547]
+        return [
+            "model",
+            "prompt",
+            "input_reference",
+            "seconds",
+            "size",
+            "user",
+            "extra_headers", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.videos.transformation:[331:339]
+==litellm.llms.runwayml.videos.transformation:[134:158]
+            "model",
+            "prompt",
+            "input_reference",
+            "seconds",
+            "size",
+            "user",
+            "extra_headers",
+        ]
+
+    def map_openai_params(
+        self,
+        video_create_optional_params: VideoCreateOptionalRequestParams,
+        model: str,
+        drop_params: bool,
+    ) -> dict[str, object]:
+        """
+        Map OpenAI parameters to RunwayML format.
+
+        Mappings:
+        - prompt -> promptText
+        - input_reference -> promptImage
+        - size -> ratio (convert "WIDTHxHEIGHT" to "WIDTH:HEIGHT")
+        - seconds -> duration (convert to integer)
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.runwayml.image_generation.transformation:[257:293]
+==litellm.llms.runwayml.text_to_speech.transformation:[323:358]
+            status = self._check_task_status(response_data=response_data)
+
+            if status == "succeeded":
+                return response
+            elif status == "running":
+                # Wait before polling again (RunwayML recommends 1-2 second intervals)
+                time.sleep(2)
+
+    async def _poll_task_async(
+        self,
+        task_id: str,
+        api_base: str,
+        headers: dict[str, str],
+        timeout_secs: float = 600,
+    ) -> httpx.Response:
+        """
+        Poll RunwayML task until completion (async).
+
+        Args:
+            task_id: The task ID to poll
+            api_base: Base URL for RunwayML API
+            headers: Request headers (including auth)
+            timeout_secs: Total timeout in seconds (default: 600s = 10 minutes)
+
+        Returns:
+            Final response with completed task
+        """
+        import litellm
+        from litellm.llms.custom_httpx.http_handler import get_async_httpx_client
+
+        client: Final = get_async_httpx_client(llm_provider=litellm.LlmProviders.RUNWAYML)
+        start_time: Final = time.time()
+
+        # Build task status URL
+        task_url: Final = join_api_base(api_base, f"v1/tasks/{task_id}")
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.watsonx.common_utils:[250:259]
+==litellm.llms.watsonx.rerank.transformation:[75:84]
+        default_headers: Final = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+        if "Authorization" in headers:
+            return {**default_headers, **headers}
+        token = cast(
+            str | None, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.watsonx.chat.transformation:[29:37]
+==litellm.llms.watsonx.completion.transformation:[156:164]
+        return [
+            "temperature",  # equivalent to temperature
+            "max_tokens",  # equivalent to max_new_tokens
+            "top_p",  # equivalent to top_p
+            "frequency_penalty",  # equivalent to repetition_penalty
+            "stop",  # equivalent to stop_sequences
+            "seed",  # equivalent to random_seed
+            "stream",  # equivalent to stream (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1668:1676]
+==litellm.llms.base_llm.base_model_iterator:[165:176]
+        return GenericStreamingChunk(
+            text="",
+            is_finished=False,
+            finish_reason="",
+            usage=None,
+            index=0,
+            tool_use=None,
+        )
+
+    # Sync iterator
+    def __iter__(self): (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.a2a.chat.streaming_iterator:[81:92]
+==litellm.llms.anthropic.chat.handler:[1717:1725]
+            return GenericStreamingChunk(
+                text="",
+                is_finished=False,
+                finish_reason="",
+                usage=None,
+                index=0,
+                tool_use=None,
+            )
+
+    def _get_finish_reason(self, chunk: Mapping[str, object]) -> str | None:
+        """Extract finish reason from A2A chunk""" (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.black_forest_labs.image_edit.handler:[116:125]
+==litellm.llms.black_forest_labs.image_generation.handler:[97:106]
+        if isinstance(litellm_params, dict):
+            api_key = litellm_params.get("api_key")
+            api_base = litellm_params.get("api_base")
+            litellm_params_dict = litellm_params
+        else:
+            api_key = litellm_params.api_key
+            api_base = litellm_params.api_base
+            litellm_params_dict = dict(litellm_params)
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.opencode.harness.transformation:[401:409]
+==litellm.llms.pi.harness.transformation:[442:450]
+    capabilities = Capabilities(
+        structured_output=True,
+        tool_approval=False,
+        tool_filtering=True,
+        history=False,
+        custom_tools=False,
+        skills=True,
+        resume=True, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[65:78]
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[69:82]
+            "size": "aspect_ratio",
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    # Use mapped parameter name if exists
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    # Transform specific parameters
+                    if k == "response_format":
+                        # Map OpenAI response formats to image formats (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bria_transformation:[86:104]
+==litellm.llms.fal_ai.image_generation.stable_diffusion_transformation:[122:148]
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_image_size(self, size: str) -> str | Mapping[str, int]:
+        """
+        Map OpenAI size format to Stable Diffusion image_size format.
+
+        OpenAI format: "1024x1024", "1792x1024", etc.
+        Stable Diffusion format: Can be preset strings or {"width": int, "height": int}
+
+        Available presets:
+        - square_hd
+        - square
+        - portrait_4_3
+        - portrait_16_9
+        - landscape_4_3 (default)
+        - landscape_16_9
+        """
+        # Map common OpenAI sizes to Stable Diffusion presets (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.bytedance_transformation:[36:46]
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[65:78]
+            "size": "image_size",
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    # Use mapped parameter name if exists
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    # Transform specific parameters
+                    if k == "response_format":
+                        # Recraft always returns URLs, so we can ignore this (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[227:237]
+==litellm.llms.fal_ai.image_generation.transformation:[138:147]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+        if not model_response.data:
+            model_response.data = []
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[88:108]
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[86:112]
+                    optional_params[mapped_key] = mapped_value
+                elif drop_params:
+                    pass
+                else:
+                    raise ValueError(
+                        f"Parameter {k} is not supported for model {model}. Supported parameters are {supported_params}. Set drop_params=True to drop unsupported parameters."
+                    )
+
+        return optional_params
+
+    def _map_aspect_ratio(self, size: str) -> str:
+        """
+        Map OpenAI size format to Flux Pro aspect ratio format.
+
+        OpenAI format: "1024x1024", "1792x1024", etc.
+        Flux format: "21:9", "16:9", "4:3", "3:2", "1:1", "2:3", "3:4", "9:16", "9:21"
+
+        Default: "16:9"
+        """
+        # Map common OpenAI sizes to Flux aspect ratios (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.flux_pro_v11_ultra_transformation:[42:68]
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[44:70]
+        return [
+            "n",
+            "response_format",
+            "size",
+        ]
+
+    def map_openai_params(
+        self,
+        non_default_params: dict,
+        optional_params: dict[str, object],
+        model: str,
+        drop_params: bool,
+    ) -> dict[str, object]:
+        """
+        Map OpenAI parameters to Flux Pro v1.1-ultra parameters.
+
+        Mappings:
+        - n -> num_images (1-4, default 1)
+        - response_format -> output_format (jpeg or png)
+        - size -> aspect_ratio (21:9, 16:9, 4:3, 3:2, 1:1, 2:3, 3:4, 9:16, 9:21)
+        """
+        supported_params: Final = self.get_supported_openai_params(model)
+
+        # Map OpenAI params to Flux Pro v1.1-ultra params
+        param_mapping: Final = {
+            "n": "num_images", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.langflow.chat.transformation:[19:35]
+==litellm.llms.langgraph.chat.transformation:[28:44]
+if TYPE_CHECKING:
+    from litellm.litellm_core_utils.litellm_logging import Logging as _LiteLLMLoggingObj
+    from litellm.litellm_core_utils.tokenizer import Encoding as Tokenizer
+    from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler, HTTPHandler
+    from litellm.utils import CustomStreamWrapper
+
+    LiteLLMLoggingObj = _LiteLLMLoggingObj
+else:
+    LiteLLMLoggingObj = Any
+    HTTPHandler = Any
+    AsyncHTTPHandler = Any
+    CustomStreamWrapper = Any
+
+_DECODED_JSON: Final = TypeAdapter(object)
+
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.base_llm.decisions.transformation:[721:749]
+==litellm.llms.base_llm.extraction.transformation:[34:56]
+        return next((value for value in (get_secret_str(name) for name in names) if value), None)
+
+    def canonical_model(self, model: str) -> str:
+        return model
+
+    def request_model(self, model: str) -> str:
+        return model
+
+    def validate_environment(
+        self,
+        headers: Mapping[str, str],
+        model: str,
+        api_key: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> Mapping[str, str]:
+        return {
+            **{name: value for name, value in headers.items() if name.lower() not in _RESERVED_HEADERS},
+            **({"Authorization": f"Bearer {api_key}"} if api_key is not None else {}),
+            "Content-Type": "application/json",
+        }
+
+    @abstractmethod (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.tencent.image_edit.transformation:[139:147]
+==litellm.llms.tencent.image_generation.transformation:[200:208]
+        image_response: Final = tokenhub_image_response(raw_response)
+        if image_response is None:
+            raise BaseLLMException(
+                status_code=raw_response.status_code,
+                message=raw_response.text,
+                headers=raw_response.headers,
+            )
+        return image_response (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.stability.image_edit.transformations:[160:189]
+==litellm.llms.stability.image_generation.transformation:[154:180]
+        final_api_key: Final[str | None] = api_key or get_secret_str("STABILITY_API_KEY")
+
+        if not final_api_key:
+            raise ValueError(
+                "STABILITY_API_KEY is not set. Please set it via environment variable or pass api_key parameter."
+            )
+
+        headers["Authorization"] = f"Bearer {final_api_key}"
+        headers["Accept"] = "application/json"
+        return headers
+
+    def transform_image_generation_request(
+        self,
+        model: str,
+        prompt: str,
+        optional_params: dict[str, object],
+        litellm_params: Mapping[str, object],
+        headers: Mapping[str, object],
+    ) -> dict[str, object]:
+        """
+        Transform OpenAI-style request to Stability AI request format.
+
+        Note: Stability AI uses multipart/form-data, but the HTTP handler
+        will handle the conversion from dict to form data.
+        """
+        # Build Stability request (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[71:84]
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[66:79]
+        }
+
+        for k in non_default_params:
+            if k not in optional_params:
+                if k in supported_params:
+                    # Use mapped parameter name if exists
+                    mapped_key = param_mapping.get(k, k)
+                    mapped_value = non_default_params[k]
+
+                    # Transform specific parameters
+                    if k == "response_format":
+                        # Imagen4 always returns URLs, so we can ignore this
+                        continue (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.image_generation.imagen4_transformation:[211:222]
+==litellm.llms.fal_ai.image_generation.recraft_v3_transformation:[199:210]
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Handle Imagen4 response format (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.aiml.image_generation.transformation:[76:83]
+==litellm.llms.fal_ai.image_generation.ideogram_v3_transformation:[71:79]
+        for k in non_default_params:
+            if k in optional_params:
+                continue
+            if k not in supported_params:
+                if drop_params:
+                    continue
+                raise ValueError( (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.runwayml.image_generation.transformation:[210:245]
+==litellm.llms.runwayml.text_to_speech.transformation:[276:311]
+        elif status in ["PENDING", "RUNNING", "THROTTLED"]:
+            return "running"
+        else:
+            raise ValueError(f"Unknown RunwayML task status: {status}")
+
+    def _poll_task_sync(
+        self,
+        task_id: object,
+        api_base: str,
+        headers: dict[str, str],
+        timeout_secs: float = 600,
+    ) -> httpx.Response:
+        """
+        Poll RunwayML task until completion (sync).
+
+        RunwayML POST returns immediately with a task that has status PENDING/RUNNING.
+        We need to poll GET /v1/tasks/{task_id} until status is SUCCEEDED or FAILED.
+
+        Args:
+            task_id: The task ID to poll
+            api_base: Base URL for RunwayML API
+            headers: Request headers (including auth)
+            timeout_secs: Total timeout in seconds (default: 600s = 10 minutes)
+
+        Returns:
+            Final response with completed task
+        """
+        from litellm.llms.custom_httpx.http_handler import get_httpx_client
+
+        client: Final = get_httpx_client()
+        start_time: Final = time.time()
+
+        # Build task status URL
+        task_url: Final = join_api_base(api_base, f"v1/tasks/{task_id}")
+ (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.fal_ai.videos.transformation:[331:338]
+==litellm.llms.volcengine.videos.transformation:[540:547]
+            "model",
+            "prompt",
+            "input_reference",
+            "seconds",
+            "size",
+            "user",
+            "extra_headers", (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1699:1711]
+==litellm.llms.base_llm.base_model_iterator:[259:273]
+                raise StopAsyncIteration
+            except ValueError as e:
+                raise RuntimeError(f"Error receiving chunk from stream: {e}")
+
+            try:
+                str_line = chunk
+                if isinstance(chunk, bytes):  # Handle binary data
+                    str_line = chunk.decode("utf-8")  # Convert bytes to string
+                    index = str_line.find("data:")
+                    if index != -1:
+                        str_line = str_line[index:]
+
+                # Only apply to str chunks — non-string objects (e.g. Pydantic
+                # BaseModel events from the Responses API) must pass through. (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[659:666]
+==litellm.llms.watsonx.chat.handler:[78:85]
+                    custom_prompt_dict=custom_prompt_dict,
+                    model_response=model_response,
+                    print_verbose=print_verbose,
+                    encoding=encoding,
+                    api_key=api_key,
+                    logging_obj=logging_obj,
+                    optional_params=optional_params, (duplicate-code)
+/home/user/src/litellm/litellm/llms/langflow/chat/__init__.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.bigmodel.chat.transformation:[11:18]
+==litellm.llms.zai.chat.transformation:[152:159]
+    "stream",
+    "stream_options",
+    "temperature",
+    "top_p",
+    "stop",
+    "tools",
+    "tool_choice", (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.97/10
+

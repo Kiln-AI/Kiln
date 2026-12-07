@@ -1,0 +1,5 @@
+repo,issues_opened_6m,issues_opened_6m_closed_now_pct,open_issues_total,closed_issues_total,open_bug_label_older_than_30d,open_issues_6m_no_comment_after_30d,augsep_cohort_closed_pct,augsep_cohort_zero_comments_pct,sep7wk_closed_within_7d_pct,sep7wk_closed_within_30d_pct,issues_mentioning_regression_6m,prs_opened_6m,prs_merged_6m,commits_6m_first_parent_human,commits_per_week,contributors_6m,contributors_ge5_commits_6m,top1_share,top3_share,bus_factor_50pct,ai_coauthor_trailer_share,stable_releases_12m,median_days_between_releases,hotfix_within_48h_share,pypi_attestations_2026
+BerriAI/litellm,3907,64.5,1440,13171,252,276,66.3,22.7,15.9,29.1,373,22170,11490,4816,184.2,305,46,0.128,0.346,6,0.322,234,0.89,0.129,48/230
+mozilla-ai/any-llm,144,84.7,30,514,0,7,90.0,70.0,,,10,472,377,416,15.9,81,14,0.183,0.406,4,0.68,80,2.08,0.19,76/76
+pydantic/pydantic-ai,3913,63.1,1698,4610,219,106,69.8,14.8,18.3,55.0,276,6496,4309,3967,151.7,221,16,0.332,0.792,2,0.056,185,1.05,0.071,172/172
+simonw/llm,92,66.3,432,597,11,13,74.4,41.0,,,4,399,90,213,8.1,57,1,0.681,0.709,1,0.08,16,14.05,0.067,15/15

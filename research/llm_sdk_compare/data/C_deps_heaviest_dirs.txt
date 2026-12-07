@@ -1,0 +1,8 @@
+== deps_litellm
+174	deps_litellm/lib/python3.13/site-packages/litellm 30	deps_litellm/lib/python3.13/site-packages/botocore 21	deps_litellm/lib/python3.13/site-packages/openai 12	deps_litellm/lib/python3.13/site-packages/tokenizers 11	deps_litellm/lib/python3.13/site-packages/hf_xet 8	deps_litellm/lib/python3.13/site-packages/aiohttp 6	deps_litellm/lib/python3.13/site-packages/pydantic_core 
+== deps_anyllm_extras
+36	deps_anyllm_extras/lib/python3.13/site-packages/anthropic 30	deps_anyllm_extras/lib/python3.13/site-packages/botocore 19	deps_anyllm_extras/lib/python3.13/site-packages/openai 16	deps_anyllm_extras/lib/python3.13/site-packages/google 15	deps_anyllm_extras/lib/python3.13/site-packages/cryptography 6	deps_anyllm_extras/lib/python3.13/site-packages/pygments 6	deps_anyllm_extras/lib/python3.13/site-packages/pydantic_core 
+== deps_pydanticai_extras
+36	deps_pydanticai_extras/lib/python3.13/site-packages/anthropic 32	deps_pydanticai_extras/lib/python3.13/site-packages/botocore 20	deps_pydanticai_extras/lib/python3.13/site-packages/pydantic_ai 19	deps_pydanticai_extras/lib/python3.13/site-packages/openai 15	deps_pydanticai_extras/lib/python3.13/site-packages/cryptography 11	deps_pydanticai_extras/lib/python3.13/site-packages/google 6	deps_pydanticai_extras/lib/python3.13/site-packages/pydantic_core 
+== deps_llm
+16	deps_llm/lib/python3.13/site-packages/openai 8	deps_llm/lib/python3.13/site-packages/pip 6	deps_llm/lib/python3.13/site-packages/pydantic_core 4	deps_llm/lib/python3.13/site-packages/setuptools 4	deps_llm/lib/python3.13/site-packages/pydantic 3	deps_llm/lib/python3.13/site-packages/yaml 3	deps_llm/lib/python3.13/site-packages/tzdata 

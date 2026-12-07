@@ -1,0 +1,11 @@
+{
+  "include": ["/home/user/src/pydantic-ai/pydantic_ai_slim/pydantic_ai"],
+  "exclude": [],
+  "extraPaths": ["/home/user/src/pydantic-ai/pydantic_ai_slim"],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": false,
+  "reportMissingModuleSource": false,
+  "reportMissingTypeStubs": false,
+  "enableTypeIgnoreComments": true
+}

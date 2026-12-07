@@ -1,0 +1,446 @@
+{
+ "litellm": {
+  "files": 3837,
+  "nonblank_noncomment_lines": 1040986,
+  "provider_compares_total": 1476,
+  "provider_compares_in_if_tests": 1399,
+  "provider_compares_per_KLOC": 1.42,
+  "model_name_sniffs": 816,
+  "model_name_sniffs_per_KLOC": 0.78,
+  "if_chains_with_provider_tests": 438,
+  "longest_if_elif_chains": [
+   [
+    "litellm/litellm/litellm_core_utils/get_llm_provider_logic.py:671",
+    69
+   ],
+   [
+    "litellm/litellm/main.py:6982",
+    67
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/get_supported_openai_params.py:72",
+    63
+   ],
+   [
+    "litellm/litellm/utils.py:8936",
+    49
+   ],
+   [
+    "litellm/litellm/main.py:7640",
+    34
+   ],
+   [
+    "litellm/litellm/utils.py:6478",
+    32
+   ],
+   [
+    "litellm/litellm/utils.py:11118",
+    24
+   ],
+   [
+    "litellm/litellm/utils.py:12075",
+    23
+   ]
+  ],
+  "longest_provider_match": [
+   [
+    "litellm/litellm/cost/image/dispatch.py:63",
+    9
+   ],
+   [
+    "litellm/litellm/proxy/spend_tracking/spend_capture_rate.py:282",
+    5
+   ],
+   [
+    "litellm/litellm/proxy/spend_tracking/spend_capture_rate.py:338",
+    5
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/reasoning_effort_capability.py:471",
+    4
+   ],
+   [
+    "litellm/litellm/llms/anthropic/messages/deferred_tools.py:73",
+    4
+   ]
+  ],
+  "top_files_provider_compares": [
+   [
+    "litellm/litellm/utils.py",
+    460
+   ],
+   [
+    "litellm/litellm/main.py",
+    169
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/get_llm_provider_logic.py",
+    77
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/get_supported_openai_params.py",
+    70
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/exception_mapping_utils.py",
+    41
+   ],
+   [
+    "litellm/litellm/llms/bedrock/chat/invoke_transformations/base_invoke_transformation.py",
+    29
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/streaming_handler.py",
+    25
+   ],
+   [
+    "litellm/litellm/images/main.py",
+    21
+   ],
+   [
+    "litellm/litellm/cost/dispatch.py",
+    17
+   ],
+   [
+    "litellm/litellm/realtime_api/main.py",
+    16
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "litellm/litellm/llms/bedrock/chat/converse_transformation.py",
+    56
+   ],
+   [
+    "litellm/litellm/utils.py",
+    48
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/prompt_templates/factory.py",
+    31
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/get_llm_provider_logic.py",
+    24
+   ],
+   [
+    "litellm/litellm/proxy/management_endpoints/key_management_endpoints.py",
+    21
+   ],
+   [
+    "litellm/litellm/llms/fal_ai/image_generation/__init__.py",
+    18
+   ],
+   [
+    "litellm/litellm/llms/bedrock/common_utils.py",
+    14
+   ],
+   [
+    "litellm/litellm/llms/bedrock/base_aws_llm.py",
+    14
+   ]
+  ]
+ },
+ "any-llm": {
+  "files": 196,
+  "nonblank_noncomment_lines": 28190,
+  "provider_compares_total": 0,
+  "provider_compares_in_if_tests": 0,
+  "provider_compares_per_KLOC": 0.0,
+  "model_name_sniffs": 7,
+  "model_name_sniffs_per_KLOC": 0.25,
+  "if_chains_with_provider_tests": 0,
+  "longest_if_elif_chains": [],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "any-llm/src/any_llm/any_llm.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/__init__.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/constants.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/api.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/exceptions.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/tools.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/logging.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/_files.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/types/model.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/types/image.py",
+    0
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "any-llm/src/any_llm/providers/bedrock/utils.py",
+    5
+   ],
+   [
+    "any-llm/src/any_llm/providers/edenai/utils.py",
+    1
+   ],
+   [
+    "any-llm/src/any_llm/providers/bedrock/bedrock.py",
+    1
+   ],
+   [
+    "any-llm/src/any_llm/any_llm.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/__init__.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/constants.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/api.py",
+    0
+   ],
+   [
+    "any-llm/src/any_llm/exceptions.py",
+    0
+   ]
+  ]
+ },
+ "pydantic-ai": {
+  "files": 529,
+  "nonblank_noncomment_lines": 196292,
+  "provider_compares_total": 44,
+  "provider_compares_in_if_tests": 31,
+  "provider_compares_per_KLOC": 0.22,
+  "model_name_sniffs": 233,
+  "model_name_sniffs_per_KLOC": 1.19,
+  "if_chains_with_provider_tests": 21,
+  "longest_if_elif_chains": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/huggingface.py:85",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py:4075",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/messages.py:6532",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/_genai_prices.py:111",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openrouter.py:348",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openrouter.py:356",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openrouter.py:349",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/anthropic.py:213",
+    1
+   ]
+  ],
+  "longest_provider_match": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/__init__.py:300",
+    44
+   ]
+  ],
+  "top_files_provider_compares": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openrouter.py",
+    9
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py",
+    6
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_responses_model.py",
+    4
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/huggingface.py",
+    3
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/bedrock.py",
+    3
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/realtime/azure.py",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google.py",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/messages.py",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/_agent_graph.py",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/_genai_prices.py",
+    1
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/profiles/anthropic.py",
+    27
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/profiles/google.py",
+    25
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py",
+    22
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/bedrock.py",
+    12
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/profiles/openai.py",
+    11
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openai.py",
+    8
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/profiles/grok.py",
+    8
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openrouter.py",
+    6
+   ]
+  ]
+ },
+ "llm": {
+  "files": 19,
+  "nonblank_noncomment_lines": 14609,
+  "provider_compares_total": 0,
+  "provider_compares_in_if_tests": 0,
+  "provider_compares_per_KLOC": 0.0,
+  "model_name_sniffs": 0,
+  "model_name_sniffs_per_KLOC": 0.0,
+  "if_chains_with_provider_tests": 0,
+  "longest_if_elif_chains": [],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "llm/llm/cli.py",
+    0
+   ],
+   [
+    "llm/llm/hookspecs.py",
+    0
+   ],
+   [
+    "llm/llm/parts.py",
+    0
+   ],
+   [
+    "llm/llm/errors.py",
+    0
+   ],
+   [
+    "llm/llm/plugins.py",
+    0
+   ],
+   [
+    "llm/llm/embeddings.py",
+    0
+   ],
+   [
+    "llm/llm/__init__.py",
+    0
+   ],
+   [
+    "llm/llm/serialization.py",
+    0
+   ],
+   [
+    "llm/llm/__main__.py",
+    0
+   ],
+   [
+    "llm/llm/models.py",
+    0
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "llm/llm/cli.py",
+    0
+   ],
+   [
+    "llm/llm/hookspecs.py",
+    0
+   ],
+   [
+    "llm/llm/parts.py",
+    0
+   ],
+   [
+    "llm/llm/errors.py",
+    0
+   ],
+   [
+    "llm/llm/plugins.py",
+    0
+   ],
+   [
+    "llm/llm/embeddings.py",
+    0
+   ],
+   [
+    "llm/llm/__init__.py",
+    0
+   ],
+   [
+    "llm/llm/serialization.py",
+    0
+   ]
+  ]
+ }
+}

@@ -1,0 +1,305 @@
+{
+ "litellm": {
+  "latest": "1.108.26",
+  "latest_time": "2026-12-05 21:02:33.443223+00:00",
+  "stable_releases_12m": 234,
+  "stable_releases_6m": 169,
+  "prereleases_12m": 36,
+  "median_days_between_releases_12m": 0.89,
+  "hotfix_shaped_followups_lt48h_12m": 30,
+  "share_releases_followed_by_hotfix_lt48h": 0.129,
+  "yanked_all_time": [
+   [
+    "0.1.2291",
+    null
+   ],
+   [
+    "0.1.7701",
+    null
+   ],
+   [
+    "0.1.7713",
+    null
+   ]
+  ],
+  "releases_per_month_12m": {
+   "2025-12": 4,
+   "2026-01": 10,
+   "2026-02": 11,
+   "2026-03": 8,
+   "2026-04": 14,
+   "2026-05": 11,
+   "2026-06": 36,
+   "2026-07": 17,
+   "2026-08": 14,
+   "2026-09": 19,
+   "2026-10": 39,
+   "2026-11": 43,
+   "2026-12": 8
+  },
+  "provenance_latest5": {
+   "1.112.1": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi-publish",
+     "kind": "GitHub",
+     "repository": "BerriAI/project-releaser",
+     "workflow": "release.yml"
+    }
+   },
+   "1.108.24": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi-publish",
+     "kind": "GitHub",
+     "repository": "BerriAI/project-releaser",
+     "workflow": "release.yml"
+    }
+   },
+   "1.108.25": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi-publish",
+     "kind": "GitHub",
+     "repository": "BerriAI/project-releaser",
+     "workflow": "release.yml"
+    }
+   },
+   "1.112.2": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi-publish",
+     "kind": "GitHub",
+     "repository": "BerriAI/project-releaser",
+     "workflow": "release.yml"
+    }
+   },
+   "1.108.26": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi-publish",
+     "kind": "GitHub",
+     "repository": "BerriAI/project-releaser",
+     "workflow": "release.yml"
+    }
+   }
+  }
+ },
+ "any-llm-sdk": {
+  "latest": "1.57.0",
+  "latest_time": "2026-12-04 09:41:57.945371+00:00",
+  "stable_releases_12m": 80,
+  "stable_releases_6m": 55,
+  "prereleases_12m": 0,
+  "median_days_between_releases_12m": 2.08,
+  "hotfix_shaped_followups_lt48h_12m": 15,
+  "share_releases_followed_by_hotfix_lt48h": 0.19,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 4,
+   "2026-01": 4,
+   "2026-02": 7,
+   "2026-03": 6,
+   "2026-05": 2,
+   "2026-06": 4,
+   "2026-07": 5,
+   "2026-08": 3,
+   "2026-09": 5,
+   "2026-10": 20,
+   "2026-11": 17,
+   "2026-12": 3
+  },
+  "provenance_latest5": {
+   "1.55.1": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "mozilla-ai/any-llm",
+     "workflow": "release.yaml"
+    }
+   },
+   "1.55.2": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "mozilla-ai/any-llm",
+     "workflow": "release.yaml"
+    }
+   },
+   "1.56.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "mozilla-ai/any-llm",
+     "workflow": "release.yaml"
+    }
+   },
+   "1.56.1": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "mozilla-ai/any-llm",
+     "workflow": "release.yaml"
+    }
+   },
+   "1.57.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "pypi",
+     "kind": "GitHub",
+     "repository": "mozilla-ai/any-llm",
+     "workflow": "release.yaml"
+    }
+   }
+  }
+ },
+ "pydantic-ai-slim": {
+  "latest": "2.79.0",
+  "latest_time": "2026-12-04 21:58:44.099739+00:00",
+  "stable_releases_12m": 185,
+  "stable_releases_6m": 99,
+  "prereleases_12m": 7,
+  "median_days_between_releases_12m": 1.05,
+  "hotfix_shaped_followups_lt48h_12m": 13,
+  "share_releases_followed_by_hotfix_lt48h": 0.071,
+  "yanked_all_time": [
+   [
+    "0.1.12",
+    "yanked pydantic-ai v0.1.12"
+   ]
+  ],
+  "releases_per_month_12m": {
+   "2025-12": 13,
+   "2026-01": 12,
+   "2026-02": 12,
+   "2026-03": 11,
+   "2026-04": 17,
+   "2026-05": 19,
+   "2026-06": 5,
+   "2026-07": 24,
+   "2026-08": 24,
+   "2026-09": 18,
+   "2026-10": 14,
+   "2026-11": 14,
+   "2026-12": 2
+  },
+  "provenance_latest5": {
+   "2.75.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "pydantic/pydantic-ai",
+     "workflow": "ci.yml"
+    }
+   },
+   "2.76.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "pydantic/pydantic-ai",
+     "workflow": "ci.yml"
+    }
+   },
+   "2.77.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "pydantic/pydantic-ai",
+     "workflow": "ci.yml"
+    }
+   },
+   "2.78.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "pydantic/pydantic-ai",
+     "workflow": "ci.yml"
+    }
+   },
+   "2.79.0": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "pydantic/pydantic-ai",
+     "workflow": "ci.yml"
+    }
+   }
+  }
+ },
+ "llm": {
+  "latest": "0.38",
+  "latest_time": "2026-11-17 19:06:48.984256+00:00",
+  "stable_releases_12m": 16,
+  "stable_releases_6m": 12,
+  "prereleases_12m": 6,
+  "median_days_between_releases_12m": 14.05,
+  "hotfix_shaped_followups_lt48h_12m": 1,
+  "share_releases_followed_by_hotfix_lt48h": 0.067,
+  "yanked_all_time": [],
+  "releases_per_month_12m": {
+   "2025-12": 1,
+   "2026-03": 2,
+   "2026-04": 1,
+   "2026-07": 1,
+   "2026-08": 3,
+   "2026-09": 3,
+   "2026-11": 5
+  },
+  "provenance_latest5": {
+   "0.37": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "simonw/llm",
+     "workflow": "publish.yml"
+    }
+   },
+   "0.37.1": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "simonw/llm",
+     "workflow": "publish.yml"
+    }
+   },
+   "0.37.2": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "simonw/llm",
+     "workflow": "publish.yml"
+    }
+   },
+   "0.37.3": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "simonw/llm",
+     "workflow": "publish.yml"
+    }
+   },
+   "0.38": {
+    "http": 200,
+    "publisher": {
+     "environment": "release",
+     "kind": "GitHub",
+     "repository": "simonw/llm",
+     "workflow": "publish.yml"
+    }
+   }
+  }
+ }
+}

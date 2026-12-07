@@ -1,0 +1,32 @@
+{
+ "any-llm": {
+  "similar_blocks": 35,
+  "dup_lines": 968,
+  "nonblank_lines": 28190,
+  "dup_pct_cross_file": 3.4
+ },
+ "pydantic-ai": {
+  "similar_blocks": 172,
+  "dup_lines": 5040,
+  "nonblank_lines": 196292,
+  "dup_pct_cross_file": 2.6
+ },
+ "llm": {
+  "similar_blocks": 0,
+  "dup_lines": 0,
+  "nonblank_lines": 14609,
+  "dup_pct_cross_file": 0.0
+ },
+ "litellm_llms": {
+  "similar_blocks": 84,
+  "dup_lines": 3081,
+  "nonblank_lines": 246867,
+  "dup_pct_cross_file": 1.2
+ },
+ "litellm_excl_proxy": {
+  "similar_blocks": 359,
+  "dup_lines": 10276,
+  "nonblank_lines": 606270,
+  "dup_pct_cross_file": 1.7
+ }
+}

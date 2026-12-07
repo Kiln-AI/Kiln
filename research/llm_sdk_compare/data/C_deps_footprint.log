@@ -1,0 +1,18 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_litellm
+litellm: pkgs=60 size=271MB cold=7582ms warm=3768ms mods=3030
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_anyllm_base
+anyllm_base: pkgs=26 size=56MB cold=3053ms warm=1855ms mods=4216
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_anyllm_extras
+anyllm_extras: pkgs=53 size=125MB cold=3140ms warm=1796ms mods=4216
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_pydanticai_base
+pydanticai_base: pkgs=17 size=27MB cold=1721ms warm=633ms mods=711
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_pydanticai_extras
+pydanticai_extras: pkgs=46 size=131MB cold=5221ms warm=2983ms mods=4860
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using Python 3.13.14 environment at: .venvs/deps_llm
+llm: pkgs=29 size=47MB cold=944ms warm=263ms mods=404

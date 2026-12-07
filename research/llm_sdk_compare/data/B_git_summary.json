@@ -1,0 +1,270 @@
+{
+ "litellm": {
+  "total_first_parent_commits": 28106,
+  "last_6m": {
+   "commits": 4816,
+   "contributors": 305,
+   "contributors_ge5_commits": 46,
+   "top1_share": 0.128,
+   "top3_share": 0.346,
+   "bus_factor_50pct": 6,
+   "top5": [
+    [
+     "mateo wang",
+     616
+    ],
+    [
+     "kerry@berri.ai",
+     570
+    ],
+    [
+     "yuneng@berri.ai",
+     478
+    ],
+    [
+     "yujong@berri.ai",
+     319
+    ],
+    [
+     "yassin@berri.ai",
+     243
+    ]
+   ],
+   "ai_trailer_share": 0.322,
+   "commits_per_week": 184.2
+  },
+  "last_12m": {
+   "commits": 8101,
+   "contributors": 500,
+   "contributors_ge5_commits": 63,
+   "top1_share": 0.095,
+   "top3_share": 0.244,
+   "bus_factor_50pct": 8,
+   "top5": [
+    [
+     "ishaanjaffer0324@gmail.com",
+     766
+    ],
+    [
+     "mateo wang",
+     619
+    ],
+    [
+     "yuneng@berri.ai",
+     590
+    ],
+    [
+     "kerry@berri.ai",
+     570
+    ],
+    [
+     "yuneng.jiang@gmail.com",
+     564
+    ]
+   ],
+   "ai_trailer_share": 0.21,
+   "commits_per_week": 155.4
+  }
+ },
+ "any-llm": {
+  "total_first_parent_commits": 1189,
+  "last_6m": {
+   "commits": 416,
+   "contributors": 81,
+   "contributors_ge5_commits": 14,
+   "top1_share": 0.183,
+   "top3_share": 0.406,
+   "bus_factor_50pct": 4,
+   "top5": [
+    [
+     "dimitris.a.poulopoulos@gmail.com",
+     76
+    ],
+    [
+     "daviddelaiglesiacastro@gmail.com",
+     49
+    ],
+    [
+     "nathan brake",
+     44
+    ],
+    [
+     "toto@mozilla.ai",
+     43
+    ],
+    [
+     "sina azizi",
+     24
+    ]
+   ],
+   "ai_trailer_share": 0.68,
+   "commits_per_week": 15.9
+  },
+  "last_12m": {
+   "commits": 659,
+   "contributors": 101,
+   "contributors_ge5_commits": 20,
+   "top1_share": 0.235,
+   "top3_share": 0.484,
+   "bus_factor_50pct": 4,
+   "top5": [
+    [
+     "nathan brake",
+     155
+    ],
+    [
+     "daviddelaiglesiacastro@gmail.com",
+     85
+    ],
+    [
+     "toto@mozilla.ai",
+     79
+    ],
+    [
+     "dimitris.a.poulopoulos@gmail.com",
+     76
+    ],
+    [
+     "sina azizi",
+     24
+    ]
+   ],
+   "ai_trailer_share": 0.549,
+   "commits_per_week": 12.6
+  }
+ },
+ "pydantic-ai": {
+  "total_first_parent_commits": 6344,
+  "last_6m": {
+   "commits": 3967,
+   "contributors": 221,
+   "contributors_ge5_commits": 16,
+   "top1_share": 0.332,
+   "top3_share": 0.792,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "douwe@pydantic.dev",
+     1317
+    ],
+    [
+     "david sf",
+     1125
+    ],
+    [
+     "mike.pfaffenberger@gmail.com",
+     698
+    ],
+    [
+     "aditya vardhan",
+     333
+    ],
+    [
+     "marcelotryle@gmail.com",
+     82
+    ]
+   ],
+   "ai_trailer_share": 0.056,
+   "commits_per_week": 151.7
+  },
+  "last_12m": {
+   "commits": 4610,
+   "contributors": 389,
+   "contributors_ge5_commits": 28,
+   "top1_share": 0.318,
+   "top3_share": 0.722,
+   "bus_factor_50pct": 2,
+   "top5": [
+    [
+     "douwe@pydantic.dev",
+     1465
+    ],
+    [
+     "david sf",
+     1165
+    ],
+    [
+     "mike.pfaffenberger@gmail.com",
+     699
+    ],
+    [
+     "aditya vardhan",
+     368
+    ],
+    [
+     "marcelotryle@gmail.com",
+     115
+    ]
+   ],
+   "ai_trailer_share": 0.086,
+   "commits_per_week": 88.4
+  }
+ },
+ "llm": {
+  "total_first_parent_commits": 1227,
+  "last_6m": {
+   "commits": 213,
+   "contributors": 57,
+   "contributors_ge5_commits": 1,
+   "top1_share": 0.681,
+   "top3_share": 0.709,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "swillison@gmail.com",
+     145
+    ],
+    [
+     "huangshuaidi666@gmail.com",
+     3
+    ],
+    [
+     "fei76161@gmail.com",
+     3
+    ],
+    [
+     "ikatyal2110",
+     3
+    ],
+    [
+     "alexcastgonz",
+     2
+    ]
+   ],
+   "ai_trailer_share": 0.08,
+   "commits_per_week": 8.1
+  },
+  "last_12m": {
+   "commits": 260,
+   "contributors": 60,
+   "contributors_ge5_commits": 1,
+   "top1_share": 0.723,
+   "top3_share": 0.746,
+   "bus_factor_50pct": 1,
+   "top5": [
+    [
+     "swillison@gmail.com",
+     188
+    ],
+    [
+     "huangshuaidi666@gmail.com",
+     3
+    ],
+    [
+     "fei76161@gmail.com",
+     3
+    ],
+    [
+     "ikatyal2110",
+     3
+    ],
+    [
+     "alexcastgonz",
+     2
+    ]
+   ],
+   "ai_trailer_share": 0.073,
+   "commits_per_week": 5.0
+  }
+ }
+}

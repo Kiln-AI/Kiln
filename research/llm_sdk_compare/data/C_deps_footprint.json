@@ -1,0 +1,13 @@
+[
+{"target":"litellm","spec":"litellm","import":"import litellm","n_packages":60,"site_packages_mb":271,"cold_import_wall_ms":7582,"warm_import_wall_ms_median5":3768,"modules_imported":3030}
+,
+{"target":"anyllm_base","spec":"any-llm-sdk","import":"import any_llm","n_packages":26,"site_packages_mb":56,"cold_import_wall_ms":3053,"warm_import_wall_ms_median5":1855,"modules_imported":4216}
+,
+{"target":"anyllm_extras","spec":"any-llm-sdk[openai,anthropic,gemini,bedrock]","import":"import any_llm; from any_llm import completion","n_packages":53,"site_packages_mb":125,"cold_import_wall_ms":3140,"warm_import_wall_ms_median5":1796,"modules_imported":4216}
+,
+{"target":"pydanticai_base","spec":"pydantic-ai-slim","import":"import pydantic_ai; import pydantic_ai.direct","n_packages":17,"site_packages_mb":27,"cold_import_wall_ms":1721,"warm_import_wall_ms_median5":633,"modules_imported":711}
+,
+{"target":"pydanticai_extras","spec":"pydantic-ai-slim[openai,anthropic,google,bedrock]","import":"import pydantic_ai; import pydantic_ai.direct; import pydantic_ai.models.openai, pydantic_ai.models.anthropic, pydantic_ai.models.google, pydantic_ai.models.bedrock","n_packages":46,"site_packages_mb":131,"cold_import_wall_ms":5221,"warm_import_wall_ms_median5":2983,"modules_imported":4860}
+,
+{"target":"llm","spec":"llm","import":"import llm","n_packages":29,"site_packages_mb":47,"cold_import_wall_ms":944,"warm_import_wall_ms_median5":263,"modules_imported":404}
+]

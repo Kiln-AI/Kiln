@@ -1,0 +1,305 @@
+{
+  "packages": {
+    "litellm": {
+      "files": 3837,
+      "loc": 1258539,
+      "sloc": 938392,
+      "comments": 46344,
+      "multi": 96430,
+      "blank": 184593
+    },
+    "any-llm": {
+      "files": 196,
+      "loc": 34657,
+      "sloc": 23666,
+      "comments": 1270,
+      "multi": 3841,
+      "blank": 5305
+    },
+    "pydantic-ai": {
+      "files": 529,
+      "loc": 245967,
+      "sloc": 150045,
+      "comments": 16049,
+      "multi": 42139,
+      "blank": 35702
+    },
+    "llm": {
+      "files": 19,
+      "loc": 17284,
+      "sloc": 13355,
+      "comments": 887,
+      "multi": 1130,
+      "blank": 1824
+    }
+  },
+  "litellm_scopes": {
+    "proxy": {
+      "files": 1044,
+      "loc": 495273,
+      "sloc": 369482,
+      "comments": 17590,
+      "multi": 40859,
+      "blank": 69648
+    },
+    "enterprise": {
+      "files": 151,
+      "loc": 15615,
+      "sloc": 11359,
+      "comments": 671,
+      "multi": 1322,
+      "blank": 2337
+    },
+    "llms": {
+      "files": 1176,
+      "loc": 297049,
+      "sloc": 223829,
+      "comments": 10254,
+      "multi": 21953,
+      "blank": 43101
+    },
+    "litellm_core_utils": {
+      "files": 139,
+      "loc": 67406,
+      "sloc": 49639,
+      "comments": 2536,
+      "multi": 5255,
+      "blank": 10538
+    },
+    "integrations": {
+      "files": 297,
+      "loc": 86631,
+      "sloc": 61822,
+      "comments": 3349,
+      "multi": 8009,
+      "blank": 13398
+    },
+    "types": {
+      "files": 270,
+      "loc": 45874,
+      "sloc": 31048,
+      "comments": 1825,
+      "multi": 2716,
+      "blank": 10121
+    },
+    "sdk_excluding_proxy_enterprise_sloc": 557551
+  },
+  "providers": {
+    "litellm": {
+      "anthropic_all": {
+        "files": 64,
+        "loc": 36661,
+        "sloc": 27865,
+        "comments": 1337,
+        "multi": 2592,
+        "blank": 5082
+      },
+      "anthropic_chat": {
+        "files": 5,
+        "loc": 8403,
+        "sloc": 6576,
+        "comments": 409,
+        "multi": 525,
+        "blank": 966
+      },
+      "openai_all": {
+        "files": 58,
+        "loc": 21906,
+        "sloc": 17329,
+        "comments": 463,
+        "multi": 1254,
+        "blank": 2870
+      },
+      "openai_chat": {
+        "files": 8,
+        "loc": 7313,
+        "sloc": 5930,
+        "comments": 184,
+        "multi": 461,
+        "blank": 769
+      },
+      "google_all": {
+        "files": 109,
+        "loc": 42042,
+        "sloc": 31569,
+        "comments": 1418,
+        "multi": 2985,
+        "blank": 6251
+      },
+      "google_chat": {
+        "files": 9,
+        "loc": 10541,
+        "sloc": 8229,
+        "comments": 404,
+        "multi": 590,
+        "blank": 1435
+      },
+      "bedrock_all": {
+        "files": 87,
+        "loc": 37900,
+        "sloc": 28298,
+        "comments": 1409,
+        "multi": 3017,
+        "blank": 5417
+      },
+      "bedrock_chat": {
+        "files": 34,
+        "loc": 14126,
+        "sloc": 10877,
+        "comments": 616,
+        "multi": 990,
+        "blank": 1744
+      },
+      "prompt_templates_factory": {
+        "files": 1,
+        "loc": 7579,
+        "sloc": 5390,
+        "comments": 428,
+        "multi": 767,
+        "blank": 1067
+      },
+      "streaming_handler": {
+        "files": 1,
+        "loc": 3718,
+        "sloc": 2902,
+        "comments": 193,
+        "multi": 201,
+        "blank": 470
+      },
+      "utils.py": {
+        "files": 1,
+        "loc": 13081,
+        "sloc": 9771,
+        "comments": 550,
+        "multi": 1030,
+        "blank": 1839
+      },
+      "main.py": {
+        "files": 1,
+        "loc": 10446,
+        "sloc": 8936,
+        "comments": 524,
+        "multi": 236,
+        "blank": 985
+      }
+    },
+    "any-llm": {
+      "anthropic_all": {
+        "files": 5,
+        "loc": 1619,
+        "sloc": 1229,
+        "comments": 74,
+        "multi": 75,
+        "blank": 211
+      },
+      "openai_all": {
+        "files": 9,
+        "loc": 1865,
+        "sloc": 1385,
+        "comments": 73,
+        "multi": 117,
+        "blank": 261
+      },
+      "google_all": {
+        "files": 13,
+        "loc": 4517,
+        "sloc": 3383,
+        "comments": 172,
+        "multi": 266,
+        "blank": 643
+      },
+      "bedrock_all": {
+        "files": 5,
+        "loc": 2831,
+        "sloc": 1989,
+        "comments": 139,
+        "multi": 286,
+        "blank": 382
+      }
+    },
+    "pydantic-ai": {
+      "anthropic_all": {
+        "files": 23,
+        "loc": 9572,
+        "sloc": 6570,
+        "comments": 727,
+        "multi": 1167,
+        "blank": 1117
+      },
+      "openai_all": {
+        "files": 25,
+        "loc": 12700,
+        "sloc": 8953,
+        "comments": 1052,
+        "multi": 1275,
+        "blank": 1521
+      },
+      "google_all": {
+        "files": 11,
+        "loc": 6886,
+        "sloc": 5029,
+        "comments": 421,
+        "multi": 521,
+        "blank": 893
+      },
+      "bedrock_all": {
+        "files": 3,
+        "loc": 4296,
+        "sloc": 2944,
+        "comments": 434,
+        "multi": 459,
+        "blank": 519
+      },
+      "messages.py": {
+        "files": 1,
+        "loc": 9820,
+        "sloc": 4335,
+        "comments": 317,
+        "multi": 2805,
+        "blank": 2016
+      },
+      "direct.py": {
+        "files": 1,
+        "loc": 733,
+        "sloc": 375,
+        "comments": 14,
+        "multi": 236,
+        "blank": 104
+      },
+      "models/__init__.py": {
+        "files": 1,
+        "loc": 6669,
+        "sloc": 3684,
+        "comments": 361,
+        "multi": 1593,
+        "blank": 985
+      }
+    },
+    "llm": {
+      "openai_all": {
+        "files": 1,
+        "loc": 3392,
+        "sloc": 2977,
+        "comments": 97,
+        "multi": 113,
+        "blank": 202
+      },
+      "models.py": {
+        "files": 1,
+        "loc": 3842,
+        "sloc": 2885,
+        "comments": 250,
+        "multi": 261,
+        "blank": 423
+      },
+      "cli.py": {
+        "files": 1,
+        "loc": 4612,
+        "sloc": 3692,
+        "comments": 157,
+        "multi": 247,
+        "blank": 469
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+library,dependents_latest_release,dependents_released_last_12m,dependents_required_non_optional
+litellm,2248,1577,1594
+pydantic-ai,514,355,342
+pydantic-ai-slim,422,374,284
+any-llm-sdk,24,18,17
+llm,131,59,113

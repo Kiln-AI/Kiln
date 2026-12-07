@@ -1,0 +1,11 @@
+1.82.7 on PyPI: False | 1.82.8 on PyPI: False
+1.74.0 2025-07-05 404 None
+1.80.0 2025-11-16 404 None
+1.81.0 2026-01-18 404 None
+1.82.0 2026-03-01 404 None
+1.82.6 2026-03-22 404 None
+1.82.9 missing
+1.83.0 2026-03-31 200 ('BerriAI/project-releaser', 'publish-litellm.yml')
+1.83.1 2026-04-03 200 ('BerriAI/project-releaser', 'publish-litellm.yml')
+1.84.0 2026-05-14 404 None
+1.90.0 2026-06-27 404 None

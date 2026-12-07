@@ -1,0 +1,639 @@
+************* Module any_llm.utils.embedding
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.any_llm:[1593:1619]
+==any_llm.api:[394:420]
+        tool_choice=tool_choice,
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        stream=stream,
+        instructions=instructions,
+        max_tool_calls=max_tool_calls,
+        parallel_tool_calls=parallel_tool_calls,
+        reasoning=reasoning,
+        text=text,
+        response_format=response_format,
+        presence_penalty=presence_penalty,
+        frequency_penalty=frequency_penalty,
+        truncation=truncation,
+        context_management=context_management,
+        store=store,
+        service_tier=service_tier,
+        user=user,
+        metadata=metadata,
+        previous_response_id=previous_response_id,
+        include=include,
+        background=background,
+        safety_identifier=safety_identifier,
+        prompt_cache_key=prompt_cache_key,
+        prompt_cache_retention=prompt_cache_retention,
+        conversation=conversation, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.portkey.portkey:[36:66]
+==any_llm.providers.sambanova.sambanova:[59:89]
+        if isinstance(response, OpenAIChatCompletion):
+            return convert_chat_completion_with_xml_reasoning(response)
+        if isinstance(response, ChatCompletion):
+            return response
+        return ChatCompletion.model_validate(response)
+
+    @staticmethod
+    @override
+    def _convert_completion_chunk_response(response: Any, **kwargs: Any) -> ChatCompletionChunk:
+        if isinstance(response, OpenAIChatCompletionChunk):
+            return convert_chat_completion_chunk_with_xml_reasoning(response)
+        if isinstance(response, ChatCompletionChunk):
+            return response
+        return ChatCompletionChunk.model_validate(response)
+
+    @staticmethod
+    @override
+    def _convert_completion_params(params: CompletionParams, **kwargs: Any) -> dict[str, Any]:
+        """Convert CompletionParams to kwargs for OpenAI API."""
+        if is_structured_output_type(params.response_format):
+            params.response_format = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "response_schema",
+                    "schema": get_json_schema(params.response_format),
+                },
+            }
+        converted_params = params.model_dump(exclude_none=True, exclude={"model_id", "messages"})
+        converted_params.update(kwargs)
+        return converted_params (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.utils:[1175:1201]
+==any_llm.providers.sagemaker.utils:[190:214]
+        object="chat.completion.chunk",
+    )
+
+
+def _create_openai_embedding_response_from_sagemaker(
+    embedding_data: list[dict[str, Any]], model: str, total_tokens: int
+) -> CreateEmbeddingResponse:
+    """Convert SageMaker embedding response to OpenAI CreateEmbeddingResponse format."""
+    openai_embeddings = []
+    for data in embedding_data:
+        openai_embedding = Embedding(embedding=data["embedding"], index=data["index"], object="embedding")
+        openai_embeddings.append(openai_embedding)
+
+    usage = Usage(
+        prompt_tokens=total_tokens,
+        total_tokens=total_tokens,
+    )
+
+    return CreateEmbeddingResponse(
+        data=openai_embeddings,
+        model=model,
+        object="list",
+        usage=usage,
+    ) (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.openrouter.utils:[13:62]
+==any_llm.providers.requesty.utils:[12:58]
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+
+def build_reasoning_directive(
+    *,
+    reasoning: Any | None = None,
+    reasoning_effort: str | None = None,
+) -> dict[str, Any] | None:
+    """Build Requesty's reasoning directive from user parameters.
+
+    Args:
+        reasoning: Direct reasoning config (dict/object) for advanced control
+        reasoning_effort: Standard effort level ("low"/"medium"/"high")
+
+    Returns:
+        Dict for request body "reasoning" key, or None to omit
+    """
+    if reasoning is not None:
+        return _normalize_reasoning_obj(reasoning)
+
+    if reasoning_effort and reasoning_effort not in ("auto", "none"):
+        level = str(reasoning_effort).lower()
+        if level in {"low", "medium", "high"}:
+            return {"effort": level}
+
+    return None
+
+
+def _convert_models_list(response: Any) -> Sequence[Model]:
+    """Convert Requesty list models response to valid Model objects.
+
+    Requesty's ``/v1/models`` endpoint omits the ``object`` and
+    ``owned_by`` fields that the OpenAI ``Model`` schema requires. The OpenAI
+    SDK silently accepts those missing fields via ``model_construct()``, but the
+    resulting objects fail round-trip serialization. This function fills the
+    missing required fields while preserving any extra Requesty attributes
+    (e.g. ``name``, ``pricing``) that may already be present on the SDK objects.
+    """
+    raw_models = response.data if hasattr(response, "data") else response
+    result: list[Model] = []
+    for model in raw_models:
+        data: dict[str, Any] = model.model_dump() if hasattr(model, "model_dump") else dict(vars(model))
+        if data.get("object") is None:
+            data["object"] = "model"
+        if data.get("owned_by") is None: (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.openrouter.utils:[95:116]
+==any_llm.providers.requesty.utils:[69:90]
+        return o.get(k) if isinstance(o, dict) else getattr(o, k, None)
+
+    out: dict[str, Any] = {}
+
+    effort = _get(obj, "effort")
+    if effort is not None:
+        out["effort"] = str(effort).lower()
+
+    max_tokens = _get(obj, "max_tokens")
+    if max_tokens is not None:
+        out["max_tokens"] = int(max_tokens)
+
+    exclude = _get(obj, "exclude")
+    if exclude is not None:
+        out["exclude"] = bool(exclude)
+
+    enabled = _get(obj, "enabled")
+    if enabled is not None:
+        out["enabled"] = bool(enabled)
+
+    return out (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.huggingface.huggingface:[181:197]
+==any_llm.providers.together.together:[272:294]
+            started: set[int] = set()
+            finished: set[int] = set()
+            async for chunk in response:
+                converted = self._convert_completion_chunk_response(chunk)
+                for choice in converted.choices:
+                    started.add(choice.index)
+                    if choice.finish_reason is not None:
+                        finished.add(choice.index)
+                yield converted
+            if unfinished := started - finished:
+                msg = (
+                    "The stream ended before the provider sent a finish_reason for choice(s) "
+                    f"{sorted(unfinished)}; the response is incomplete."
+                )
+                raise ProviderError(msg, provider_name=self.PROVIDER_NAME)
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.mistral.mistral:[431:446]
+==any_llm.providers.openai.base:[653:668]
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            item = BatchResultItem(custom_id=entry["custom_id"])
+            if entry.get("response") and entry["response"].get("status_code") == 200:
+                item.result = ChatCompletion(**entry["response"]["body"])
+            elif entry.get("error"):
+                item.error = BatchResultError(
+                    code=entry["error"].get("code", "unknown"),
+                    message=entry["error"].get("message", "Unknown error"),
+                )
+            else:
+                item.error = BatchResultError(code="unknown", message="Unexpected response format")
+            results.append(item)
+        return BatchResult(results=results) (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.any_llm:[1226:1240]
+==any_llm.api:[680:694]
+            max_tokens=max_tokens,
+            system=system,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            stream=stream,
+            stop_sequences=stop_sequences,
+            tools=tools,
+            tool_choice=tool_choice,
+            metadata=metadata,
+            thinking=thinking,
+            cache_control=cache_control,
+            prompt_cache_key=prompt_cache_key,
+            service_tier=service_tier, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.huggingface.utils:[101:120]
+==any_llm.providers.watsonx.utils:[112:137]
+        usage = CompletionUsage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+        )
+
+    return ChatCompletionChunk(
+        id=chunk_id,
+        choices=choices,
+        created=created,
+        model=model,
+        object="chat.completion.chunk",
+        usage=usage,
+    )
+
+
+def _convert_structured_type_to_watsonx_json(
+    response_format: type, messages: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """
+    Convert a structured type to an inline JSON instruction for Watsonx.
+
+    This mirrors the generic JSON-mode prompt approach used for providers
+    without native structured output support.
+    """ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.any_llm:[2328:2340]
+==any_llm.api:[1977:1989]
+        seconds=seconds,
+        size=size,
+        resolution=resolution,
+        aspect_ratio=aspect_ratio,
+        seed=seed,
+        negative_prompt=negative_prompt,
+        reference_images=reference_images,
+        reference_audios=reference_audios,
+        reference_videos=reference_videos,
+        first_frame=first_frame,
+        last_frame=last_frame,
+        generate_audio=generate_audio, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.huggingface.huggingface:[184:197]
+==any_llm.providers.sarvam.sarvam:[175:187]
+                converted = self._convert_completion_chunk_response(chunk)
+                for choice in converted.choices:
+                    started.add(choice.index)
+                    if choice.finish_reason is not None:
+                        finished.add(choice.index)
+                yield converted
+            if unfinished := started - finished:
+                msg = (
+                    "The stream ended before the provider sent a finish_reason for choice(s) "
+                    f"{sorted(unfinished)}; the response is incomplete."
+                )
+                raise ProviderError(msg, provider_name=self.PROVIDER_NAME)
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.mistral.mistral:[254:281]
+==any_llm.providers.together.together:[342:366]
+        return self._convert_list_models_response(models_list)
+
+    @override
+    async def _aspeech(self, params: AudioSpeechParams, **kwargs: Any) -> bytes:
+        """Generate speech through Together's ``/audio/speech`` endpoint.
+
+        Together's TTS models (``hexgrad/Kokoro-82M``, ``canopylabs/orpheus-3b-0.1-ft``,
+        ``cartesia/sonic``) take ``model``, ``input``, ``voice`` and ``response_format``; the
+        Together-only knobs such as ``language`` and ``sample_rate`` pass through ``kwargs``.
+        There is no ``instructions`` or ``speed`` field, so both raise
+        ``UnsupportedParameterError``, as do the formats Together does not serve on a unary
+        request (opus, aac, flac and pcm).
+        """
+        if params.instructions is not None:
+            parameter_name = "instructions"
+            raise UnsupportedParameterError(parameter_name, self.PROVIDER_NAME)
+        if params.speed is not None:
+            parameter_name = "speed"
+            raise UnsupportedParameterError(parameter_name, self.PROVIDER_NAME)
+        if params.response_format is not None and params.response_format not in _SPEECH_RESPONSE_FORMATS:
+            parameter_name = "response_format"
+            raise UnsupportedParameterError(
+                parameter_name,
+                self.PROVIDER_NAME, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.together.together:[275:294]
+==any_llm.providers.watsonx.watsonx:[143:164]
+            converted = self._convert_completion_chunk_response(chunk)
+            for choice in converted.choices:
+                started.add(choice.index)
+                if choice.finish_reason is not None:
+                    finished.add(choice.index)
+            yield converted
+        if unfinished := started - finished:
+            msg = (
+                "The stream ended before the provider sent a finish_reason for choice(s) "
+                f"{sorted(unfinished)}; the response is incomplete."
+            )
+            raise ProviderError(msg, provider_name=self.PROVIDER_NAME)
+
+    @override
+    async def _acompletion(
+        self,
+        params: CompletionParams,
+        **kwargs: Any,
+    ) -> ChatCompletion | AsyncIterator[ChatCompletionChunk]:
+        """Create a chat completion using Watsonx."""
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.utils:[1285:1305]
+==any_llm.providers.gemini.utils:[1306:1328]
+        metadata=metadata,
+    )
+
+
+def _convert_google_batch_output_to_result(output_lines: list[str]) -> BatchResult:
+    """Parse Google batch output JSONL lines into a ``BatchResult``.
+
+    Each output line is a JSON object containing the prediction result from the
+    Gemini/Vertex AI batch inference job.
+    """
+    from any_llm.providers.gemini.base import GoogleProvider
+
+    results: list[BatchResultItem] = []
+    for line in output_lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            record = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.any_llm:[948:959]
+==any_llm.api:[129:140]
+        stop=stop,
+        presence_penalty=presence_penalty,
+        frequency_penalty=frequency_penalty,
+        seed=seed,
+        user=user,
+        parallel_tool_calls=parallel_tool_calls,
+        logprobs=logprobs,
+        top_logprobs=top_logprobs,
+        logit_bias=logit_bias,
+        stream_options=stream_options,
+        max_completion_tokens=max_completion_tokens, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.azure.azure:[144:163]
+==any_llm.providers.huggingface.huggingface:[185:197]
+                for choice in converted.choices:
+                    started.add(choice.index)
+                    if choice.finish_reason is not None:
+                        finished.add(choice.index)
+                yield converted
+            if unfinished := started - finished:
+                msg = (
+                    "The stream ended before the provider sent a finish_reason for choice(s) "
+                    f"{sorted(unfinished)}; the response is incomplete."
+                )
+                raise ProviderError(msg, provider_name=self.PROVIDER_NAME)
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.otari.otari:[405:417]
+==any_llm.providers.sarvam.sarvam:[176:187]
+                    for choice in converted.choices:
+                        started.add(choice.index)
+                        if choice.finish_reason is not None:
+                            finished.add(choice.index)
+                    yield converted
+                if unfinished := started - finished:
+                    msg = (
+                        "The stream ended before the provider sent a finish_reason for choice(s) "
+                        f"{sorted(unfinished)}; the response is incomplete."
+                    )
+                    raise ProviderError(msg, provider_name=self.PROVIDER_NAME)
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.bedrock:[752:774]
+==any_llm.providers.sagemaker.sagemaker:[192:214]
+        loop = asyncio.get_event_loop()
+
+        call_sync_partial: Callable[[], CreateEmbeddingResponse] = functools.partial(
+            self._embedding, model, inputs, **kwargs
+        )
+
+        return await loop.run_in_executor(None, call_sync_partial)
+
+    @override
+    def _embedding(
+        self,
+        model: str,
+        inputs: str | list[str],
+        **kwargs: Any,
+    ) -> CreateEmbeddingResponse:
+        """Create embeddings using AWS SageMaker."""
+        input_texts = [inputs] if isinstance(inputs, str) else inputs
+
+        embedding_data = []
+        total_tokens = 0
+
+        for index, text in enumerate(input_texts): (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.mistral.mistral:[437:446]
+==any_llm.providers.together.together:[612:621]
+            elif entry.get("error"):
+                item.error = BatchResultError(
+                    code=entry["error"].get("code", "unknown"),
+                    message=entry["error"].get("message", "Unknown error"),
+                )
+            else:
+                item.error = BatchResultError(code="unknown", message="Unexpected response format")
+            results.append(item)
+        return BatchResult(results=results) (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.cohere.cohere:[61:70]
+==any_llm.providers.ollama.ollama:[62:71]
+    SUPPORTS_COMPLETION_STREAMING = True
+    SUPPORTS_COMPLETION = True
+    SUPPORTS_RESPONSES = False
+    SUPPORTS_COMPLETION_REASONING = True
+    SUPPORTS_COMPLETION_IMAGE = True
+    SUPPORTS_COMPLETION_PDF = False
+    SUPPORTS_EMBEDDING = True
+    SUPPORTS_LIST_MODELS = True
+    SUPPORTS_BATCH = False (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.openrouter.openrouter:[54:68]
+==any_llm.providers.requesty.requesty:[44:54]
+            reasoning_effort=params.reasoning_effort,
+        )
+
+        if reasoning_directive is not None:
+            converted_params.pop("reasoning_effort", None)
+            extra_body = converted_params.get("extra_body", {}).copy()
+            extra_body["reasoning"] = reasoning_directive
+            converted_params["extra_body"] = extra_body
+
+        return converted_params
+
+    @override
+    async def _arerank(self, model: str, query: str, documents: list[str], **kwargs: Any) -> RerankResponse:
+        """Rerank `documents` through OpenRouter's `/rerank` endpoint.""" (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.sagemaker.utils:[112:121]
+==any_llm.providers.watsonx.utils:[37:46]
+    if "usage" in response:
+        usage_data = response["usage"]
+        usage = CompletionUsage(
+            completion_tokens=usage_data.get("completion_tokens", 0),
+            prompt_tokens=usage_data.get("prompt_tokens", 0),
+            total_tokens=usage_data.get("total_tokens", 0),
+        )
+
+    return ChatCompletion( (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.huggingface.huggingface:[289:298]
+==any_llm.providers.openai.base:[353:362]
+                    text_format=response_format,
+                    **create_kwargs,
+                    **kwargs,
+                )
+                return parsed
+            create_kwargs["text"] = build_responses_text_format(response_format)
+        elif isinstance(response_format, dict):
+            create_kwargs["text"] = {"format": response_format}
+ (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.bedrock:[201:209]
+==any_llm.providers.cohere.cohere:[61:69]
+    SUPPORTS_COMPLETION_STREAMING = True
+    SUPPORTS_COMPLETION = True
+    SUPPORTS_RESPONSES = False
+    SUPPORTS_COMPLETION_REASONING = True
+    SUPPORTS_COMPLETION_IMAGE = True
+    SUPPORTS_COMPLETION_PDF = False
+    SUPPORTS_EMBEDDING = True
+    SUPPORTS_LIST_MODELS = True (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.anthropic.utils:[78:87]
+==any_llm.providers.bedrock.utils:[58:70]
+REASONING_EFFORT_TO_THINKING_BUDGETS = {
+    "minimal": 1024,
+    "low": 2048,
+    "medium": 8192,
+    "high": 24576,
+    "xhigh": 32768,
+    "max": 32768,
+}
+
+
+def _map_stop_reason(stop_reason: Any) -> _FinishReason:
+    """Map a Converse API stopReason onto the OpenAI finish_reason vocabulary.""" (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.openai.base:[478:487]
+==any_llm.providers.together.together:[370:378]
+        api_kwargs = params.to_api_kwargs()
+        api_kwargs.update(kwargs)
+
+        response = await self.client.audio.speech.create(
+            model=params.model_id,
+            input=params.input,
+            voice=params.voice,
+            **api_kwargs,
+        ) (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.anthropic.files:[91:100]
+==any_llm.providers.openai.files:[88:96]
+    content: bytes | IO[bytes]
+    with ExitStack() as stack:
+        if isinstance(file, (str, PathLike)):
+            path = Path(file)
+            try:
+                content = stack.enter_context(path.open("rb"))  # noqa: ASYNC230 (SDK multipart encoding uses synchronous handles)
+            except OSError as exc:
+                # Without this, exception conversion classifies FileNotFoundError by its type name as ModelNotFoundError.
+                message = f"Cannot open upload path {str(path)!r}: {exc.strerror or exc}" (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.utils:[120:127]
+==any_llm.providers.gemini.context_cache:[144:151]
+    marks: list[Any] = [message.get("cache_control")]
+    extra_content = message.get("extra_content")
+    if isinstance(extra_content, dict):
+        marks.append(extra_content.get("cache_control"))
+    content = message.get("content")
+    if isinstance(content, list):
+        marks.extend(part.get("cache_control") for part in content if isinstance(part, dict)) (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.edenai.utils:[22:29]
+==any_llm.providers.openrouter.utils:[55:62]
+    raw_models = response.data if hasattr(response, "data") else response
+    result: list[Model] = []
+    for model in raw_models:
+        data: dict[str, Any] = model.model_dump() if hasattr(model, "model_dump") else dict(vars(model))
+        if data.get("object") is None:
+            data["object"] = "model"
+        if data.get("owned_by") is None: (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.any_llm:[1823:1830]
+==any_llm.api:[1194:1201]
+            filename=filename,
+            mime_type=mime_type,
+            language=language,
+            prompt=prompt,
+            response_format=response_format,
+            temperature=temperature,
+            timestamp_granularities=timestamp_granularities, (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.cerebras.cerebras:[43:52]
+==any_llm.providers.groq.groq:[65:72]
+    SUPPORTS_COMPLETION_REASONING = True
+    SUPPORTS_COMPLETION_IMAGE = False
+    SUPPORTS_COMPLETION_PDF = False
+    SUPPORTS_EMBEDDING = False
+    SUPPORTS_LIST_MODELS = True
+    SUPPORTS_BATCH = False
+    SUPPORTS_RERANK = False
+
+    # The Cerebras SDK accepts a per-request `timeout` on its client calls, so it forwards unchanged. (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.bedrock.bedrock:[203:210]
+==any_llm.providers.together.together:[109:116]
+    SUPPORTS_RESPONSES = False
+    SUPPORTS_COMPLETION_REASONING = True
+    SUPPORTS_COMPLETION_IMAGE = True
+    SUPPORTS_COMPLETION_PDF = False
+    SUPPORTS_EMBEDDING = True
+    SUPPORTS_LIST_MODELS = True
+    SUPPORTS_BATCH = True (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.liner.liner:[49:56]
+==any_llm.providers.llama.llama:[19:31]
+    SUPPORTS_COMPLETION_STREAMING = True
+    SUPPORTS_COMPLETION = True
+    SUPPORTS_RESPONSES = False
+    SUPPORTS_COMPLETION_REASONING = False
+    SUPPORTS_COMPLETION_IMAGE = False
+    SUPPORTS_COMPLETION_PDF = False
+    SUPPORTS_EMBEDDING = False
+
+    @override
+    async def _acompletion(
+        self, params: CompletionParams, **kwargs: Any
+    ) -> ChatCompletion | AsyncIterator[ChatCompletionChunk]: (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.sarvam.sarvam:[81:88]
+==any_llm.providers.xai.xai:[84:91]
+            exclude_none=True,
+            exclude={
+                "model_id",
+                "messages",
+                "stream",
+                "stream_options",
+                "response_format", (duplicate-code)
+/home/user/src/any-llm/src/any_llm/utils/embedding.py:1:0: R0801: Similar lines in 2 files
+==any_llm.providers.watsonx.watsonx:[58:79]
+==any_llm.providers.xai.xai:[65:84]
+    SUPPORTS_EMBEDDING = False
+    SUPPORTS_LIST_MODELS = True
+    SUPPORTS_BATCH = False
+    SUPPORTS_RERANK = False
+
+    # The xAI SDK sets timeouts on the gRPC client, not per request, so a per-request `timeout`
+    # cannot be honored.
+    TIMEOUT_SUPPORT = "unsupported"
+
+    MISSING_PACKAGES_ERROR = MISSING_PACKAGES_ERROR
+
+    @staticmethod
+    @override
+    def _convert_completion_params(params: CompletionParams, **kwargs: Any) -> dict[str, Any]:
+        """Convert CompletionParams to kwargs for xAI API."""
+        # xAI does not support providing reasoning effort.
+        # stream_options is an OpenAI-only knob (the Messages bridge sets it to
+        # request streaming usage); the xAI SDK rejects it, so drop it here.
+        converted_params = params.model_dump( (duplicate-code)
+
+------------------------------------------------------------------
+Your code has been rated at 9.98/10 (previous run: 9.98/10, +0.00)
+

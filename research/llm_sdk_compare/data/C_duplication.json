@@ -1,0 +1,662 @@
+{
+ "method": "window=6 normalized non-trivial lines, comments/imports/blank dropped",
+ "litellm": {
+  "files": 3837,
+  "normalized_lines": 887212,
+  "duplicated_lines": 104262,
+  "duplicated_pct": 11.8,
+  "cross_file_duplicated_pct": 6.3,
+  "top_files": [
+   "litellm/litellm/llms/custom_httpx/llm_http_handler.py: 7208/11568 lines dup",
+   "litellm/litellm/main.py: 3207/8111 lines dup",
+   "litellm/litellm/llms/openai/openai.py: 1553/2850 lines dup",
+   "litellm/litellm/proxy/proxy_server.py: 1286/16772 lines dup",
+   "litellm/litellm/evals/main.py: 1184/1445 lines dup",
+   "litellm/litellm/videos/main.py: 761/1185 lines dup",
+   "litellm/litellm/responses/main.py: 734/2378 lines dup",
+   "litellm/litellm/assistants/main.py: 695/1044 lines dup",
+   "litellm/litellm/litellm_core_utils/prompt_templates/factory.py: 693/5288 lines dup",
+   "litellm/litellm/llms/azure/assistants.py: 692/856 lines dup",
+   "litellm/litellm/containers/main.py: 674/993 lines dup",
+   "litellm/litellm/proxy/spend_tracking/spend_management_endpoints.py: 663/3795 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 93,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:301",
+    "text": [
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 91,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:300",
+    "text": [
+     "def get_complete_url(",
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 88,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:302",
+    "text": [
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,"
+    ]
+   },
+   {
+    "count": 87,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:303",
+    "text": [
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,",
+     ") -> str:"
+    ]
+   },
+   {
+    "count": 75,
+    "first": "litellm/litellm/llms/baseten/chat.py:81",
+    "text": [
+     "def map_openai_params(",
+     "self,",
+     "non_default_params: Mapping[str, object],",
+     "optional_params: dict[str, object],",
+     "model: str,",
+     "drop_params: bool,"
+    ]
+   }
+  ]
+ },
+ "litellm_excl_proxy": {
+  "files": 2512,
+  "normalized_lines": 520084,
+  "duplicated_lines": 78923,
+  "duplicated_pct": 15.2,
+  "cross_file_duplicated_pct": 8.3,
+  "top_files": [
+   "litellm/litellm/llms/custom_httpx/llm_http_handler.py: 7187/11568 lines dup",
+   "litellm/litellm/main.py: 3207/8111 lines dup",
+   "litellm/litellm/llms/openai/openai.py: 1553/2850 lines dup",
+   "litellm/litellm/evals/main.py: 1184/1445 lines dup",
+   "litellm/litellm/videos/main.py: 761/1185 lines dup",
+   "litellm/litellm/responses/main.py: 734/2378 lines dup",
+   "litellm/litellm/assistants/main.py: 695/1044 lines dup",
+   "litellm/litellm/litellm_core_utils/prompt_templates/factory.py: 693/5288 lines dup",
+   "litellm/litellm/llms/azure/assistants.py: 692/856 lines dup",
+   "litellm/litellm/containers/main.py: 674/993 lines dup",
+   "litellm/litellm/litellm_core_utils/exception_mapping_utils.py: 536/2692 lines dup",
+   "litellm/litellm/llms/vertex_ai/gemini/vertex_and_google_ai_studio_gemini.py: 528/4326 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 93,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:301",
+    "text": [
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 91,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:300",
+    "text": [
+     "def get_complete_url(",
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 88,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:302",
+    "text": [
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,"
+    ]
+   },
+   {
+    "count": 87,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:303",
+    "text": [
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,",
+     ") -> str:"
+    ]
+   },
+   {
+    "count": 75,
+    "first": "litellm/litellm/llms/baseten/chat.py:81",
+    "text": [
+     "def map_openai_params(",
+     "self,",
+     "non_default_params: Mapping[str, object],",
+     "optional_params: dict[str, object],",
+     "model: str,",
+     "drop_params: bool,"
+    ]
+   }
+  ]
+ },
+ "litellm_llms_only": {
+  "files": 1176,
+  "normalized_lines": 210525,
+  "duplicated_lines": 48502,
+  "duplicated_pct": 23.0,
+  "cross_file_duplicated_pct": 15.2,
+  "top_files": [
+   "litellm/litellm/llms/custom_httpx/llm_http_handler.py: 7159/11568 lines dup",
+   "litellm/litellm/llms/openai/openai.py: 1550/2850 lines dup",
+   "litellm/litellm/llms/azure/assistants.py: 692/856 lines dup",
+   "litellm/litellm/llms/vertex_ai/gemini/vertex_and_google_ai_studio_gemini.py: 528/4326 lines dup",
+   "litellm/litellm/llms/bedrock/chat/agentcore/transformation.py: 386/772 lines dup",
+   "litellm/litellm/llms/custom_httpx/http_handler.py: 385/1619 lines dup",
+   "litellm/litellm/llms/azure/azure.py: 363/1109 lines dup",
+   "litellm/litellm/llms/vertex_ai/context_caching/vertex_ai_context_caching.py: 342/646 lines dup",
+   "litellm/litellm/llms/soniox/audio_transcription/handler.py: 337/638 lines dup",
+   "litellm/litellm/llms/anthropic/chat/handler.py: 322/1321 lines dup",
+   "litellm/litellm/llms/black_forest_labs/image_generation/handler.py: 273/323 lines dup",
+   "litellm/litellm/llms/bedrock/chat/converse_transformation.py: 271/2804 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 93,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:301",
+    "text": [
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 91,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:300",
+    "text": [
+     "def get_complete_url(",
+     "self,",
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],"
+    ]
+   },
+   {
+    "count": 88,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:302",
+    "text": [
+     "api_base: str | None,",
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,"
+    ]
+   },
+   {
+    "count": 87,
+    "first": "litellm/litellm/llms/openai_like/dynamic_config.py:303",
+    "text": [
+     "api_key: str | None,",
+     "model: str,",
+     "optional_params: Mapping[str, object],",
+     "litellm_params: Mapping[str, object],",
+     "stream: bool | None = None,",
+     ") -> str:"
+    ]
+   },
+   {
+    "count": 75,
+    "first": "litellm/litellm/llms/baseten/chat.py:81",
+    "text": [
+     "def map_openai_params(",
+     "self,",
+     "non_default_params: Mapping[str, object],",
+     "optional_params: dict[str, object],",
+     "model: str,",
+     "drop_params: bool,"
+    ]
+   }
+  ]
+ },
+ "any-llm": {
+  "files": 196,
+  "normalized_lines": 24839,
+  "duplicated_lines": 3935,
+  "duplicated_pct": 15.8,
+  "cross_file_duplicated_pct": 9.9,
+  "top_files": [
+   "any-llm/src/any_llm/api.py: 1655/1915 lines dup",
+   "any-llm/src/any_llm/any_llm.py: 457/1908 lines dup",
+   "any-llm/src/any_llm/providers/together/together.py: 130/462 lines dup",
+   "any-llm/src/any_llm/providers/openai/base.py: 91/478 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/utils.py: 81/965 lines dup",
+   "any-llm/src/any_llm/providers/mistral/mistral.py: 70/305 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/bedrock.py: 66/778 lines dup",
+   "any-llm/src/any_llm/providers/otari/otari.py: 61/525 lines dup",
+   "any-llm/src/any_llm/providers/openai/messages_responses.py: 56/404 lines dup",
+   "any-llm/src/any_llm/providers/gemini/base.py: 47/539 lines dup",
+   "any-llm/src/any_llm/providers/anthropic/base.py: 43/399 lines dup",
+   "any-llm/src/any_llm/providers/requesty/utils.py: 43/59 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 14,
+    "first": "any-llm/src/any_llm/api.py:855",
+    "text": [
+     "if provider is None:",
+     "provider_key, model_name = AnyLLM.split_model_provider(model)",
+     "else:",
+     "provider_key = AnyLLM.resolve_provider_key(provider)",
+     "model_name = model",
+     "llm = AnyLLM.create(provider_key, api_key=api_key, api_base=api_base, **client_args or {})"
+    ]
+   },
+   {
+    "count": 14,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:287",
+    "text": [
+     "@override",
+     "async def _acompletion(",
+     "self,",
+     "params: CompletionParams,",
+     "**kwargs: Any,",
+     ") -> ChatCompletion | AsyncIterator[ChatCompletionChunk]:"
+    ]
+   },
+   {
+    "count": 13,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:360",
+    "text": [
+     "@override",
+     "async def _aembedding(",
+     "self,",
+     "model: str,",
+     "inputs: str | list[str],",
+     "**kwargs: Any,"
+    ]
+   },
+   {
+    "count": 13,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:361",
+    "text": [
+     "async def _aembedding(",
+     "self,",
+     "model: str,",
+     "inputs: str | list[str],",
+     "**kwargs: Any,",
+     ") -> CreateEmbeddingResponse:"
+    ]
+   },
+   {
+    "count": 10,
+    "first": "any-llm/src/any_llm/utils/streaming.py:12",
+    "text": [
+     "ChatCompletion,",
+     "ChatCompletionChunk,",
+     "ChatCompletionMessage,",
+     "ChatCompletionMessageFunctionToolCall,",
+     "ChatCompletionMessageToolCall,",
+     "Choice,"
+    ]
+   }
+  ]
+ },
+ "any-llm_providers_only": {
+  "files": 161,
+  "normalized_lines": 16469,
+  "duplicated_lines": 1698,
+  "duplicated_pct": 10.3,
+  "cross_file_duplicated_pct": 9.4,
+  "top_files": [
+   "any-llm/src/any_llm/providers/together/together.py: 130/462 lines dup",
+   "any-llm/src/any_llm/providers/openai/base.py: 82/478 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/utils.py: 81/965 lines dup",
+   "any-llm/src/any_llm/providers/mistral/mistral.py: 70/305 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/bedrock.py: 66/778 lines dup",
+   "any-llm/src/any_llm/providers/otari/otari.py: 61/525 lines dup",
+   "any-llm/src/any_llm/providers/openai/messages_responses.py: 50/404 lines dup",
+   "any-llm/src/any_llm/providers/gemini/base.py: 47/539 lines dup",
+   "any-llm/src/any_llm/providers/anthropic/base.py: 43/399 lines dup",
+   "any-llm/src/any_llm/providers/requesty/utils.py: 43/59 lines dup",
+   "any-llm/src/any_llm/providers/openrouter/utils.py: 43/74 lines dup",
+   "any-llm/src/any_llm/providers/watsonx/utils.py: 40/118 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 14,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:287",
+    "text": [
+     "@override",
+     "async def _acompletion(",
+     "self,",
+     "params: CompletionParams,",
+     "**kwargs: Any,",
+     ") -> ChatCompletion | AsyncIterator[ChatCompletionChunk]:"
+    ]
+   },
+   {
+    "count": 13,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:360",
+    "text": [
+     "@override",
+     "async def _aembedding(",
+     "self,",
+     "model: str,",
+     "inputs: str | list[str],",
+     "**kwargs: Any,"
+    ]
+   },
+   {
+    "count": 13,
+    "first": "any-llm/src/any_llm/providers/ollama/ollama.py:361",
+    "text": [
+     "async def _aembedding(",
+     "self,",
+     "model: str,",
+     "inputs: str | list[str],",
+     "**kwargs: Any,",
+     ") -> CreateEmbeddingResponse:"
+    ]
+   },
+   {
+    "count": 9,
+    "first": "any-llm/src/any_llm/providers/ollama/utils.py:12",
+    "text": [
+     "ChatCompletion,",
+     "ChatCompletionChunk,",
+     "ChatCompletionMessage,",
+     "ChatCompletionMessageFunctionToolCall,",
+     "ChatCompletionMessageToolCall,",
+     "Choice,"
+    ]
+   },
+   {
+    "count": 7,
+    "first": "any-llm/src/any_llm/providers/otari/otari.py:569",
+    "text": [
+     "@override",
+     "async def _acreate_batch(",
+     "self,",
+     "input_file_path: str,",
+     "endpoint: str,",
+     "completion_window: str = \"24h\","
+    ]
+   }
+  ]
+ },
+ "pydantic-ai": {
+  "files": 529,
+  "normalized_lines": 173014,
+  "duplicated_lines": 16259,
+  "duplicated_pct": 9.4,
+  "cross_file_duplicated_pct": 7.0,
+  "top_files": [
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/abstract.py: 1206/2267 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/durable_exec/dbos/_agent.py: 1141/1342 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/durable_exec/prefect/_agent.py: 1048/1216 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/durable_exec/temporal/_agent.py: 1042/1331 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/__init__.py: 1015/4724 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/_spec_providers.py: 542/913 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/toolsets/function.py: 427/811 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py: 371/478 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/messages.py: 336/6884 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/ui/_adapter.py: 251/1536 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/capabilities/capability.py: 237/396 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/retries.py: 208/417 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 75,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py:160",
+    "text": [
+     "model_settings: AgentModelSettings[AgentDepsT] | None = None,",
+     "usage_limits: _usage.UsageLimits | None = None,",
+     "cancellation_token: CancellationToken | None = None,",
+     "timeout: float | None = None,",
+     "usage: _usage.RunUsage | None = None,",
+     "metadata: AgentMetadata[AgentDepsT] | None = None,"
+    ]
+   },
+   {
+    "count": 74,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py:159",
+    "text": [
+     "deps: AgentDepsT = None,",
+     "model_settings: AgentModelSettings[AgentDepsT] | None = None,",
+     "usage_limits: _usage.UsageLimits | None = None,",
+     "cancellation_token: CancellationToken | None = None,",
+     "timeout: float | None = None,",
+     "usage: _usage.RunUsage | None = None,"
+    ]
+   },
+   {
+    "count": 71,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py:152",
+    "text": [
+     "conversation: Conversation | None = None,",
+     "message_history: Sequence[_messages.ModelMessage] | None = None,",
+     "deferred_tool_results: DeferredToolResults | None = None,",
+     "conversation_id: str | None = None,",
+     "run_id: str | None = None,",
+     "model: models.Model | models.KnownModelName | str | None = None,"
+    ]
+   },
+   {
+    "count": 70,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py:161",
+    "text": [
+     "usage_limits: _usage.UsageLimits | None = None,",
+     "cancellation_token: CancellationToken | None = None,",
+     "timeout: float | None = None,",
+     "usage: _usage.RunUsage | None = None,",
+     "metadata: AgentMetadata[AgentDepsT] | None = None,",
+     "retries: int | AgentRetries | None = None,"
+    ]
+   },
+   {
+    "count": 69,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/agent/wrapper.py:162",
+    "text": [
+     "cancellation_token: CancellationToken | None = None,",
+     "timeout: float | None = None,",
+     "usage: _usage.RunUsage | None = None,",
+     "metadata: AgentMetadata[AgentDepsT] | None = None,",
+     "retries: int | AgentRetries | None = None,",
+     "infer_name: bool = True,"
+    ]
+   }
+  ]
+ },
+ "pydantic-ai_models_only": {
+  "files": 105,
+  "normalized_lines": 42139,
+  "duplicated_lines": 2310,
+  "duplicated_pct": 5.5,
+  "cross_file_duplicated_pct": 4.6,
+  "top_files": [
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/huggingface.py: 166/556 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/groq.py: 164/844 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_chat_model.py: 157/1254 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google.py: 141/2454 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_responses_model.py: 140/2995 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/mistral.py: 135/888 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/bedrock.py: 122/2271 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/anthropic/__init__.py: 113/3441 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/cohere.py: 91/566 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/xai.py: 84/1429 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/function.py: 81/390 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google_interactions/__init__.py: 70/738 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 22,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/concurrency.py:140",
+    "text": [
+     "@asynccontextmanager",
+     "async def request_stream(",
+     "self,",
+     "messages: list[ModelMessage],",
+     "model_settings: ModelSettings | None,",
+     "model_request_parameters: ModelRequestParameters,"
+    ]
+   },
+   {
+    "count": 21,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/concurrency.py:107",
+    "text": [
+     "async def request(",
+     "self,",
+     "messages: list[ModelMessage],",
+     "model_settings: ModelSettings | None,",
+     "model_request_parameters: ModelRequestParameters,",
+     ") -> ModelResponse:"
+    ]
+   },
+   {
+    "count": 20,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/concurrency.py:141",
+    "text": [
+     "async def request_stream(",
+     "self,",
+     "messages: list[ModelMessage],",
+     "model_settings: ModelSettings | None,",
+     "model_request_parameters: ModelRequestParameters,",
+     "run_context: RunContext[Any] | None = None,"
+    ]
+   },
+   {
+    "count": 20,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/concurrency.py:142",
+    "text": [
+     "self,",
+     "messages: list[ModelMessage],",
+     "model_settings: ModelSettings | None,",
+     "model_request_parameters: ModelRequestParameters,",
+     "run_context: RunContext[Any] | None = None,",
+     ") -> AsyncGenerator[StreamedResponse]:"
+    ]
+   },
+   {
+    "count": 11,
+    "first": "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/decision.py:55",
+    "text": [
+     "SystemPromptPart,",
+     "TextContent,",
+     "TextPart,",
+     "ThinkingPart,",
+     "ToolCallPart,",
+     "ToolReturnPart,"
+    ]
+   }
+  ]
+ },
+ "llm": {
+  "files": 19,
+  "normalized_lines": 12852,
+  "duplicated_lines": 1891,
+  "duplicated_pct": 14.7,
+  "cross_file_duplicated_pct": 1.0,
+  "top_files": [
+   "llm/llm/default_plugins/openai_models.py: 810/2701 lines dup",
+   "llm/llm/models.py: 622/2857 lines dup",
+   "llm/llm/cli.py: 367/3518 lines dup",
+   "llm/llm/migrations.py: 40/454 lines dup",
+   "llm/llm/logs.py: 26/1464 lines dup",
+   "llm/llm/__init__.py: 14/369 lines dup",
+   "llm/llm/embeddings_migrations.py: 12/69 lines dup"
+  ],
+  "most_repeated_windows": [
+   {
+    "count": 8,
+    "first": "llm/llm/default_plugins/openai_models.py:302",
+    "text": [
+     "model_id,",
+     "vision=True,",
+     "reasoning=True,",
+     "verbosity=True,",
+     "image_detail_original=True,",
+     "service_tier=True,"
+    ]
+   },
+   {
+    "count": 8,
+    "first": "llm/llm/default_plugins/openai_models.py:303",
+    "text": [
+     "vision=True,",
+     "reasoning=True,",
+     "verbosity=True,",
+     "image_detail_original=True,",
+     "service_tier=True,",
+     "supports_schema=True,"
+    ]
+   },
+   {
+    "count": 8,
+    "first": "llm/llm/default_plugins/openai_models.py:304",
+    "text": [
+     "reasoning=True,",
+     "verbosity=True,",
+     "image_detail_original=True,",
+     "service_tier=True,",
+     "supports_schema=True,",
+     "supports_tools=True,"
+    ]
+   },
+   {
+    "count": 6,
+    "first": "llm/llm/default_plugins/openai_models.py:226",
+    "text": [
+     "register(",
+     "Responses(",
+     "model_id,",
+     "vision=True,",
+     "reasoning=True,",
+     "verbosity=True,"
+    ]
+   },
+   {
+    "count": 6,
+    "first": "llm/llm/default_plugins/openai_models.py:229",
+    "text": [
+     "vision=True,",
+     "reasoning=True,",
+     "verbosity=True,",
+     "service_tier=True,",
+     "supports_schema=True,",
+     "supports_tools=True,"
+    ]
+   }
+  ]
+ }
+}
