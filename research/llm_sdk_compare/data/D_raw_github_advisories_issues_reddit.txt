@@ -1,0 +1,153 @@
+D_raw_github_advisories_issues_reddit.txt
+Collected 2026-12-06/07 by research agent D. Excerpts and notes taken from GitHub issue/advisory pages
+(fetched via Exa/Tavily web tools; github.com is not reachable by curl from this sandbox) and from
+Reddit search snippets (Reddit pages themselves could not be fetched by any tool here).
+Reaction counts could NOT be read for any GitHub issue; numbers in listings are comment counts.
+
+======================================================================
+A. LITELLM - REPOSITORY SECURITY ADVISORIES (github.com/BerriAI/litellm/security/advisories)
+   Entries not (yet) in the OSV PyPI dump, read on GitHub. Fixed versions as stated in advisory.
+======================================================================
+GHSA-w4c7-34wj-hqm8  Critical  2026-10-27  Enterprise-only proxy: unauthenticated file read.
+                     Fixed 1.103.10 / 1.104.8 / 1.105.6 / 1.106.5.                     PROXY
+GHSA-2rwg-2wh4-7c4f  High      2026-11-12  Azure Entra params (azure_ad_token_provider / client secret
+                     refs) resolvable from request body; root cause is the SDK's secret-reference
+                     ("os.environ/...") resolution. Fixed 1.106.9 / 1.108.6 / 1.109.1.  PROXY (SDK only if
+                     an app forwards untrusted kwargs to litellm.completion)
+GHSA-mr5r-2ffj-28wp  High      2026-12-05  Gemini agents endpoint SSRF. Fixed 1.108.25 / 1.112.2.   PROXY
+GHSA-m8fp-3f3g-j5p7  High      2026       Client-supplied api_base poisons deployment. Fixed 1.103.0. PROXY
+GHSA-w5h5-...        High      2026       Fixed 1.111.0.                                            PROXY
+GHSA-2364-...        Moderate  2026       Fixed 1.108.0.                                            PROXY
+GHSA-fjxr-...        Moderate  2026       Fixed 1.108.0.                                            PROXY
+GHSA-wpm4-...        Moderate  2026       Fixed 1.108.0.                                            PROXY
+GHSA-p377-...        Moderate  2026       Fixed 1.104.0.                                            PROXY
+GHSA-28j3-...        Moderate  2026       Fixed 1.89.0.                                             PROXY
+GHSA-34v7-jqrg-944p  Moderate  2026       Callback injection via request kwargs. Advisory text: "The SDK
+                     added each named callback to the worker's global callback lists". Fixed 1.84.4.
+                     PROXY-exploited; SDK behaviour (relevant if untrusted input reaches kwargs)
+GHSA-xpf6-...        Moderate  2026       Fixed 1.84.0.                                             PROXY
+GHSA-mpqq-...        Low       2026       Fixed 1.84.4 / 1.85.3 / 1.86.3.                           PROXY
+GHSA-4xm2-...        Moderate  2026-11-20                                                           PROXY
+(IDs shown with "..." were recorded only by prefix; full IDs are on the advisories page.)
+
+Supply-chain advisory: GHSA-5mg7-485q-xm76 Critical, litellm 1.82.7-1.82.8 malicious (Mar 2026).
+OSV malicious entries: MAL-2026-2144, PYSEC-2026-2 (versions 1.82.7, 1.82.8, 1.107.0).
+
+======================================================================
+B. LITELLM - SECURITY INCIDENT ISSUES
+======================================================================
+#24512  "[Security]: CRITICAL: Malicious litellm_init.pth in litellm 1.82.8 PyPI package" opened
+        2026-03-24 by isfinne. ~487 comments; was closed "not planned" by the compromised owner
+        account and bot-spammed before being reopened/handled.
+        https://github.com/BerriAI/litellm/issues/24512
+#24518  companion tracking issue for the March compromise.
+#47826  October 2026 incident report, opened 2026-10-21 ~12:06 UTC by Lidor Machluf (Upwind),
+        about 20-26 min after the 11:39:51 UTC upload of 1.107.0.
+        https://github.com/BerriAI/litellm/issues/47826
+
+======================================================================
+C. LITELLM - SDK CORRECTNESS / RELIABILITY ISSUES (examples)
+======================================================================
+#26395  DeepSeek V4 Pro reasoning_content stripped in multi-turn; opened 2026-04-24, closed
+        2026-07-25; root cause in SDK Message serialization.
+#16810  Auto-bridging to Responses API broke structured outputs (v1.80.0), opened 2025-11-19.
+#13711  Import fails with openai 1.100.0, opened 2025-08-18.
+#50781  completion() with tools requires 'mcp' package on base install, 1.106.0-1.108.3; opened
+        2026-11-10; fixed 1.108.4 / 1.109.0.
+#22667  1.82.1 broke OpenRouter model IDs.
+#13781  GPT-5 temperature param handling.
+#13081  OpenTelemetry integration requires litellm[proxy].
+#12685  Heavy RAM usage at import (61 comments).
+#14762  madoka dependency lacked wheels (2025-09).
+#24825  "Focus: Stabilize core features" (maintainer, 2026-03-31).
+
+======================================================================
+D. LITELLM - WINDOWS ISSUES
+======================================================================
+#50748  "Bundled tiktoken rank files have CRLF line endings in the 1.102.0 win_amd64 wheel ..."
+        opened 2026-11-09 by tomcroll. OPEN as of 2026-12-07; no maintainer comment seen; 0 comments
+        in listing. Community fix PR #50779 (matheussilvano, opened 2026-11-10) OPEN, unmerged.
+        https://github.com/BerriAI/litellm/issues/50748
+#41855  Same bug, earlier report, opened 2026-09-18 by MHammett. OPEN. 4 comments in listing.
+        Comment 2026-10-31: still present in 1.102.2. Comment 2026-11-08 pings @yassin-berriai to
+        review fix PR #41869 (open since 2026-09-18, unmerged).
+        Effect: on Windows, tiktoken's hash check fails, it discards the bundled encodings and
+        downloads them at import / first token count -> fails offline or behind TLS-inspecting proxy.
+#49827  FileNotFoundError in default_encoding.py on Windows, opened 2026-11-03, OPEN.
+#31261  1.92.0 (Jul 2026) shipped manylinux-only wheels of new Rust component -> Windows/macOS pip
+        installs broke; fixed in 1.94.1 (Windows wheels added).
+#29536  Windows MAX_PATH install failure, opened 2026-06-02.
+#25260  Prisma on Windows (proxy).
+#37455  Windows ARM64 wheels requested.
+PR #52951  merged 2026-11-19: main had failed to build on Windows since PR #52314; nightly could not
+        publish.
+
+======================================================================
+E. PYDANTIC AI - ISSUES
+======================================================================
+#5382   "`mistralai` quarantined on PyPI breaks installs of pydantic-ai" opened 2026-05-12 03:21 UTC.
+        Default `pydantic-ai` pulled pydantic-ai-slim[mistral] -> mistralai>=2.0.0; with 2.4.6
+        quarantined uv backtracked to pydantic-ai 0.0.12. Kludex 06:43 "Give me 2 minutes", PR #5384
+        merged 06:50, 1.94.0 released by 07:28 without mistralai. PR #5393 (merged 2026-05-12 22:14)
+        reinstated mistral with 2.4.6 excluded. Maintainer: will revisit default provider deps for v2.
+        https://github.com/pydantic/pydantic-ai/issues/5382
+        Upstream: mistralai/client-python#523, GHSA-wx9m-wx4f-4cmg (import-time Linux dropper,
+        C2 83.142.209.194, part of "Mini Shai-Hulud"/TeamPCP campaign, CVE-2026-45321 campaign entry).
+#2476   openai package update broke tool calls (2025-08-07).
+#1890   Gemini BaseModel output regression (2025-06-02; fixed next day).
+#2818   Parallel MCP RuntimeError.
+#2796   Bedrock thinking not exposed.
+#1974   v1 release tracking (v1 shipped Sep 2025). v2 line: 2.0.0b3 by Jun 2026; 2.53 by Oct 2026
+        (GA date not verified).
+
+======================================================================
+F. ANY-LLM - ISSUES / RELEASES
+======================================================================
+#646    tool_choice translated incorrectly for Anthropic (2025-12-02, fixed same day).
+#622    Wrong usage accounting with Anthropic prompt caching.
+#806    ParsedChatCompletion type lost.
+#1018   Mistral SDK change broke the provider (2026-04-11) - inherited official-SDK breakage.
+1.55.1  (2026-11-30) release note: "do not send provider api keys to a redirect target" (no advisory).
+1.57.0  (2026-12-04) latest seen.
+Gateway renamed to Otari (commit 0153cc2, 2026-04-28; blog.mozilla.ai/otari-own-your-ai-stack
+2026-05-29). SDK package any-llm-sdk and `from any_llm import ...` unchanged.
+Security advisories page: empty. OSV: no entries for any-llm-sdk.
+
+======================================================================
+G. SIMONW/LLM
+======================================================================
+#1608   Fresh install broken by openai 3.0.0 / httpx2 (2026-08-12, fixed by 2026-08-21).
+#1289   Using LiteLLM as a backend (discussion).
+#1563   Windows absolute path bug.
+GHSA-v9h7-jj4g-f862 Moderate 2026-11-11 (simonw): OpenAI key sent to custom api_base; affected >=0.6,
+        fixed 0.37.2.
+GHSA-r639-rr7r-x72w Moderate 2026-11-11 (simonw): same class, affected >=0.32a2, fixed 0.37.2.
+CVE-2026-31236 / GHSA-g76p-4vg5-f4qh "Critical" code injection via --functions, <=0.27.1, no fix listed;
+        third-party CVE, effectively by design (user-supplied Python), no maintainer advisory.
+
+======================================================================
+H. REDDIT (search snippets only; full threads not retrievable)
+======================================================================
+r/OpenWebUI "LiteLLM Stability Announcement" (2026-06-17), comment: "Bedrock Converse tool use
+        regression (introduced v1.85.x, still present in v1.89.0) All tool calling broke via the
+        bedrock/converse/ path".
+r/AI_Agents "Anyone using Pydantic AI in production?" (~Sep 2025), comment: "with every update the
+        syntax drifts away from the clean api i came for".
+r/LocalLLaMA / r/LLMDevs: a pro-Bifrost "LiteLLM alternative" post was called "just advertisement" by
+        a commenter (supports treating gateway-vendor posts as marketing).
+
+======================================================================
+I. LITELLM BLOG POSTS USED (full text in D_raw_litellm_blog_security_incidents.txt)
+======================================================================
+docs.litellm.ai/blog/security-update-march-2026
+docs.litellm.ai/blog/security-townhall-updates            (2026-03-27)
+docs.litellm.ai/blog/ci-cd-v2-improvements                (2026-03-30)
+docs.litellm.ai/blog/security-incident-oct-21-2026
+docs.litellm.ai/blog/security-incident-oct-21-2026-attack-chain
+docs.litellm.ai/blog/security-changes-after-oct-21-2026   (2026-10-30)
+stability (2026-06-15), two-week-stability-update (2026-07-11), October townhall ("426 Bug Fixes"),
+release versioning change (2026-04-28), 4-minor-line support window (eff. 2026-06-29),
+LTS pilot on 1.108 (from 2026-11-02, extended through 2026-12-31), Rust migration (2026-06-22),
+Mistral supply-chain post (LiteLLM unaffected: calls providers over httpx, no mistralai dependency).
+External: futuresearch.ai/blog/litellm-pypi-supply-chain-attack/ ;
+safedep.io/litellm-pypi-compromise-credential-stealer-backdoor/ ; TechCrunch 2026-03-31 (Mercor).

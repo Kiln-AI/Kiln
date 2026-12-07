@@ -7,8 +7,8 @@
   "model": "openai/gpt-5.4-mini",
   "case": "1_parallel_tools",
   "status": "PASS",
-  "latency_s": 1.1,
-  "attempts": 1,
+  "latency_s": 1.12,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -16,25 +16,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "call_4a528c8c51db409488898b171a39dee4",
+     "id": "call_db2977ce627a4d60b2cef68b693d6268",
      "name": "get_weather",
      "args": "{\"city\": \"Paris\"}",
      "index": 0
     },
     {
-     "id": "call_37be9e51ed4042329a0f3ffa0d1d7615",
+     "id": "call_0d75ae95e68a401a8d32e799a98fdb94",
      "name": "get_time",
      "args": "{\"city\": \"Paris\"}",
      "index": 1
     },
     {
-     "id": "call_db9fa5c48eca4e078bef5aff4fc68a2f",
+     "id": "call_6a37df04ec06403a9483640812534959",
      "name": "get_weather",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 2
     },
     {
-     "id": "call_6d09f29b9ff14a7f894f06139b96dc98",
+     "id": "call_f279f77e88854b2d84e268348f27cac9",
      "name": "get_time",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 3
@@ -42,7 +42,10 @@
    ],
    "unique_ids": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608690-43G6cT82xY01PiVHoIFz\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_4a528c8c51db409488898b171a39dee4\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_37be9e51ed4042329a0f3ffa0d1d7615\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_db9fa5c48eca4e078bef5aff4fc68a2f\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_6d09f29b9ff14a7f894f06139b96dc98\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"completed\"}],\"created\":1796608690,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":76,\"prompt_tokens\":122,\"total_tokens\":198,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0004335,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004335,\"upstream_inference_prompt_cost\":0.0000915,\"upstream_inference_completions_cost\":0.000342}},\"provider\":\"OpenAI\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608842-LpsiUBixIOyVtAiYKRem\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_db2977ce627a4d60b2cef68b693d6268\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_0d75ae95e68a401a8d32e799a98fdb94\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_6a37df04ec06403a9483640812534959\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_f279f77e88854b2d84e268348f27cac9\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"completed\"}],\"created\":1796608842,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":76,\"prompt_tokens\":122,\"total_tokens\":198,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0004335,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004335,\"upstream_inference_prompt_cost\":0.0000915,\"upstream_inference_completions_cost\":0.000342}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -59,19 +62,22 @@
   "model": "openai/gpt-5.4-mini",
   "case": "1b_tool_roundtrip",
   "status": "PASS",
-  "latency_s": 0.64,
-  "attempts": 1,
+  "latency_s": 0.62,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here are the current results:\n\n- Paris: 17\u00b0C, light rain; local time 14:05\n- Tokyo: 17\u00b0C, light rain; local time 14:05\n\n"
+   "final_text": "Here are the current lookups:\n\n- Paris: 17\u00b0C, light rain, local time 14:05\n- Tokyo: 17\u00b0C, light rain, local time 14:05"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608691-3XrNe8TbpgFDahJEOFdt\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current results:\\n\\n- Paris: 17\u00b0C, light rain; local time 14:05\\n- Tokyo: 17\u00b0C, light rain; local time 14:05\\n\\n\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608691,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":44,\"prompt_tokens\":306,\"total_tokens\":350,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0004275,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004275,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.000198}},\"provider\":\"OpenAI\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608843-2670psJQfhC4vmT3SE3l\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current lookups:\\n\\n- Paris: 17\u00b0C, light rain, local time 14:05\\n- Tokyo: 17\u00b0C, light rain, local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608843,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":44,\"prompt_tokens\":306,\"total_tokens\":350,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0004275,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004275,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.000198}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_4a528c8c51db409488898b171a39dee4\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_37be9e51ed4042329a0f3ffa0d1d7615\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_db9fa5c48eca4e078bef5aff4fc68a2f\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_6d09f29b9ff14a7f894f06139b96dc98\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_4a528c8c51db409488898b171a39dee4\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_37be9e51ed4042329a0f3ffa0d1d7615\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_db9fa5c48eca4e078bef5aff4fc68a2f\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_6d09f29b9ff14a7f894f06139b96dc98\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_db2977ce627a4d60b2cef68b693d6268\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_0d75ae95e68a401a8d32e799a98fdb94\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_6a37df04ec06403a9483640812534959\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_f279f77e88854b2d84e268348f27cac9\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_db2977ce627a4d60b2cef68b693d6268\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_0d75ae95e68a401a8d32e799a98fdb94\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_6a37df04ec06403a9483640812534959\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_f279f77e88854b2d84e268348f27cac9\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -84,7 +90,7 @@
   "case": "2_stream_tools",
   "status": "PASS",
   "latency_s": 0.75,
-  "attempts": 1,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -92,25 +98,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "call_31ec8e2c87ed4c42a1f688b995f89da2",
+     "id": "call_ad754a1c235245ac9cf802680052ef0f",
      "name": "get_weather",
      "args": "{\"city\": \"Paris\"}",
      "index": 0
     },
     {
-     "id": "call_fbccaef075f1479993a46f8929bfcec1",
+     "id": "call_ff6072afd1af4ee2819ae40d53497a76",
      "name": "get_time",
      "args": "{\"city\": \"Paris\"}",
      "index": 1
     },
     {
-     "id": "call_7e58178b95984450bf7f2f9259f40359",
+     "id": "call_a5a9d5a840b44ea594eea8d36f898cb0",
      "name": "get_weather",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 2
     },
     {
-     "id": "call_2696ab5433e54b5abcb620cc46f7e3e8",
+     "id": "call_a36b533451634ea980f2364fa38eab4e",
      "name": "get_time",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 3
@@ -122,7 +128,7 @@
     "0": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_31ec8e2c87ed4c42a1f688b995f89da2"
+      "call_ad754a1c235245ac9cf802680052ef0f"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -130,7 +136,7 @@
     "1": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_fbccaef075f1479993a46f8929bfcec1"
+      "call_ff6072afd1af4ee2819ae40d53497a76"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -138,7 +144,7 @@
     "2": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_7e58178b95984450bf7f2f9259f40359"
+      "call_a5a9d5a840b44ea594eea8d36f898cb0"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -146,7 +152,7 @@
     "3": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_2696ab5433e54b5abcb620cc46f7e3e8"
+      "call_a36b533451634ea980f2364fa38eab4e"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -156,7 +162,10 @@
    "multi_fragment_args": false,
    "ids_consistent": true
   },
-  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_31ec8e2c87ed4c42a1f688b995f89da2\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_fbccaef075f1479993a46f8929bfcec1\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 2, \"id\": \"call_7e58178b95984450bf7f2f9259f40359\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}, {\"index\": 3, \"id\": \"call_2696ab5433e54b5abcb620cc46f7e3e8\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}]",
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_ad754a1c235245ac9cf802680052ef0f\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_ff6072afd1af4ee2819ae40d53497a76\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 2, \"id\": \"call_a5a9d5a840b44ea594eea8d36f898cb0\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}, {\"index\": 3, \"id\": \"call_a36b533451634ea980f2364fa38eab4e\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -173,19 +182,22 @@
   "model": "openai/gpt-5.4-mini",
   "case": "2b_stream_roundtrip",
   "status": "PASS",
-  "latency_s": 0.95,
-  "attempts": 1,
+  "latency_s": 0.94,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here are the current conditions and local times:\n\n- Paris: 17\u00b0C, light rain; local time 14:05\n- Tokyo: 17\u00b0C, light rain; local time 14:05"
+   "final_text": "Here are the current conditions:\n\n- Paris: 17\u00b0C, light rain, local time 14:05\n- Tokyo: 17\u00b0C, light rain, local time 14:05"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608692-VkeQQRla2QC0N8AmA4QA\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions and local times:\\n\\n- Paris: 17\u00b0C, light rain; local time 14:05\\n- Tokyo: 17\u00b0C, light rain; local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608692,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":46,\"prompt_tokens\":306,\"total_tokens\":352,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0004365,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0004365,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.000207}},\"provider\":\"OpenAI\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608844-Vm7YcXnoQxSPvF7iYQrq\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions:\\n\\n- Paris: 17\u00b0C, light rain, local time 14:05\\n- Tokyo: 17\u00b0C, light rain, local time 14:05\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608844,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":43,\"prompt_tokens\":306,\"total_tokens\":349,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.000423,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000423,\"upstream_inference_prompt_cost\":0.0002295,\"upstream_inference_completions_cost\":0.0001935}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_31ec8e2c87ed4c42a1f688b995f89da2\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_fbccaef075f1479993a46f8929bfcec1\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_7e58178b95984450bf7f2f9259f40359\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"call_2696ab5433e54b5abcb620cc46f7e3e8\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_31ec8e2c87ed4c42a1f688b995f89da2\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_fbccaef075f1479993a46f8929bfcec1\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_7e58178b95984450bf7f2f9259f40359\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_2696ab5433e54b5abcb620cc46f7e3e8\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_ad754a1c235245ac9cf802680052ef0f\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_ff6072afd1af4ee2819ae40d53497a76\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"call_a5a9d5a840b44ea594eea8d36f898cb0\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"call_a36b533451634ea980f2364fa38eab4e\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_ad754a1c235245ac9cf802680052ef0f\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_ff6072afd1af4ee2819ae40d53497a76\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_a5a9d5a840b44ea594eea8d36f898cb0\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_a36b533451634ea980f2364fa38eab4e\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -197,8 +209,8 @@
   "model": "openai/gpt-5.4-mini",
   "case": "3_reasoning",
   "status": "PASS",
-  "latency_s": 2.51,
-  "attempts": 1,
+  "latency_s": 2.9,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -209,8 +221,8 @@
     "reasoning.encrypted"
    ],
    "answer": "6",
-   "reasoning_chars": 346,
-   "reasoning_head": "**Counting letters in words**\n\nI need to count the letters 'r' in \"strawberry\" and \"raspberry.\" For \"strawberry,\" I see that there are three 'r's located at pos",
+   "reasoning_chars": 380,
+   "reasoning_head": "**Counting r's in words**\n\nI need to count the occurrences of the letter \"r\" in \"strawberry\" and \"raspberry.\" In \"strawberry,\" the letter \"r\" appears at positio",
    "answer_correct(6)": true,
    "request_reasoning_params": {
     "reasoning": {
@@ -218,7 +230,10 @@
     }
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608693-eLgWkIXQ4VPHnqww1CJX\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letters in words**\\n\\nI need to count the letters 'r' in \\\"strawberry\\\" and \\\"raspberry.\\\" For \\\"strawberry,\\\" I see that there are three 'r's located at positions 3, 8, and 9. For \\\"raspberry,\\\" there are also three 'r's at positions 1, 7, and 8. So when I combine them, the total count of 'r's from both words is 6. That seems straightforward!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting letters in words**\\n\\nI need to count the letters 'r' in \\\"strawberry\\\" and \\\"raspberry.\\\" For \\\"strawberry,\\\" I see that there are three 'r's located at positions 3, 8, and 9. For \\\"raspberry,\\\" there are also three 'r's at positions 1, 7, and 8. So when I combine them, the total count of 'r's from both words is 6. That seems straightforward!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFhK3jWMnHPTBT5w2ojvr-_GkgCxl-9NXzAmXeOx3R_QUC8nujhRG9tShlrxSYDLuTHE0iM0yxHhoG-krsgnrC8DtNfhnKS5Zy-mEuQPR6Y8cMvx0b_u83bHJLJ64CfnuWSnPgv1FwhZbrQOcX5EoU0oZseSaj0AGj2DPS8tUyDAE9d6p8WxDEpJuhzfFAVdd1cBy85g45fQ3sNlV5Q0xKyYZxlggFEC0wVEdETBwf2mFkGsoLDAbMYqBWZOmQ-e_Pc3lNYh7g77YpsKe48HDLjgtsGlYeJXPPCJVEFjpchOUWggDrDdPGLbXPD43XtJyAaXXZZA17zxJays266tT34jEGNbEaTZt-x1u37W0CvKpbg6zcF8T_GOcrAg8hk5LDL43Y_94jowQ45D84zIGt5iFEsO4PVBCQ9YCO1Ojtnh0FFZOM_xE-J8rC41Gc10GwIFoc-mLEL21eSyM5GbvGezA_RLOKReatQwvwhvKX8",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608845-VLqYQ3xnRd7cQ5BU1BUK\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting r's in words**\\n\\nI need to count the occurrences of the letter \\\"r\\\" in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" the letter \\\"r\\\" appears at positions 3, 8, and 9, totaling 3 instances. For \\\"raspberry,\\\" it shows up at positions 1, 7, and 8, which also adds up to 3. So, if I combine both, the total count of \\\"r\\\" in \\\"strawberry raspberry\\\" is 6. That seems pretty clear!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting r's in words**\\n\\nI need to count the occurrences of the letter \\\"r\\\" in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" the letter \\\"r\\\" appears at positions 3, 8, and 9, totaling 3 instances. For \\\"raspberry,\\\" it shows up at positions 1, 7, and 8, which also adds up to 3. So, if I combine both, the total count of \\\"r\\\" in \\\"strawberry raspberry\\\" is 6. That seems pretty clear!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFhNQUPAzIWesi35MuHe-U6HlIlVbLlrVP-HITEC-WUARqPi6Oidy4fGWZ07WHk7-UcN-IxGiIooPrpLDa4E8YNjW1XC4IcnCZgw3oTBtNmyS4d7teHYLJU06IM9b3gDNj4ZYz5xnKrI5536BUD9mWwp1dUHbmC2NLoMrU0tTZ-6LgJW4FmFPiY0gd2nLt0g2rzcNlIKDvlpAbkp_b_aL98g2X0doaQaZu-6OuyGrB2n7unakBq9FABbEzFB3vzmzhKFG44YTz7UncouFrCcweU7GTVF-n60yCFaMavJRXZD1cJHaa2moqr6HvUx6KmyofKQvl_6KlnKaf6QmdKdSrmO3Zev7hjAix4zFOnfeku00fYdjTVu36WnppH2Y66FWhIikwCzSbRIIUwuHWVpejK",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -235,31 +250,37 @@
   "model": "openai/gpt-5.4-mini",
   "case": "3b_thinking_tool_multiturn",
   "status": "PASS",
-  "latency_s": 3.9,
-  "attempts": 2,
+  "latency_s": 4.69,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
    "field": "message.model_extra['reasoning'] (untyped)",
    "signature_present": false,
    "reasoning_details_types": [
+    "reasoning.summary",
     "reasoning.encrypted"
    ],
-   "turn1_reasoning_chars": 0,
+   "turn1_reasoning_chars": 466,
    "turn1_n_calls": 1,
-   "turn2_text": "The key weather facts are precipitation and temperature, and since Paris is 17\u00b0C with light rain, you should take the umbrella.",
-   "turn2_reasoning_chars": 0,
+   "turn2_text": "Take the umbrella, since Paris is 17\u00b0C with light rain.",
+   "turn2_reasoning_chars": 332,
    "turn2_request_echo": {
     "assistant_keys": [
+     "reasoning",
      "reasoning_details",
      "tool_calls"
     ],
     "has_reasoning_details": true,
     "has_signature": false,
-    "has_reasoning_text": false
+    "has_reasoning_text": true
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608698-HiDQuI5cXkd9x0fyt9ot\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"The key weather facts are precipitation and temperature, and since Paris is 17\u00b0C with light rain, you should take the umbrella.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFhK7-aWBMqpgHpyTdTpfT02oul_xIgzqan43y8E7V5peVo1FswGKHQq97T40Ml_yZqIM5Kzpzo7ZqThCzJ_iYJP26TMuyVNn_ohWhLOsv62r50utXIOZnR5NINAdrCjbLgQZdaE6Oi1mqK23rHHOUJW1QLqhZtijAaX0LDQW51CilHFx5aDy4uYFPMdYWe5zIBmVOJB4-lKxWtfcj0T352VAzKVW_pxYwCb6l62-d4fUJT5ReoE2Nt2wcbXzE_w-PmAr8sOLaEJoOau13W9eVie3JI7zgYH_TuEtCsL5PTxRQ96dQtspEaQDm0qKbt5NTPT0Hjdv1J-lg8I6flGdOiuzNbsVrB4Ra2RjrWBHs4-mAUd0FTFE5QgmgijXWeMvMoI_XF3dXYQ59UF65dS_zE17qk95zg25YbrxQwonb3yh-ytg5KXoSs5X94Aoqt0J74d-82hAQTUJup9RKOLRxV8QQBZtXWbWK77J6AWTt4UgqtOPuHQGGMaORLrINA_5v9Fy1BzqQMopNGPgS5IBymf71edKr1746IvuMmxWD6-5OSrwLw8ads62bBUjO3CLFKXXYZLvkEsqryxN8nc4hoZHm4dYv-JdbsU0NrcAmA3WY2qv8RdCOxbkaCu1U01efT9iN-mYwhxEjPMN9zCIXS2vO0XgRhkAgS67rNvxI_0ax9cZIPQtyrcPOTfaJEJs653TXWLhjM3YZKe8y7y3z-X6Nw8Ui08s57FWL5BsR_Old6w8zSbEXAhA-p6hutLLwBYMveqzRj3Bj4RGFZF4QxcUrbunKXIBFD28FZ6ovBkYiqSQ0VyeQ5DL093tt1h0WajERvEhimYN2tUKoTnNZtLsh22cKsp2VPq0JxcJLt8TEE13AbMz1ySbEStSsSkhwE-H_r6YEQtYDVtkbzR_7vcr5kbjQNg4o0xEDAF6mrkNtk4Q0vpiTK2sTtQsWz_rGRSsW-0ikcIHnrQ77CrFFCaGLtglz5pE48yTOpHLvXyPZdKKMVhj4w4bkLPLmwAxt71jIGgDoTCKlueLnWJOjgNHVpyXY3S5iGuSIYN-3IuxdWVUuBKsjyJk16g3vrrzPd-ocj7hlb8wZQnNwLQCe-lXkfTm1yv7FgvsMopnLuUCKG_xIKwvS3CxN4NCRANv1QhLGgJVB3Z7FCdkmUSYwE",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608851-ITlvXT46BOcmGSalT5M2\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Take the umbrella, since Paris is 17\u00b0C with light rain.\",\"role\":\"assistant\",\"reasoning\":\"**Deciding on an umbrella**\\n\\nI need to provide an answer in just one sentence. Since the weather involves light rain and a temperature of 17\u00b0C, it definitely sounds like a good idea to suggest bringing an umbrella. It\u2019s practical and keeps the user prepared for those drizzles. Just trying to keep things straightforward and useful!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Deciding on an umbrella**\\n\\nI need to provide an answer in just one sentence. Since the weather involves light rain and a temperature of 17\u00b0C, it definitely sounds like a good idea to suggest bringing an umbrella. It\u2019s practical and keeps the user prepared for those drizzles. Just trying to keep things straightforward and useful!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFhNU5UhyuJZD6Z0ohyQ70oRJwAfLGxg678274nsYfjnL3h9yii0ncZR4J9zWUFngMESh5uC6-AjFG26eZX8LFlOy28FXiILfIDdzcortoatbzZOoIYtaRLSE94cIK8wER0e1IBojFqAtGkbceD4Km6Fcpdv-Ema8fcwWK3FD507SSbW_9CZ9HKzII69KGdSWEZFmJeMmJDNEReKHbibniU4DLUN7lioaUgouX04VzyZWrtgpNk5Q5MASv_rPwyqMXMtGEMxYa_3XHqK-vrTVuvmDrQP3Xtc26D9oC4Itq7FBDZ7gWcDm6CDuw4_XJvvyskcX7tOVvjKGZmWwUSvJD5SkeZL4ZqrHGaEV3Of8TVkF2Zx8M9hMs6DYcE6S_iiRW7k3nVtDFbPTIU4uluGQ8Ex824tkkppCtEBxX0XBD8Lyjj-dDwkQ6o9TV4GsO78UzYcX7fWl_vePj3m7UviKVUemK_o_SVri",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -269,7 +290,7 @@
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_d79c00b8486341e8aba0056c39bafa5e\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning_details\": [{\"type\": \"reasoning.encrypted\", \"data\": \"<str len=3651 head='gAAAAABrFhK5HVO3uR575oeGoTD1ajwyskpl7ejA'>\", \"format\": \"openai-responses-v1\", \"id\": \"rs_026df8eed1f18ac0016b1612b8618087d1bf9dde52603c0922\", \"index\": 0}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_d79c00b8486341e8aba0056c39bafa5e\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
+    "body": "{\"model\": \"openai/gpt-5.4-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"The key weather facts for choosing among those are precipitation, sun/UV intensity, and temperature/wind.\", \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_73d104783bf64121b1e0e4e2ed25ff82\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"<str len=466 head='**Gathering weather details**\\\\n\\\\nI need to'>\", \"reasoning_details\": [{\"type\": \"reasoning.summary\", \"summary\": \"<str len=466 head='**Gathering weather details**\\\\n\\\\nI need to'>\", \"format\": \"openai-responses-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=4035 head='gAAAAABrFhNSoqOO1R9Q67QnZzgjb6089qHAX9Pr'>\", \"format\": \"openai-responses-v1\", \"id\": \"rs_025aaeb7ae81d4d9016b161350d98c87d1bbfa31385e7085cf\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_73d104783bf64121b1e0e4e2ed25ff82\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
    }
   ]
  },
@@ -281,21 +302,24 @@
   "model": "openai/gpt-5.4-mini",
   "case": "4_structured",
   "status": "PASS",
-  "latency_s": 1.04,
-  "attempts": 1,
+  "latency_s": 1.12,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
    "n_tasks": 3,
    "priorities": [
     "high",
-    "high",
-    "medium"
+    "medium",
+    "high"
    ],
    "mode_on_wire": "response_format=json_schema",
    "json_schema_strict": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608699-PYFuiYhPxhxCcCKVoNQc\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Define site goals and menu structure\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"planning\\\",\\\"content\\\"]},{\\\"title\\\":\\\"Design and build the website\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"design\\\",\\\"development\\\"]},{\\\"title\\\":\\\"Test, launch, and monitor\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"testing\\\",\\\"launch\\\"]}]}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Define site goals and menu structure\",\"priority\":\"high\",\"tags\":[\"planning\",\"content\"]},{\"title\":\"Design and build the website\",\"priority\":\"high\",\"tags\":[\"design\",\"development\"]},{\"title\":\"Test, launch, and monitor\",\"priority\":\"medium\",\"tags\":[\"testing\",\"launch\"]}]}},\"native_finish_reason\":\"completed\"}],\"created\":1796608699,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":185,\"total_tokens\":263,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.00048975,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00048975,\"upstream_inference_prompt_cost\":0.00013875,\"upstream_inference_completions_cost\":0.000351}},\"provider\":\"OpenAI\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608853-i7Ilji1y58ZeV0qIFGeU\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Define site goals and content\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"content\\\",\\\"branding\\\"]},{\\\"title\\\":\\\"Design homepage and menu pages\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"design\\\",\\\"ux\\\"]},{\\\"title\\\":\\\"Build, test, and publish site\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"development\\\",\\\"launch\\\"]}]}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Define site goals and content\",\"priority\":\"high\",\"tags\":[\"content\",\"branding\"]},{\"title\":\"Design homepage and menu pages\",\"priority\":\"medium\",\"tags\":[\"design\",\"ux\"]},{\"title\":\"Build, test, and publish site\",\"priority\":\"high\",\"tags\":[\"development\",\"launch\"]}]}},\"native_finish_reason\":\"completed\"}],\"created\":1796608853,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":185,\"total_tokens\":263,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.00048975,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00048975,\"upstream_inference_prompt_cost\":0.00013875,\"upstream_inference_completions_cost\":0.000351}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -312,14 +336,17 @@
   "model": "openai/gpt-5.4-mini",
   "case": "5_image",
   "status": "PASS",
-  "latency_s": 0.46,
-  "attempts": 1,
+  "latency_s": 1.42,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
    "answer": "42"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608701-GcnFqB0bjlxqQ5HfMo9y\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608701,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608854-zU7UgD8FhgURVRJAeoIY\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796608854,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -336,8 +363,8 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "1_parallel_tools",
   "status": "PASS",
-  "latency_s": 0.92,
-  "attempts": 1,
+  "latency_s": 1.05,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -345,25 +372,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "toolu_01PDZ3PdeUP3HiatQRbLx52X",
+     "id": "toolu_01R8ngMZeg9PdzxJ16hwBbbL",
      "name": "get_weather",
      "args": "{\"city\": \"Paris\"}",
      "index": 0
     },
     {
-     "id": "toolu_017oTY72dRp2783M95r7gfxk",
+     "id": "toolu_015fcykLtcsRdVawwrSqXcqZ",
      "name": "get_time",
      "args": "{\"city\": \"Paris\"}",
      "index": 1
     },
     {
-     "id": "toolu_012bopmXPHVFunNaBEcMe3BN",
+     "id": "toolu_01XvYLb4yjTuDDFsWty542UT",
      "name": "get_weather",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 2
     },
     {
-     "id": "toolu_01F93pmja66RnZxpgFkA58ix",
+     "id": "toolu_01JTaUwoR7tZD5xMjW7VhJ5v",
      "name": "get_time",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 3
@@ -371,7 +398,10 @@
    ],
    "unique_ids": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608701-DS9F6SsG2PbVyyrPJViq\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"toolu_01PDZ3PdeUP3HiatQRbLx52X\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"toolu_017oTY72dRp2783M95r7gfxk\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"toolu_012bopmXPHVFunNaBEcMe3BN\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"toolu_01F93pmja66RnZxpgFkA58ix\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"tool_use\"}],\"created\":1796608701,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":193,\"prompt_tokens\":538,\"total_tokens\":731,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0001503,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001503,\"upstream_inference_prompt_cost\":0.0000538,\"upstream_inference_completions_cost\":0.0000965}},\"provider\":\"Claude Platform on AWS\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608855-GPt5HUarKI0nlhIWENiN\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"toolu_01R8ngMZeg9PdzxJ16hwBbbL\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"toolu_015fcykLtcsRdVawwrSqXcqZ\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":1},{\"id\":\"toolu_01XvYLb4yjTuDDFsWty542UT\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":2},{\"id\":\"toolu_01JTaUwoR7tZD5xMjW7VhJ5v\",\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}]},\"native_finish_reason\":\"tool_use\"}],\"created\":1796608855,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":193,\"prompt_tokens\":538,\"total_tokens\":731,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0001503,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001503,\"upstream_inference_prompt_cost\":0.0000538,\"upstream_inference_completions_cost\":0.0000965}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -388,19 +418,22 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "1b_tool_roundtrip",
   "status": "PASS",
-  "latency_s": 1.82,
-  "attempts": 1,
+  "latency_s": 2.64,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here are the current conditions for Paris and Tokyo:\n\n| City | Weather | Temperature | Local time |\n|---|---|---|---|\n| Paris | Light rain | 17\u00b0C | 14:05 |\n| Tokyo | Light rain | 17\u00b0C | 14:05 |\n\nThe two cities have the same local time, which is unlikely because Tokyo is usually 7 to 8 hours ahead of"
+   "final_text": "Here are the results from the four lookups:\n\n**Paris**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\n**Tokyo**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\nThe two local times can't both be right. Paris and Tokyo are normally 7 to 8 hours apart, so they should show different times at the same"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608702-znlHcbn9eRiHGN8HNA3P\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions for Paris and Tokyo:\\n\\n| City | Weather | Temperature | Local time |\\n|---|---|---|---|\\n| Paris | Light rain | 17\u00b0C | 14:05 |\\n| Tokyo | Light rain | 17\u00b0C | 14:05 |\\n\\nThe two cities have the same local time, which is unlikely because Tokyo is usually 7 to 8 hours ahead of Paris. The tool may have returned a wrong or cached value for one of them, so you may want to recheck the Tokyo time before relying on it. The identical weather is possible but also worth a second look.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSsAcKEAgUGAI4AUIIdGhpbmtpbmcSDMlvegm3aTqE77dvVBoMsncTbnXxYkd+AiqaIjAfpUvcSw45jy3xuHwGOz3ej3Ar72JDwiyezO9Qo6lsrbOjadg9lNNZ/eL16PtBnq8qzQbTgK0oWqXyBbdIUZjp4/0Me1auqwjdB8Z1jM3BKHDYm6oPywOUrdnvfc5u8Bi3NdHgXiaM0H8PjzqTPniNTFutokzdZK5JhbqG6PTAeMo8oYMHAkDOp+ZaOohlIrt9z+mvhwrdQcpebN35Fi42wnV1mS7zY85Q5Uzx6hczFfODHsoHmR50+ozFpcK5+QjXxhEKQib2iGkyhUBiSXEpvXBBVNy9S00GBuGJWds7KcxBmIWiaml1P8JB3gtQnbRV1j7WYoY9Kx0a1DC8JLMCP7IOdphXwV4D0ofXBLyI9POzZcim8DggfjwSpHTleICdsv8yPFhBwo0dfWdsFpkzv2u3vzgZlVV2BpGdorM4sn21Onyl5e5LO6b3ut5MAqr0eZ6h74bnwOzeh3E8W1/pt8aEvuYMW/jVxM9EVEYR9P9ShniyUBwz041TIqPISWITL932tbINHwgbxz591yeDJ7O4+8yQAqNcRxZPLCGJkKAUuIkCnMSOlhw+xzDsV12nnah22VtFxjUWXjrJm8lDDgnEBIiWXPi8sKJmkkZUohyUrz1MlPS6OspDIzJEsIF57B99mcKSn3pDe8eji72x4eMJZDpjjYSWbu24aDLMafcWUswRBKtaCfSpSn/eXQJ48KOOUVCtl6GDPpxB/oacaDq",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608856-B1Scxnv4cYytRY9Nv1ak\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the results from the four lookups:\\n\\n**Paris**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\n**Tokyo**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\nThe two local times can't both be right. Paris and Tokyo are normally 7 to 8 hours apart, so they should show different times at the same moment. The identical weather is possible, but together with the matching times, it makes me suspect the time lookups or the data may be stale or wrong. I can re-run the lookups if you want to check.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQS2gkKEAgUGAI4AUIIdGhpbmtpbmcSDPz7gS7usPjdZRkL+RoMYbNlHeUcYKg5CqI3IjCB/UAfnIlqNSMwJHQIKplbjOV1Y35TBxtqnPnI6Qum16tvZTZmIEd7RXV+a4+dCioq9wiAuHVMoPZd+rJWZEs/ohPcPzpRay8UakkpF8DLq/7NruKwpAHVhEmI4HS9Y+KTTPnAyMB/npHu50wMkeeA4TeiSjc0Hs5CTeUeHtGm9GMi0uCW2mkkLspUyJ+jDon0vxLfTkjQcNXLLYujJhPmwgazQlERzm53wVzTUagbsDWpWpj+JF6oPotLHXco7u796XVKKwxIfXAWVabbtN0lQFpYQC8ssehIifFuKo4aMzJadzJHWt1rsH2Ndl4whXmblPpEqzmTTCCwExL2toUmO3XCfzqpAkOSt1eUoZNjKWJSUgkTwglV2JP0U3HPbG+ofTZsVAK4JEiQsyFz9z3od78m88iVZM/IQ+ONVlO1Auq4aK5sKi5RIyH10Jijph+B2bRbxQk5D3EKuVE2kXMH76/oGfyjI6jf6cDbQJ4G5rDy4AW2Hwp6ff1uElJ4m3elkrwjOZte/yxxldyAGccMs3/JXRVxH/SlZAlIkyWnx8wiQvEXK40YVXHSTLL60cCO4rRet4u4GMRZ7phIBCojAuULPcxYxVyR58FaaAeWFWcJmuRHYq15Dgbqa4FSGoIll0ugM2auwPy5a3/M9IvEFq4Aq3sII3CVF2RIVkhi7ek/bVMgcEZS7j7MBUL+7fhSBLFiHH8Ccz2gQDSod73PCph",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01PDZ3PdeUP3HiatQRbLx52X\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"toolu_017oTY72dRp2783M95r7gfxk\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"toolu_012bopmXPHVFunNaBEcMe3BN\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"toolu_01F93pmja66RnZxpgFkA58ix\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01PDZ3PdeUP3HiatQRbLx52X\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_017oTY72dRp2783M95r7gfxk\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_012bopmXPHVFunNaBEcMe3BN\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01F93pmja66RnZxpgFkA58ix\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01R8ngMZeg9PdzxJ16hwBbbL\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"toolu_015fcykLtcsRdVawwrSqXcqZ\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"toolu_01XvYLb4yjTuDDFsWty542UT\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"toolu_01JTaUwoR7tZD5xMjW7VhJ5v\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01R8ngMZeg9PdzxJ16hwBbbL\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_015fcykLtcsRdVawwrSqXcqZ\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01XvYLb4yjTuDDFsWty542UT\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01JTaUwoR7tZD5xMjW7VhJ5v\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -412,8 +445,8 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "2_stream_tools",
   "status": "PASS",
-  "latency_s": 1.08,
-  "attempts": 1,
+  "latency_s": 0.97,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -421,25 +454,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "toolu_019UUw9pUZ83tewCvgdkkaHt",
+     "id": "toolu_01FsNJdxyN7jiesPFVkp3DNJ",
      "name": "get_weather",
      "args": "{\"city\": \"Paris\"}",
      "index": 0
     },
     {
-     "id": "toolu_01VB1EyLudizMGfeTEJDCNsL",
+     "id": "toolu_01Nh6V1EJyAktRkdydEBw9ux",
      "name": "get_time",
      "args": "{\"city\": \"Paris\"}",
      "index": 1
     },
     {
-     "id": "toolu_01A36w4SPnXMiJ2jgFz2xdS4",
+     "id": "toolu_01S1XbYJcyAq7FyMcMGXktFU",
      "name": "get_weather",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 2
     },
     {
-     "id": "toolu_01QJJa7Jdhyy5Dm6h3XPv6Pj",
+     "id": "toolu_01PAhJwJo8W1xAgNQ2NHqDMM",
      "name": "get_time",
      "args": "{\"city\": \"Tokyo\"}",
      "index": 3
@@ -451,7 +484,7 @@
     "0": {
      "n_arg_fragments": 2,
      "distinct_ids": [
-      "toolu_019UUw9pUZ83tewCvgdkkaHt"
+      "toolu_01FsNJdxyN7jiesPFVkp3DNJ"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -459,7 +492,7 @@
     "1": {
      "n_arg_fragments": 2,
      "distinct_ids": [
-      "toolu_01VB1EyLudizMGfeTEJDCNsL"
+      "toolu_01Nh6V1EJyAktRkdydEBw9ux"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -467,7 +500,7 @@
     "2": {
      "n_arg_fragments": 2,
      "distinct_ids": [
-      "toolu_01A36w4SPnXMiJ2jgFz2xdS4"
+      "toolu_01S1XbYJcyAq7FyMcMGXktFU"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -475,7 +508,7 @@
     "3": {
      "n_arg_fragments": 2,
      "distinct_ids": [
-      "toolu_01QJJa7Jdhyy5Dm6h3XPv6Pj"
+      "toolu_01PAhJwJo8W1xAgNQ2NHqDMM"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -485,7 +518,10 @@
    "multi_fragment_args": true,
    "ids_consistent": true
   },
-  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"toolu_019UUw9pUZ83tewCvgdkkaHt\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 1, \"id\": \"toolu_01VB1EyLudizMGfeTEJDCNsL\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 2, \"id\": \"toolu_01A36w4SPnXMiJ2jgFz2xdS4\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 3, \"id\": \"toolu_01QJJa7Jdhyy5Dm6h3XPv6Pj\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}]",
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"toolu_01FsNJdxyN7jiesPFVkp3DNJ\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 1, \"id\": \"toolu_01Nh6V1EJyAktRkdydEBw9ux\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 2, \"id\": \"toolu_01S1XbYJcyAq7FyMcMGXktFU\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}, {\"index\": 3, \"id\": \"toolu_01PAhJwJo8W1xAgNQ2NHqDMM\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -502,19 +538,22 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "2b_stream_roundtrip",
   "status": "PASS",
-  "latency_s": 2.22,
-  "attempts": 1,
+  "latency_s": 2.12,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here are the current conditions for both cities:\n\n**Paris:** 17\u00b0C, light rain, local time 14:05\n**Tokyo:** 17\u00b0C, light rain, local time 14:05\n\nThe two cities show the same local time, which doesn't fit: Tokyo is usually about 7 to 8 hours ahead of Paris, so the times should differ. The weather readi"
+   "final_text": "Here are the current readings:\n\n**Paris**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\n**Tokyo**\n- Weather: 17\u00b0C, light rain\n- Local time: 14:05\n\nThe two local times can't both be right. Paris and Tokyo are normally 7 hours apart, so when it's 14:05 in Paris it should be about 21:05 in Tokyo. Th"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608705-K4kCt292DSgu7WXOQLgC\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current conditions for both cities:\\n\\n**Paris:** 17\u00b0C, light rain, local time 14:05\\n**Tokyo:** 17\u00b0C, light rain, local time 14:05\\n\\nThe two cities show the same local time, which doesn't fit: Tokyo is usually about 7 to 8 hours ahead of Paris, so the times should differ. The weather readings are also identical, which could be a coincidence but is worth checking. The lookup may have returned a stale or incorrect time for one or both cities. I can run the lookups again if you want to confirm.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSzggKEAgUGAI4AUIIdGhpbmtpbmcSDF0mLpUNnsu/EHCrghoMOdwrMayciFG60In8IjDRCydPMiOoM9b80S/P6b2Q2vJJV63CHuoZDeXq4KhbdLOogfzjCjMYBuKV50xHYNsq6wdIL6AZovoekDKmJWMhV2vMl7v5iF8VisrQE8JrmUIyyHIXiUX8zQ3IdguWcSvNShsAPcYa39GdkvQcOHMK2YT61iI2mvzSRfhv+PHdt8COnnqCqjoFZvczSKIT3ul9rLUj1CAPEOVRtaxpKu5QnEHWrX3CwnJ7+CfPtcfjeVYGRb2zOR/RMvQ9+xlujUKRCNs3E1SMxDRujN9xjx36cdS/sIP1oyADgBEn9Ph1+KL7bbKV1KtHMHtX/ra7Iar2kKO4LdXzu/EIwIX7L+0OsURdkaqevEfcegZz1STUutDQIdfv38aa8BH9h29y/rtvhlUW4LKsuqiZ8FA8Z/U+x6yHksvbBUiEgiBOYJ1csF7kKI5DfK2nxZ/Bc8ECe9Z8/UwG+lvMbJpLfFYbO928EYOkQqGBRGE5O4h45evGR5TRmf5NrfWD4lIxB2SxfPHtk6wFWk0tqOvMjRneJwk22tjMTdVCivRb386bgCW+w0z6kUs7axAWzzKCCKqfrmQzn+v0BHU5pd7ej9CSswYRgF7BERn+Qk3bNJl7Mz/PhZfy3pgUi/OKeVq+64T4ScTzXbtnvYxBI4Q4GiQDVfSjJXv20wsMWiZLjMdrdzz4JSSc6R94enPrY/kKoq4d+bfGnJwZooT8bkkIvZvt0iZmPR",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608860-5wkkVt8ftPTWUuWZlPBV\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current readings:\\n\\n**Paris**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\n**Tokyo**\\n- Weather: 17\u00b0C, light rain\\n- Local time: 14:05\\n\\nThe two local times can't both be right. Paris and Tokyo are normally 7 hours apart, so when it's 14:05 in Paris it should be about 21:05 in Tokyo. The identical weather readings are also unusual. The tool may have returned stale or duplicated data for one or both cities. I can re-run the lookups if you want to check.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"signature\":\"CAQSuwcKEAgUGAI4AUIIdGhpbmtpbmcSDCkh/CIucp9vCMLtoBoMFA7aw9cApvzfz0GPIjB3SKNYw2NdPyflT26iY6cypl9t56aRUtr9dOnFgKoCqc8cOtezKvidbl99aQTgo+Uq2AbCvSrVMqRv+x/HFWCCIAZWmd3T5/lTo+Ik6Xv0rJ0O27uWgCrXf3kacjnPbkI0aLT3LsuoLUwoEyO/oPyT7fktgn3/fL0Gh3dkttj4L0uu2GRenwNHBi+Q51y48jqCjExpfk37uJ4Z07UmnrCNO0ahL+/RCLVJuGpZJK4mUXvu1wpDyWU9Vg/DwUTIthBY9RCIo9VCiSrlsBBOZsfPNN7Iu4tiwdEe55/nVjkSgC/8myNIb6Ifqv7u8cr92PtsbV1NLkWLfJAs7j7y6wiSxFI2QdLiK2VTBzTEd+oNmJUJW2Th6i5QTm/AcBJEdy23GTPMXXM+0s25q422byDpNwM1PMh9sOpCImXP2RGxLJIv8ku+T1jtDdqUSSPA7BSEm0AHTqRfEruGvXknx6J5Q1mjhQRFLpSocLhI0783dg0/UOW2V6cguVbiKqwK2mFHMURKS1XiJRoiG7kf/UCAahIzDKMXQKkDOTnI6s07oP6lb1hKkO//iserOyy6GXlSpuw77qxs9iO/91R9PbzMPXG/FtpSlxeTWXAhRQ25EtdwjVUl0f1+2RFrqch7H6umhdBwerYnFz8THMQnbv34JjKKF7NnAa7sApTgn1RTrb102KsRP25o1c9VYWSADvLqCoE2k3yn6omorsCs7diEjViS+ghv3nln0mhuD50ydg/Bs1WuwDFM8/",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"toolu_019UUw9pUZ83tewCvgdkkaHt\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01VB1EyLudizMGfeTEJDCNsL\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01A36w4SPnXMiJ2jgFz2xdS4\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"toolu_01QJJa7Jdhyy5Dm6h3XPv6Pj\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_019UUw9pUZ83tewCvgdkkaHt\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01VB1EyLudizMGfeTEJDCNsL\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01A36w4SPnXMiJ2jgFz2xdS4\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01QJJa7Jdhyy5Dm6h3XPv6Pj\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"toolu_01FsNJdxyN7jiesPFVkp3DNJ\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01Nh6V1EJyAktRkdydEBw9ux\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\"}}, {\"id\": \"toolu_01S1XbYJcyAq7FyMcMGXktFU\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}, {\"id\": \"toolu_01PAhJwJo8W1xAgNQ2NHqDMM\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01FsNJdxyN7jiesPFVkp3DNJ\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01Nh6V1EJyAktRkdydEBw9ux\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01S1XbYJcyAq7FyMcMGXktFU\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01PAhJwJo8W1xAgNQ2NHqDMM\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -526,8 +565,8 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "3_reasoning",
   "status": "PASS",
-  "latency_s": 1.02,
-  "attempts": 1,
+  "latency_s": 1.14,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -537,8 +576,8 @@
     "reasoning.text"
    ],
    "answer": "6",
-   "reasoning_chars": 112,
-   "reasoning_head": "I'm counting the r's in each word: \"strawberry\" has three, and \"raspberry\" also has three, for a total of six.\n\n",
+   "reasoning_chars": 113,
+   "reasoning_head": "I'm counting the r's in each word: \"strawberry\" has three, and \"raspberry\" also has three, so the total is six.\n\n",
    "answer_correct(6)": true,
    "request_reasoning_params": {
     "reasoning": {
@@ -546,7 +585,10 @@
     }
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608707-BL8qGGDwTIwM9o5Lgymr\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"I'm counting the r's in each word: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, for a total of six.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I'm counting the r's in each word: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, for a total of six.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS9AUKEAgUGAI4AUIIdGhpbmtpbmcSDMFA1l2BxH261YWH7xoMgb70J7XtVsnQ7vSUIjA5+mZG+HCgtThubC7QKjzD1dlW9c934sDklQ4FrzcjJLms3z6W0ymbdsvv9gnGBaoqkQWNIjoD3pXPlvw+3ccnKZCp+pTcsQp+VpSJ45G0yvaY9wLBM+rb9EqKptWsW4XLgE7i9osTnjbVYKk2RzTc1O3jotX2XRCyaFN7dTY6R0rHIqRtqGlON4DSa7WWL+UyXgWxgt/ejdM99+PPEbVvna0CTVUEaSesj1b0jOXg9/WoiDyWW/L/pb1eiwv5DVUKf1vDVLk57hZQFNCXBbxhweMvSZ4ZwpdjfHO3RqMKdjIgVHFMlllm+gsSRlSuHX/vwd/5ajdEcIFIpTDE1RrxPfwpqKY4xUFkHULiJHhmyPRSjCxrxuchcGwoEQlTWWZ8dYuq9fCBYvExnVA0Ba7S6D3E9P0ek394Y7HcdzgUJHkA/2Ua8M404AR3HNbGwkOwRIiLeWu9VJinvi4PVP2rvTc7RfiqRsQZSLB0JJdU5VG1Zd9qIcOrwSrgy3ryyy2Q535S66Oql2XTYvwXBAL90bIl2sLASOZuyy8XB2t+X5WE2xlrvXnK+hPXL0N9VVfAlhDj6GHgc3hn9kIgilKUkbmJgC/gpUlik0LOGuNna3MpzVCwEkxkEsE1rWaq8EApobn9NWfXBb8Mvn3zSL8cI1ZcJcNzDtxrEi9rlsgZKOBhqG5HPXn+suT/uc8wTIOiSDS8+13d1t0UGYIDd64nNpC5/M/Seeq8Sww7h5KvilrRL+lJ4cO86eD4/PpFJrCaQh9jOit04NVL9N1KCQaolVpNJUcIJkgDhivEvPxmcbeglbJmxTsZXM5CywcCNfd2PwSaqncPjFBdxvqA9HxDA+/p5xXi+dWFO0MVQqzxthzStiDMdp2QV+C8f1uF2bQ8ckDMfZ/2iL8n6DtUtJBiqatt3QbuoCoYjms9Jr",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608862-wqPwV1NQ1WXPKwHyly9z\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"I'm counting the r's in each word: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, so the total is six.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I'm counting the r's in each word: \\\"strawberry\\\" has three, and \\\"raspberry\\\" also has three, so the total is six.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS9AUKEAgUGAI4AUIIdGhpbmtpbmcSDAzPdj5VHBnQnJnAZxoMf+3W17+uPxNyB1wfIjAa78LKTaSOVzUFyUiyUnFzGhpM5L71g1onfuaeuq+ze/sOvnixHd5xPpcgrwEfoRYqkQXScjg6+Mec4BuVsBXLqksoe+er+3n8otjToakhSYAMUSN68UlyhzBVXgon+p5uInC8jps1lgd1Uu11w+hqSBcajNQ5yVymppQgFnUePA2AoEkDgNDd9x/kGhbCVy6tK/i2KQr7RFYvruGloRSMSP4VMuw8hpXE7+hyogX2rQ/P7JdYFob6wmIWZuyUoGBDXttYaGDI2A/oEmEpiFnN8K43tnbOFR5Bh58ri3Ut6VpGGD5HxfMz9Gg4IGcRQ9YBxUuEBH/WeiwTOTK179R5LKDZURAz3gCLU3gRHgK7mB1CpaQFuocvxsQcMEokmipDY4CEan10l290g56/rvqWLV3+U/Ho7cv1Z8YpXKDCQQbITxk+WO8giJUScv75IuY3SgwDxzwZOK9tM1tlynHFK3X0SyhaUo2DwcEFUadU4Rea61i3rBYdimAh3Njt8EYOW0T6dJkClO5R7NeIi7LXC+JpM6KDuPIz8qdCx7rmOzaNg/sAFn67/JWPuhCJUcHvp2hSAqQ+RCdoLegrbc/nRjAw4VLBOAoylVtTrG0HhsjopSYE6WFx1gRUzJNXiU0QdZpthEc9JjehxWn7zGDV+fcsxuxMLIDC2A7ie35NDkJrtGWfYUlr0jBs6dQABSj8hRZyv/7b8CWZm+Db0DMRoPaoHGT2wopwR8h4YVZFFypBZRZRA105X8q6naRexDEmRCNAwDs62o6Dbdw9ztQUwYaJpoGsiO4xvJ0tABQes/ameWWh1DetFiivuq8hrqd3+U3WSXv36SfZoFiMM3cCDvX8JDDHP+7WTzylvyUgkI029HVEyqDa+lNRBuFO1DFSbPK8JALXomgeETURcERvtE8YZYQEFz/H1rBW",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -563,8 +605,8 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "3b_thinking_tool_multiturn",
   "status": "PASS",
-  "latency_s": 2.48,
-  "attempts": 2,
+  "latency_s": 3.18,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -573,10 +615,10 @@
    "reasoning_details_types": [
     "reasoning.text"
    ],
-   "turn1_reasoning_chars": 274,
+   "turn1_reasoning_chars": 291,
    "turn1_n_calls": 1,
-   "turn2_text": "Pack the umbrella, since Paris has light rain right now and it's a mild 17\u00b0C, so the scarf isn't needed.",
-   "turn2_reasoning_chars": 55,
+   "turn2_text": "Pack the umbrella, since Paris is currently experiencing light rain at 17\u00b0C, which is mild enough that a scarf isn't needed and the rain makes sunglasses less useful (though the tool only reports curr",
+   "turn2_reasoning_chars": 254,
    "turn2_request_echo": {
     "assistant_keys": [
      "reasoning",
@@ -588,7 +630,11 @@
     "has_reasoning_text": true
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608710-YJkFXwxvGS79zqbyAVZi\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Pack the umbrella, since Paris has light rain right now and it's a mild 17\u00b0C, so the scarf isn't needed.\",\"role\":\"assistant\",\"reasoning\":\"It's light rain at 17\u00b0C, so I'll go with an umbrella.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"It's light rain at 17\u00b0C, so I'll go with an umbrella.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQS/AUKEAgUGAI4AUIIdGhpbmtpbmcSDNX4FxDwVRdfoIt2aRoMo7YZcmfkkAVFwbuVIjBxGVF7vJ25+MJLXAYG8ZAmPrRoMon3pNBtZ73H4VG3UNbVbaNdHiFMyyLxJ8L75MAqmQVZCSpKUKCEWlscECU6VZBt+5i5xnxkTjVM1z5aabh3l1sXHAdutUagIzJaEWgFE61LhZspiJyPTCqJhZWUgY+Or1+p2v+fOssIJHpxoSPNGmJOtTAtbnsD6SclPm6Vz/UU7PF8nhwTmhPW5vtUK/vGVSCseJfsRFO8Z70H4cLIJboq4KEgYvx24XIFg8qlRAAvHPBrCoDLOy+32Uzae9BLbacI2Yt9IYajXJOJ6ArQIdkRCRE8RsFjS2FDex40NPMu5MPGLCu3otZDqtQRkRpmU4aFvpIvEvA1RadQkAWijqYnJf8nMocNqIj8JpiJHxvw9x6f58YULYqE+d9xrDkmvfziXlGnHf7m4mCLyYN151mS3bU+L2QpKA06Y/d5Ewaff04jFB4F1uPEC4cz5sRxAx+Ab4HVyohbRtkRR/CUnG8xRtH2axnvUiUeNGxSSLbr0nOrF3B9iLlOCxzj1JTePRo4/p9TsPR8x9ouDFHXQBR3KZl5QjSqktetrvYOiAafy+vs8BnA+J4RW39UOPA9YRnSeqYQojqmNS6ajIguRALdqAXZpBWr7J7qL2M/8YKr0if+q60O1Dct2EYAHokPy83urVwqtOixckqh4/DjaLNXHrCMq1/tBc6D0wVJn1SoSFsNFiCkQAqDSjSTjQsGof9wQg7ln7FXzWWLaDyI+V0JMRM//0ZQy8GApl4V62PVgPhhQwax3Woap3NkJQYpTTwEJF441g/hOCERAnwaQStBIAhPyx+JwFjSrc6tUxzPMQiCLle1gMenezv8dsAx03ZxULFsF9ElvKJzSn7Q0fILIYmjazmXgxSmu0bnKDTqM5TymZH9p3MherpMUpXXp9fm9aWot/FeFDnRqvgttcS3QfSD/ZC6F",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608865-b3moDtoRYuPJPDYommDu\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Pack the umbrella, since Paris is currently experiencing light rain at 17\u00b0C, which is mild enough that a scarf isn't needed and the rain makes sunglasses less useful (though the tool only reports current conditions, not the full day's forecast).\",\"role\":\"assistant\",\"reasoning\":\"I've got the weather at 17\u00b0C with light rain, so an umbrella is the clear call. The tool only reports current conditions and not a full-day forecast, and I'm wondering whether to flag that, but the user asked for one sentence, so I'll try to fit it in.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I've got the weather at 17\u00b0C with light rain, so an umbrella is the clear call. The tool only reports current conditions and not a full-day forecast, and I'm wondering whether to flag that, but the user asked for one sentence, so I'll try to fit it in.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAQSigcKEAgUGAI4AUIIdGhpbmtpbmcSDFNNef1P19gobstOkhoMfyTJ6wru9izjYbMAIjCD4X7P9lOEywmrbQYbvvpPm7/Qq6ToMZGUbGjN+hunWwFky87XahnNSOswUTgHUYsqpwZtGxEEGs+gHhjjZYylEIqs2edPsxuSAPWe2J1arc31ivUwho11sZtxg2V5jtEUKAVTGhJ/y5MsYaAJXTNfpQ8PmA5euJ0mFD956KrcEd2pAjMY4DYJ3STa2AJpWvehfRRkToHX5I6cqz1tRPmj1xOTMos9VGkFxq0gXwwwdKrwkwn6X4U1Knt3bsvSLbBlHofO48yIibCEo2CM/nhfgb9ZGFr1yrsjTXX6hGTwvdepE3X+1bEqP5T38oBcFewrlV17z3SFl2u2qDvrIj+0fzc1G8LWM208xv5Ga74QT7IuHrmv3+MY5b8I3IYALyaycrRNTBLkC5WUOG/UoeFH2g2hMKBxCW",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -598,7 +644,7 @@
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"The choice depends on three facts: the chance of rain (which favors the umbrella), how bright and sunny it will be (which favors sunglasses), and how cold it will get (which favors the scarf). I'll check Paris's current weather.\", \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01YHouDQeH83swiUVkKH1HA7\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"The question wants me to weigh which weather facts matter here, then look up Paris and answer in a single sentence. Precipitation chance decides about an umbrella, sunshine about sunglasses, and temperature about a scarf. I need to make the tool call now, so I'll make it.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"The question wants me to weigh which weather facts matter here, then look up Paris and answer in a single sentence. Precipitation chance decides about an umbrella, sunshine about sunglasses, and temperature about a scarf. I need to make the tool call now, so I'll make it.\\n\\n\", \"format\": \"anthropic-claude-v1\", \"index\": 0, \"signature\": \"<str len=1457 head='CAQS9wcKEAgUGAI4AUIIdGhpbmtpbmcSDB0TkL5T'>\"}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01YHouDQeH83swiUVkKH1HA7\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
+    "body": "{\"model\": \"anthropic/claude-haiku-5.5\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"content\": \"The choice depends on three facts: whether rain is likely (umbrella), whether it's bright and sunny (sunglasses), and whether it's cold enough to need a scarf. I'll check Paris's current conditions.\", \"role\": \"assistant\", \"tool_calls\": [{\"id\": \"toolu_01Xw4TzvibaWCgokuxWRcSSG\", \"function\": {\"arguments\": \"{\\\"city\\\": \\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"I need to figure out which weather details actually matter here, then pull Paris's current conditions with get_weather before giving a one-sentence answer. The useful signals are rain chance for an umbrella, sunshine and glare for sunglasses, and temperature for whether a scarf is needed.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"I need to figure out which weather details actually matter here, then pull Paris's current conditions with get_weather before giving a one-sentence answer. The useful signals are rain chance for an umbrella, sunshine and glare for sunglasses, and temperature for whether a scarf is needed.\\n\\n\", \"format\": \"anthropic-claude-v1\", \"index\": 0, \"signature\": \"<str len=1381 head='CAQSvQcKEAgUGAI4AUIIdGhpbmtpbmcSDOyJqxQa'>\"}]}, {\"role\": \"tool\", \"tool_call_id\": \"toolu_01Xw4TzvibaWCgokuxWRcSSG\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
    }
   ]
  },
@@ -610,8 +656,8 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "4_structured",
   "status": "PASS",
-  "latency_s": 1.36,
-  "attempts": 1,
+  "latency_s": 1.38,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -624,7 +670,10 @@
    "mode_on_wire": "response_format=json_schema",
    "json_schema_strict": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608711-GHKxOxeJQLjbkYm4DhgA\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Choose domain name and hosting provider\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"setup\\\",\\\"planning\\\"]},{\\\"title\\\":\\\"Design homepage and menu pages\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"design\\\",\\\"content\\\"]},{\\\"title\\\":\\\"Add online ordering and test checkout\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"development\\\",\\\"testing\\\"]}]}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Choose domain name and hosting provider\",\"priority\":\"high\",\"tags\":[\"setup\",\"planning\"]},{\"title\":\"Design homepage and menu pages\",\"priority\":\"medium\",\"tags\":[\"design\",\"content\"]},{\"title\":\"Add online ordering and test checkout\",\"priority\":\"high\",\"tags\":[\"development\",\"testing\"]}]}},\"native_finish_reason\":\"end_turn\"}],\"created\":1796608711,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":126,\"prompt_tokens\":589,\"total_tokens\":715,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0001219,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001219,\"upstream_inference_prompt_cost\":0.0000589,\"upstream_inference_completions_cost\":0.000063}},\"provider\":\"Google\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608866-M2Azl9l1K2Npjq1rea7J\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\\"project\\\":\\\"Launch a bakery website\\\",\\\"tasks\\\":[{\\\"title\\\":\\\"Choose a domain name and hosting provider\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"setup\\\",\\\"planning\\\"]},{\\\"title\\\":\\\"Design menu and homepage layout\\\",\\\"priority\\\":\\\"medium\\\",\\\"tags\\\":[\\\"design\\\",\\\"content\\\"]},{\\\"title\\\":\\\"Add online ordering and test checkout\\\",\\\"priority\\\":\\\"high\\\",\\\"tags\\\":[\\\"development\\\",\\\"testing\\\"]}]}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Choose a domain name and hosting provider\",\"priority\":\"high\",\"tags\":[\"setup\",\"planning\"]},{\"title\":\"Design menu and homepage layout\",\"priority\":\"medium\",\"tags\":[\"design\",\"content\"]},{\"title\":\"Add online ordering and test checkout\",\"priority\":\"high\",\"tags\":[\"development\",\"testing\"]}]}},\"native_finish_reason\":\"end_turn\"}],\"created\":1796608866,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":127,\"prompt_tokens\":589,\"total_tokens\":716,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0001224,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0001224,\"upstream_inference_prompt_cost\":0.0000589,\"upstream_inference_completions_cost\":0.0000635}},\"provider\":\"Azure\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -641,14 +690,17 @@
   "model": "anthropic/claude-haiku-5.5",
   "case": "5_image",
   "status": "PASS",
-  "latency_s": 0.45,
-  "attempts": 1,
+  "latency_s": 0.47,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
    "answer": "42"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608712-cnXw8mdYaR7t71NZeBNF\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796608712,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":3,\"prompt_tokens\":63,\"total_tokens\":66,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":7.8e-6,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":7.8e-6,\"upstream_inference_prompt_cost\":6.3e-6,\"upstream_inference_completions_cost\":1.5e-6}},\"provider\":\"Claude Platform on AWS\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608868-H6ub8byVqJr2pssfjkHN\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"end_turn\"}],\"created\":1796608868,\"model\":\"anthropic/claude-haiku-5.5\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":3,\"prompt_tokens\":63,\"total_tokens\":66,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":7.8e-6,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":7.8e-6,\"upstream_inference_prompt_cost\":6.3e-6,\"upstream_inference_completions_cost\":1.5e-6}},\"provider\":\"Claude Platform on AWS\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -665,8 +717,8 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "1_parallel_tools",
   "status": "PASS",
-  "latency_s": 0.9,
-  "attempts": 1,
+  "latency_s": 0.84,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -674,25 +726,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "call_16923422988238384945",
+     "id": "call_2273655890311959860",
      "name": "get_weather",
      "args": "{\"city\":\"Paris\"}",
      "index": 0
     },
     {
-     "id": "call_16923422988238384600",
+     "id": "call_2273655890311960143",
      "name": "get_weather",
      "args": "{\"city\":\"Tokyo\"}",
      "index": 1
     },
     {
-     "id": "call_16923422988238384255",
+     "id": "call_2273655890311961980",
      "name": "get_time",
      "args": "{\"city\":\"Paris\"}",
      "index": 2
     },
     {
-     "id": "call_16923422988238383910",
+     "id": "call_2273655890311960709",
      "name": "get_time",
      "args": "{\"city\":\"Tokyo\"}",
      "index": 3
@@ -700,7 +752,10 @@
    ],
    "unique_ids": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608712-leYAyVixfCp3V8h0eSH1\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_16923422988238384945\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_16923422988238384600\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_16923422988238384255\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_16923422988238383910\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}],\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a19Z/cYne05LcIcxXhigooXKHcr3E5GP5/2wPDtaRaVfukO1tPnGoW2DcIXzYxy6QT3Mssf+5Luk0kWEjC6Ru0z2MCQCAOHbjTMut2wimLrZIms7XVR8M3jtWBa3DRUXbZuRHBVnWCoXnBc5TEmKk+VArnVXe6eNgJtL4NacrL1AlgYZjYh0foA=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"id\":\"call_16923422988238384945\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608712,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":64,\"prompt_tokens\":106,\"total_tokens\":170,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608868-sG9dlynRCuQU71YRWOTs\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_2273655890311959860\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":0},{\"id\":\"call_2273655890311960143\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\",\"index\":1},{\"id\":\"call_2273655890311961980\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":2},{\"id\":\"call_2273655890311960709\",\"function\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"name\":\"get_time\"},\"type\":\"function\",\"index\":3}],\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1+F/QivuLFhkYINBscQzmiKlnr4Q6SSLM5EbcOYLiYP4vcif9k5/9A/CkHiNGM4mcYSYOdKO9QP3CRGGAis3+xu1FrM9pkNKGqh+badqe5bIgtM+wRfmewNzDTBDRxZwhYLqrDRIWcl7nMcTgPks/nMosIo5sY3/l6bgW+CKGGRs5vZ0v2uFs/z.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"id\":\"call_2273655890311959860\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608868,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":64,\"prompt_tokens\":106,\"total_tokens\":170,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.00019",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -717,19 +772,22 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "1b_tool_roundtrip",
   "status": "PASS",
-  "latency_s": 0.86,
-  "attempts": 1,
+  "latency_s": 0.78,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here are the current weather conditions and local times for Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, Light rain"
+   "final_text": "Here is the current weather and local time for both Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** Light rain, 17\u00b0C\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** Light rain, 17\u00b0C"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608713-peM1iTjzMLF3Kcw3bjph\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current weather conditions and local times for Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, Light rain\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18uf3ZlCttVWUsXkzy3PXIBaORIdG5FJMewllDLv6MYew82q4yjy6R908nQTEFwjUv56nUKwtRGzkzW73ZxKk1Ti1HAJaI8vVpXbubAPcPIqGmot0YN9sLI8cAASN/mL4ywWvVQztVqSmz0xzB18Ds/t0nv7BTB58ACAt23XSM8gxcws48DirQ=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608713,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608869-4vMFfsG4EGfSPKoF7h4J\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here is the current weather and local time for both Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** Light rain, 17\u00b0C\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** Light rain, 17\u00b0C\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1/yAFgmFnEptt5m8eNw68x0clEs5Vob7IbRS5J018C4bcobC5Z2n6M6eASLMQvFJv/0Z7BHgg8sPYJNlzcHSNyLQgKXr8UTl3Z2YlpDZW2yIscbNSlPQ8Pv0xipTFOAanktfbC9pjDXQwkRaQmzq/VEJ3chhd48sYq8/b6r+3tVmY0NF6HyjZ3T.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608869,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_16923422988238384945\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_16923422988238384600\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_16923422988238384255\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_16923422988238383910\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning_details\": [{\"type\": \"reasoning.encrypted\", \"data\": \"AY89a19Z/cYne05LcIcxXhigooXKHcr3E5GP5/2wPDtaRaVfukO1tPnGoW2DcIXzYxy6QT3Mssf+5Luk0kWEjC6Ru0z2MCQCAOHbjTMut2wimLrZIms7XVR8M3jtWBa3DRUXbZuRHBVnWCoXnBc5TEmKk+VArnVXe6eNgJtL4NacrL1AlgYZjYh0foA=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\", \"format\": \"google-gemini-v1\", \"id\": \"call_16923422988238384945\", \"index\": 0}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_16923422988238384945\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_16923422988238384600\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_16923422988238384255\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_16923422988238383910\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_2273655890311959860\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}, {\"id\": \"call_2273655890311960143\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 1}, {\"id\": \"call_2273655890311961980\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 2}, {\"id\": \"call_2273655890311960709\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\", \"name\": \"get_time\"}, \"type\": \"function\", \"index\": 3}], \"reasoning_details\": [{\"type\": \"reasoning.encrypted\", \"data\": \"AY89a1+F/QivuLFhkYINBscQzmiKlnr4Q6SSLM5EbcOYLiYP4vcif9k5/9A/CkHiNGM4mcYSYOdKO9QP3CRGGAis3+xu1FrM9pkNKGqh+badqe5bIgtM+wRfmewNzDTBDRxZwhYLqrDRIWcl7nMcTgPks/nMosIo5sY3/l6bgW+CKGGRs5vZ0v2uFs/z.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\", \"format\": \"google-gemini-v1\", \"id\": \"call_2273655890311959860\", \"index\": 0}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_2273655890311959860\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_2273655890311960143\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_2273655890311961980\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_2273655890311960709\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -741,8 +799,8 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "2_stream_tools",
   "status": "PASS",
-  "latency_s": 0.92,
-  "attempts": 1,
+  "latency_s": 0.69,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -750,25 +808,25 @@
    "n_valid_json": 4,
    "calls": [
     {
-     "id": "call_6499428660719188009",
+     "id": "call_1925661348991038620",
      "name": "get_weather",
      "args": "{\"city\":\"Paris\"}",
      "index": 0
     },
     {
-     "id": "call_6499428660719187064",
+     "id": "call_1925661348991041353",
      "name": "get_weather",
      "args": "{\"city\":\"Tokyo\"}",
      "index": 1
     },
     {
-     "id": "call_6499428660719186119",
+     "id": "call_1925661348991039990",
      "name": "get_time",
      "args": "{\"city\":\"Paris\"}",
      "index": 2
     },
     {
-     "id": "call_6499428660719189270",
+     "id": "call_1925661348991038627",
      "name": "get_time",
      "args": "{\"city\":\"Tokyo\"}",
      "index": 3
@@ -780,7 +838,7 @@
     "0": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_6499428660719188009"
+      "call_1925661348991038620"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -788,7 +846,7 @@
     "1": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_6499428660719187064"
+      "call_1925661348991041353"
      ],
      "name": "get_weather",
      "manual_join_valid_json": true
@@ -796,7 +854,7 @@
     "2": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_6499428660719186119"
+      "call_1925661348991039990"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -804,7 +862,7 @@
     "3": {
      "n_arg_fragments": 1,
      "distinct_ids": [
-      "call_6499428660719189270"
+      "call_1925661348991038627"
      ],
      "name": "get_time",
      "manual_join_valid_json": true
@@ -814,7 +872,10 @@
    "multi_fragment_args": false,
    "ids_consistent": true
   },
-  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_6499428660719188009\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_6499428660719187064\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}, {\"index\": 2, \"id\": \"call_6499428660719186119\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 3, \"id\": \"call_6499428660719189270\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}]",
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_1925661348991038620\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_1925661348991041353\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}, {\"index\": 2, \"id\": \"call_1925661348991039990\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Paris\\\"}\"}, {\"index\": 3, \"id\": \"call_1925661348991038627\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -831,19 +892,22 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "2b_stream_roundtrip",
   "status": "PASS",
-  "latency_s": 1.05,
-  "attempts": 1,
+  "latency_s": 1.27,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
-   "final_text": "Here is the current weather and local time for both Paris and Tokyo:\n\n* **Paris**\n  * **Weather:** 17\u00b0C, light rain\n  * **Local Time:** 14:05\n\n* **Tokyo**\n  * **Weather:** 17\u00b0C, light rain\n  * **Local Time:** 14:05"
+   "final_text": "Here are the current weather conditions and local times for Paris and Tokyo:\n\n* **Paris**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, light rain\n\n* **Tokyo**\n  * **Local Time:** 14:05\n  * **Weather:** 17\u00b0C, light rain"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608715-nN6nAbZsF03s0pXjRBQx\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here is the current weather and local time for both Paris and Tokyo:\\n\\n* **Paris**\\n  * **Weather:** 17\u00b0C, light rain\\n  * **Local Time:** 14:05\\n\\n* **Tokyo**\\n  * **Weather:** 17\u00b0C, light rain\\n  * **Local Time:** 14:05\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1904zXi8WSt5Fsat6Fy1M46Niw/ggVv2PqNHXr7PlJQph7dSUGE2kwMxQXVjhJcfcgQ2W5Ovj0KBTJIO2P4VYE81L2YW/2x213RhRIkTfKoncoYHvyDIUdlnC44+YDwu2utNSOs+kucS31aCAGD/A6l8R0sMvRtgT5ppp9PDkAlA/NDl+Wvp8r0.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608715,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608871-Ks4lVUgg82SFI7uecGXx\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here are the current weather conditions and local times for Paris and Tokyo:\\n\\n* **Paris**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, light rain\\n\\n* **Tokyo**\\n  * **Local Time:** 14:05\\n  * **Weather:** 17\u00b0C, light rain\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18JNvoztUiL3Pobu6IOQPGkM/GFQIivwaL6OyNn/sxZzzzg7qcWRzOaxGNey0YYkSJbL0M8bAnQOlrwj99ogFgG1HkGFSRWFkqORaVkxM9OwHM4LAn+zKusN+CGd9WNOcEm7KZItI3PVr6xFAzPaLOroDrUwBIfF83Y5yya/Zej0ghd49vksdsr.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608871,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":78,\"prompt_tokens\":210,\"total_tokens\":288,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.000258,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000258,\"upstream_inference_prompt_cost\":0.000063,\"upstream_inference_completions_cost\":0.000195}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_6499428660719188009\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_6499428660719187064\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}, {\"id\": \"call_6499428660719186119\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_6499428660719189270\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_6499428660719188009\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_6499428660719187064\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_6499428660719186119\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_6499428660719189270\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_1925661348991038620\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_1925661348991041353\", \"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}, {\"id\": \"call_1925661348991039990\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\"}}, {\"id\": \"call_1925661348991038627\", \"type\": \"function\", \"function\": {\"name\": \"get_time\", \"arguments\": \"{\\\"city\\\":\\\"Tokyo\\\"}\"}}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_1925661348991038620\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_1925661348991041353\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_1925661348991039990\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}, {\"role\": \"tool\", \"tool_call_id\": \"call_1925661348991038627\", \"content\": \"{\\\"city\\\": \\\"Tokyo\\\", \\\"local_time\\\": \\\"14:05\\\"}\"}], \"max_tokens\": 2000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
    }
   ]
  },
@@ -855,8 +919,8 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "3_reasoning",
   "status": "FAIL",
-  "latency_s": 1.07,
-  "attempts": 1,
+  "latency_s": 1.09,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -875,7 +939,10 @@
     }
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608716-ql4DqpMt6YIShEMvT9Ol\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18Q8oF3/AWcVpT8qeCjUqeCV7vEewhhp6sTHSCW9JZCnhz3SGes4H3y5Xfib7zEYpXlaNSJjNwuZdqLZuAm76cyNJBoxkrRYC5Xdtw2vuYO88w8h4NRg5/uRFRneFTYKGchT6N2Rra1SaB9Ji8XC65eGGm/rpCAPtQh2XKucpmOpy7jgkR/fG4x6jRQUes7HhLC3TYTzgEk7h1OU6qujd9lOXYM3dQjbLcY+XvGehLQgIf63LN/FgajKIEImc9AiSte7u3OCzNJyZnkc55zGvgXGWuJCal21yn/vEzP80VfyC6Z40mfNCCzG6k2wsAWYyag9gAm064BlO98qcJaWPOUslIB7zIkXB60B8O9hdTCYs7qADhFltJkhRxc0Xw05K8mYcFGJ6TkIirnoCqFl/hw0s8L7ABuhVr77I7otj/Ysq5Q2qTTJD7XBpxRVZEmBn1D3BhVHzY6ke1TMR+LJRuE5t5jh8qgQPUxAMFDCsEVtMTphvQuNcRpQiNsDyakb6tMowyfbfL6RDl+hGFcyGm4xlHOeOYPfp/Kzc4R0dPjFesJNKkv4qprbgKX+a4v9X/kNjGI+ZJre2aUAC+ekKJvnr4r5Yw689rzBiZ5CpG3Jo2GmgRN8Ph8fsZM4TLHaYgmlC7fi8QLDI/c8UVnT2IIScYPxHoqt0okRhP91pCWXWPz/5KPiU+Ml4ZJBVcCFFtkbKK6Uc0Ncmshm4FXaQJ55/Ihnkn0enTkt2YzMAYYUUGJwBimjtX12VcEe86ZIM06nHEkhNrqDj5T+/nWMyrNH06ObQ8B56c9vo/9actRkPIr9VDkY5mUTlCRrYFQyUPU5w3mktYy+Rp3TJEiJYZwW7bi7WlgOlV3PHQ+y0mNGRmMr7SCxR3/NMPVE9T1ErRjNwaeAvTJJm/3N0kQGIkIyBuk2RF3Q0l72oXtWiqDP2o1PVKCBabjAX3rydo2hDwBKkEo8EYdoynI3gW5BCYcURll5xd2nAJazYH+DKCDKmgfWHBMUE45h98Snw0+QHgW8RpL+GdZvtc53qMBgE2rG9y0ez9oWn5HB+LllaorcW+mCzsItPbiLvhngPBXAhicvQcMm0b6FsffzIOAkdye94ihnq8gyrMogmtVJ7KY9jF/FU/R5DacO0ychh2zQ9xvTEgGyvMMNdhulOk7feLVheSMD6csqBesSs/UxrtBo96G5ktNACt0ap1eJHNZ9TTE7eIj3KtSXXZY3frUNd/df7ZkGVL0XfJJ/G7gEGCofg==.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWl",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608872-rqSRlMLnn9O1Py97hd5s\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1+kySBumLCJg2P9jrs2a0X7iQ6IrVJowGeV9Jn8X5FTL5/tcXdR7FuqNPs4TRiReragjmDelO7IHsdgpI3P+5p90usGzMZKgGd7e8AfbJVScr7m3v0IwY3o/gTJCLuHCYYcl2HALKs7tkIlQU6DDvwYRKtY74k2D+yu2sBtIUGpomxN0XlVjrM91a6fz0/PTNpPVASUQNypiCFuMzoRjP6gYIYCRG0w7GmZkFpjwCfG9KJkKzQqzfXpsHjs2V2uNjMIDoeZAOihAtFW8LPGci723PA1WlnYfXHj672KpH9nueM9L3Zj7xSk/uG2HHql4WCFyre8jR/JQPrjYqNoGyyymZneDeXVlvQiZ+i5yTD+nBvI5DSGSuQziCSEBkBwKWRgIEll6zFPuIQxDAfcfx+MfAjbUXIRSfJtvshs4B1OpmKsWW9hRKvzdxH/Q6WoYf1sjRP/5mWip8GlRlJ7Yvr+3k2Gj9OJ8ryX+pB6uzhAFye87aI0AjVZ/JcDciE/6RAIxHYn2ucHxfCn/FybZ8SW8cdINi84p8BX7cjnf6EgOzOACQwSTfbpX9p0UKrMZyUpDMsnfNHao65xw5dAwglwx2DOucwOyalg3GMlpIknRpt7psVgqTn9dLkGJvsvd35rQz8+B0DM1XlckbUDKWS7e3megac9BrHSdhaMSgtL6RJ7HpR1q+cQZnpDAf6UKiumqVQ5/cIpQ8dFyFJQJ7VHx9Ku3CS7erhr1VuNk82pQLuUr5XPmE7vtfwfdJv5htvjB+9yXR96NNp92iF05H7js5svxOU99NS72KtHia7RkOwTTnBQxpG8ljyC7bHMyyyhisHb7I9qG/NHpqlJvlHpjU8OyFYz5I0pjALe1y74GbRKx3BAcgEhOfHDOxJ6Pp0vHFHyWmVg2FvgpejPUvHgxqZ7n0xlmt1DVWuZtfhLpijH1II0NTOd05mRaddXiaU/U9GXEwcHM770MfkCDbvCVqJYjBMSptrU2sW06ecc7Otp8Y1a/AvJCvV+rib8MQ2Bq0hOJaVNtGM+4U3R+6rndvORWaeDEoX11kuwlCT22LSwt++CAdXldQGJh3+IBa+6g6rNMibv2xcVBgUNtN/ep0IChIDfxeilEMKKRHVo4/Ai6GX+7Cq6BLwWxokmowSOrwxyXhKaiJSpE7/x46CpH7MFRTjoVoDeJzGBn8IK9DlP/nqEtL/Si8ZaZV4TILMCcGc=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -892,8 +959,8 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "3b_thinking_tool_multiturn",
   "status": "PASS",
-  "latency_s": 2.48,
-  "attempts": 2,
+  "latency_s": 2.97,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -903,10 +970,10 @@
     "reasoning.text",
     "reasoning.encrypted"
    ],
-   "turn1_reasoning_chars": 228,
+   "turn1_reasoning_chars": 316,
    "turn1_n_calls": 1,
-   "turn2_text": "Based on weather facts regarding precipitation, sunshine, and temperature, you should pack an umbrella for Paris today because there is light rain.",
-   "turn2_reasoning_chars": 0,
+   "turn2_text": "Considering that precipitation is the deciding weather factor, you should pack an umbrella for your day in Paris since light rain is forecasted.",
+   "turn2_reasoning_chars": 242,
    "turn2_request_echo": {
     "assistant_keys": [
      "reasoning",
@@ -918,7 +985,11 @@
     "has_reasoning_text": true
    }
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608718-RXtNx3cIPrGolR7Tzqkp\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Based on weather facts regarding precipitation, sunshine, and temperature, you should pack an umbrella for Paris today because there is light rain.\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1+uvQ++Zk7gdtQvb/Wpga6ZDy9F1SbGMs9mSPVuSNZxOm0ytr6qi5oU6WzQFRrW67XaLUZQCcuIOpuaHBP9Gj+CEuGvHsqMwkIsWJL7o9JK1loxB1HkIo9sqGwVCBVaZh5h+WQ9pLf3nEPw+xyrUi99gcCBh+Qa8s56fwhdx5ys4ymuRb2LypGd5m5A+AzwGXLOsZDHVRB1Ol3oukJM12NttZRScC1MVZwpwvA86CZh0MXrHifT/u3mVNmv8eA9aGx2YceVmX/fDaEixBwv8LoE+FOFi8XtoSzaO+LBQwybsTTnH+IMKrg83eo5YINlA/apT2KCA7Jy4oC2aFQul+1h0pvia8coxJtz8rJXoocDTLMRH2vAVes4KJSno9pYQPyGgN4E1OkEp+u/KWxQAHC/y2toz7XPj4sx/Ay6+DlolOW8/sGW25kx7XnLW6CkWVIUmQvA19MdACQMlyA7iWmWM9wFGOVDPwFF6+WQfmAq7FFpFCzH+CVlGo+3AsNdYPnO1BWQMoxrA7M4td8VXKGP9wUDXkAdQ5FnFW8yyHecmTnRV29dk8wD+WEABcEVgqRH55zdWyUzMtVRRGvye4AN4TEeq0Ty3H4g9gRXyeYibfFBo9bTI4H2ZkZpDGz1cSy3+nvGr6cjS7lQORhnhTusIXnlgeYMW7ybjOemprwYCiNY/PDcmV9F8o54rtU6zX2FTL/4NlzR81xzsqZ24OpFpZtel6mwjCD0WIyt4qP1n05398ZYYBD6xORNzwxGKWN08F6kJJWdwhg1wqPdn9oy1zIw/NbotY9TOCEHAWxPe9p0kmKpSThZ36OeWTlA4xsknxui5kNNJh1ypNqCsUbLH23PHrwuoZ565AAUxRo5agUMMUOTIW4ypvyYxFNU1/mek0LxoY8xo88wKYAGuW9AOy7Gumth55tKonNaxc3UHg2JPCJ4Zh6kHhwlnbYMRXEGkCDZ8UI5y5yZhzcVTsRNgBir5/D8j0dg+bg4yNG3GOTKZqLCnpyQUsiS74iptLUfcG8w0aYtla/2m5JuLuFu0nTeJRjeoERn.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608874-sWxwDaYRc4bIfGD4jstd\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Considering that precipitation is the deciding weather factor, you should pack an umbrella for your day in Paris since light rain is forecasted.\",\"role\":\"assistant\",\"reasoning\":\"**Selecting Necessary Items**\\n\\nI'm currently prioritizing the most impactful deduction: the persistent \\\"light rain\\\" strongly suggests the necessity of an umbrella. My focus is on concisely integrating this key finding into the final output.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"**Selecting Necessary Items**\\n\\nI'm currently prioritizing the most impactful deduction: the persistent \\\"light rain\\\" strongly suggests the necessity of an umbrella. My focus is on concisely integrating this key finding into the final output.\\n\\n\",\"format\":\"google-gemini-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a188CPna/JwyTwrVqVT0BBYTyQS0LhnP/WvwK/GM9CO/e1ReZjsUrrCyfVm/HFQKMJUFKSbmaBhhk+9xuL1W5V28Rz53EdtwfbZhqxk5t0/d8X+RXBjZ2/A9m9WOhvVzidHNqYsimJfLaQrJg1va4Q4+VcEl4Vrh4rJnX7hRFVFNIBKN9GJIMpVyrScXADVLYmPRqu//YuR95wN+m5Mhqbg+B4HKBIeo8oxQpjrOYci1PHVZLLDQodDS1mMJO2xx6+w2SfnFespTC4vZ4I9/rNbvX7nXmMVOFopZqGdQuxbDVwR8A52dRZsGZfAjxheOd8C7deiMVJIYEKjmefAc9gfgQODFX5Zigi1EWpIzwDqbNInAYM/qybloXH3CsArKUJssUUiY/028IiI7H9XE5Tt6A9VZJj3MsacW0+LWPeSUNwBWO4r8wwpIZgsmnm1rJU5o9rlEpH9Xv5/a76Pv7kTMZkn7uyPU8kBwf4MEN+BIyrIk1vk5JHpKwetkAsyi7gD3X0ZQh4nR8sItrYPYoEBy3EOemzX6rxVRJLYfda8gxXv8BK50XuZT2Tsx13oV",
+  "endpoints": [
+   "chat/completions",
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -928,7 +999,7 @@
    {
     "url": "openrouter.ai/api/v1/chat/completions",
     "status": 200,
-    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_10721718180975359816\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"**Assessing Paris Weather**\\n\\nI'm currently processing the precipitation data to determine if an umbrella is necessary. Following that, I'll analyze the temperature and cloud cover to decide between sunglasses and a warm scarf.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"**Assessing Paris Weather**\\n\\nI'm currently processing the precipitation data to determine if an umbrella is necessary. Following that, I'll analyze the temperature and cloud cover to decide between sunglasses and a warm scarf.\\n\\n\", \"format\": \"google-gemini-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=1845 head='AY89a1+RRdGN8S5pqf8EU17KSwzZssJYkgAVTR8X'>\", \"format\": \"google-gemini-v1\", \"id\": \"call_10721718180975359816\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_10721718180975359816\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
+    "body": "{\"model\": \"google/gemini-3.5-flash-lite\", \"messages\": [{\"role\": \"user\", \"content\": \"I'm packing for a day in Paris and can only take one of: umbrella, sunglasses, or a warm scarf. First think carefully about which weather facts decide this, then call get_weather for Paris, then answer in one sentence.\"}, {\"role\": \"assistant\", \"tool_calls\": [{\"id\": \"call_12988454193265085285\", \"function\": {\"arguments\": \"{\\\"city\\\":\\\"Paris\\\"}\", \"name\": \"get_weather\"}, \"type\": \"function\", \"index\": 0}], \"reasoning\": \"**Assessing Paris Weather**\\n\\nI'm evaluating the current Paris forecast, weighing probabilities of rain versus sunshine and mild versus crisp air. My focus is on identifying the most impactful weather variables to make an informed decision between packing an umbrella, sunglasses, or a warm scarf for the day ahead.\\n\\n\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"**Assessing Paris Weather**\\n\\nI'm evaluating the current Paris forecast, weighing probabilities of rain versus sunshine and mild versus crisp air. My focus is on identifying the most impactful weather variables to make an informed decision between packing an umbrella, sunglasses, or a warm scarf for the day ahead.\\n\\n\", \"format\": \"google-gemini-v1\", \"index\": 0}, {\"type\": \"reasoning.encrypted\", \"data\": \"<str len=1717 head='AY89a194XCZOtvF4NRFOq/VGgGPuux6NCIfcRVtN'>\", \"format\": \"google-gemini-v1\", \"id\": \"call_12988454193265085285\", \"index\": 1}]}, {\"role\": \"tool\", \"tool_call_id\": \"call_12988454193265085285\", \"content\": \"{\\\"city\\\": \\\"Paris\\\", \\\"temp_c\\\": 17, \\\"conditions\\\": \\\"light rain\\\"}\"}], \"max_tokens\": 4000, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}], \"reasoning\": {\"effort\": \"high\"}}"
    }
   ]
  },
@@ -940,8 +1011,8 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "4_structured",
   "status": "PASS",
-  "latency_s": 1.01,
-  "attempts": 1,
+  "latency_s": 0.93,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
@@ -954,7 +1025,10 @@
    "mode_on_wire": "response_format=json_schema",
    "json_schema_strict": true
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608720-72werjAD3y4ePCfSFlWP\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\n  \\\"project\\\": \\\"Launch a bakery website\\\",\\n  \\\"tasks\\\": [\\n    {\\n      \\\"title\\\": \\\"Design homepage layout and wireframes\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\\"design\\\", \\\"ui\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Write descriptions for menu items\\\",\\n      \\\"priority\\\": \\\"medium\\\",\\n      \\\"tags\\\": [\\\"content\\\", \\\"copywriting\\\"]\\n    },\\n    {\\n      \\\"title\\\": \\\"Configure online ordering plugin\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\\"development\\\", \\\"ecommerce\\\"]\\n    }\\n  ]\\n}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Design homepage layout and wireframes\",\"priority\":\"high\",\"tags\":[\"design\",\"ui\"]},{\"title\":\"Write descriptions for menu items\",\"priority\":\"medium\",\"tags\":[\"content\",\"copywriting\"]},{\"title\":\"Configure online ordering plugin\",\"priority\":\"high\",\"tags\":[\"development\",\"ecommerce\"]}]},\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1/gg+gb2bTJX7r6ncG9dJsOIGzh9M6FWT2bjy1gWuUYp8hT33H9P/KALpb/AXRPYrcfFuLdwuwpBlt+LAyXHgx6uqWxIqd2wW/gf/1dmfj2yJE1o8xYAT8tVtRhtpYsFcZCyYP++UaOn1f8ZLZ5vybhXKxJJqL13mR3eL8AZSkjPIY9pZufkF6f.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608720,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.co",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608876-TSbN8w8NgFvnlvUwcimC\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"{\\n  \\\"project\\\": \\\"Launch a bakery website\\\",\\n  \\\"tasks\\\": [\\n    {\\n      \\\"title\\\": \\\"Design homepage layout and wireframes\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\n        \\\"design\\\",\\n        \\\"ui\\\"\\n      ]\\n    },\\n    {\\n      \\\"title\\\": \\\"Write descriptions for menu items\\\",\\n      \\\"priority\\\": \\\"medium\\\",\\n      \\\"tags\\\": [\\n        \\\"content\\\",\\n        \\\"copy\\\"\\n      ]\\n    },\\n    {\\n      \\\"title\\\": \\\"Set up domain and web hosting\\\",\\n      \\\"priority\\\": \\\"high\\\",\\n      \\\"tags\\\": [\\n        \\\"hosting\\\",\\n        \\\"setup\\\"\\n      ]\\n    }\\n  ]\\n}\",\"role\":\"assistant\",\"parsed\":{\"project\":\"Launch a bakery website\",\"tasks\":[{\"title\":\"Design homepage layout and wireframes\",\"priority\":\"high\",\"tags\":[\"design\",\"ui\"]},{\"title\":\"Write descriptions for menu items\",\"priority\":\"medium\",\"tags\":[\"content\",\"copy\"]},{\"title\":\"Set up domain and web hosting\",\"priority\":\"high\",\"tags\":[\"hosting\",\"setup\"]}]},\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a19Zy+jW986h/wZ1EorMbO9ARfzaDzIAvwP5rQis6xsI9rdu8edh5pIZMYSpt9xe4E/RaPCGoXHzlIzWfKrhV8fGcJkOGEp/6hGED23aRroS4PoRa6aGvRWKjI9U5k0edBEeSVad1BoG8QpJbQ65Sac3FSgR+D/XCQwcm3KBxMsk6Yw7JhbnkLGS.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608876,\"model\":\"go",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",
@@ -971,14 +1045,17 @@
   "model": "google/gemini-3.5-flash-lite",
   "case": "5_image",
   "status": "PASS",
-  "latency_s": 1.04,
-  "attempts": 1,
+  "latency_s": 0.75,
+  "retries": 0,
   "transient_errors": [],
   "error": null,
   "detail": {
    "answer": "42"
   },
-  "raw_response_trimmed": "{\"id\":\"gen-1796608721-M50ZKhuAOhrWCJGWbtwZ\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18CycJY/HnsJWSuUi7uiClcwH7WRrgNdyNhOWIU/ZwOdVTJ/CUVRkZ2//8nOFAWv/a0cYHyiSkkkFAR45zK4BLVITRcP3aYNLosIGXu56erqIxx9WP2BkT5qPtj41PgcPYmqfuhlImdz1tQG+oecM+WcH9Jj3lqrmwAfVr2aqVRC/OzChHuaTgT.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608721,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":2,\"prompt_tokens\":1103,\"total_tokens\":1105,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0003359,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0003359,\"upstream_inference_prompt_cost\":0.0003309,\"upstream_inference_completions_cost\":5e-6}},\"provider\":\"Google\"}",
+  "raw_response_trimmed": "{\"id\":\"gen-1796608877-94Y5WjXe0X5T9aVP5StN\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\",\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1/SEQ1XHX07c+1LHZ0xYWyiMSZAutHKO7WRJfsfH11fuV0pV7fHZjmurhCaLv7uAd05fWQ+XQcm4eUh2NsdKKVhwHB1POE/PKdx3fl346Ac7p7sei4hoho3Sf8d/7csj/t0YKzPL1VFxdCfOtCZycJPIlLRz/gyojZHpcQl6wHOf+tD1oMtY2WT.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjUtZmxhc2gtbGl0ZS0yMDI2MDcyMXxnb29nbGUtdmVydGV4L2dsb2JhbCJ9\",\"format\":\"google-gemini-v1\",\"index\":0}]},\"native_finish_reason\":\"STOP\"}],\"created\":1796608877,\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":2,\"prompt_tokens\":1103,\"total_tokens\":1105,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cache_write_tokens\":0,\"cached_tokens\":0,\"video_tokens\":0},\"cost\":0.0003359,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.0003359,\"upstream_inference_prompt_cost\":0.0003309,\"upstream_inference_completions_cost\":5e-6}},\"provider\":\"Google\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
   "http_requests": [
    {
     "url": "openrouter.ai/api/v1/chat/completions",

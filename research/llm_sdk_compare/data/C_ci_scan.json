@@ -1,0 +1,387 @@
+{
+ "litellm": {
+  "n_workflows": 41,
+  "runners": {
+   "ubuntu-latest": 68,
+   "ubuntu-24.04": 4,
+   "mention:windows-sdk": 2,
+   "ubuntu-latest-16-cores": 1,
+   "${{ fromJSON('{\"providers\":\"ubuntu-latest-64-cores\",\"extensions\":\"ubuntu-latest-64-cores\",\"accounting\":\"ubuntu-latest-32-cores\",\"management\":\"ubuntu-latest-32-cores\",\"management-replica\":\"ubuntu-latest-32-cores\"}')[matrix.suite] || 'ubuntu-latest-16-cores' }}": 1,
+   "windows-2025": 1,
+   "mention:windows-2025": 1
+  },
+  "python_versions_mentioned": [
+   "3.10",
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14",
+   "3.15"
+  ],
+  "secrets_referenced": {
+   "GITHUB_TOKEN": 8,
+   "LINEAR_API_KEY": 4,
+   "LITELLM_LICENSE": 2,
+   "OPENAI_API_KEY": 1,
+   "ANTHROPIC_API_KEY": 1,
+   "PROVIDER_ISSUE_WEBHOOK_URL": 1,
+   "GITGUARDIAN_API_KEY": 1
+  },
+  "actions_uses_external": 153,
+  "actions_pinned_by_sha": 153,
+  "actions_pinned_pct": 100.0,
+  "actions_unpinned_examples": {},
+  "local_actions": 77,
+  "flags": {
+   "pypi_publish_action": [],
+   "id_token_write": [
+    "codspeed.yml",
+    "scorecard.yml",
+    "test-mcp-dependency-resolution.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [
+    "codeql.yml",
+    "scorecard.yml"
+   ],
+   "zizmor": [
+    "zizmor.yml"
+   ],
+   "scorecard": [
+    "scorecard.yml"
+   ],
+   "osv": [
+    "osv-scan.yml"
+   ],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": []
+  },
+  "files_present": {
+   "uv.lock": true,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": false,
+   ".github/dependabot.yaml": true,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": true,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": true,
+   "codecov.yml": false,
+   ".github/codecov.yml": true
+  },
+  "coverage_config_lines": [
+   ".github/codecov.yml: threshold: 0% # do not allow project coverage to drop",
+   ".github/codecov.yml: threshold: 0% # patch coverage should be 100%"
+  ]
+ },
+ "any-llm": {
+  "n_workflows": 12,
+  "runners": {
+   "ubuntu-latest": 18,
+   "${{ matrix.os }}": 1,
+   "matrix:ubuntu-latest": 1,
+   "matrix:macos-latest": 1,
+   "mention:macos-latest": 1
+  },
+  "python_versions_mentioned": [
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14"
+  ],
+  "secrets_referenced": {
+   "CODECOV_TOKEN": 4,
+   "ANTHROPIC_API_KEY": 2,
+   "MISTRAL_API_KEY": 2,
+   "OPENAI_API_KEY": 2,
+   "GITHUB_TOKEN": 1,
+   "GATEWAY_MASTER_KEY": 1,
+   "AWS_BEARER_TOKEN_BEDROCK": 1,
+   "AZURE_OPENAI_API_KEY": 1,
+   "CEREBRAS_API_KEY": 1,
+   "DEEPSEEK_API_KEY": 1,
+   "FIREWORKS_API_KEY": 1,
+   "GEMINI_API_KEY": 1,
+   "GROQ_API_KEY": 1,
+   "INCEPTION_API_KEY": 1,
+   "MOONSHOT_API_KEY": 1,
+   "NEBIUS_API_KEY": 1,
+   "OPENROUTER_API_KEY": 1,
+   "OVHCLOUD_API_KEY": 1,
+   "PORTKEY_API_KEY": 1,
+   "SAMBANOVA_API_KEY": 1,
+   "TOGETHER_API_KEY": 1,
+   "TYPESAFE_API_KEY": 1,
+   "VERDA_API_KEY": 1,
+   "VOYAGE_API_KEY": 1,
+   "XAI_API_KEY": 1,
+   "ZAI_API_KEY": 1,
+   "MINIMAX_API_KEY": 1,
+   "OTARI_AI_TOKEN": 1
+  },
+  "actions_uses_external": 40,
+  "actions_pinned_by_sha": 5,
+  "actions_pinned_pct": 12.5,
+  "actions_unpinned_examples": {
+   "actions/checkout@v7": 11,
+   "astral-sh/setup-uv@v7": 7,
+   "actions/cache@v6": 5,
+   "codecov/codecov-action@v7": 4,
+   "actions/upload-artifact@v7": 2,
+   "actions/setup-python@v7": 2,
+   "actions/stale@v11": 1,
+   "pypa/gh-action-pypi-publish@release/v1": 1
+  },
+  "local_actions": 1,
+  "flags": {
+   "pypi_publish_action": [
+    "release.yaml"
+   ],
+   "id_token_write": [
+    "release.yaml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": []
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": true,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "pydantic-ai": {
+  "n_workflows": 47,
+  "runners": {
+   "ubuntu-latest": 126,
+   "ubuntu-slim": 52,
+   "*cancel-runner": 26,
+   "${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}": 25,
+   "mention:windows-workspace": 11,
+   "ubuntu-24.04": 7,
+   "mention:windows-latest": 2,
+   "mention:windows-workspace.result": 2,
+   "${{ vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}": 1,
+   "${{ matrix.os == 'ubuntu-latest' && vars.CI_LINUX_RUNNER || matrix.os }}": 1,
+   "windows-latest": 1,
+   "&cancel-runner ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}": 1,
+   "matrix:ubuntu-latest": 1,
+   "matrix:macos-latest": 1,
+   "matrix:windows-latest": 1,
+   "mention:macos-latest": 1,
+   "ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.": 1
+  },
+  "python_versions_mentioned": [
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14",
+   "3.15"
+  ],
+  "secrets_referenced": {
+   "GITHUB_TOKEN": 148,
+   "GH_AW_GITHUB_TOKEN": 148,
+   "ZAI_API_KEY": 113,
+   "LOGFIRE_TOKEN": 78,
+   "GH_AW_GITHUB_MCP_SERVER_TOKEN": 52,
+   "OPENCODE_API_KEY": 39,
+   "PYDANTIC_AI_TRIAGE_SLACK_WEBHOOK_URL": 14,
+   "COPILOT_GITHUB_TOKEN": 12,
+   "LOGFIRE_URL": 9,
+   "LOGFIRE_READ_EXTERNAL_VARIABLES": 8,
+   "DOCS_APP_PRIVATE_KEY": 7,
+   "CLAUDE_CODE_OAUTH_TOKEN": 4,
+   "MODAL_TOKEN_ID": 2,
+   "MODAL_TOKEN_SECRET": 2,
+   "E2B_API_KEY": 2,
+   "SPRITE_TOKEN": 2,
+   "DAYTONA_API_KEY": 2,
+   "BOXD_API_KEY": 2,
+   "LOGFIRE_WRITE_TOKEN": 1,
+   "LOCALSTACK_AUTH_TOKEN": 1,
+   "PYDANTIC_AI_GATEWAY_API_KEY": 1,
+   "SLACK_WEBHOOK_URL": 1,
+   "MISTRAL_API_KEY": 1,
+   "REVIEW_GATES_APP_PRIVATE_KEY": 1,
+   "LOGFIRE_TRIAGE_WRITE_TOKEN": 1,
+   "LOGFIRE_PROMPT_TOKEN": 1,
+   "GH_AW_CI_TRIGGER_TOKEN": 1
+  },
+  "actions_uses_external": 1084,
+  "actions_pinned_by_sha": 1084,
+  "actions_pinned_pct": 100.0,
+  "actions_unpinned_examples": {},
+  "local_actions": 65,
+  "flags": {
+   "pypi_publish_action": [
+    "ci.yml"
+   ],
+   "id_token_write": [
+    "at-claude.yml",
+    "benchmark.yml",
+    "ci.yml",
+    "pydantic-ai-bug-hunter.lock.yml",
+    "pydantic-ai-community-demand.lock.yml",
+    "pydantic-ai-docs-drift.lock.yml",
+    "pydantic-ai-feature-digest.lock.yml",
+    "pydantic-ai-pr-review.lock.yml",
+    "pydantic-ai-provider-mapping-sweep.lock.yml",
+    "pydantic-ai-provider-parity-explore.lock.yml",
+    "pydantic-ai-regression-detector.lock.yml",
+    "pydantic-ai-roundtrip-sweep.lock.yml",
+    "pydantic-ai-stale-issues-finder.lock.yml",
+    "pydantic-ai-streaming-resilience-sweep.lock.yml",
+    "pydantic-ai-weekly-ce-audit.lock.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [
+    "after-ci.yml",
+    "agent-provider-health.yml",
+    "ci.yml",
+    "live-service-images-daily.yml",
+    "openrouter-input-modalities.yml",
+    "pax-web-bundle.yml",
+    "pr-review-checks.yml",
+    "pr-review-gates.yml",
+    "priority-sla.yml",
+    "pydantic-ai-bug-hunter.lock.yml",
+    "pydantic-ai-community-demand.lock.yml",
+    "pydantic-ai-docs-drift.lock.yml",
+    "pydantic-ai-feature-digest.lock.yml",
+    "pydantic-ai-pr-review.lock.yml",
+    "pydantic-ai-provider-mapping-sweep.lock.yml",
+    "pydantic-ai-provider-parity-explore.lock.yml",
+    "pydantic-ai-regression-detector.lock.yml",
+    "pydantic-ai-roundtrip-sweep.lock.yml",
+    "pydantic-ai-stale-issues-finder.lock.yml",
+    "pydantic-ai-streaming-resilience-sweep.lock.yml",
+    "pydantic-ai-weekly-ce-audit.lock.yml"
+   ],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [
+    "pax-web.yml"
+   ]
+  },
+  "files_present": {
+   "uv.lock": true,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": true,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": true,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": true,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": [
+   "pyproject.toml: fail_under = 100"
+  ]
+ },
+ "llm": {
+  "n_workflows": 4,
+  "runners": {
+   "ubuntu-latest": 5,
+   "mention:windows-latest": 5,
+   "${{ matrix.os }}": 1,
+   "matrix:ubuntu-latest": 1,
+   "matrix:macos-latest": 1,
+   "matrix:windows-latest": 1,
+   "mention:macos-latest": 1
+  },
+  "python_versions_mentioned": [
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14",
+   "3.15"
+  ],
+  "secrets_referenced": {},
+  "actions_uses_external": 15,
+  "actions_pinned_by_sha": 0,
+  "actions_pinned_pct": 0.0,
+  "actions_unpinned_examples": {
+   "actions/checkout@v7": 6,
+   "actions/setup-python@v7": 5,
+   "pypa/gh-action-pypi-publish@release/v1": 1,
+   "actions/upload-artifact@v7": 1,
+   "actions/cache/restore@v6": 1,
+   "actions/cache/save@v6": 1
+  },
+  "local_actions": 0,
+  "flags": {
+   "pypi_publish_action": [
+    "publish.yml"
+   ],
+   "id_token_write": [
+    "publish.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": []
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ }
+}

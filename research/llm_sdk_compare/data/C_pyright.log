@@ -1,16 +1,1 @@
 == litellm basic
-   exit=0 secs=1
-== any-llm basic
-   exit=0 secs=0
-== pydantic-ai basic
-   exit=0 secs=0
-== llm basic
-   exit=0 secs=0
-== litellm strict
-   exit=0 secs=1
-== any-llm strict
-   exit=0 secs=0
-== pydantic-ai strict
-   exit=0 secs=0
-== llm strict
-   exit=0 secs=0

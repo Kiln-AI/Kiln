@@ -310,11 +310,12 @@ def row(lib: str, t: Target, case: str, r: StepResult, att: Attempted | None, ht
         "case": case,
         "status": r.status,
         "latency_s": round(r.latency_s, 2) if r.latency_s is not None else None,
-        "attempts": att.attempts if att else 0,
+        "retries": len(att.transient) if att else 0,
         "transient_errors": att.transient if att else [],
         "error": r.error,
         "detail": r.detail,
         "raw_response_trimmed": r.raw,
+        "endpoints": [h["url"].rsplit("/v1/", 1)[-1] for h in http],
         "http_requests": [{"url": h["url"], "status": h["status"], "body": json.dumps(h["body"])[:2500]} for h in http],
     }
 
