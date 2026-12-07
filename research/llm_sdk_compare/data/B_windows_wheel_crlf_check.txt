@@ -1,0 +1,10 @@
+Check: CRLF line endings in tiktoken rank files bundled in litellm wheels (BerriAI/litellm#50748)
+Method: downloaded wheels from PyPI, counted b"\r\n" vs b"\n" per file (run 2026-12-07).
+file = litellm/litellm_core_utils/tokenizers/<hash>   (crlf_count, lf_count)
+
+1.105.7 win_amd64            9b5ad71b...: (100256, 100256)  ec7223a3...: (50280, 50280)  fb374d41...: (199998, 199998)  -> every line CRLF
+1.105.7 manylinux_2_28_x86_64 9b5ad71b...: (0, 100256)       ec7223a3...: (0, 50280)      fb374d41...: (0, 199998)       -> LF
+1.102.0 win_amd64            same as 1.105.7 win_amd64 (all CRLF)
+1.102.0 manylinux_2_28_x86_64 all LF
+
+Kiln pins litellm>=1.105.7,<1.106, so Kiln's Windows build ships the CRLF files.

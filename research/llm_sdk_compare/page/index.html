@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM SDK Comparison</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a decision memo for a technical CEO, dense and exact
+   IDEA an engineering datasheet comparing four parts, verdict stamped on the chosen one
+   PICTURE adoption trend (share of openai-SDK installs) beside the verdict, then a scorecard
+   COLOUR white / ink, cobalt title strip, pale cobalt zones; series from the validated dataviz palette
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT strip with finding and four figures; chart full width beneath; scorecard, risks, table, sources */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0b10,#eceef6);--mute:light-dark(#5b5f6e,#9aa0b4);--rule:light-dark(#e3e6ef,#232838);--zone:light-dark(#eef2ff,#121a33);--cobalt:light-dark(#1240e0,#5b7cff);--strip:light-dark(#1240e0,#13235f);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--bad:light-dark(#c62828,#ff7b7b);--good:light-dark(#0a7d32,#5fd38a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px);text-wrap:balance;max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,28px);margin-bottom:12px;text-wrap:balance}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--cobalt)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--strip);color:#fff}
+.strip a{color:#fff}
+.strip .lede{font-size:18px;max-width:68ch;margin-top:14px;color:#e6ebff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:1px;margin-top:28px;background:rgba(255,255,255,.25);border:1px solid rgba(255,255,255,.25)}
+.figs div{background:var(--strip);padding:14px 16px}
+.figs b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:#dfe5ff}
+.nav{display:flex;gap:18px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:15px}
+.nav a{flex:none;text-decoration:none;color:var(--ink)}
+.nav a:hover{color:var(--cobalt)}
+.chartHead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:8px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{font:500 15px Inter,sans-serif;padding:10px 14px;min-height:44px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--cobalt);color:#fff}
+.seg button:focus-visible{outline:3px solid var(--cobalt);outline-offset:-3px}
+.fig{position:relative;height:clamp(300px,42vw,420px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,sans-serif;fill:var(--mute)}
+svg .lbl{fill:var(--ink);font-weight:500;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:6px 0 4px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;white-space:nowrap;z-index:2}
+.tip td{padding:1px 6px 1px 0}
+.note{font-size:14px;color:var(--mute);max-width:80ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:24px}
+.card{background:var(--zone);border-radius:10px;padding:18px 20px}
+.card ul{margin:0;padding-left:20px}
+.card li{margin-bottom:8px}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+thead th{font-weight:600;background:var(--zone);position:sticky;top:0}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sec td{background:var(--zone);font-weight:600;font-family:"Space Grotesk",sans-serif}
+.pick{box-shadow:inset 0 3px 0 var(--good)}
+.b{color:var(--bad);font-weight:600}
+.g{color:var(--good);font-weight:600}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:12px;margin-top:8px}
+.opt{border:1px solid var(--rule);border-radius:10px;padding:14px 16px}
+.opt.win{border:2px solid var(--good)}
+.opt h3 small{font:500 13px Inter,sans-serif;color:var(--mute);display:block;margin-top:2px}
+.opt .tag{display:inline-block;font-size:13px;font-weight:600;border-radius:6px;padding:2px 8px;margin-bottom:8px;background:var(--zone)}
+.opt.win .tag{background:var(--good);color:var(--bg)}
+.opt ul{margin:0;padding-left:18px;font-size:15px}
+code{font-size:.92em;overflow-wrap:anywhere}
+@media(max-width:600px){th,td{padding:6px 6px}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band strip">
+<div class="wrap">
+<h1>Move off LiteLLM to Pydantic AI, but only after a native-provider spike</h1>
+<p class="lede">LiteLLM works in practice, but it had two malicious releases in seven months, its compiled Windows wheel ships broken tokenizer files, and its share of LLM-SDK installs is shrinking. Pydantic AI's <code>direct</code> API has the strongest engineering record. any-llm is cleaner than LiteLLM but drops reasoning state and has little adoption.</p>
+<div class="figs">
+<div><b>2</b><span>malicious LiteLLM releases (Mar and Oct 2026); the Oct one came out of its own Trusted Publishing pipeline</span></div>
+<div><b>0 / 136</b><span>LiteLLM releases May–Oct 2026 with PyPI attestations (Pydantic AI: 172/172 in 2026)</span></div>
+<div><b>271 MB · 3.8 s</b><span>LiteLLM install size and warm import time (Pydantic AI slim: 27 MB, 0.6 s)</span></div>
+<div><b>31% → 27%</b><span>LiteLLM downloads as a share of openai-SDK downloads, Nov 2025 → Nov 2026 (Pydantic AI: 5.5% → 9.6%)</span></div>
+</div>
+</div>
+</header>
+<nav class="nav" aria-label="Sections"><a href="#trend">Adoption trend</a><a href="#options">Options</a><a href="#wrong">What would make this wrong</a><a href="#next">Next steps</a><a href="#table">All metrics</a><a href="#gaps">Data gaps</a><a href="#sources">Sources</a></nav>
+
+<section class="band" id="trend"><div class="wrap">
+<div class="chartHead">
+<div><h2 id="chartTitle">Pydantic AI is gaining share of LLM-SDK installs; LiteLLM's is falling</h2>
+<p class="note" id="chartSub">Monthly PyPI downloads ÷ downloads of the <code>openai</code> package in the same month. Log scale. This removes ecosystem-wide swings such as the Sep 2026 drop that hit <code>requests</code> too.</p></div>
+<div class="seg" role="group" aria-label="Chart measure"><button id="mShare" aria-pressed="true">Share of openai SDK</button><button id="mRaw" aria-pressed="false">Raw downloads</button></div>
+</div>
+<div class="legend" id="legend"></div>
+<div class="fig" id="fig"><svg id="svg" role="img" aria-labelledby="chartTitle"></svg><div class="tip" id="tip"></div></div>
+<p class="note">Source: ClickHouse clickpy (<code>pypi.pypi_downloads_per_day</code>), Dec 2024 – Nov 2026. The Apr–Aug 2026 surge in LiteLLM and pydantic-ai-slim is install traffic from eval/agent harness containers. LiteLLM's top dependents by downloads in Nov 2026 were mini-swe-agent (14.3M), Harbor (9.6M) and Opik (2.6M). Pydantic AI is shown as <code>pydantic-ai-slim</code>, which every Pydantic AI install pulls in.</p>
+</div></section>
+
+<section class="band" style="background:var(--zone)" id="options"><div class="wrap">
+<h2>The four options, judged on evidence</h2>
+<div class="verdict">
+<div class="opt win"><span class="tag">Recommended target</span><h3>Pydantic AI <small>pydantic-ai-slim + pydantic_ai.direct</small></h3><ul>
+<li>Typed message model: <code>ThinkingPart</code> keeps signatures, and Anthropic redacted thinking, Bedrock signatures and Gemini thought signatures round-trip</li>
+<li>Lowest complexity density, 100% coverage gate, pyright strict, 2,706 recorded cassettes</li>
+<li>All 2026 releases attested, Actions pinned by SHA, lockfile</li>
+<li><span class="b">Risk:</span> top-3 committers wrote 79% of commits; API churn (v1 → v2 in 2026); no rerank</li></ul></div>
+<div class="opt"><span class="tag">Baseline: harden now</span><h3>LiteLLM <small>BerriAI/litellm</small></h3><ul>
+<li>199 providers, 7,342-model cost map; preserves thinking signatures natively</li>
+<li>1,476 provider-name string comparisons; <code>completion()</code> is 1,225 lines with complexity 214</li>
+<li>16% of issues closed in 7 days, 29% in 30 (Pydantic AI: 18% / 55%); 252 open bugs older than 30 days</li>
+<li><span class="b">Windows:</span> Kiln's pinned 1.105.7 <code>win_amd64</code> wheel has CRLF tokenizer files (verified)</li></ul></div>
+<div class="opt"><span class="tag">Not recommended</span><h3>any-llm <small>mozilla-ai, any-llm-sdk</small></h3><ul>
+<li>Smallest (24K lines), official SDKs, live tests against about 25 providers, has rerank</li>
+<li><code>completion()</code> drops Anthropic redacted thinking and Bedrock reasoning signatures</li>
+<li>56 <code>Any</code> per KLOC, no lockfile, 12.5% of Actions pinned by SHA, 68% of commits AI-co-authored</li>
+<li>246k downloads a month and 24 PyPI dependents</li></ul></div>
+<div class="opt"><span class="tag">Not a fit</span><h3>simonw/llm <small>llm</small></h3><ul>
+<li>CLI first; providers come from plugins</li>
+<li>Bus factor 1 (68% of commits from one person)</li>
+<li>The only one of the four that runs its full test suite on Windows</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="wrong"><div class="wrap cols">
+<div><h2>What would make this call wrong</h2>
+<div class="card"><ul>
+<li><b>Native translation was not tested live.</b> Bedrock and Cloudflare credentials were invalid and there were no OpenAI, Anthropic or Gemini keys, so the harness ran only through OpenRouter. There, all three libraries passed tools, parallel tools, streamed tool deltas, structured output and images. If Pydantic AI fails native cases that LiteLLM passes, stay.</li>
+<li><b>Supply-chain risk is mitigable without switching.</b> Both malicious releases were live for under 2 hours, and Kiln's <code>&lt;1.106</code> pin already excluded 1.107.0. A 7-day upgrade cooldown removes most of this risk.</li>
+<li><b>Migration cost.</b> LiteLLM's <code>ModelResponse</code>/<code>Message</code>/<code>Usage</code> types are Kiln's internal model, used about 50 times across 43 files.</li>
+<li><b>Breadth.</b> Pydantic AI has 46 providers to LiteLLM's 199. All 21 of Kiln's providers are covered natively or through its OpenAI-compatible provider, but rerank is not.</li>
+<li><b>Pydantic AI churn or concentration</b>: a v2 line, bus factor 2, and a generic OpenAI route that silently drops <code>thinking=</code>.</li>
+</ul></div></div>
+<div id="next"><h2>Next steps</h2>
+<div class="card"><ul>
+<li><b>Now:</b> exact-pin LiteLLM with hashes, take no release younger than 7 days (<code>uv</code> <code>exclude-newer</code> or Renovate <code>minimumReleaseAge</code>), and patch the CRLF tokenizer files in the Windows build (#50748).</li>
+<li><b>1–2 week spike:</b> put one model adapter on <code>model_request</code> / <code>model_request_stream</code>. Run Kiln's paid tests (thinking levels, structured output, tools, streaming) on native Anthropic, Gemini/Vertex, Bedrock and OpenAI with real keys, and re-run <code>scripts/E_harness.py</code> with native routes.</li>
+<li><b>If it passes:</b> migrate behind the adapter boundary. Map Kiln's types to <code>ModelMessage</code>, and keep LiteLLM only for rerank or implement rerank directly.</li>
+</ul></div></div>
+</div></section>
+
+<section class="band" id="table" style="padding-top:0"><div class="wrap">
+<h2>All metrics</h2>
+<p class="note">"6m" means 2026-06-07 to 2026-12-07. Every row maps to a file in <code>research/llm_sdk_compare/data/</code> on branch <code>claude/festive-mayer-f94o51</code>.</p>
+<div class="scroll"><table id="mt"><thead><tr><th>Metric</th><th>LiteLLM</th><th>any-llm</th><th class="pick">Pydantic AI</th><th>simonw/llm</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="gaps" style="background:var(--zone)"><div class="wrap cols">
+<div><h2>Where data was unavailable or approximate</h2><ul class="note" style="color:var(--ink)">
+<li><b>Blocked hosts:</b> pypistats, clickpy, HN Algolia, Reddit, OSV and deps.dev were blocked by the sandbox network, so I fetched them through Exa and Tavily. BigQuery had no credentials.</li>
+<li><b>GitHub API:</b> repo attachment was refused for third-party repos, so issue counts come from <code>search/issues</code> <code>total_count</code>. <b>Median times to first response and to close could not be computed</b>; I report cohort closure rates and zero-comment counts instead.</li>
+<li><b>GH Archive</b> (ClickHouse mirror) is incomplete from Oct 2025 and nearly empty from Jun 2026, so star history stops at Sep 2025 (<code>charts/github_stars.png</code>).</li>
+<li><b>GitHub "Used by"</b> was only readable from Wayback snapshots: LiteLLM 16.5k (Dec 2025) → 21.5k (Jun 2026), Pydantic AI 3.2k (Dec 2025).</li>
+<li><b>Reddit</b> from search snippets only; GitHub reaction counts not read.</li>
+</ul></div>
+<div id="sources"><h2>Primary sources</h2><ul class="note" style="color:var(--ink)">
+<li>LiteLLM incident post-mortems: <a href="https://docs.litellm.ai/blog/security-incident-oct-21-2026">Oct 21 incident</a>, <a href="https://docs.litellm.ai/blog/security-changes-after-oct-21-2026">changes after it</a>, <a href="https://futuresearch.ai/blog/litellm-pypi-supply-chain-attack/">March attack (FutureSearch)</a>, <a href="https://github.com/BerriAI/litellm/issues/24512">#24512</a>, <a href="https://github.com/BerriAI/litellm/issues/47826">#47826</a></li>
+<li>Windows wheel bug: <a href="https://github.com/BerriAI/litellm/issues/50748">#50748</a>, <a href="https://github.com/BerriAI/litellm/issues/41855">#41855</a></li>
+<li>Pydantic AI and the mistralai incident: <a href="https://github.com/pydantic/pydantic-ai/issues/5382">#5382</a></li>
+<li>Downloads and GH Archive: ClickHouse public demo (<code>pypi.*</code>, <code>github.github_events</code>)</li>
+<li>Releases and attestations: pypi.org JSON and Integrity APIs</li>
+<li>Full write-ups: <code>REPORT.md</code>, <code>data/C_architecture.md</code>, <code>data/D_sentiment_security.md</code>, <code>data/E_harness.md</code></li>
+</ul></div>
+</div></section>
+
+<script>
+{
+const months=[];for(let i=0;i<24;i++){const d=new Date(2024,11+i,1);months.push(d)}
+const N=null;
+const S=[
+{k:"LiteLLM",c:"--s1",v:[3057842,5378660,5641496,6703296,8255443,9951008,11601604,17025103,20699007,29789959,36702241,40959798,63717753,60468473,74857258,97640208,296508440,513365185,633249670,682801701,639210245,91220891,100334735,106681238]},
+{k:"pydantic-ai-slim",c:"--s2",v:[80028,221372,372485,644458,1062011,1395081,2226889,4047787,6169330,8779265,6948693,7162459,8020025,9428628,15629235,106878465,144952110,268288768,223976250,154624573,119137659,24191417,32104244,37129916]},
+{k:"any-llm-sdk",c:"--s3",v:[N,N,N,N,N,N,N,3967,18033,18584,11640,12350,15597,19504,28418,146230,305166,305461,131308,157656,172716,156647,222608,246381]},
+{k:"simonw/llm",c:"--s4",v:[31951,41866,47229,68725,73786,81851,84175,100181,139875,149706,162901,173268,187069,199627,197439,176379,238106,290015,353416,538824,549857,508055,588042,659106]}];
+const OA=[44831114,50328570,49922988,61098170,65202891,71100387,73917864,89302266,102226811,110614857,129905130,130463656,129901324,140280930,168726649,232405907,269769736,319228989,369000146,398225459,425448747,293758677,359073421,388246740];
+let mode="share";
+const svg=document.getElementById("svg"),fig=document.getElementById("fig"),tip=document.getElementById("tip");
+const mon=d=>d.toLocaleString("en",{month:"short"});
+const fmtN=x=>x>=1e9?(x/1e9).toPrecision(3)+"B":x>=1e6?(x/1e6).toPrecision(3)+"M":x>=1e3?(x/1e3).toPrecision(3)+"k":String(x);
+const fmtP=x=>x>=10?x.toFixed(0)+"%":x>=1?x.toFixed(1)+"%":x>=0.1?x.toFixed(2)+"%":x.toFixed(3)+"%";
+const val=(s,i)=>s.v[i]==null?null:mode==="share"?100*s.v[i]/OA[i]:s.v[i];
+const fmt=x=>mode==="share"?fmtP(x):fmtN(x);
+document.getElementById("legend").innerHTML=S.map(s=>`<span><i style="background:var(${s.c})"></i>${s.k}</span>`).join("");
+let geo=null;
+const draw=()=>{
+const W=svg.clientWidth,H=svg.clientHeight,narrow=W<520;
+const m={l:narrow?44:56,r:narrow?92:150,t:10,b:34};
+const pw=W-m.l-m.r,ph=H-m.t-m.b;
+let lo=Infinity,hi=-Infinity;S.forEach(s=>s.v.forEach((_,i)=>{const y=val(s,i);if(y!=null){lo=Math.min(lo,y);hi=Math.max(hi,y)}}));
+const l0=Math.floor(Math.log10(lo)),l1=Math.ceil(Math.log10(hi));
+const x=i=>m.l+pw*i/23,y=v=>m.t+ph*(1-(Math.log10(v)-l0)/(l1-l0));
+let g="";
+for(let e=l0;e<=l1;e++){const v=10**e,yy=y(v);g+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${yy}" y2="${yy}" stroke="var(--rule)"/><text x="${m.l-8}" y="${yy+4}" text-anchor="end">${fmt(v)}</text>`}
+months.forEach((d,i)=>{if(d.getMonth()%(narrow?6:3)===0){g+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle">${mon(d)} ${String(d.getFullYear()).slice(2)}</text>`}});
+const ends=[];
+S.forEach(s=>{let p="",on=false;s.v.forEach((_,i)=>{const v=val(s,i);if(v==null){on=false;return}p+=(on?"L":"M")+x(i).toFixed(1)+","+y(v).toFixed(1);on=true});
+g+=`<path d="${p}" fill="none" stroke="var(${s.c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;ends.push({s,yy:y(val(s,23))})});
+ends.sort((a,b)=>a.yy-b.yy);for(let i=1;i<ends.length;i++)if(ends[i].yy-ends[i-1].yy<16)ends[i].yy=ends[i-1].yy+16;
+ends.forEach(e=>{g+=`<text class="lbl" x="${m.l+pw+8}" y="${e.yy+4}">${narrow?"":e.s.k+" "}${fmt(val(e.s,23))}</text>`});
+g+=`<line id="xh" y1="${m.t}" y2="${m.t+ph}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
+svg.innerHTML=g;geo={m,pw,x};
+};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+fig.addEventListener("pointermove",ev=>{if(!geo)return;const r=svg.getBoundingClientRect(),px=ev.clientX-r.left;
+const i=Math.max(0,Math.min(23,Math.round((px-geo.m.l)/geo.pw*23)));const xh=document.getElementById("xh");xh.setAttribute("x1",geo.x(i));xh.setAttribute("x2",geo.x(i));xh.setAttribute("visibility","visible");
+const d=months[i];let h=`<b>${mon(d)} ${d.getFullYear()}</b><table>`;S.forEach(s=>{const v=val(s,i);h+=`<tr><td><i style="display:inline-block;width:10px;height:3px;background:var(${s.c});vertical-align:middle"></i> ${s.k}</td><td style="text-align:right">${v==null?"–":fmt(v)}</td></tr>`});
+tip.innerHTML=h+"</table>";tip.style.display="block";const tw=tip.offsetWidth;let left=geo.x(i)+12;if(left+tw>r.width)left=geo.x(i)-tw-12;tip.style.left=Math.max(0,left)+"px";tip.style.top="8px"});
+fig.addEventListener("pointerleave",()=>{tip.style.display="none";const xh=document.getElementById("xh");if(xh)xh.setAttribute("visibility","hidden")});
+const setMode=md=>{mode=md;document.getElementById("mShare").setAttribute("aria-pressed",md==="share");document.getElementById("mRaw").setAttribute("aria-pressed",md==="raw");
+document.getElementById("chartTitle").textContent=md==="share"?"Pydantic AI is gaining share of LLM-SDK installs; LiteLLM's is falling":"Raw downloads: LiteLLM still leads by far, inflated by eval/agent harness installs";
+document.getElementById("chartSub").innerHTML=md==="share"?"Monthly PyPI downloads ÷ downloads of the <code>openai</code> package in the same month. Log scale. This removes ecosystem-wide swings such as the Sep 2026 drop that hit <code>requests</code> too.":"Monthly PyPI downloads, log scale. Dec 2026 is partial and omitted.";draw()};
+document.getElementById("mShare").addEventListener("click",()=>setMode("share"));
+document.getElementById("mRaw").addEventListener("click",()=>setMode("raw"));
+
+const R=[
+["A. Adoption"],
+["Downloads, Nov 2026","106.7M","246k","37.1M (slim) / 6.8M (full)","659k"],
+["Growth, Nov 2025 → Nov 2026 (openai SDK: 3.0×)","2.6×","20×","5.2× (slim)","3.8×"],
+["Share of openai-SDK downloads, Nov 2025 → Nov 2026","31.4% → 27.5%","0.009% → 0.063%","5.5% → 9.6%","0.13% → 0.17%"],
+["PyPI packages depending on it (active in last 12m)","2,248 (1,577)","24 (18)","514 + 422 slim","131 (59)"],
+["GitHub stars, Dec 2026","65k","2.3k","22k","13k"],
+["B. Health"],
+["Issues opened, 6m (% closed now)","3,907 (65%)","144 (85%)","3,913 (63%)","92 (66%)"],
+["Open / closed issues, all time","1,440 / 13,171","30 / 514","1,698 / 4,610","432 / 597"],
+["Open bug-labelled issues older than 30 days","!252","0","219","11"],
+["Open 6m issues with no comment after 30+ days","276","7","106","13"],
+["Closed within 7 d / 30 d (Sep 7 week cohort)","!16% / 29%","n/a","18% / 55%","n/a"],
+["Issues mentioning “regression”, 6m","373 (9.5%)","10 (6.9%)","276 (7.1%)","4"],
+["PRs merged, 6m","11,490","377","4,309","90"],
+["Human commits per week","184","16","152","8"],
+["Contributors, 6m (with ≥5 commits)","305 (46)","81 (14)","221 (16)","57 (1)"],
+["Top-3 share of commits; bus factor (people covering 50%)","35%; 6","41%; 4","!79%; 2","71%; 1"],
+["Commits with an AI co-author trailer","32%","68%","6%","8%"],
+["Stable releases, 12m; median gap","234; 0.9 d","80; 2.1 d","185; 1.05 d","16; 14 d"],
+["Releases followed by a same-minor release within 48 h","13%","19%","7%","7%"],
+["PyPI attestations on 2026 releases","!48/230 (none May–Oct)","76/76","172/172","15/15"],
+["Malicious releases","!2 (1.82.7/8, 1.107.0)","0","0 (a dependency of the full package)","0"],
+["Advisories / CVEs","~60 (almost all proxy)","0","14 CVEs (optional features)","2 moderate + 1 disputed"],
+["Windows in CI","smoke test","none","narrow","full matrix"],
+["Tests","96K functions; Redis-cached responses","3.8K; live tests on about 25 providers","34.7K; 2,706 cassettes; 100% coverage","0.9K"],
+["C. Architecture"],
+["Provider transport","hand-rolled HTTP","official SDKs","official SDKs","official SDK + plugins"],
+["Internal message model","OpenAI-shaped dicts","OpenAI pydantic types + extras","own typed parts","own typed parts"],
+["Providers","199","58","46","1 + plugins"],
+["Library lines of code","938K (558K without proxy)","24K","150K","13K"],
+["Lines for Anthropic / OpenAI / Google / Bedrock","27.9K / 17.3K / 31.6K / 28.3K","1.2K / 1.4K / 3.4K / 2.0K","6.6K / 9.0K / 5.0K / 2.9K","–"],
+["Complex functions (D–F) per KLOC; functions with complexity ≥100","0.76; 23","1.06; 0","0.19; 0","1.95; 2"],
+["Provider-name string comparisons; longest if/elif chain","!1,476; 69 arms","0","44; 2","0"],
+["Duplicated lines (window / cross-file)","11.8% / 1.7%","15.8% / 3.4%","9.4% / 2.6%","14.7% / 0%"],
+["Type checking in CI","basedpyright strict (ratchet)","mypy strict","pyright strict","mypy default"],
+["Any per KLOC","0.6","!56","20","9.3"],
+["Anthropic redacted thinking round-trips","yes","!no","yes","n/a"],
+["Bedrock reasoning signature round-trips","yes","!no (Converse)","yes","n/a"],
+["Install: packages / MB / warm import","!60 / 271 / 3.8 s","26 / 56 / 1.9 s","17 / 27 / 0.6 s","29 / 47 / 0.26 s"],
+["E. Live harness (OpenRouter route only)"],
+["Tools, parallel tools, streamed tool deltas, structured output, image","all pass","all pass","all pass","not tested"],
+["Reasoning replayed to the provider","!no (untyped side field)","yes (untyped extra)","yes (typed)","–"],
+["Surprises","switches to /responses for GPT-5.4 + tools + effort, even on a custom base URL","–","generic OpenAI route silently drops thinking=","–"]];
+const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+document.querySelector("#mt tbody").innerHTML=R.map(r=>r.length===1?`<tr class="sec"><td colspan="5">${esc(r[0])}</td></tr>`:`<tr>${r.map((c,j)=>j===0?`<td>${esc(c)}</td>`:c.startsWith("!")?`<td class="b">${esc(c.slice(1))}</td>`:`<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+}
+</script>
+</body>
+</html>

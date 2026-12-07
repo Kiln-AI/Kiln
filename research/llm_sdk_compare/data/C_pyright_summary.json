@@ -1,0 +1,176 @@
+{
+ "any-llm_basic": {
+  "files_analyzed": 196,
+  "errors": 180,
+  "errors_per_KLOC": 6.39,
+  "top_rules": {
+   "reportAttributeAccessIssue": 145,
+   "reportArgumentType": 15,
+   "reportCallIssue": 10,
+   "reportGeneralTypeIssues": 6,
+   "reportPrivateImportUsage": 2,
+   "reportOptionalMemberAccess": 2
+  },
+  "top_files": {
+   "providers/fireworks/utils.py": 80,
+   "providers/gemini/base.py": 20,
+   "providers/cohere/utils.py": 15,
+   "providers/cohere/cohere.py": 7,
+   "providers/lmstudio/lmstudio.py": 7
+  }
+ },
+ "any-llm_strict": {
+  "files_analyzed": 196,
+  "errors": 3364,
+  "errors_per_KLOC": 119.33,
+  "top_rules": {
+   "reportUnknownMemberType": 1239,
+   "reportUnknownVariableType": 763,
+   "reportUnknownArgumentType": 521,
+   "reportPossiblyUnboundVariable": 210,
+   "reportPrivateUsage": 156,
+   "reportAttributeAccessIssue": 145,
+   "reportUnusedFunction": 95,
+   "reportArgumentType": 75
+  },
+  "top_files": {
+   "providers/mistral/utils.py": 261,
+   "providers/together/utils.py": 154,
+   "providers/gemini/base.py": 145,
+   "providers/xai/utils.py": 131,
+   "providers/groq/utils.py": 130
+  }
+ },
+ "litellm_basic": {
+  "files_analyzed": 2505,
+  "errors": 1702,
+  "errors_per_KLOC": 2.81,
+  "top_rules": {
+   "reportArgumentType": 623,
+   "reportAttributeAccessIssue": 258,
+   "reportInvalidTypeForm": 179,
+   "reportAssignmentType": 165,
+   "reportPrivateImportUsage": 129,
+   "reportReturnType": 119,
+   "reportGeneralTypeIssues": 104,
+   "reportCallIssue": 70
+  },
+  "top_files": {
+   "main.py": 148,
+   "types/utils.py": 64,
+   "llms/openai/openai.py": 57,
+   "integrations/opentelemetry.py": 52,
+   "assistants/main.py": 46
+  }
+ },
+ "litellm_strict": {
+  "files_analyzed": 2505,
+  "errors": 41701,
+  "errors_per_KLOC": 68.78,
+  "top_rules": {
+   "reportUnknownMemberType": 12617,
+   "reportUnknownVariableType": 9869,
+   "reportUnknownArgumentType": 9334,
+   "reportUnknownParameterType": 3330,
+   "reportMissingTypeArgument": 2053,
+   "reportArgumentType": 755,
+   "reportMissingParameterType": 636,
+   "reportUnusedImport": 395
+  },
+  "top_files": {
+   "main.py": 1652,
+   "integrations/opentelemetry.py": 1325,
+   "utils.py": 947,
+   "integrations/otel/plumbing/providers.py": 859,
+   "llms/custom_httpx/llm_http_handler.py": 843
+  }
+ },
+ "llm_basic": {
+  "files_analyzed": 19,
+  "errors": 104,
+  "errors_per_KLOC": 7.12,
+  "top_rules": {
+   "reportArgumentType": 51,
+   "reportAttributeAccessIssue": 30,
+   "reportCallIssue": 11,
+   "reportGeneralTypeIssues": 4,
+   "reportOptionalOperand": 2,
+   "reportOptionalMemberAccess": 2,
+   "reportOptionalSubscript": 2,
+   "reportOptionalIterable": 1
+  },
+  "top_files": {
+   "default_plugins/openai_models.py": 57,
+   "cli.py": 35,
+   "__init__.py": 6,
+   "models.py": 5,
+   "embeddings.py": 1
+  }
+ },
+ "llm_strict": {
+  "files_analyzed": 19,
+  "errors": 5056,
+  "errors_per_KLOC": 346.09,
+  "top_rules": {
+   "reportUnknownMemberType": 1257,
+   "reportUnknownArgumentType": 1116,
+   "reportUnknownVariableType": 884,
+   "reportUnknownParameterType": 747,
+   "reportMissingParameterType": 694,
+   "reportArgumentType": 133,
+   "reportMissingTypeArgument": 90,
+   "reportPrivateUsage": 47
+  },
+  "top_files": {
+   "default_plugins/openai_models.py": 1598,
+   "cli.py": 1597,
+   "models.py": 659,
+   "logs.py": 610,
+   "utils.py": 205
+  }
+ },
+ "pydantic-ai_basic": {
+  "files_analyzed": 529,
+  "errors": 226,
+  "errors_per_KLOC": 1.15,
+  "top_rules": {
+   "reportAttributeAccessIssue": 68,
+   "reportInvalidTypeForm": 45,
+   "reportGeneralTypeIssues": 31,
+   "reportCallIssue": 26,
+   "reportTypedDictNotRequiredAccess": 17,
+   "reportOptionalCall": 9,
+   "reportArgumentType": 7,
+   "reportReturnType": 6
+  },
+  "top_files": {
+   "models/cohere.py": 73,
+   "models/groq.py": 18,
+   "providers/cohere.py": 11,
+   "workspaces/conformance.py": 11,
+   "providers/groq.py": 9
+  }
+ },
+ "pydantic-ai_strict": {
+  "files_analyzed": 529,
+  "errors": 6424,
+  "errors_per_KLOC": 32.73,
+  "top_rules": {
+   "reportUnknownMemberType": 2684,
+   "reportUnknownVariableType": 1704,
+   "reportUnknownArgumentType": 1064,
+   "reportUnknownParameterType": 572,
+   "reportUnnecessaryIsInstance": 88,
+   "reportAttributeAccessIssue": 68,
+   "reportInvalidTypeForm": 45,
+   "reportUntypedFunctionDecorator": 39
+  },
+  "top_files": {
+   "models/xai.py": 794,
+   "models/bedrock.py": 615,
+   "mcp.py": 570,
+   "ui/ag_ui/_adapter.py": 359,
+   "models/groq.py": 341
+  }
+ }
+}

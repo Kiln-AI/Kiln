@@ -7,3 +7,10 @@
 == llm basic
    exit=1 secs=5
 == litellm strict
+   exit=1 secs=187
+== any-llm strict
+   exit=1 secs=12
+== pydantic-ai strict
+   exit=1 secs=75
+== llm strict
+   exit=1 secs=6

@@ -1,2 +1,3 @@
 .venvs/
 __pycache__/
+data/C_pyright/
