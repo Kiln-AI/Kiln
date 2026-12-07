@@ -121,6 +121,7 @@ Demo (2026-12-07): old = all four `test_litellm_adapter*.py` files, new = `test_
 ### Caveats
 
 - **Count timeouts as kills**, but re-run them with `forkserver` before trusting them (see #578).
+- **A pytest internal error counts as a kill.** `src/mutmut/stats.py` maps exit code 3 to `"killed"  # internal error in pytest means a kill`. A mutant that breaks a fixture or conftest import is therefore "killed" by both suites without testing anything. Check a sample of kills unique to the new suite with `mutmut show <name>`.
 - **"no tests"** in the new run means no new test reaches that line. This is a coverage gap, and it counts as a regression.
 - **Equivalent mutants** survive both suites and don't affect the diff.
 - **Mutating the old module only tests behaviour the old module had.** If the new tests are adapter-agnostic, run **both suites against the LiteLLM adapter**, with the new suite's `adapter` axis fixed to `litellm`, while it still exists. Mutants then live in `litellm_adapter.py`, and both suites can see them. A mutation run against the Pydantic AI adapter can't compare with the old suite, because the old tests don't call that code.
