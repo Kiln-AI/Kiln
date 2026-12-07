@@ -1,0 +1,539 @@
+{
+ "langchain": {
+  "files": 65,
+  "nonblank_noncomment_lines": 38109,
+  "provider_compares_total": 49,
+  "provider_compares_in_if_tests": 46,
+  "provider_compares_per_KLOC": 1.29,
+  "model_name_sniffs": 90,
+  "model_name_sniffs_per_KLOC": 2.36,
+  "if_chains_with_provider_tests": 22,
+  "longest_if_elif_chains": [
+   [
+    "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/_compat.py:113",
+    4
+   ],
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/_compat.py:35",
+    2
+   ],
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/_compat.py:195",
+    2
+   ],
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py:925",
+    2
+   ],
+   [
+    "langchain-ai_langchain-google/libs/genai/langchain_google_genai/_compat.py:291",
+    2
+   ],
+   [
+    "langchain-ai_langchain/libs/core/langchain_core/messages/block_translators/__init__.py:75",
+    1
+   ]
+  ],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py",
+    23
+   ],
+   [
+    "langchain-ai_langchain-google/libs/genai/langchain_google_genai/_compat.py",
+    7
+   ],
+   [
+    "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/_compat.py",
+    6
+   ],
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/_compat.py",
+    6
+   ],
+   [
+    "langchain-ai_langchain-google/libs/genai/langchain_google_genai/chat_models.py",
+    3
+   ],
+   [
+    "langchain-ai_langchain/libs/langchain_v1/langchain/chat_models/base.py",
+    2
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py",
+    41
+   ],
+   [
+    "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/base.py",
+    13
+   ],
+   [
+    "langchain-ai_langchain/libs/langchain_v1/langchain/chat_models/base.py",
+    11
+   ],
+   [
+    "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/chat_models.py",
+    9
+   ],
+   [
+    "langchain-ai_langchain-aws/libs/aws/langchain_aws/utils.py",
+    7
+   ],
+   [
+    "langchain-ai_langchain-google/libs/genai/langchain_google_genai/chat_models.py",
+    5
+   ]
+  ]
+ },
+ "llamaindex": {
+  "files": 27,
+  "nonblank_noncomment_lines": 12198,
+  "provider_compares_total": 0,
+  "provider_compares_in_if_tests": 0,
+  "provider_compares_per_KLOC": 0.0,
+  "model_name_sniffs": 14,
+  "model_name_sniffs_per_KLOC": 1.15,
+  "if_chains_with_provider_tests": 0,
+  "longest_if_elif_chains": [],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [],
+  "top_files_model_sniffs": [
+   [
+    "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py",
+    7
+   ],
+   [
+    "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/utils.py",
+    3
+   ],
+   [
+    "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/base.py",
+    2
+   ],
+   [
+    "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/responses.py",
+    2
+   ]
+  ]
+ },
+ "strands": {
+  "files": 53,
+  "nonblank_noncomment_lines": 15432,
+  "provider_compares_total": 5,
+  "provider_compares_in_if_tests": 4,
+  "provider_compares_per_KLOC": 0.32,
+  "model_name_sniffs": 22,
+  "model_name_sniffs_per_KLOC": 1.43,
+  "if_chains_with_provider_tests": 3,
+  "longest_if_elif_chains": [
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py:844",
+    1
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py:884",
+    1
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py:903",
+    1
+   ]
+  ],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py",
+    2
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py",
+    2
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/_provider_name.py",
+    1
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/bedrock.py",
+    12
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py",
+    3
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/mistral.py",
+    2
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/writer.py",
+    2
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py",
+    1
+   ],
+   [
+    "strands-agents_harness-sdk/strands-py/src/strands/models/gemini.py",
+    1
+   ]
+  ]
+ },
+ "instructor": {
+  "files": 113,
+  "nonblank_noncomment_lines": 21002,
+  "provider_compares_total": 0,
+  "provider_compares_in_if_tests": 0,
+  "provider_compares_per_KLOC": 0.0,
+  "model_name_sniffs": 3,
+  "model_name_sniffs_per_KLOC": 0.14,
+  "if_chains_with_provider_tests": 0,
+  "longest_if_elif_chains": [],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [],
+  "top_files_model_sniffs": [
+   [
+    "567-labs_instructor/instructor/v2/providers/bedrock/client.py",
+    2
+   ],
+   [
+    "567-labs_instructor/instructor/v2/core/patch.py",
+    1
+   ]
+  ]
+ },
+ "ai": {
+  "files": 60,
+  "nonblank_noncomment_lines": 12378,
+  "provider_compares_total": 11,
+  "provider_compares_in_if_tests": 11,
+  "provider_compares_per_KLOC": 0.89,
+  "model_name_sniffs": 9,
+  "model_name_sniffs_per_KLOC": 0.73,
+  "if_chains_with_provider_tests": 10,
+  "longest_if_elif_chains": [
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py:374",
+    2
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py:433",
+    1
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py:463",
+    1
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py:262",
+    1
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py:447",
+    1
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v3.py:238",
+    1
+   ]
+  ],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py",
+    6
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v3.py",
+    2
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v4.py",
+    2
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/providers/openai/protocol.py",
+    1
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "vercel-labs_ai-python/src/ai/providers/ai_gateway/client/_client.py",
+    7
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/models/core/model.py",
+    1
+   ],
+   [
+    "vercel-labs_ai-python/src/ai/types/messages.py",
+    1
+   ]
+  ]
+ },
+ "aisuite": {
+  "files": 41,
+  "nonblank_noncomment_lines": 5192,
+  "provider_compares_total": 3,
+  "provider_compares_in_if_tests": 3,
+  "provider_compares_per_KLOC": 0.58,
+  "model_name_sniffs": 5,
+  "model_name_sniffs_per_KLOC": 0.96,
+  "if_chains_with_provider_tests": 3,
+  "longest_if_elif_chains": [
+   [
+    "andrewyng_aisuite/aisuite/framework/asr_params.py:258",
+    1
+   ],
+   [
+    "andrewyng_aisuite/aisuite/framework/asr_params.py:263",
+    1
+   ],
+   [
+    "andrewyng_aisuite/aisuite/framework/asr_params.py:267",
+    1
+   ]
+  ],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [
+   [
+    "andrewyng_aisuite/aisuite/framework/asr_params.py",
+    3
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "andrewyng_aisuite/aisuite/client.py",
+    2
+   ],
+   [
+    "andrewyng_aisuite/aisuite/providers/google_provider.py",
+    2
+   ],
+   [
+    "andrewyng_aisuite/aisuite/providers/huggingface_provider.py",
+    1
+   ]
+  ]
+ },
+ "ref_litellm_4providers": {
+  "files": 321,
+  "nonblank_noncomment_lines": 133852,
+  "provider_compares_total": 348,
+  "provider_compares_in_if_tests": 323,
+  "provider_compares_per_KLOC": 2.6,
+  "model_name_sniffs": 259,
+  "model_name_sniffs_per_KLOC": 1.93,
+  "if_chains_with_provider_tests": 83,
+  "longest_if_elif_chains": [
+   [
+    "litellm/litellm/main.py:6982",
+    67
+   ],
+   [
+    "litellm/litellm/main.py:7640",
+    34
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/streaming_handler.py:1863",
+    12
+   ],
+   [
+    "litellm/litellm/llms/bedrock/common_utils.py:2590",
+    12
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/prompt_templates/factory.py:7129",
+    10
+   ],
+   [
+    "litellm/litellm/llms/bedrock/chat/invoke_transformations/base_invoke_transformation.py:264",
+    9
+   ]
+  ],
+  "longest_provider_match": [
+   [
+    "litellm/litellm/llms/anthropic/messages/deferred_tools.py:73",
+    4
+   ]
+  ],
+  "top_files_provider_compares": [
+   [
+    "litellm/litellm/main.py",
+    169
+   ],
+   [
+    "litellm/litellm/llms/bedrock/chat/invoke_transformations/base_invoke_transformation.py",
+    29
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/streaming_handler.py",
+    25
+   ],
+   [
+    "litellm/litellm/llms/bedrock/embed/embedding.py",
+    14
+   ],
+   [
+    "litellm/litellm/llms/bedrock/common_utils.py",
+    13
+   ],
+   [
+    "litellm/litellm/llms/openai/responses/transformation.py",
+    13
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "litellm/litellm/llms/bedrock/chat/converse_transformation.py",
+    56
+   ],
+   [
+    "litellm/litellm/litellm_core_utils/prompt_templates/factory.py",
+    31
+   ],
+   [
+    "litellm/litellm/llms/bedrock/base_aws_llm.py",
+    14
+   ],
+   [
+    "litellm/litellm/llms/bedrock/common_utils.py",
+    14
+   ],
+   [
+    "litellm/litellm/llms/bedrock/image_edit/stability_transformation.py",
+    13
+   ],
+   [
+    "litellm/litellm/llms/vertex_ai/common_utils.py",
+    11
+   ]
+  ]
+ },
+ "ref_any-llm": {
+  "files": 196,
+  "nonblank_noncomment_lines": 28190,
+  "provider_compares_total": 0,
+  "provider_compares_in_if_tests": 0,
+  "provider_compares_per_KLOC": 0.0,
+  "model_name_sniffs": 7,
+  "model_name_sniffs_per_KLOC": 0.25,
+  "if_chains_with_provider_tests": 0,
+  "longest_if_elif_chains": [],
+  "longest_provider_match": [],
+  "top_files_provider_compares": [],
+  "top_files_model_sniffs": [
+   [
+    "any-llm/src/any_llm/providers/bedrock/utils.py",
+    5
+   ],
+   [
+    "any-llm/src/any_llm/providers/bedrock/bedrock.py",
+    1
+   ],
+   [
+    "any-llm/src/any_llm/providers/edenai/utils.py",
+    1
+   ]
+  ]
+ },
+ "ref_pydantic-ai_models": {
+  "files": 163,
+  "nonblank_noncomment_lines": 66128,
+  "provider_compares_total": 37,
+  "provider_compares_in_if_tests": 27,
+  "provider_compares_per_KLOC": 0.56,
+  "model_name_sniffs": 103,
+  "model_name_sniffs_per_KLOC": 1.56,
+  "if_chains_with_provider_tests": 19,
+  "longest_if_elif_chains": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py:4075",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/huggingface.py:85",
+    2
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/messages.py:6532",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py:4087",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py:4091",
+    1
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py:4193",
+    1
+   ]
+  ],
+  "longest_provider_match": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/__init__.py:300",
+    44
+   ]
+  ],
+  "top_files_provider_compares": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openrouter.py",
+    9
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py",
+    6
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_responses_model.py",
+    4
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/bedrock.py",
+    3
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/huggingface.py",
+    3
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google.py",
+    2
+   ]
+  ],
+  "top_files_model_sniffs": [
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/__init__.py",
+    22
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/bedrock.py",
+    12
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/openai.py",
+    8
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openrouter.py",
+    6
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google.py",
+    4
+   ],
+   [
+    "pydantic-ai/pydantic_ai_slim/pydantic_ai/providers/deepseek.py",
+    4
+   ]
+  ]
+ }
+}

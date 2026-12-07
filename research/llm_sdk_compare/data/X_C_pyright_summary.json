@@ -1,0 +1,269 @@
+{
+ "langchain_basic": {
+  "files_analyzed": 65,
+  "errors": 108,
+  "errors_per_KLOC": 2.83,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportTypedDictNotRequiredAccess": 41,
+   "reportArgumentType": 26,
+   "reportAttributeAccessIssue": 23,
+   "reportCallIssue": 4,
+   "reportInconsistentOverload": 4,
+   "reportGeneralTypeIssues": 3,
+   "reportAssignmentType": 3,
+   "reportReturnType": 2
+  },
+  "top_files": {
+   "langchain-ai_langchain-google/libs/genai/langchain_google_genai/_function_utils.py": 34,
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/chat_models.py": 18,
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/llms.py": 11,
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/chat_model_stream.py": 9,
+   "langchain-ai_langchain/libs/langchain_v1/langchain/chat_models/base.py": 7
+  }
+ },
+ "llamaindex_basic": {
+  "files_analyzed": 27,
+  "errors": 225,
+  "errors_per_KLOC": 18.45,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportArgumentType": 66,
+   "reportIndexIssue": 36,
+   "reportAttributeAccessIssue": 34,
+   "reportPrivateImportUsage": 16,
+   "reportGeneralTypeIssues": 14,
+   "reportCallIssue": 13,
+   "reportOptionalMemberAccess": 12,
+   "reportReturnType": 10
+  },
+  "top_files": {
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/utils.py": 59,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/base.py": 41,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/utils.py": 34,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/base.py": 26,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/responses.py": 19
+  }
+ },
+ "strands_basic": {
+  "files_analyzed": 53,
+  "errors": 111,
+  "errors_per_KLOC": 7.19,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportTypedDictNotRequiredAccess": 102,
+   "reportPrivateImportUsage": 4,
+   "reportReturnType": 3,
+   "reportArgumentType": 1,
+   "reportAssignmentType": 1
+  },
+  "top_files": {
+   "strands-agents_harness-sdk/strands-py/src/strands/models/bedrock.py": 24,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py": 16,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/gemini.py": 15,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py": 13,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/openai_responses.py": 10
+  }
+ },
+ "instructor_basic": {
+  "files_analyzed": 113,
+  "errors": 81,
+  "errors_per_KLOC": 3.86,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportArgumentType": 26,
+   "reportAttributeAccessIssue": 22,
+   "reportPrivateImportUsage": 14,
+   "reportReturnType": 4,
+   "reportGeneralTypeIssues": 3,
+   "reportOptionalIterable": 2,
+   "reportInconsistentOverload": 2,
+   "reportCallIssue": 2
+  },
+  "top_files": {
+   "567-labs_instructor/instructor/v2/dsl/partial.py": 17,
+   "567-labs_instructor/instructor/v2/providers/anthropic/client.py": 14,
+   "567-labs_instructor/instructor/v2/providers/xai/handlers.py": 10,
+   "567-labs_instructor/instructor/v2/core/usage.py": 6,
+   "567-labs_instructor/instructor/v2/core/client.py": 5
+  }
+ },
+ "ai_basic": {
+  "files_analyzed": 60,
+  "errors": 12,
+  "errors_per_KLOC": 0.97,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportInvalidTypeForm": 4,
+   "reportArgumentType": 3,
+   "reportAttributeAccessIssue": 3,
+   "reportGeneralTypeIssues": 2
+  },
+  "top_files": {
+   "vercel-labs_ai-python/src/ai/providers/typesafe/provider.py": 4,
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/client/_client.py": 2,
+   "vercel-labs_ai-python/src/ai/providers/typesafe/protocol.py": 2,
+   "vercel-labs_ai-python/src/ai/models/core/helpers/files.py": 1,
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py": 1
+  }
+ },
+ "aisuite_basic": {
+  "files_analyzed": 41,
+  "errors": 34,
+  "errors_per_KLOC": 6.55,
+  "unknown_share_pct": 0.0,
+  "top_rules": {
+   "reportAttributeAccessIssue": 15,
+   "reportArgumentType": 9,
+   "reportCallIssue": 4,
+   "reportOptionalMemberAccess": 3,
+   "reportGeneralTypeIssues": 2,
+   "reportReturnType": 1
+  },
+  "top_files": {
+   "andrewyng_aisuite/aisuite/providers/anthropic_provider.py": 9,
+   "andrewyng_aisuite/aisuite/providers/google_provider.py": 6,
+   "andrewyng_aisuite/aisuite/utils/tools.py": 4,
+   "andrewyng_aisuite/aisuite/providers/aws_provider.py": 3,
+   "andrewyng_aisuite/aisuite/providers/fireworks_provider.py": 3
+  }
+ },
+ "langchain_strict": {
+  "files_analyzed": 65,
+  "errors": 2978,
+  "errors_per_KLOC": 78.14,
+  "unknown_share_pct": 72.4,
+  "top_rules": {
+   "reportUnknownMemberType": 821,
+   "reportUnknownVariableType": 695,
+   "reportUnknownArgumentType": 476,
+   "reportMissingTypeArgument": 227,
+   "reportUnknownParameterType": 156,
+   "reportPrivateUsage": 121,
+   "reportArgumentType": 118,
+   "reportUnnecessaryIsInstance": 61
+  },
+  "top_files": {
+   "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/base.py": 652,
+   "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/chat_models.py": 590,
+   "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py": 374,
+   "langchain-ai_langchain-google/libs/genai/langchain_google_genai/chat_models.py": 309,
+   "langchain-ai_langchain-google/libs/genai/langchain_google_genai/_function_utils.py": 172
+  }
+ },
+ "llamaindex_strict": {
+  "files_analyzed": 27,
+  "errors": 1201,
+  "errors_per_KLOC": 98.46,
+  "unknown_share_pct": 63.9,
+  "top_rules": {
+   "reportUnknownMemberType": 312,
+   "reportUnknownVariableType": 242,
+   "reportUnknownArgumentType": 181,
+   "reportArgumentType": 105,
+   "reportUntypedFunctionDecorator": 73,
+   "reportIndexIssue": 37,
+   "reportAttributeAccessIssue": 34,
+   "reportUnknownParameterType": 32
+  },
+  "top_files": {
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/base.py": 126,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/llama_index/llms/bedrock_converse/base.py": 125,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/base.py": 125,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/utils.py": 117,
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py": 107
+  }
+ },
+ "strands_strict": {
+  "files_analyzed": 53,
+  "errors": 1005,
+  "errors_per_KLOC": 65.12,
+  "unknown_share_pct": 75.3,
+  "top_rules": {
+   "reportUnknownMemberType": 366,
+   "reportUnknownVariableType": 236,
+   "reportUnknownArgumentType": 147,
+   "reportTypedDictNotRequiredAccess": 102,
+   "reportPrivateUsage": 47,
+   "reportArgumentType": 30,
+   "reportMissingTypeArgument": 17,
+   "reportUnusedFunction": 13
+  },
+  "top_files": {
+   "strands-agents_harness-sdk/strands-py/src/strands/models/bedrock.py": 145,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py": 102,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py": 95,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/sagemaker.py": 90,
+   "strands-agents_harness-sdk/strands-py/src/strands/models/mistral.py": 74
+  }
+ },
+ "instructor_strict": {
+  "files_analyzed": 113,
+  "errors": 1272,
+  "errors_per_KLOC": 60.57,
+  "unknown_share_pct": 71.5,
+  "top_rules": {
+   "reportUnknownVariableType": 324,
+   "reportUnknownMemberType": 307,
+   "reportUnknownArgumentType": 234,
+   "reportPrivateUsage": 120,
+   "reportArgumentType": 42,
+   "reportUnknownParameterType": 37,
+   "reportOverlappingOverload": 30,
+   "reportUnnecessaryIsInstance": 29
+  },
+  "top_files": {
+   "567-labs_instructor/instructor/v2/providers/bedrock/handlers.py": 97,
+   "567-labs_instructor/instructor/v2/dsl/partial.py": 72,
+   "567-labs_instructor/instructor/v2/providers/genai/handlers.py": 68,
+   "567-labs_instructor/instructor/v2/providers/xai/handlers.py": 66,
+   "567-labs_instructor/instructor/v2/providers/xai/client.py": 65
+  }
+ },
+ "ai_strict": {
+  "files_analyzed": 60,
+  "errors": 516,
+  "errors_per_KLOC": 41.69,
+  "unknown_share_pct": 86.6,
+  "top_rules": {
+   "reportUnknownMemberType": 189,
+   "reportUnknownVariableType": 126,
+   "reportUnknownArgumentType": 125,
+   "reportMatchNotExhaustive": 18,
+   "reportPrivateUsage": 12,
+   "reportUnnecessaryIsInstance": 12,
+   "reportIncompatibleVariableOverride": 11,
+   "reportUnknownParameterType": 7
+  },
+  "top_files": {
+   "vercel-labs_ai-python/src/ai/providers/openai/protocol.py": 192,
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py": 64,
+   "vercel-labs_ai-python/src/ai/providers/typesafe/protocol.py": 40,
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v4.py": 38,
+   "vercel-labs_ai-python/src/ai/providers/typesafe/provider.py": 37
+  }
+ },
+ "aisuite_strict": {
+  "files_analyzed": 41,
+  "errors": 3350,
+  "errors_per_KLOC": 645.22,
+  "unknown_share_pct": 86.8,
+  "top_rules": {
+   "reportUnknownArgumentType": 1129,
+   "reportUnknownMemberType": 883,
+   "reportUnknownVariableType": 508,
+   "reportUnknownParameterType": 386,
+   "reportMissingParameterType": 284,
+   "reportMissingTypeArgument": 56,
+   "reportIncompatibleMethodOverride": 28,
+   "reportArgumentType": 19
+  },
+  "top_files": {
+   "andrewyng_aisuite/aisuite/client.py": 376,
+   "andrewyng_aisuite/aisuite/providers/anthropic_provider.py": 315,
+   "andrewyng_aisuite/aisuite/providers/openai_provider.py": 315,
+   "andrewyng_aisuite/aisuite/utils/tools.py": 298,
+   "andrewyng_aisuite/aisuite/providers/gemini_provider.py": 274
+  }
+ }
+}

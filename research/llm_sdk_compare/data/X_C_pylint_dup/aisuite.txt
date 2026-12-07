@@ -1,0 +1,221 @@
+************* Module tools
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.framework.asr_params:[133:157]
+==aisuite.framework.parameter_mapper:[147:169]
+    "en": "en-US",
+    "es": "es-ES",
+    "fr": "fr-FR",
+    "de": "de-DE",
+    "it": "it-IT",
+    "pt": "pt-BR",
+    "ja": "ja-JP",
+    "ko": "ko-KR",
+    "zh": "zh-CN",
+    "ar": "ar-SA",
+    "hi": "hi-IN",
+    "ru": "ru-RU",
+    "nl": "nl-NL",
+    "pl": "pl-PL",
+    "sv": "sv-SE",
+    "da": "da-DK",
+    "no": "nb-NO",
+    "fi": "fi-FI",
+    "tr": "tr-TR",
+    "th": "th-TH",
+    "vi": "vi-VN",
+}
+
+ (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.azure_provider:[47:80]
+==aisuite.providers.fireworks_provider:[18:59]
+            else:
+                transformed_messages.append(message)
+        return transformed_messages
+
+    @staticmethod
+    def convert_response(resp_json) -> ChatCompletionResponse:
+        """Normalize the response from the Azure API to match OpenAI's response format."""
+        completion_response = ChatCompletionResponse()
+        choice = resp_json["choices"][0]
+        message = choice["message"]
+
+        # Set basic message content
+        completion_response.choices[0].message.content = message.get("content")
+        completion_response.choices[0].message.role = message.get("role", "assistant")
+
+        # Handle tool calls if present
+        if "tool_calls" in message and message["tool_calls"] is not None:
+            tool_calls = []
+            for tool_call in message["tool_calls"]:
+                new_tool_call = ChatCompletionMessageToolCall(
+                    id=tool_call["id"],
+                    type=tool_call["type"],
+                    function={
+                        "name": tool_call["function"]["name"],
+                        "arguments": tool_call["function"]["arguments"],
+                    },
+                )
+                tool_calls.append(new_tool_call)
+            completion_response.choices[0].message.tool_calls = tool_calls
+
+        return completion_response
+
+ (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.client:[132:181]
+==tools:[51:75]
+        return get_active_run_context()
+
+    def _emit_tool_trace_event(self, event_type: str, data: dict[str, Any]) -> None:
+        context = self._active_trace_context()
+        if not context or not context.trace_sinks or not context.trace_id:
+            return
+        from ..tracing.sinks import TraceEvent, emit_event
+
+        emit_event(
+            context.trace_sinks,
+            TraceEvent(
+                event_type=event_type,
+                trace_id=context.trace_id,
+                agent_name=context.agent_name,
+                run_name=context.run_name,
+                parent_run_id=context.parent_run_id,
+                group_id=context.group_id,
+                tags=list(context.tags),
+                metadata=dict(context.metadata),
+                data=data,
+            ),
+        )
+
+    def _artifactized_trace_value(self, value: Any) -> tuple[Any, list[dict[str, Any]]]: (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.together_provider:[41:62]
+==aisuite.providers.xai_provider:[42:63]
+        transformed_messages = self.transformer.convert_request(messages)
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        data = {
+            "model": model,
+            "messages": transformed_messages,
+            **kwargs,  # Pass any additional arguments to the API
+        }
+
+        try:
+            # Make the request to xAI endpoint.
+            response = httpx.post(
+                self.BASE_URL, json=data, headers=headers, timeout=self.timeout
+            )
+            response.raise_for_status()
+            return self.transformer.convert_response(response.json())
+        except httpx.HTTPStatusError as http_err: (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.openrouter_provider:[29:49]
+==aisuite.providers.requesty_provider:[29:49]
+            )
+
+        self.client = openai.OpenAI(**config)
+        self.transformer = OpenAICompliantMessageConverter()
+
+        super().__init__()
+
+    def chat_completions_create(self, model, messages, **kwargs):
+        # Any exception raised by Requesty will be returned to the caller.
+        # Maybe we should catch them and raise a custom LLMError.
+        try:
+            transformed_messages = self.transformer.convert_request(messages)
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=transformed_messages,
+                **kwargs,  # Pass any additional arguments to the Requesty API
+            )
+            return response
+        except Exception as e:
+            raise LLMError(f"An error occurred: {e}") (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.deepseek_provider:[32:49]
+==aisuite.providers.edenai_provider:[33:49]
+        self.client = openai.OpenAI(**config)
+        # Using OpenAICompliantMessageConverter since Eden AI's response format is
+        # the same as OpenAI's.
+        self.transformer = OpenAICompliantMessageConverter()
+
+    def chat_completions_create(self, model, messages, **kwargs):
+        # Any exception raised by OpenAI will be returned to the caller.
+        try:
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=messages,
+                **kwargs,  # Pass any additional arguments to the OpenAI API
+            )
+            return self.transformer.convert_response(response.model_dump())
+        except Exception as e:
+            raise LLMError(f"An error occurred: {e}") from e (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.groq_provider:[50:62]
+==aisuite.providers.sambanova_provider:[41:53]
+        try:
+            # Transform messages using converter
+            transformed_messages = self.transformer.convert_request(messages)
+
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=transformed_messages,
+                **kwargs,  # Pass any additional arguments to the Groq API
+            )
+            return self.transformer.convert_response(response.model_dump())
+        except Exception as e:
+            raise LLMError(f"An error occurred: {e}") (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.inception_provider:[20:34]
+==aisuite.providers.tongyi_provider:[21:33]
+        self.client = openai.OpenAI(**config)
+
+    def chat_completions_create(self, model, messages, **kwargs):
+        # Any exception raised by Inception will be returned to the caller.
+        # Maybe we should catch them and raise a custom LLMError.
+        try:
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=messages,
+                **kwargs,  # Pass any additional arguments to the Inception API
+            )
+            return response
+        except Exception as e:
+            raise LLMError(f"An error occurred: {e}") (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.openai_provider:[43:56]
+==aisuite.providers.openrouter_provider:[39:49]
+        try:
+            transformed_messages = self.transformer.convert_request(messages)
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=transformed_messages,
+                **kwargs,  # Pass any additional arguments to the OpenRouter API
+            )
+            return response
+        except Exception as e:
+            raise LLMError(f"An error occurred: {e}") (duplicate-code)
+/home/user/src2/andrewyng_aisuite/aisuite/utils/tools.py:1:0: R0801: Similar lines in 2 files
+==aisuite.providers.azure_provider:[109:121]
+==aisuite.providers.fireworks_provider:[98:110]
+        if "tools" in kwargs:
+            data["tools"] = kwargs["tools"]
+            kwargs.pop("tools")
+
+        # Add tool_choice if provided
+        if "tool_choice" in kwargs:
+            data["tool_choice"] = kwargs["tool_choice"]
+            kwargs.pop("tool_choice")
+
+        # Add remaining kwargs
+        data.update(kwargs)
+ (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.96/10
+

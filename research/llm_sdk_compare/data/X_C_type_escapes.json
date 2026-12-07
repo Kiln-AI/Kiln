@@ -1,0 +1,191 @@
+{
+ "langchain": {
+  "files": 65,
+  "lines": 38109,
+  "type_ignore": 163,
+  "pyright_ignore": 0,
+  "noqa": 120,
+  "Any": 969,
+  "cast": 204,
+  "funcs": 1078,
+  "funcs_fully_unannotated": 0,
+  "funcs_missing_return": 0,
+  "per_KLOC": {
+   "type_ignore": 4.28,
+   "pyright_ignore": 0.0,
+   "noqa": 3.15,
+   "Any": 25.43,
+   "cast": 5.35
+  },
+  "pct_funcs_missing_return": 0.0,
+  "pct_funcs_fully_unannotated": 0.0
+ },
+ "llamaindex": {
+  "files": 27,
+  "lines": 12198,
+  "type_ignore": 12,
+  "pyright_ignore": 0,
+  "noqa": 2,
+  "Any": 451,
+  "cast": 28,
+  "funcs": 505,
+  "funcs_fully_unannotated": 2,
+  "funcs_missing_return": 8,
+  "per_KLOC": {
+   "type_ignore": 0.98,
+   "pyright_ignore": 0.0,
+   "noqa": 0.16,
+   "Any": 36.97,
+   "cast": 2.3
+  },
+  "pct_funcs_missing_return": 1.6,
+  "pct_funcs_fully_unannotated": 0.4
+ },
+ "strands": {
+  "files": 53,
+  "lines": 15432,
+  "type_ignore": 22,
+  "pyright_ignore": 0,
+  "noqa": 15,
+  "Any": 458,
+  "cast": 56,
+  "funcs": 580,
+  "funcs_fully_unannotated": 0,
+  "funcs_missing_return": 11,
+  "per_KLOC": {
+   "type_ignore": 1.43,
+   "pyright_ignore": 0.0,
+   "noqa": 0.97,
+   "Any": 29.68,
+   "cast": 3.63
+  },
+  "pct_funcs_missing_return": 1.9,
+  "pct_funcs_fully_unannotated": 0.0
+ },
+ "instructor": {
+  "files": 113,
+  "lines": 21002,
+  "type_ignore": 77,
+  "pyright_ignore": 0,
+  "noqa": 89,
+  "Any": 1420,
+  "cast": 97,
+  "funcs": 899,
+  "funcs_fully_unannotated": 8,
+  "funcs_missing_return": 47,
+  "per_KLOC": {
+   "type_ignore": 3.67,
+   "pyright_ignore": 0.0,
+   "noqa": 4.24,
+   "Any": 67.61,
+   "cast": 4.62
+  },
+  "pct_funcs_missing_return": 5.2,
+  "pct_funcs_fully_unannotated": 0.9
+ },
+ "ai": {
+  "files": 60,
+  "lines": 12378,
+  "type_ignore": 0,
+  "pyright_ignore": 0,
+  "noqa": 3,
+  "Any": 365,
+  "cast": 31,
+  "funcs": 483,
+  "funcs_fully_unannotated": 0,
+  "funcs_missing_return": 0,
+  "per_KLOC": {
+   "type_ignore": 0.0,
+   "pyright_ignore": 0.0,
+   "noqa": 0.24,
+   "Any": 29.49,
+   "cast": 2.5
+  },
+  "pct_funcs_missing_return": 0.0,
+  "pct_funcs_fully_unannotated": 0.0
+ },
+ "aisuite": {
+  "files": 41,
+  "lines": 5192,
+  "type_ignore": 0,
+  "pyright_ignore": 0,
+  "noqa": 0,
+  "Any": 46,
+  "cast": 0,
+  "funcs": 248,
+  "funcs_fully_unannotated": 150,
+  "funcs_missing_return": 179,
+  "per_KLOC": {
+   "type_ignore": 0.0,
+   "pyright_ignore": 0.0,
+   "noqa": 0.0,
+   "Any": 8.86,
+   "cast": 0.0
+  },
+  "pct_funcs_missing_return": 72.2,
+  "pct_funcs_fully_unannotated": 60.5
+ },
+ "ref_litellm_4providers": {
+  "files": 321,
+  "lines": 133852,
+  "type_ignore": 0,
+  "pyright_ignore": 154,
+  "noqa": 89,
+  "Any": 80,
+  "cast": 508,
+  "funcs": 7256,
+  "funcs_fully_unannotated": 110,
+  "funcs_missing_return": 299,
+  "per_KLOC": {
+   "type_ignore": 0.0,
+   "pyright_ignore": 1.15,
+   "noqa": 0.66,
+   "Any": 0.6,
+   "cast": 3.8
+  },
+  "pct_funcs_missing_return": 4.1,
+  "pct_funcs_fully_unannotated": 1.5
+ },
+ "ref_any-llm": {
+  "files": 196,
+  "lines": 28190,
+  "type_ignore": 58,
+  "pyright_ignore": 0,
+  "noqa": 30,
+  "Any": 1589,
+  "cast": 93,
+  "funcs": 1293,
+  "funcs_fully_unannotated": 0,
+  "funcs_missing_return": 2,
+  "per_KLOC": {
+   "type_ignore": 2.06,
+   "pyright_ignore": 0.0,
+   "noqa": 1.06,
+   "Any": 56.37,
+   "cast": 3.3
+  },
+  "pct_funcs_missing_return": 0.2,
+  "pct_funcs_fully_unannotated": 0.0
+ },
+ "ref_pydantic-ai_models": {
+  "files": 163,
+  "lines": 66128,
+  "type_ignore": 32,
+  "pyright_ignore": 457,
+  "noqa": 14,
+  "Any": 590,
+  "cast": 238,
+  "funcs": 3404,
+  "funcs_fully_unannotated": 9,
+  "funcs_missing_return": 64,
+  "per_KLOC": {
+   "type_ignore": 0.48,
+   "pyright_ignore": 6.91,
+   "noqa": 0.21,
+   "Any": 8.92,
+   "cast": 3.6
+  },
+  "pct_funcs_missing_return": 1.9,
+  "pct_funcs_fully_unannotated": 0.3
+ }
+}

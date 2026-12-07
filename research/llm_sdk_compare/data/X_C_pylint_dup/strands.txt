@@ -1,0 +1,848 @@
+************* Module strands.types.traces
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[518:554]
+==strands.models.openai:[623:662]
+        match event["chunk_type"]:
+            case "message_start":
+                return {"messageStart": {"role": "assistant"}}
+
+            case "content_start":
+                if event["data_type"] == "tool":
+                    return {
+                        "contentBlockStart": {
+                            "start": {
+                                "toolUse": {
+                                    "name": event["data"].function.name,
+                                    "toolUseId": event["data"].id,
+                                }
+                            }
+                        }
+                    }
+
+                return {"contentBlockStart": {"start": {}}}
+
+            case "content_delta":
+                if event["data_type"] == "tool":
+                    return {
+                        "contentBlockDelta": {"delta": {"toolUse": {"input": event["data"].function.arguments or ""}}}
+                    }
+
+                if event["data_type"] == "reasoning_content":
+                    return {"contentBlockDelta": {"delta": {"reasoningContent": {"text": event["data"]}}}}
+
+                return {"contentBlockDelta": {"delta": {"text": event["data"]}}}
+
+            case "content_stop":
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}} (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[518:543]
+==strands.models.openai_responses:[1229:1257]
+        match event["chunk_type"]:
+            case "message_start":
+                return {"messageStart": {"role": "assistant"}}
+
+            case "content_start":
+                if event["data_type"] == "tool":
+                    return {
+                        "contentBlockStart": {
+                            "start": {
+                                "toolUse": {
+                                    "name": event["data"].function.name,
+                                    "toolUseId": event["data"].id,
+                                }
+                            }
+                        }
+                    }
+
+                return {"contentBlockStart": {"start": {}}}
+
+            case "content_delta":
+                if event["data_type"] == "tool":
+                    return {
+                        "contentBlockDelta": {"delta": {"toolUse": {"input": event["data"].function.arguments or ""}}}
+                    }
+
+                if event["data_type"] == "reasoning_content":
+                    return {"contentBlockDelta": {"delta": {"reasoningContent": {"text": event["data"]}}}}
+ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[269:293]
+==strands.models.openai:[231:255]
+        if "document" in content:
+            mime_type = mimetypes.types_map.get(f".{content['document']['format']}", "application/octet-stream")
+            file_data = base64.b64encode(content["document"]["source"]["bytes"]).decode("utf-8")
+            return {
+                "file": {
+                    "file_data": f"data:{mime_type};base64,{file_data}",
+                    "filename": content["document"]["name"],
+                },
+                "type": "file",
+            }
+
+        if "image" in content:
+            mime_type = mimetypes.types_map.get(f".{content['image']['format']}", "application/octet-stream")
+            image_data = base64.b64encode(content["image"]["source"]["bytes"]).decode("utf-8")
+            return {
+                "image_url": {
+                    "detail": "auto",
+                    "format": mime_type,
+                    "url": f"data:{mime_type};base64,{image_data}",
+                },
+                "type": "image_url",
+            }
+
+        # Handle audio content. (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.anthropic:[1624:1647]
+==strands.models.bedrock:[2257:2280]
+            yield event
+
+        stop_reason, messages, _, _ = event["stop"]
+
+        # Native structured output returns the result as JSON text instead of a tool call.
+        if stop_reason == "end_turn" and (data := json_object_from_message(messages)) is not None:
+            yield {"output": output_model(**data)}
+            return
+
+        if stop_reason != "tool_use":
+            raise ValueError(f'Model returned stop_reason: {stop_reason} instead of "tool_use".')
+
+        content = messages["content"]
+        output_response: dict[str, Any] | None = None
+        for block in content:
+            # if the tool use name doesn't match the tool spec name, skip, and if the block is not a tool use, skip.
+            # if the tool use name never matches, raise an error.
+            if block.get("toolUse") and block["toolUse"]["name"] == tool_spec["name"]:
+                output_response = block["toolUse"]["input"]
+            else:
+                continue
+
+        if output_response is None: (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.openai:[651:669]
+==strands.models.openai_responses:[1270:1289]
+                return {"contentBlockDelta": {"delta": {"text": event["data"]}}}
+
+            case "content_stop":
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}}
+                    case "content_filter":
+                        return {"messageStop": {"stopReason": "content_filtered"}}
+                    case _:
+                        return {"messageStop": {"stopReason": "end_turn"}}
+
+            case "metadata":
+                # Responses API uses input_tokens/output_tokens naming convention
+                usage_data: Usage = { (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.openai:[675:696]
+==strands.models.openai_responses:[1295:1314]
+                    cached = getattr(tokens_details, "cached_tokens", None)
+                    if isinstance(cached, int):
+                        usage_data["cacheReadInputTokens"] = cached
+
+                    # Reported first-party from GPT-5.6
+                    cache_write = getattr(tokens_details, "cache_write_tokens", None)
+                    if isinstance(cache_write, int):
+                        usage_data["cacheWriteInputTokens"] = cache_write
+
+                return {
+                    "metadata": {
+                        "usage": usage_data,
+                        "metrics": {
+                            "latencyMs": 0,  # TODO
+                        },
+                    },
+                }
+
+            case _: (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.openai:[271:304]
+==strands.models.writer:[196:222]
+        return {
+            "function": {
+                "arguments": json.dumps(tool_use["input"], ensure_ascii=False),
+                "name": tool_use["name"],
+            },
+            "id": tool_use["toolUseId"],
+            "type": "function",
+        }
+
+    @classmethod
+    def format_request_tool_message(cls, tool_result: ToolResult, **kwargs: Any) -> dict[str, Any]:
+        """Format an OpenAI compatible tool message.
+
+        Args:
+            tool_result: Tool result collected from a tool execution.
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Returns:
+            OpenAI compatible tool message.
+        """
+        contents = cast(
+            list[ContentBlock],
+            [
+                {"text": json.dumps(content["json"], ensure_ascii=False)} if "json" in content else content
+                for content in tool_result["content"]
+            ],
+        )
+
+        # Merge adjacent text blocks while preserving the order of non-text
+        # (image/document) content.  When all content is text, join into a
+        # single string for broad compatibility with OpenAI-compatible
+        # endpoints (e.g., Kimi K2.5, vLLM, Ollama).
+        # See https://github.com/strands-agents/harness-sdk/issues/1696 (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.anthropic:[1243:1296]
+==strands.models.openai_responses:[339:385]
+            total_tokens: int = response.input_tokens
+
+            logger.debug(
+                "model_id=<%s>, total_tokens=<%d> | native token count",
+                self.config["model_id"],
+                total_tokens,
+            )
+            return total_tokens
+        except Exception as e:
+            logger.debug(
+                "model_id=<%s>, error=<%s> | native token counting failed, falling back to estimation",
+                self.config["model_id"],
+                e,
+            )
+            return await super().count_tokens(messages, tool_specs, system_prompt, system_prompt_content)
+
+    @override
+    async def stream(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        *,
+        tool_choice: ToolChoice | None = None,
+        system_prompt_content: list[SystemContentBlock] | None = None,
+        structured_output_model: type[BaseModel] | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Stream conversation with the Anthropic model.
+
+        Args:
+            messages: List of message objects to be processed by the model.
+            tool_specs: List of tool specifications to make available to the model.
+            system_prompt: Plain string system prompt. Ignored when system_prompt_content is provided.
+            tool_choice: Selection strategy for tool invocation.
+            system_prompt_content: Structured system prompt content blocks, which can carry a cache point.
+            structured_output_model: Output model the call must produce; the request is then sent with the strongest
+                structured output mechanism the model supports.
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Yields:
+            Formatted message chunks from the model.
+
+        A server-side tool turn that Anthropic pauses is resumed with follow-up requests inside this call, so
+        an error raised by one of those requests can surface after earlier chunks were already yielded.
+
+        Raises:
+            ContextWindowOverflowException: If the input exceeds the model's context window.
+            ModelThrottledException: If the request is throttled by Anthropic.
+            RuntimeError: If a paused server-side tool turn is still paused after the continuation limit.
+            ValueError: If params sets a sampling parameter both directly and in extra_body, or sets one while the
+                request uses API version 2026-10-21 or later.
+        """ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.anthropic:[1245:1296]
+==strands.models.gemini:[694:734]
+            logger.debug(
+                "model_id=<%s>, total_tokens=<%d> | native token count",
+                self.config["model_id"],
+                total_tokens,
+            )
+            return total_tokens
+        except Exception as e:
+            logger.debug(
+                "model_id=<%s>, error=<%s> | native token counting failed, falling back to estimation",
+                self.config["model_id"],
+                e,
+            )
+            return await super().count_tokens(messages, tool_specs, system_prompt, system_prompt_content)
+
+    async def stream(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        *,
+        tool_choice: ToolChoice | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Stream conversation with the Gemini model.
+
+        Args:
+            messages: List of message objects to be processed by the model.
+            tool_specs: List of tool specifications to make available to the model.
+            system_prompt: System prompt to provide context to the model.
+            tool_choice: Selection strategy for tool invocation. Applied only when tool specs are provided,
+                since there is nothing to choose from without them, and only when params sets no tool config of
+                its own - an explicit tool config takes precedence.
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Yields:
+            Formatted message chunks from the model.
+
+        Raises:
+            ModelThrottledException: If the request is throttled by Gemini.
+        """ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[148:173]
+==strands.models.openai:[250:277]
+                    "url": f"data:{mime_type};base64,{image_data}",
+                },
+                "type": "image_url",
+            }
+
+        if "text" in content:
+            return {"text": content["text"], "type": "text"}
+
+        raise TypeError(f"content_type=<{next(iter(content))}> | unsupported type")
+
+    def _format_request_message_tool_call(self, tool_use: ToolUse) -> dict[str, Any]:
+        """Format a Llama API tool call.
+
+        Args:
+            tool_use: Tool use requested by the model.
+
+        Returns:
+            Llama API formatted tool call.
+        """
+        return {
+            "function": {
+                "arguments": json.dumps(tool_use["input"], ensure_ascii=False),
+                "name": tool_use["name"],
+            },
+            "id": tool_use["toolUseId"], (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[362:406]
+==strands.models.writer:[390:434]
+                        "metrics": {
+                            "latencyMs": 0,  # All palmyra models don't provide 'latency' metadata
+                        },
+                    },
+                }
+
+            case _:
+                raise RuntimeError(f"chunk_type=<{event['chunk_type']} | unknown type")
+
+    @override
+    async def stream(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        *,
+        tool_choice: ToolChoice | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Stream conversation with the Writer model.
+
+        Args:
+            messages: List of message objects to be processed by the model.
+            tool_specs: List of tool specifications to make available to the model.
+            system_prompt: System prompt to provide context to the model.
+            tool_choice: Selection strategy for tool invocation. **Note: This parameter is accepted for
+                interface consistency but is currently ignored for this model provider.**
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Yields:
+            Formatted message chunks from the model.
+
+        Raises:
+            ContextWindowOverflowException: If the input exceeds the model's context window.
+            ModelThrottledException: When the model service is throttling requests from the client.
+        """
+        warn_on_tool_choice_not_supported(tool_choice)
+
+        logger.debug("formatting request")
+        request = self.format_request(messages, tool_specs, system_prompt)
+        logger.debug("request=<%s>", request)
+
+        logger.debug("invoking model")
+        try: (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[273:285]
+==strands.models.llamacpp:[433:447]
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_spec["name"],
+                        "description": tool_spec["description"],
+                        "parameters": tool_spec["inputSchema"]["json"],
+                    },
+                }
+                for tool_spec in tool_specs or []
+            ],
+        } (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[272:284]
+==strands.models.ollama:[240:252]
+            "stream": True,
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_spec["name"],
+                        "description": tool_spec["description"],
+                        "parameters": tool_spec["inputSchema"]["json"],
+                    },
+                }
+                for tool_spec in tool_specs or []
+            ], (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[312:326]
+==strands.models.writer:[347:361]
+                if event["data_type"] == "text":
+                    return {"contentBlockStart": {"start": {}}}
+
+                return {
+                    "contentBlockStart": {
+                        "start": {
+                            "toolUse": {
+                                "name": event["data"].function.name,
+                                "toolUseId": event["data"].id,
+                            }
+                        }
+                    }
+                }
+ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[300:334]
+==strands.models.openai:[253:291]
+            }
+
+        if "text" in content:
+            return {"text": content["text"], "type": "text"}
+
+        raise TypeError(f"content_type=<{next(iter(content))}> | unsupported type")
+
+    def _format_tool_call(self, tool_use: dict[str, Any]) -> dict[str, Any]:
+        """Format a tool call for llama.cpp.
+
+        Args:
+            tool_use: Tool use requested by the model.
+
+        Returns:
+            llama.cpp compatible tool call.
+        """
+        return {
+            "function": {
+                "arguments": json.dumps(tool_use["input"], ensure_ascii=False),
+                "name": tool_use["name"],
+            },
+            "id": tool_use["toolUseId"],
+            "type": "function",
+        }
+
+    def _format_tool_message(self, tool_result: dict[str, Any]) -> dict[str, Any]:
+        """Format a tool message for llama.cpp.
+
+        Args:
+            tool_result: Tool result collected from a tool execution.
+
+        Returns:
+            llama.cpp compatible tool message.
+        """ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.mistral:[354:367]
+==strands.models.writer:[316:330]
+        if tool_specs:
+            request["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_spec["name"],
+                        "description": tool_spec["description"],
+                        "parameters": tool_spec["inputSchema"]["json"],
+                    },
+                }
+                for tool_spec in tool_specs
+            ]
+
+        # Writer applies no CacheConfig fields; warn that any set field is ignored. (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.openai:[654:668]
+==strands.models.writer:[368:382]
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}}
+                    case "content_filter":
+                        return {"messageStop": {"stopReason": "content_filtered"}}
+                    case _:
+                        return {"messageStop": {"stopReason": "end_turn"}}
+
+            case "metadata": (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[332:345]
+==strands.models.llamacpp:[545:558]
+            case "content_stop":
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}}
+                    case _:
+                        return {"messageStop": {"stopReason": "end_turn"}}
+
+            case "metadata": (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[273:284]
+==strands.models.openai:[579:590]
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_spec["name"],
+                        "description": tool_spec["description"],
+                        "parameters": tool_spec["inputSchema"]["json"],
+                    },
+                }
+                for tool_spec in tool_specs or []
+            ], (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[433:444]
+==strands.models.ollama:[241:252]
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool_spec["name"],
+                        "description": tool_spec["description"],
+                        "parameters": tool_spec["inputSchema"]["json"],
+                    },
+                }
+                for tool_spec in tool_specs or []
+            ], (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.gemini:[634:668]
+==strands.models.openai:[686:700]
+                return {
+                    "metadata": {
+                        "usage": usage_data,
+                        "metrics": {
+                            "latencyMs": 0,  # TODO
+                        },
+                    },
+                }
+
+            case _:  # pragma: no cover
+                raise RuntimeError(f"chunk_type=<{event['chunk_type']} | unknown type")
+
+    @override
+    async def count_tokens(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        system_prompt_content: list[SystemContentBlock] | None = None,
+    ) -> int:
+        """Count tokens using Gemini's native count_tokens API.
+
+        Uses the Gemini count_tokens API for message contents. The Gemini API does not support
+        counting system_instruction or tools, so those are estimated via the base class heuristic.
+
+        Args:
+            messages: List of message objects to count tokens for.
+            tool_specs: List of tool specifications to include in the count.
+            system_prompt: Plain string system prompt.
+            system_prompt_content: Structured system prompt content blocks.
+
+        Returns:
+            Total input token count.
+        """ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[151:173]
+==strands.models.llamacpp:[300:322]
+            }
+
+        if "text" in content:
+            return {"text": content["text"], "type": "text"}
+
+        raise TypeError(f"content_type=<{next(iter(content))}> | unsupported type")
+
+    def _format_request_message_tool_call(self, tool_use: ToolUse) -> dict[str, Any]:
+        """Format a Llama API tool call.
+
+        Args:
+            tool_use: Tool use requested by the model.
+
+        Returns:
+            Llama API formatted tool call.
+        """
+        return {
+            "function": {
+                "arguments": json.dumps(tool_use["input"], ensure_ascii=False),
+                "name": tool_use["name"],
+            },
+            "id": tool_use["toolUseId"], (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[364:405]
+==strands.models.ollama:[322:362]
+                        },
+                    },
+                }
+
+            case _:
+                raise RuntimeError(f"chunk_type=<{event['chunk_type']} | unknown type")
+
+    @override
+    async def stream(
+        self,
+        messages: Messages,
+        tool_specs: list[ToolSpec] | None = None,
+        system_prompt: str | None = None,
+        *,
+        tool_choice: ToolChoice | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Stream conversation with the Ollama model.
+
+        Args:
+            messages: List of message objects to be processed by the model.
+            tool_specs: List of tool specifications to make available to the model.
+            system_prompt: System prompt to provide context to the model.
+            tool_choice: Selection strategy for tool invocation. **Note: This parameter is accepted for
+                interface consistency but is currently ignored for this model provider.**
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Yields:
+            Formatted message chunks from the model.
+
+        Raises:
+            ContextWindowOverflowException: If the input exceeds the model's context window.
+        """
+        warn_on_tool_choice_not_supported(tool_choice)
+
+        logger.debug("formatting request")
+        request = self.format_request(messages, tool_specs, system_prompt)
+        logger.debug("request=<%s>", request)
+
+        logger.debug("invoking model") (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[227:238]
+==strands.models.writer:[266:278]
+            formatted_tool_calls = [
+                self._format_request_message_tool_call(content["toolUse"])
+                for content in contents
+                if "toolUse" in content
+            ]
+            formatted_tool_messages = [
+                self._format_request_tool_message(content["toolResult"])
+                for content in contents
+                if "toolResult" in content
+            ]
+ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models._model_proxy:[291:300]
+==strands.models.gemini:[37:46]
+    "flv": "video/x-flv",
+    "mkv": "video/x-matroska",
+    "mov": "video/quicktime",
+    "mpeg": "video/mpeg",
+    "mpg": "video/mpeg",
+    "mp4": "video/mp4",
+    "three_gp": "video/3gpp",
+    "webm": "video/webm",
+    "wmv": "video/x-ms-wmv", (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.anthropic:[1613:1623]
+==strands.models.bedrock:[2246:2256]
+        tool_spec = convert_pydantic_to_tool_spec(output_model)
+
+        response = self.stream(
+            messages=prompt,
+            tool_specs=[tool_spec],
+            system_prompt=system_prompt,
+            tool_choice=cast(ToolChoice, {"any": {}}),
+            structured_output_model=output_model,
+            **kwargs,
+        ) (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.litellm:[170:198]
+==strands.models.sagemaker:[704:734]
+        if "video" in content:
+            return {
+                "type": "video_url",
+                "video_url": {
+                    "detail": "auto",
+                    "url": content["video"]["source"]["bytes"],
+                },
+            }
+
+        return super().format_request_message_content(content)
+
+    @override
+    async def structured_output(
+        self, output_model: type[T], prompt: Messages, system_prompt: str | None = None, **kwargs: Any
+    ) -> AsyncGenerator[dict[str, T | Any], None]:
+        """Get structured output from the model.
+
+        Args:
+            output_model: The output model to use for the agent.
+            prompt: The prompt messages to use for the agent.
+            system_prompt: System prompt to provide context to the model.
+            **kwargs: Additional keyword arguments for future extensibility.
+
+        Yields:
+            Model events with the last being the structured output.
+
+        Raises:
+            ModelThrottledException: If the model container responds with HTTP 429.
+        """
+        # Format the request for structured output (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[142:153]
+==strands.models.writer:[130:141]
+            if "image" in content:
+                mime_type = mimetypes.types_map.get(f".{content['image']['format']}", "application/octet-stream")
+                image_data = base64.b64encode(content["image"]["source"]["bytes"]).decode("utf-8")
+
+                return {
+                    "image_url": {
+                        "url": f"data:{mime_type};base64,{image_data}",
+                    },
+                    "type": "image_url",
+                }
+ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamacpp:[543:554]
+==strands.models.openai_responses:[1270:1281]
+                return {"contentBlockDelta": {"delta": {"text": event["data"]}}}
+
+            case "content_stop":
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}} (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[332:341]
+==strands.models.openai:[653:662]
+            case "content_stop":
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}} (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[51:60]
+==strands.models.writer:[39:48]
+    OVERFLOW_MESSAGES = {
+        "this model's maximum context length is",
+        "exceed context limit",
+        "model's maximum context limit",
+        "is longer than the model's context length",
+        "prompt is too long",
+        "too many tokens",
+    }
+ (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[196:218]
+==strands.models.writer:[231:253]
+        }
+
+    def _format_request_messages(self, messages: Messages, system_prompt: str | None = None) -> list[dict[str, Any]]:
+        """Format a Writer compatible messages array.
+
+        Args:
+            messages: List of message objects to be processed by the model.
+            system_prompt: System prompt to provide context to the model.
+
+        Returns:
+            Writer compatible messages array.
+        """
+        formatted_messages: list[dict[str, Any]]
+        formatted_messages = [{"role": "system", "content": system_prompt}] if system_prompt else []
+        skipped: Counter[str] = Counter()
+
+        for message in messages:
+            contents = message["content"]
+
+            # Filter out location sources
+            filtered_contents = []
+            for content in contents: (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.openai:[405:414]
+==strands.models.openai_responses:[788:797]
+        if not tool_choice:
+            return {}
+
+        match tool_choice:
+            case {"auto": _}:
+                return {"tool_choice": "auto"}
+            case {"any": _}:
+                return {"tool_choice": "required"}
+            case {"tool": {"name": tool_name}}: (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[212:221]
+==strands.models.llamacpp:[362:371]
+        for message in messages:
+            contents = message["content"]
+
+            # Filter out location sources and unsupported block types
+            filtered_contents = []
+            for content in contents:
+                if any(block_type in content for block_type in ["toolResult", "toolUse"]):
+                    continue
+                if _has_location_source(content): (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.llamaapi:[333:341]
+==strands.models.writer:[368:376]
+                return {"contentBlockStop": {}}
+
+            case "message_stop":
+                match event["data"]:
+                    case "tool_calls":
+                        return {"messageStop": {"stopReason": "tool_use"}}
+                    case "length":
+                        return {"messageStop": {"stopReason": "max_tokens"}} (duplicate-code)
+/home/user/src2/strands-agents_harness-sdk/strands-py/src/strands/types/traces.py:1:0: R0801: Similar lines in 2 files
+==strands.models.mistral:[418:427]
+==strands.models.ollama:[304:313]
+                    reason = "tool_use"
+                elif event["data"] == "length":
+                    reason = "max_tokens"
+                else:
+                    reason = "end_turn"
+
+                return {"messageStop": {"stopReason": reason}}
+
+            case "metadata": (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.95/10
+

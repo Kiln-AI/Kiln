@@ -1,25 +1,25 @@
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_langchain
-langchain_core: pkgs=65 size=215MB cold=1986ms warm=568ms mods=806
-langchain_4providers: pkgs=65 size=223MB cold=9105ms warm=2280ms mods=4985
-langchain_init_chat_model: pkgs=65 size=251MB cold=519ms warm=539ms mods=809
+langchain_core: pkgs=65 size=215MB cold=1236ms warm=511ms mods=806
+langchain_4providers: pkgs=65 size=223MB cold=4303ms warm=2330ms mods=4985
+langchain_init_chat_model: pkgs=65 size=251MB cold=592ms warm=553ms mods=809
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_llamaindex
-llamaindex_core: pkgs=90 size=275MB cold=5120ms warm=1100ms mods=1309
-llamaindex_4providers: pkgs=90 size=294MB cold=5394ms warm=3207ms mods=5345
+llamaindex_core: pkgs=90 size=275MB cold=2653ms warm=1052ms mods=1309
+llamaindex_4providers: pkgs=90 size=294MB cold=4751ms warm=2926ms mods=5345
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_strands
-strands_bedrock: pkgs=62 size=126MB cold=1547ms warm=483ms mods=946
-strands_4providers: pkgs=62 size=136MB cold=3650ms warm=2345ms mods=4868
+strands_bedrock: pkgs=62 size=126MB cold=1300ms warm=479ms mods=946
+strands_4providers: pkgs=62 size=136MB cold=3224ms warm=1951ms mods=4868
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_instructor
-instructor_base: pkgs=62 size=131MB cold=26ms warm=18ms mods=49
-instructor_4sdks: pkgs=62 size=131MB cold=4237ms warm=1995ms mods=3892
+instructor_base: pkgs=62 size=131MB cold=23ms warm=18ms mods=49
+instructor_from_provider_4: pkgs=62 size=131MB cold=4063ms warm=1838ms mods=4022
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_ai
-ai_base: pkgs=19 size=50MB cold=612ms warm=300ms mods=435
-ai_2providers: pkgs=19 size=54MB cold=360ms warm=349ms mods=435
+ai_base: pkgs=19 size=50MB cold=621ms warm=341ms mods=435
+ai_2providers: pkgs=19 size=54MB cold=2371ms warm=1311ms mods=3388
 warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 Using Python 3.13.14 environment at: .venvs/X_aisuite
-aisuite_base: pkgs=37 size=88MB cold=382ms warm=195ms mods=326
-aisuite_4providers: pkgs=37 size=90MB cold=1680ms warm=869ms mods=2327
+aisuite_base: pkgs=37 size=88MB cold=440ms warm=168ms mods=326
+aisuite_4providers: pkgs=37 size=90MB cold=1767ms warm=813ms mods=2327

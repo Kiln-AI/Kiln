@@ -1,0 +1,11 @@
+{
+ "pythonVersion": "3.13",
+ "typeCheckingMode": "strict",
+ "reportMissingImports": false,
+ "reportMissingModuleSource": false,
+ "reportMissingTypeStubs": false,
+ "enableTypeIgnoreComments": true,
+ "extraPaths": [
+  "/home/user/src2/vercel-labs_ai-python/src"
+ ]
+}

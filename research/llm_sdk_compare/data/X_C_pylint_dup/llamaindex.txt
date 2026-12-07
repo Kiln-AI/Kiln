@@ -1,0 +1,342 @@
+************* Module openai.utils
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[104:140]
+==openai.responses:[110:146]
+        max_retries = getattr(self, "max_retries", 0)
+        if max_retries <= 0:
+            return f(self, *args, **kwargs)
+
+        retry = create_retry_decorator(
+            max_retries=max_retries,
+            random_exponential=True,
+            stop_after_delay_seconds=60,
+            min_seconds=1,
+            max_seconds=20,
+        )
+        return retry(f)(self, *args, **kwargs)
+
+    return wrapper
+
+
+@runtime_checkable
+class Tokenizer(Protocol):
+    """Tokenizers support an encode function that returns a list of ints."""
+
+    def encode(self, text: str) -> List[int]:  # fmt: skip
+        ...
+
+
+def force_single_tool_call(response: ChatResponse) -> None:
+    tool_calls = [
+        block for block in response.message.blocks if isinstance(block, ToolCallBlock)
+    ]
+    if len(tool_calls) > 1:
+        response.message.blocks = [
+            block
+            for block in response.message.blocks
+            if not isinstance(block, ToolCallBlock)
+        ] + [tool_calls[0]]
+
+ (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.base:[1023:1061]
+==bedrock_converse.base:[1083:1123]
+            **kwargs,
+        }
+
+    def _validate_chat_with_tools_response(
+        self,
+        response: ChatResponse,
+        tools: List["BaseTool"],
+        allow_parallel_tool_calls: bool = False,
+        **kwargs: Any,
+    ) -> ChatResponse:
+        """Validate the response from chat_with_tools."""
+        if not allow_parallel_tool_calls:
+            force_single_tool_call(response)
+
+        return response
+
+    def get_tool_calls_from_response(
+        self,
+        response: "ChatResponse",
+        error_on_no_tool_call: bool = True,
+        **kwargs: Any,
+    ) -> List[ToolSelection]:
+        """Predict and call the tool."""
+        tool_calls = [
+            block
+            for block in response.message.blocks
+            if isinstance(block, ToolCallBlock)
+        ]
+
+        if len(tool_calls) < 1:
+            if error_on_no_tool_call:
+                raise ValueError(
+                    f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                )
+            else:
+                return []
+
+        tool_selections = []
+        for tool_call in tool_calls:
+            # handle empty inputs (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==core.llms.mock:[509:533]
+==openai.base:[1052:1072]
+            tool_selections = []
+            for tool_call in tool_calls:
+                # this should handle both complete and partial jsons
+                try:
+                    if isinstance(tool_call.tool_kwargs, str):
+                        argument_dict = parse_partial_json(tool_call.tool_kwargs)
+                    else:
+                        argument_dict = tool_call.tool_kwargs
+                except (ValueError, TypeError, JSONDecodeError):
+                    argument_dict = {}
+
+                tool_selections.append(
+                    ToolSelection(
+                        tool_id=tool_call.tool_call_id or "",
+                        tool_name=tool_call.tool_name,
+                        tool_kwargs=argument_dict,
+                    )
+                )
+
+            return tool_selections (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.base:[1045:1061]
+==google_genai.base:[609:625]
+        tool_calls = [
+            block
+            for block in response.message.blocks
+            if isinstance(block, ToolCallBlock)
+        ]
+
+        if len(tool_calls) < 1:
+            if error_on_no_tool_call:
+                raise ValueError(
+                    f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                )
+            else:
+                return []
+
+        tool_selections = []
+        for tool_call in tool_calls: (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.base:[1046:1061]
+==openai.responses:[927:943]
+            block
+            for block in response.message.blocks
+            if isinstance(block, ToolCallBlock)
+        ]
+
+        if len(tool_calls) < 1:
+            if error_on_no_tool_call:
+                raise ValueError(
+                    f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                )
+            else:
+                return []
+
+        tool_selections = []
+        for tool_call in tool_calls:
+            # this should handle both complete and partial jsons (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[207:218]
+==openai.responses:[246:257]
+    )
+    max_retries: int = Field(
+        default=3,
+        description="The maximum number of API retries.",
+        ge=0,
+    )
+    timeout: float = Field(
+        default=60.0,
+        description="The timeout, in seconds, for API requests.",
+        ge=0,
+    ) (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[1044:1056]
+==openai.responses:[932:944]
+            if len(tool_calls) < 1:
+                if error_on_no_tool_call:
+                    raise ValueError(
+                        f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                    )
+                else:
+                    return []
+
+            tool_selections = []
+            for tool_call in tool_calls:
+                # this should handle both complete and partial jsons
+                try: (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==core.llms.mock:[518:533]
+==openai.responses:[946:961]
+                argument_dict = {}
+            tool_selections.append(
+                ToolSelection(
+                    tool_id=tool_call.tool_call_id or "",
+                    tool_name=tool_call.tool_name,
+                    tool_kwargs=argument_dict,
+                )
+            )
+        return tool_selections
+
+
+def _tool_calling_response_generator(
+    messages: Sequence[ChatMessage], **kwargs: Any
+) -> ChatMessage:
+    """Response generator that calls all provided tools with their default arguments.""" (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.base:[1051:1061]
+==openai.base:[1044:1055]
+        if len(tool_calls) < 1:
+            if error_on_no_tool_call:
+                raise ValueError(
+                    f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                )
+            else:
+                return []
+
+        tool_selections = []
+        for tool_call in tool_calls: (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.utils:[198:210]
+==bedrock_converse.utils:[361:372]
+    for message in messages:
+        if (
+            postprocessed_messages
+            and postprocessed_messages[-1]["role"] == message["role"]
+        ):
+            postprocessed_messages[-1]["content"] += message["content"]
+        else:
+            postprocessed_messages.append(message)
+    return postprocessed_messages
+
+ (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.utils:[593:606]
+==bedrock_converse.utils:[707:719]
+    tool_calls = [
+        block for block in response.message.blocks if isinstance(block, ToolCallBlock)
+    ]
+    if len(tool_calls) > 1:
+        response.message.blocks = [
+            block
+            for block in response.message.blocks
+            if not isinstance(block, ToolCallBlock)
+        ] + [tool_calls[0]]
+
+
+def _create_retry_decorator(client: Any, max_retries: int) -> Callable[[Any], Any]: (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==bedrock_converse.base:[1112:1123]
+==openai.base:[1075:1085]
+        if len(tool_calls) < 1:
+            if error_on_no_tool_call:
+                raise ValueError(
+                    f"Expected at least one tool call, but got {len(tool_calls)} tool calls."
+                )
+            else:
+                return []
+
+        tool_selections = []
+        for tool_call in tool_calls:
+            # handle empty inputs (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==google_genai.base:[120:135]
+==openai.base:[104:120]
+        max_retries = getattr(self, "max_retries", 0)
+        if max_retries <= 0:
+            return f(self, *args, **kwargs)
+
+        retry = create_retry_decorator(
+            max_retries=max_retries,
+            random_exponential=True,
+            stop_after_delay_seconds=60,
+            min_seconds=1,
+            max_seconds=20,
+        )
+        return retry(f)(self, *args, **kwargs)
+
+    return wrapper
+
+ (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[181:190]
+==openai.responses:[188:197]
+    model: str = Field(
+        default=DEFAULT_OPENAI_MODEL, description="The OpenAI model to use."
+    )
+    temperature: float = Field(
+        default=DEFAULT_TEMPERATURE,
+        description="The temperature to use during generation.",
+        ge=0.0,
+        le=2.0,
+    ) (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==anthropic.base:[1034:1051]
+==openai.base:[1027:1043]
+        if not allow_parallel_tool_calls:
+            force_single_tool_call(response)
+        return response
+
+    def get_tool_calls_from_response(
+        self,
+        response: "ChatResponse",
+        error_on_no_tool_call: bool = True,
+        **kwargs: Any,
+    ) -> List[ToolSelection]:
+        """Predict and call the tool."""
+        tool_calls = [
+            block
+            for block in response.message.blocks
+            if isinstance(block, ToolCallBlock)
+        ]
+ (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[297:309]
+==openai.responses:[308:320]
+        additional_kwargs = additional_kwargs or {}
+
+        api_key, api_base, api_version = resolve_openai_credentials(
+            api_key=api_key,
+            api_base=api_base,
+            api_version=api_version,
+        )
+
+        # TODO: Temp forced to 1.0 for o1
+        if model in O1_MODELS:
+            temperature = 1.0
+ (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==openai.base:[447:457]
+==openai.responses:[397:407]
+        return {
+            "api_key": self.api_key,
+            "base_url": self.api_base,
+            "max_retries": self.max_retries,
+            "timeout": self.timeout,
+            "default_headers": self.default_headers,
+            "http_client": self._async_http_client if is_async else self._http_client,
+        }
+
+    def _get_model_kwargs(self, **kwargs: Any) -> Dict[str, Any]: (duplicate-code)
+/home/user/src2/run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py:1:0: R0801: Similar lines in 2 files
+==google_genai.base:[584:593]
+==openai.responses:[902:911]
+        if isinstance(user_msg, str):
+            user_msg = ChatMessage(role=MessageRole.USER, content=user_msg)
+
+        messages = chat_history or []
+        if user_msg:
+            messages.append(user_msg)
+
+        return {
+            "messages": messages, (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.96/10
+

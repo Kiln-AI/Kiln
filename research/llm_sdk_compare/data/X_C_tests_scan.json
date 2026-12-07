@@ -1,0 +1,118 @@
+{
+ "langchain": {
+  "test_files": 409,
+  "test_functions": 6837,
+  "test_nonblank_lines": 166696,
+  "cassette_files": 143,
+  "per_dir": {
+   "langchain-ai_langchain/libs/core/tests": {
+    "test_functions": 2119,
+    "cassettes": 0
+   },
+   "langchain-ai_langchain/libs/partners/openai/tests": {
+    "test_functions": 786,
+    "cassettes": 102
+   },
+   "langchain-ai_langchain/libs/partners/anthropic/tests": {
+    "test_functions": 510,
+    "cassettes": 24
+   },
+   "langchain-ai_langchain-google/libs/genai/tests": {
+    "test_functions": 575,
+    "cassettes": 0
+   },
+   "langchain-ai_langchain-aws/libs/aws/tests": {
+    "test_functions": 1427,
+    "cassettes": 11
+   },
+   "langchain-ai_langchain/libs/langchain_v1/tests": {
+    "test_functions": 1146,
+    "cassettes": 6
+   },
+   "langchain-ai_langchain/libs/standard-tests": {
+    "test_functions": 274,
+    "cassettes": 0
+   }
+  }
+ },
+ "llamaindex": {
+  "test_files": 208,
+  "test_functions": 1669,
+  "test_nonblank_lines": 38209,
+  "cassette_files": 0,
+  "per_dir": {
+   "run-llama_llama_index/llama-index-core/tests": {
+    "test_functions": 1280,
+    "cassettes": 0
+   },
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/tests": {
+    "test_functions": 127,
+    "cassettes": 0
+   },
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/tests": {
+    "test_functions": 65,
+    "cassettes": 0
+   },
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/tests": {
+    "test_functions": 87,
+    "cassettes": 0
+   },
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/tests": {
+    "test_functions": 110,
+    "cassettes": 0
+   }
+  }
+ },
+ "strands": {
+  "test_files": 346,
+  "test_functions": 8439,
+  "test_nonblank_lines": 135270,
+  "cassette_files": 0,
+  "per_dir": {
+   "strands-agents_harness-sdk/strands-py/tests": {
+    "test_functions": 8006,
+    "cassettes": 0
+   },
+   "strands-agents_harness-sdk/strands-py/tests_integ": {
+    "test_functions": 433,
+    "cassettes": 0
+   }
+  }
+ },
+ "instructor": {
+  "test_files": 269,
+  "test_functions": 2335,
+  "test_nonblank_lines": 52559,
+  "cassette_files": 0,
+  "per_dir": {
+   "567-labs_instructor/tests": {
+    "test_functions": 2335,
+    "cassettes": 0
+   }
+  }
+ },
+ "ai": {
+  "test_files": 72,
+  "test_functions": 1120,
+  "test_nonblank_lines": 24693,
+  "cassette_files": 0,
+  "per_dir": {
+   "vercel-labs_ai-python/tests": {
+    "test_functions": 1120,
+    "cassettes": 0
+   }
+  }
+ },
+ "aisuite": {
+  "test_files": 68,
+  "test_functions": 506,
+  "test_nonblank_lines": 11399,
+  "cassette_files": 0,
+  "per_dir": {
+   "andrewyng_aisuite/tests": {
+    "test_functions": 506,
+    "cassettes": 0
+   }
+  }
+ }
+}

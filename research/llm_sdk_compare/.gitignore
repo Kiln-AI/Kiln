@@ -1,3 +1,5 @@
 .venvs/
 __pycache__/
 data/C_pyright/
+data/X_C_pyright/*.json
+!data/X_C_pyright/*.config.json

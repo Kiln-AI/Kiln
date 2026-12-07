@@ -1,0 +1,65 @@
+{
+ "langchain": {
+  "similar_blocks": 42,
+  "dup_lines": 1879,
+  "nonblank_lines": 38109,
+  "dup_pct_cross_file": 4.9,
+  "distinct_modules_reported": 27
+ },
+ "llamaindex": {
+  "similar_blocks": 18,
+  "dup_lines": 441,
+  "nonblank_lines": 12198,
+  "dup_pct_cross_file": 3.6,
+  "distinct_modules_reported": 8
+ },
+ "strands": {
+  "similar_blocks": 36,
+  "dup_lines": 1084,
+  "nonblank_lines": 15432,
+  "dup_pct_cross_file": 7.0,
+  "distinct_modules_reported": 13
+ },
+ "instructor": {
+  "similar_blocks": 23,
+  "dup_lines": 789,
+  "nonblank_lines": 21002,
+  "dup_pct_cross_file": 3.8,
+  "distinct_modules_reported": 15
+ },
+ "ai": {
+  "similar_blocks": 27,
+  "dup_lines": 1599,
+  "nonblank_lines": 12378,
+  "dup_pct_cross_file": 12.9,
+  "distinct_modules_reported": 11
+ },
+ "aisuite": {
+  "similar_blocks": 10,
+  "dup_lines": 395,
+  "nonblank_lines": 5192,
+  "dup_pct_cross_file": 7.6,
+  "distinct_modules_reported": 17
+ },
+ "ref_litellm_4providers": {
+  "similar_blocks": 167,
+  "dup_lines": 3763,
+  "nonblank_lines": 133852,
+  "dup_pct_cross_file": 2.8,
+  "distinct_modules_reported": 67
+ },
+ "ref_any-llm": {
+  "similar_blocks": 35,
+  "dup_lines": 968,
+  "nonblank_lines": 28190,
+  "dup_pct_cross_file": 3.4,
+  "distinct_modules_reported": 35
+ },
+ "ref_pydantic-ai_models": {
+  "similar_blocks": 29,
+  "dup_lines": 721,
+  "nonblank_lines": 66128,
+  "dup_pct_cross_file": 1.1,
+  "distinct_modules_reported": 25
+ }
+}

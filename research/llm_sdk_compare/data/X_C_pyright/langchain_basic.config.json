@@ -1,0 +1,16 @@
+{
+ "pythonVersion": "3.13",
+ "typeCheckingMode": "basic",
+ "reportMissingImports": false,
+ "reportMissingModuleSource": false,
+ "reportMissingTypeStubs": false,
+ "enableTypeIgnoreComments": true,
+ "extraPaths": [
+  "/home/user/src2/langchain-ai_langchain/libs/core",
+  "/home/user/src2/langchain-ai_langchain/libs/partners/openai",
+  "/home/user/src2/langchain-ai_langchain/libs/partners/anthropic",
+  "/home/user/src2/langchain-ai_langchain-google/libs/genai",
+  "/home/user/src2/langchain-ai_langchain-aws/libs/aws",
+  "/home/user/src2/langchain-ai_langchain/libs/langchain_v1"
+ ]
+}

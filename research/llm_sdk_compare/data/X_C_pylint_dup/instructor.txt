@@ -1,0 +1,518 @@
+************* Module instructor.v2.validation.llm_validators
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[334:375]
+==instructor.v2.providers.openai.handlers:[198:234]
+    if not tool_calls:
+        # Model replied without calling the tool (e.g. OpenAI-compatible
+        # providers that don't honor forced tool_choice). Fall back to a plain
+        # user correction instead of iterating None, mirroring the streaming
+        # branch and the GenAI reask handler.
+        reask_msgs.append(
+            {
+                "role": "user",
+                "content": (
+                    f"Validation Error found:\n{exception}\n"
+                    "Recall the function correctly, fix the errors"
+                ),
+            }
+        )
+    for tool_call in tool_calls:
+        reask_msgs.append(
+            {
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "name": tool_call.function.name,
+                "content": (
+                    f"Validation Error found:\n{exception}\n"
+                    "Recall the function correctly, fix the errors"
+                ),
+            }
+        )
+    kwargs["messages"].extend(reask_msgs)
+    return kwargs
+
+
+def reask_responses_tools(
+    kwargs: dict[str, Any],
+    response: Any,
+    exception: Exception,
+):
+    """Handle reask for OpenAI responses tools mode when validation fails.""" (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[193:215]
+==instructor.v2.providers.vertexai.handlers:[302:324]
+        parse_kwargs: dict[str, Any] = {}
+        if validation_context is not None:
+            parse_kwargs["context"] = validation_context
+        if strict is not None:
+            parse_kwargs["strict"] = strict
+
+        streaming_model = cast(Any, response_model)
+        task_parser = None
+        if (
+            self.mode == Mode.TOOLS
+            and inspect.isclass(response_model)
+            and issubclass(response_model, IterableBase)
+        ):
+            task_parser = streaming_model.tasks_from_task_list_chunks
+
+        if inspect.isasyncgen(response) or isinstance(response, AsyncIterator):
+            if task_parser is not None:
+                parse_kwargs["task_parser"] = (
+                    streaming_model.tasks_from_task_list_chunks_async
+                )
+            return streaming_model.from_streaming_response_async(
+                response, (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[532:584]
+==instructor.v2.providers.openai.handlers:[1038:1090]
+    mode = Mode.MD_JSON
+
+    def prepare_request(
+        self,
+        response_model: type[BaseModel] | None,
+        kwargs: dict[str, Any],
+    ) -> tuple[type[BaseModel] | None, dict[str, Any]]:
+        """Prepare request with JSON schema instruction in messages."""
+        self._register_streaming_from_kwargs(response_model, kwargs)
+
+        if response_model is None:
+            return None, kwargs
+
+        new_kwargs = kwargs.copy()
+        schema = response_model.model_json_schema()
+
+        message = dedent(
+            f"""
+            As a genius expert, your task is to understand the content and provide
+            the parsed objects in json that match the following json_schema:\n
+
+            {json.dumps(schema, indent=2, ensure_ascii=False)}
+
+            Make sure to return an instance of the JSON, not the schema itself
+            """
+        )
+
+        # Add system message with schema
+        messages = copy_messages_for_mutation(new_kwargs.get("messages", []))
+        if messages and messages[0]["role"] == "system":
+            append_system_instruction(messages[0], message)
+        else:
+            messages.insert(0, {"role": "system", "content": message})
+
+        # Add user message requesting JSON in code block
+        messages.append(
+            {
+                "role": "user",
+                "content": "Return the correct JSON response within a ```json codeblock. not the JSON_SCHEMA",
+            },
+        )
+        new_kwargs["messages"] = merge_consecutive_messages(messages)
+
+        return response_model, new_kwargs
+
+    def handle_reask(
+        self,
+        kwargs: dict[str, Any],
+        response: ChatCompletion,
+        exception: Exception,
+    ) -> dict[str, Any]:
+        """Handle reask for MD_JSON mode.""" (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[276:305]
+==instructor.v2.providers.openai.handlers:[825:856]
+    mode = Mode.TOOLS
+
+    def prepare_request(
+        self,
+        response_model: Any,
+        kwargs: dict[str, Any],
+    ) -> tuple[Any, dict[str, Any]]:
+        """Prepare request with tool definitions."""
+        new_kwargs = kwargs.copy()
+        new_kwargs["messages"] = list(kwargs.get("messages", []))
+
+        if response_model is None:
+            return None, new_kwargs
+
+        # Detect if this is a parallel tools request (Iterable[Union[...]])
+        # When streaming, treat Iterable[T] as streaming instead of parallel tools.
+        origin = get_origin(response_model)
+        is_parallel = origin is TypingIterable and not new_kwargs.get("stream")
+
+        # Prepare response model: wrap simple types in ModelAdapter
+        if not is_parallel:
+            from instructor.v2.core.response_model import prepare_response_model
+
+            response_model = prepare_response_model(response_model)
+
+        self._register_streaming_from_kwargs(response_model, new_kwargs)
+
+        if is_parallel:
+            # Handle parallel model
+            from instructor.v2.dsl.parallel import handle_parallel_model
+ (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.anthropic.handlers:[310:321]
+==instructor.v2.providers.gemini.handlers:[257:268]
+                **parse_kwargs,
+            )
+
+        generator = streaming_model.from_streaming_response(
+            response,
+            stream_extractor=(
+                lambda events: extract_json_from_stream(
+                    self.extract_streaming_json(events), single_model=True
+                )
+            )
+            if single_json (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.anthropic.parallel:[45:58]
+==instructor.v2.providers.vertexai.parallel:[43:56]
+                    model = model_for_tool_name(
+                        self.registry, name, mode=mode, raw_response=response
+                    )
+                    json_str = json.dumps(arguments)
+                    results.append(
+                        model.model_validate_json(
+                            json_str, context=validation_context, strict=strict
+                        )
+                    )
+        return (result for result in results)
+
+
+def VertexAIParallelModel(typehint: type[Iterable[T]]) -> VertexAIParallelBase[T]: (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.gemini.handlers:[319:329]
+==instructor.v2.providers.vertexai.handlers:[438:448]
+        if (
+            stream
+            and inspect.isclass(response_model)
+            and issubclass(response_model, (IterableBase, PartialBase))
+        ):
+            return self._parse_streaming(
+                response_model, response, validation_context, strict
+            )
+        if is_truncated_at_max_tokens(response):
+            raise IncompleteOutputException(last_completion=response) (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.auto_client:[355:366]
+==instructor.v2.providers.bedrock.client:[219:230]
+            **kwargs,
+        )
+        logger.info(
+            "Client initialized",
+            extra={**provider_info, "status": "success"},
+        )
+        return result
+    except ImportError:
+        from instructor.v2.core.errors import ConfigurationError
+
+        raise ConfigurationError( (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.dsl.iterable:[144:164]
+==instructor.v2.dsl.partial:[504:526]
+            yield from parser(json_chunks, **kwargs)
+        finally:
+            close = getattr(completion, "close", None)
+            if callable(close):
+                close()
+
+    @classmethod
+    async def from_streaming_response_async(
+        cls,
+        completion: AsyncGenerator[Any, None],
+        stream_extractor: Callable[
+            [AsyncGenerator[Any, None]], AsyncGenerator[str, None]
+        ],
+        chunk_parser: Callable[..., AsyncGenerator[T_Model, None]] | None = None,
+        **kwargs: Any,
+    ) -> AsyncGenerator[T_Model, None]:
+        if stream_extractor is None:
+            raise ValueError("stream_extractor is required for streaming responses")
+        from inspect import isawaitable
+
+        try:
+            json_chunks = stream_extractor(completion) (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.anthropic.handlers:[298:307]
+==instructor.v2.providers.gemini.handlers:[247:256]
+        if inspect.isasyncgen(response) or isinstance(response, AsyncIterator):
+            return streaming_model.from_streaming_response_async(
+                response,
+                stream_extractor=(
+                    lambda events: extract_json_from_stream_async(
+                        self.extract_streaming_json_async(events), single_model=True
+                    )
+                )
+                if single_json (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.anthropic.handlers:[276:294]
+==instructor.v2.providers.mistral.handlers:[181:200]
+        return convert_messages_v1(
+            messages, target_mode, autodetect_images=autodetect_images
+        )
+
+    def _parse_streaming_response(
+        self,
+        response_model: type[BaseModel],
+        response: Any,
+        validation_context: dict[str, Any] | None,
+        strict: bool | None,
+    ) -> Any:
+        """Parse a streaming response using DSL methods."""
+        parse_kwargs: dict[str, Any] = {}
+        if validation_context is not None:
+            parse_kwargs["context"] = validation_context
+        if strict is not None:
+            parse_kwargs["strict"] = strict
+
+        streaming_model = cast(Any, response_model) (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.cerebras.client:[114:130]
+==instructor.v2.providers.groq.client:[110:126]
+    )
+
+    if not isinstance(client, valid_client_types):
+        from instructor.v2.core.errors import ClientError
+
+        raise ClientError(
+            f"Client must be an instance of one of: {', '.join(t.__name__ for t in valid_client_types)}. "
+            f"Got: {type(client).__name__}"
+        )
+
+    # Get create function
+    create = client.chat.completions.create
+
+    # Patch using v2 registry, passing the model for injection
+    patched_create = patch_v2(
+        func=create, (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[633:645]
+==instructor.v2.providers.openai.handlers:[1114:1126]
+                raise IncompleteOutputException(last_completion=response)
+
+        text = self._extract_text_content(response)
+        json_str = extract_json_from_codeblock(text)
+        parsed = response_model.model_validate_json(
+            json_str,
+            context=validation_context,
+            strict=strict,
+        )
+        return self._finalize_parsed_result(response_model, response, parsed)
+
+ (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[532:551]
+==instructor.v2.providers.xai.handlers:[623:642]
+    mode = Mode.MD_JSON
+
+    def prepare_request(
+        self,
+        response_model: type[BaseModel] | None,
+        kwargs: dict[str, Any],
+    ) -> tuple[type[BaseModel] | None, dict[str, Any]]:
+        """Prepare request with JSON schema instruction in messages."""
+        self._register_streaming_from_kwargs(response_model, kwargs)
+
+        if response_model is None:
+            return None, kwargs
+
+        new_kwargs = kwargs.copy()
+        schema = response_model.model_json_schema()
+
+        message = dedent(
+            f"""
+            As a genius expert, your task is to understand the content and provide (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.openai.handlers:[1134:1154]
+==instructor.v2.providers.xai.handlers:[454:474]
+    mode = Mode.PARALLEL_TOOLS
+
+    def prepare_request(
+        self,
+        response_model: type[BaseModel] | None,
+        kwargs: dict[str, Any],
+    ) -> tuple[type[BaseModel] | None, dict[str, Any]]:
+        """Prepare request for parallel tool calling."""
+        if response_model is None:
+            return None, kwargs
+
+        new_kwargs = kwargs.copy()
+        new_kwargs["messages"] = list(kwargs.get("messages", []))
+        if new_kwargs.get("stream", False):
+            from instructor.v2.core.errors import ConfigurationError
+
+            raise ConfigurationError(
+                "stream=True is not supported when using PARALLEL_TOOLS mode"
+            )
+ (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.dsl.iterable:[165:173]
+==instructor.v2.dsl.partial:[527:535]
+            async for item in parser(json_chunks, **kwargs):
+                yield item
+        finally:
+            close = getattr(completion, "aclose", None) or getattr(
+                completion, "close", None
+            )
+            if callable(close):
+                result = close() (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.gemini.handlers:[227:244]
+==instructor.v2.providers.vertexai.handlers:[292:309]
+            except (AttributeError, IndexError):
+                continue
+
+    def _parse_streaming(
+        self,
+        response_model: type[BaseModel],
+        response: Any,
+        validation_context: dict[str, Any] | None,
+        strict: bool | None,
+    ) -> Any:
+        parse_kwargs: dict[str, Any] = {}
+        if validation_context is not None:
+            parse_kwargs["context"] = validation_context
+        if strict is not None:
+            parse_kwargs["strict"] = strict
+
+        streaming_model = cast(Any, response_model) (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[375:385]
+==instructor.v2.providers.openai.handlers:[794:803]
+        if self._should_parse_streaming(response_model, stream):
+            return self._parse_streaming_response(
+                response_model,
+                response,
+                validation_context,
+                strict,
+            )
+
+        if hasattr(response, "choices") and response.choices: (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[505:515]
+==instructor.v2.providers.openai.handlers:[889:899]
+        if self._should_parse_streaming(response_model, stream):
+            return self._parse_streaming_response(
+                response_model,
+                response,
+                validation_context,
+                strict,
+            )
+
+        # Check for incomplete output
+        if hasattr(response, "choices") and response.choices: (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[621:631]
+==instructor.v2.providers.openai.handlers:[1103:1113]
+        if self._should_parse_streaming(response_model, stream):
+            return self._parse_streaming_response(
+                response_model,
+                response,
+                validation_context,
+                strict,
+            )
+
+        # Check for incomplete output
+        if hasattr(response, "choices") and response.choices: (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[517:528]
+==instructor.v2.providers.openai.handlers:[804:815]
+                raise IncompleteOutputException(last_completion=response)
+
+        text = self._extract_text_content(response)
+        parsed = response_model.model_validate_json(
+            text,
+            context=validation_context,
+            strict=strict,
+        )
+        return self._finalize_parsed_result(response_model, response, parsed)
+
+ (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.mistral.handlers:[546:584]
+==instructor.v2.providers.openai.handlers:[991:1038]
+        schema = response_model.model_json_schema()
+
+        message = dedent(
+            f"""
+            As a genius expert, your task is to understand the content and provide
+            the parsed objects in json that match the following json_schema:\n
+
+            {json.dumps(schema, indent=2, ensure_ascii=False)}
+
+            Make sure to return an instance of the JSON, not the schema itself
+            """
+        )
+
+        # Add system message with schema
+        messages = copy_messages_for_mutation(new_kwargs.get("messages", []))
+        if messages and messages[0]["role"] == "system":
+            append_system_instruction(messages[0], message)
+        else:
+            messages.insert(0, {"role": "system", "content": message})
+
+        # Add user message requesting JSON in code block
+        messages.append(
+            {
+                "role": "user",
+                "content": "Return the correct JSON response within a ```json codeblock. not the JSON_SCHEMA",
+            },
+        )
+        new_kwargs["messages"] = merge_consecutive_messages(messages)
+
+        return response_model, new_kwargs
+
+    def handle_reask(
+        self,
+        kwargs: dict[str, Any],
+        response: Any,
+        exception: Exception,
+    ) -> dict[str, Any]:
+        """Handle reask for MD_JSON mode.""" (duplicate-code)
+/home/user/src2/567-labs_instructor/instructor/v2/validation/llm_validators.py:1:0: R0801: Similar lines in 2 files
+==instructor.v2.providers.openai.handlers:[1052:1090]
+==instructor.v2.providers.writer.handlers:[235:273]
+        schema = response_model.model_json_schema()
+
+        message = dedent(
+            f"""
+            As a genius expert, your task is to understand the content and provide
+            the parsed objects in json that match the following json_schema:\n
+
+            {json.dumps(schema, indent=2, ensure_ascii=False)}
+
+            Make sure to return an instance of the JSON, not the schema itself
+            """
+        )
+
+        # Add system message with schema
+        messages = copy_messages_for_mutation(new_kwargs.get("messages", []))
+        if messages and messages[0]["role"] == "system":
+            append_system_instruction(messages[0], message)
+        else:
+            messages.insert(0, {"role": "system", "content": message})
+
+        # Add user message requesting JSON in code block
+        messages.append(
+            {
+                "role": "user",
+                "content": "Return the correct JSON response within a ```json codeblock. not the JSON_SCHEMA",
+            },
+        )
+        new_kwargs["messages"] = merge_consecutive_messages(messages)
+
+        return response_model, new_kwargs
+
+    def handle_reask(
+        self,
+        kwargs: dict[str, Any],
+        response: ChatCompletion,
+        exception: Exception,
+    ) -> dict[str, Any]:
+        """Handle reask for MD_JSON mode.""" (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.98/10
+

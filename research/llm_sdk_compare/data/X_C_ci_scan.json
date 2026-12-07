@@ -1,0 +1,832 @@
+{
+ "langchain-ai_langchain": {
+  "typecheck_config_lines": [
+   "libs/core/pyproject.toml: [tool.mypy]",
+   "libs/core/pyproject.toml: strict = true",
+   "libs/langchain/pyproject.toml: [tool.mypy]",
+   "libs/langchain/pyproject.toml: strict = true",
+   "libs/langchain/pyproject.toml: disallow_any_generics = false",
+   "libs/langchain/pyproject.toml: warn_return_any = false",
+   "libs/langchain_v1/pyproject.toml: [tool.mypy]",
+   "libs/langchain_v1/pyproject.toml: strict = true",
+   "libs/model-profiles/pyproject.toml: [tool.mypy]",
+   "libs/model-profiles/pyproject.toml: strict = true",
+   "libs/partners/anthropic/pyproject.toml: [tool.mypy]",
+   "libs/partners/anthropic/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/chroma/pyproject.toml: [tool.mypy]",
+   "libs/partners/chroma/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/deepseek/pyproject.toml: [tool.mypy]",
+   "libs/partners/deepseek/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/exa/pyproject.toml: [tool.mypy]",
+   "libs/partners/exa/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/fireworks/pyproject.toml: [tool.mypy]",
+   "libs/partners/fireworks/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/groq/pyproject.toml: [tool.mypy]",
+   "libs/partners/groq/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/huggingface/pyproject.toml: [tool.mypy]",
+   "libs/partners/huggingface/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/mistralai/pyproject.toml: [tool.mypy]",
+   "libs/partners/mistralai/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/nomic/pyproject.toml: [tool.mypy]",
+   "libs/partners/nomic/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/openai/pyproject.toml: [tool.mypy]",
+   "libs/partners/openai/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/openrouter/pyproject.toml: [tool.mypy]",
+   "libs/partners/openrouter/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/perplexity/pyproject.toml: [tool.mypy]",
+   "libs/partners/perplexity/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/qdrant/pyproject.toml: [tool.mypy]",
+   "libs/partners/qdrant/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/typesafe/pyproject.toml: [tool.mypy]",
+   "libs/partners/typesafe/pyproject.toml: disallow_untyped_defs = true",
+   "libs/partners/xai/pyproject.toml: [tool.mypy]",
+   "libs/partners/xai/pyproject.toml: disallow_untyped_defs = true",
+   "libs/standard-tests/pyproject.toml: [tool.ty.rules]",
+   "libs/standard-tests/pyproject.toml: [tool.ty.analysis]",
+   "libs/text-splitters/pyproject.toml: [tool.ty.rules]",
+   "libs/text-splitters/pyproject.toml: [tool.ty.analysis]"
+  ],
+  "typecheck_config_lines_total": 44,
+  "n_workflows": 27,
+  "runners": {
+   "ubuntu-latest": 40,
+   "codspeed-macro": 1
+  },
+  "python_versions_mentioned": [
+   "3.11",
+   "3.12",
+   "3.13"
+  ],
+  "secrets_referenced": {
+   "GITHUB_TOKEN": 5,
+   "ORG_MEMBERSHIP_APP_CLIENT_ID": 5,
+   "ORG_MEMBERSHIP_APP_PRIVATE_KEY": 5,
+   "MODEL_PROFILE_BOT_CLIENT_ID": 3,
+   "MODEL_PROFILE_BOT_PRIVATE_KEY": 3,
+   "LANGSMITH_GATEWAY": 3,
+   "LANGSMITH_GATEWAY_API_KEY": 3,
+   "OPENAI_API_KEY": 3,
+   "AZURE_OPENAI_API_VERSION": 3,
+   "AZURE_OPENAI_API_BASE": 3,
+   "AZURE_OPENAI_API_KEY": 3,
+   "AZURE_OPENAI_CHAT_DEPLOYMENT_NAME": 3,
+   "AZURE_OPENAI_LEGACY_CHAT_DEPLOYMENT_NAME": 3,
+   "AZURE_OPENAI_LLM_DEPLOYMENT_NAME": 3,
+   "AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME": 3,
+   "LANGCHAIN_TESTS_USER_AGENT": 3,
+   "AI21_API_KEY": 2,
+   "GOOGLE_API_KEY": 2,
+   "MISTRAL_API_KEY": 2,
+   "MISTRAL_BASE_URL": 2,
+   "TOGETHER_API_KEY": 2,
+   "TYPESAFE_API_KEY": 2,
+   "NVIDIA_API_KEY": 2,
+   "GOOGLE_SEARCH_API_KEY": 2,
+   "GOOGLE_CSE_ID": 2,
+   "GROQ_API_KEY": 2,
+   "GROQ_API_BASE": 2,
+   "HUGGINGFACEHUB_API_TOKEN": 2,
+   "EXA_API_KEY": 2,
+   "NOMIC_API_KEY": 2,
+   "WATSONX_APIKEY": 2,
+   "WATSONX_PROJECT_ID": 2,
+   "ASTRA_DB_API_ENDPOINT": 2,
+   "ASTRA_DB_APPLICATION_TOKEN": 2,
+   "ASTRA_DB_KEYSPACE": 2,
+   "ES_URL": 2,
+   "ES_CLOUD_ID": 2,
+   "ES_API_KEY": 2,
+   "MONGODB_ATLAS_URI": 2,
+   "UPSTAGE_API_KEY": 2,
+   "FIREWORKS_API_KEY": 2,
+   "XAI_API_KEY": 2,
+   "XAI_API_BASE": 2,
+   "DEEPSEEK_API_KEY": 2,
+   "DEEPSEEK_API_BASE": 2,
+   "PPLX_API_KEY": 2,
+   "OLLAMA_API_KEY": 2,
+   "OPENROUTER_API_KEY": 2,
+   "ANTHROPIC_FILES_API_IMAGE_ID": 2,
+   "ANTHROPIC_FILES_API_PDF_ID": 2,
+   "LANGSMITH_API_KEY": 2,
+   "CODSPEED_TOKEN": 1,
+   "AWS_ACCESS_KEY_ID": 1,
+   "AWS_SECRET_ACCESS_KEY": 1,
+   "AWS_REGION": 1,
+   "COHERE_API_KEY": 1,
+   "ANTHROPIC_API_KEY": 1,
+   "OPENWIKI_LANGSMITH_API_KEY": 1
+  },
+  "actions_uses_external": 102,
+  "actions_pinned_by_sha": 86,
+  "actions_pinned_pct": 84.3,
+  "actions_unpinned_examples": {
+   "\"./.github/actions/uv_setup\"": 13,
+   "\"./langchain/.github/actions/uv_setup\"": 3
+  },
+  "local_actions": 6,
+  "flags": {
+   "pypi_publish_action": [
+    "_release.yml"
+   ],
+   "id_token_write": [
+    "_release.yml",
+    "integration_tests.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": [
+    "_lint.yml"
+   ]
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": true,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "langchain-ai_langchain-google": {
+  "typecheck_config_lines": [
+   "libs/community/pyproject.toml: [tool.mypy]",
+   "libs/community/pyproject.toml: disallow_untyped_defs = \"True\"",
+   "libs/genai/pyproject.toml: [tool.mypy]",
+   "libs/genai/pyproject.toml: strict = true",
+   "libs/genai/pyproject.toml: disallow_untyped_defs = true",
+   "libs/genai/pyproject.toml: disallow_any_generics = false",
+   "libs/genai/pyproject.toml: warn_return_any = false",
+   "libs/vertexai/pyproject.toml: [tool.mypy]",
+   "libs/vertexai/pyproject.toml: # disallow_untyped_defs = true"
+  ],
+  "typecheck_config_lines_total": 9,
+  "n_workflows": 10,
+  "runners": {
+   "ubuntu-latest": 13
+  },
+  "python_versions_mentioned": [
+   "3.11"
+  ],
+  "secrets_referenced": {
+   "GOOGLE_API_KEY": 2,
+   "GOOGLE_SEARCH_API_KEY": 2,
+   "GOOGLE_CSE_ID": 2,
+   "GOOGLE_VERTEX_AI_WEB_CREDENTIALS": 2,
+   "LANGCHAIN_TESTS_USER_AGENT": 2,
+   "GITHUB_TOKEN": 2,
+   "MODEL_PROFILE_BOT_CLIENT_ID": 1,
+   "MODEL_PROFILE_BOT_PRIVATE_KEY": 1
+  },
+  "actions_uses_external": 37,
+  "actions_pinned_by_sha": 7,
+  "actions_pinned_pct": 18.9,
+  "actions_unpinned_examples": {
+   "actions/checkout@v7": 11,
+   "\"./.github/actions/uv_setup\"": 8,
+   "actions/download-artifact@v8": 4,
+   "actions/cache@v6": 3,
+   "actions/upload-artifact@v7": 1,
+   "actions/github-script@v9": 1,
+   "actions/setup-python@v7": 1,
+   "langchain-ai/langchain/.github/workflows/_refresh_model_profiles.yml@master": 1
+  },
+  "local_actions": 4,
+  "flags": {
+   "pypi_publish_action": [
+    "_release.yml"
+   ],
+   "id_token_write": [
+    "_integration_test.yml",
+    "_release.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [
+    "_lint.yml"
+   ],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": [
+    "_lint.yml"
+   ]
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "langchain-ai_langchain-aws": {
+  "typecheck_config_lines": [
+   "libs/agentcore-codeinterpreter/pyproject.toml: [tool.mypy]",
+   "libs/agentcore-codeinterpreter/pyproject.toml: disallow_untyped_defs = \"True\"",
+   "libs/aws/pyproject.toml: [tool.mypy]",
+   "libs/aws/pyproject.toml: disallow_untyped_defs = \"True\"",
+   "libs/langgraph-checkpoint-aws/pyproject.toml: [tool.mypy]"
+  ],
+  "typecheck_config_lines_total": 5,
+  "n_workflows": 12,
+  "runners": {
+   "ubuntu-latest": 16
+  },
+  "python_versions_mentioned": [
+   "3.13"
+  ],
+  "secrets_referenced": {
+   "AWS_ACCESS_KEY_ID": 2,
+   "AWS_SECRET_ACCESS_KEY": 2,
+   "AWS_REGION": 2,
+   "GITHUB_TOKEN": 2,
+   "MODEL_PROFILE_BOT_CLIENT_ID": 1,
+   "MODEL_PROFILE_BOT_PRIVATE_KEY": 1
+  },
+  "actions_uses_external": 42,
+  "actions_pinned_by_sha": 0,
+  "actions_pinned_pct": 0.0,
+  "actions_unpinned_examples": {
+   "actions/checkout@v7.0.1": 14,
+   "\"$/.github/actions/uv_setup\"": 11,
+   "actions/download-artifact@v8.0.2": 4,
+   "actions/cache@v6.1.0": 2,
+   "actions/upload-artifact@v7.0.2": 2,
+   "aws-actions/configure-aws-credentials@v6.3.1": 2,
+   "pypa/gh-action-pypi-publish@v1.14.3": 2,
+   "ncipollo/release-action@v1.21.0": 1
+  },
+  "local_actions": 6,
+  "flags": {
+   "pypi_publish_action": [
+    "_release.yml",
+    "_test_release.yml"
+   ],
+   "id_token_write": [
+    "_release.yml",
+    "_test_release.yml",
+    "integration_test.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [
+    "_lint.yml"
+   ],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": [
+    "_lint.yml"
+   ]
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "run-llama_llama_index": {
+  "typecheck_config_lines": [
+   "llama-index-core/pyproject.toml: [tool.mypy]",
+   "llama-index-core/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/agent/llama-index-agent-azure/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/agent/llama-index-agent-azure/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-argilla/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-argilla/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-arize-phoenix/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-arize-phoenix/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-honeyhive/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-honeyhive/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-langfuse/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-langfuse/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-literalai/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-literalai/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-openinference/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-openinference/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-opik/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-opik/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-promptlayer/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-promptlayer/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-uptrain/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-uptrain/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/callbacks/llama-index-callbacks-wandb/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/callbacks/llama-index-callbacks-wandb/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-adapter/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-adapter/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-alephalpha/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-alephalpha/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-alibabacloud-aisearch/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-alibabacloud-aisearch/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-anyscale/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-anyscale/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-autoembeddings/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-autoembeddings/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-azure-inference/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-azure-inference/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-azure-openai/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-azure-openai/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-baseten/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-baseten/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-bedrock/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-bedrock/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-clarifai/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-clarifai/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-clip/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-clip/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-cloudflare-workersai/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-cloudflare-workersai/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-cohere/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-cohere/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-dashscope/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-dashscope/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-databricks/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-databricks/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-deepinfra/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-deepinfra/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-elasticsearch/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-elasticsearch/pyproject.toml: disallow_untyped_defs = true",
+   "llama-index-integrations/embeddings/llama-index-embeddings-fastembed/pyproject.toml: [tool.mypy]",
+   "llama-index-integrations/embeddings/llama-index-embeddings-fastembed/pyproject.toml: disallow_untyped_defs = true"
+  ],
+  "typecheck_config_lines_total": 1195,
+  "n_workflows": 16,
+  "runners": {
+   "ubuntu-latest": 14,
+   "ubuntu-latest-unit-tester": 3,
+   "${{ matrix.os }}": 1,
+   "matrix:ubuntu-latest": 1,
+   "matrix:windows-latest": 1,
+   "mention:windows-latest": 1,
+   "${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}": 1,
+   "mention:macos-latest": 1
+  },
+  "python_versions_mentioned": [
+   "3.11",
+   "3.12",
+   "3.14"
+  ],
+  "secrets_referenced": {
+   "LLAMA_INDEX_PYPI_TOKEN": 3,
+   "CI_BOT_APP_ID": 2,
+   "CI_BOT_PRIVATE_KEY": 2,
+   "LLAMA_CLOUD_API_KEY": 1,
+   "GITHUB_TOKEN": 1,
+   "DEVELOPER_HUB_TOKEN": 1
+  },
+  "actions_uses_external": 42,
+  "actions_pinned_by_sha": 42,
+  "actions_pinned_pct": 100.0,
+  "actions_unpinned_examples": {},
+  "local_actions": 0,
+  "flags": {
+   "pypi_publish_action": [],
+   "id_token_write": [
+    "release.yml"
+   ],
+   "attestations": [
+    "release.yml"
+   ],
+   "sigstore": [],
+   "twine_or_token_upload": [
+    "publish_sub_package.yml",
+    "release.yml"
+   ],
+   "uv_publish": [
+    "publish_sub_package.yml",
+    "release.yml"
+   ],
+   "codeql": [
+    "codeql.yml"
+   ],
+   "zizmor": [
+    "zizmor.yml"
+   ],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [
+    "coverage_check.yml"
+   ],
+   "typecheck_mypy": [
+    "core-typecheck.yml"
+   ],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": []
+  },
+  "files_present": {
+   "uv.lock": true,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": true,
+   "renovate.json": false,
+   "SECURITY.md": true,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "strands-agents_harness-sdk": {
+  "typecheck_config_lines": [
+   "pyproject.toml: [tool.pyright]",
+   "pyproject.toml: typeCheckingMode = \"standard\"",
+   "strands-py/pyproject.toml: [tool.mypy]",
+   "strands-py/pyproject.toml: warn_return_any = true",
+   "strands-py/pyproject.toml: disallow_untyped_defs = true"
+  ],
+  "typecheck_config_lines_total": 5,
+  "n_workflows": 61,
+  "runners": {
+   "strands-agents_ubuntu-latest_4-core": 125,
+   "mention:windows-latest_4": 17,
+   "${{ matrix.os }}": 8,
+   "mention:macos-latest": 4,
+   "matrix:strands-agents_ubuntu-latest_4-core": 3,
+   "${{ matrix.runner }}": 2,
+   "matrix:strands-agents_windows-latest_4-core": 2,
+   "matrix:macos-latest": 1
+  },
+  "python_versions_mentioned": [
+   "3.10",
+   "3.11",
+   "3.12",
+   "3.13",
+   "3.14"
+  ],
+  "secrets_referenced": {
+   "CHANGELOG_BOT_TOKEN": 10,
+   "STRANDS_INTEG_TEST_ROLE": 7,
+   "CODECOV_TOKEN": 5,
+   "AWS_ROLE_ARN": 4,
+   "GITHUB_TOKEN": 3,
+   "CLOUDFRONT_DOMAIN": 2,
+   "STRANDS_LAMBDA_LAYER_PUBLISHER_ROLE": 2,
+   "STRANDS_LAMBDA_LAYER_BUCKET_SALT": 2,
+   "STRANDS_DOCS_DEPLOY_ROLE": 1,
+   "STRANDS_DOCS_BUCKET": 1,
+   "CLOUDFRONT_DISTRIBUTION_ID": 1,
+   "STRANDS_AGENTCORE_ACTIONS_ROLE": 1,
+   "GH_ISSUE_AGENTCORE_RUNTIME_ARN": 1,
+   "STRANDS_TEST_API_KEYS_SECRET_NAME": 1,
+   "AGENT_SESSIONS_BUCKET": 1
+  },
+  "actions_uses_external": 244,
+  "actions_pinned_by_sha": 24,
+  "actions_pinned_pct": 9.8,
+  "actions_unpinned_examples": {
+   "actions/checkout@v7": 85,
+   "actions/setup-node@v7": 27,
+   "actions/upload-artifact@v7.0.2": 25,
+   "actions/download-artifact@v8.0.2": 24,
+   "actions/setup-python@v7.1.0": 23,
+   "aws-actions/configure-aws-credentials@v6": 10,
+   "actions/github-script@v9": 8,
+   "strands-agents/devtools/authorization-check@main": 7
+  },
+  "local_actions": 50,
+  "flags": {
+   "pypi_publish_action": [
+    "release-harness-py.yml",
+    "release-mcp.yml",
+    "release-python.yml"
+   ],
+   "id_token_write": [
+    "docs-deploy-preview.yml",
+    "harness-cli-integration-test.yml",
+    "harness-py-integration-test.yml",
+    "harness-ts-integration-test.yml",
+    "issue-labeler.yml",
+    "issue-responder.yml",
+    "python-integration-test.yml",
+    "python-publish-lambda-layer.yml",
+    "release-harness-cli.yml",
+    "release-harness-py.yml",
+    "release-harness-rs.yml",
+    "release-harness-ts.yml",
+    "release-mcp.yml",
+    "release-python.yml",
+    "release-rust.yml",
+    "release-typescript.yml",
+    "strands-command.yml",
+    "typescript-integration-test.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [
+    "ci.yml"
+   ],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": []
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": true,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": true,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "567-labs_instructor": {
+  "typecheck_config_lines": [],
+  "typecheck_config_lines_total": 0,
+  "n_workflows": 13,
+  "runners": {
+   "ubuntu-latest": 27
+  },
+  "python_versions_mentioned": [
+   "3.10",
+   "3.11",
+   "3.13"
+  ],
+  "secrets_referenced": {
+   "OPENAI_API_KEY": 10,
+   "ANTHROPIC_API_KEY": 7,
+   "GOOGLE_API_KEY": 7,
+   "GOOGLE_GENAI_MODEL": 4,
+   "COHERE_API_KEY": 4,
+   "XAI_API_KEY": 4,
+   "WRITER_API_KEY": 4,
+   "MISTRAL_API_KEY": 2,
+   "CEREBRAS_API_KEY": 2,
+   "FIREWORKS_API_KEY": 2,
+   "PERPLEXITY_API_KEY": 2,
+   "GROQ_API_KEY": 1,
+   "DEEPSEEK_API_KEY": 1,
+   "OPENROUTER_API_KEY": 1,
+   "TOGETHER_API_KEY": 1
+  },
+  "actions_uses_external": 42,
+  "actions_pinned_by_sha": 42,
+  "actions_pinned_pct": 100.0,
+  "actions_unpinned_examples": {},
+  "local_actions": 11,
+  "flags": {
+   "pypi_publish_action": [
+    "python-publish.yml"
+   ],
+   "id_token_write": [
+    "python-publish.yml",
+    "scheduled-release.yml"
+   ],
+   "attestations": [
+    "scheduled-release.yml"
+   ],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [
+    "test.yml"
+   ],
+   "typecheck_mypy": [],
+   "typecheck_pyright": [],
+   "typecheck_ty": [
+    "scheduled-release.yml",
+    "ty.yml"
+   ],
+   "make_lint_or_check": []
+  },
+  "files_present": {
+   "uv.lock": true,
+   "poetry.lock": false,
+   "requirements.txt": true,
+   ".github/dependabot.yml": true,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "vercel-labs_ai-python": {
+  "typecheck_config_lines": [
+   "pyproject.toml: [tool.mypy]",
+   "pyproject.toml: strict = true",
+   "pyproject.toml: [tool.ty.environment]",
+   "pyproject.toml: [tool.ty.src]"
+  ],
+  "typecheck_config_lines_total": 4,
+  "n_workflows": 3,
+  "runners": {
+   "ubuntu-latest": 4
+  },
+  "python_versions_mentioned": [
+   "3.12",
+   "3.13",
+   "3.14"
+  ],
+  "secrets_referenced": {},
+  "actions_uses_external": 10,
+  "actions_pinned_by_sha": 3,
+  "actions_pinned_pct": 30.0,
+  "actions_unpinned_examples": {
+   "actions/checkout@v4": 2,
+   "actions/setup-python@v5": 2,
+   "astral-sh/setup-uv@v5": 2,
+   "mheap/github-action-required-labels@v5": 1
+  },
+  "local_actions": 0,
+  "flags": {
+   "pypi_publish_action": [],
+   "id_token_write": [
+    "publish.yml"
+   ],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [
+    "publish.yml"
+   ],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [
+    "ci.yml"
+   ],
+   "typecheck_pyright": [],
+   "typecheck_ty": [
+    "ci.yml"
+   ],
+   "make_lint_or_check": []
+  },
+  "files_present": {
+   "uv.lock": true,
+   "poetry.lock": false,
+   "requirements.txt": false,
+   ".github/dependabot.yml": false,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ },
+ "andrewyng_aisuite": {
+  "typecheck_config_lines": [],
+  "typecheck_config_lines_total": 0,
+  "n_workflows": 2,
+  "runners": {
+   "ubuntu-latest": 2
+  },
+  "python_versions_mentioned": [
+   "3.10",
+   "3.11",
+   "3.12"
+  ],
+  "secrets_referenced": {},
+  "actions_uses_external": 4,
+  "actions_pinned_by_sha": 0,
+  "actions_pinned_pct": 0.0,
+  "actions_unpinned_examples": {
+   "actions/checkout@v3": 1,
+   "psf/black@stable": 1,
+   "actions/checkout@v4": 1,
+   "actions/setup-python@v5": 1
+  },
+  "local_actions": 0,
+  "flags": {
+   "pypi_publish_action": [],
+   "id_token_write": [],
+   "attestations": [],
+   "sigstore": [],
+   "twine_or_token_upload": [],
+   "uv_publish": [],
+   "codeql": [],
+   "zizmor": [],
+   "scorecard": [],
+   "osv": [],
+   "dependency_review": [],
+   "harden_runner": [],
+   "coverage_fail_under": [],
+   "typecheck_mypy": [],
+   "typecheck_pyright": [],
+   "typecheck_ty": [],
+   "make_lint_or_check": []
+  },
+  "files_present": {
+   "uv.lock": false,
+   "poetry.lock": true,
+   "requirements.txt": false,
+   ".github/dependabot.yml": false,
+   ".github/dependabot.yaml": false,
+   ".github/renovate.json": false,
+   "renovate.json": false,
+   "SECURITY.md": false,
+   ".github/SECURITY.md": false,
+   ".github/zizmor.yml": false,
+   "zizmor.yml": false,
+   ".github/CODEOWNERS": false,
+   "codecov.yml": false,
+   ".github/codecov.yml": false
+  },
+  "coverage_config_lines": []
+ }
+}

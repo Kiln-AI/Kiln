@@ -2,7 +2,8 @@
 # Dependency footprint for the six extension libraries (same method as C_deps_footprint.sh):
 # fresh `uv venv --python 3.13` per library under .venvs/X_<lib>, `uv pip install <spec>`, count packages,
 # size site-packages, then time each import statement (first run = cold incl. bytecode compile, then 5 warm runs,
-# median reported). Unlike the original, one venv can carry several import rows (e.g. core-only vs all 4 providers).
+# median reported). instructor and ai import provider SDKs lazily, so their provider rows import the SDK modules
+# explicitly to show the cost of being able to make a call. Unlike the original, one venv can carry several import rows (e.g. core-only vs all 4 providers).
 # Output: data/X_C_deps_footprint.json (+ per-row freeze / importtime logs in data/X_C_deps/)
 set -euo pipefail
 ROOT=/home/user/Kiln/research/llm_sdk_compare
@@ -21,9 +22,9 @@ TARGETS=(
   "strands_bedrock|X_strands|strands-agents[anthropic,openai,gemini]|from strands.models.bedrock import BedrockModel"
   "strands_4providers|X_strands|-|from strands.models.bedrock import BedrockModel; from strands.models.anthropic import AnthropicModel; from strands.models.openai import OpenAIModel; from strands.models.gemini import GeminiModel"
   "instructor_base|X_instructor|instructor[anthropic,google-genai,bedrock]|import instructor"
-  "instructor_4sdks|X_instructor|-|import instructor; import openai, anthropic, google.genai, boto3"
+  "instructor_from_provider_4|X_instructor|-|from instructor import from_provider; import instructor.v2.providers.openai.handlers, instructor.v2.providers.anthropic.handlers, instructor.v2.providers.genai.handlers, instructor.v2.providers.bedrock.handlers; import openai, anthropic, google.genai, boto3"
   "ai_base|X_ai|ai[anthropic,openai]|import ai"
-  "ai_2providers|X_ai|-|import ai; import ai.providers.anthropic, ai.providers.openai"
+  "ai_2providers|X_ai|-|import ai; import ai.providers.anthropic, ai.providers.openai; import anthropic, openai"
   "aisuite_base|X_aisuite|aisuite[anthropic,openai,gemini,aws]|import aisuite"
   "aisuite_4providers|X_aisuite|-|import aisuite; from aisuite.providers import anthropic_provider, openai_provider, gemini_provider, aws_provider"
 )

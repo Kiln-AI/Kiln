@@ -1,0 +1,171 @@
+{
+ "ai_2providers_importtime_warm.txt": {
+  "total_ms": 1104,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 538,
+   "openai": 274,
+   "ai": 135,
+   "pydantic": 26,
+   "httpx2": 11,
+   "pydantic_core": 9,
+   "asyncio": 8,
+   "email": 7
+  }
+ },
+ "ai_base_importtime_warm.txt": {
+  "total_ms": 313,
+  "top_self_ms_by_toplevel_pkg": {
+   "ai": 144,
+   "pydantic": 35,
+   "pydantic_core": 11,
+   "asyncio": 10,
+   "httpx2": 9,
+   "annotated_types": 7,
+   "modelsdotdev": 6,
+   "ipaddress": 5
+  }
+ },
+ "aisuite_4providers_importtime_warm.txt": {
+  "total_ms": 562,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 221,
+   "openai": 118,
+   "botocore": 28,
+   "aisuite": 27,
+   "pydantic": 21,
+   "urllib3": 12,
+   "s3transfer": 10,
+   "anyio": 9
+  }
+ },
+ "aisuite_base_importtime_warm.txt": {
+  "total_ms": 150,
+  "top_self_ms_by_toplevel_pkg": {
+   "aisuite": 32,
+   "pydantic": 24,
+   "asyncio": 9,
+   "pydantic_core": 8,
+   "annotated_types": 5,
+   "email": 4,
+   "importlib": 4,
+   "threading": 4
+  }
+ },
+ "instructor_base_importtime_warm.txt": {
+  "total_ms": 11,
+  "top_self_ms_by_toplevel_pkg": {
+   "typing": 2,
+   "encodings": 1,
+   "site": 1,
+   "_collections_abc": 1,
+   "collections": 1,
+   "instructor": 1,
+   "functools": 0,
+   "_frozen_importlib_external": 0
+  }
+ },
+ "instructor_from_provider_4_importtime_warm.txt": {
+  "total_ms": 1195,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 504,
+   "openai": 188,
+   "google": 142,
+   "instructor": 34,
+   "aiohttp": 34,
+   "botocore": 28,
+   "pydantic": 23,
+   "rich": 20
+  }
+ },
+ "langchain_4providers_importtime_warm.txt": {
+  "total_ms": 1648,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 660,
+   "google": 197,
+   "openai": 192,
+   "langsmith": 133,
+   "langchain_core": 75,
+   "langchain_openai": 50,
+   "langchain_aws": 37,
+   "botocore": 36
+  }
+ },
+ "langchain_core_importtime_warm.txt": {
+  "total_ms": 431,
+  "top_self_ms_by_toplevel_pkg": {
+   "langsmith": 145,
+   "langchain_core": 56,
+   "pydantic": 45,
+   "httpx2": 15,
+   "pydantic_core": 13,
+   "urllib3": 12,
+   "charset_normalizer": 9,
+   "asyncio": 8
+  }
+ },
+ "langchain_init_chat_model_importtime_warm.txt": {
+  "total_ms": 401,
+  "top_self_ms_by_toplevel_pkg": {
+   "langsmith": 135,
+   "langchain_core": 57,
+   "pydantic": 38,
+   "httpx2": 14,
+   "charset_normalizer": 12,
+   "langchain": 11,
+   "urllib3": 11,
+   "pydantic_core": 8
+  }
+ },
+ "llamaindex_4providers_importtime_warm.txt": {
+  "total_ms": 2379,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 719,
+   "llama_index": 359,
+   "google": 329,
+   "openai": 307,
+   "sqlalchemy": 157,
+   "workflows": 84,
+   "aiohttp": 43,
+   "numpy": 39
+  }
+ },
+ "llamaindex_core_importtime_warm.txt": {
+  "total_ms": 746,
+  "top_self_ms_by_toplevel_pkg": {
+   "llama_index": 264,
+   "sqlalchemy": 134,
+   "workflows": 52,
+   "numpy": 32,
+   "pydantic": 28,
+   "griffe": 22,
+   "jinja2": 17,
+   "llama_index_instrumentation": 15
+  }
+ },
+ "strands_4providers_importtime_warm.txt": {
+  "total_ms": 1360,
+  "top_self_ms_by_toplevel_pkg": {
+   "anthropic": 642,
+   "openai": 189,
+   "google": 147,
+   "strands": 83,
+   "opentelemetry": 34,
+   "botocore": 28,
+   "pydantic": 24,
+   "urllib3": 11
+  }
+ },
+ "strands_bedrock_importtime_warm.txt": {
+  "total_ms": 428,
+  "top_self_ms_by_toplevel_pkg": {
+   "strands": 88,
+   "opentelemetry": 40,
+   "botocore": 37,
+   "pydantic": 33,
+   "urllib3": 15,
+   "pydantic_core": 11,
+   "attr": 10,
+   "referencing": 9
+  }
+ }
+}

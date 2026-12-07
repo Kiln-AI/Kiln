@@ -1,0 +1,3279 @@
+************* Module litellm.main
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[103:217]
+==image_handler:[105:197]
+                prepared_request=prepared_request,
+                timeout=timeout,
+                model=model,
+                logging_obj=logging_obj,
+                prompt=prompt,
+                model_response=model_response,
+                client=(client if client is not None and isinstance(client, AsyncHTTPHandler) else None),
+            )
+
+        if client is None or not isinstance(client, HTTPHandler):
+            client = get_httpx_client()
+        try:
+            response: Final = client.post(
+                url=prepared_request.endpoint_url,
+                headers=prepared_request.prepped.headers,
+                data=prepared_request.body,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+
+        ### FORMAT RESPONSE TO OPENAI FORMAT ###
+        model_response = self._transform_response_dict_to_openai_response(
+            model_response=model_response,
+            model=model,
+            logging_obj=logging_obj,
+            prompt=prompt,
+            response=response,
+            data=prepared_request.data,
+        )
+        return model_response
+
+    async def async_image_edit(
+        self,
+        prepared_request: BedrockImageEditPreparedRequest,
+        timeout: float | httpx.Timeout | None,
+        model: str,
+        logging_obj: LitellmLogging,
+        prompt: str | None,
+        model_response: ImageResponse,
+        client: AsyncHTTPHandler | None = None,
+    ) -> ImageResponse:
+        """
+        Asynchronous handler for bedrock image edit
+        """
+        async_client: Final = client or get_async_httpx_client(
+            llm_provider=litellm.LlmProviders.BEDROCK,
+            params={"timeout": timeout},
+        )
+
+        try:
+            response: Final = await async_client.post(
+                url=prepared_request.endpoint_url,
+                headers=prepared_request.prepped.headers,
+                data=prepared_request.body,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+
+        ### FORMAT RESPONSE TO OPENAI FORMAT ###
+        model_response = self._transform_response_dict_to_openai_response(
+            model=model,
+            logging_obj=logging_obj,
+            prompt=prompt,
+            response=response,
+            data=prepared_request.data,
+            model_response=model_response,
+        )
+        return model_response
+
+    def _prepare_request(
+        self,
+        model: str,
+        image: Sequence[FileTypes | None],
+        prompt: str | None,
+        optional_params: dict[str, object],
+        api_base: str | None,
+        extra_headers: dict[str, object] | None,
+        logging_obj: LitellmLogging,
+        api_key: str | None,
+    ) -> BedrockImageEditPreparedRequest:
+        """
+        Prepare the request body, headers, and endpoint URL for the Bedrock Image Edit API
+
+        Args:
+            model (str): The model to use for the image edit
+            image (list): The images to edit
+            prompt (Optional[str]): The prompt for the edit
+            optional_params (dict): The optional parameters for the image edit
+            api_base (Optional[str]): The base URL for the Bedrock API
+            extra_headers (Optional[dict]): The extra headers to include in the request
+            logging_obj (LitellmLogging): The logging object to use for logging
+            api_key (Optional[str]): The API key to use
+
+        Returns:
+            BedrockImageEditPreparedRequest: The prepared request object
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[49:93]
+==amazon_llama_transformation:[31:74]
+        locals_: Final[Mapping[str, object]] = dict(locals())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+        AmazonInvokeConfig.__init__(self)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not k.startswith("_abc")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]:
+        return [
+            "max_tokens",
+            "temperature",
+            "top_p",
+            "stream",
+        ]
+
+    def map_openai_params(
+        self,
+        non_default_params: Mapping[str, object],
+        optional_params: dict[str, object],
+        model: str,
+        drop_params: bool,
+    ) -> dict[str, object]:
+        for k, v in non_default_params.items():
+            if k == "max_tokens": (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_qwen2_transformation:[67:102]
+==amazon_qwen3_transformation:[191:226]
+            generated_text = generated_text.removeprefix("<|im_start|>assistant\n")
+            generated_text = generated_text.removesuffix("<|im_end|>")
+
+            # Set the content in the existing model_response structure
+            if hasattr(model_response, "choices") and len(model_response.choices) > 0:
+                choice: Final = model_response.choices[0]
+                choice.message.content = generated_text
+                choice.finish_reason = "stop"
+
+            # Set usage information if available in response
+            if "usage" in response_data:
+                usage_data: Final = _JSON_OBJECT.validate_python(response_data["usage"])
+                setattr(
+                    model_response,
+                    "usage",
+                    Usage.model_validate(
+                        {
+                            "prompt_tokens": usage_data.get("prompt_tokens", 0),
+                            "completion_tokens": usage_data.get("completion_tokens", 0),
+                            "total_tokens": usage_data.get("total_tokens", 0),
+                        }
+                    ),
+                )
+
+            return model_response
+
+        except Exception as e:
+            if logging_obj:
+                logging_obj.post_call(
+                    input=messages,
+                    api_key=api_key,
+                    original_response=raw_response,
+                    additional_args={"error": str(e)},
+                )
+            raise e (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_generation.transformation:[138:172]
+==image_generation.vertex_gemini_transformation:[253:287]
+        try:
+            response_data: Final = _DECODED_JSON.validate_python(raw_response.json())
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=f"Error transforming image generation response: {e}",
+                status_code=raw_response.status_code,
+                headers=raw_response.headers,
+            )
+
+        if not model_response.data:
+            model_response.data = []
+
+        # Gemini image generation models return in candidates format
+        response_object: Final = _JSON_OBJECT.validate_python(response_data)
+        candidates: Final = _JSON_CONTAINER.validate_python(response_object.get("candidates", []))
+        for candidate in candidates:
+            content = _JSON_OBJECT.validate_python(_JSON_OBJECT.validate_python(candidate).get("content", {}))
+            parts = _JSON_CONTAINER.validate_python(content.get("parts", []))
+            for raw_part in parts:
+                part = raw_part if isinstance(raw_part, str) else _JSON_CONTAINER.validate_python(raw_part)
+                # Look for inlineData with image
+                if "inlineData" in part:
+                    part_object = _JSON_OBJECT.validate_python(part)
+                    inline_data = _JSON_CONTAINER.validate_python(part_object["inlineData"])
+                    if "data" in inline_data:
+                        thought_sig = part_object.get("thoughtSignature")
+                        model_response.data.append(
+                            ImageObject(
+                                b64_json=_JSON_OBJECT.validate_python(inline_data)["data"],
+                                url=None,
+                                provider_specific_fields=({"thought_signature": thought_sig} if thought_sig else None),
+                            )
+                        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_stability1_transformation:[41:81]
+==amazon_titan_transformation:[24:70]
+    cfg_scale: int | None = None
+    seed: float | None = None
+    steps: list[str] | None = None
+    width: int | None = None
+    height: int | None = None
+
+    def __init__(
+        self,
+        cfg_scale: int | None = None,
+        seed: float | None = None,
+        steps: list[str] | None = None,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> None:
+        locals_: Final[Mapping[str, object]] = types.MappingProxyType(locals().copy())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls) -> dict[str, object]:
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @classmethod
+    def get_supported_openai_params(cls, model: str | None = None) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[49:77]
+==amazon_cohere_transformation:[30:58]
+        locals_: Final[Mapping[str, object]] = dict(locals())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+        AmazonInvokeConfig.__init__(self)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not k.startswith("_abc")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_llama_transformation:[31:58]
+==amazon_titan_transformation:[36:73]
+        locals_: Final[Mapping[str, object]] = dict(locals())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+        AmazonInvokeConfig.__init__(self)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not k.startswith("_abc")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.vertex_gemini_transformation:[105:139]
+==image_generation.vertex_gemini_transformation:[105:144]
+        return (
+            getattr(self, "_vertex_project", None)
+            or os.environ.get("VERTEXAI_PROJECT")
+            or getattr(litellm, "vertex_project", None)
+            or get_secret_str("VERTEXAI_PROJECT")
+        )
+
+    def _resolve_vertex_location(self) -> str | None:
+        return (
+            getattr(self, "_vertex_location", None)
+            or os.environ.get("VERTEXAI_LOCATION")
+            or os.environ.get("VERTEX_LOCATION")
+            or getattr(litellm, "vertex_location", None)
+            or get_secret_str("VERTEXAI_LOCATION")
+            or get_secret_str("VERTEX_LOCATION")
+        )
+
+    def _resolve_vertex_credentials(self) -> str | None:
+        return (
+            getattr(self, "_vertex_credentials", None)
+            or os.environ.get("VERTEXAI_CREDENTIALS")
+            or getattr(litellm, "vertex_credentials", None)
+            or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+            or get_secret_str("VERTEXAI_CREDENTIALS")
+        )
+
+    def validate_environment(
+        self,
+        headers: dict[str, object],
+        model: str,
+        api_key: str | None = None,
+        litellm_params: dict[str, object] | None = None,
+        api_base: str | None = None,
+    ) -> dict[str, object]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==anthropic_legacy_text_completions_transformation:[40:66]
+==chat.invoke_handler:[297:322]
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @staticmethod
+    def get_legacy_anthropic_model_names():
+        return [ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_stability1_transformation:[55:81]
+==chat.invoke_handler:[296:321]
+        locals_: Final[Mapping[str, object]] = types.MappingProxyType(locals().copy())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_g1_transformation:[30:55]
+==anthropic_legacy_text_completions_transformation:[39:65]
+        locals_: Final[Mapping[str, object]] = dict(locals())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @staticmethod
+    def get_legacy_anthropic_model_names(): (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[217:240]
+==image_handler:[236:259]
+        boto3_credentials_info: Final = self._get_boto_credentials_from_optional_params(
+            optional_params,
+            model,
+            bearer_token=bedrock_bearer_token(api_key),
+            litellm_params=as_str_mapping(getattr(logging_obj, "litellm_params", None)),
+        )
+
+        # Use the existing ARN-aware provider detection method
+        bedrock_provider: Final = self.get_bedrock_invoke_provider(model)
+        ### SET RUNTIME ENDPOINT ###
+        modelId: Final = self.get_bedrock_model_id(
+            model=model,
+            provider=bedrock_provider,
+            optional_params=optional_params,
+        )
+        _, proxy_endpoint_url = self.get_runtime_endpoint(
+            api_base=api_base,
+            aws_bedrock_runtime_endpoint=boto3_credentials_info.aws_bedrock_runtime_endpoint,
+            aws_region_name=boto3_credentials_info.aws_region_name,
+        )
+        proxy_endpoint_url = join_api_base(proxy_endpoint_url, f"model/{modelId}/invoke")
+        data: Final = self._get_request_body(
+            model=model, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_transformation:[38:70]
+==transformation:[21:52]
+        locals_: Final[Mapping[str, object]] = types.MappingProxyType(locals().copy())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @classmethod
+    def _is_titan_model(cls, model: str | None = None) -> bool:
+        """
+        Returns True if the model is a Titan model
+
+        Titan models follow this pattern:
+
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[64:103]
+==openai:[1893:1931]
+        super().__init__()
+
+    def get_openai_client(
+        self,
+        api_key: str | None,
+        api_base: str | None,
+        timeout: float | httpx.Timeout,
+        max_retries: int | None,
+        organization: str | None,
+        client: OpenAI | AsyncOpenAI | AzureOpenAI | AsyncAzureOpenAI | None = None,
+        _is_async: bool = False,
+        api_version: str | None = None,
+        litellm_params: Mapping[str, object] | None = None,
+    ) -> OpenAI | AsyncOpenAI | AzureOpenAI | AsyncAzureOpenAI | None:
+        if client is not None:
+            return client
+        if _is_async:
+            return build_async_openai_client(
+                api_key=api_key,
+                api_base=api_base,
+                timeout=timeout,
+                max_retries=max_retries,
+                organization=organization,
+                litellm_params=litellm_params,
+            )
+        return build_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params,
+        )
+
+    async def acreate_fine_tuning_job(
+        self,
+        create_fine_tuning_job_data: dict,
+        openai_client: AsyncOpenAI | AsyncAzureOpenAI,
+    ) -> LiteLLMFineTuningJob: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_g1_transformation:[31:55]
+==chat.invoke_handler:[297:321]
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_twelvelabs_pegasus_transformation:[269:291]
+==base_invoke_transformation:[473:506]
+        prompt_tokens: Final = int(
+            bedrock_input_tokens or litellm.token_counter(messages=without_input_audio(messages))
+        )
+
+        completion_tokens: Final = int(
+            bedrock_output_tokens
+            or litellm.token_counter(
+                text=model_response.choices[0].message.content,
+                count_response_tokens=True,
+            )
+        )
+
+        model_response.created = int(time.time())
+        model_response.model = model
+        usage: Final = Usage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+        )
+        setattr(model_response, "usage", usage)
+
+        return model_response
+
+    def validate_environment(
+        self,
+        headers: dict,
+        model: str,
+        messages: list[AllMessageValues],
+        optional_params: dict[str, object],
+        litellm_params: dict[str, object],
+        api_key: str | None = None,
+        api_base: str | None = None,
+    ) -> dict: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_stability1_transformation:[56:81]
+==anthropic_legacy_text_completions_transformation:[40:65]
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls) -> dict[str, object]:
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @classmethod
+    def get_supported_openai_params(cls, model: str | None = None) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_transformation:[39:70]
+==amazon_titan_v2_transformation:[35:59]
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==main:[56:108]
+==vertex_gemma_models.main:[39:93]
+        super().__init__()
+
+    def completion(
+        self,
+        model: str,
+        messages: list,
+        model_response: ModelResponse,
+        print_verbose: Callable[..., object],
+        encoding: "Tokenizer | None",
+        logging_obj: "LiteLLMLoggingObj",
+        api_base: str | None,
+        optional_params: dict,
+        custom_prompt_dict: Mapping[str, object],
+        headers: Mapping[str, object] | None,
+        timeout: float | httpx.Timeout,
+        litellm_params: dict,
+        vertex_project=None,
+        vertex_location: object = None,
+        vertex_credentials=None,
+        logger_fn: Callable[..., object] | None = None,
+        acompletion: bool = False,
+        client: HTTPHandler | AsyncHTTPHandler | httpx.Client | httpx.AsyncClient | None = None,
+    ):
+        """
+        Handles calling Vertex AI Gemma Models
+
+        Sent to this route when `model` is in the format `vertex_ai/gemma/{MODEL_NAME}`
+        """
+        try:
+            import vertexai
+
+            from litellm.llms.vertex_ai.vertex_gemma_models.transformation import (
+                VertexGemmaConfig,
+            )
+        except Exception as e:
+            raise VertexAIError(
+                status_code=400,
+                message=f"""vertexai import failed please run `pip install -U "google-cloud-aiplatform>=1.38"`. Got error: {e}""",
+            )
+
+        if not (hasattr(vertexai, "preview") or hasattr(vertexai.preview, "language_models")):
+            raise VertexAIError(
+                status_code=400,
+                message="""Upgrade vertex ai. Run `pip install "google-cloud-aiplatform>=1.38"`""",
+            )
+        try:
+            model = get_vertex_base_model_name(model=model)
+
+            access_token, project_id = self._ensure_access_token(
+                credentials=vertex_credentials,
+                project_id=vertex_project,
+                custom_llm_provider="vertex_ai",
+            )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[49:71]
+==amazon_mistral_transformation:[68:90]
+        locals_: Final[Mapping[str, object]] = dict(locals())
+        for key, value in locals_.items():
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+        AmazonInvokeConfig.__init__(self)
+
+    @classmethod
+    def get_config(cls):
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not k.startswith("_abc")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[251:271]
+==image_handler:[273:293]
+        prepped: Final = self.get_request_headers(
+            credentials=boto3_credentials_info.credentials,
+            aws_region_name=boto3_credentials_info.aws_region_name,
+            extra_headers=extra_headers,
+            endpoint_url=proxy_endpoint_url,
+            data=body,
+            headers=headers,
+            api_key=api_key,
+        )
+
+        ## LOGGING
+        logging_obj.pre_call(
+            input=prompt,
+            api_key="",
+            additional_args={
+                "complete_input_dict": data,
+                "api_base": proxy_endpoint_url,
+                "headers": prepped.headers,
+            },
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==openai:[114:137]
+==transformation:[52:75]
+            if key != "self" and value is not None:
+                setattr(self.__class__, key, value)
+
+    @classmethod
+    def get_config(cls):
+        config_attrs: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in config_attrs.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self): (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[219:239]
+==text_to_speech_handler:[71:91]
+        _auth_header, vertex_project = self._ensure_access_token(
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai_beta",
+        )
+
+        auth_header, _ = self._get_token_and_url(
+            model="",
+            auth_header=_auth_header,
+            gemini_api_key=None,
+            vertex_credentials=vertex_credentials,
+            vertex_project=vertex_project,
+            vertex_location=vertex_location,
+            stream=False,
+            custom_llm_provider="vertex_ai_beta",
+            api_base=api_base,
+        )
+
+        headers: Final = {
+            "Authorization": f"Bearer {auth_header}", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[80:98]
+==chat.invoke_handler:[468:486]
+            headers=response.headers,
+            response=response,
+        )
+
+    if fake_stream:
+        model_response: Final[ModelResponse] = litellm.AmazonConverseConfig()._transform_response(
+            model=model,
+            response=response,
+            model_response=litellm.ModelResponse(),
+            stream=True,
+            logging_obj=logging_obj,
+            optional_params=dict(optional_params or {}),
+            api_key="",
+            data=data,
+            messages=messages,
+            encoding=litellm.encoding,
+            json_mode=json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_stability3_transformation:[23:62]
+==amazon_titan_g1_transformation:[37:60]
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @classmethod
+    def get_supported_openai_params(cls, model: str | None = None) -> list[str]:
+        """
+        No additional OpenAI params are mapped for stability 3
+        """
+        return []
+
+    @classmethod
+    def _is_stability_3_model(cls, model: str | None = None) -> bool:
+        """
+        Returns True if the model is a Stability 3 model
+
+        Stability 3 models follow this pattern:
+            sd3-large
+            sd3-large-turbo
+            sd3-medium
+            sd3.5-large
+            sd3.5-large-turbo
+
+        Stability ultra models
+            stable-image-ultra-v1
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==main:[128:146]
+==vertex_gemma_models.main:[122:140]
+                model=model,
+                messages=messages,
+                api_base=api_base,
+                api_key=access_token,
+                custom_prompt_dict=custom_prompt_dict,
+                model_response=model_response,
+                print_verbose=print_verbose,
+                logging_obj=logging_obj,
+                optional_params=optional_params,
+                acompletion=acompletion,
+                litellm_params=litellm_params,
+                logger_fn=logger_fn,
+                client=client,
+                timeout=timeout,
+                encoding=encoding,
+                custom_llm_provider="vertex_ai",
+            )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_canvas_transformation:[34:54]
+==chat.invoke_handler:[303:321]
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_stability3_transformation:[23:45]
+==anthropic_legacy_text_completions_transformation:[46:65]
+        class_attributes: Final[Mapping[str, object]] = types.MappingProxyType(cls.__dict__)
+        return {
+            k: v
+            for k, v in class_attributes.items()
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @classmethod
+    def get_supported_openai_params(cls, model: str | None = None) -> list[str]:
+        """
+        No additional OpenAI params are mapped for stability 3
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_transformation:[493:524]
+==twelvelabs_marengo_transformation:[367:398]
+        invocation_arn: Final = response.get("invocationArn", "")
+
+        # Create a placeholder embedding object for the job
+        embedding: Final = Embedding(
+            embedding=[],  # Empty embedding for async jobs
+            index=0,
+            object="embedding",
+        )
+
+        # Create usage object (empty for async jobs)
+        usage: Final = Usage(prompt_tokens=0, total_tokens=0)
+
+        # Create hidden params with job ID
+        from litellm.types.llms.base import HiddenParams
+
+        hidden_params: Final = HiddenParams()
+        setattr(hidden_params, "_invocation_arn", invocation_arn)
+
+        return EmbeddingResponse(
+            data=[embedding],
+            model=model,
+            usage=usage,
+            hidden_params=hidden_params,
+        )
+
+    def transform_async_invoke_response(
+        self,
+        response: dict[str, object],  # mutable-ok: mirrors override contract
+        model: str,
+    ) -> EmbeddingResponse:
+        return self._transform_async_invoke_response(response, model) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[116:134]
+==image_handler:[166:184]
+                url=prepared_request.endpoint_url,
+                headers=prepared_request.prepped.headers,
+                data=prepared_request.body,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+
+        ### FORMAT RESPONSE TO OPENAI FORMAT ###
+        model_response = self._transform_response_dict_to_openai_response( (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[163:181]
+==image_handler:[118:135]
+                url=prepared_request.endpoint_url,
+                headers=prepared_request.prepped.headers,
+                data=prepared_request.body,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+        ### FORMAT RESPONSE TO OPENAI FORMAT ###
+        model_response = self._transform_response_dict_to_openai_response( (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.transformation:[213:227]
+==image_edit.vertex_gemini_transformation:[290:304]
+        if isinstance(image, bytes):
+            return image
+        if isinstance(image, BytesIO):
+            current_pos = image.tell()
+            image.seek(0)
+            data = image.read()
+            image.seek(current_pos)
+            return data
+        if isinstance(image, BufferedReader):
+            current_pos = image.tell()
+            image.seek(0)
+            data = image.read()
+            image.seek(current_pos)
+            return data (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[134:167]
+==openai:[1554:1584]
+        except Exception as e:
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers,
+            )
+
+    async def aimage_generation(
+        self,
+        prompt: str,
+        data: Mapping[str, Any],
+        model_response: ModelResponse,
+        timeout: float,
+        logging_obj: LiteLLMLoggingObj,
+        api_key: str | None = None,
+        api_base: str | None = None,
+        client: OpenAI | AsyncOpenAI | None = None,
+        max_retries: int | None = None,
+        organization: str | None = None,
+        headers: Mapping[str, object] | None = None,
+        litellm_params: Mapping[str, object] | None = None,
+    ):
+        try: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[102:121]
+==transformation:[297:316]
+        vertex_credentials: Final = self.get_vertex_ai_credentials(dict(litellm_params))
+        vertex_project: Final = self.get_vertex_ai_project(dict(litellm_params))
+
+        # Get access token using the base class method
+        access_token, project_id = self._ensure_access_token(
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai",
+        )
+
+        return {
+            "headers": {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+            },
+        }
+
+    def get_vector_store_endpoints_by_type(self) -> VectorStoreIndexEndpoints:
+        return { (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.handler:[1143:1156]
+==handler:[698:711]
+                max_tokens=max_tokens,
+                messages=messages,
+                model=model,
+                metadata=metadata,
+                stop_sequences=stop_sequences,
+                stream=stream,
+                system=system,
+                temperature=temperature,
+                thinking=thinking,
+                tool_choice=tool_choice,
+                tools=tools,
+                top_k=top_k,
+                top_p=top_p, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[64:79]
+==chat.invoke_handler:[308:323]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]:
+        return [
+            "max_tokens", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.invoke_handler:[307:322]
+==openai:[123:138]
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self):
+        return [ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_deepseek_transformation:[48:61]
+==transformation:[301:314]
+        response: Final = super().transform_response(
+            model,
+            raw_response,
+            model_response,
+            logging_obj,
+            request_data,
+            messages,
+            optional_params,
+            litellm_params,
+            encoding,
+            api_key,
+            json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_moonshot_transformation:[216:231]
+==anthropic_claude_transformation:[541:554]
+            self,
+            model=model,
+            raw_response=raw_response,
+            model_response=model_response,
+            logging_obj=logging_obj,
+            request_data=request_data,
+            messages=messages,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            encoding=encoding,
+            api_key=api_key,
+            json_mode=json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_canvas_transformation:[199:223]
+==amazon_stability3_transformation:[112:136]
+            openai_images.append(Image(b64_json=_img))
+
+        model_response.data = openai_images
+        return model_response
+
+    @classmethod
+    def cost_calculator(
+        cls,
+        model: str,
+        image_response: ImageResponse,
+        size: str | None = None,
+        optional_params: Mapping[str, object] | None = None,
+    ) -> float:
+        get_model_info: Final = get_cached_model_info()
+        model_info: Final = get_model_info(
+            model=model,
+            custom_llm_provider="bedrock",
+        )
+
+        output_cost_per_image: Final[float] = model_info.get("output_cost_per_image") or 0.0
+        num_images: int = 0
+        if image_response.data:
+            num_images = len(image_response.data)
+        return output_cost_per_image * num_images (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[255:268]
+==openai:[1554:1583]
+        except Exception as e:
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers,
+            ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[292:305]
+==text_to_speech_handler:[72:86]
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai_beta",
+        )
+        auth_header, _ = self._get_token_and_url(
+            model="",
+            auth_header=_auth_header,
+            gemini_api_key=None,
+            vertex_credentials=vertex_credentials,
+            vertex_project=vertex_project,
+            vertex_location=vertex_location,
+            stream=False,
+            custom_llm_provider="vertex_ai_beta", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==embedding_handler:[163:178]
+==vertex_and_google_ai_studio_gemini:[4342:4358]
+        _auth_header, vertex_project = await self._ensure_access_token_async(
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider=custom_llm_provider,
+        )
+
+        # Extract use_psc_endpoint_format from optional_params
+        use_psc_endpoint_format: Final = optional_params.get("use_psc_endpoint_format", False)
+
+        auth_header, api_base = self._get_token_and_url(
+            model=model,
+            gemini_api_key=gemini_api_key,
+            auth_header=_auth_header,
+            vertex_project=vertex_project,
+            vertex_location=vertex_location,
+            vertex_credentials=vertex_credentials, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==main:[127:144]
+==vertex_ai_partner_models.main:[276:293]
+            return openai_like_chat_completions.completion(
+                model=model,
+                messages=messages,
+                api_base=api_base,
+                api_key=access_token,
+                custom_prompt_dict=custom_prompt_dict,
+                model_response=model_response,
+                print_verbose=print_verbose,
+                logging_obj=logging_obj,
+                optional_params=optional_params,
+                acompletion=acompletion,
+                litellm_params=litellm_params,
+                logger_fn=logger_fn,
+                client=client,
+                timeout=timeout,
+                encoding=encoding,
+                custom_llm_provider="vertex_ai", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[148:160]
+==handler:[742:754]
+        auth_params: Final = AwsAuthParams(
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+            aws_session_token=aws_session_token,
+            aws_session_name=aws_session_name,
+            aws_profile_name=aws_profile_name,
+            aws_role_name=aws_role_name,
+            aws_web_identity_token=aws_web_identity_token,
+            aws_sts_endpoint=aws_sts_endpoint,
+            aws_external_id=aws_external_id,
+            aws_session_tags=aws_session_tags,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_invoke_openai_chat_transformation:[105:117]
+==transformation:[563:575]
+            model=model,
+            raw_response=raw_response,
+            model_response=model_response,
+            logging_obj=logging_obj,
+            request_data=request_data,
+            messages=messages,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            encoding=encoding,
+            api_key=api_key,
+            json_mode=json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.invoke_handler:[307:321]
+==transformation:[61:75]
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[64:78]
+==anthropic_legacy_text_completions_transformation:[51:66]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]:
+        return [ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_deepseek_transformation:[49:61]
+==amazon_nova_transformation:[154:166]
+            model,
+            raw_response,
+            model_response,
+            logging_obj,
+            request_data,
+            messages,
+            optional_params,
+            litellm_params,
+            encoding,
+            api_key,
+            json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_llama_transformation:[45:59]
+==openai:[124:138]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self):
+        return [ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_moonshot_transformation:[217:231]
+==base_invoke_transformation:[391:403]
+                    model=model,
+                    raw_response=raw_response,
+                    model_response=model_response,
+                    logging_obj=logging_obj,
+                    request_data=request_data,
+                    messages=messages,
+                    optional_params=optional_params,
+                    litellm_params=litellm_params,
+                    encoding=encoding,
+                    api_key=api_key,
+                    json_mode=json_mode,
+                ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==anthropic_claude_transformation:[542:554]
+==base_invoke_transformation:[418:430]
+            model=model,
+            raw_response=raw_response,
+            model_response=model_response,
+            logging_obj=logging_obj,
+            request_data=request_data,
+            messages=messages,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            encoding=encoding,
+            api_key=api_key,
+            json_mode=json_mode,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_g1_transformation:[81:100]
+==amazon_titan_v2_transformation:[116:135]
+                    index=index,
+                    object="embedding",
+                )
+            )
+            total_prompt_tokens += _parsed_response["inputTextTokenCount"]
+
+        usage: Final = Usage(
+            prompt_tokens=total_prompt_tokens,
+            completion_tokens=0,
+            total_tokens=total_prompt_tokens,
+        )
+        return EmbeddingResponse(model=model, usage=usage, data=transformed_responses)
+
+    def transform_response(
+        self,
+        response_list: list[dict[str, object]],  # mutable-ok: mirrors override contract
+        model: str,
+    ) -> EmbeddingResponse:
+        return self._transform_response(response_list, model) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_titan_g1_transformation:[41:55]
+==openai:[123:137]
+            if not k.startswith("__")
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self): (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[45:58]
+==image_edit.handler:[119:133]
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[122:135]
+==image_edit.handler:[166:180]
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[134:146]
+==handler:[163:175]
+        except Exception as e:
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[225:237]
+==handler:[255:267]
+        except Exception as e:
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[135:166]
+==openai:[1460:1489]
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers,
+            )
+
+    def image_variations(
+        self,
+        model_response: ImageResponse,
+        api_key: str | None,
+        api_base: str,
+        model: str | None,
+        image: FileTypes,
+        timeout: float | None,
+        custom_llm_provider: str,
+        logging_obj: LiteLLMLoggingObj,
+        optional_params: dict,
+        litellm_params: dict[str, object],
+        print_verbose: Callable[..., object] | None = None,
+        logger_fn: object = None,
+        client=None,
+        organization: str | None = None,
+        headers: dict[str, object] | None = None,
+    ) -> ImageResponse: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[58:78]
+==transformation:[65:84]
+        }
+
+    def validate_environment(
+        self, headers: dict[str, object], litellm_params: GenericLiteLLMParams | None
+    ) -> dict[str, object]:
+        params: Final = litellm_params or GenericLiteLLMParams()
+        bearer_token: Final = resolve_openai_bearer_token(
+            api_key=params.api_key, api_base=params.api_base, litellm_params=params.model_dump(exclude_none=True)
+        )
+        headers.update(
+            {
+                "Authorization": f"Bearer {bearer_token}",
+                "Content-Type": "application/json",
+            }
+        )
+
+        #########################################################
+        # Ensure OpenAI Assistants header is includes
+        #########################################################
+        if self.ASSISTANTS_HEADER_KEY not in headers: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==gemini_transcribe_transformation:[73:85]
+==transformation:[75:87]
+        mapped: Final = {
+            **optional_params,
+            **{k: v for k, v in non_default_params.items() if k in supported_params},
+        }
+        response_format: Final = mapped.get("response_format")
+        if response_format is None or response_format in SUPPORTED_RESPONSE_FORMATS:
+            return mapped
+        if drop_params or litellm.drop_params:
+            return {k: v for k, v in mapped.items() if k != "response_format"}
+        raise UnsupportedParamsError(
+            status_code=400,
+            message=( (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==embedding_handler:[72:86]
+==vertex_and_google_ai_studio_gemini:[4343:4358]
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider=custom_llm_provider,
+        )
+
+        # Extract use_psc_endpoint_format from optional_params
+        use_psc_endpoint_format: Final = optional_params.get("use_psc_endpoint_format", False)
+
+        auth_header, api_base = self._get_token_and_url(
+            model=model,
+            gemini_api_key=gemini_api_key,
+            auth_header=_auth_header,
+            vertex_project=vertex_project,
+            vertex_location=vertex_location,
+            vertex_credentials=vertex_credentials, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==batch_embed_content_handler:[184:199]
+==image_generation.image_generation_handler:[105:122]
+            )
+
+        if client is None:
+            _params: Final = {}
+            if timeout is not None:
+                if isinstance(timeout, float) or isinstance(timeout, int):
+                    _httpx_timeout: Final = httpx.Timeout(timeout)
+                    _params["timeout"] = _httpx_timeout
+            else:
+                _params["timeout"] = httpx.Timeout(timeout=600.0, connect=5.0)
+
+            sync_handler: HTTPHandler = HTTPHandler(**_params)
+        else:
+            sync_handler = client
+
+        # url = f"https://{vertex_location}-aiplatform.googleapis.com/v1/projects/{vertex_project}/locations/{vertex_location}/publishers/google/models/{model}:predict"
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[269:291]
+==transformation:[431:450]
+            query_view: Final[_SearchQueryView] = {"query": litellm_logging_obj.model_call_details.get("query", "")}
+            return VectorStoreSearchResponse(
+                object="vector_store.search_results.page",
+                search_query=query_view["query"],
+                data=search_results,
+            )
+
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=str(e),
+                status_code=response.status_code,
+                headers=response.headers,
+            )
+
+    def transform_create_vector_store_request(
+        self,
+        vector_store_create_optional_params: VectorStoreCreateOptionalRequestParams,
+        api_base: str,
+    ) -> tuple[str, dict[str, object]]:
+        """
+        Transform create request for Vertex AI RAG Corpus
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==vertex_ai_partner_models.main:[277:293]
+==vertex_gemma_models.main:[122:138]
+                model=model,
+                messages=messages,
+                api_base=api_base,
+                api_key=access_token,
+                custom_prompt_dict=custom_prompt_dict,
+                model_response=model_response,
+                print_verbose=print_verbose,
+                logging_obj=logging_obj,
+                optional_params=optional_params,
+                acompletion=acompletion,
+                litellm_params=litellm_params,
+                logger_fn=logger_fn,
+                client=client,
+                timeout=timeout,
+                encoding=encoding,
+                custom_llm_provider="vertex_ai", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_transformation:[805:818]
+==chat.invoke_handler:[308:321]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def _validate_request_metadata(self, metadata: object) -> None: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.invoke_handler:[1131:1145]
+==common_utils:[2792:2806]
+        parsed_fields: Final = decoded_json_object(parsed_response)
+        if "chunk" in parsed_fields:
+            event_chunk: Final = parsed_fields.get("chunk")
+            if not event_chunk:
+                return None
+            return bedrock_event_chunk_text(event_chunk)
+        else:
+            chunk = response_dict.get("body")
+            if not chunk:
+                return None
+
+            return chunk.decode()
+
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_ai21_transformation:[64:77]
+==amazon_titan_g1_transformation:[42:55]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_cohere_transformation:[45:58]
+==anthropic_legacy_text_completions_transformation:[51:65]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    @staticmethod
+    def get_legacy_anthropic_model_names(): (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_llama_transformation:[45:58]
+==amazon_titan_v2_transformation:[46:59]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def get_supported_openai_params(self, model: str) -> list[str]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_openai_transformation:[124:151]
+==base_invoke_transformation:[211:225]
+        return self._sign_request(
+            service_name="bedrock",
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            api_key=api_key,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream,
+        )
+
+    def _apply_config_to_params(self, config: Mapping[str, object], inference_params: dict[str, object]) -> None:
+        """Apply config values to inference_params if not already set.""" (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_canvas_transformation:[39:54]
+==amazon_titan_transformation:[51:73]
+            and not isinstance(
+                v,
+                (
+                    types.FunctionType,
+                    types.BuiltinFunctionType,
+                    classmethod,
+                    staticmethod,
+                ),
+            )
+            and v is not None
+        }
+
+    def _map_and_modify_arg(
+        self,
+        supported_params: dict[str, object],
+        provider: str,
+        model: str,
+        stop: list[str] | str,
+    ) -> dict[str, object]:
+        """
+        filter params to fit the required provider format, drop those that don't fit if user sets `litellm.drop_params = True`.
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==embedding:[338:350]
+==image_edit.handler:[120:133]
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==embedding:[372:384]
+==image_edit.handler:[167:180]
+            response.raise_for_status()
+        except httpx.HTTPStatusError as err:
+            error_code: Final = err.response.status_code
+            raise BedrockError(
+                status_code=error_code,
+                message=err.response.text,
+                headers=err.response.headers,
+                response=err.response,
+            )
+        except httpx.TimeoutException:
+            raise BedrockError(status_code=408, message="Timeout error occurred.")
+
+        ### FORMAT RESPONSE TO OPENAI FORMAT ### (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[166:178]
+==image_edit.handler:[246:258]
+        body: Final = json.dumps(data).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if extra_headers is not None:
+            headers = {"Content-Type": "application/json", **extra_headers}
+
+        prepped: Final = self.get_request_headers(
+            credentials=boto3_credentials_info.credentials,
+            aws_region_name=boto3_credentials_info.aws_region_name,
+            extra_headers=extra_headers,
+            endpoint_url=proxy_endpoint_url,
+            data=body,
+            headers=headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[164:175]
+==openai:[1460:1471]
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[282:294]
+==openai:[1956:1968]
+            litellm_params=litellm_params,
+        )
+        if openai_client is None:
+            raise ValueError(
+                "OpenAI client is not initialized. Make sure api_key is passed or OPENAI_API_KEY is set in the environment."
+            )
+
+        if _is_async is True:
+            if not isinstance(openai_client, AsyncOpenAI):
+                raise ValueError(
+                    "OpenAI client is not an instance of AsyncOpenAI. Make sure you passed an AsyncOpenAI client."
+                ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[167:180]
+==openai:[1409:1420]
+        try:
+            openai_aclient: Final[AsyncOpenAI] = self._get_openai_client(
+                is_async=True,
+                api_key=api_key,
+                api_base=api_base,
+                timeout=timeout,
+                max_retries=max_retries,
+                client=client,
+                shared_session=shared_session,
+                litellm_params=litellm_params,
+            )
+
+            ## LOGGING (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[219:231]
+==transformation:[862:874]
+        _auth_header, vertex_project = self._ensure_access_token(
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai_beta",
+        )
+
+        auth_header, _ = self._get_token_and_url(
+            model="",
+            auth_header=_auth_header,
+            gemini_api_key=None,
+            vertex_credentials=vertex_credentials,
+            vertex_project=vertex_project, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==batch_embed_content_handler:[208:219]
+==embedding_handler:[62:73]
+        auth_header, url = self._get_token_and_url(
+            model=model,
+            auth_header=_auth_header,
+            gemini_api_key=api_key,
+            vertex_project=vertex_project,
+            vertex_location=vertex_location,
+            vertex_credentials=vertex_credentials,
+            stream=None,
+            custom_llm_provider=custom_llm_provider,
+            api_base=api_base,
+            should_use_v1beta1_features=False, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.vertex_gemini_transformation:[144:169]
+==image_generation.vertex_gemini_transformation:[179:207]
+        _api_base: Final = litellm_params.get("api_base") or api_base
+        if _api_base is not None:
+            return headers
+
+        # First check litellm_params (where vertex_ai_project/vertex_ai_credentials are passed)
+        # then fall back to environment variables and other sources
+        vertex_project: Final = self.safe_get_vertex_ai_project(litellm_params) or self._resolve_vertex_project()
+        vertex_credentials = self.safe_get_vertex_ai_credentials(litellm_params) or self._resolve_vertex_credentials()
+        access_token, _ = self._ensure_access_token(
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai",
+        )
+        return self.set_headers(access_token, headers)
+
+    def get_complete_url(
+        self,
+        model: str,
+        api_base: str | None,
+        litellm_params: dict[str, object],
+    ) -> str:
+        """
+        Get the complete URL for Vertex AI Gemini generateContent API
+        """
+        # Use the model name as provided, handling vertex_ai prefix (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.vertex_gemini_transformation:[169:199]
+==image_generation.vertex_gemini_transformation:[144:175]
+        model_name = model
+        if model.startswith("vertex_ai/"):
+            model_name = model.replace("vertex_ai/", "")
+
+        # If a custom api_base is provided, use it directly
+        # This allows users to use proxies or mock endpoints
+        if api_base:
+            return api_base.rstrip("/")
+
+        # First check litellm_params (where vertex_ai_project/vertex_ai_location are passed)
+        # then fall back to environment variables and other sources
+        vertex_project: Final = self.safe_get_vertex_ai_project(litellm_params) or self._resolve_vertex_project()
+        vertex_location: Final = self.safe_get_vertex_ai_location(litellm_params) or self._resolve_vertex_location()
+
+        if not vertex_project or not vertex_location:
+            raise ValueError("vertex_project and vertex_location are required for Vertex AI")
+
+        base_url: Final = get_vertex_base_url(vertex_location)
+
+        return f"{base_url}/v1/projects/{vertex_project}/locations/{vertex_location}/publishers/google/models/{model_name}:generateContent"
+
+    def validate_environment(
+        self,
+        headers: dict[str, object],
+        model: str,
+        messages: list[AllMessageValues],
+        optional_params: Mapping[str, object],
+        litellm_params: dict[str, object],
+        api_key: str | None = None,
+        api_base: str | None = None,
+    ) -> dict[str, object]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.batches.transformation:[202:212]
+==transformation:[356:366]
+            Literal[
+                "validating",
+                "failed",
+                "in_progress",
+                "finalizing",
+                "completed",
+                "expired",
+                "cancelling",
+                "cancelled",
+            ], (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.transformation:[1926:1947]
+==litellm.llms.anthropic.common_utils:[984:1002]
+        if not tools:
+            return False
+
+        for tool in tools:
+            tool_type = tool.get("type", "")
+            if tool_type in [
+                "tool_search_tool_regex_20251119",
+                "tool_search_tool_bm25_20251119",
+            ]:
+                return True
+        return False
+
+    def is_programmatic_tool_calling_used(self, tools: Sequence[Mapping[str, object]] | None) -> bool:
+        """
+        Check if programmatic tool calling is being used (tools with allowed_callers field).
+
+        Returns True if any tool has allowed_callers containing 'code_execution_20250825'.
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_transformation:[996:1006]
+==litellm.llms.anthropic.chat.transformation:[2448:2458]
+                drop_params=drop_params,
+            )
+            if mapped_thinking is None or mapped_thinking.get("type") in ("disabled", "between_tools"):
+                optional_params.pop("thinking", None)
+                optional_params.pop("output_config", None)
+            if mapped_thinking is not None:
+                optional_params["thinking"] = mapped_thinking
+                if mapped_thinking.get("type") not in (
+                    "disabled",
+                    "between_tools", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_twelvelabs_pegasus_transformation:[279:291]
+==transformation:[217:233]
+        )
+
+        model_response.created = int(time.time())
+        model_response.model = model
+        usage: Final = Usage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+        )
+        setattr(model_response, "usage", usage)
+
+        return model_response (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==anthropic_claude_transformation:[227:256]
+==transformation:[248:267]
+        if "system" in anthropic_messages_request:
+            system: Final = anthropic_messages_request["system"]
+            if isinstance(system, list):
+                _process_content_list(system)
+
+        # Process messages
+        if "messages" in anthropic_messages_request:
+            for message in anthropic_messages_request["messages"]:
+                if isinstance(message, dict) and "content" in message:
+                    content = message["content"]
+                    if isinstance(content, list):
+                        _process_content_list(content)
+
+    def _supports_extended_thinking_on_bedrock(self, model: str) -> bool:
+        """
+        Check if the model supports extended thinking beta headers on Bedrock.
+
+        On 3rd-party platforms (e.g., Amazon Bedrock), extended thinking is supported
+        on the adaptive-thinking models (sourced from the cost map) plus the legacy
+        non-adaptive set: Claude Opus 4.5, Claude Opus 4.1, Opus 4, or Sonnet 4.
+
+        Ref: https://docs.anthropic.com/en/docs/build-with-claude/extended-thinking
+
+        Args:
+            model: The model name
+
+        Returns:
+            True if the model supports extended thinking on Bedrock
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[80:91]
+==chat.invoke_handler:[572:583]
+            headers=response.headers,
+            response=response,
+        )
+
+    if fake_stream:
+        model_response: Final[ModelResponse] = litellm.AmazonConverseConfig()._transform_response(
+            model=model,
+            response=response,
+            model_response=litellm.ModelResponse(),
+            stream=True,
+            logging_obj=logging_obj, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[270:281]
+==chat.invoke_handler:[516:526]
+    except httpx.HTTPStatusError as err:
+        error_code: Final = err.response.status_code
+        raise BedrockError(
+            status_code=error_code,
+            message=error_response_text(err.response),
+            headers=err.response.headers,
+            response=err.response,
+        )
+    except httpx.TimeoutException:
+        raise BedrockError(status_code=408, message="Timeout error occurred.") (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[522:533]
+==chat.invoke_handler:[619:629]
+    except httpx.HTTPStatusError as err:
+        error_code: Final = err.response.status_code
+        raise BedrockError(
+            status_code=error_code,
+            message=error_response_text(err.response),
+            headers=err.response.headers,
+            response=err.response,
+        )
+    except httpx.TimeoutException:
+        raise BedrockError(status_code=408, message="Timeout error occurred.") (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[252:263]
+==embedding:[360:371]
+        if client is None or not isinstance(client, AsyncHTTPHandler):
+            _params: Final = {}
+            if timeout is not None:
+                if isinstance(timeout, float) or isinstance(timeout, int):
+                    timeout = httpx.Timeout(timeout)
+                _params["timeout"] = timeout
+            client = get_async_httpx_client(params=_params, llm_provider=litellm.LlmProviders.BEDROCK)
+        else:
+            client = client
+
+        try: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_canvas_transformation:[212:223]
+==amazon_stability1_transformation:[153:164]
+        get_model_info: Final = get_cached_model_info()
+        model_info: Final = get_model_info(
+            model=model,
+            custom_llm_provider="bedrock",
+        )
+
+        output_cost_per_image: Final[float] = model_info.get("output_cost_per_image") or 0.0
+        num_images: int = 0
+        if image_response.data:
+            num_images = len(image_response.data)
+        return output_cost_per_image * num_images (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==guardrail_translation.handler:[1441:1453]
+==image_generation.guardrail_translation.handler:[58:68]
+            model: Final = data.get("model")
+            if model:
+                inputs["model"] = model
+            guardrailed_inputs: Final = await guardrail_to_apply.apply_guardrail(
+                inputs=inputs,
+                request_data=data,
+                input_type="request",
+                logging_obj=litellm_logging_obj,
+            )
+            guardrailed_texts: Final = guardrailed_inputs.get("texts", []) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==videos.transformation:[116:144]
+==videos.transformation:[45:75]
+class _Seekable(Protocol):
+    def seek(self, offset: int, /) -> object: ...
+
+
+class _BinaryReadable(Protocol):
+    def read(self) -> bytes: ...
+
+
+def _convert_image_to_vertex_format(image_file: object) -> dict[str, str]:
+    """
+    Convert image file to Vertex AI format with base64 encoding and MIME type.
+
+    Args:
+        image_file: File-like object opened in binary mode (e.g., open("path", "rb"))
+
+    Returns:
+        Dict with bytesBase64Encoded and mimeType
+    """
+    mime_type: Final = ImageEditRequestUtils.get_image_content_type(image_file)
+
+    if has_attributes(image_file, _Seekable, "seek"):
+        image_file.seek(0)
+    image_bytes: Final = require_attributes(image_file, _BinaryReadable, "read").read()
+    base64_encoded: Final = base64.b64encode(image_bytes).decode("utf-8")
+
+    return {"bytesBase64Encoded": base64_encoded, "mimeType": mime_type}
+
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==videos.transformation:[161:176]
+==videos.transformation:[254:268]
+                    if inferred_resolution is not None:
+                        mapped_params["resolution"] = inferred_resolution
+
+        # Map seconds to durationSeconds, default to 4 seconds (matching OpenAI)
+        if "seconds" in video_create_optional_params:
+            seconds: Final = video_create_optional_params["seconds"]
+            try:
+                duration: Final = int(seconds) if isinstance(seconds, str) else seconds
+                if duration is not None:
+                    mapped_params["durationSeconds"] = duration
+            except (ValueError, TypeError):
+                # If conversion fails, use default
+                pass
+
+        # Pass through any other params that weren't mapped (Gemini-specific params) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==videos.transformation:[355:367]
+==videos.transformation:[859:870]
+        if custom_llm_provider:
+            video_id = encode_video_id_with_provider(operation_name, custom_llm_provider, model)
+        else:
+            video_id = operation_name
+
+        video_obj: Final = VideoObject(
+            id=video_id,
+            object="video",
+            status="processing",
+            model=model,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.transformation:[252:273]
+==transformation:[114:132]
+        )
+        headers.update({"Authorization": f"Bearer {bearer_token}"})
+        return headers
+
+    def get_complete_url(
+        self,
+        model: str,
+        api_base: str | None,
+        litellm_params: dict[str, object],
+    ) -> str:
+        """
+        Get the endpoint for OpenAI responses API
+        """
+        api_base = (
+            api_base
+            or litellm.api_base
+            or get_secret_str("OPENAI_BASE_URL")
+            or get_secret_str("OPENAI_API_BASE")
+            or "https://api.openai.com/v1"
+        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[51:72]
+==openai:[2530:2552]
+        )
+
+    def get_async_client(
+        self,
+        client: AsyncOpenAI | None,
+        api_key: str | None,
+        api_base: str,
+        timeout: float | httpx.Timeout | None,
+        max_retries: int,
+        organization: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> AsyncOpenAI:
+        if client is not None:
+            return client
+        return build_async_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[98:111]
+==openai:[1515:1528]
+                )
+
+            openai_client: Final[OpenAI] = self._get_openai_client(
+                is_async=False,
+                api_key=api_key,
+                api_base=api_base,
+                timeout=timeout,
+                max_retries=max_retries,
+                client=client,
+                litellm_params=litellm_params,
+            )
+
+            ## embedding CALL (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[292:302]
+==transformation:[863:874]
+            credentials=vertex_credentials,
+            project_id=vertex_project,
+            custom_llm_provider="vertex_ai_beta",
+        )
+        auth_header, _ = self._get_token_and_url(
+            model="",
+            auth_header=_auth_header,
+            gemini_api_key=None,
+            vertex_credentials=vertex_credentials,
+            vertex_project=vertex_project, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==batch_embed_content_handler:[286:299]
+==embedding_handler:[101:114]
+            )
+
+        ## LOGGING
+        logging_obj.pre_call(
+            input=input,
+            api_key="",
+            additional_args={
+                "complete_input_dict": request_data,
+                "api_base": url,
+                "headers": headers,
+            },
+        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==litellm.main:[2044:2054]
+==vertex_ai_partner_models.main:[240:250]
+                    model=model,
+                    messages=messages,
+                    api_base=api_base,
+                    acompletion=acompletion,
+                    custom_prompt_dict=litellm.custom_prompt_dict,
+                    model_response=model_response,
+                    print_verbose=print_verbose,
+                    optional_params=optional_params,
+                    litellm_params=litellm_params,
+                    logger_fn=logger_fn, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.handler:[1147:1157]
+==responses_adapters.handler:[895:905]
+                stop_sequences=stop_sequences,
+                stream=stream,
+                system=system,
+                temperature=temperature,
+                thinking=thinking,
+                tool_choice=tool_choice,
+                tools=tools,
+                top_k=top_k,
+                top_p=top_p,
+                output_format=output_format, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.streaming_iterator:[1007:1016]
+==responses_adapters.streaming_iterator:[187:196]
+            "type": "message_start",
+            "message": {
+                "id": self._message_id,
+                "type": "message",
+                "role": "assistant",
+                "content": [],
+                "model": self.model,
+                "stop_reason": None,
+                "stop_sequence": None, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[702:711]
+==responses_adapters.handler:[895:904]
+                stop_sequences=stop_sequences,
+                stream=stream,
+                system=system,
+                temperature=temperature,
+                thinking=thinking,
+                tool_choice=tool_choice,
+                tools=tools,
+                top_k=top_k,
+                top_p=top_p, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_aws_llm:[887:901]
+==embedding:[297:311]
+        if aws_region_name is None:
+            # check env #
+            litellm_aws_region_name: Final = get_secret("AWS_REGION_NAME", None)
+
+            if litellm_aws_region_name is not None and isinstance(litellm_aws_region_name, str):
+                aws_region_name = litellm_aws_region_name
+
+            standard_aws_region_name: Final = get_secret("AWS_REGION", None)
+            if standard_aws_region_name is not None and isinstance(standard_aws_region_name, str):
+                aws_region_name = standard_aws_region_name
+
+            if aws_region_name is None:
+                aws_region_name = "us-west-2"
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_aws_llm:[223:232]
+==vertex_ai_aws_wif:[22:31]
+            "aws_access_key_id",
+            "aws_secret_access_key",
+            "aws_session_token",
+            "aws_region_name",
+            "aws_session_name",
+            "aws_profile_name",
+            "aws_role_name",
+            "aws_web_identity_token",
+            "aws_sts_endpoint", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.agentcore.transformation:[152:168]
+==transformation:[163:180]
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream,
+            api_key=api_key,
+        )
+
+    def _get_agent_id_and_alias_id(self, model: str) -> tuple[str, str]:
+        """
+        model = "agent/L1RT58GYRW/MFPSBCXYTW"
+        agent_id = "L1RT58GYRW"
+        agent_alias_id = "MFPSBCXYTW"
+        """
+        # Split the model string by '/' and extract components (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_invoke_transformation:[405:414]
+==transformation:[563:572]
+            model=model,
+            raw_response=raw_response,
+            model_response=model_response,
+            logging_obj=logging_obj,
+            request_data=request_data,
+            messages=messages,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            encoding=encoding, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_invoke_transformation:[558:585]
+==chat.converse_handler:[187:216]
+        )
+        streaming_response: Final = CustomStreamWrapper(
+            completion_stream=completion_stream,
+            model=model,
+            custom_llm_provider="bedrock",
+            logging_obj=logging_obj,
+            _response_headers=response_headers,
+        )
+        return streaming_response
+
+    @track_llm_api_timing()
+    def get_sync_custom_stream_wrapper(
+        self,
+        model: str,
+        custom_llm_provider: str,
+        logging_obj: LiteLLMLoggingObj,
+        api_base: str,
+        headers: dict[str, object],
+        data: dict[str, object],
+        messages: list,
+        client: HTTPHandler | AsyncHTTPHandler | None = None,
+        json_mode: bool | None = None,
+        signed_json_body: bytes | None = None,
+        *,
+        litellm_params: Mapping[str, object],
+        timeout: float | httpx.Timeout | None = None,
+    ) -> CustomStreamWrapper: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_invoke_transformation:[603:615]
+==chat.converse_handler:[501:514]
+            )
+            streaming_response: Final = CustomStreamWrapper(
+                completion_stream=completion_stream,
+                model=model,
+                custom_llm_provider="bedrock",
+                logging_obj=logging_obj,
+                _response_headers=response_headers,
+            )
+
+            return streaming_response
+
+        ### COMPLETION
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[161:170]
+==transformation:[278:287]
+        return self._sign_request(
+            service_name="bedrock",
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.invoke_handler:[1092:1101]
+==common_utils:[2778:2787]
+        response_stream_shape: Final = get_bedrock_response_stream_shape()
+        if response_stream_shape is None:
+            raise BedrockError(
+                status_code=500,
+                message=(
+                    "Bedrock event-stream shape could not be loaded from botocore. "
+                    "Ensure botocore is correctly installed."
+                ),
+            ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_openai_transformation:[126:151]
+==anthropic_claude_transformation:[156:175]
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            api_key=api_key,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream,
+        )
+
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        api_key: str | None,
+        model: str,
+        optional_params: dict,
+        litellm_params: dict,
+        stream: bool | None = None,
+    ) -> str: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.amazon_nova_canvas_image_edit_transformation:[455:465]
+==image_edit.stability_transformation:[354:364]
+            for image_b64 in iter_items(images):
+                if image_b64:
+                    model_response.data.append(
+                        ImageObject(
+                            b64_json=image_b64,
+                            url=None,
+                            revised_prompt=None,
+                        )
+                    )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.handler:[303:327]
+==image_handler:[316:340]
+        return dict(request_body)
+
+    def _transform_response_dict_to_openai_response(
+        self,
+        model_response: ImageResponse,
+        model: str,
+        logging_obj: LitellmLogging,
+        prompt: str | None,
+        response: httpx.Response,
+        data: Mapping[str, object],
+    ) -> ImageResponse:
+        """
+        Transforms the Image Edit response from Bedrock to OpenAI format
+        """
+
+        ## LOGGING
+        if logging_obj is not None:
+            logging_obj.post_call(
+                input=prompt,
+                api_key="",
+                original_response=response.text,
+                additional_args={"complete_input_dict": data},
+            )
+        verbose_logger.debug("raw model_response: %s", response.text) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[436:459]
+==transformation:[572:590]
+            )
+
+        except Exception as e:
+            raise self.get_error_class(
+                error_message=str(e),
+                status_code=response.status_code,
+                headers=response.headers,
+            )
+
+    def transform_create_vector_store_request(
+        self,
+        vector_store_create_optional_params: VectorStoreCreateOptionalRequestParams,
+        api_base: str,
+    ) -> tuple[str, dict[str, object]]:
+        raise NotImplementedError
+
+    def transform_create_vector_store_response(self, response: httpx.Response) -> VectorStoreCreateResponse:
+        raise NotImplementedError
+
+    def calculate_vector_store_cost(
+        self,
+        response: VectorStoreSearchResponse,
+    ) -> tuple[float, float]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[105:114]
+==vertex_and_google_ai_studio_gemini:[1307:1316]
+            "max_tokens",
+            "max_completion_tokens",
+            "stream",
+            "tools",
+            "tool_choice",
+            "functions",
+            "response_format",
+            "n",
+            "stop", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==guardrail_translation.handler:[183:194]
+==guardrail_translation.handler:[566:577]
+            if hasattr(response, "model") and response.model:
+                inputs["model"] = response.model
+            guardrailed_inputs: Final = await guardrail_to_apply.apply_guardrail(
+                inputs=inputs,
+                request_data=request_data,
+                input_type="response",
+                logging_obj=litellm_logging_obj,
+            )
+            guardrailed_texts: Final = guardrailed_inputs.get("texts", [])
+
+            # Apply guardrailed texts back to choices (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[41:50]
+==openai:[2521:2530]
+        if client is not None:
+            return client
+        return build_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==litellm.main:[9730:9739]
+==openai:[1781:1790]
+                model=model,
+                input=input,
+                voice=voice,
+                optional_params=optional_params,
+                api_key=api_key,
+                api_base=api_base,
+                organization=organization,
+                project=project,
+                max_retries=max_retries, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==litellm.llms.anthropic.chat.handler:[1582:1602]
+==vertex_and_google_ai_studio_gemini:[5554:5573]
+        if not is_final and not self._json_buffer.could_close_json():
+            return None
+
+        # Peel one complete JSON value from the front of the buffer and keep the
+        # unconsumed tail. Running json.loads over the whole buffer would fail
+        # forever once it held more than one concatenated value ("Extra data") while
+        # never resetting the buffer, so the buffer grew without bound and pinned the
+        # core. pop_next_value reports where the value ended, so concatenated values
+        # drain one call at a time. A leading non-dict value (never emitted by Gemini
+        # in practice) is consumed and skipped so it cannot block the dict values
+        # behind it.
+        while True:
+            found, decoded = self._json_buffer.pop_next_value()
+            if not found:
+                return None
+            if isinstance(decoded, dict):
+                return self.chunk_parser(chunk=decoded)
+
+    def _common_chunk_parsing_logic(self, chunk: str) -> Optional["ModelResponseStream"]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.mantle.transformation:[77:85]
+==transformation:[464:472]
+            headers=headers,
+            model=model,
+            messages=messages,
+            optional_params=optional_params,
+            litellm_params=litellm_params,
+            api_key=api_key,
+            api_base=api_base,
+        ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==agent_engine.transformation:[277:306]
+==chat.agentcore.transformation:[391:413]
+            return Usage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+            )
+        except Exception as e:
+            verbose_logger.warning("Failed to calculate token usage: %s", e)
+            return None
+
+    def transform_response(
+        self,
+        model: str,
+        raw_response: httpx.Response,
+        model_response: ModelResponse,
+        logging_obj: LiteLLMLoggingObj,
+        request_data: Mapping[str, object],
+        messages: list[AllMessageValues],
+        optional_params: Mapping[str, object],
+        litellm_params: Mapping[str, object],
+        encoding: "Tokenizer | None",
+        api_key: str | None = None,
+        json_mode: bool | None = None,
+    ) -> ModelResponse:
+        """
+        Transform Vertex Agent Engine response to LiteLLM ModelResponse format.
+
+        The response is a streaming SSE format even for non-streaming requests.
+        We need to collect all the chunks and extract the final response.
+        """ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.converse_handler:[478:487]
+==embedding:[328:336]
+            _params: Final = {}
+            if timeout is not None:
+                if isinstance(timeout, float) or isinstance(timeout, int):
+                    timeout = httpx.Timeout(timeout)
+                _params["timeout"] = timeout
+            client = get_httpx_client(_params)
+        else:
+            client = client
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==claude_platform.common_utils:[154:162]
+==transformation:[280:297]
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream,
+        )
+
+    def sign_stored_response_request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, object],  # mutable-ok: signature fixed by the BaseResponsesAPIConfig override contract
+        litellm_params: GenericLiteLLMParams,
+        body: bytes = b"",
+    ) -> dict[str, object]:  # mutable-ok: signature fixed by the BaseResponsesAPIConfig override contract (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_nova_transformation:[496:511]
+==embedding:[420:433]
+                embedding: Final = Embedding(
+                    embedding=[],
+                    index=0,
+                    object="embedding",  # Must be literal "embedding"
+                )
+                usage: Final = Usage(prompt_tokens=0, total_tokens=0)
+
+                # Create hidden params with job ID
+                from litellm.types.llms.base import HiddenParams
+
+                hidden_params: Final = HiddenParams()
+                setattr(hidden_params, "_invocation_arn", invocation_arn)
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==realtime_transformation:[402:410]
+==transformation:[1638:1648]
+            "current_output_item_id": realtime_response_transform_input.get("current_output_item_id"),
+            "current_response_id": realtime_response_transform_input.get("current_response_id"),
+            "current_delta_chunks": realtime_response_transform_input.get("current_delta_chunks"),
+            "current_conversation_id": realtime_response_transform_input.get("current_conversation_id"),
+            "current_item_chunks": realtime_response_transform_input.get("current_item_chunks"),
+            "current_delta_type": realtime_response_transform_input.get("current_delta_type"),
+            "session_configuration_request": realtime_response_transform_input.get("session_configuration_request"),
+        } (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==guardrail_translation.handler:[229:237]
+==guardrail_translation.handler:[566:576]
+            if hasattr(response, "model") and response.model:
+                inputs["model"] = response.model
+
+            guardrailed_inputs: Final = await guardrail_to_apply.apply_guardrail(
+                inputs=inputs,
+                request_data=request_data,
+                input_type="response",
+                logging_obj=litellm_logging_obj,
+            )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[107:115]
+==handler:[201:209]
+                        model_response=model_response,
+                        api_key=api_key,
+                        logging_obj=logging_obj,
+                        model=model,
+                        timeout=timeout,
+                        max_retries=max_retries,
+                        organization=organization,
+                        client=client, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[137:145]
+==handler:[44:63]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params,
+            static_key_http_client_factory=lambda: litellm.client_session,
+        )
+
+    def get_async_client(
+        self,
+        client: AsyncOpenAI | None,
+        api_key: str | None,
+        api_base: str,
+        timeout: float | httpx.Timeout | None,
+        max_retries: int,
+        organization: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> AsyncOpenAI: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[327:335]
+==handler:[66:93]
+                api_key=api_key,
+                api_base=api_base,
+                timeout=timeout,
+                max_retries=max_retries,
+                organization=organization,
+                litellm_params=litellm_params,
+                static_key_http_client_factory=lambda: litellm.aclient_session,
+            ) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[134:142]
+==handler:[350:358]
+        except Exception as e:
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError( (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[116:132]
+==transformation:[1203:1221]
+        return headers
+
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        litellm_params: dict[str, object],
+    ) -> str:
+        """
+        Get the endpoint for OpenAI responses API
+        """
+        api_base = (
+            api_base
+            or litellm.api_base
+            or get_secret_str("OPENAI_BASE_URL")
+            or get_secret_str("OPENAI_API_BASE")
+            or "https://api.openai.com/v1"
+        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[109:124]
+==transformation:[149:167]
+        params: Final = litellm_params or GenericLiteLLMParams()
+        bearer_token: Final = resolve_openai_bearer_token(
+            api_key=api_key or params.api_key,
+            api_base=params.api_base,
+            litellm_params=params.model_dump(exclude_none=True),
+        )
+        headers.update({"Authorization": f"Bearer {bearer_token}"})
+        return headers
+
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        litellm_params: Mapping[str, object],
+    ) -> str:
+        """Get the complete URL for OpenAI container API.""" (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[81:89]
+==openai:[2545:2571]
+        return build_async_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params,
+        )
+
+    ### ASSISTANTS ###
+
+    async def async_get_assistants(
+        self,
+        api_key: str | None,
+        api_base: str | None,
+        timeout: float | httpx.Timeout,
+        max_retries: int | None,
+        organization: str | None,
+        client: AsyncOpenAI | None,
+        order: str | None = "desc",
+        limit: int | None = 20,
+        before: str | None = None,
+        after: str | None = None,
+        *,
+        litellm_params: Mapping[str, object] | None = None,
+    ) -> AsyncCursorPage[Assistant]: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.transformation:[254:273]
+==transformation:[84:102]
+        return headers
+
+    def get_complete_url(
+        self,
+        api_base: str | None,
+        litellm_params: dict[str, object],
+    ) -> str:
+        """
+        Get the Base endpoint for OpenAI Vector Stores API
+        """
+        api_base = (
+            api_base
+            or litellm.api_base
+            or get_secret_str("OPENAI_BASE_URL")
+            or get_secret_str("OPENAI_API_BASE")
+            or "https://api.openai.com/v1"
+        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[169:177]
+==openai:[1850:1858]
+                is_async=True,
+                api_key=api_key,
+                api_base=api_base,
+                timeout=timeout,
+                max_retries=max_retries,
+                client=client,
+                shared_session=shared_session,
+                litellm_params=litellm_params, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[170:180]
+==openai:[1800:1809]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            client=client,
+            shared_session=shared_session,
+            litellm_params=litellm_params,
+        )
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[35:45]
+==transformation:[41:51]
+    ASSISTANTS_HEADER_KEY = "OpenAI-Beta"
+    ASSISTANTS_HEADER_VALUE = "assistants=v2"
+
+    def get_auth_credentials(self, litellm_params: Mapping[str, object]) -> BaseVectorStoreAuthCredentials:
+        api_key: Final = litellm_params.get("api_key")
+        if api_key is None:
+            raise ValueError("api_key is required")
+        return {
+            "headers": {
+                "Authorization": f"Bearer {api_key}", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==embedding_handler:[192:202]
+==vertex_and_google_ai_studio_gemini:[4496:4506]
+        )
+
+        _async_client_params: Final = {}
+        if timeout:
+            _async_client_params["timeout"] = timeout
+        if client is None or not isinstance(client, AsyncHTTPHandler):
+            client = get_async_httpx_client(params=_async_client_params, llm_provider=litellm.LlmProviders.VERTEX_AI)
+        else:
+            client = client
+        ## LOGGING (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==batch_embed_content_handler:[186:195]
+==image_generation.image_generation_handler:[191:200]
+        if client is None:
+            _params: Final = {}
+            if timeout is not None:
+                if isinstance(timeout, float) or isinstance(timeout, int):
+                    _httpx_timeout: Final = httpx.Timeout(timeout)
+                    _params["timeout"] = _httpx_timeout
+            else:
+                _params["timeout"] = httpx.Timeout(timeout=600.0, connect=5.0)
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.invoke_handler:[876:884]
+==litellm.llms.anthropic.chat.handler:[1105:1114]
+            text = ""
+            tool_use: ChatCompletionToolCallChunk | None = None
+            finish_reason = ""
+            usage: Usage | None = None
+            provider_specific_fields: dict[str, object] = {}
+            reasoning_content: str | None = None
+            thinking_blocks: list[ChatCompletionThinkingBlock | ChatCompletionRedactedThinkingBlock] | None = None
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==base_invoke_transformation:[546:553]
+==litellm.llms.anthropic.chat.handler:[442:449]
+            client=client,
+            api_base=api_base,
+            headers=headers,
+            data=json.dumps(data),
+            model=model,
+            messages=messages,
+            logging_obj=logging_obj, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.handler:[865:872]
+==responses_adapters.handler:[610:617]
+        if temperature is not None:
+            request_data["temperature"] = temperature
+        if thinking:
+            request_data["thinking"] = thinking
+        if tool_choice and (request_tools or not tools):
+            request_data["tool_choice"] = tool_choice
+        if request_tools: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.handler:[1076:1083]
+==responses_adapters.handler:[898:905]
+            temperature=temperature,
+            thinking=thinking,
+            tool_choice=tool_choice,
+            tools=tools,
+            top_k=top_k,
+            top_p=top_p,
+            output_format=output_format, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==adapters.handler:[1222:1229]
+==responses_adapters.handler:[981:988]
+                temperature=temperature,
+                thinking=thinking,
+                tool_choice=tool_choice,
+                tools=tools,
+                top_k=top_k,
+                top_p=top_p,
+                output_format=output_format, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==chat.agentcore.transformation:[152:159]
+==claude_platform.common_utils:[154:161]
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            model=model,
+            stream=stream,
+            fake_stream=fake_stream, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_mistral_transformation:[106:113]
+==amazon_qwen3_transformation:[73:80]
+        for k, v in non_default_params.items():
+            if k == "max_tokens":
+                optional_params["max_tokens"] = v
+            if k == "temperature":
+                optional_params["temperature"] = v
+            if k == "top_p":
+                optional_params["top_p"] = v (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==amazon_openai_transformation:[124:131]
+==transformation:[508:515]
+        return self._sign_request(
+            service_name="bedrock",
+            headers=headers,
+            optional_params=optional_params,
+            request_data=request_data,
+            api_base=api_base,
+            api_key=api_key, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.amazon_nova_canvas_image_edit_transformation:[36:50]
+==image_edit.stability_transformation:[42:56]
+if TYPE_CHECKING:
+    from litellm.litellm_core_utils.litellm_logging import Logging as _LiteLLMLoggingObj
+
+    LiteLLMLoggingObj = _LiteLLMLoggingObj
+else:
+    LiteLLMLoggingObj = Any
+
+_DECODED_JSON: Final = TypeAdapter(object)
+
+
+class _BinaryReadable(Protocol):
+    def read(self) -> bytes: ...
+
+ (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[171:178]
+==image_handler:[273:280]
+        prepped: Final = self.get_request_headers(
+            credentials=boto3_credentials_info.credentials,
+            aws_region_name=boto3_credentials_info.aws_region_name,
+            extra_headers=extra_headers,
+            endpoint_url=proxy_endpoint_url,
+            data=body,
+            headers=headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==gpt_transformation:[302:324]
+==openai:[182:205]
+    max_tokens: int | None = None
+    n: int | None = None
+    presence_penalty: int | None = None
+    stop: str | list | None = None
+    temperature: int | None = None
+    top_p: int | None = None
+    response_format: dict | None = None
+
+    def __init__(
+        self,
+        frequency_penalty: int | None = None,
+        function_call: str | Mapping[str, object] | None = None,
+        functions: Sequence[object] | None = None,
+        logit_bias: Mapping[str, object] | None = None,
+        max_completion_tokens: int | None = None,
+        max_tokens: int | None = None,
+        n: int | None = None,
+        presence_penalty: int | None = None,
+        stop: str | Sequence[object] | None = None,
+        temperature: int | None = None,
+        top_p: int | None = None,
+        response_format: Mapping[str, object] | None = None,
+    ) -> None: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==guardrail_translation.handler:[173:183]
+==guardrail_translation.handler:[552:561]
+            if request_data is None:
+                request_data = {"response": response}
+            else:
+                if "response" not in request_data:
+                    request_data["response"] = response
+
+            self.merge_user_api_key_metadata_into_request(request_data, user_api_key_dict)
+
+            inputs: Final = GenericGuardrailAPIInputs(texts=texts_to_check) (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[139:146]
+==handler:[277:284]
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[351:358]
+==openai:[1460:1467]
+            status_code: Final = getattr(e, "status_code", 500)
+            error_headers = getattr(e, "headers", None)
+            error_text: Final = getattr(e, "text", str(e))
+            error_response: Final[object] = getattr(e, "response", None)
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError( (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[168:175]
+==openai:[1033:1040]
+            if error_headers is None and error_response:
+                error_headers = getattr(error_response, "headers", None)
+            raise OpenAIError(
+                status_code=status_code,
+                message=error_text,
+                response=upstream_error_response(e),
+                headers=error_headers, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==transformation:[202:219]
+==transformation:[377:394]
+        if limit is not None:
+            params["limit"] = str(limit)
+        if order is not None:
+            params["order"] = order
+
+        # Add any extra query parameters
+        if extra_query:
+            params.update(extra_query)
+
+        return url, params
+
+    def transform_video_list_response(
+        self,
+        raw_response: httpx.Response,
+        logging_obj: LiteLLMLoggingObj,
+        custom_llm_provider: str | None = None,
+    ) -> object: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[65:72]
+==handler:[81:88]
+        return build_async_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[43:50]
+==handler:[89:96]
+        return build_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[89:103]
+==openai:[2523:2543]
+        return build_openai_client(
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            litellm_params=litellm_params,
+        )
+
+    async def acreate_fine_tuning_job(
+        self,
+        create_fine_tuning_job_data: dict,
+        openai_client: AsyncOpenAI | AsyncAzureOpenAI,
+    ) -> LiteLLMFineTuningJob: (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[121:128]
+==openai:[1949:1956]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            client=client,
+            _is_async=_is_async, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[171:178]
+==openai:[1995:2002]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            client=client,
+            _is_async=_is_async, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[223:230]
+==openai:[2062:2069]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            client=client,
+            _is_async=_is_async, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==handler:[274:281]
+==openai:[2127:2134]
+            api_key=api_key,
+            api_base=api_base,
+            timeout=timeout,
+            max_retries=max_retries,
+            organization=organization,
+            client=client,
+            _is_async=_is_async, (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==image_edit.vertex_gemini_transformation:[70:77]
+==image_generation.vertex_gemini_transformation:[70:77]
+        "n",
+        "size",
+        *IMAGE_CONFIG_FIELDS,
+        "aspectRatio",
+        "aspect_ratio",
+        "imageSize",
+        "image_size", (duplicate-code)
+/home/user/src/litellm/litellm/main.py:1:0: R0801: Similar lines in 2 files
+==text_to_speech_handler:[237:245]
+==transformation:[826:835]
+                _text: Final = input_data.get("text", None) or ""
+                if "<speak>" in _text:
+                    input_data["ssml"] = input_data.pop("text")
+
+        if not input_data:
+            raise ValueError("Either 'text' or 'ssml' must be provided.")
+        if "text" in input_data and "ssml" in input_data:
+            raise ValueError("Only one of 'text' or 'ssml' should be provided, not both.")
+ (duplicate-code)
+
+-----------------------------------
+Your code has been rated at 9.97/10
+

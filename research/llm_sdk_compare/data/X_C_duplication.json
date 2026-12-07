@@ -1,0 +1,174 @@
+{
+ "method": "window=6 normalized non-trivial lines, comments/imports/blank dropped (as C_duplication.py)",
+ "langchain": {
+  "files": 65,
+  "normalized_lines": 32840,
+  "duplicated_lines": 5195,
+  "duplicated_pct": 15.8,
+  "cross_file_duplicated_pct": 6.8,
+  "top_files": [
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/chat_models.py: 926/2093 lines dup",
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/llms.py: 742/1210 lines dup",
+   "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/base.py: 715/4293 lines dup",
+   "langchain-ai_langchain-google/libs/genai/langchain_google_genai/chat_models.py: 277/3415 lines dup",
+   "langchain-ai_langchain/libs/core/langchain_core/messages/content.py: 276/966 lines dup",
+   "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/azure.py: 271/796 lines dup",
+   "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/chat_models.py: 209/2642 lines dup",
+   "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py: 196/2883 lines dup",
+   "langchain-ai_langchain/libs/core/langchain_core/messages/block_translators/anthropic.py: 142/436 lines dup",
+   "langchain-ai_langchain/libs/core/langchain_core/language_models/fake_chat_models.py: 133/288 lines dup"
+  ]
+ },
+ "llamaindex": {
+  "files": 27,
+  "normalized_lines": 10429,
+  "duplicated_lines": 3515,
+  "duplicated_pct": 33.7,
+  "cross_file_duplicated_pct": 9.7,
+  "top_files": [
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/base.py: 496/935 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/llama_index/llms/bedrock_converse/base.py: 413/832 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/base.py: 411/961 lines dup",
+   "run-llama_llama_index/llama-index-core/llama_index/core/llms/callbacks.py: 327/412 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/base.py: 280/651 lines dup",
+   "run-llama_llama_index/llama-index-core/llama_index/core/llms/llm.py: 272/649 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/responses.py: 261/800 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/llama_index/llms/bedrock_converse/utils.py: 254/852 lines dup",
+   "run-llama_llama_index/llama-index-core/llama_index/core/llms/function_calling.py: 190/267 lines dup",
+   "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/utils.py: 129/531 lines dup"
+  ]
+ },
+ "strands": {
+  "files": 53,
+  "normalized_lines": 13396,
+  "duplicated_lines": 1353,
+  "duplicated_pct": 10.1,
+  "cross_file_duplicated_pct": 9.3,
+  "top_files": [
+   "strands-agents_harness-sdk/strands-py/src/strands/models/openai.py: 207/658 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/openai_responses.py: 175/946 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/llamacpp.py: 125/610 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py: 112/746 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/writer.py: 112/346 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/llamaapi.py: 102/333 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py: 86/1224 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/sagemaker.py: 81/518 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/bedrock.py: 71/1665 lines dup",
+   "strands-agents_harness-sdk/strands-py/src/strands/models/ollama.py: 68/312 lines dup"
+  ]
+ },
+ "instructor": {
+  "files": 113,
+  "normalized_lines": 17850,
+  "duplicated_lines": 4352,
+  "duplicated_pct": 24.4,
+  "cross_file_duplicated_pct": 9.3,
+  "top_files": [
+   "567-labs_instructor/instructor/v2/providers/openai/handlers.py: 441/985 lines dup",
+   "567-labs_instructor/instructor/v2/core/client.py: 420/884 lines dup",
+   "567-labs_instructor/instructor/v2/auto_client.py: 410/1028 lines dup",
+   "567-labs_instructor/instructor/v2/core/retry.py: 362/523 lines dup",
+   "567-labs_instructor/instructor/v2/providers/anthropic/handlers.py: 280/677 lines dup",
+   "567-labs_instructor/instructor/v2/providers/xai/handlers.py: 277/539 lines dup",
+   "567-labs_instructor/instructor/v2/providers/mistral/handlers.py: 262/444 lines dup",
+   "567-labs_instructor/instructor/v2/providers/xai/client.py: 234/418 lines dup",
+   "567-labs_instructor/instructor/v2/providers/openai/client.py: 163/472 lines dup",
+   "567-labs_instructor/instructor/v2/core/patch.py: 162/339 lines dup"
+  ]
+ },
+ "ai": {
+  "files": 60,
+  "normalized_lines": 10589,
+  "duplicated_lines": 1856,
+  "duplicated_pct": 17.5,
+  "cross_file_duplicated_pct": 13.6,
+  "top_files": [
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v4.py: 389/658 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v3.py: 362/420 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/openai/protocol.py: 236/1637 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/base.py: 114/588 lines dup",
+   "vercel-labs_ai-python/src/ai/models/__init__.py: 82/112 lines dup",
+   "vercel-labs_ai-python/src/ai/models/core/__init__.py: 82/87 lines dup",
+   "vercel-labs_ai-python/src/ai/models/core/api.py: 80/426 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/anthropic/errors.py: 69/122 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/openai/errors.py: 69/117 lines dup",
+   "vercel-labs_ai-python/src/ai/providers/anthropic/provider.py: 63/153 lines dup"
+  ]
+ },
+ "aisuite": {
+  "files": 41,
+  "normalized_lines": 4370,
+  "duplicated_lines": 578,
+  "duplicated_pct": 13.2,
+  "cross_file_duplicated_pct": 7.7,
+  "top_files": [
+   "andrewyng_aisuite/aisuite/client.py: 183/550 lines dup",
+   "andrewyng_aisuite/aisuite/providers/openai_provider.py: 56/183 lines dup",
+   "andrewyng_aisuite/aisuite/utils/tools.py: 45/480 lines dup",
+   "andrewyng_aisuite/aisuite/providers/azure_provider.py: 24/69 lines dup",
+   "andrewyng_aisuite/aisuite/providers/fireworks_provider.py: 24/82 lines dup",
+   "andrewyng_aisuite/aisuite/providers/anthropic_provider.py: 22/309 lines dup",
+   "andrewyng_aisuite/aisuite/framework/asr_params.py: 21/194 lines dup",
+   "andrewyng_aisuite/aisuite/framework/parameter_mapper.py: 21/157 lines dup",
+   "andrewyng_aisuite/aisuite/providers/huggingface_provider.py: 18/186 lines dup",
+   "andrewyng_aisuite/aisuite/providers/together_provider.py: 14/34 lines dup"
+  ]
+ },
+ "ref_litellm_4providers": {
+  "files": 321,
+  "normalized_lines": 115081,
+  "duplicated_lines": 17101,
+  "duplicated_pct": 14.9,
+  "cross_file_duplicated_pct": 6.5,
+  "top_files": [
+   "litellm/litellm/main.py: 3137/8111 lines dup",
+   "litellm/litellm/llms/openai/openai.py: 1407/2850 lines dup",
+   "litellm/litellm/litellm_core_utils/prompt_templates/factory.py: 674/5288 lines dup",
+   "litellm/litellm/llms/vertex_ai/gemini/vertex_and_google_ai_studio_gemini.py: 510/4326 lines dup",
+   "litellm/litellm/llms/bedrock/chat/agentcore/transformation.py: 373/772 lines dup",
+   "litellm/litellm/llms/vertex_ai/context_caching/vertex_ai_context_caching.py: 342/646 lines dup",
+   "litellm/litellm/llms/anthropic/messages/adapters/streaming_iterator.py: 264/1185 lines dup",
+   "litellm/litellm/llms/anthropic/chat/handler.py: 258/1321 lines dup",
+   "litellm/litellm/llms/bedrock/chat/converse_transformation.py: 256/2804 lines dup",
+   "litellm/litellm/llms/vertex_ai/batches/handler.py: 237/509 lines dup"
+  ]
+ },
+ "ref_any-llm": {
+  "files": 196,
+  "normalized_lines": 24839,
+  "duplicated_lines": 3935,
+  "duplicated_pct": 15.8,
+  "cross_file_duplicated_pct": 9.9,
+  "top_files": [
+   "any-llm/src/any_llm/api.py: 1655/1915 lines dup",
+   "any-llm/src/any_llm/any_llm.py: 457/1908 lines dup",
+   "any-llm/src/any_llm/providers/together/together.py: 130/462 lines dup",
+   "any-llm/src/any_llm/providers/openai/base.py: 91/478 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/utils.py: 81/965 lines dup",
+   "any-llm/src/any_llm/providers/mistral/mistral.py: 70/305 lines dup",
+   "any-llm/src/any_llm/providers/bedrock/bedrock.py: 66/778 lines dup",
+   "any-llm/src/any_llm/providers/otari/otari.py: 61/525 lines dup",
+   "any-llm/src/any_llm/providers/openai/messages_responses.py: 56/404 lines dup",
+   "any-llm/src/any_llm/providers/gemini/base.py: 47/539 lines dup"
+  ]
+ },
+ "ref_pydantic-ai_models": {
+  "files": 163,
+  "normalized_lines": 57675,
+  "duplicated_lines": 3634,
+  "duplicated_pct": 6.3,
+  "cross_file_duplicated_pct": 4.7,
+  "top_files": [
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/messages.py: 336/6884 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/huggingface.py: 166/556 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/groq.py: 164/844 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_chat_model.py: 157/1254 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/google.py: 141/2454 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/openai/_responses_model.py: 140/2995 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/mistral.py: 135/888 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/bedrock.py: 122/2271 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/anthropic/__init__.py: 113/3441 lines dup",
+   "pydantic-ai/pydantic_ai_slim/pydantic_ai/models/cohere.py: 91/566 lines dup"
+  ]
+ }
+}

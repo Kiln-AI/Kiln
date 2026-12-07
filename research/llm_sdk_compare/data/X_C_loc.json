@@ -1,0 +1,780 @@
+{
+  "langchain": {
+    "translation": {
+      "files": 65,
+      "loc": 47177,
+      "sloc": 31051,
+      "comments": 2351,
+      "multi": 6649,
+      "blank": 6869
+    },
+    "providers": {
+      "anthropic": {
+        "files": 7,
+        "loc": 5104,
+        "sloc": 3602,
+        "comments": 223,
+        "multi": 582,
+        "blank": 654
+      },
+      "openai": {
+        "files": 8,
+        "loc": 10398,
+        "sloc": 7426,
+        "comments": 403,
+        "multi": 1122,
+        "blank": 1422
+      },
+      "google": {
+        "files": 8,
+        "loc": 8171,
+        "sloc": 5438,
+        "comments": 510,
+        "multi": 1022,
+        "blank": 1179
+      },
+      "bedrock": {
+        "files": 6,
+        "loc": 6063,
+        "sloc": 4378,
+        "comments": 293,
+        "multi": 544,
+        "blank": 842
+      }
+    },
+    "shared_non_provider": {
+      "files": 36,
+      "loc": 17441,
+      "sloc": 10207,
+      "comments": 922,
+      "multi": 3379,
+      "blank": 2772
+    },
+    "extra_scopes": {
+      "core_shared": {
+        "files": 40,
+        "loc": 20151,
+        "sloc": 12221,
+        "comments": 1064,
+        "multi": 3571,
+        "blank": 3147
+      }
+    },
+    "package_context": {
+      "langchain_core (whole)": {
+        "files": 188,
+        "loc": 72244,
+        "sloc": 40841,
+        "comments": 3039,
+        "multi": 15941,
+        "blank": 11942
+      },
+      "langchain_openai (whole)": {
+        "files": 33,
+        "loc": 17397,
+        "sloc": 12231,
+        "comments": 488,
+        "multi": 2241,
+        "blank": 2268
+      },
+      "langchain_anthropic (whole)": {
+        "files": 18,
+        "loc": 8102,
+        "sloc": 5545,
+        "comments": 324,
+        "multi": 1062,
+        "blank": 1067
+      },
+      "langchain_google_genai (whole)": {
+        "files": 16,
+        "loc": 10008,
+        "sloc": 6861,
+        "comments": 491,
+        "multi": 1276,
+        "blank": 1330
+      },
+      "langchain_aws (whole)": {
+        "files": 68,
+        "loc": 34052,
+        "sloc": 24606,
+        "comments": 1036,
+        "multi": 4150,
+        "blank": 4038
+      },
+      "langchain v1 (whole)": {
+        "files": 43,
+        "loc": 17688,
+        "sloc": 9553,
+        "comments": 866,
+        "multi": 3979,
+        "blank": 3150
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/base.py",
+        4471
+      ],
+      [
+        "langchain-ai_langchain-google/libs/genai/langchain_google_genai/chat_models.py",
+        3544
+      ],
+      [
+        "langchain-ai_langchain-aws/libs/aws/langchain_aws/chat_models/bedrock_converse.py",
+        3103
+      ],
+      [
+        "langchain-ai_langchain/libs/partners/anthropic/langchain_anthropic/chat_models.py",
+        2586
+      ],
+      [
+        "langchain-ai_langchain/libs/core/langchain_core/language_models/chat_models.py",
+        2080
+      ],
+      [
+        "langchain-ai_langchain/libs/core/langchain_core/messages/utils.py",
+        1450
+      ],
+      [
+        "langchain-ai_langchain/libs/core/langchain_core/language_models/llms.py",
+        1131
+      ],
+      [
+        "langchain-ai_langchain/libs/partners/openai/langchain_openai/chat_models/azure.py",
+        940
+      ],
+      [
+        "langchain-ai_langchain/libs/core/langchain_core/language_models/chat_model_stream.py",
+        924
+      ],
+      [
+        "langchain-ai_langchain/libs/core/langchain_core/messages/block_translators/openai.py",
+        904
+      ]
+    ]
+  },
+  "llamaindex": {
+    "translation": {
+      "files": 27,
+      "loc": 14469,
+      "sloc": 11316,
+      "comments": 566,
+      "multi": 806,
+      "blank": 1777
+    },
+    "providers": {
+      "anthropic": {
+        "files": 3,
+        "loc": 1958,
+        "sloc": 1663,
+        "comments": 63,
+        "multi": 49,
+        "blank": 192
+      },
+      "openai": {
+        "files": 4,
+        "loc": 3483,
+        "sloc": 2789,
+        "comments": 159,
+        "multi": 147,
+        "blank": 398
+      },
+      "google": {
+        "files": 3,
+        "loc": 1618,
+        "sloc": 1303,
+        "comments": 80,
+        "multi": 24,
+        "blank": 215
+      },
+      "bedrock": {
+        "files": 3,
+        "loc": 2277,
+        "sloc": 1925,
+        "comments": 98,
+        "multi": 57,
+        "blank": 203
+      }
+    },
+    "shared_non_provider": {
+      "files": 14,
+      "loc": 5133,
+      "sloc": 3636,
+      "comments": 166,
+      "multi": 529,
+      "blank": 769
+    },
+    "extra_scopes": {
+      "core_shared": {
+        "files": 14,
+        "loc": 5133,
+        "sloc": 3636,
+        "comments": 166,
+        "multi": 529,
+        "blank": 769
+      }
+    },
+    "package_context": {
+      "llama_index.core (whole)": {
+        "files": 480,
+        "loc": 75301,
+        "sloc": 52943,
+        "comments": 2697,
+        "multi": 6526,
+        "blank": 11796
+      },
+      "4 llms integrations": {
+        "files": 13,
+        "loc": 9336,
+        "sloc": 7680,
+        "comments": 400,
+        "multi": 277,
+        "blank": 1008
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/base.py",
+        1072
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/base.py",
+        1054
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/llama_index/llms/bedrock_converse/base.py",
+        990
+      ],
+      [
+        "run-llama_llama_index/llama-index-core/llama_index/core/base/llms/types.py",
+        946
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-bedrock-converse/llama_index/llms/bedrock_converse/utils.py",
+        933
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/utils.py",
+        878
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-openai/llama_index/llms/openai/responses.py",
+        854
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-google-genai/llama_index/llms/google_genai/base.py",
+        749
+      ],
+      [
+        "run-llama_llama_index/llama-index-integrations/llms/llama-index-llms-anthropic/llama_index/llms/anthropic/utils.py",
+        589
+      ],
+      [
+        "run-llama_llama_index/llama-index-core/llama_index/core/llms/llm.py",
+        575
+      ]
+    ]
+  },
+  "strands": {
+    "translation": {
+      "files": 53,
+      "loc": 19585,
+      "sloc": 10689,
+      "comments": 696,
+      "multi": 4495,
+      "blank": 3528
+    },
+    "providers": {
+      "anthropic": {
+        "files": 1,
+        "loc": 1693,
+        "sloc": 1120,
+        "comments": 53,
+        "multi": 264,
+        "blank": 247
+      },
+      "openai": {
+        "files": 5,
+        "loc": 2626,
+        "sloc": 1573,
+        "comments": 159,
+        "multi": 513,
+        "blank": 389
+      },
+      "google": {
+        "files": 1,
+        "loc": 879,
+        "sloc": 546,
+        "comments": 37,
+        "multi": 169,
+        "blank": 130
+      },
+      "bedrock": {
+        "files": 1,
+        "loc": 2332,
+        "sloc": 1475,
+        "comments": 127,
+        "multi": 381,
+        "blank": 337
+      }
+    },
+    "shared_non_provider": {
+      "files": 45,
+      "loc": 12055,
+      "sloc": 5975,
+      "comments": 320,
+      "multi": 3168,
+      "blank": 2425
+    },
+    "extra_scopes": {
+      "other_models_and_shared": {
+        "files": 32,
+        "loc": 15979,
+        "sloc": 9415,
+        "comments": 669,
+        "multi": 3235,
+        "blank": 2587
+      },
+      "types": {
+        "files": 21,
+        "loc": 3606,
+        "sloc": 1274,
+        "comments": 27,
+        "multi": 1260,
+        "blank": 941
+      }
+    },
+    "package_context": {
+      "strands (whole)": {
+        "files": 390,
+        "loc": 85840,
+        "sloc": 46479,
+        "comments": 3066,
+        "multi": 19590,
+        "blank": 15538
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/bedrock.py",
+        1475
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/anthropic.py",
+        1120
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/openai_responses.py",
+        841
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/litellm.py",
+        582
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/openai.py",
+        562
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/gemini.py",
+        546
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/llamacpp.py",
+        511
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/sagemaker.py",
+        440
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/mistral.py",
+        404
+      ],
+      [
+        "strands-agents_harness-sdk/strands-py/src/strands/models/routing/router.py",
+        314
+      ]
+    ]
+  },
+  "instructor": {
+    "translation": {
+      "files": 113,
+      "loc": 25552,
+      "sloc": 18663,
+      "comments": 841,
+      "multi": 1981,
+      "blank": 3878
+    },
+    "providers": {
+      "anthropic": {
+        "files": 9,
+        "loc": 1390,
+        "sloc": 1085,
+        "comments": 42,
+        "multi": 39,
+        "blank": 210
+      },
+      "openai": {
+        "files": 7,
+        "loc": 2401,
+        "sloc": 1834,
+        "comments": 63,
+        "multi": 126,
+        "blank": 343
+      },
+      "google": {
+        "files": 17,
+        "loc": 3039,
+        "sloc": 2432,
+        "comments": 79,
+        "multi": 10,
+        "blank": 494
+      },
+      "bedrock": {
+        "files": 3,
+        "loc": 1016,
+        "sloc": 821,
+        "comments": 11,
+        "multi": 15,
+        "blank": 151
+      }
+    },
+    "shared_non_provider": {
+      "files": 77,
+      "loc": 17706,
+      "sloc": 12491,
+      "comments": 646,
+      "multi": 1791,
+      "blank": 2680
+    },
+    "extra_scopes": {
+      "core_shared": {
+        "files": 113,
+        "loc": 25552,
+        "sloc": 18663,
+        "comments": 841,
+        "multi": 1981,
+        "blank": 3878
+      }
+    },
+    "package_context": {
+      "instructor (whole)": {
+        "files": 216,
+        "loc": 31337,
+        "sloc": 22998,
+        "comments": 1079,
+        "multi": 2242,
+        "blank": 4757
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "567-labs_instructor/instructor/v2/auto_client.py",
+        1234
+      ],
+      [
+        "567-labs_instructor/instructor/v2/providers/openai/handlers.py",
+        1116
+      ],
+      [
+        "567-labs_instructor/instructor/v2/core/client.py",
+        946
+      ],
+      [
+        "567-labs_instructor/instructor/v2/providers/anthropic/handlers.py",
+        781
+      ],
+      [
+        "567-labs_instructor/instructor/v2/core/multimodal.py",
+        685
+      ],
+      [
+        "567-labs_instructor/instructor/v2/providers/bedrock/handlers.py",
+        641
+      ],
+      [
+        "567-labs_instructor/instructor/v2/dsl/partial.py",
+        586
+      ],
+      [
+        "567-labs_instructor/instructor/v2/core/retry.py",
+        577
+      ],
+      [
+        "567-labs_instructor/instructor/v2/providers/xai/handlers.py",
+        571
+      ],
+      [
+        "567-labs_instructor/instructor/v2/core/function_calls.py",
+        541
+      ]
+    ]
+  },
+  "ai": {
+    "translation": {
+      "files": 60,
+      "loc": 15050,
+      "sloc": 11018,
+      "comments": 422,
+      "multi": 1026,
+      "blank": 2258
+    },
+    "providers": {
+      "anthropic": {
+        "files": 6,
+        "loc": 1581,
+        "sloc": 1270,
+        "comments": 31,
+        "multi": 57,
+        "blank": 203
+      },
+      "openai": {
+        "files": 7,
+        "loc": 2872,
+        "sloc": 2442,
+        "comments": 28,
+        "multi": 50,
+        "blank": 331
+      },
+      "google": {
+        "files": 0,
+        "loc": 0,
+        "sloc": 0,
+        "comments": 0,
+        "multi": 0,
+        "blank": 0
+      },
+      "bedrock": {
+        "files": 0,
+        "loc": 0,
+        "sloc": 0,
+        "comments": 0,
+        "multi": 0,
+        "blank": 0
+      }
+    },
+    "shared_non_provider": {
+      "files": 47,
+      "loc": 10597,
+      "sloc": 7306,
+      "comments": 363,
+      "multi": 919,
+      "blank": 1724
+    },
+    "extra_scopes": {
+      "ai_gateway": {
+        "files": 12,
+        "loc": 3546,
+        "sloc": 2766,
+        "comments": 124,
+        "multi": 158,
+        "blank": 446
+      },
+      "core_shared": {
+        "files": 60,
+        "loc": 15050,
+        "sloc": 11018,
+        "comments": 422,
+        "multi": 1026,
+        "blank": 2258
+      }
+    },
+    "package_context": {
+      "ai (whole)": {
+        "files": 119,
+        "loc": 30153,
+        "sloc": 21701,
+        "comments": 1074,
+        "multi": 2499,
+        "blank": 4400
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "vercel-labs_ai-python/src/ai/providers/openai/protocol.py",
+        1857
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/providers/anthropic/protocol.py",
+        773
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v4.py",
+        746
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/_shared.py",
+        729
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/providers/base.py",
+        619
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/types/events.py",
+        599
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/providers/ai_gateway/protocol/v3.py",
+        481
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/models/core/api.py",
+        400
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/types/messages.py",
+        329
+      ],
+      [
+        "vercel-labs_ai-python/src/ai/ops/experimental/decisions.py",
+        319
+      ]
+    ]
+  },
+  "aisuite": {
+    "translation": {
+      "files": 41,
+      "loc": 6680,
+      "sloc": 4479,
+      "comments": 646,
+      "multi": 572,
+      "blank": 980
+    },
+    "providers": {
+      "anthropic": {
+        "files": 1,
+        "loc": 431,
+        "sloc": 337,
+        "comments": 13,
+        "multi": 11,
+        "blank": 50
+      },
+      "openai": {
+        "files": 1,
+        "loc": 277,
+        "sloc": 201,
+        "comments": 31,
+        "multi": 14,
+        "blank": 32
+      },
+      "google": {
+        "files": 2,
+        "loc": 1059,
+        "sloc": 800,
+        "comments": 84,
+        "multi": 30,
+        "blank": 120
+      },
+      "bedrock": {
+        "files": 1,
+        "loc": 294,
+        "sloc": 211,
+        "comments": 17,
+        "multi": 0,
+        "blank": 51
+      }
+    },
+    "shared_non_provider": {
+      "files": 36,
+      "loc": 4619,
+      "sloc": 2930,
+      "comments": 501,
+      "multi": 517,
+      "blank": 727
+    },
+    "extra_scopes": {
+      "core_shared": {
+        "files": 41,
+        "loc": 6680,
+        "sloc": 4479,
+        "comments": 646,
+        "multi": 572,
+        "blank": 980
+      }
+    },
+    "package_context": {
+      "aisuite (whole)": {
+        "files": 69,
+        "loc": 14059,
+        "sloc": 10330,
+        "comments": 797,
+        "multi": 1015,
+        "blank": 1885
+      }
+    },
+    "largest_files_sloc": [
+      [
+        "andrewyng_aisuite/aisuite/client.py",
+        492
+      ],
+      [
+        "andrewyng_aisuite/aisuite/utils/tools.py",
+        485
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/gemini_provider.py",
+        408
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/google_provider.py",
+        392
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/anthropic_provider.py",
+        337
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/deepgram_provider.py",
+        304
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/aws_provider.py",
+        211
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/openai_provider.py",
+        201
+      ],
+      [
+        "andrewyng_aisuite/aisuite/providers/huggingface_provider.py",
+        189
+      ],
+      [
+        "andrewyng_aisuite/aisuite/framework/asr_params.py",
+        183
+      ]
+    ]
+  },
+  "ref_litellm_4providers": {
+    "translation": {
+      "files": 321,
+      "loc": 160252,
+      "sloc": 122289,
+      "comments": 5772,
+      "multi": 11052,
+      "blank": 22142
+    }
+  },
+  "ref_any-llm": {
+    "translation": {
+      "files": 196,
+      "loc": 34657,
+      "sloc": 23666,
+      "comments": 1270,
+      "multi": 3841,
+      "blank": 5305
+    }
+  },
+  "ref_pydantic-ai_models": {
+    "translation": {
+      "files": 163,
+      "loc": 82376,
+      "sloc": 53064,
+      "comments": 5339,
+      "multi": 11804,
+      "blank": 11714
+    }
+  }
+}

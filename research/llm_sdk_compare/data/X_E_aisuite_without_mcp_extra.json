@@ -1,0 +1,746 @@
+[
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "ERROR",
+  "latency_s": 0.31,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "NameError: name 'is_mcp_config' is not defined",
+  "detail": {
+   "traceback_tail": "e \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in _process_mcp_configs\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n       ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in <genexpr>\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n           ^^^^^^^^^^^^^\nNameError: name 'is_mcp_config' is not defined\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 1 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "ERROR",
+  "latency_s": 0.01,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: OpenrouterProvider does not support streaming chat completions.",
+  "detail": {
+   "traceback_tail": "es/aisuite/client.py\", line 502, in create\n    return provider.chat_completions_create_stream(\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        model_name, messages, **kwargs\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/provider.py\", line 54, in chat_completions_create_stream\n    raise LLMError(\n        f\"{type(self).__name__} does not support streaming chat completions.\"\n    )\naisuite.provider.LLMError: OpenrouterProvider does not support streaming chat completions.\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 2 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 2.99,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 372,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796611915-l58ngVmUb17hrbb0Pk59\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letters in words**\\n\\nI'm counting the letter \\\"r\\\" in \\\"strawberry raspberry.\\\" For \\\"strawberry,\\\" the letters are: s, t, r, a, w, b, e, r, r, y. The \\\"r\\\" appears at positions 3, 8, and 9, giving me 3 occurrences. In \\\"raspberry,\\\" the letters are: r, a, s, p, b, e, r, r, y, with \\\"r\\\" at positions 1, 7, and 8, which also totals 3. Combined, I find 6 occurrences of \\\"r.\\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting letters in words**\\n\\nI'm counting the letter \\\"r\\\" in \\\"strawberry raspberry.\\\" For \\\"strawberry,\\\" the letters are: s, t, r, a, w, b, e, r, r, y. The \\\"r\\\" appears at positions 3, 8, and 9, giving me 3 occurrences. In \\\"raspberry,\\\" the letters are: r, a, s, p, b, e, r, r, y, with \\\"r\\\" at positions 1, 7, and 8, which also totals 3. Combined, I find 6 occurrences of \\\"r.\\\"\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFh9OXXuHJiFgrNohkdceN0DuA5JdLiXcJTJfuzwi0RdqHosmyk0auu1ItdF6ojoIlUxLvGF0MykgBSFj64ovKfAhTMsJDTgnl8enWBvT4MMy5gdb9DyOF16b20XoJJZK8X2N9gjD1DHNsGVh3xP_AviPNDmvutbVKDly1VdIMpsO8vzdG8u5urdiR6KfYhunuqpY0YL6teMTLM_eR3hGufrfB_9pSkj0GzDn5xiEVBmSQHwWXsXL9WalKiPSOYmY1__PPk2WZTe6Eu47rVgIy44McFE3owE0Lm7IQNzZxiVSQq3rN97UU_cHwnSCt97g4sX3rZyGCdFZDsyJq0eK_gW86wNFx9MXTDpKvdPTfdvT9r0x3qEiO-J1LeitOKG_0UP4dp6nkxEfulZnLZWZ0a9609gPwiwpg3Y1GTgejb",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "ERROR",
+  "latency_s": 0.01,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "NameError: name 'is_mcp_config' is not defined",
+  "detail": {
+   "traceback_tail": "e \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in _process_mcp_configs\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n       ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in <genexpr>\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n           ^^^^^^^^^^^^^\nNameError: name 'is_mcp_config' is not defined\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "ERROR",
+  "latency_s": 0.64,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'Provider returned error', 'code': 400, 'metadata': {'raw': '{\\n  \"error\": {\\n    \"message\": \"Invalid schema for response_format \\'Plan\\': In context=(), \\'additionalProperties\\' is required to be supplied and to be false.\",\\n    \"type\": \"invalid_request_error\",\\n    \"param\": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}', 'provider_name': 'Azure', 'is_byok': False, 'provider_error_code': 'invalid_json_schema', 'previous_errors': [{'code': 400, 'message': 'Provider returned error', 'provider_name': 'OpenAI', 'raw': '",
+  "detail": {
+   "traceback_tail": ": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}', 'provider_name': 'Azure', 'is_byok': False, 'provider_error_code': 'invalid_json_schema', 'previous_errors': [{'code': 400, 'message': 'Provider returned error', 'provider_name': 'OpenAI', 'raw': '{\\n  \"error\": {\\n    \"message\": \"Invalid schema for response_format \\'Plan\\': In context=(), \\'additionalProperties\\' is required to be supplied and to be false.\",\\n    \"type\": \"invalid_request_error\",\\n    \"param\": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}'}]}}, 'user_id': 'user_<redacted>'}\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\"}}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.95,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796611919-rhTdsT9dGwVC3wZxUSeG\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796611919,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 38,
+    "output_tokens": 72,
+    "reasoning_tokens": 65,
+    "total_tokens": 110,
+    "cost": 0.0003525
+   },
+   "wire": {
+    "input_tokens": 38,
+    "output_tokens": 72,
+    "reasoning_tokens": 65,
+    "cost": 0.0003525
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 65,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "FAIL",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "no usage exposed after the case-2 stream"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.31,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.BadRequestError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/no-such-model-x9\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "openrouter",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.52,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.AuthenticationError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openrouter': {...}}) model 'openrouter:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1_parallel_tools",
+  "status": "ERROR",
+  "latency_s": 0.02,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "NameError: name 'is_mcp_config' is not defined",
+  "detail": {
+   "traceback_tail": "e \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in _process_mcp_configs\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n       ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in <genexpr>\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n           ^^^^^^^^^^^^^\nNameError: name 'is_mcp_config' is not defined\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "1b_tool_roundtrip",
+  "status": "SKIPPED",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "reason": "case 1 errored"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2_stream_tools",
+  "status": "PASS",
+  "latency_s": 1.0,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "n_calls": 4,
+   "n_valid_json": 4,
+   "calls": [
+    {
+     "id": "call_0fab5bce8c3b4adc851cb20d59b8d0c7",
+     "name": "get_weather",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 0
+    },
+    {
+     "id": "call_a917000572434277b1bbc8313c949a9d",
+     "name": "get_time",
+     "args": "{\"city\": \"Paris\"}",
+     "index": 1
+    },
+    {
+     "id": "call_c05e99bae6064cc0ade2897d4a7774d1",
+     "name": "get_weather",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 2
+    },
+    {
+     "id": "call_f5bd51496550435ca769f8832b0b0672",
+     "name": "get_time",
+     "args": "{\"city\": \"Tokyo\"}",
+     "index": 3
+    }
+   ],
+   "unique_ids": true,
+   "n_delta_events": 12,
+   "per_index": {
+    "0": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_0fab5bce8c3b4adc851cb20d59b8d0c7"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "1": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_a917000572434277b1bbc8313c949a9d"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    },
+    "2": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_c05e99bae6064cc0ade2897d4a7774d1"
+     ],
+     "name": "get_weather",
+     "manual_join_valid_json": true
+    },
+    "3": {
+     "n_arg_fragments": 1,
+     "distinct_ids": [
+      "call_f5bd51496550435ca769f8832b0b0672"
+     ],
+     "name": "get_time",
+     "manual_join_valid_json": true
+    }
+   },
+   "distinct_indexes": 4,
+   "multi_fragment_args": false,
+   "ids_consistent": true
+  },
+  "raw_response_trimmed": "[{\"index\": 0, \"id\": \"call_0fab5bce8c3b4adc851cb20d59b8d0c7\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 0, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 1, \"id\": \"call_a917000572434277b1bbc8313c949a9d\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 1, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Paris\\\"}\"}, {\"index\": 2, \"id\": \"call_c05e99bae6064cc0ade2897d4a7774d1\", \"name\": \"get_weather\", \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 2, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}, {\"index\": 3, \"id\": \"call_f5bd51496550435ca769f8832b0b0672\", \"name\": \"get_time\", \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"\"}, {\"index\": 3, \"id\": null, \"name\": null, \"args\": \"{\\\"city\\\": \\\"Tokyo\\\"}\"}]",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"I need the current weather AND the current local time for both Paris and Tokyo. Call the tools for all four lookups at once, in parallel in a single response, before answering.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"stream\": true, \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Get the current weather for a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}, {\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Get the current local time in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"City name, e.g. Paris\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}}]}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "2b_stream_roundtrip",
+  "status": "ERROR",
+  "latency_s": 0.02,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "NameError: name 'is_mcp_config' is not defined",
+  "detail": {
+   "traceback_tail": "e \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in _process_mcp_configs\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n       ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in <genexpr>\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n           ^^^^^^^^^^^^^\nNameError: name 'is_mcp_config' is not defined\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3_reasoning",
+  "status": "FAIL",
+  "latency_s": 2.59,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "field": "message.reasoning_content (aisuite fills it only from <think> tags)",
+   "untyped_model_extra_reasoning_chars": 310,
+   "signature_present": false,
+   "answer": "6",
+   "reasoning_chars": 0,
+   "reasoning_head": "",
+   "answer_correct(6)": true,
+   "request_reasoning_params": {
+    "reasoning_effort": "low"
+   }
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796611922-L8LEzb2R1dmEOixG2vo7\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"6\",\"role\":\"assistant\",\"reasoning\":\"**Counting letters in words**\\n\\nI'm focusing on counting the letter 'r' in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" I find 3 'r's at positions 3, 8, and 9. Then, in \\\"raspberry,\\\" I count another 3 'r's at positions 1, 7, and 8. When I add them together, the total is 6. It's interesting how that works out!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Counting letters in words**\\n\\nI'm focusing on counting the letter 'r' in \\\"strawberry\\\" and \\\"raspberry.\\\" In \\\"strawberry,\\\" I find 3 'r's at positions 3, 8, and 9. Then, in \\\"raspberry,\\\" I count another 3 'r's at positions 1, 7, and 8. When I add them together, the total is 6. It's interesting how that works out!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrFh9UV3nARtzUnya-UeCPRVEEJC-puB3VvZRK3gbpFvK1kY3Nq8OPxpt5Udzd5X930zcgTBNjUoO91cWOXE_hBH9eLlLiExVsf20cBB4953vrC96YLSvy366IZ9XBRP7J4VMDcw7oXnvAeiVaqcmCDsJ6MmkmUNAtOPUyMPR-WuuTx22Ss2wtimnfiqSYTs5b22rOLRKykD7wSgjhorrwoMvsaNvoK03CBi1LzfQLBte7wolC8_TCscRwyjVjwy3hvvUADGQQ5QmmbkHIIjcpfwAfzKQgEVvnVLzsvRDrekebPjYhBM-Iy4d9PNQdvb0DE-aZ9janHXFqTE5ZkqoBOkZofRtr2o9dRjH8lk0uzyjh1fex_ao4YCQG2SufsEZnzRjXdigdZn9HvkZczG-_bg1WuZ4PcjEtyMWsMB-cU5cusvliXuSuGuxvtvjE_ezLOBbFqODVsLgT8nYT--cRbjq8YkH0UUQiDrFr_yNJ1VrRLgY0IyRwPy61DloP4gB1JS7f_iVtwfFaShRL5TcHQafZSZsgaEspfUE0hSKZsT16IKVRpL",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"How many times does the letter 'r' appear in the words 'strawberry raspberry' combined? Think it through, then answer with just the number.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 4000, \"reasoning_effort\": \"low\"}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "3b_thinking_tool_multiturn",
+  "status": "ERROR",
+  "latency_s": 0.02,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "NameError: name 'is_mcp_config' is not defined",
+  "detail": {
+   "traceback_tail": "e \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in _process_mcp_configs\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n       ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/Kiln/research/llm_sdk_compare/.venvs/harness_x_aisuite/lib/python3.13/site-packages/aisuite/client.py\", line 184, in <genexpr>\n    if any(is_mcp_config(tool) for tool in tools if isinstance(tool, dict)):\n           ^^^^^^^^^^^^^\nNameError: name 'is_mcp_config' is not defined\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "4_structured",
+  "status": "ERROR",
+  "latency_s": 0.67,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'Provider returned error', 'code': 400, 'metadata': {'raw': '{\\n  \"error\": {\\n    \"message\": \"Invalid schema for response_format \\'Plan\\': In context=(), \\'additionalProperties\\' is required to be supplied and to be false.\",\\n    \"type\": \"invalid_request_error\",\\n    \"param\": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}', 'provider_name': 'Azure', 'is_byok': False, 'provider_error_code': 'invalid_json_schema', 'previous_errors': [{'code': 400, 'message': 'Provider returned error', 'provider_name': 'OpenAI', 'raw': '",
+  "detail": {
+   "traceback_tail": ": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}', 'provider_name': 'Azure', 'is_byok': False, 'provider_error_code': 'invalid_json_schema', 'previous_errors': [{'code': 400, 'message': 'Provider returned error', 'provider_name': 'OpenAI', 'raw': '{\\n  \"error\": {\\n    \"message\": \"Invalid schema for response_format \\'Plan\\': In context=(), \\'additionalProperties\\' is required to be supplied and to be false.\",\\n    \"type\": \"invalid_request_error\",\\n    \"param\": \"text.format.schema\",\\n    \"code\": \"invalid_json_schema\"\\n  }\\n}'}]}}, 'user_id': 'user_<redacted>'}\n"
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Create a short plan for the project 'Launch a bakery website' with exactly 3 tasks. Each task needs a title, a priority (low, medium or high) and 1-3 short tags.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000, \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"Plan\", \"schema\": {\"$defs\": {\"Priority\": {\"enum\": [\"low\", \"medium\", \"high\"], \"title\": \"Priority\", \"type\": \"string\"}, \"Task\": {\"properties\": {\"title\": {\"title\": \"Title\", \"type\": \"string\"}, \"priority\": {\"$ref\": \"#/$defs/Priority\"}, \"tags\": {\"description\": \"1-3 short tags\", \"items\": {\"type\": \"string\"}, \"title\": \"Tags\", \"type\": \"array\"}}, \"required\": [\"title\", \"priority\", \"tags\"], \"title\": \"Task\", \"type\": \"object\"}}, \"properties\": {\"project\": {\"title\": \"Project\", \"type\": \"string\"}, \"tasks\": {\"items\": {\"$ref\": \"#/$defs/Task\"}, \"title\": \"Tasks\", \"type\": \"array\"}}, \"required\": [\"project\", \"tasks\"], \"title\": \"Plan\", \"type\": \"object\"}}}}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "5_image",
+  "status": "PASS",
+  "latency_s": 0.76,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "answer": "42"
+  },
+  "raw_response_trimmed": "{\"id\":\"gen-1796611925-vQ1nHr01nuZVkDs9ZsTR\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"42\",\"role\":\"assistant\"},\"native_finish_reason\":\"completed\"}],\"created\":1796611925,\"model\":\"openai/gpt-5.4-mini\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"usage\":{\"completion_tokens\":5,\"prompt_tokens\":51,\"total_tokens\":56,\"completion_tokens_details\":{\"audio_tokens\":0,\"reasoning_tokens\":0,\"image_tokens\":0},\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0,\"cache_write_tokens\":0,\"video_tokens\":0},\"cost\":0.00006075,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.00006075,\"upstream_inference_prompt_cost\":0.00003825,\"upstream_inference_completions_cost\":0.0000225}},\"provider\":\"OpenAI\"}",
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 200,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"What number is written in this image? Reply with just the number.\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"<str len=3418 head='data:image/png;base64,iVBORw0KGgoAAAANSU'>\"}}]}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "source_case": "reasoning",
+   "library": {
+    "input_tokens": 38,
+    "output_tokens": 84,
+    "reasoning_tokens": 77,
+    "total_tokens": 122,
+    "cost": 0.0004065
+   },
+   "wire": {
+    "input_tokens": 38,
+    "output_tokens": 84,
+    "reasoning_tokens": 77,
+    "cost": 0.0004065
+   },
+   "tokens_match_wire": true,
+   "wire_reasoning_tokens": 77,
+   "reasoning_tokens_surfaced": true,
+   "cost_surfaced": true
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "6b_stream_usage",
+  "status": "PASS",
+  "latency_s": null,
+  "retries": 0,
+  "transient_errors": [],
+  "error": null,
+  "detail": {
+   "library": {
+    "input_tokens": 122,
+    "output_tokens": 76,
+    "reasoning_tokens": 0,
+    "total_tokens": 198,
+    "cost": 0.0004335
+   }
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [],
+  "http_requests": [],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7a_err_bad_model",
+  "status": "PASS",
+  "latency_s": 0.33,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.BadRequestError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 400,
+   "wire_status": 400,
+   "wire_message": "openai/no-such-model-x9 is not a valid model ID",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 400 - {'error': {'message': 'openai/no-such-model-x9 is not a valid model ID', 'code': 400}, 'user_id': 'user_<redacted>'}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 400,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/no-such-model-x9\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ },
+ {
+  "library": "aisuite",
+  "library_version": "0.2.0",
+  "route": "oai_compat",
+  "model_label": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
+  "case": "7b_err_bad_key",
+  "status": "PASS",
+  "latency_s": 0.34,
+  "retries": 0,
+  "transient_errors": [],
+  "error": "LLMError: An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+  "detail": {
+   "exception": "aisuite.provider.LLMError",
+   "chain": [
+    "aisuite.provider.LLMError",
+    "openai.AuthenticationError",
+    "httpx.HTTPStatusError"
+   ],
+   "status_on_exception": null,
+   "status_in_chain_only": 401,
+   "wire_status": 401,
+   "wire_message": "User not found.",
+   "message_has_wire_text": true,
+   "message_head": "An error occurred: Error code: 401 - {'error': {'message': 'User not found.', 'code': 401}}",
+   "grade_note": "chain",
+   "n_http_requests": 1
+  },
+  "raw_response_trimmed": null,
+  "endpoints": [
+   "chat/completions"
+  ],
+  "http_requests": [
+   {
+    "url": "openrouter.ai/api/v1/chat/completions",
+    "status": 401,
+    "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Say hi.\"}], \"model\": \"openai/gpt-5.4-mini\", \"max_tokens\": 2000}"
+   }
+  ],
+  "route_impl": "aisuite.Client(provider_configs={'openai': {'base_url': OpenRouter}}) model 'openai:<id>'"
+ }
+]
