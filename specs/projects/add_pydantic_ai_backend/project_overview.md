@@ -62,6 +62,19 @@ From me:
 
 Test strategy is important. Keep all existing tests and build the new system in parallel. Changing all our hard-earned tests and the test method at the same time could re-introduce 20 bugs we've already fixed. The goal is to deprecate the old tests by the end, but not to lose their coverage.
 
+Prove that each new test catches the same breaks before we delete the old test it replaces:
+
+1. Break the code on purpose.
+2. Confirm that both the old test and the new test fail.
+3. Delete the old test and restore the code.
+4. Repeat for the next break.
+
+This is mutation testing, done by hand, and partly automatable:
+
+- **Planned mutants (manual):** re-introduce each of the ~20 fixed bugs by reverting its fix commit. These are the breaks that matter most and that a generic tool will not invent.
+- **Generated mutants (automated):** run a mutation tool such as `mutmut` or `cosmic-ray` over the adapter code, against each suite. The new suite must kill every mutant the old suite kills. A mutant only the old suite kills names a gap to close before that old test goes.
+- **Cost:** mutation runs re-run the suite once per mutant, so they run against the free tests (mocked or recorded responses), not paid ones. Paid tests are checked only with the planned mutants.
+
 ### 2. Pydantic AI adapter
 
 A competing adapter to LiteLLM:
