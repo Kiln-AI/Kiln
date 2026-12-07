@@ -1,12 +1,15 @@
-# LiteLLM vs any-llm vs Pydantic AI (direct) vs simonw/llm: an evidence-based comparison
+# LiteLLM vs any-llm vs Pydantic AI (direct) vs simonw/llm, plus six more: an evidence-based comparison
 
 Data collected 2026-12-04 to 2026-12-07. All raw data, scripts and charts are in this folder (`data/`, `scripts/`, `charts/`).
 Detailed per-section write-ups: `data/C_architecture.md` (code), `data/D_sentiment_security.md` (sentiment, security),
 `data/E_harness.md` (live tests), `data/kiln_usage_and_coverage.md` (what Kiln uses today).
+The six-library expansion (LangChain, Strands, Instructor, LlamaIndex, Vercel `ai`, aisuite) is in its own section below, with `data/X_*` write-ups.
 
 ## Verdict
 
 **Switch, but to Pydantic AI (`pydantic-ai-slim` + `pydantic_ai.direct`), not to any-llm, and only after a short native-provider spike passes. Harden LiteLLM now regardless.**
+
+*Expansion check:* six more candidates (LangChain chat models, Strands Agents, Instructor, LlamaIndex, Vercel `ai`, aisuite) did not change this. LangChain's partner packages are the fallback if the spike fails; see "Expansion: six more candidates".
 
 Why move off LiteLLM at all. The two problems with LiteLLM that the data backs up are not "bugs per release". They are:
 1. **Supply chain and governance.** Two malicious releases in seven months: 1.82.7/1.82.8 on 2026-03-24, and 1.107.0 on 2026-10-21. The second release came out of LiteLLM's own hardened pipeline, *validly signed with Trusted Publishing provenance*. The attacker used an org-owner token that had leaked publicly in May and was never revoked (BerriAI's post-mortem, `data/D_raw_litellm_blog_security_incidents.txt`, line 2631). Between the two incidents, 0 of 136 releases from May to October carried PyPI attestations (`data/B_provenance_coverage.json`).
@@ -101,11 +104,109 @@ Source per row is in the referenced data file. "6m" means 2026-06-07 to 2026-12-
 | Reasoning replayed to provider | **no** (nested in `provider_specific_fields`) | yes (through an untyped extra) | yes (typed) | – | same |
 | Surprises | silently switches to `/responses` for GPT-5.4 + tools + effort, even on a custom base URL | – | `thinking=` ignored without warning on the generic provider | – | same |
 
+## Expansion: six more candidates (added 2026-12-07)
+
+**Result: the verdict holds. None of the six beats Pydantic AI for Kiln. LangChain's chat models are the fallback if the Pydantic AI spike fails. Strands is the one to watch.**
+
+Detailed write-ups: `data/X_C_architecture.md` (code), `data/X_D_sentiment_security.md` (sentiment, security), `data/X_E_harness.md` (live tests over OpenRouter). Screening data: `data/X_screen_nov2026_downloads.csv`, `data/X_pypi_dependents_counts.csv`, `data/X_clickpy_monthly_downloads.csv`.
+
+### How the six were picked
+
+I screened about 60 Python packages that call several LLM providers, using November 2026 PyPI downloads and the number of PyPI packages that depend on them (ClickHouse `pypi.*`). I kept libraries whose model-calling layer can be used on its own and that have real traction or clear momentum:
+
+| Library | Package(s) measured | Nov 2026 downloads | PyPI dependents |
+|---|---|---|---|
+| LangChain chat models | langchain-core + langchain-openai/-anthropic/-google-genai/-aws, `init_chat_model` | 158M core; 47.1M langchain-openai | 3,679 |
+| Strands Agents, model layer (AWS) | strands-agents, `strands.models.*` | 38.2M | 186 |
+| Instructor | instructor, `from_provider` | 10.4M | 324 |
+| LlamaIndex LLMs | llama-index-core + llama-index-llms-* | 5.5M core | 1,399 |
+| Vercel AI SDK for Python | `ai` (public beta, first release 2026-05-14) | 181k | 2 |
+| aisuite | aisuite | 73k | 22 |
+
+Screened out:
+- **litelm:** 7k downloads a month; it was named in the brief, so it was checked.
+- **Mirascope, esperanto, chatlas, kosong, lm15, magentic, ell:** under 100k a month, or falling.
+- **openai-agents, google-adk, dspy, smolagents:** they call LiteLLM themselves for non-native providers.
+- **BAML:** needs its own prompt-file language, so it isn't a drop-in.
+- **OpenRouter SDK:** a client for a hosted gateway, not a library.
+- **Agno, Haystack:** agent frameworks with their own model layer. Strands is the largest of that kind, so it stands in for them.
+
+### Metrics table (six more, with LiteLLM and Pydantic AI for reference)
+
+"6m" means 2026-06-07 to 2026-12-07. Issue and PR counts for LangChain, LlamaIndex and Strands cover each **whole monorepo**; their git metrics are scoped to the model-layer paths (`scripts/X_B_git_history.py`). Code metrics cover only each library's provider-translation layer. LiteLLM's code numbers are for the same four providers (Anthropic, OpenAI, Gemini, Bedrock), so they are comparable.
+
+| Metric | LangChain | Strands | Instructor | LlamaIndex | Vercel `ai` | aisuite | LiteLLM | Pydantic AI |
+|---|---|---|---|---|---|---|---|---|
+| **A. Adoption** | | | | | | | | |
+| Downloads, Nov 2026 | 158M (core) | 38.2M | 10.4M | 5.5M (core) | 181k | 73k | 106.7M | 37.1M (slim) |
+| Growth, Nov 2025 → Nov 2026 | 2.1× | 25× | 1.8× | 0.9× | new (May 2026) | 1.1× | 2.6× | 5.2× |
+| Share of `openai`-SDK downloads, Nov 2025 → Nov 2026 | 56.5% → 40.7% | 1.2% → 9.8% | 4.5% → 2.7% | 4.6% → 1.4% | – → 0.05% | 0.05% → 0.02% | 31.4% → 27.5% | 5.5% → 9.6% |
+| PyPI dependents (latest release) | 3,679 | 186 | 324 | 1,399 | 2 | 22 | 2,248 | 514 + 422 |
+| GitHub stars | 150k | 9.4k | 14k | 53k | 212 | 16k | 65k | 22k |
+| **B. Health** | | | | | | | | |
+| Issues opened (6m), % closed now | 1,137, 64% | 1,105, 47% | 112, 88% | 482, **17%** | 7, 100% | 17, **6%** | 3,907, 65% | 3,913, 63% |
+| Open bug-labelled issues > 30 days | **380** | 173 | 0 | 127 | 0 | 0 | 252 | 219 |
+| Sep 7–13 issues closed within 7 / 30 days | 49% / 61% | 32% / 42% | 1 of 4 | 2 of 10 | no issues | 0 of 1 | 16% / 29% | 18% / 55% |
+| PRs merged (6m) | 1,241 | 1,673 | 133 | **213 of 2,188** | 166 | 71 | 11,490 | 4,309 |
+| Model-layer commits per week (6m) | 14 | 24 | 5 | **1.3** | 6.3 | 2.9 | 184 (repo) | 152 (repo) |
+| Top-3 share of commits; bus factor | 67%; 2 | 35%; 6 | **98%**; 1 (one person wrote 92%) | 46%; 4 | 95%; 2 | **97%**; 1 (one person wrote 90%) | 35%; 6 | 79%; 2 |
+| Stable releases (12m); followed by a fix within 48h | 92; **31%** | 57; 9% | 12; 18% | 15; 0% | 17; 19% | **1**; – | 234; 13% | 185; 7% |
+| PyPI attestations, 2026 releases | **0/83** | 56/56 | 0/12 | 0/14 | 0/17 | 0/1 | 48/230 | 172/172 |
+| Maintainer security advisories (2025–26) | **9, incl. 1 critical (CVE-2025-68664)** | 3, none in the model layer | 0 | 0 maintainer, about 28 third-party | 0 | 0 | about 60 | 14 |
+| **C. Code (translation layer)** | | | | | | | | |
+| Translation code, lines | 31.1k | 10.7k | 18.7k | 11.3k | 11.0k | 4.5k | 122.3k | see C |
+| Complex functions (CC rank D–F) per 1k lines; functions with CC ≥ 100 | **2.51**; 3 | 1.87; 0 | 0.80; 0 | 1.59; 0 | 1.82; 1 | 0.22; 0 | 0.94; 5 | lowest in C |
+| Duplication (window method) | 15.8% | 10.1% | 24.4% | **33.7%** | 17.5% | 13.2% | 14.9% | see C |
+| Type checking in CI | mypy | mypy | ty, warnings fail CI | mypy, core only | mypy strict + ty | **none** | basedpyright strict | pyright strict |
+| Canonical message model | pydantic, plus v1 standard content blocks | Bedrock-shaped TypedDicts | none (provider's raw objects) | pydantic typed blocks | pydantic typed parts | OpenAI-shaped (raw OpenAI objects passed through) | OpenAI dicts | pydantic typed parts |
+| Anthropic signatures / redacted thinking round-trip | yes / yes | yes / **lost on receive** | n.a. | yes / **dropped** | yes / **dropped** | **thinking discarded** | yes / yes | yes / yes |
+| Logprobs | OpenAI Chat only | **none** | raw SDK only | OpenAI Chat, non-streaming | **none** | raw OpenAI only | yes | partial, provider-specific |
+| Embeddings / rerank | yes / per-package, no common API | **no** / no | **no** / no | yes / yes (separate packages) | hosted Vercel Gateway only | no / no | yes / yes | yes / **no** |
+| Install for 4 providers: packages, MB; warm import | 65, 215 MB; 2.3 s | 62, 126 MB; 2.0 s | 62, 131 MB; 1.8 s | **90, 275 MB**; 2.9 s | 19, 50 MB; 1.3 s (2 providers) | 37, 88 MB; 0.8 s | 60, 271 MB; 3.8 s | 17, 27 MB; 0.6 s (base) |
+| Windows CI | no | full unit suite | no | build only | no | no | smoke only | see C |
+| **E. Live harness (OpenRouter)** | | | | | | | | |
+| Tools, streaming, structured output, image | pass | pass | structured output + image only | pass | pass | pass, but **no streaming on its OpenRouter route** | pass | pass |
+| Reasoning replayed to the provider | yes (`ChatOpenRouter` only) | **no** | n.a. | yes (needs `extra_body`) | yes (needs `store=False`) | no (untyped string) | no | yes |
+| Silent surprises | `ChatOpenAI` on a custom base URL drops reasoning | reasoning tokens and cost missing from usage | every error is `InstructorRetryException` | `reasoning_effort` dropped unless the model is on a built-in list; multi-tool replies cut to one call | default Responses route returns an empty follow-up turn with no error | `NameError` on tool dicts without the `mcp` extra | switches to `/responses` silently | `thinking=` ignored on the generic route |
+
+Bold marks a value that is bad relative to the others.
+
+### One line each
+
+- **LangChain chat models.** The strongest alternative on capability. Of the six it has the most complete reasoning round-trips: Anthropic signatures and redacted thinking, Gemini thought signatures, OpenAI Responses encrypted reasoning, Bedrock redacted content. It is the only one of the six with normalized exceptions and a common embeddings API, and it has the biggest user base. Against it:
+  - the most complex code measured, with three converters at cyclomatic complexity ≥100;
+  - 31% of releases needed a fix within 48 hours, and 380 bug-labelled issues have been open over 30 days;
+  - attestations are explicitly turned off;
+  - 9 advisories, including a critical one in message serialization (CVE-2025-68664);
+  - `langsmith` is a mandatory dependency;
+  - community sentiment is the most negative of any library studied.
+  It is the fallback only if Pydantic AI fails the native-provider spike.
+- **Strands Agents (AWS).** It has the best reasoning design: blocks are tagged with their provider and replayed only to that provider. It is the only library of all ten studied that runs its full unit suite on Windows, and it attests every release. Downloads grew 25×. But it has no logprobs, embeddings or rerank, all of which Kiln uses. Its internal model is Bedrock-shaped, and on the OpenAI-compatible route reasoning was not replayed and reasoning tokens were missing from usage. Maintainers say they avoid fixes for individual provider quirks. Worth watching; not a fit today.
+- **Instructor.** Not a translation layer. Outside structured output it returns each provider's raw response. It is effectively one maintainer (92% of commits). It also pins `anthropic==2.3.0` exactly and requires `openai<4`. Kiln already gets structured output from its current layer.
+- **LlamaIndex LLMs.** Declining. Its share of downloads went from 4.6% to 1.4%. The model layer gets about one commit a week, and the repo merged 213 of 2,188 PRs. It drops Anthropic redacted thinking and Bedrock redacted content, and never sends encrypted Responses reasoning back. It also silently ignores `reasoning_effort` for models it doesn't recognise, and it has the heaviest install (90 packages, 275 MB).
+- **Vercel AI SDK for Python (`ai`).** The best typing of the six (mypy strict plus ty, no `type: ignore`). But it is a 0.x public beta with breaking releases. Gemini, Bedrock, embeddings and rerank work only through Vercel's hosted AI Gateway, and it has no logprobs. Two people wrote 95% of its commits. Revisit when it reaches 1.0 with native providers.
+- **aisuite.** Dormant: one release in 12 months, no commits since 2026-09-18, one person wrote 90% of commits, and 1 of 17 recent issues is closed. It discards Anthropic thinking and has no Gemini signature handling. Errors become a bare `LLMError(str)`, and it pins `openai<2`, which conflicts with Kiln's lock (openai 2.41). Not viable.
+
+### What this changes
+
+- **Nothing in the recommendation.** Pydantic AI is still the only candidate that has all of these at once: complete typed reasoning round-trips, attested releases, a strict type gate, a light install and fast-rising adoption.
+- **A named fallback.** If the spike finds Pydantic AI failing cases on native providers, try LangChain's partner packages next (`langchain-anthropic`, `langchain-google-genai`, `langchain-aws`, `langchain-openai`), not any-llm. Before choosing it, Kiln would need to accept `langsmith` as a dependency, its release churn, and its security record.
+- **Gaps specific to this expansion.**
+  - Live tests ran only through OpenRouter, so native translation was judged by reading code.
+  - The harness tested strands-agents 1.68.0 and `ai` 0.10.1, because the installer's date cutoff held back the newest releases.
+  - Monorepo issue counts include parts of each repo beyond the model layer.
+  - LangChain and LlamaIndex downloads are measured on core packages, which every user of those frameworks installs, not only people calling models.
+  - The PyPI name `ai` changed owner in May 2026, so earlier downloads are excluded.
+  - Reddit content was search snippets only.
+
 ## Charts
 
 - `charts/downloads_monthly_log.png`: monthly downloads, log scale.
 - `charts/downloads_share_of_openai.png`: downloads ÷ `openai`-SDK downloads. This removes ecosystem-wide swings.
 - `charts/github_stars.png`: cumulative stars from GH Archive to Sep 2025, plus today's count.
+- `charts/X_downloads_nov2026_ranked.png`: November 2026 downloads for all ten libraries, with year-over-year multiples.
+- `charts/X_downloads_share_small_multiples.png`: share of `openai`-SDK downloads per library, each against LiteLLM.
+- `charts/X_github_stars_small_multiples.png`: star history for all ten repositories.
 
 ## Reading the adoption numbers honestly
 
@@ -137,7 +238,7 @@ Source per row is in the referenced data file. "6m" means 2026-06-07 to 2026-12-
 
 - **Downloads and dependents:** ClickHouse public demo, `pypi.*` tables (sql-clickhouse.clickhouse.com, user `demo`). Query URLs are built by `scripts/ch_url.py`.
 - **GitHub events:** the same server, `github.github_events` (GH Archive).
-- **Issue and PR counts:** api.github.com/search/issues. All query URLs are in `data/gh_search_counts.tsv`.
+- **Issue and PR counts:** api.github.com/search/issues. All query URLs are in `data/gh_search_counts.tsv` and `data/X_gh_search_counts.tsv`.
 - **Releases and attestations:** pypi.org JSON API and PyPI Integrity API (`scripts/B_pypi_releases.py`, `scripts/B_provenance_coverage.py`).
 - **LiteLLM incident post-mortems:**
   - https://docs.litellm.ai/blog/security-incident-oct-21-2026
