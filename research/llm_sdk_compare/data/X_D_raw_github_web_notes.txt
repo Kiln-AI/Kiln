@@ -1,0 +1,307 @@
+X_D_raw_github_web_notes.txt
+Collected 2026-12-07 by research agent X-D. Excerpts from GitHub pages, vendor docs and web search
+results, fetched via Exa/Tavily web tools (github.com / most sites not reachable by curl here).
+Reaction counts on GitHub issues could NOT be read. Reddit pages could not be fetched; Reddit content
+is from search-engine snippets only.
+
+======================================================================
+A. aisuite (andrewyng/aisuite)
+======================================================================
+https://github.com/andrewyng/aisuite/commits/main  (fetched 2026-12-07)
+  Most recent commits:
+  2026-09-18  "Merge pull request #414 ... rp/release-0.2.0" / "Release 0.2.0" (rohitprasad15)
+  2026-08-13  "Merge pull request #401 ... chore/archive-openworker" / "Archive OpenWorker platform snapshot"
+  2026-07-25  "README: point OpenWorker to its own repository" (#384)
+  2026-07-21  "providers: retry max_tokens as max_completion_tokens when the server rejects it; ..." (#379)
+  2026-07-20/19  many OpenCoworker GUI/desktop/connector commits (#374-#378), "Prepare app release 0.1.3"
+  => no commits between 2026-09-18 and 2026-12-07 (80 days). Nearly all 2026 commits by one
+     maintainer (rohitprasad15), most of them for the OpenCoworker desktop app, not the provider layer.
+https://github.com/andrewyng/aisuite/releases  (latest GitHub release shown: "v0.1.3" app release,
+  github-actions, 20 Jul; the changelog body lists the work since 0.1.x), selected items:
+  "Add streaming support to chat completions (stream=True on create/acreate)" #358
+  "Add async support across providers, client, tools, and the agent Runner" #296
+  "Support OpenAI-style image content parts in the Anthropic provider" #359
+  "Add gemini provider for the Gemini Developer API (API key)" #360
+  "Fix manual tool calling regression in v0.1.14" #266
+  "Fix tool calling on Ollama and LM Studio via OpenAI-compatible /v1" #295
+  "Fix Google tool response history for Vertex function calling" #270
+  "Announce OpenCoworker at the top of the README" #305 ; "Rename the Cowork surface to OpenCoworker" #301
+  "Add 9 connectors to OpenCoworker: Linear, GitLab, Discord, Stripe, ..." #311
+PyPI release dates (X_D_raw_pypi_provenance.json): 0.1.10 2025-02-18, 0.1.11 2025-03-26,
+  0.1.12 2025-10-02, 0.1.13 2025-11-10, 0.1.14 2025-11-25, 0.2.0 2026-09-18. 16 releases since 2024-07.
+No publish workflow in .github/workflows (only black.yml, run_pytest.yml): uploads are manual.
+HN: story 48562975 "Andrew Ng ships Open CoWorker desktop AI agent" 5 points, 1 comment, 2026-06-16.
+HN: 1 comment literally containing "aisuite" since 2025-04-01 (44665322, 2025-07-23, quoting the
+  any-llm launch blog: "AISuite ... is not actively maintained (its last release was in December of
+  2024) and lacks consistent Python-typed interfaces", and rebutting it: "check .../commits/main").
+HN launch (pre-window): 42237677 "Aisuite - Simple, unified interface to multiple Generative AI
+  providers", 4 points, 2024-11-25; 42354885, 2 points, 2024-12-08.
+
+======================================================================
+B. Vercel AI SDK for Python (PyPI `ai`, vercel-labs/ai-python)
+======================================================================
+https://github.com/vercel-labs/ai-python (repo metadata via Exa): Stars 212, Forks 31, Open issues 16,
+  Created 2026-01-16. Top contributors: anbuzin 363, msullivan 143, elprans 12, 1st1 4, ...
+  README: "The AI SDK for Python is in public beta." "Provider IDs without a `provider:` prefix route
+  through AI Gateway by default. Direct OpenAI-compatible providers ... require `ai[openai]`.
+  Direct Anthropic-compatible providers require `ai[anthropic]`."
+https://github.com/vercel-labs/ai-python/blob/main/CHANGELOG.md: "`ai` is in public beta starting with 0.3.0."
+PyPI: 0.2.0 2026-05-14 (first file on PyPI), 0.3.0 2026-07-15, ... 0.10.3 2026-12-03 (17 releases).
+  Python >=3.12. Author email at vercel.com. Downloads (pypi page via Exa): last month 185,895
+  (the bare name `ai` likely attracts accidental installs; treat as an upper bound).
+https://github.com/vercel-labs/ai-python/releases:
+  v0.10.0 (18 Nov 2026) "Breaking Changes - Implement OpenAI decisions protocol ... Update the OpenAI SDK
+  to version 3.42.0 or later. In ai.ops.experimental, use decide instead of evaluate ..."
+  v0.6.0 (16 Sep 2026) "Support anthropic>=1.0.0 and openai>=3.0.0 (httpx2 change)"
+https://vercel.com/kb/guide/python-and-ai-sdk: "The AI SDK for Python is in beta. APIs may change
+  before general availability." "Model IDs such as anthropic/claude-sonnet-5 route through AI Gateway
+  by default."
+https://kaleidofield.com/news/vercel-ai-sdk-python-public-beta-agent-loops (2026-07-20):
+  "Vercel released AI SDK for Python in public beta on July 19."
+Publishing: .github/workflows/publish.yml uses `uv publish --trusted-publishing always` (OIDC Trusted
+  Publishing) -> but no PEP 740 attestation files on PyPI for 0.9.0-0.10.3 (uv publish does not
+  generate attestations).
+HN: no story or comment about the Python SDK found (queries "ai sdk" python, "vercel python",
+  "ai-python", since 2026-05-01). Related HN story: 50116560 "Python on Vercel is now generally
+  available", 3 points, 2026-10-16.
+Security: https://github.com/vercel-labs/ai-python/security/advisories -> none.
+
+======================================================================
+C. Strands Agents (strands-agents/sdk-python, now strands-agents/harness-sdk) - model-provider issues
+   (issue pages read via Exa search results, 2026-12-07)
+======================================================================
+#215  [BUG] OpenAIModel with custom base URL fails when using tool messages. Opened 2025-06-13 (v0.1.7).
+      Maintainer: "We've seen this issue with some model providers that claim OpenAI compatibility
+      endpoints but don't fully follow the OpenAI specification ... As a general policy, we avoid
+      implementing fixes for individual provider quirks since it would be difficult to maintain
+      across all providers." Closed 2026-06-19 by yonib05 "as resolved by PR #1878 (merged 2026-03-16)".
+#312  [BUG] LiteLLM+Tools not working (gemini/ollama via LiteLLM). Opened 2025-06-30. Root cause in
+      LiteLLM's Ollama streaming (tool calls returned as raw content); "Joe has cut a ticket to LiteLLM".
+#402  [BUG] LiteLLMModel fails on structured output and uses blocking async calls. Opened 2025-07-10,
+      closed 2025-07-17 (async fixed; tool-calling tracked in #312).
+#477  [BUG] LiteLLM + disable streaming breaks for Azure OpenAI. Opened 2025-07-16 (v1.0.0). Maintainer
+      2025-07-17: "the Strands LiteLLM model provider doesn't support a non-streaming model."
+      Closed 2026-06-19 (non-streaming path added; PR #1183).
+#1005 [BUG] structured_output hard fails when LiteLLM returns JSON without tool_calls finish_reason.
+      Opened 2025-10-08 (v1.10.0), closed.
+#1056 [BUG] Unsupported content type for "reasoning_content" (OpenAIModel + gpt-oss-120b on an
+      OpenAI-compatible endpoint). Opened 2025-10-21, fixed by PR #1099 (drop reasoningContent from
+      request), closed 2025-11-10.
+#1254 [FEATURE] Ability to use non-streaming endpoints of 3P model providers. Opened 2025-11-25, open
+      ("'async for' requires an object with __aiter__ method, got ChatCompletion").
+#1551 [BUG] Tool calls during model thinking are not displayed to users. Opened 2026-01-23, closed.
+#2182 [BUG] OpenAIModel ignores vLLM reasoning field (delta.reasoning / message.reasoning). Opened
+      2026-04-21 (v1.36.0), open; community PR #2191.
+Note: many issues show "Updated: 2026-07-10" = bulk update when the repo moved from
+strands-agents/sdk-python to strands-agents/harness-sdk; a wave of closures by yonib05 on 2026-06-19.
+
+Strands pins (PyPI requires_dist of strands-agents 1.69.0): litellm<1.107.0,>=1.75.9 (extra litellm/all)
+ -> excludes the compromised litellm 1.107.0 and everything after it. mistralai<4.0.0,>=2.0.0 (extra
+ mistral/all) -> would have admitted the malicious mistralai 2.4.6 (2026-05-12) on a fresh resolve
+ if the pin was the same in May 2026 (not verified).
+Publishing: PyPI PEP 740 attestations present for 1.65.0-1.69.0, publisher
+ {kind: GitHub, repository: strands-agents/harness-sdk, workflow: release-python.yml, environment: pypi}.
+HN (stories with phrase "strands agents" since 2025-04-01): 17; largest 48896599 "Show HN: BillAI Bass,
+ an AI-Powered Big Mouth Billy Bass Using Strands Agents" 72 pts, 28 comments (2026-07-13); launch
+ posts 44009547 (10 pts, 2025-05-16), 44009670 (6 pts). 49457144 "AWS Strands Agents Tools Received
+ Four CVEs in 23 Days" 2 pts (2026-08-26). 50721505 "Strands harness and Harness SDK now support Rust"
+ (2026-12-01). Comments with the phrase: 15 since 2025-04. Nov 2026 thread "Amazon saves millions by
+ replacing Sonnet 4.6 with Strands Decider" is about a decision model, not the provider layer:
+ 50440676 "Strands Agents is an AWS product. They're dogfooding their own product in typical AWS
+ fashion."; 50438043 "Never heard of Strands before, felt complelty different when reading it more
+ like a sales pitch from a consulting company".
+Reddit (search snippets): r/LLMDevs + r/aws + r/LangChain cross-post ~2025-07 "Beginner-Friendly Guide
+ to AWS Strands Agents": "At first glance, I thought it'd be AWS-only and super vendor-locked. But
+ turns out it's fairly modular and works with local models too."
+
+======================================================================
+D. LlamaIndex
+======================================================================
+README (raw.githubusercontent.com/run-llama/llama_index/main/README.md, 2026-12-07):
+ "> [!NOTE] The current focus of LlamaIndex is to build the best AI-powered engine for document parsing
+ and extraction. ... While we still have the OSS framework available as an open toolkit that you're
+ welcome to use, our primary focus has shifted towards LlamaParse, along with liteparse and our
+ benchmarking efforts."
+Jerry Liu on X, ~2025-12-31 (x.com/jerryjliu0/status/2006446002845466734): "We are no longer 'a RAG
+ framework'. ... RAG 1.0 is dead".
+ai.engineer org page: "$19 million Series A led by Norwest" (2025); Databricks and KPMG minority
+ investments; "25 million+ monthly package downloads" (Aug 2026).
+llama-index-core release cadence (PyPI): 0.14.21 2026-04-21, 0.14.22 05-14, 0.14.23 06-24, 0.14.24
+ 08-19, 0.14.25 09-21, 0.14.26 11-13 -> about one core release per 5-8 weeks in H2 2026; still 0.x.
+GitHub #19917 (2025-09-22) "Is llama-index-llms-azure-openai not compatible with most recent version of
+ llama_index?" - pip ResolutionImpossible across llama-index 0.12/0.13/0.14 integration packages;
+ maintainer: remove the removed package `llama-index-question-gen-openai`. Referenced by #20004 "[Bug]:
+ It is impossible to update to the latest version of Llama Index without dependency conflicts" and
+ #21165 "llama-index-embeddings-azure-openai 0.5.1 is still dependent on llama-index-llms-azure-openai
+ >=0.4.0,<0.5".
+GitHub discussion #16779 (2024-11-01) "Llama-Index getting shitty & terrible like langchain":
+ "everything starts breaking when I update a package of llama index ... I migrated from langchain to
+ llama-index due to the same problem." (pre-window, context only)
+CHANGELOG 2026-11-13: "llama-index-llms-langchain [0.9.0] Fix langchain-community deprecation breaking
+ langchain bridge imports (#22570)"; "llama-index-llms-openai [0.8.4] ... fix(llms-openai): allow
+ openai 3.x (#24138)".
+CHANGELOG 2025-03-26: "llama-index-llms-bedrock [0.3.8] deprecate older google and bedrock packages".
+Publishing: release.yml publishes llama-index-core with `uv publish --token ${{ secrets.LLAMA_INDEX_PYPI_TOKEN }}`
+ after actions/attest-build-provenance (GitHub-side attestation only); publish_sub_package.yml publishes
+ every integration package with `uv publish --token "$PYPI_TOKEN"`. No PyPI Trusted Publishing.
+HN: 44053759 "Python Tooling at Scale: LlamaIndex's Monorepo Overhaul" 38 pts, 11 comments
+ (2025-05-21); 47893069 comment on "A 13-month-old LlamaIndex bug re-embeds unchanged content"
+ (2026-04-24). 2026 HN LlamaIndex mentions are dominated by resume/"who wants to be hired" lists and
+ by the company's OCR/parsing launches (OCRia-1 50198352, OCRia-nano-1 50615375).
+trustmebro.reviews Reddit aggregate (third-party AI summary, low weight): "171 comments ... Feb 2023 -
+ Sep 2026 ... 55% positive / 34% mixed / 11% negative"; caveat "The framework is a moving target
+ with frequent design changes".
+
+======================================================================
+E. Instructor (567-labs/instructor)
+======================================================================
+Issues / PRs (via Exa search results):
+#1579 Gemini thinking models trigger "Instructor does not support multiple function calls" (2.5
+      flash/pro return a thought part). Opened 2025-06-03, closed 2025-06-25 (PR #1578).
+      Comment: "it proved hard to get Instructor to respect the config".
+#1681 Multimodal with new google-genai SDK; jxnl 2025-07-11: "from_provider("google/model/ ") is enought";
+      bot: "users needed clearer examples showing how to use from_genai vs the deprecated from_gemini".
+#1775/#1864 Gemini streaming broken in from_provider because mode not passed to from_genai; fixed
+      2025-10-27. #1883 (2025-11-03) same root cause: from_provider ignored mode for Google.
+#1953 GenAI automatic_function_calling config not passed through (2025-12-03, closed 2025-12-30 via
+      #1974, which also fixed thinking_config #1966 and Union types #1964).
+#2289 "Documentation (at least Google-related) is an outdated mess." Opened 2026-04-27, open; "3
+      separate providers listed in Integrations - Gemini - Google GenAI - Vertex AI (deprecated)";
+      "Docs say google/ + vertexai=True is deprecated and vertexai/ should be used, but code would emit
+      deprecation warnings which say exactly the opposite"; "I found this issues quite weird given
+      that otherwise this library seems to be well maintained."
+#2240 staging v1.15.1 (2026-04-03), labels type:regression: Anthropic usage for REASONING_TOOLS,
+      OpenRouter retries, "fix(bedrock): pass through cachePoint dicts in message content (regression
+      since v1.13.0)".
+CHANGELOG (github.com/567-labs/instructor/blob/main/CHANGELOG.md):
+  1.17.0: "Support OpenAI 3.x and its HTTPX2 transport when constructing sync and async clients
+          through from_provider" (#2553); "Includes the fixes previously planned for 1.16.1, which was
+          not published."
+  1.17.1 Upgrade Notes: "GenAI tools and JSON requests now raise IncompleteOutputException for
+          non-streaming output marked MAX_TOKENS".
+  1.15.0: "Anthropic: Fix dead code path for ANTHROPIC_REASONING_TOOLS mode - the mode was shadowed by a
+          duplicate ANTHROPIC_TOOLS check and never routed correctly (#2140)".
+  1.14.0 (2026-01-04): "from_provider(): Now respects the base_url keyword argument for OpenAI-compatible
+          providers (#1971)"; "Provider factories: from_openai, from_anthropic, etc. signatures standardized".
+  Many entries prefixed "v2 core", "v2 streaming", "v2 message handling" (internal handler rewrite).
+  NOTE: CHANGELOG dates 1.18.0 as 2026-09-26; PyPI upload of 1.18.0 is 2026-11-26 (see JSON).
+Publishing: python-publish.yml switched to PyPI Trusted Publishing on 2026-11-05 (commit 4d7ae06,
+  "fix(release): verify source provenance and use PyPI trusted publishing", by account jxnl-oai);
+  1.18.0 (2026-11-26) nonetheless has no PEP 740 attestation on PyPI. Earlier releases: token upload.
+Pins (requires_dist 1.18.0): openai<4.0.0,>=2.0.0 is a HARD dependency even for non-OpenAI providers;
+  litellm<=1.106.6,>=1.102.4 (extra litellm) -> excludes compromised litellm 1.107.0;
+  mistralai<4.0.0,>=1.5.1 (extra mistral) -> range included the malicious 2.4.6 (if same pin in May 2026).
+Security: no maintainer advisories; GitHub advisory DB "ecosystem:pip instructor" -> 0; OSV only lists
+  lookalike `instructor-mcp` (MAL-2026-5317, 2026-06-06).
+HN (comments since 2025-04, query "instructor pydantic" -> 11 hits):
+  45256775 (2025-09-16) "for structured output pydantic-ai and instructor are about the same, but
+     pydantic-ai supports a ton of other stuff that isn't part of instructor's feature"
+  47491490 (2026-03-23) "Option 3: Use instructor + litellm (probabyly pydantic AI, but have not tried that yet)"
+  46349308 (2025-12-21) example using instructor.from_provider("openai/...") in "Structured outputs
+     create false confidence" thread.
+Reddit (snippets): r/LLMDevs 1kqfaf4 (~2025-05) "I tried instructor, but turns out that's just for
+  structured outputs not tool calling really".
+
+======================================================================
+F. LangChain (langchain-ai/langchain) - chat-model translation issues and project facts
+======================================================================
+Issues / PRs (via Exa search, 2026-12-07):
+#32562 `invalid_tool_calls` when using stream (Responses API + file search: tool-call args split
+       into tool_calls and invalid_tool_calls). Opened 2025-08-15, OPEN (assignee ccurme).
+#34660 OpenAI Responses API streaming: no chunk carries the complete function_call. Opened 2026-01-08,
+       OPEN. 2026-07-13 comment: "Still present in langchain-openai 1.3.5 ... with OpenAI-compatible
+       gateways ... aggregating all chunks yields empty tool_calls ... the agent treats the turn as
+       final and silently ends without executing the tool"; "PR #35624 addressed this but was
+       withdrawn by its author". Related: #36985, #36627.
+#34767 Anthropic tool_search_tool_result + streaming -> empty tool-call args. Opened 2026-01-16, OPEN.
+#35983 fix(core,openai): normalize v1 streamed tool calls (output_version="v1" .content_blocks missed
+       streamed tool calls). Opened 2026-03-17, merged 2026-06-11.
+#35984 fix(core): prevent cross-type content block merging in merge_lists (text + tool_call_chunk at
+       same index merged into a corrupt block; "tool calls silently vanish"). Opened 2026-03-17.
+#36096 openai streaming drops `namespace` from deferred function_call blocks -> 400 on round trip.
+       2026-03-19, closed 2026-03-20.
+#36288 Support adaptive thinking for Anthropic (init_chat_model + thinking={"type":"adaptive"} ->
+       malformed content). 2026-03-26, closed 2026-03-29.
+#37434 fix(core): preserve reasoning blocks alongside tool_call in v3 stream (Gemini reasoning dropped
+       from final AIMessage in stream_events(version="v3")). Merged 2026-05-14.
+#37761 _to_protocol_usage drops input_token_details in v3 streaming path, cache token counts always 0.
+       Opened 2026-05-29, OPEN (6 comments).
+#38639 ChatAnthropic streaming drops thinking field from empty thinking blocks -> replay fails with
+       400 "thinking.thinking: Field required" ("every tool-calling conversation break[s] on the
+       second model call"). Opened 2026-07-03, closed 2026-07-28.
+#41121 fix(openai): keep Responses stream items on one block when output_index drifts ("Previously
+       .text could be empty and the answer ended up inside a reasoning block"). Merged 2026-10-14.
+Project facts:
+ langchain.com/blog/langchain-langgraph-1dot0: LangChain 1.0 and LangGraph 1.0 released 2025-10-22,
+   "no breaking changes until 2.0"; "Package surface area reduced ... old functionality moved to
+   langchain-classic"; Python 3.9 dropped.
+ Series B $125M at $1.25B valuation, announced ~2025-10-20 (tech-insider.org summary; HN 46387912
+   "raised $125M at $1.3B post on $12M ARR").
+ Current versions (PyPI 2026-12-07): langchain 1.5.2, langchain-core 1.9.2, langchain-openai 1.8.7,
+   langchain-anthropic 1.9.0, langchain-google-genai 4.5.4, langchain-aws 1.10.0. langchain-core has
+   331 releases; langchain-core 1.8.3 -> 1.9.2 = 6 releases between 2026-11-18 and 2026-12-07.
+ langchain-core now depends on `langchain-protocol>=0.0.22` and langsmith<1.0.0,>=0.14.9.
+ Publishing: _release.yml uses PyPI Trusted Publishing (id-token: write, pypa/gh-action-pypi-publish
+   pinned by SHA) with "attestations: false  # Temp workaround since attestations are on by default as
+   of gh-action-pypi-publish v1.11.0" -> no PEP 740 attestations on any checked release.
+ CVE-2025-68664 ("LangGrinch", GHSA-c67j-w6g6-q2cm): dumps()/dumpd() did not escape user-controlled
+   dicts containing the reserved 'lc' key; "The most common attack vector is through LLM response
+   fields like additional_kwargs or response_metadata, which can be controlled via prompt injection
+   and then serialized/deserialized in streaming operations" (o3.security). Fixed in langchain-core
+   0.3.81 / 1.2.5; secrets_from_env default changed. GHSA rates Critical 9.3; mallory.ai lists CVSS
+   3.1 8.2 and "EPSS 44.1% (99th percentile) as of Dec 2, 2026".
+ TrapDoor campaign (mid-2026, byteiota.com / phoenix.security): attacker opened PRs to
+   langchain-ai/langchain and run-llama/llama_index adding .cursorrules / CLAUDE.md files with hidden
+   zero-width-Unicode instructions ("docs: add .cursorrules with dev standards and build
+   verification"). No evidence found that any were merged or that any langchain/llama-index PyPI
+   release was affected.
+ Lookalike malicious packages (not official): langchain-core-mcp (MAL-2026-5318, 2026-06-06),
+   azure-langchain-example (MAL-2026-17213, 2026-09-28).
+Reddit (search snippets only; pages not fetchable):
+ r/LangChain 1ob830h (~2025-10) "Has Langchain v1.0 worked for you?": "I did a pip install update on
+   langchain to v1.0 today. Immediately, all my code stopped working. The very basic imports stopped
+   working."
+ r/LangChain 1t5t11w "How to migrate langchain.memory for Langchain 1.0?": "It feels insulting. ... it
+   feels like a complete code rewrite would be"
+ r/LangChain 1ouk3c4 "Fed up with LangChain": "The framework now just got to v1. Before v1 it is pretty
+   common to have breaking changes ... From v1 on we can now expect"
+ r/LangChain 1t8bocu "LangChain v1, where we're at, what it actually is, and why we're committing ...":
+   "Old chains / legacy abstractions now live in langchain-classic."
+ r/LLMDevs 1njelu2 (~2025-09) "SDK hell with multiple LLM providers? Compared LangChain, LiteLLM ..."
+   (content not retrievable)
+
+======================================================================
+G. Additional facts (web search results, 2026-12-07)
+======================================================================
+langchain-community sunset: github.com/langchain-ai/langchain-community/issues/674 "Sunsetting
+ `langchain-community`" (2026-05-22): "In practice, `langchain-community` has already been effectively
+ deprecated for more than a year: we have accepted no new integrations or features into it".
+ googleapis/langchain-google-spanner-python#236: "On June 19, 2026, the langchain-community repository
+ was officially archived". (ChatLiteLLM and many smaller chat-model wrappers lived there.)
+Strands rename/backing: agenticwire.news (Oct 2026): "The GitHub repo backing it has also been renamed,
+ from strands-agents/sdk-python to strands-agents/harness-sdk, and the old path now redirects";
+ "strands-agents Python package had 36,490,610 downloads in the last month by pypistats.org's count"
+ (2026-10-03); 8,636 stars. thenewstack.io: Strands Agents debuted May 2025; "Strands Harness" builds
+ on it; Marc Brooker (AWS VP) quoted. strandsagents.com docs now call the SDK "Strands Harness SDK".
+Vercel Python team: vercel.com/blog/investing-in-the-python-ecosystem: "The team behind Gel Data is
+ joining Vercel ... Led by Python core developer Yury Selivanov and contributor Elvis Pranskevichus".
+ ai-python contributors include 1st1 (Selivanov), elprans (Pranskevichus), msullivan.
+ EuroPython 2026 bio: Selivanov "is now Director of Engineering at Vercel, where he leads the Python
+ team building tools to make it easier to build and deploy AI agents in Python."
+
+Yanked releases since 2025-01-01 (PyPI JSON yanked_reason):
+ langchain 1.2.5 (2026-01-16): "Changed SummarizationMiddleware.before_model signature."
+ langchain 1.3.5 (2026-06-10): "compatibility regression with first-party Deep Agents summarization integration"
+ langchain-core 0.3.42 (2025-03-07): "Backwards-incompatible change in structured output tracing"
+ langchain-anthropic 0.3.2 (2025-01-17): "Specified undesirable value for tool_choice when setting parallel_tool_calls"
+ none for llama-index-core, strands-agents, instructor, ai, aisuite.
+
+== H. LlamaIndex provider-integration issues (Exa search of github issues, 2026-12-07) ==
+#20072 (2025-10-13, closed) Anthropic via Vertex: tool call fails with thinking enabled ("Expected `thinking`... found `tool_use`"); maintainer logan-markewich: "Looks like anthropic updated the types/structure of their streamed results ... Will fix" -> PR #20077.
+#19641 (2025-08-11, closed) Anthropic extended thinking + structured output: llama-index sends tool_choice any -> "Thinking may not be enabled when tool_choice forces tool use".
+#20814 (2026-02-27, closed 2026-03-01) llms-openai 0.6.19 sends parallel_tool_calls: null -> 400 on every call without tools; workaround pin 0.6.18. Regression from PR #20744.
+#21124 (2026-03-23, closed) "Multiple bugs in llama-index-llms-openai" (Responses API): assistant text dropped when tool calls present; phase not preserved; exact model-name lookup for reasoning models (new snapshots silently get temperature sent); reasoning tokens duplicated; tool args not JSON-serialized.
+#21378 (2026-04-13, closed) to_openai_message_dict does not JSON-serialize ToolCallBlock.tool_kwargs -> 400 in mixed Anthropic->OpenAI agent workflows.
+#21408 (2026-04-17, closed) Anthropic integration does not populate thinking_delta; AgentStream drops thinking.
+#23552 (2026-10-16, OPEN) OpenAIResponses.achat drops reasoning items with store=True (sync/async mismatch); llms-openai 0.8.3.
+#24102 (2026-11-09, OPEN) FunctionAgent executes tool calls whose streamed arguments were truncated (finish_reason "length"); partial JSON repaired by parse_partial_json and executed; finish_reason not plumbed in llms-openai base.py.

@@ -1,0 +1,389 @@
+{
+ "source": "hn.algolia.com /api/v1/search (fetched 2026-12-07 via Exa web_fetch; hitsPerPage=0 for counts). typoTolerance=false. Counts are Algolia nbHits (exhaustive=true) for the query term; stories match title/url/story_text. Quarter windows: created_at_i >= start, < next start; 26Q4 = 2026-10-01..2026-12-08.",
+ "quarters": [
+  "25Q2",
+  "25Q3",
+  "25Q4",
+  "26Q1",
+  "26Q2",
+  "26Q3",
+  "26Q4_QTD"
+ ],
+ "counts": {
+  "langchain": {
+   "comment": [
+    167,
+    163,
+    196,
+    289,
+    154,
+    177,
+    152
+   ],
+   "story": [
+    57,
+    58,
+    75,
+    153,
+    42,
+    30,
+    8
+   ]
+  },
+  "llamaindex": {
+   "comment": [
+    21,
+    16,
+    33,
+    17,
+    23,
+    22,
+    20
+   ],
+   "story": [
+    15,
+    4,
+    11,
+    15,
+    9,
+    0,
+    8
+   ]
+  },
+  "strands_agents_phrase": {
+   "comment": [
+    0,
+    0,
+    2,
+    4,
+    3,
+    2,
+    4
+   ],
+   "story": [
+    5,
+    0,
+    2,
+    1,
+    2,
+    4,
+    3
+   ]
+  },
+  "aisuite": {
+   "comments_since_2025-04-01": 1,
+   "stories_since_2025-04-01": 0,
+   "note": "default typo tolerance matches 'AI suite'; with typoTolerance=false only 44665322"
+  },
+  "instructor": {
+   "comments_query_'instructor pydantic'_since_2025-04-01": 11,
+   "note": "'instructor' alone is dominated by unrelated uses (teachers, flight instructors); no reliable volume count"
+  },
+  "vercel_ai_sdk_python": {
+   "stories": 0,
+   "comments": 0,
+   "note": "queries '\"ai sdk\" python', 'vercel python', 'ai-python' since 2026-05-01 return only unrelated hits / resume lists"
+  },
+  "langchain_AND_litellm_comments_since_2025-04-01": 17
+ },
+ "stories": {
+  "langchain": [
+   {
+    "id": 46386009,
+    "title": "Critical vulnerability in LangChain - CVE-2025-68664",
+    "points": 131,
+    "comments": 91,
+    "date": "2025-12-25"
+   },
+   {
+    "id": 43676084,
+    "title": "Quick Primer on MCP Using Ollama and LangChain",
+    "points": 131,
+    "comments": 20,
+    "date": "2025-04-13"
+   },
+   {
+    "id": 44348415,
+    "title": "Structured Output with LangChain and Llamafile",
+    "points": 46,
+    "comments": 20,
+    "date": "2025-06-22"
+   },
+   {
+    "id": 44761299,
+    "title": "Deep Agents",
+    "points": 130,
+    "comments": 40,
+    "date": "2025-08-01"
+   },
+   {
+    "id": 44838733,
+    "title": "Open SWE: An open-source asynchronous coding agent",
+    "points": 111,
+    "comments": 26,
+    "date": "2025-08-08"
+   },
+   {
+    "id": 45868320,
+    "title": "Hands-on Agentic AI: LangChain 1.0",
+    "points": 1,
+    "comments": 0,
+    "date": "2025-11-09",
+    "note": "the only 'LangChain 1.0' story since 2025-09; the v1.0 release itself did not trend on HN"
+   }
+  ],
+  "llamaindex": [
+   {
+    "id": 44053759,
+    "title": "Python Tooling at Scale: LlamaIndex's Monorepo Overhaul",
+    "points": 38,
+    "comments": 11,
+    "date": "2025-05-21"
+   },
+   {
+    "id": 44426449,
+    "title": "Workflows 1.0: A Lightweight Framework for Agentic systems",
+    "points": 10,
+    "comments": 2,
+    "date": "2025-06-30"
+   },
+   {
+    "id": 50198352,
+    "title": "OCRia-1: A new SOTA 4B document parser",
+    "points": 14,
+    "comments": 2,
+    "date": "2026-10-22"
+   },
+   {
+    "id": 50615375,
+    "title": "Show HN: OCRia-nano-1, OCR at 8.1M parameters",
+    "points": 9,
+    "comments": 3,
+    "date": "2026-11-23"
+   }
+  ],
+  "strands": [
+   {
+    "id": 44009547,
+    "title": "Strands Agents, an Open Source AI Agents SDK",
+    "points": 10,
+    "comments": 0,
+    "date": "2025-05-16"
+   },
+   {
+    "id": 44009670,
+    "title": "Strands Agents SDK - AWS Open Source Agents Developer Kit",
+    "points": 6,
+    "comments": 0,
+    "date": "2025-05-16"
+   },
+   {
+    "id": 48896599,
+    "title": "Show HN: BillAI Bass, an AI-Powered Big Mouth Billy Bass Using Strands Agents",
+    "points": 72,
+    "comments": 28,
+    "date": "2026-07-13"
+   },
+   {
+    "id": 49457144,
+    "title": "AWS Strands Agents Tools Received Four CVEs in 23 Days",
+    "points": 2,
+    "comments": 0,
+    "date": "2026-08-26"
+   },
+   {
+    "id": 48572485,
+    "title": "Strands Shell: Give your agent a shell without giving it keys to your machine",
+    "points": 9,
+    "comments": 0,
+    "date": "2026-06-17"
+   },
+   {
+    "id": 50721505,
+    "title": "Strands harness and Harness SDK now support Rust, with a 50 ms Lambda cold start",
+    "points": 2,
+    "comments": 1,
+    "date": "2026-12-01"
+   }
+  ],
+  "aisuite": [
+   {
+    "id": 42237677,
+    "title": "Aisuite - Simple, unified interface to multiple Generative AI providers",
+    "points": 4,
+    "comments": 1,
+    "date": "2024-11-25",
+    "note": "pre-window launch"
+   },
+   {
+    "id": 48562975,
+    "title": "Andrew Ng ships Open CoWorker desktop AI agent",
+    "points": 5,
+    "comments": 1,
+    "date": "2026-06-16"
+   }
+  ],
+  "vercel_ai_python": [
+   {
+    "id": 50116560,
+    "title": "Python on Vercel is now generally available",
+    "points": 3,
+    "comments": 1,
+    "date": "2026-10-16",
+    "note": "related, not the SDK"
+   }
+  ]
+ },
+ "comments": [
+  {
+   "lib": "langchain",
+   "id": 46397571,
+   "date": "2025-12-26",
+   "text": "Langchain claimed to be an abstraction on top of LLMs, but in fact, added additional unecessary complexity. Prompt management was such a buzzword when langchain came out, but 99% of LLM use cases don't need prompt management"
+  },
+  {
+   "lib": "langchain",
+   "id": 46397579,
+   "date": "2025-12-26",
+   "snippet": "Because it tries to solve non existent problems (prompt templates for example) and adds complexity, instead of abstracting"
+  },
+  {
+   "lib": "langchain",
+   "id": 46388093,
+   "date": "2025-12-26",
+   "snippet": "Langchain is great because it provides you an easy method to filter people out when hiring."
+  },
+  {
+   "lib": "langchain",
+   "id": 46397916,
+   "date": "2025-12-27",
+   "snippet": "100% Gemini + pydantic you don't need a wrapper library in 2025"
+  },
+  {
+   "lib": "langchain",
+   "id": 46393741,
+   "date": "2025-12-26",
+   "snippet": "Which abstractions in langchain do you find so useful which require significant code to replicate yourself in functions with OpenAI SDK / LiteLLM?"
+  },
+  {
+   "lib": "langchain",
+   "id": 46388564,
+   "date": "2025-12-26",
+   "text": "I found the general premise of the tools (in particular LangGraph) to be solid."
+  },
+  {
+   "lib": "langchain",
+   "id": 46388769,
+   "date": "2025-12-26",
+   "text": "I built an internal CI chat bot with it like 6 months ago when I was learning. It's deployed and doing what everyone needs it to do."
+  },
+  {
+   "lib": "langchain",
+   "id": 46387912,
+   "date": "2025-12-26",
+   "snippet": "These guys raised $125M at $1.3B post on $12M ARR? What."
+  },
+  {
+   "lib": "langchain",
+   "id": 45495934,
+   "date": "2025-10-06",
+   "text": "its main value prop as a developer friendly abstraction layer has been very well solved for by the actual model providers themselves, while LangChain itself have become more bloated, clunky, and to under-opinionated."
+  },
+  {
+   "lib": "langchain",
+   "id": 45057063,
+   "date": "2025-08-28",
+   "snippet": "These abstractions are nice to not get locked in with one llm provider - but like with langchain - once you use some more niche feature the bugs do shine through. I tried it out with structured output for azure openai"
+  },
+  {
+   "lib": "langchain",
+   "id": 47502652,
+   "date": "2026-03-24",
+   "text": "LangChain at least has its own layer for upstream LLM provider calls, which means it isn't affected by this supply chain compromise."
+  },
+  {
+   "lib": "langchain",
+   "id": 47502529,
+   "date": "2026-03-24",
+   "snippet": "LiteLLM is the second worst software project known to man. (First is LangChain. Third is OpenClaw.)"
+  },
+  {
+   "lib": "langchain",
+   "id": 47503196,
+   "date": "2026-03-24",
+   "snippet": "I strongly advised our team of \"not-so-senior\" devs to not use LiteLLM or LangChain or anything like that and just stick to `requests.post('...')"
+  },
+  {
+   "lib": "langchain",
+   "id": 49672696,
+   "date": "2026-09-12",
+   "snippet": "LiteLLM and LangChain are AWFUL pieces of software and should be avoided at ALL costs."
+  },
+  {
+   "lib": "langchain",
+   "id": 49254284,
+   "date": "2026-08-11",
+   "snippet": "LLMs might opt for langchain which has had multiple breaking changes after the knowledge cutoff, making it hard for the LLM to work with"
+  },
+  {
+   "lib": "langchain",
+   "id": 49820007,
+   "date": "2026-09-23",
+   "snippet": "you also see stuff like \"if langchain_v2: <branch> elif langchain_v3: <branch> else ....\""
+  },
+  {
+   "lib": "langchain",
+   "id": 47491023,
+   "date": "2026-03-23",
+   "snippet": "And LiteLLM or `ai` (Vercel), the actually most used packages, aren't? You're comparing downloads with Langchain, probably the worst"
+  },
+  {
+   "lib": "llamaindex",
+   "id": 47893069,
+   "date": "2026-04-24",
+   "story": "A 13-month-old LlamaIndex bug re-embeds unchanged content"
+  },
+  {
+   "lib": "llamaindex",
+   "id": 48646716,
+   "date": "2026-06-23",
+   "snippet": "(jerry from llamaindex here) we're gonna benchmark on ParseBench and report the results!"
+  },
+  {
+   "lib": "instructor",
+   "id": 45256775,
+   "date": "2025-09-16",
+   "snippet": "for structured output pydantic-ai and instructor are about the same, but pydantic-ai supports a ton of other stuff that isn't part of instructor's feature"
+  },
+  {
+   "lib": "instructor",
+   "id": 47491490,
+   "date": "2026-03-23",
+   "snippet": "Option 3: Use instructor + litellm (probabyly pydantic AI, but have not tried that yet)"
+  },
+  {
+   "lib": "aisuite",
+   "id": 44665322,
+   "date": "2025-07-23",
+   "snippet": "> Another option, AISuite ... is not actively maintained (its last release was in December of 2024) ... Okay so you clicked the \"releases\" tab and saw December 2024. Next time check .../commits/main/"
+  },
+  {
+   "lib": "strands",
+   "id": 50440676,
+   "date": "2026-11-10",
+   "text": "Strands Agents is an AWS product. They're dogfooding their own product in typical AWS fashion."
+  },
+  {
+   "lib": "strands",
+   "id": 50438043,
+   "date": "2026-11-10",
+   "text": "Never heard of Strands before, felt complelty different when reading it more like a sales pitch from a consulting company"
+  },
+  {
+   "lib": "strands",
+   "id": 50561211,
+   "date": "2026-11-19",
+   "text": "Hmmmm, what does this provide over what I'm doing atm which is Strands and GoalLoop?"
+  }
+ ]
+}

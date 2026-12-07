@@ -2672,5 +2672,34 @@
     ]
    ]
   }
+ },
+ "dependency_notes": {
+  "fetched": "2026-12-07 from pypi.org/pypi/<pkg>/json requires_dist (current latest versions only; pins at earlier dates not checked)",
+  "mistralai_pins": {
+   "strands-agents 1.69.0": "mistralai<4.0.0,>=2.0.0; extra mistral/all",
+   "instructor 1.18.0": "mistralai<4.0.0,>=1.5.1; extra mistral",
+   "llama-index-llms-mistralai 0.12.0": "mistralai>=2.0.0 (hard dep)",
+   "aisuite 0.2.0": "mistralai<2.0.0,>=1.0.3; extra mistral/all",
+   "langchain-mistralai 1.2.0": "no mistralai SDK (httpx)",
+   "ai 0.10.3": "no mistralai SDK"
+  },
+  "litellm_pins": [
+   "langchain 1.5.2 [] | extras: ['anthropic', 'aws', 'azure-ai', 'baseten', 'community', 'deepseek', 'fireworks', 'google-genai', 'google-vertexai', 'groq', 'huggingface', 'mcp', 'meta', 'mistralai', 'ollama', 'openai', 'perplexity', 'together', 'xai']",
+   "langchain-litellm 0.12.0 ['litellm[mcp]!=1.107.0,>=1.106.2'] | extras: []",
+   "llama-index-llms-litellm 0.8.0 ['litellm<2,>=1.18.13'] | extras: []",
+   "strands-agents 1.69.0 ['litellm<1.107.0,>=1.75.9; extra == \"all\"', 'litellm<1.107.0,>=1.75.9; extra == \"litellm\"', 'openai<4.0.0,>=1.68.0; extra == \"litellm\"'] | extras: ['a2a', 'all', 'anthropic', 'bidi', 'bidi-aec', 'bidi-all', 'bidi-google', 'bidi-io', 'bidi-openai', 'bidi-openai-live', 'bidi-pyaudio', 'cedar', 'cost-estimator', 'dev', 'docs', 'dogwood', 'gemini', 'litellm', 'llamaapi', 'mistral', 'ollama', 'openai', 'otel', 'sagemaker', 'web-fetch', 'writer']",
+   "instructor 1.18.0 ['litellm<=1.106.6,>=1.102.4; extra == \"litellm\"', 'litellm<=1.106.6,>=1.102.4; extra == \"test-docs\"'] | extras: ['anthropic', 'bedrock', 'cerebras-cloud-sdk', 'cohere', 'datasets', 'dev', 'diskcache', 'docs', 'fireworks-ai', 'google-genai', 'graphviz', 'groq', 'litellm', 'mistral', 'perplexity', 'phonenumbers', 'pydub', 'sqlmodel', 'test-docs', 'trafilatura', 'vertexai', 'writer', 'xai']",
+   "aisuite 0.2.0 [] | extras: ['anthropic', 'aws', 'cerebras', 'cohere', 'deepgram', 'deepseek', 'gemini', 'google', 'groq', 'mcp', 'mistral', 'postgres', 'watsonx']",
+   "ai 0.10.3 [] | extras: ['anthropic', 'claude-code', 'mcp', 'openai', 'otel', 'typesafe', 'vercel']"
+  ],
+  "core_runtime_deps": {
+   "langchain-core 1.9.2": 12,
+   "langchain-openai 1.8.7": "openai>=2.45.0, tiktoken, langchain-core",
+   "llama-index-core 0.14.26": 29,
+   "strands-agents 1.69.0": "13 incl. boto3, botocore, mcp, opentelemetry-sdk",
+   "instructor 1.18.0": "17 incl. openai<4 (hard), aiohttp, requests, rich, jinja2",
+   "ai 0.10.3": "httpx2>=2.12.0, modelsdotdev==0.*, pydantic>=2.13, typing-extensions",
+   "aisuite 0.2.0": "docstring-parser, httpx, pydantic"
+  }
  }
 }

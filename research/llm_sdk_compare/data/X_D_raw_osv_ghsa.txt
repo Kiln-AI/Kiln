@@ -110,3 +110,67 @@ https://github.com/vercel-labs/ai-python/security/advisories -> no advisories li
 ======================================================================
 https://osv.dev/list?ecosystem=PyPI&q=aisuite -> No results
 https://github.com/andrewyng/aisuite/security/advisories -> no advisories listed
+
+======================================================================
+9. https://github.com/langchain-ai/langchain/security/advisories (maintainer GHSAs, full list shown)
+======================================================================
+GHSA-gr75-jv2w-4656  Moderate  Jun 12, 2026  nick-hollon-lc  Path traversal and sandbox escape in file-search middleware and loaders
+GHSA-pjwx-r37v-7724  High      May 5, 2026   eyurtsev        Unsafe deserialization through overly broad `load()` allowlists
+GHSA-r7w7-9xr2-qq2r  Low       Apr 16, 2026  ccurme          Image token counting SSRF protection bypass via DNS rebinding (langchain-openai)
+GHSA-926x-3r5x-gfhw  Moderate  Apr 8, 2026   eyurtsev        Incomplete f-string validation in prompt templates
+GHSA-qh6h-p6c9-ff54  High      Mar 26, 2026  ccurme          Path traversal in legacy `load_prompt` functions in langchain-core
+GHSA-fv5p-p927-qmxr  Moderate  Apr 16, 2026  ccurme          HTMLHeaderTextSplitter.split_text_from_url SSRF redirect bypass (text-splitters)
+GHSA-2g6r-c272-w58r  Low       Feb 10, 2026  ccurme          SSRF via image_url token counting in ChatOpenAI.get_num_tokens_from_messages
+GHSA-c67j-w6g6-q2cm  Critical  Dec 23, 2025  eyurtsev        Serialization injection enables secret extraction in dumps/loads (CVE-2025-68664)
+GHSA-6qv9-48xg-fc7f  High      Nov 19, 2025  eyurtsev        Template Injection via Attribute Access in Prompt Templates
+
+======================================================================
+10. https://github.com/run-llama/llama_index/security/advisories -> no maintainer advisories listed.
+    https://github.com/advisories?query=ecosystem%3Apip+llama-index  ("28 advisories", 2 pages)
+======================================================================
+CVE-2026-115916 vllm (unrelated match)                                              Oct 28, 2026
+Moderate  llama-index-core Uncontrolled Resource Consumption, CVE-2025-6208         Feb 2, 2026
+High      llama-index Insecure Temporary File, CVE-2025-7707                        Oct 13, 2025
+High      llama-index-core insecurely handles temporary files                       Sep 27, 2025
+High      DoS in JSONReader, CVE-2025-5302                                          Aug 26, 2025
+Moderate  data loss via hash collisions in DocugamiReader                           Jul 10, 2025
+High      Path Traversal through encode_image                                       Jul 7, 2025
+Moderate  ObsidianReader path traversal, CVE-2025-6210 (readers-obsidian)           Jul 7, 2025
+Moderate  DoS via uncontrolled recursive JSON parsing                               Jul 7, 2025
+Moderate  ArxivReader MD5 hash collisions                                           Jul 7, 2025
+High      ObsidianReader path traversal                                             Jul 7, 2025
+High      XML Entity Expansion in sitemap parser                                    Jul 7, 2025
+Moderate  JsonPickleSerializer documentation                                        Jul 7, 2025
+Critical  llama_index SQL Injection                                                 Jun 5, 2025
+Critical  DuckDBVectorStore SQL injection through ref_doc_id                        Jun 2, 2025
+High      LLama-Index CLI OS command injection                                      May 28, 2025
+High      LlamaIndex DoS                                                            (date not shown)
+Critical  llama-index-packs-finchat SQL Injection                                   Mar 20, 2025
+Moderate  CVE-2024-12910 Uncontrolled Resource Consumption                          (2025)
+High      Temp file in dir with insecure permissions; Improper handling of exceptional conditions (2025)
+Critical  CVE-2024-11958 DuckDBRetriever SQL injection                              (2025)
+Critical  exec call for `import {cls_name}`                                         Aug 22, 2024
+High      RunGptLLM command injection (llama-index-llms-rungpt)                     2024
+Critical  llama-index-core Command Injection                                        2024
+Critical  CVE-2024-3098 prompt injection -> ACE                                     Apr 10, 2024
+Critical  CVE-2024-23751 SQL injection                                              Jan 22, 2024
+Critical  CVE-2023-39662 arbitrary code execution                                   Aug 15, 2023
+Nearly all are reported through huntr.com (third-party CVE assignments), none in llama-index-llms-* in 2025-26.
+
+======================================================================
+11. https://github.com/strands-agents/tools/security/advisories (strands-agents-tools, separate package)
+======================================================================
+GHSA-7856-jqx5-q7fv  Moderate  Nov 30, 2026  mkmeral   Improper removal of sensitive information before storage or transfer
+GHSA-qjx4-hg6g-2f34  Moderate  Oct 28, 2026  yonib05   Secret masking bypass in the environment tool
+GHSA-qc8m-4887-8wwh  High      Aug 25, 2026  yonib05   Consent bypass in python_repl tool
+GHSA-mqvc-p852-wf8x  High      Aug 3, 2026   yonib05   Prompt injection bypasses shell tool consent gate
+GHSA-ppcf-fpr3-x46v  Moderate  Jul 15, 2026  yonib05   Credential disclosure via LLM-controllable connection params (elasticsearch_memory)
+GHSA-qhw6-2h72-m84v  Moderate  Jul 31, 2026  yonib05   http_request credential exfiltration via proxy or cross-host redirect
+GHSA-mpxq-953j-42m4  High      Aug 6, 2026   yonib05   memory tool tenant isolation IDOR
+(HN story 49457144, 2026-08-26: "AWS Strands Agents Tools Received Four CVEs in 23 Days", 2 points, 0 comments.)
+
+======================================================================
+12. GitHub Advisory Database keyword searches
+======================================================================
+https://github.com/advisories?query=ecosystem%3Apip+instructor -> 0 advisories
+https://github.com/advisories?query=ecosystem%3Apip+aisuite    -> 0 advisories
