@@ -86,7 +86,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <header class="band strip">
 <div class="wrap">
 <h1>Move off LiteLLM to Pydantic AI, but only after a native-provider spike</h1>
-<p class="lede">LiteLLM works in practice, but it had two malicious releases in seven months, its compiled Windows wheel ships broken tokenizer files, and its share of LLM-SDK installs is shrinking. Pydantic AI's <code>direct</code> API has the strongest engineering record. any-llm is cleaner than LiteLLM but drops reasoning state and has little adoption. Six more candidates (LangChain, Strands, Instructor, LlamaIndex, Vercel's <code>ai</code>, aisuite) were checked the same way; none changes the call, and LangChain's partner packages are the fallback.</p>
+<p class="lede">LiteLLM works in practice, but it had two malicious releases in seven months, its compiled Windows wheel ships broken tokenizer files, and its share of LLM-SDK installs is shrinking. Pydantic AI's <code>direct</code> API has the strongest engineering record. any-llm is cleaner than LiteLLM but drops reasoning state and has little adoption. Six more candidates (LangChain, Strands, Instructor, LlamaIndex, Vercel's <code>ai</code>, aisuite) were checked the same way; none changes the call, and LangChain's partner packages are the fallback. Waiting for the Vercel AI SDK's Python v1 is not a plan either.</p>
 <div class="figs">
 <div><b>2</b><span>malicious LiteLLM releases (Mar and Oct 2026); the Oct one came out of its own Trusted Publishing pipeline</span></div>
 <div><b>0 / 136</b><span>LiteLLM releases May–Oct 2026 with PyPI attestations (Pydantic AI: 172/172 in 2026)</span></div>
@@ -95,7 +95,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 </div>
 </div>
 </header>
-<nav class="nav" aria-label="Sections"><a href="#trend">Adoption trend</a><a href="#options">Options</a><a href="#more">Six more checked</a><a href="#wrong">What would make this wrong</a><a href="#next">Next steps</a><a href="#table">All metrics</a><a href="#gaps">Data gaps</a><a href="#sources">Sources</a></nav>
+<nav class="nav" aria-label="Sections"><a href="#trend">Adoption trend</a><a href="#options">Options</a><a href="#more">Six more checked</a><a href="#vercel">Vercel AI SDK</a><a href="#wrong">What would make this wrong</a><a href="#next">Next steps</a><a href="#table">All metrics</a><a href="#gaps">Data gaps</a><a href="#sources">Sources</a></nav>
 
 <section class="band" id="trend"><div class="wrap">
 <div class="chartHead">
@@ -155,7 +155,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <div class="opt"><span class="tag">Declining</span><h3>LlamaIndex LLMs <small>llama-index-llms-*</small></h3><ul>
 <li>Share of openai-SDK downloads fell from 4.6% to 1.4%; model layer gets about 1 commit a week; 213 of 2,188 PRs merged</li>
 <li><span class="b">Against:</span> drops Anthropic redacted thinking and Bedrock redacted content; silently ignores <code>reasoning_effort</code> for models it doesn't know; 90 packages, 275 MB</li></ul></div>
-<div class="opt"><span class="tag">Too early</span><h3>Vercel AI SDK for Python <small>ai, public beta</small></h3><ul>
+<div class="opt"><span class="tag">Don't wait for it: see below</span><h3>Vercel AI SDK for Python <small>ai, public beta</small></h3><ul>
 <li>Best typing of the six: mypy strict plus ty, no <code>type: ignore</code>; light install (19 packages)</li>
 <li><span class="b">Against:</span> 0.x with breaking releases; Gemini, Bedrock, embeddings and rerank only through Vercel's hosted gateway; no logprobs; default route returned an empty follow-up turn with no error</li></ul></div>
 <div class="opt"><span class="tag">Dormant</span><h3>aisuite <small>andrewyng/aisuite</small></h3><ul>
@@ -165,6 +165,29 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <h3 style="margin-top:28px">Metrics: six more, with LiteLLM and Pydantic AI for reference</h3>
 <p class="note">Issue and PR counts for LangChain, LlamaIndex and Strands cover each whole monorepo; their commit metrics are scoped to the model-layer folders. Code metrics cover only each library's provider-translation layer. Red marks a value that is bad relative to the others.</p>
 <div class="scroll"><table id="mt2"><thead><tr><th>Metric</th><th>LangChain</th><th>Strands</th><th>Instructor</th><th>LlamaIndex</th><th>Vercel ai</th><th>aisuite</th><th>LiteLLM</th><th class="pick">Pydantic AI</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="vercel"><div class="wrap">
+<h2>Vercel AI SDK: "wait for the Python v1" is not a plan</h2>
+<p class="note">The TypeScript SDK deserves its reputation. The Python port is a separate, much smaller project. It has no v1 roadmap, says matching TypeScript is "not a goal", and lacks exactly what Kiln needs without Vercel's hosted gateway. Go ahead with Pydantic AI, and re-check when one of the triggers below happens. Write-ups: <code>data/V_ts_ai_sdk.md</code>, <code>data/V_py_ai_sdk.md</code>.</p>
+<div class="cols" style="margin-top:14px">
+<div class="card"><h3>TypeScript <code>ai</code>: good, and changes fast</h3><ul>
+<li>193M npm downloads in Nov 2026, 77% of the <code>openai</code> npm package; 6,006 dependents</li>
+<li>86% of issues closed within 7 days; every release signed since Apr 2026</li>
+<li>All 21 of Kiln's providers with your own keys; embeddings for 12 providers; rerank for 4</li>
+<li><span class="b">But:</span> breaking majors v3 → v7 in 28 months, one every 5–9 months, each with a new provider spec; reasoning state travels in untyped dicts</li></ul></div>
+<div class="card"><h3>Python <code>ai</code> 0.10.3: a different project</h3><ul>
+<li>No v1 date or criteria. Maintainers: "none of this is quite a stable API yet" (EuroPython, Jul 2026); matching TypeScript is "not a goal" (issue #224)</li>
+<li>Gemini, Vertex, Bedrock, embeddings and rerank only through Vercel's hosted gateway; no logprobs</li>
+<li>Drops Anthropic redacted thinking; default OpenAI route returns an empty message with no error (both confirmed live on 0.10.3)</li>
+<li>Two engineers wrote 95% of commits; since Sep, work went to agent wrappers (≈6k lines) and telemetry (≈4.7k), not providers (≈320)</li></ul></div>
+<div class="card"><h3>Re-check when any of these happens</h3><ul>
+<li>A native <code>google</code>, <code>vertex</code> or <code>bedrock</code> provider lands, with reasoning round-trip (a community Gemini provider PR was closed in Aug 2026: "we'll drive this ourselves")</li>
+<li><code>embed</code> or <code>rerank</code> works without the gateway</li>
+<li>Logprobs appear in the source</li>
+<li>A 1.0 release or a published roadmap with a compatibility policy; two or more active provider maintainers</li>
+<li>Today: 0 of 12 checklist items for "beats Pydantic AI for Kiln" met, 3 partly met</li></ul></div>
+</div>
 </div></section>
 
 <section class="band" id="wrong"><div class="wrap cols">

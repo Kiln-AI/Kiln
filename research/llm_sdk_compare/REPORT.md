@@ -9,7 +9,7 @@ The six-library expansion (LangChain, Strands, Instructor, LlamaIndex, Vercel `a
 
 **Switch, but to Pydantic AI (`pydantic-ai-slim` + `pydantic_ai.direct`), not to any-llm, and only after a short native-provider spike passes. Harden LiteLLM now regardless.**
 
-*Expansion check:* six more candidates (LangChain chat models, Strands Agents, Instructor, LlamaIndex, Vercel `ai`, aisuite) did not change this. LangChain's partner packages are the fallback if the spike fails; see "Expansion: six more candidates".
+*Expansion check:* six more candidates (LangChain chat models, Strands Agents, Instructor, LlamaIndex, Vercel `ai`, aisuite) did not change this. LangChain's partner packages are the fallback if the spike fails; see "Expansion: six more candidates". Waiting for the Vercel AI SDK's Python v1 was also checked and is not a plan; see "Vercel AI SDK".
 
 Why move off LiteLLM at all. The two problems with LiteLLM that the data backs up are not "bugs per release". They are:
 1. **Supply chain and governance.** Two malicious releases in seven months: 1.82.7/1.82.8 on 2026-03-24, and 1.107.0 on 2026-10-21. The second release came out of LiteLLM's own hardened pipeline, *validly signed with Trusted Publishing provenance*. The attacker used an org-owner token that had leaked publicly in May and was never revoked (BerriAI's post-mortem, `data/D_raw_litellm_blog_security_incidents.txt`, line 2631). Between the two incidents, 0 of 136 releases from May to October carried PyPI attestations (`data/B_provenance_coverage.json`).
@@ -198,6 +198,68 @@ Bold marks a value that is bad relative to the others.
   - LangChain and LlamaIndex downloads are measured on core packages, which every user of those frameworks installs, not only people calling models.
   - The PyPI name `ai` changed owner in May 2026, so earlier downloads are excluded.
   - Reddit content was search snippets only.
+
+## Vercel AI SDK: is "wait for the Python v1" a plan? (added 2026-12-07)
+
+**No. Don't wait: go ahead with Pydantic AI, and re-check the Python `ai` SDK when the specific triggers below happen.** The TypeScript SDK deserves its reputation. The Python port is a different, much smaller project that has said it isn't trying to match TypeScript, and its gaps are exactly the parts Kiln needs.
+
+Write-ups: `data/V_ts_ai_sdk.md` (TypeScript SDK), `data/V_py_ai_sdk.md` (Python SDK, re-tested on 0.10.3). Raw data: `data/V_ts_raw_*`, `data/V_py_raw_*`.
+
+### The TypeScript SDK is good, and it changes fast
+
+| | TypeScript `ai` (vercel/ai) | Python `ai` (vercel-labs/ai-python) |
+|---|---|---|
+| Downloads, Nov 2026 | 193.3M (npm); 9.7× a year earlier; 77% of the `openai` npm package | 181k (PyPI); 0.05% of the `openai` PyPI package |
+| Dependents; stars | 6,006 npm packages; 28.4k | 2 PyPI packages; 212 |
+| Breaking majors | v3 (2024-02), v4 (2024-11), v5 (2025-07), v6 (2025-12), v7 (2026-06): one every 5–9 months, each with a new provider spec | 0.x beta; 0.6.0 and 0.10.0 were breaking |
+| Releases | 699 stable releases in 12 months | 17 since May 2026 |
+| People | bus factor 3; 70 human commits a week; an AI agent bot wrote 21% of commits in 6 months | two engineers wrote 95% of commits; one has had no commits since 2026-11-10 |
+| Issue closing | 86% within 7 days, 95% within 30 | 7 issues in 6 months |
+| Signed releases | npm provenance on every release since 2026-04-28 | none (0/17) |
+| Security | 1 low CVE in core; 6 advisories in 2026, all in new agent packages; no malicious release | none |
+
+### What Kiln needs, in TypeScript today and in Python today
+
+| Kiln need | TypeScript | Python 0.10.3 |
+|---|---|---|
+| Kiln's 21 providers with users' own keys | all 21 (14 first-party packages, 3 community) | OpenAI- and Anthropic-compatible APIs only; **Gemini, Vertex and Bedrock fail without Vercel's hosted gateway** |
+| Anthropic signatures / redacted thinking round-trip | yes / yes | yes / **no: dropped (confirmed live: raw SDK got 3 redacted blocks, `ai` kept text only)** |
+| Gemini thought signatures; Bedrock signatures | yes; yes | gateway only |
+| OpenAI Responses encrypted reasoning with `store:false` | automatic | caller must request it; the default route returns **an empty message with no error** on servers that don't store responses (confirmed again on 0.10.3) |
+| Logprobs | OpenAI only, untyped | **none, and never mentioned** |
+| Embeddings | 12 providers | **gateway only, even for OpenAI** |
+| Rerank | Cohere, Bedrock, Together, Voyage | **gateway only** |
+| How reasoning state is carried | `providerOptions` / `providerMetadata`, **untyped dicts** | `provider_metadata` dicts on typed parts |
+| Error types | one generic class | 20 typed classes (better than TypeScript) |
+
+Live checks through OpenRouter:
+- **TypeScript (`ai@7.1.1`):** tools, streamed tool-call deltas and structured output all passed. OpenRouter's own provider sent the reasoning back on turn 2, with Anthropic signatures and OpenAI's encrypted reasoning. The generic OpenAI-compatible provider sent back plain text only.
+- **Python 0.10.3:** gave identical results to 0.10.1 in all 100 harness cells. Anthropic also works without the gateway through OpenRouter's Anthropic-compatible endpoint, and the thinking signature was replayed correctly.
+
+### Why "wait for v1" isn't a plan
+
+1. **There is no v1 plan to wait for.** There is no milestone, GA date or GA criteria in the repo, docs, blog or talks. At EuroPython 2026 (2026-07-17) the maintainers said "Sort of none of this is quite a stable API yet" (`data/V_py_raw_web_notes.txt:88`).
+2. **The TypeScript SDK is not the Python SDK's future.** A maintainer called matching the TypeScript SDK "not a goal for this project" (issue #224, 2026-07-20). The Python port shares the TypeScript design's parts, stream events and gateway protocol, but none of its provider code. For OpenAI and Anthropic, the TypeScript code is about 9× larger: 36.9k lines against 3.9k.
+3. **Native providers are stalled, and the incentives point the other way.**
+   - A community Gemini provider PR (#225) was closed on 2026-08-17 with "on our road-map but I think we'll drive this ourselves". Nothing has landed since.
+   - There is no public statement at all on Bedrock, Vertex or logprobs.
+   - Since September, work went mostly into agent-harness wrappers (about 6,000 lines) and telemetry (about 4,700 lines). The direct OpenAI and Anthropic adapters changed by about 320 lines.
+   - Gemini, Vertex, Bedrock, embeddings and rerank are exactly what the hosted gateway sells.
+4. **Even a TypeScript-equivalent v1 would not beat Pydantic AI on what Kiln cares about.**
+   - Its reasoning state would still be untyped dicts, where Pydantic AI's `ThinkingPart` is typed today.
+   - TypeScript's record suggests a breaking major every 5–9 months after v1.
+   - The agent's estimate is that Python reaching Kiln-level coverage is unlikely before late 2027.
+5. **A failed bet is cheap to undo.** Kiln is moving its model calls behind its own adapter boundary anyway, so it can adopt `ai` later if it becomes the better option. Waiting means more months on LiteLLM with its supply-chain and Windows problems.
+
+### Re-check triggers (any one is enough)
+
+- A `google`, `vertex` or `bedrock` provider directory in vercel-labs/ai-python, with reasoning round-trip.
+- `embed` or `rerank` working without the gateway.
+- "logprob" appearing in the source.
+- A 1.0 release, or a published roadmap with a compatibility policy.
+- Two or more active provider maintainers.
+
+The full 12-point checklist for "v1 beats Pydantic AI for Kiln", with today's status of each, is in `data/V_py_ai_sdk.md` §5. Today: 0 of 12 met, 3 partly met.
 
 ## Charts
 

@@ -213,7 +213,7 @@ Across all 326 models.dev providers: 292 resolve to OpenAI-compatible, 9 to Anth
 ### 3.2 Gateway coupling
 
 - **Bare model id → gateway.** `get_model` prefixes `gateway:` whenever the id has no `:`
-  (`models/core/model.py:151-152`). The docs and README show bare ids first (`README.md:72-78`). Kiln would always build
+  (`models/core/model.py:151-152`). The docs and README show bare ids first (`README.md:70-77`). Kiln would always build
   `Provider` objects explicitly (or use `provider:` ids). With that discipline the gateway code is imported but never
   called.
 - Network check: the only Vercel URL in the source is `https://ai-gateway.vercel.sh/v4/ai`
@@ -254,7 +254,7 @@ Across all 326 models.dev providers: 292 resolve to OpenAI-compatible, 9 to Anth
   - Replay sends only the `reasoning` text on the assistant message (`:203-206`). There is no `reasoning_details` or
     signature, so OpenRouter signature round trips are lost (X_E "r-").
   - Built-in tool parts in history raise `NotImplementedError` with "Route via the AI Gateway provider"
-    (`:190-199`).
+    (`:194-200`).
 - `provider_metadata` is `dict[str, Any] | None` on every part (`types/messages.py:80`, `:107`, ...). The parts are
   typed; the metadata is not.
 - Gemini thought signatures and Bedrock reasoning: no direct code exists (gateway only).
@@ -266,7 +266,7 @@ Across all 326 models.dev providers: 292 resolve to OpenAI-compatible, 9 to Anth
 | Async completion | `ai.generate()` drains the stream internally when the protocol has no native non-streaming call. It is async only; there is no sync API. | `models/core/api.py:474-568` |
 | Streaming + accumulation | `ai.stream()` → `Stream` with `.message`, `.text`, `.usage`, `.output`. `MessageHydrator` rebuilds parts. Tool deltas are keyed by call id, with no index. | `models/core/api.py:98-290`, `types/events.py:257` |
 | Structured output | Strict `json_schema` via `openai.lib._pydantic.to_strict_json_schema` on both OpenAI protocols. Anthropic passes the pydantic type as `output_format`. Worked live on all routes. | `providers/openai/protocol.py:605-609`, `:1423-1426`; `providers/anthropic/protocol.py:731` |
-| Multimodal input | Chat Completions: image, audio (base64), PDF (`file`), text; anything else is `ValueError`. Responses: `input_image`/`input_file`. Anthropic: image, PDF, text/plain documents. | `providers/openai/protocol.py:70-120`, `:944-1007`; `providers/anthropic/protocol.py:145-205` |
+| Multimodal input | Chat Completions: image, audio (base64), PDF (`file`), text; anything else is `ValueError`. Responses: `input_image`/`input_file`. Anthropic: image, PDF, text/plain documents. | `providers/openai/protocol.py:70-120`, `:944-1007`; `providers/anthropic/protocol.py:145-207` |
 | Logprobs | **None.** No field in `Message`, events or params; "logprob" appears nowhere in `src/`. | - |
 | Embeddings / rerank | **Gateway only** (§3.2) | `providers/base.py:246-287` |
 | Error types | Own hierarchy, e.g. `ProviderBadRequestError`, `ProviderAuthenticationError`, `ProviderRateLimitError`, `ProviderOverloadedError`, `ProviderModelNotFoundError`, `ProviderTimeoutError`. It has `is_retryable`, `http_context.status_code`, `request_id`, `code` and `body`. **There is no context-window-exceeded class.** The status is not a top-level `status_code` attribute. | `errors.py:38-282` |
@@ -335,8 +335,8 @@ Cost: the OpenRouter key's spend went from $0.7362 to $0.7571, so **$0.021** for
 - **Design choices Kiln would have to work around.** Failed Responses streams do not raise (a maintainer decision,
   #228). Reasoning params pass through unnormalised. Dispatch is keyed on TS npm names, so Groq, Together, OpenRouter
   and others are rejected by id.
-- **Pydantic AI already has most of what Kiln needs.** It has dedicated providers for all 21 of Kiln's providers, an
-  embeddings API and partial logprobs (`data/kiln_usage_and_coverage.md`). The gap is rerank, which `ai` also lacks
+- **Pydantic AI already has most of what Kiln needs.** It covers all 21 of Kiln's providers (dedicated providers for most, its OpenAI-compatible provider for the
+  rest), an embeddings API and partial logprobs (`data/kiln_usage_and_coverage.md`). The gap is rerank, which `ai` also lacks
   outside the gateway.
 
 ### 5.3 What would have to be true at v1 for `ai` to beat Pydantic AI for Kiln
