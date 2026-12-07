@@ -1,10 +1,10 @@
 ---
-status: draft
+status: complete
 ---
 
-# Add Pydantic AI Backend
+# Overhaul Our Adapter
 
-Add Pydantic AI as a model-calling backend for Kiln, competing with LiteLLM, and find out which is better.
+Improve how we test Kiln's model-calling adapter, then build a Pydantic AI adapter that competes with LiteLLM, and find out which is better.
 
 The goal: build it at ship quality, then run a series of live evaluations across all features to determine if it's good, bad or better, and the details.
 
@@ -94,3 +94,10 @@ Run the deep tests on both adapters:
 - Does one fare better than the other?
 - Does one need fewer hacks to do well?
 - Which would require less maintenance?
+
+## Possible outcomes
+
+Either outcome ships:
+
+- **Pydantic AI wins:** new run configs (v1.1) use the Pydantic AI adapter, and LiteLLM becomes an optional, lazy-loaded dependency.
+- **LiteLLM wins:** we keep LiteLLM and ship only the testing improvements from part 1, which are worth having either way. The Pydantic AI adapter is not shipped.

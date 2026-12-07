@@ -2,7 +2,7 @@
 
 ## Goal
 
-Feeds the functional spec of the `add_pydantic_ai_backend` project. It answers four questions. What does Kiln actually depend on in LiteLLM, including its hacks and manual workarounds? What behaviour do our existing tests lock in? Can Pydantic AI cover all of it for the providers we support? What do the providers themselves do? The capability list for the new test suites, and the test-tier design, are decided from this.
+Feeds the functional spec of the `overhaul_our_adapter` project. It answers four questions. What does Kiln actually depend on in LiteLLM, including its hacks and manual workarounds? What behaviour do our existing tests lock in? Can Pydantic AI cover all of it for the providers we support? What do the providers themselves do? The capability list for the new test suites, and the test-tier design, are decided from this.
 
 ## Run
 
