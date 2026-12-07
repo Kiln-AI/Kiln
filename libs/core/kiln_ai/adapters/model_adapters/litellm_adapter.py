@@ -1006,7 +1006,9 @@ class LiteLlmAdapter(BaseAdapter):
             # LiteLLM turns the marker into OpenAI's explicit cache mode plus a breakpoint,
             # and a call it bridges to /v1/responses (tools with reasoning on) keeps the
             # mode but loses the breakpoint. Explicit mode with no breakpoint neither reads
-            # nor writes the cache, so every call pays full input price.
+            # nor writes the cache, so every call pays full input price. LiteLLM 1.106.0
+            # keeps the breakpoint on the bridge (specs/research/openai-responses-api/
+            # litellm-responses-support/request-mapping.md); check again after that upgrade.
             completion_kwargs["cache_control_injection_points"] = [
                 {"location": "message", "index": -1}
             ]
