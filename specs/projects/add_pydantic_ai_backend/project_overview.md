@@ -20,6 +20,15 @@ The research on branch `claude/festive-mayer-f94o51` (`research/llm_sdk_compare/
 
 This project should settle that question with evidence from Kiln's own tests on native providers.
 
+## Research phase (after this overview, before the functional spec)
+
+- **Gaps:** does Pydantic AI miss anything we need? We support about 12 providers.
+- **Mining the codebase:** read all the code where we import LiteLLM.
+  - Where do we have hacks (`if openai...`, etc.)? Any provider-specific logic.
+  - Track anything in LiteLLM we rely on.
+  - Anything we are doing manually, we should consider removing (`<thinking>` tags, etc.).
+  - Look at `AdapterStream` too, as it depends specifically on LiteLLM.
+
 ## Scope
 
 ### 1. Improve our testing first
@@ -30,6 +39,28 @@ This project should settle that question with evidence from Kiln's own tests on 
   - "pre-release": goes deeper, and is also run for core adapter changes.
   - Today we never run the full paid suite because it's too expensive.
 - Tests can run against any adapter (LiteLLM, Pydantic AI, and future ones).
+
+#### Capabilities to consider (decide in or out of scope during planning)
+
+From Leonard:
+
+- Embeddings, with optional custom dimensions.
+- Files: OpenRouter adds its own preprocessing for PDFs to extract text.
+- Reasoning effort: some models map reasoning effort in different ways, with different levels and different defaults.
+- Sampling params: some APIs prevent passing both temperature and top_p; some only for some models.
+- Prompt caching management.
+- Invalid args: some APIs reject invalid args (that we pass unknowingly), others ignore them silently. LiteLLM drops the params it knows don't exist for a model, but sometimes LiteLLM is wrong.
+
+From me:
+
+- Reasoning levels: support passing a range of values?
+- Reasoning summaries: some providers hide reasoning (anti-distillation) and return summaries instead. We want to get these back and show them inline, but know they are not real reasoning content. Does the API let us do that?
+- Streaming: there are some odd places where we stream even when not needed, to get results the way we want. I can't recall exactly what this was; maybe the Responses API?
+- Vintage `<thinking>` tag parsing that Kiln does: maybe we can just remove this. It's API-level now.
+
+#### Test strategy
+
+Test strategy is important. Keep all existing tests and build the new system in parallel. Changing all our hard-earned tests and the test method at the same time could re-introduce 20 bugs we've already fixed. The goal is to deprecate the old tests by the end, but not to lose their coverage.
 
 ### 2. Pydantic AI adapter
 
