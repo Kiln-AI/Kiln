@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { show_alert } from "$lib/stores/alert_dialog_store"
-  import { createKilnError } from "$lib/utils/error_handlers"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { goto } from "$app/navigation"
   import AppPage from "../../../app_page.svelte"
   import { page } from "$app/stores"
@@ -181,11 +180,7 @@
       goto(`/tools/${project_id}`)
     } catch (error) {
       console.error(error)
-      show_alert({
-        title: "Failed to Enable Demo Tools",
-        message:
-          createKilnError(error).getMessage() || "An unknown error occurred.",
-      })
+      show_error_alert("Failed to Enable Demo Tools", error)
     }
   }
 </script>

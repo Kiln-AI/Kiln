@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { show_alert } from "$lib/stores/alert_dialog_store"
+  import { show_alert, show_error_alert } from "$lib/stores/alert_dialog_store"
   import { fade } from "svelte/transition"
   import { onMount } from "svelte"
   import type {
@@ -520,11 +520,7 @@
       clear_available_models_cache()
     } catch (e) {
       console.error("disconnect_provider error", e)
-      show_alert({
-        title: "Failed to Disconnect Provider",
-        message:
-          createKilnError(e).getMessage() || "An unknown error occurred.",
-      })
+      show_error_alert("Failed to Disconnect Provider", e)
       return
     }
   }
@@ -982,11 +978,7 @@
       }
       clear_available_models_cache()
     } catch (e) {
-      show_alert({
-        title: "Failed to Remove Provider",
-        message:
-          createKilnError(e).getMessage() || "An unknown error occurred.",
-      })
+      show_error_alert("Failed to Remove Provider", e)
     }
   }
 </script>

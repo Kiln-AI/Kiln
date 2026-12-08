@@ -87,10 +87,10 @@ const { alert_dialog } = await import("$lib/stores/alert_dialog_store")
 // ---------------------------------------------------------------------------
 
 const NOT_READY =
-  "This eval is not ready yet. Please configure its judge first."
+  "Eval Not Ready: This eval is not ready yet. Please configure its judge first."
 
 const NOT_TAG_SHAPED =
-  "We can't generate synthetic data for this eval because its test set isn't " +
+  "Eval Not Supported: We can't generate synthetic data for this eval because its test set isn't " +
   "defined by a tag filter. Select an eval which uses tags to define its datasets."
 
 let alerts: string[] = []
@@ -100,7 +100,7 @@ beforeEach(() => {
   alerts = []
   alert_dialog.dismiss()
   unsubscribe_alerts = alert_dialog.current.subscribe((current) => {
-    if (current) alerts.push(current.message)
+    if (current) alerts.push(`${current.title}: ${current.message}`)
   })
   // jsdom doesn't implement HTMLDialogElement.showModal/close.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -124,7 +124,6 @@ afterEach(() => {
   unsubscribe_alerts = null
   cleanup()
   mockGoto.mockClear()
-  vi.unstubAllGlobals()
 })
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))

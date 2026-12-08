@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { show_alert } from "$lib/stores/alert_dialog_store"
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import AppPage from "../../../app_page.svelte"
   import FeatureCarousel from "$lib/ui/feature_carousel.svelte"
   import { get_optimizers, type Optimizer } from "./optimizers"
@@ -283,11 +283,7 @@
       await update_task_default_run_config(project_id, task_id, config.id)
       task = await load_task(project_id, task_id)
     } catch (e) {
-      show_alert({
-        title: "Failed to Set Default",
-        message:
-          createKilnError(e).getMessage() || "An unknown error occurred.",
-      })
+      show_error_alert("Failed to Set Task Default", e)
     }
   }
 
