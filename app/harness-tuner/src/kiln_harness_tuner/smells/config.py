@@ -22,6 +22,9 @@ def tool_texts(inputs: DetectorInputs) -> list[ToolText]:
             str(tool.get("tool_id") or ""),
             str(tool.get("name") or ""),
             tool.get("description"),
+            parameters
+            if isinstance(parameters := tool.get("parameters"), dict)
+            else None,
         )
         for tool in inputs.tool_definitions
     ]

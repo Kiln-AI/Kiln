@@ -203,6 +203,7 @@ def test_a_detector_is_blind_when_it_cannot_read_what_it_needs():
         "long_skill_description",
         "old_model",
         "small_skill",
+        "tool_definitions_size",
         # No stored train run: every detector that reads traces is blind.
         "large_tool_result",
         "repeated_call",

@@ -2337,6 +2337,7 @@ train rows cannot be read gives none.
 | `long_tool_description` | `very-long-tool-description` | a tool's description is over `LONG_TOOL_DESCRIPTION_CHARS` (4,096) |
 | `long_skill_description` | `very-long-skill-description` | a skill's description is over `LONG_SKILL_DESCRIPTION_CHARS` (1,024) |
 | `many_tools` | `too-many-tools` | the run config attaches more than `MANY_TOOLS` (40) tools, skills not counted |
+| `tool_definitions_size` | `tool-definitions-crowd-the-context` | the attached tool definitions (name, description and parameter schema, as compact JSON; skills not counted) are over `TOOL_DEFINITIONS_CHARS` (80,000 characters, about 20,000 tokens); the fact gives the share of description text, the largest tools and the critical level (160,000); blind only when a tool is unread and the read tools are under the reference |
 | `many_skills` | `too-many-skills` | the run config attaches more than `MANY_SKILLS` (20) skills; the fact also gives the total length of their descriptions when the skills can be read |
 | `old_model` | `old-model` | the baseline's model was released more than `OLD_MODEL_MONTHS` (8) calendar months before the run started; silent when the catalogue has no release date for it, for example a fine-tune |
 | `small_skill` | `skill-too-small-to-earn-its-place` | the body of an attached skill is under `SMALL_SKILL_BODY_CHARS` (400 characters), and the skill has no reference file and no text asset |

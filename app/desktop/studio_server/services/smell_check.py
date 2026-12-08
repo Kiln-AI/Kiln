@@ -125,7 +125,10 @@ def _read_tools(
         CodeTool, CODE_TOOL_ID_PREFIX, attached, project_path
     ):
         tools[tool_id] = ToolText(
-            tool_id, code.tool_function_name, code.tool_description
+            tool_id,
+            code.tool_function_name,
+            code.tool_description,
+            code.parameters_schema,
         )
     for tool_id, rag, _ in project_records_by_id(
         RagConfig, RAG_TOOL_ID_PREFIX, attached, project_path
@@ -214,8 +217,14 @@ async def check_config(
         if isinstance(tool, ToolText):
             definitions.append(tool)
         else:
+            function = (await tool.toolcall_definition())["function"]
             definitions.append(
-                ToolText(tool_id, await tool.name(), await tool.description())
+                ToolText(
+                    tool_id,
+                    function["name"],
+                    function["description"],
+                    function["parameters"],
+                )
             )
 
     model = None

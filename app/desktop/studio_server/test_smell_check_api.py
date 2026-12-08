@@ -155,6 +155,7 @@ def test_collects_configuration_inputs_and_leaves_project_unchanged(
         "long_tool_description",
         "long_skill_description",
         "many_tools",
+        "tool_definitions_size",
         "old_model",
         "many_skills",
         "small_skill",

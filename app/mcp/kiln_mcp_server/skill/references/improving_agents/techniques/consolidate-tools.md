@@ -1,7 +1,7 @@
 ---
 title: Consolidate tools
 description: Replace many narrow or overlapping tools with a few general wrappers by job, each with the product's policy inside - its permission checks, guards and defaults.
-reviewed: 2026-11-16
+reviewed: 2026-12-08
 status: active
 levers:
   - new_tool
@@ -28,11 +28,14 @@ cost: high
   operation, such as a `call_api` tool, with a guide skill that names the
   operations (step 6). A search call and a load call before each use are
   then gone.
+- A detection of
+  [tool definitions crowd the context](references/improving_agents/smells/tool-definitions-crowd-the-context.md)
+  says that the size comes from many tools, not from long text in a few.
 
 ## When not to use
 
 - **The tools are few and clear**, and the agent chooses well. A
-  redesign costs a large build and a full measurement.
+  redesign needs a full measurement, and it has little to gain.
 - **The tools are needed, and only one pair is confused.** A new
   description is cheaper: [new tool description](references/improving_agents/techniques/new-tool-description.md).
 - **Many tools are attached and never called.** Drop them first:
@@ -58,6 +61,8 @@ cost: high
   choice clear.
 - [Roll-up tool](references/improving_agents/techniques/roll-up-tool.md), when the problem is a fixed chain of
   calls, not a choice among tools.
+- [Thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+  when a few large tools make the size, and their interface can stay.
 - [Guard tool calls at the boundary](references/improving_agents/techniques/guard-tool-calls-at-the-boundary.md),
   when the only problem is one rule that one tool must enforce.
 
@@ -71,7 +76,12 @@ they are. The wrappers are a layer over them.
 
 1. **Group the tools by job** from the task and the traces: for example
    "find a record", "read a record", "change a record". A job is what the
-   agent wants to do, not one endpoint.
+   agent wants to do, not one endpoint. Common shapes of tool set, and the
+   tools that replace them, are in
+   [patterns](references/improving_agents/techniques/consolidate-tools/patterns.md):
+   a `call_api` tool for a REST API, tools by verb, named reports, a
+   `call_tool` tool, the common tools kept direct, and the writes kept on
+   their own.
 2. **Write one wrapper for each job.** It calls the existing tools that
    the job needs, with a parameter that selects the variant (for example
    the record type). Its description says what the job is and when to call
@@ -104,7 +114,9 @@ count the calls to the right job.
 High cost: several code tools, a dry run for each, and a measurement on its
 target evals. When it fixes its target, the confirmation on val measures
 every eval before a promotion. That matters here, because the change touches
-every call. On a small budget, leave it out unless the traces show wrong
+every call. The tools are built once, and the agent can run many times,
+so the runtime cost per item counts for more than the build. On a small
+budget, leave it out unless the traces show wrong
 tool choices on many items and cheaper changes did not fix them. On a large
 budget, it is a good step once the cheaper tool changes have been measured.
 
