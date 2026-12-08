@@ -1,0 +1,5326 @@
+[
+ {
+  "method": "GET",
+  "path": "/openapi.json",
+  "tags": [],
+  "summary": "openapi",
+  "desc": "",
+  "in_schema": false,
+  "policy": null,
+  "approval": null,
+  "roles": null,
+  "eval_data": null,
+  "module": "fastapi.applications"
+ },
+ {
+  "method": "GET",
+  "path": "/docs",
+  "tags": [],
+  "summary": "swagger_ui_html",
+  "desc": "",
+  "in_schema": false,
+  "policy": null,
+  "approval": null,
+  "roles": null,
+  "eval_data": null,
+  "module": "fastapi.applications"
+ },
+ {
+  "method": "GET",
+  "path": "/docs/oauth2-redirect",
+  "tags": [],
+  "summary": "swagger_ui_redirect",
+  "desc": "",
+  "in_schema": false,
+  "policy": null,
+  "approval": null,
+  "roles": null,
+  "eval_data": null,
+  "module": "fastapi.applications"
+ },
+ {
+  "method": "GET",
+  "path": "/redoc",
+  "tags": [],
+  "summary": "redoc_html",
+  "desc": "",
+  "in_schema": false,
+  "policy": null,
+  "approval": null,
+  "roles": null,
+  "eval_data": null,
+  "module": "fastapi.applications"
+ },
+ {
+  "method": "GET",
+  "path": "/ping",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Ping Server",
+  "desc": "Ping the server to check connectivity.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.server"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "Create Project",
+  "desc": "Create a project in the default Kiln Projects folder.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.project_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "Update Project",
+  "desc": "Change a project's name or description.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit project? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.project_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "List Projects",
+  "desc": "List the projects Kiln knows, with their IDs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.project_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "Get Project",
+  "desc": "Get one project.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.project_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/import_project",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "Import Project",
+  "desc": "Add an existing project to Kiln from the path of its project.kiln file.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to import a project? Kiln projects can contain code that runs on your machine.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.project_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Create Task",
+  "desc": "Create a task in a project: its instruction, requirements and input and",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Update Task",
+  "desc": "Change fields of a task, such as its name, description, instruction or",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit task? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Delete Task",
+  "desc": "Delete a task, with its runs, evals, prompts and run configs.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "List Tasks",
+  "desc": "List a project's tasks.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Get Task",
+  "desc": "Get one task: instruction, requirements, schemas and default run config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/rating_options",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Get Rating Options",
+  "desc": "Determines which rating options should be shown for a given dataset item.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/task_summaries",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "Task Summaries (agent-tuned)",
+  "desc": "Return a workspace-wide list of projects and their tasks, with truncated",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.task_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/prompts",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "Create Prompt",
+  "desc": "Save a custom prompt for the task. Its ID, id::<prompt_id>, can be used in",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.prompt_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/prompts",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "List Prompts",
+  "desc": "List the task's prompts and prompt generators, with the ID to use for each.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.prompt_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/prompts/{prompt_id}",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "Update Prompt",
+  "desc": "Change a custom prompt's name or description. Its text can't change: save a",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit prompt? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.prompt_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/prompts/{prompt_id}",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "Delete Prompt",
+  "desc": "Delete a custom prompt.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.prompt_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/build_prompt_with_examples",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "Build Prompt With Examples",
+  "desc": "Build a prompt with the task's prompt, requirements, and optional custom examples.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.prompt_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/available_spec_name",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "Resolve an Available Spec Name",
+  "desc": "Suggest a free spec name: the candidate itself, or the nearest suffixed one.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/specs",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "Create Spec",
+  "desc": "Create a spec: a requirement for the task's output, with the eval that",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/specs",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "List Specs",
+  "desc": "List the task's specs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "Get Spec",
+  "desc": "Get one spec.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "Update Spec",
+  "desc": "Change a spec's name, definition, properties, priority, status or tags.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit spec? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
+  "tags": [
+   "Specs"
+  ],
+  "summary": "Delete Spec",
+  "desc": "Delete a spec.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.spec_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Get Run",
+  "desc": "Get one run (dataset item): input, output, ratings, tags and trace.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Get Run Trace As Text",
+  "desc": "Get one run's trace as readable plain text, with the system prompt at the top.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/openenv_session",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Get Conversation OpenEnv Session",
+  "desc": "Whether a message sent after this turn can use the conversation's OpenEnv",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Get Run Chain",
+  "desc": "Get the chain of runs of a multi-turn conversation, from the first turn to",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Delete Run",
+  "desc": "Delete one run from the task's dataset.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "List Runs",
+  "desc": "List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a c",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "exclude",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Create Run",
+  "desc": "Create a TaskRun directly without running a model.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs_summaries",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "List Run Summaries",
+  "desc": "List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For sing",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "exclude",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/delete",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Delete Runs",
+  "desc": "Delete several runs from the task's dataset. Reports the ones it could not",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Execute Run",
+  "desc": "Invoke an AI model on a task and return the result. Unlike 'Create Run', this actually executes the model.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run task with LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Update Run",
+  "desc": "Change fields of a run, such as its rating, tags or repaired output.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit run? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/edit_tags",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Edit Run Tags",
+  "desc": "Add tags to, or remove tags from, several runs at once.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/bulk_upload",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Bulk Upload Runs",
+  "desc": "Import runs into the task's dataset from a CSV file, as multipart form data.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/tags",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "List Run Tags",
+  "desc": "Count the task's runs for each tag. Counts only include tags from leaf TaskRuns. For multi-turn tasks, tags attached to intermediate runs in a chain are not included.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.run_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/feedback",
+  "tags": [
+   "Feedback"
+  ],
+  "summary": "List Feedback",
+  "desc": "List the feedback left on a run.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.feedback_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/feedback",
+  "tags": [
+   "Feedback"
+  ],
+  "summary": "Create Feedback",
+  "desc": "Add written feedback to a run.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "kiln_server.feedback_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/feedback/{feedback_id}",
+  "tags": [
+   "Feedback"
+  ],
+  "summary": "Delete Feedback",
+  "desc": "Delete one piece of feedback from a run.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.feedback_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/memories",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "Save Memory",
+  "desc": "Save a memory: a note for agents working on the project.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/memories",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "List Memories",
+  "desc": "List memory summaries newest-first. content_length 0 means the overview",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/memories/summary",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "Memory Summary",
+  "desc": "Cheap per-scope orientation (counts, newest timestamp, tag cardinalities)",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/memories/by_ids",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "Get Memories",
+  "desc": "Fetch full memory records by id. Unknown ids are omitted from the result.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/memories/{memory_id}",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "Update Memory",
+  "desc": "Correct a memory's overview, content, tags or scope.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/memories/{memory_id}",
+  "tags": [
+   "Memory"
+  ],
+  "summary": "Delete Memory",
+  "desc": "Hard-delete a memory. For junk, wrong, or obsolete memories; use update",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "memory",
+  "module": "kiln_server.memory_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/documents/bulk",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "Bulk Create Documents",
+  "desc": "Upload files to the project's document library, as multipart form data.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "List Documents",
+  "desc": "List the documents in the project's library, optionally only those with given",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/extractions",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "List Extractions for Extractor Config",
+  "desc": "Return mapping of document id to list of extractions for the given extractor config id.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/tags",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "List Document Tags",
+  "desc": "List the tags used on the project's documents.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/tag_counts",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "Get Document Tag Counts",
+  "desc": "Count the project's documents for each tag.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/{document_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "Get Document",
+  "desc": "Get one document's record: name, description, tags and file details.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/documents/{document_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "patch_document",
+  "desc": "Change a document's display name, description or tags.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit document? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/documents/edit_tags",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "edit_tags",
+  "desc": "Add tags to, or remove tags from, several documents at once.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_extractor_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_extractor_config",
+  "desc": "Create an extractor config: how documents are turned into text (model,",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/extractor_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_extractor_configs",
+  "desc": "List the project's extractor configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_extractor_config",
+  "desc": "Get one extractor config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/rag_configs/{rag_config_id}/run_checked",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "run_checked_index",
+  "desc": "",
+  "in_schema": false,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/run_extractor_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "run_extractor_config",
+  "desc": "Extract the text of the project's documents with one extractor config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run document extractor? This processes all documents and may take significant time.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/{document_id}/extractions",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_extractions",
+  "desc": "List a document's extractions, one per extractor config that ran on it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/{document_id}/extractions/{extraction_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_extraction",
+  "desc": "Get one extraction of a document, with its text.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/{document_id}/download",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "download_document_file",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/documents/{document_id}/download_extraction/{extraction_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "download_extraction",
+  "desc": "Download an extraction's text as a file.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/documents/{document_id}/open_enclosing_folder",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "open_document_enclosing_folder",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/documents/delete",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "delete_documents",
+  "desc": "Delete several documents, with their extractions.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/documents/{document_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "delete_document",
+  "desc": "Delete one document, with its extractions.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/progress",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_extraction_progress",
+  "desc": "Get how many of the project's documents an extractor config has extracted.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/documents/{document_id}/extract",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "extract_file",
+  "desc": "Extract one document's text with the given extractor configs, or all active",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run document extraction? This processes the document and may take time.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/documents/{document_id}/extractions/{extraction_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "delete_extraction",
+  "desc": "Delete one extraction of a document.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "patch_extractor_config",
+  "desc": "Change an extractor config's name or description, or archive it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit extractor config? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_chunker_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_chunker_config",
+  "desc": "Create a chunker config: how extracted text is split into chunks for search.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/chunker_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_chunker_configs",
+  "desc": "List the project's chunker configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_embedding_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_embedding_config",
+  "desc": "Create an embedding config: the embedding model and settings for search",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/embedding_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_embedding_configs",
+  "desc": "List the project's embedding configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_reranker_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_reranker_config",
+  "desc": "Create a reranker config: the model that reorders search results.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/reranker_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_reranker_configs",
+  "desc": "List the project's reranker configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/embedding_configs/{embedding_config_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_embedding_config",
+  "desc": "Get one embedding config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_vector_store_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_vector_store_config",
+  "desc": "Create a vector store config: the index type and search settings for RAG.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/vector_store_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_vector_store_configs",
+  "desc": "List the project's vector store configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/rag_configs/{rag_config_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "update_rag_config",
+  "desc": "Change a RAG config's name, description or archived flag.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit RAG config? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/rag_configs/create_rag_config",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "create_rag_config",
+  "desc": "Create a RAG config from an extractor, chunker, embedding and vector store",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/rag_configs",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_rag_configs",
+  "desc": "List the project's RAG configs, each with its sub-configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/rag_configs/{rag_config_id}",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_rag_config",
+  "desc": "Get one RAG config with its sub-configs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/rag_configs/{rag_config_id}/run",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "run_rag_config",
+  "desc": "Build a RAG config's search index: extract, chunk, embed and index the",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run RAG config indexing? This re-indexes documents and may take time.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/rag_configs/progress",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "get_rag_config_progress",
+  "desc": "Get how far the index of each RAG config is built, for some or all of the",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/rag_configs/{rag_config_id}/search",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "search_rag_config",
+  "desc": "Search the vector store associated with a RAG config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": "rag",
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/check_library_state",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "check_library_state",
+  "desc": "Check whether the project's document library is empty.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/extractor_configs/{extractor_config_id}/documents/{document_id}/ephemeral_split",
+  "tags": [
+   "Documents"
+  ],
+  "summary": "ephemeral_split_document",
+  "desc": "Return chunks for a document extraction using FixedWindowChunker without persisting.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run ephemeral document split? This triggers backend processing.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.document_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/statistics",
+  "tags": [
+   "Statistics"
+  ],
+  "summary": "Compute Statistics",
+  "desc": "Confidence intervals and significance tests on eval metrics. Use this INSTEAD of computing standard errors or significance by hand. Set `operation`:",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "kiln_server.statistics_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/providers/models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Provider Models",
+  "desc": "List every model in Kiln's built-in model list, by ID and name.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/available_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Available Models",
+  "desc": "List the models the user can run now, grouped by connected provider, with",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/providers/embedding_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Provider Embedding Models",
+  "desc": "List every embedding model in Kiln's built-in list, by ID and name.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/available_embedding_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Available Embedding Models",
+  "desc": "List the embedding models the user can run now, grouped by connected",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/providers/reranker_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Provider Reranker Models",
+  "desc": "List every reranker model in Kiln's built-in list, by ID and name.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/available_reranker_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Available Reranker Models",
+  "desc": "List the reranker models the user can run now, grouped by connected provider.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/ollama/connect",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Connect Ollama",
+  "desc": "Connect to a running Ollama server and list its models. Uses the default",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/docker_model_runner/connect",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Connect Docker Model Runner",
+  "desc": "Connect to a running Docker Model Runner and list its models. Uses the",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/openai_compatible",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Add OpenAI Compatible Provider",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/provider/openai_compatible",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Delete OpenAI Compatible Provider",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/available_providers",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Available Providers",
+  "desc": "Returns all providers that can have custom models added.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/user_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List User Models",
+  "desc": "Returns all user-defined models (new registry + legacy combined).",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/settings/user_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Add User Model",
+  "desc": "Add a user-defined model to the registry.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/settings/user_models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Delete User Model",
+  "desc": "Delete a user-defined model from the registry.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/connect_api_key",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Connect Provider API Key",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/disconnect_api_key",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Disconnect Provider API Key",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/provider/create_kiln_copilot_api_key",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Create Kiln Copilot API Key",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/provider/verify_kiln_copilot_api_key",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Verify Kiln Copilot API Key",
+  "desc": "Verify the stored Kiln Copilot API key against the Kiln server.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.provider_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/model_info/models",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Model Info",
+  "desc": "List Kiln's models, with prices and limits, and whether each can run now.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.model_info_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/model_info/model_details",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "Get Model Info Details",
+  "desc": "Get the full record of one model by its Kiln model ID, for every provider.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.model_info_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/model_info/providers",
+  "tags": [
+   "Providers & Models"
+  ],
+  "summary": "List Model Info Providers",
+  "desc": "List the model providers Kiln knows, and whether each one is connected.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.model_info_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/gen_prompt/{prompt_id}",
+  "tags": [
+   "Prompts"
+  ],
+  "summary": "generate_prompt",
+  "desc": "Render the full prompt text that a prompt ID gives for the task, as the model",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.prompt_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/generate_repair",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Generate Repair",
+  "desc": "Invoke an AI model to generate a repaired output for a task run based on evaluator feedback. Returns the repair as a new TaskRun without persisting it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate a repair using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "app.desktop.studio_server.repair_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/save_repair",
+  "tags": [
+   "Runs"
+  ],
+  "summary": "Save Repair",
+  "desc": "Persist a repaired output for a task run. Use after reviewing the result from Generate Repair or creating a manual repair.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "app.desktop.studio_server.repair_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/settings",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Update Settings",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Get Settings",
+  "desc": "Get the user's Kiln settings. Secrets such as API keys are hidden.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/{item_id}",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Get Setting Item",
+  "desc": "Get one Kiln setting by name. Null when it is not set; secrets are hidden.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/open_logs",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Open Logs Folder",
+  "desc": "Opens the log folder in the system file browser.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "This will open an external application to view logs. Allow?",
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/open_project_folder/{project_id}",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Open Project Folder",
+  "desc": "Opens the project folder in the system file browser.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/check_entitlements",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Check Entitlements",
+  "desc": "Check whether the authenticated user has the given entitlements.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.settings_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_categories",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Categories",
+  "desc": "Generate topics, or subtopics under a node of the topic tree, for synthetic",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate categories using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_inputs",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Inputs",
+  "desc": "Generate synthetic inputs for the task, under one topic. Calls a model; saves",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate inputs using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/save_sample",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Save Sample",
+  "desc": "Save a sample generated by the generate_sample endpoint. Built for the app's",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_sample",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Sample",
+  "desc": "Run the task on one synthetic input and return the run, tagged synthetic,",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate a sample using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_inputs_batch",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Inputs Batch",
+  "desc": "Start an in-process job that generates one input per prompt in",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate a batch of inputs using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_inputs_batch/{job_id}",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Inputs Batch Status",
+  "desc": "Get the progress and the results so far of a Generate Inputs Batch job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_outputs_batch",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Outputs Batch",
+  "desc": "Start an in-process job that runs the task on each input in parallel.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate a batch of outputs using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_outputs_batch/{job_id}",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Outputs Batch Status",
+  "desc": "Get the progress and the saved runs so far of a Generate Outputs Batch job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/generate_qna",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Generate Q&A Pairs",
+  "desc": "Generate question and answer pairs from the text of one document, for a RAG",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate Q&A pairs using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/save_qna_pair",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Save Q&A Pair",
+  "desc": "Save a single QnA pair as a TaskRun. We store the task's system prompt",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Get Task Data Guide",
+  "desc": "Get the task's saved data guide: what realistic inputs look like, used by",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Save Task Data Guide",
+  "desc": "Save the task's data guide, replacing the current one. A task has at most",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Delete Task Data Guide",
+  "desc": "Delete the task's saved data guide. Does nothing when there is none.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Delete saved Data Guide?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide_preview",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Preview Task Data Guide",
+  "desc": "Generate a few sample inputs from a draft data guide, to check it before",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate preview samples using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide_refine",
+  "tags": [
+   "Synthetic Data"
+  ],
+  "summary": "Refine Task Data Guide",
+  "desc": "Rewrite a draft data guide from feedback on its preview samples. Calls a",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Refine guidance using LLM?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.data_gen_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/dataset_splits",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "List Dataset Splits",
+  "desc": "List the task's dataset splits: frozen sets of runs used to fine-tune.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/finetunes",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "List Finetunes",
+  "desc": "List the task's fine-tunes. With update_status, ask each provider for the",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/finetunes/{finetune_id}",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Get Finetune",
+  "desc": "Get one fine-tune with its job's current status from the provider.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/finetunes/{finetune_id}",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Update Finetune",
+  "desc": "Change a fine-tune's name or description.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit fine-tune? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/finetune_providers",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "List Finetune Providers",
+  "desc": "List the providers that can fine-tune, with the base models each offers and",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/finetune/hyperparameters/{provider_id}",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "List Finetune Hyperparameters",
+  "desc": "List the hyperparameters a fine-tune provider accepts, with their types.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/finetune_dataset_info",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Get Finetune Dataset Info",
+  "desc": "Get the task's dataset splits, fine-tunes and run counts by tag, for a fine-tune.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/dataset_splits",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Create Dataset Split",
+  "desc": "Freeze a set of the task's runs into a dataset split for fine-tuning.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/finetunes",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Create Finetune",
+  "desc": "Start a fine-tune of the task on a dataset split. Starts a paid job at the",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Creating a fine-tune incurs cost. Allow agent to proceed?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/download_dataset_jsonl",
+  "tags": [
+   "Fine-tuning"
+  ],
+  "summary": "Download Dataset JSONL",
+  "desc": "Download one split of a dataset split as a JSONL file, in a fine-tuning",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "bulk",
+  "module": "app.desktop.studio_server.finetune_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/create_evaluator",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Create Evaluator",
+  "desc": "Create an eval without a spec (a legacy eval). Prefer Create Spec, which",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "List Run Configs",
+  "desc": "List the task's saved run configs, and a run config for each completed",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval",
+  "desc": "Get one eval: its scores, its splits and its default judge.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Delete Eval",
+  "desc": "Delete an eval, with its judges and their scores.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Update Eval",
+  "desc": "Change an eval's name, description, priority, status, score display names, or",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit eval? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "List Evals",
+  "desc": "List all evals for a task.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review",
+   "tuner_val"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_default_judge_types",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Default Judge Types",
+  "desc": "Map of eval ID to its default judge's type discriminator.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
+  "tags": [
+   "Eval Inputs"
+  ],
+  "summary": "List Eval Inputs",
+  "desc": "List a task's eval input items, optionally restricted to a filter.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": "items",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
+  "tags": [
+   "Eval Inputs"
+  ],
+  "summary": "Get Eval Input",
+  "desc": "Get one eval input item.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": "item",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
+  "tags": [
+   "Eval Inputs"
+  ],
+  "summary": "Create Eval Input",
+  "desc": "Create an eval input item. Evals pick it up via their eval_input_filter_id, so tag it accordingly.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
+  "tags": [
+   "Eval Inputs"
+  ],
+  "summary": "Update Eval Input",
+  "desc": "Update an eval input item's tags and/or reference data.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit eval inputs? Tags decide which slice an item falls into, and reference data is the ground truth an item is scored against, so both change what an eval reports. Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
+  "tags": [
+   "Eval Inputs"
+  ],
+  "summary": "Delete Eval Input",
+  "desc": "Delete an eval input item, if nothing on disk still points at it.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "List Eval Configs",
+  "desc": "List an eval's judges (eval configs).",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Config",
+  "desc": "Get one judge (eval config) of an eval.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Create Run Config",
+  "desc": "Create a run config for the task: the model, prompt, tools and settings to",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Update Run Config",
+  "desc": "Change a run config's name, starred flag or prompt name. What it runs can't",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit run config? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_eval_config",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Create Eval Config",
+  "desc": "Create a judge (eval config) for an eval from its full properties.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_llm_judge_config",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Create LLM Judge Eval Config",
+  "desc": "Create an LLM judge for an eval from a judge prompt and model; Kiln builds",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/default_llm_judge_prompt",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Default LLM Judge Prompt",
+  "desc": "Get the default LLM judge prompt and system prompt for an eval, and the",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/test_v2_eval",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Test V2 Eval Config",
+  "desc": "Run a judge config on a few items without saving it, to check its scores.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/test_v2_eval_draft",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Test V2 Eval Config Draft",
+  "desc": "Test a judge config for an eval that hasn't been created yet.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_comparison",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Run Run Config Comparison",
+  "desc": "Run a specific eval config against one or more run configs and stream progress via SSE. Executes model runs and scores them.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run eval comparison?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/set_current_eval_config/{eval_config_id}",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Set Default Eval Config",
+  "desc": "Make a judge (eval config) the eval's default, the one whose scores Kiln",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/run_calibration",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Run Calibration",
+  "desc": "Run all eval configs against each other for calibration and stream progress via SSE. Used to check that eval configs produce consistent scores.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run eval calibration? This runs LLM calls across all eval configs and uses AI credits.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Run Results",
+  "desc": "Results for one run config, scoped to one of the eval's splits.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": "rows",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/eval_run/{eval_run_id}/judge_trace",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Run Judge Trace",
+  "desc": "Get the judge's full conversation for one eval run: system prompt, judge prompt, replies.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "item",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/progress",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Progress",
+  "desc": "Get the size of each split of an eval, and how much of its golden set is rated.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/score_summary",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Run Config Score Summary",
+  "desc": "Get one judge's mean scores on the selected split, for every run config of",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Results Summary",
+  "desc": "Get scores on the selected split of every eval of the task, for every run config, in",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs_score_summary",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Eval Config Comparison Summary",
+  "desc": "Compare an eval's judges against the human ratings of its golden set: how",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Get Run Config Eval Detectability",
+  "desc": "Report what each eval score can show for this run config, from its stored train rows.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Get Paired Comparison Of Two Run Configs",
+  "desc": "Compare a candidate run config with a baseline on one split of an eval, from stored results.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Get Run Config Eval Scores",
+  "desc": "Get one run config's scores on every eval of the task.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/eval_scores",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "List Eval Scores For All Run Configs",
+  "desc": "Eval scores for every run config of the task, keyed by run config id. Each value matches the per-run-config eval_scores endpoint.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_val"
+  ],
+  "eval_data": "numbers",
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/add_code_trust",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Add code trust for a project",
+  "desc": "Trust the project's code for this app session, so new code tools and code",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/add_code_trust",
+  "tags": [
+   "Evals"
+  ],
+  "summary": "Check code trust for a project",
+  "desc": "Check whether the project's code is trusted for this app session.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Check Run Config For Smells",
+  "desc": "Check a run configuration for seven configuration-based smells.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.smell_check_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/archive_tuner_config",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "Archive Tuner Config",
+  "desc": "Remove a tuner-owned probe or noise judge whose quarantine copy matches its current files.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.run_config_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/validate_input_transform_template",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "validate_input_transform_template",
+  "desc": "Check that an input transform template is valid Jinja2, and return the error",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.run_config_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks_compatible_with_tool",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "tasks_compatible_with_tool",
+  "desc": "List the project's tasks, each marked whether its input and output fit an MCP",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.run_config_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/mcp_run_config",
+  "tags": [
+   "Run Configs"
+  ],
+  "summary": "create_mcp_run_config",
+  "desc": "Create a run config that runs the task by calling a tool on an MCP server, in",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.run_config_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/create_task_from_tool",
+  "tags": [
+   "Tasks"
+  ],
+  "summary": "create_task_from_tool",
+  "desc": "Create a task whose input and output schemas come from an MCP tool, and a run",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.run_config_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/select_kiln_file",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "select_kiln_file",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.import_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/available_tools",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_available_tools",
+  "desc": "List every tool the project's tasks can use, grouped by kind.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/available_tool_servers",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_available_tool_servers",
+  "desc": "List the project's tool servers, with any secrets they are missing.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/kiln_task_tools",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_kiln_task_tools",
+  "desc": "List the Kiln tasks the project offers as tools, with each one's tool name",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tool_servers/{tool_server_id}",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_tool_server",
+  "desc": "Get one tool server and the tools it serves now. Connects to the server to",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tool_servers/{tool_server_id}/config",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_tool_server_config",
+  "desc": "Get one tool server's saved settings, without connecting to it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/connect_remote_mcp",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "connect_remote_mcp",
+  "desc": "Add a remote MCP server (an HTTP URL) to the project as a tool server.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/edit_remote_mcp/{tool_server_id}",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "edit_remote_mcp",
+  "desc": "Change a remote MCP tool server's name, description, URL, headers or archived",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/connect_local_mcp",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "connect_local_mcp",
+  "desc": "Add a local MCP server (a command Kiln starts) to the project as a tool",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/edit_local_mcp/{tool_server_id}",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "edit_local_mcp",
+  "desc": "Change a local MCP tool server's name, description, command, arguments or",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tool_servers/{tool_server_id}/archive",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "archive_tool_server",
+  "desc": "Archive or unarchive a tool server. An archived server is hidden from tool",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/kiln_task_tool",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "add_kiln_task_tool",
+  "desc": "Offer a Kiln task as a tool that other tasks' agents can call, through one of",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Register a Kiln task as a tool (also called a sub-agent), making it callable by other agents and run configs.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/edit_kiln_task_tool/{tool_server_id}",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "edit_kiln_task_tool",
+  "desc": "Change a Kiln task tool's name, description, task or run config.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Edit a Kiln task tool (also called a sub-agent), including its name, description, underlying task, or run config.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/tool_servers/{tool_server_id}",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "delete_tool_server",
+  "desc": "Delete a tool server from the project.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/demo_tools",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_demo_tools",
+  "desc": "Check whether Kiln's demo math tools are turned on.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/demo_tools",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "set_demo_tools",
+  "desc": "Turn Kiln's demo math tools on or off.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/search_tools",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_search_tools",
+  "desc": "List the project's search tools: one per RAG config, with its tool name and",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/tools/{tool_id}/definition",
+  "tags": [
+   "Tools & MCP"
+  ],
+  "summary": "get_tool_definition",
+  "desc": "Get the actual OpenAI tool definition for a specific tool ID.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/code_tools/save_tested",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "save_locally_tested_tool",
+  "desc": "",
+  "in_schema": false,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "kiln_server.tested_tool_handoff"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/code_tools",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Create Code Tool",
+  "desc": "Create a code tool: Python code the project's agents can call as a tool.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to create and save a code tool (Python that runs on your machine)?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/test_code_tool",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Test Code Tool",
+  "desc": "Run a code tool's code once on test arguments without saving it, and",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to run Python code on your machine? It may call your tools, with side effects.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/code_tools",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "List Code Tools",
+  "desc": "List the project's code tools, archived ones last.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/code_tools/{code_tool_id}",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Get Code Tool",
+  "desc": "Get one code tool, with its code and parameter schema.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/code_tools/{code_tool_id}",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Update Code Tool Metadata",
+  "desc": "Change a code tool's name or description. Its code and tool interface can't",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/code_tools/{code_tool_id}/archive",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Archive/Unarchive Code Tool",
+  "desc": "Archive or unarchive a code tool.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/code_tools/{code_tool_id}",
+  "tags": [
+   "Code Tools"
+  ],
+  "summary": "Delete Code Tool",
+  "desc": "Delete a code tool from the project.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.code_tool_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/openenv_servers",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Create OpenEnv Server",
+  "desc": "Add an OpenEnv server to the project: a running environment whose tools",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to create an OpenEnv server? Evals run in it will send their data to its URL.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "List OpenEnv Servers",
+  "desc": "List the project's OpenEnv servers.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Get OpenEnv Server",
+  "desc": "Get one OpenEnv server.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Update OpenEnv Server",
+  "desc": "Change an OpenEnv server. A new url is saved only if an OpenEnv server",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to update an OpenEnv server? Changing its URL changes where evals run in it send their data.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/archive",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Archive OpenEnv Server",
+  "desc": "Archive or unarchive an OpenEnv server. An archived server's tools aren't offered in tool pickers; run configs that already list them still run.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to archive or unarchive an OpenEnv server?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Delete OpenEnv Server",
+  "desc": "Delete an OpenEnv server, if no saved eval input still resets into it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to delete an OpenEnv server?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/tools",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "List OpenEnv Server Tools",
+  "desc": "The tools the OpenEnv server's environment serves, read fresh from the running server at url.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_schema",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Get OpenEnv Server Reset Schema",
+  "desc": "The JSON schema the OpenEnv server publishes for its reset arguments. Read fresh from the running server at url; null when it publishes none.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_arguments_brief",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Get OpenEnv Server Reset Arguments Brief",
+  "desc": "The OpenEnv server's reset arguments as guidance for planning eval cases. Lists each argument with its description and allowed values, read fresh from the running server's reset schema; null when it p",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/version",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Get Environment Version",
+  "desc": "The name@version the environment's OpenEnv server reports. Read fresh from the running server at url.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_openenv_server",
+  "tags": [
+   "OpenEnv Servers"
+  ],
+  "summary": "Get Run Environment",
+  "desc": "The environment a run with these tools would use, found from tool ids alone. Contacts no server, and returns an error when the tools reach more than one environment.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.openenv_server_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/skills",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "get_skills",
+  "desc": "List the project's skills.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/skills/{skill_id}",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "get_skill",
+  "desc": "Get one skill's name, description and archived flag.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/skills/{skill_id}/content",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "get_skill_content",
+  "desc": "Get a skill's SKILL.md: the full file and its body.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build",
+   "tuner_plan",
+   "tuner_review"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/skills",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "create_skill",
+  "desc": "Create a skill in the project from a name, description and SKILL.md body.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/skills/from_folder",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "Create Skill From Folder",
+  "desc": "Create a skill from a folder on the machine that runs Kiln, with its reference and asset files.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/skills/from_bundle",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "Create Skill From Bundle",
+  "desc": "Create a project skill from supplied UTF-8 text files. Include SKILL.md",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/skills/{skill_id}/files",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "List Skill Files",
+  "desc": "List the files of a skill, with the size of each.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/skills/{skill_id}/files/{path:path}",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "Get Skill File",
+  "desc": "Get one file of a skill as plain text.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}/skills/{skill_id}",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "update_skill",
+  "desc": "Archive or unarchive a skill. A skill can't be edited: create a new skill",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to edit skill? Ensure you backup your project before allowing agentic edits.",
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/skills/{skill_id}/open_enclosing_folder",
+  "tags": [
+   "Skills"
+  ],
+  "summary": "open_skill_enclosing_folder",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.skill_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/copilot/clarify_spec",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "clarify_spec",
+  "desc": "Generate example inputs and outputs that test a draft spec, for the user to",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run Copilot spec clarification?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/copilot/refine_spec",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "refine_spec",
+  "desc": "Propose edits to a spec's fields from the user's feedback on examples (needs",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run Copilot spec refinement?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/copilot/generate_batch",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "generate_batch",
+  "desc": "Generate a batch of synthetic inputs for a spec, grouped by topic (needs Kiln",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run Copilot batch generation?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/copilot/question_spec",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "question_spec",
+  "desc": "Generate clarifying questions about a draft spec for the user to answer",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run Copilot spec questioner?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/copilot/refine_spec_with_question_answers",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "submit_question_answers",
+  "desc": "Propose spec edits and an eval name from the user's answers to Question Spec",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run Copilot spec refinement with question answers?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/start",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "start_data_guide_job",
+  "desc": "Kick off the input data guide draft job on kiln_server and return its",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Draft a data guide from input examples with Copilot?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/copilot/parse_import_file",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "parse_import_file",
+  "desc": "Parse an uploaded bulk-import file of input examples for the data",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/{job_id}/status",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "data_guide_job_status",
+  "desc": "Return the current status of a data guide draft job (e.g. running,",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/copilot/data_guide_job/{job_id}/result",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "data_guide_job_result",
+  "desc": "Return the draft guide markdown produced by a completed data guide",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/spec_with_copilot",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "create_spec_with_copilot",
+  "desc": "Create a spec using Kiln Copilot.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Create spec with Copilot?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.copilot_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/multi_turn_pipeline",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "Run Multi-Turn Pipeline",
+  "desc": "Drive each multi-turn case against the task, then judge it, as one event stream.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Drive multi-turn synthetic-user conversations and judge each? Invokes the target model, SU driver, and judge (cost).",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/single_turn_pipeline",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "Run Single-Turn Review Pipeline",
+  "desc": "Run the task once on each generated input, then judge each run, as one stream.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run the task once per generated input and judge each result? Invokes the target model (tools live) and the judge (cost).",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/judge_traces",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "Judge Saved Eval-Builder Results",
+  "desc": "Re-judge saved eval builder results with a new judge prompt, as an event stream.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Re-judge saved eval-builder results with a judge prompt? Invokes the judge model per result (cost).",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": "bulk",
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/ground_cases",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "Ground Cases in the OpenEnv Server",
+  "desc": "Fit each planned case to the run config's OpenEnv server, or drop it.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Check each planned case against the run config's OpenEnv server and fill it in with real data? Runs an agent on the judge model per case (cost) and starts episodes on the server.",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/build_claims",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "build_claims",
+  "desc": "Build the review claims for one judged trace, given its known verdict.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Build claim/evidence for a trace?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/preflight_model",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "Preflight a Model Lane",
+  "desc": "Check that a model runs on the user's keys with one cheap completion.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Send a one-word test completion to verify a model config works? (negligible cost)",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/author_judge",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "author_judge",
+  "desc": "Author a spec-tailored judge prompt for the review \u2014 both arms.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Author a judge prompt tailored to the spec?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/eval_builder/refine_judge",
+  "tags": [
+   "Eval Builder"
+  ],
+  "summary": "refine_judge",
+  "desc": "Propose a judge-prompt revision from the human's per-claim grades.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Refine the judge prompt from the reviewer's grades?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.eval_builder_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/generate_cases",
+  "tags": [
+   "Multiturn SDG"
+  ],
+  "summary": "Generate Multi-Turn SU Cases",
+  "desc": "Generate synthetic-user cases (persona, goal, first message) for a multi-turn",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Generate synthetic-user cases? Uses an LLM call (cost).",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.multiturn_sdg_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/run_cases_batch",
+  "tags": [
+   "Multiturn SDG"
+  ],
+  "summary": "Run Multi-Turn SU Cases Batch",
+  "desc": "Run one synthetic-user conversation with the task per case, saving the runs.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run a multi-turn synthetic-user batch? Invokes the target model and the SU driver model for several turns per case (cost).",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.multiturn_sdg_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/copilot/batch_plan",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "batch_plan",
+  "desc": "Plan a synthetic batch: one tailored prompt per input, from the user's guidance.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Plan a synthetic batch with Copilot?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.batch_plan_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/test_access",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Test Git Remote Access",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/list_branches",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "List Remote Branches",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/clone",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Clone Repository",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/test_write_access",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Test Write Access",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/scan_projects",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Scan for Kiln Projects",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/rename_clone",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Rename Clone to Final Path",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/save_config",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Save Git Sync Config",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git_sync/config/{project_id}",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Get Git Sync Config",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/git_sync/config/{project_id}",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Update Git Sync Config",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/git_sync/oauth/start",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Start GitHub OAuth Flow",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git_sync/oauth/callback",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "OAuth Callback",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git_sync/oauth/authorize",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "GitHub App Install Complete",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git_sync/oauth/status/{state}",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "OAuth Flow Status",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/delete_project/{project_id}",
+  "tags": [
+   "Projects"
+  ],
+  "summary": "Delete Project",
+  "desc": "Removes the project from Kiln but does not delete the files from disk.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/git_sync/config/{project_id}",
+  "tags": [
+   "Git Sync"
+  ],
+  "summary": "Delete Git Sync Config",
+  "desc": "",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.git_sync.git_sync_api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/agent_overview",
+  "tags": [
+   "Agent"
+  ],
+  "summary": "Agent Overview",
+  "desc": "An overview of a task and all it's components, optimized for agents.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.agent_api"
+ },
+ {
+  "method": "GET",
+  "path": "/scalar",
+  "tags": [],
+  "summary": "scalar_html",
+  "desc": "",
+  "in_schema": false,
+  "policy": null,
+  "approval": null,
+  "roles": null,
+  "eval_data": null,
+  "module": "app.desktop.studio_server.dev_tools"
+ },
+ {
+  "method": "POST",
+  "path": "/api/chat/execute-tools",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "Execute approved client tools and continue chat stream",
+  "desc": "Tool calls that require user approval are streamed to the client for approval, along with the",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "GET",
+  "path": "/api/chat/version_policy",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "Client version policy",
+  "desc": "Check whether this app version must or should upgrade for the Kiln Assistant.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "GET",
+  "path": "/api/chat/sessions",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "List chat sessions",
+  "desc": "List the user's Kiln Assistant chat sessions (needs Kiln Pro).",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "GET",
+  "path": "/api/chat/sessions/{session_id}",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "Get chat session",
+  "desc": "Get one Kiln Assistant chat session with its messages (needs Kiln Pro).",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/chat/sessions/{session_id}",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "Delete chat session",
+  "desc": "Delete one Kiln Assistant chat session (needs Kiln Pro).",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "POST",
+  "path": "/api/chat",
+  "tags": [
+   "Copilot"
+  ],
+  "summary": "Stream Chat",
+  "desc": "Forward chat to Kiln Copilot and stream AI SDK events as Server-Sent Events.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.chat.routes"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/events",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Stream Job Events",
+  "desc": "Server-sent events for jobs. Emits an initial `snapshot`, then per-job",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "List Jobs",
+  "desc": "List background jobs, newest first, with filters for status, type, project",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/wait",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Wait For Jobs",
+  "desc": "Block until ALL the given jobs reach a terminal state, then return",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/evals/run",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Run Eval Job",
+  "desc": "Start a background job that runs one split of an eval against one run",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Run an eval in the background? This runs LLM calls across the eval's dataset split and uses AI credits.",
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{type}",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Create Job",
+  "desc": "Start a background job of a registered type. Returns at once, or with",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/{id}",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Get Job",
+  "desc": "Get a background job's record: status, progress and result.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open",
+   "tuner_build"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/{id}/result",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Get Job Result",
+  "desc": "Get the result of a finished background job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/{id}/wait",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Wait For Job",
+  "desc": "Block until the job reaches a terminal state, then return its record.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/jobs/{id}/errors",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Get Job Errors",
+  "desc": "Get the errors a background job logged for its items. Pass the run ID to read a",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": null,
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{id}/pause",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Pause Job",
+  "desc": "Pause a running background job. Resume it later with Resume Job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to control background jobs (pause, resume, cancel, delete)?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{id}/resume",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Resume Job",
+  "desc": "Resume a paused background job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to control background jobs (pause, resume, cancel, delete)?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "POST",
+  "path": "/api/jobs/{id}/cancel",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Cancel Job",
+  "desc": "Cancel a background job.",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to control background jobs (pause, resume, cancel, delete)?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/jobs/{id}",
+  "tags": [
+   "Jobs"
+  ],
+  "summary": "Delete Job",
+  "desc": "Delete the record of a background job that has ended (succeeded, failed or",
+  "in_schema": true,
+  "policy": "allow",
+  "approval": "Allow agent to control background jobs (pause, resume, cancel, delete)?",
+  "roles": [
+   "chat",
+   "open"
+  ],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.jobs.api"
+ },
+ {
+  "method": "GET",
+  "path": "/api/mcp/info",
+  "tags": [
+   "Settings & Utilities"
+  ],
+  "summary": "Get MCP Connection Info",
+  "desc": "List MCP connection paths and the folders where each role saves API responses.",
+  "in_schema": true,
+  "policy": "deny",
+  "approval": null,
+  "roles": [],
+  "eval_data": null,
+  "module": "app.desktop.studio_server.mcp_info_api"
+ }
+]
