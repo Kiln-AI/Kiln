@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { show_alert } from "$lib/stores/alert_dialog_store"
+  import { createKilnError } from "$lib/utils/error_handlers"
   import AppPage from "../../app_page.svelte"
   import { projects, load_projects } from "$lib/stores"
   import { agentInfo } from "$lib/agent"
@@ -72,7 +74,11 @@
         await load_projects()
       }
     } catch (e) {
-      alert("Failed to remove project.\n\nReason: " + e)
+      show_alert({
+        title: "Failed to Remove Project",
+        message:
+          createKilnError(e).getMessage() || "An unknown error occurred.",
+      })
     }
   }
 
@@ -93,7 +99,11 @@
         throw error
       }
     } catch (e) {
-      alert("Failed to open project folder.\n\nReason: " + e)
+      show_alert({
+        title: "Failed to Open Project Folder",
+        message:
+          createKilnError(e).getMessage() || "An unknown error occurred.",
+      })
     }
   }
 </script>

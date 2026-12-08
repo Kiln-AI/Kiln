@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_alert } from "$lib/stores/alert_dialog_store"
   import { fade } from "svelte/transition"
   import { onMount } from "svelte"
   import type {
@@ -477,9 +478,11 @@
 
   const disconnect_provider = async (provider: Provider) => {
     if (provider.id === "ollama") {
-      alert(
-        "Ollama automatically connects to the localhost Ollama instance when it is running. It can't be manually disconnected. To change your preferred Ollama URL, turn off your Ollama instance, then return to this screen.",
-      )
+      show_alert({
+        title: "Ollama Can't Be Disconnected",
+        message:
+          "Ollama automatically connects to the localhost Ollama instance when it is running. It can't be manually disconnected. To change your preferred Ollama URL, turn off your Ollama instance, then return to this screen.",
+      })
       return
     }
     if (
@@ -517,7 +520,11 @@
       clear_available_models_cache()
     } catch (e) {
       console.error("disconnect_provider error", e)
-      alert("Failed to disconnect provider. Unknown error.")
+      show_alert({
+        title: "Failed to Disconnect Provider",
+        message:
+          createKilnError(e).getMessage() || "An unknown error occurred.",
+      })
       return
     }
   }
@@ -975,7 +982,11 @@
       }
       clear_available_models_cache()
     } catch (e) {
-      alert("Failed to remove provider: " + e)
+      show_alert({
+        title: "Failed to Remove Provider",
+        message:
+          createKilnError(e).getMessage() || "An unknown error occurred.",
+      })
     }
   }
 </script>

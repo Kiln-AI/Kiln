@@ -1,4 +1,6 @@
+import { show_alert } from "$lib/stores/alert_dialog_store"
 import { client } from "$lib/api_client"
+import { createKilnError } from "$lib/utils/error_handlers"
 
 /**
  * Opens the application logs folder in the system file browser
@@ -15,6 +17,9 @@ export async function view_logs(): Promise<void> {
       }
     }
   } catch (e) {
-    alert("Failed to open logs: " + e)
+    show_alert({
+      title: "Failed to Open Logs",
+      message: createKilnError(e).getMessage() || "An unknown error occurred.",
+    })
   }
 }
