@@ -1,7 +1,8 @@
 """Configuration measurements for a saved run, independent of its execution traces."""
 
 import calendar
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Literal
@@ -31,6 +32,14 @@ SMALL_SKILL_BODY_CHARS_SOURCE = (
     "about 100 tokens: the size that the Agent Skills specification gives for "
     "the always-loaded metadata of a skill (read 2026-11-25)"
 )
+CHARS_PER_TOKEN = 4
+TOOL_DEFINITIONS_CHARS = 20_000 * CHARS_PER_TOKEN
+TOOL_DEFINITIONS_CRITICAL_CHARS = 40_000 * CHARS_PER_TOKEN
+TOOL_DEFINITIONS_CHARS_SOURCE = (
+    "a Kiln default set by the project owner, not a measured optimum: about "
+    "20,000 tokens of tool definitions in the context of every call, at 4 "
+    "characters a token; 40,000 tokens is the critical level"
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +47,8 @@ class ToolText:
     tool_id: str
     name: str
     description: str | None
+    # The JSON schema of the tool's input; None when it was not read.
+    parameters: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +133,13 @@ SMELL_CHECKS = (
         "many_tools", "too-many-tools", MANY_TOOLS, "tools", MANY_TOOLS_SOURCE
     ),
     SmellCheckLimit(
+        "tool_definitions_size",
+        "tool-definitions-crowd-the-context",
+        TOOL_DEFINITIONS_CHARS,
+        "characters",
+        TOOL_DEFINITIONS_CHARS_SOURCE,
+    ),
+    SmellCheckLimit(
         "old_model", "old-model", OLD_MODEL_MONTHS, "months", OLD_MODEL_MONTHS_SOURCE
     ),
     SmellCheckLimit(
@@ -180,6 +198,7 @@ def whole_months(start: date, end: date) -> int:
     _LONG_TOOL,
     _LONG_SKILL,
     _MANY_TOOLS,
+    _TOOL_DEFINITIONS,
     _OLD_MODEL,
     _MANY_SKILLS,
     _SMALL_SKILL,
@@ -249,6 +268,68 @@ def check_many_tools(tool_ids: Sequence[str]) -> list[SmellDetection]:
     return found
 
 
+def definition_chars(tool: ToolText) -> int:
+    """The length of the tool's definition in the compact JSON form that a
+    provider receives: its name, description and parameter schema."""
+    definition = {
+        "name": tool.name,
+        "description": tool.description or "",
+        "parameters": tool.parameters or {},
+    }
+    return len(json.dumps(definition, separators=(",", ":"), ensure_ascii=False))
+
+
+def schema_text_chars(node: object) -> int:
+    """The characters of free text in a JSON schema: each string `description`
+    and `title`, and each `examples` list. A property that is named
+    `description` holds a schema object, so it is read as a schema."""
+    if isinstance(node, Mapping):
+        total = 0
+        for key, value in node.items():
+            if key in ("description", "title") and isinstance(value, str):
+                total += len(value)
+            elif key == "examples" and isinstance(value, list):
+                total += len(json.dumps(value, ensure_ascii=False))
+            else:
+                total += schema_text_chars(value)
+        return total
+    if isinstance(node, list):
+        return sum(schema_text_chars(item) for item in node)
+    return 0
+
+
+def check_tool_definitions_size(tools: Sequence[ToolText]) -> list[SmellDetection]:
+    found: list[SmellDetection] = []
+    sizes = [(definition_chars(tool), tool) for tool in tools]
+    total = sum(size for size, _ in sizes)
+    if total <= _TOOL_DEFINITIONS.reference:
+        return found
+    text = sum(
+        len(tool.description or "") + schema_text_chars(tool.parameters)
+        for tool in tools
+    )
+    fact = (
+        f"The definitions of {len(tools):,} tool{'' if len(tools) == 1 else 's'}"
+        f" have {total:,} characters,"
+        f" about {total // CHARS_PER_TOKEN:,} tokens, {100 * text // total}% of"
+        " it description text."
+    )
+    ending = (
+        f" The reference is {_TOOL_DEFINITIONS.reference:,}."
+        f" {TOOL_DEFINITIONS_CRITICAL_CHARS:,} is the critical level."
+    )
+    largest: list[str] = []
+    for _, tool in sorted(sizes, key=lambda pair: -pair[0])[:3]:
+        names = [*largest, f"`{(tool.name or tool.tool_id or '?')[:64]}`"]
+        if len(f"{fact} The largest: {', '.join(names)}.{ending}") > 300:
+            break
+        largest = names
+    if largest:
+        fact += f" The largest: {', '.join(largest)}."
+    found.append(_TOOL_DEFINITIONS.detection(fact + ending, total))
+    return found
+
+
 def check_old_model(
     model: ModelRelease | None, today: date | None
 ) -> list[SmellDetection]:
@@ -313,6 +394,7 @@ def run_smell_checks(inputs: SmellInputs) -> list[SmellDetection]:
         *check_long_tool_descriptions(inputs.tools),
         *check_long_skill_descriptions(inputs.skills),
         *check_many_tools(inputs.tool_ids),
+        *check_tool_definitions_size(inputs.tools),
         *check_old_model(inputs.model, inputs.today),
         *check_many_skills(skill_ids, inputs.skills),
         *check_small_skills(inputs.skills),

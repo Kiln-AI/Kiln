@@ -1,7 +1,7 @@
 ---
 title: Fit the tool layer to the agent
 description: The agent's tools are the company's software APIs, and a good API can be a poor agent tool. Wrap them, do not rewrite them - which wrapper for which problem, and where its rules go.
-reviewed: 2026-11-25
+reviewed: 2026-12-08
 kind: design
 applies_to:
   - tools
@@ -25,6 +25,8 @@ context](references/improving_agents/smells/tool-results-flood-the-context.md),
 [general query tool without a
 guide](references/improving_agents/smells/general-query-tool-without-a-guide.md),
 [too many tools](references/improving_agents/smells/too-many-tools.md),
+[tool definitions crowd the
+context](references/improving_agents/smells/tool-definitions-crowd-the-context.md),
 [unnecessary
 tools](references/improving_agents/smells/unnecessary-tools.md), [tool
 search](references/improving_agents/smells/tool-search.md), [document behind
@@ -61,10 +63,13 @@ most other work.
 3. A general query tool (SQL, GraphQL, a general API) with no examples and
    no guide to its schema, or tool search:
    [guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md).
-4. Too many tools, or tools that overlap or are never called: first
+4. Too many tools, tool definitions that crowd the context, or tools that
+   overlap or are never called: first
    [remove or scope tools](references/improving_agents/techniques/remove-or-scope-tools.md), when
-   some of them are not needed; then
-   [consolidate tools](references/improving_agents/techniques/consolidate-tools.md), when the
+   some of them are not needed. Then, when the definitions are still large
+   and description text is most of their size,
+   [thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md).
+   Then [consolidate tools](references/improving_agents/techniques/consolidate-tools.md), when the
    remaining tools still overlap or are still too many.
 5. Errors that the agent cannot act on, or inputs in forms that the tool
    refuses:

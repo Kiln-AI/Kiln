@@ -64,6 +64,7 @@ tool.
   disclosure, so that the agent knows what exists before it searches.
 - [Consolidate tools](references/improving_agents/techniques/consolidate-tools.md), to consider, in
   the collapsed style: one general tool that can call each operation, such
-  as a `call_api` tool, with a guide skill that names the operations. A
-  `search_tools` call and an `add_tool` call before each use are extra
-  steps, and this style removes them.
+  as a `call_api` or `call_tool` tool, with a guide skill that names the
+  operations (its patterns sub-file, pattern 4). A `search_tools` call and
+  an `add_tool` call before each use are extra steps, and this style
+  removes them.

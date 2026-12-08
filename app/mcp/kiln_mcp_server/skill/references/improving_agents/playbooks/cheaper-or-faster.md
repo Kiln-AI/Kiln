@@ -1,7 +1,7 @@
 ---
 title: Cheaper or faster
 description: The user wants the agent to cost less or answer sooner, with quality held - each step is marked cheaper, faster or both, because the two goals do not always agree.
-reviewed: 2026-11-25
+reviewed: 2026-12-08
 kind: goal
 applies_to: all
 ---
@@ -69,6 +69,16 @@ screenings of Kiln Harness Tuner.
    [model swap inside a class](references/improving_agents/techniques/model-swap-inside-a-class.md).
    For a task with a classifier shape:
    [decision model for a classifier](references/improving_agents/techniques/decision-model-for-a-classifier.md).
+8. **Both, as a last step.** Smaller tool definitions, when the smell
+   `tool-definitions-crowd-the-context` is reported. First read the cache hit of the drives
+   (`references/knowledge/experiment_costing.md`). A prompt cache serves
+   the same definitions on each call after the first, at a fraction of the
+   price and with a shorter wait, and it changes nothing in the harness. So
+   when the cache serves them, most of the cost and the latency is already
+   saved, and a new tool layer saves little more. When the cache does not
+   serve them, or the size also hurts the choice of tools:
+   [thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+   then [consolidate tools](references/improving_agents/techniques/consolidate-tools.md).
 
 ## What not to do yet
 
@@ -88,6 +98,6 @@ screenings of Kiln Harness Tuner.
 ## Budget
 
 On a small budget, steps 1 and 2 come first: they change one setting,
-with the harness unchanged, and cost the least to measure. Steps 3 to 7
+with the harness unchanged, and cost the least to measure. Steps 3 to 8
 need a build and a full check of quality. On a large budget, step 7 can
 include a scan of the smaller models of the class.

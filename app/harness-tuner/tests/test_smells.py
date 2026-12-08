@@ -14,7 +14,9 @@ import pytest
 from fake_dispatcher import ok
 from fake_kiln import make_eval, make_run
 from kiln_server.smell_checks import (
+    ToolText,
     add_months,
+    definition_chars,
     skill_description,
     whole_months,
 )
@@ -46,6 +48,8 @@ from kiln_harness_tuner.smells.thresholds import (
     MANY_TOOLS,
     OLD_MODEL_MONTHS,
     OLD_MODEL_MONTHS_SOURCE,
+    TOOL_DEFINITIONS_CHARS,
+    TOOL_DEFINITIONS_CHARS_SOURCE,
 )
 
 BY_ID = {d.id: d for d in DETECTORS}
@@ -114,6 +118,12 @@ CASES = {
         "The run config attaches",
         "tools",
     ),
+    "tool_definitions_size": (
+        lambda n: _definitions_of(n),
+        TOOL_DEFINITIONS_CHARS,
+        "The definitions of 1 tool have",
+        "characters",
+    ),
     "many_skills": (
         lambda n: inputs(skills=skills(n)),
         MANY_SKILLS,
@@ -178,6 +188,45 @@ def test_many_tools_counts_neither_skills_nor_a_repeated_id():
     skills = tuple(f"kiln_tool::skill::s{i}" for i in range(10))
     at_the_reference = (*tool_ids(MANY_TOOLS), *skills, *tool_ids(1))
     assert BY_ID["many_tools"].run(inputs(tool_ids=at_the_reference)) == []
+
+
+def _definitions_of(total: int) -> DetectorInputs:
+    """One tool whose definition has exactly `total` characters."""
+    empty = definition_chars(ToolText("mcp::big", "big", ""))
+    return inputs(tools=[tool("big", total - empty)])
+
+
+def test_tool_definitions_size_is_silent_at_the_reference():
+    _silent_at_the_reference("tool_definitions_size")
+
+
+def test_tool_definitions_size_reports_above_the_reference_with_value_and_source():
+    _reports_above_the_reference("tool_definitions_size")
+
+
+def test_tool_definitions_size_counts_the_parameter_schemas():
+    schema = {"type": "object", "properties": {"q": {"description": "e" * 50_000}}}
+    tools = [{**tool(f"t{i}", 10_000), "parameters": schema} for i in range(2)]
+    (found,) = BY_ID["tool_definitions_size"].run(inputs(tools=tools))
+    assert (found.smell, found.scope) == (
+        "tool-definitions-crowd-the-context",
+        "harness",
+    )
+    assert found.value > 120_000
+    assert found.reference == TOOL_DEFINITIONS_CHARS
+    assert found.reference_source == TOOL_DEFINITIONS_CHARS_SOURCE
+    assert "99% of it description text" in found.fact
+
+
+def test_tool_definitions_size_is_sure_over_the_reference_with_an_unread_tool():
+    detector = BY_ID["tool_definitions_size"]
+    under = replace(_definitions_of(TOOL_DEFINITIONS_CHARS), unread_tools=("mcp::b",))
+    over = replace(
+        _definitions_of(TOOL_DEFINITIONS_CHARS + 1), unread_tools=("mcp::b",)
+    )
+    assert detector.blind is not None
+    assert detector.blind(under) and not detector.blind(over)
+    assert len(detector.run(over)) == 1
 
 
 def test_many_skills_is_silent_at_the_reference():
@@ -303,7 +352,7 @@ def test_every_threshold_has_a_source_comment():
             assert lines[node.end_lineno].lstrip().startswith("#"), target.id
             text = getattr(thresholds, f"{target.id}_SOURCE", "")
             assert isinstance(text, str) and text.strip(), f"{target.id}_SOURCE"
-    assert len(names) == 12
+    assert len(names) == 13
 
 
 # ---- old_model: the release date against the run date ----

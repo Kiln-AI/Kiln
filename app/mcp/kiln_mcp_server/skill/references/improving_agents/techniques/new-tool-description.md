@@ -1,7 +1,7 @@
 ---
 title: New tool description
 description: A new description for a tool - a code-tool clone, or a wrapper - for a failure at a call. A rule in the tool moves with the tool, so the prompt does not change with the tool set.
-reviewed: 2026-11-13
+reviewed: 2026-12-08
 status: active
 levers:
   - new_tool
@@ -50,6 +50,9 @@ cost: low
 - **The description is already long.** Add the missing point and remove
   text that does not help the decision. A longer description is read on
   every call.
+- **The goal is a smaller context**, not a fix at one call. The
+  definitions are large, and their detail can move into a skill:
+  [thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md).
 
 ## Alternatives
 
