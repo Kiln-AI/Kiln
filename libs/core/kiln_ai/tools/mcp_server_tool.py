@@ -13,7 +13,7 @@ from kiln_ai.tools.base_tool import (
     ToolCallDefinition,
     ToolCallResult,
 )
-from kiln_ai.tools.mcp_session_manager import MCPSessionManager
+from kiln_ai.tools.mcp_session_manager import MCPSessionManager, list_all_mcp_tools
 
 
 class MCPServerTool(KilnToolInterface):
@@ -144,14 +144,14 @@ class MCPServerTool(KilnToolInterface):
             session = await MCPSessionManager.shared().get_or_create_session(
                 self._tool_server_model, session_id
             )
-            tools = await session.list_tools()
+            tools = await list_all_mcp_tools(session)
         else:
             async with MCPSessionManager.shared().mcp_client(
                 self._tool_server_model
             ) as session:
-                tools = await session.list_tools()
+                tools = await list_all_mcp_tools(session)
 
-        tool = next((tool for tool in tools.tools if tool.name == tool_name), None)
+        tool = next((tool for tool in tools if tool.name == tool_name), None)
         if tool is None:
             raise ValueError(f"Tool {tool_name} not found")
         return tool

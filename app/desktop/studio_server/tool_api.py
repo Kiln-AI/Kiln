@@ -34,6 +34,7 @@ from kiln_ai.tools.kiln_task_tool import KilnTaskTool
 from kiln_ai.tools.mcp_session_manager import (
     KilnMCPError,
     MCPSessionManager,
+    list_all_mcp_tools,
 )
 from kiln_ai.tools.tool_registry import tool_from_id
 from kiln_ai.utils.config import Config
@@ -270,7 +271,7 @@ async def available_mcp_tools(
             raise_exhaustive_enum_error(server.type)
 
     async with MCPSessionManager.shared().mcp_client(server) as session:
-        tools_result = await session.list_tools()
+        tools = await list_all_mcp_tools(session)
         return [
             ToolApiDescription(
                 id=f"{prefix}{server.id}::{tool.name}",
@@ -278,7 +279,7 @@ async def available_mcp_tools(
                 description=tool.description,
                 function_name=tool.name,
             )
-            for tool in tools_result.tools
+            for tool in tools
         ]
 
 
@@ -673,11 +674,11 @@ def connect_tool_servers_api(app: FastAPI):
                     async with MCPSessionManager.shared().mcp_client(
                         tool_server
                     ) as session:
-                        tools_result = await session.list_tools()
+                        tools = await list_all_mcp_tools(session)
 
                         available_tools = [
                             ExternalToolApiDescription.tool_from_mcp_tool(tool)
-                            for tool in tools_result.tools
+                            for tool in tools
                         ]
                 except (KilnMCPError, ValueError) as e:
                     context_lines = [

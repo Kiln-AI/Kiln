@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from mcp.shared.exceptions import McpError
-from mcp.types import ErrorData, TextContent
+from mcp.types import ErrorData, ListToolsResult, TextContent, Tool
 from pydantic import ValidationError
 
 from kiln_ai.datamodel.external_tool_server import (
@@ -22,6 +22,7 @@ from kiln_ai.tools.mcp_session_manager import (
     KilnMCPError,
     MCPSessionManager,
     build_mcp_session_cache_key,
+    list_all_mcp_tools,
     mcp_session_scope,
     parse_mcp_session_cache_session_id,
 )
@@ -2109,3 +2110,15 @@ class TestMCPSessionCacheKeyHelpers:
         self, cache_key, expected_session_id
     ):
         assert parse_mcp_session_cache_session_id(cache_key) == expected_session_id
+
+
+async def test_list_all_mcp_tools_stops_on_repeated_cursor():
+    session = AsyncMock()
+    session.list_tools.return_value = ListToolsResult(
+        tools=[Tool(name="only", inputSchema={})], nextCursor="same"
+    )
+
+    tools = await list_all_mcp_tools(session)
+
+    assert [tool.name for tool in tools] == ["only", "only"]
+    assert session.list_tools.await_count == 2
