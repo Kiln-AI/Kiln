@@ -261,7 +261,7 @@ The prerelease set should cover, at minimum:
 | Document extraction (whitelist of models × probe mime types) | `test_extract_document_success_prerelease_smoke`, `test_provider_bad_request_prerelease_smoke` |
 | Semantic chunker (real embedding integration) | `test_semantic_chunker_real_integration` |
 | Fireworks fine-tune | `test_fetch_all_deployments` |
-| Prompt caching (Anthropic + OpenAI + Gemini + Fireworks + Together) | `test_prompt_caching_cache_hit` |
+| Prompt caching (Anthropic + OpenAI + Gemini + Fireworks + Together; OpenAI tool runs on `/v1/responses`) | `test_prompt_caching_cache_hit`, `test_prompt_caching_cache_hit_on_openai_tool_run` |
 
 If a new provider/family in `ml_model_list.py` isn't represented in the prerelease set, note the gap as a recommendation.
 
@@ -336,7 +336,7 @@ One scannable table covering **every prerelease test that ran**, grouped by cove
 | Thinking-level reasoning | `…reasoning_content_prerelease_smoke` (N) | ✅×N | <which case failed/skipped, if any> |
 | Embeddings | `…embeddings_basic_prerelease_smoke` (6) | ✅×4 ⏭️×2 | <which providers skipped + why> |
 | Reranker | `test_reranker_integration_success` (N) | ✅×1 ❌×2 | <which provider failed + one-line cause> |
-| Prompt caching | `test_prompt_caching_cache_hit` (7) | ✅×7 | |
+| Prompt caching | `test_prompt_caching_cache_hit` (7), `…cache_hit_on_openai_tool_run` (1) | ✅×8 | |
 | Document extraction | `…extract_document_*_prerelease_smoke` (N) | ✅×N | |
 | Semantic chunker | `test_semantic_chunker_real_integration` | ✅ | |
 | Vertex live connect | `test_connect_vertex_live` | ❌ | <one-line cause> |
