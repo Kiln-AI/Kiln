@@ -57,6 +57,16 @@ describe("AlertDialog", () => {
     expect(getByText("Raised first.")).toBeTruthy()
   })
 
+  it("acknowledges with a single primary OK button", async () => {
+    const { getByRole, queryByRole } = render(AlertDialog)
+    show_alert({ title: "Error", message: "Something failed." })
+    await tick()
+    expect(getByRole("button", { name: "OK" }).className).toContain(
+      "btn-primary",
+    )
+    expect(queryByRole("button", { name: "Cancel" })).toBeNull()
+  })
+
   it("clears the store when closed and keeps the text while fading", async () => {
     const { container, getByText } = render(AlertDialog)
     show_alert({ title: "Error", message: "Something failed." })

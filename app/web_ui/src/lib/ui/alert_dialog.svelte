@@ -21,7 +21,7 @@
 <Dialog
   bind:this={dialog}
   title={shown.title}
-  action_buttons={[{ label: "Close", isCancel: true }]}
+  action_buttons={[{ label: "OK", isPrimary: true, action: () => true }]}
   on:close={() => alert_dialog.dismiss()}
 >
   <p class="whitespace-pre-line">{shown.message}</p>
