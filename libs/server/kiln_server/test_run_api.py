@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -48,6 +49,7 @@ from kiln_server.run_api import (
     model_provider_from_string,
     parse_splits,
     run_from_id,
+    upload_display_name,
 )
 
 
@@ -3939,6 +3941,132 @@ async def test_bulk_upload_single_turn_response_has_null_conversation_count(
     body = response.json()
     assert body["imported_count"] == 1
     assert body["imported_conversation_count"] is None
+
+
+def _escaping_upload_names(target: Path) -> list[str]:
+    """An absolute filename and a "../" filename that both point at `target`.
+
+    The relative one is computed from the real temp dir: on macOS /var is a
+    symlink to /private/var, and the kernel resolves ".." physically.
+    """
+    temp_dir = os.path.realpath(tempfile.gettempdir())
+    return [str(target), os.path.relpath(target, temp_dir)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["absolute", "dot_dot"])
+async def test_bulk_upload_filename_cannot_escape_upload_dir(
+    client, task_run_setup, tmp_path, kind
+):
+    """GHSA-3592-ggm4-jcfq: the multipart filename must never pick the write path."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    victim_dir = tmp_path / "victim"
+    victim_dir.mkdir()
+    target = victim_dir / "PWNED.csv"
+    absolute_name, dot_dot_name = _escaping_upload_names(target)
+    upload_name = absolute_name if kind == "absolute" else dot_dot_name
+
+    csv_bytes = _build_csv_bytes([{"input": "hi", "output": "hello", "tags": ""}])
+
+    with patch("kiln_server.run_api.task_from_id") as mock_task_from_id:
+        mock_task_from_id.return_value = task
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+            files={"file": (upload_name, csv_bytes, "text/csv")},
+        )
+
+    assert response.status_code == 200
+    assert not target.exists()
+    assert list(victim_dir.iterdir()) == []
+    body = response.json()
+    assert body["filename"] == "PWNED.csv"
+    assert body["imported_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_bulk_upload_rejected_csv_does_not_escape_upload_dir(
+    client, task_run_setup, tmp_path
+):
+    """An upload that fails to import must not have written outside the temp dir."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    target = tmp_path / "PWNED.txt"
+
+    with patch("kiln_server.run_api.task_from_id") as mock_task_from_id:
+        mock_task_from_id.return_value = task
+        for upload_name in _escaping_upload_names(target):
+            response = client.post(
+                f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+                files={"file": (upload_name, b"MARKER\nnot,a,valid,csv\n", "text/csv")},
+            )
+            assert response.status_code == 422
+
+    assert not target.exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("succeeds", [True, False])
+async def test_bulk_upload_removes_temp_file(client, task_run_setup, succeeds):
+    """The uploaded bytes live in a private temp dir that is gone afterwards."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    csv_bytes = (
+        _build_csv_bytes([{"input": "hi", "output": "hello", "tags": ""}])
+        if succeeds
+        else b"not,a,valid,csv\n"
+    )
+
+    from kiln_server import run_api
+
+    seen_paths: list[str] = []
+    real_importer = run_api.DatasetFileImporter
+
+    def recording_importer(task, config):
+        seen_paths.append(config.dataset_path)
+        assert os.path.isfile(config.dataset_path)
+        return real_importer(task, config)
+
+    with (
+        patch("kiln_server.run_api.task_from_id", return_value=task),
+        patch(
+            "kiln_server.run_api.DatasetFileImporter", side_effect=recording_importer
+        ),
+    ):
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+            files={"file": ("data.csv", csv_bytes, "text/csv")},
+        )
+
+    assert response.status_code == (200 if succeeds else 422)
+    assert len(seen_paths) == 1
+    upload_path = Path(seen_paths[0])
+    assert upload_path.name == "upload.csv"
+    assert not upload_path.exists()
+    assert not upload_path.parent.exists()
+
+
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        ("data.csv", "data.csv"),
+        ("../../etc/data.csv", "data.csv"),
+        ("/etc/passwd", "passwd"),
+        ("..\\..\\Windows\\data.csv", "data.csv"),
+        ("C:\\Users\\me\\data.csv", "data.csv"),
+        ("dir/../", "untitled"),
+        ("..", "untitled"),
+        (".", "untitled"),
+        ("   ", "untitled"),
+        ("", "untitled"),
+        (None, "untitled"),
+    ],
+)
+def test_upload_display_name(filename, expected):
+    assert upload_display_name(filename) == expected
 
 
 def test_position_chain_turns_reads_no_large_fields(
