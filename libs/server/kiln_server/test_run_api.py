@@ -3947,13 +3947,15 @@ async def test_bulk_upload_single_turn_response_has_null_conversation_count(
 def _escaping_upload_names(target: Path) -> list[str]:
     """An absolute filename and a "../" filename that both point at `target`.
 
-    The relative one is computed from the real temp dir: on macOS /var is a
-    symlink to /private/var, and the kernel resolves ".." physically.
+    The relative one is computed between resolved paths: on macOS /var is a
+    symlink to /private/var and the kernel resolves ".." physically, and on
+    Windows the temp dir can be spelled with 8.3 short names (RUNNER~1).
     """
     temp_dir = os.path.realpath(tempfile.gettempdir())
-    return [str(target), os.path.relpath(target, temp_dir)]
+    return [str(target), os.path.relpath(os.path.realpath(target), temp_dir)]
 
 
+@pytest.mark.windows_ci
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["absolute", "dot_dot"])
 async def test_bulk_upload_filename_cannot_escape_upload_dir(
@@ -3986,6 +3988,7 @@ async def test_bulk_upload_filename_cannot_escape_upload_dir(
     assert body["imported_count"] == 1
 
 
+@pytest.mark.windows_ci
 @pytest.mark.asyncio
 async def test_bulk_upload_rejected_csv_does_not_escape_upload_dir(
     client, task_run_setup, tmp_path
@@ -4008,6 +4011,7 @@ async def test_bulk_upload_rejected_csv_does_not_escape_upload_dir(
     assert not target.exists()
 
 
+@pytest.mark.windows_ci
 @pytest.mark.asyncio
 @pytest.mark.parametrize("succeeds", [True, False])
 async def test_bulk_upload_removes_temp_file(client, task_run_setup, succeeds):
@@ -4063,6 +4067,7 @@ async def test_bulk_upload_removes_temp_file(client, task_run_setup, succeeds):
         (None, "untitled"),
     ],
 )
+@pytest.mark.windows_ci
 def test_upload_display_name(filename, expected):
     assert upload_display_name(filename) == expected
 
