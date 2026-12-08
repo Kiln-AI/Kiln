@@ -11,11 +11,11 @@ Feeds the functional spec of the `overhaul_our_adapter` project. It answers four
 
 ## Subtopics
 
-- [ ] litellm-coupling: every place Kiln touches LiteLLM, its provider-specific hacks and manual workarounds, and how the adapter is chosen.
-- [ ] test-coverage-inventory: what our current tests cover, which fixed bugs they guard, how paid tests are selected and what they cost.
-- [ ] pydantic-ai-fit: Pydantic AI's coverage of Kiln's providers and of each capability on the list.
-- [ ] provider-behavior: ground truth from provider docs for each capability on the list.
-- [ ] live-test-strategy: prior art for tiered, adapter-agnostic live LLM test suites.
+- [x] litellm-coupling: every place Kiln touches LiteLLM, its provider-specific hacks and manual workarounds, and how the adapter is chosen.
+- [x] test-coverage-inventory: what our current tests cover, which fixed bugs they guard, how paid tests are selected and what they cost.
+- [x] pydantic-ai-fit: Pydantic AI's coverage of Kiln's providers and of each capability on the list.
+- [x] provider-behavior: ground truth from provider docs for each capability on the list.
+- [x] live-test-strategy: prior art for tiered, adapter-agnostic live LLM test suites.
 
 ## Capability list (shared by subtopics 3 and 4; subtopics 1 and 2 map to it)
 
