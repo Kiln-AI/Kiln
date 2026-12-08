@@ -1078,7 +1078,13 @@ def connect_run_api(app: FastAPI):
         file_name = upload_display_name(file.filename)
         content = await file.read()
 
-        with tempfile.TemporaryDirectory(prefix="kiln_bulk_upload_") as tmp_dir:
+        # ignore_cleanup_errors: on Windows another process (an antivirus scanner,
+        # say) can briefly hold the file. A failed cleanup must not turn an import
+        # that already saved its runs into an error, which would invite a re-upload
+        # and duplicate runs.
+        with tempfile.TemporaryDirectory(
+            prefix="kiln_bulk_upload_", ignore_cleanup_errors=True
+        ) as tmp_dir:
             file_path = os.path.join(tmp_dir, "upload.csv")
             with open(file_path, "xb") as f:
                 f.write(content)

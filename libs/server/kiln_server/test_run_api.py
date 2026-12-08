@@ -37,6 +37,7 @@ from kiln_ai.openenv.run_session import OpenEnvRunError
 from kiln_ai.openenv.session_manager import OpenEnvSessionManager
 from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.utils.config import Config
+from kiln_ai.utils.dataset_import import DatasetFileImporter
 from litellm.types.utils import ModelResponse
 
 from kiln_server.custom_errors import connect_custom_errors
@@ -4020,15 +4021,12 @@ async def test_bulk_upload_removes_temp_file(client, task_run_setup, succeeds):
         else b"not,a,valid,csv\n"
     )
 
-    from kiln_server import run_api
-
     seen_paths: list[str] = []
-    real_importer = run_api.DatasetFileImporter
 
     def recording_importer(task, config):
         seen_paths.append(config.dataset_path)
         assert os.path.isfile(config.dataset_path)
-        return real_importer(task, config)
+        return DatasetFileImporter(task, config)
 
     with (
         patch("kiln_server.run_api.task_from_id", return_value=task),
