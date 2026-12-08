@@ -75,9 +75,11 @@ from kiln_ai.tools.kiln_task_tool import KilnTaskToolResult
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.litellm import get_litellm_provider_info
 from kiln_ai.utils.open_ai_types import (
+    PROVIDER_REASONING_FIELDS,
     ChatCompletionAssistantMessageParamWrapper,
     ChatCompletionMessageParam,
     ChatCompletionToolMessageParamWrapper,
+    ProviderReasoning,
     sanitize_messages_for_provider,
 )
 
@@ -110,6 +112,38 @@ def strip_assistant_fields_for_cerebras(messages: Iterable[Any]) -> list[Any]:
             }
         stripped.append(message)
     return stripped
+
+
+def _copy_dict_items(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    return copy.deepcopy([item for item in value if isinstance(item, dict)])
+
+
+def restore_provider_reasoning(
+    messages: Iterable[Any], litellm_model_id: str
+) -> list[Any]:
+    """Return a copy of ``messages`` where each saved assistant message whose
+    ``provider_reasoning`` came from ``litellm_model_id`` carries that reasoning in
+    the keys LiteLLM reads when building the provider request. Reasoning from another
+    model is left out, since only the issuing provider accepts its signatures.
+    LiteLLM ``Message`` objects pass through unchanged."""
+    restored: list[Any] = []
+    for message in messages:
+        reasoning = (
+            message.get("provider_reasoning") if isinstance(message, dict) else None
+        )
+        if reasoning and reasoning.get("model_id") == litellm_model_id:
+            message = {
+                **message,
+                **{
+                    key: reasoning[key]
+                    for key in PROVIDER_REASONING_FIELDS
+                    if reasoning.get(key)
+                },
+            }
+        restored.append(message)
+    return restored
 
 
 logger = logging.getLogger(__name__)
@@ -1052,7 +1086,9 @@ class LiteLlmAdapter(BaseAdapter):
             completion_kwargs["allowed_openai_params"] = allowed_openai_params
 
         provider_messages = replace_unparseable_tool_arguments(
-            sanitize_messages_for_provider(messages)
+            sanitize_messages_for_provider(
+                restore_provider_reasoning(messages, self.litellm_model_id())
+            )
         )
         if provider.name == ModelProviderName.cerebras:
             provider_messages = strip_assistant_fields_for_cerebras(provider_messages)
@@ -1312,6 +1348,9 @@ class LiteLlmAdapter(BaseAdapter):
             message["content"] = raw_message.content
         if hasattr(raw_message, "reasoning_content"):
             message["reasoning_content"] = raw_message.reasoning_content
+        provider_reasoning = self._provider_reasoning(raw_message)
+        if provider_reasoning is not None:
+            message["provider_reasoning"] = provider_reasoning
         if hasattr(raw_message, "tool_calls"):
             # Convert ChatCompletionMessageToolCall to ChatCompletionMessageToolCallParam
             open_ai_tool_calls: List[ChatCompletionMessageToolCallParam] = []
@@ -1342,6 +1381,36 @@ class LiteLlmAdapter(BaseAdapter):
             raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
 
         return message
+
+    def _provider_reasoning(
+        self, raw_message: LiteLLMMessage
+    ) -> ProviderReasoning | None:
+        """The signed or encrypted reasoning on ``raw_message``, or None when it has
+        none. OpenRouter's ``reasoning_details`` arrive in LiteLLM's
+        ``provider_specific_fields``; the other lists are attributes of the message."""
+        provider_fields = getattr(raw_message, "provider_specific_fields", None)
+        thinking_blocks = _copy_dict_items(
+            getattr(raw_message, "thinking_blocks", None)
+        )
+        reasoning_details = _copy_dict_items(
+            provider_fields.get("reasoning_details")
+            if isinstance(provider_fields, dict)
+            else None
+        )
+        reasoning_items = _copy_dict_items(
+            getattr(raw_message, "reasoning_items", None)
+        )
+        if not (thinking_blocks or reasoning_details or reasoning_items):
+            return None
+
+        reasoning: ProviderReasoning = {"model_id": self.litellm_model_id()}
+        if thinking_blocks:
+            reasoning["thinking_blocks"] = thinking_blocks
+        if reasoning_details:
+            reasoning["reasoning_details"] = reasoning_details
+        if reasoning_items:
+            reasoning["reasoning_items"] = reasoning_items
+        return reasoning
 
     def all_messages_to_trace(
         self,
