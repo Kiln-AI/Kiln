@@ -9,7 +9,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -3947,12 +3947,28 @@ async def test_bulk_upload_single_turn_response_has_null_conversation_count(
 def _escaping_upload_names(target: Path) -> list[str]:
     """An absolute filename and a "../" filename that both point at `target`.
 
-    The relative one is computed between resolved paths: on macOS /var is a
-    symlink to /private/var and the kernel resolves ".." physically, and on
-    Windows the temp dir can be spelled with 8.3 short names (RUNNER~1).
+    The "../" one starts with "..", climbing out of the system temp dir that the
+    old handler joined it to, then comes back down through the temp dir's own
+    name to `target`. It always holds a ".." component, even though pytest's
+    tmp_path usually sits inside the temp dir.
+
+    Paths are resolved first: on macOS /var is a symlink to /private/var and the
+    kernel resolves ".." physically, and on Windows the temp dir can be spelled
+    with 8.3 short names (RUNNER~1).
     """
     temp_dir = os.path.realpath(tempfile.gettempdir())
-    return [str(target), os.path.relpath(os.path.realpath(target), temp_dir)]
+    # The directory the leading ".." names must exist for the path to resolve.
+    assert os.path.isdir(os.path.join(temp_dir, os.pardir))
+    dot_dot_name = os.path.join(
+        os.pardir,
+        os.path.basename(temp_dir),
+        os.path.relpath(os.path.realpath(target), temp_dir),
+    )
+    assert PurePath(dot_dot_name).parts[0] == os.pardir
+    assert os.path.realpath(os.path.join(temp_dir, dot_dot_name)) == os.path.realpath(
+        target
+    )
+    return [str(target), dot_dot_name]
 
 
 @pytest.mark.windows_ci
