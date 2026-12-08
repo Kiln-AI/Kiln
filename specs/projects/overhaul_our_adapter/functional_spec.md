@@ -4,7 +4,7 @@ status: draft
 
 # Functional Spec: Overhaul Our Adapter
 
-Draft in progress: decisions from Q&A rounds 1 and 2 are recorded, and open questions are listed at the end. Research behind these decisions: [research summary](./research/model-layer-migration/summary.md).
+Decisions from Q&A rounds 1 and 2. Research behind these decisions: [research summary](./research/model-layer-migration/summary.md).
 
 ## What we are building
 
@@ -43,7 +43,7 @@ Each capability is tested against any adapter. "In" means the adapter-agnostic s
 | 10 | Structured output modes | In | |
 | 11 | Tool calling | In | |
 | 12 | Logprobs | In | Kiln-owned type, replacing the LiteLLM type in `RunOutput`. |
-| 13 | Usage and cost | In, at parity with today | Today Kiln stores OpenRouter's reported cost on OpenRouter, and LiteLLM's price-table estimate elsewhere (none when the model is unpriced). The Pydantic AI adapter must match that. Cost correctness beyond today (cache-aware pricing, coverage of unpriced models) is a scorecard row, not a requirement. Research on why only OpenRouter reports cost: pending. |
+| 13 | Usage and cost | In, at parity with today | Only OpenRouter reports dollar cost in its API response; every other provider returns token counts only ([cost-reporting.md](./research/model-layer-migration/cost-reporting.md)). Today Kiln stores OpenRouter's reported cost there, and LiteLLM's cache-aware price-map estimate elsewhere (none when the model is unpriced, about 287 of 410 live pairs). The Pydantic AI adapter must match that, using OpenRouter's reported cost and genai-prices elsewhere. Proper cost (capturing cache-write and reasoning tokens, a reported/estimated/unknown marker, broader price coverage) is a scorecard row, not a requirement. |
 | 14 | Errors, retries, rate limits | In | Kiln-owned exception types, plus handling for context-window overflow, which is new. |
 | 15 | Rerank | Out | Stays on LiteLLM. Part 4 if needed. |
 | 16 | `<think>` tag parsing | Keep | Still needed by about 28 live model entries and R1-style fine-tunes. |
@@ -90,4 +90,4 @@ Each capability is tested against any adapter. "In" means the adapter-agnostic s
 
 ## Open Questions
 
-1. **Cost.** Research is running on why only OpenRouter reports cost and what a proper implementation would take. It may change the parity requirement or the scorecard row.
+None open. Ready for review.
