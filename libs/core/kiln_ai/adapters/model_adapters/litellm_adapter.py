@@ -994,10 +994,21 @@ class LiteLlmAdapter(BaseAdapter):
             **self._additional_body_options,
         }
 
-        if self.base_adapter_config.automatic_prompt_caching:
+        if (
+            self.base_adapter_config.automatic_prompt_caching
+            and provider.name != ModelProviderName.openai
+        ):
             # Mark the last message for cache control. Litellm's AnthropicCacheControlHook
             # handles provider-specific injection. Providers auto-cache matching prefixes,
             # so marking the last message is sufficient for multi-turn conversations.
+            #
+            # OpenAI caches a shared prefix on its own, so it gets no marker. For GPT-5.6+
+            # LiteLLM turns the marker into OpenAI's explicit cache mode plus a breakpoint,
+            # and a call it bridges to /v1/responses (tools with reasoning on) keeps the
+            # mode but loses the breakpoint. Explicit mode with no breakpoint neither reads
+            # nor writes the cache, so every call pays full input price. LiteLLM 1.106.0
+            # keeps the breakpoint on the bridge (specs/research/openai-responses-api/
+            # litellm-responses-support/request-mapping.md); check again after that upgrade.
             completion_kwargs["cache_control_injection_points"] = [
                 {"location": "message", "index": -1}
             ]
