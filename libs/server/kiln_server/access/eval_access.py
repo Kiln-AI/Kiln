@@ -22,6 +22,7 @@ from kiln_ai.datamodel.eval_splits import ResolvedSplit
 from kiln_ai.datamodel.prompt import BasePrompt, Prompt
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.utils.open_ai_types import serialize_trace
@@ -30,6 +31,7 @@ from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.access import messages
 from kiln_server.access.retrieval import CheckedCorpus, RetrievalCache
 from kiln_server.access.roles import NO_ROLE, Role
+from kiln_server.access.subject_tools import UnverifiableToolError, kiln_state_tools
 from kiln_server.access.withheld import ItemRef, WithheldItems
 
 if TYPE_CHECKING:
@@ -344,6 +346,49 @@ class EvalAccess:
             return "Search failed while reading the checked corpus."
         return f"Search failed: {error!s}"
 
+    def require_subject_tools(
+        self, project: Project | None, tool_ids: Iterable[str]
+    ) -> None:
+        """Refuse a subject whose tools reach a Kiln state tool, or cannot be checked."""
+        if not self.protects_subject_evidence:
+            return
+        tools = list(tool_ids)
+        if not tools:
+            return
+        if project is None:
+            raise HTTPException(403, messages.subject_tools_unverifiable(tools[0]))
+        try:
+            reached = kiln_state_tools(project, tools)
+        except UnverifiableToolError as error:
+            raise HTTPException(
+                403, messages.subject_tools_unverifiable(error.tool_id)
+            ) from None
+        if reached:
+            raise HTTPException(403, messages.subject_state_tools(reached))
+
+    def visible_spec(self, task: Task, spec: Spec) -> Spec:
+        """The spec without its task sample unless the sample's input is the input of a
+        readable run and of no withheld item. A sample has no source id, so a typed or
+        edited input that matches no run is withheld too."""
+        sample = spec.task_sample
+        if not self.withholds_item_data or sample is None:
+            return spec
+        withheld = self._withheld(task)
+        found_visible = False
+        for run in task.runs(readonly=True):
+            if run.input != sample.input:
+                continue
+            if withheld.contains(task, run):
+                return spec.model_copy(update={"task_sample": None})
+            found_visible = True
+        if not found_visible or any(
+            sample.input in _strings(item.data.model_dump())
+            for item in task.eval_inputs(readonly=True)
+            if withheld.contains(task, item)
+        ):
+            return spec.model_copy(update={"task_sample": None})
+        return spec
+
     def require_rows(self, split: str) -> None:
         if split in self._role.withheld_item_splits:
             raise HTTPException(403, messages.rows(self._role, split))
@@ -411,6 +456,16 @@ class EvalAccess:
             protected := self._role.unwritable_memory_tags.intersection(tags or ())
         ):
             raise HTTPException(403, messages.unwritable_tag(min(protected), memory_id))
+
+
+def _strings(value: object) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return set().union(*(_strings(item) for item in value))
+    return set()
 
 
 def _tool_free_trace(trace: str | None) -> bool:

@@ -13,6 +13,8 @@ from kiln_ai.datamodel.eval import (
     TaskRunSplit,
     UserMessage,
 )
+from kiln_ai.datamodel.spec import Spec, TaskSample
+from kiln_ai.datamodel.spec_properties import SpecType, ToneProperties
 from kiln_ai.datamodel.task_run import EvalItemSource
 
 from kiln_server.access.eval_access import EvalAccess
@@ -137,3 +139,58 @@ def test_aggregate_row_bulk_and_exclusion_rules(role):
     else:
         access.require_excluded_splits(None)
         access.require_no_withheld_items("export")
+
+
+@pytest.mark.parametrize(
+    "role", [NO_ROLE, *ROLES.values()], ids=lambda role: role.name or "raw"
+)
+def test_visible_spec_keeps_only_samples_from_readable_runs(role, tmp_path):
+    task = Task(name="t", instruction="Answer", path=tmp_path / "task.kiln")
+    task.save_to_file()
+    Eval(
+        name="Eval",
+        parent=task,
+        splits={
+            "val": EvalInputSplit(filter_id="tag::hidden"),
+            "test": TaskRunSplit(filter_id="tag::hold"),
+        },
+        output_scores=[EvalOutputScore(name="accuracy", type="pass_fail")],
+    ).save_to_file()
+    EvalInput(
+        parent=task,
+        data=SingleTurnEvalInputData(user_message=UserMessage(text="val text")),
+        tags=["hidden"],
+    ).save_to_file()
+    for text, tags in [
+        ("secret", ["hold"]),
+        ("public", []),
+        ("dup", []),
+        ("dup", ["hold"]),
+        ("val text", []),
+    ]:
+        TaskRun(
+            parent=task, input=text, output=TaskOutput(output=text), tags=tags
+        ).save_to_file()
+    access = EvalAccess(role)
+    for text, readable in [
+        ("public", True),
+        ("secret", False),
+        ("dup", False),
+        ("val text", False),
+        ("typed by the user", False),
+    ]:
+        spec = Spec(
+            name="s",
+            definition="d",
+            properties=ToneProperties(
+                spec_type=SpecType.tone,
+                core_requirement="c",
+                tone_description="t",
+            ),
+            eval_id="1",
+            task_sample=TaskSample(input=text, output="o"),
+        )
+        visible = access.visible_spec(task, spec)
+        kept = readable or not role.withheld_item_splits
+        assert (visible.task_sample is not None) is kept, text
+        assert spec.task_sample is not None

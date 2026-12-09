@@ -914,3 +914,91 @@ async def test_concurrent_eval_jobs_prepare_few_shot_once_off_loop(corpus, monke
     sample.tags = ["legacy"]
     sample.save_to_file()
     assert not a.sources_still_visible() and not b.sources_still_visible()
+
+
+STATE_TOOLS = ["kiln_tool::call_kiln_api", "kiln_tool::memory::save"]
+
+
+@pytest.mark.parametrize("role", [None, "chat", "open", "tuner_build"])
+@pytest.mark.parametrize("tool", STATE_TOOLS)
+def test_tuner_cannot_give_a_subject_kiln_state_tools(
+    corpus, monkeypatch, role, tool, agent_run_config_properties
+):
+    from kiln_ai.datamodel.run_config import ToolsRunConfig
+    from kiln_ai.datamodel.task import TaskRunConfig
+
+    from app.desktop.studio_server.jobs.registry import job_registry
+
+    client, base, _, judge, config, *_ = corpus
+    headers = {"X-Kiln-Role": role} if role else {}
+    properties = agent_run_config_properties(ToolsRunConfig(tools=[tool]))
+    created = client.post(
+        f"{base}/run_configs",
+        headers=headers,
+        json={"run_config_properties": properties.model_dump(mode="json")},
+    )
+    owner_config = TaskRunConfig(
+        name="owner", run_config_properties=properties, parent=config.parent
+    )
+    owner_config.save_to_file()
+    monkeypatch.setattr(
+        job_registry, "create", AsyncMock(return_value=Mock(id="j", status="pending"))
+    )
+    started = [
+        client.post(
+            "/api/jobs/evals/run",
+            headers=headers,
+            json={
+                "project_id": base.split("/")[3],
+                "task_id": base.split("/")[5],
+                "eval_id": judge.split("/")[-3],
+                "eval_config_id": judge.split("/")[-1],
+                "run_config_id": owner_config.id,
+                "split": split,
+                "judge": False,
+            },
+        )
+        for split in ("train", "test")
+    ]
+    if role == "tuner_build":
+        for response in [created, *started]:
+            assert response.status_code == 403, response.text
+            assert "Kiln state tools" in response.text and tool in response.text
+        job_registry.create.assert_not_called()
+    else:
+        assert created.status_code == 200, created.text
+        assert [response.status_code for response in started] == [201, 201]
+
+
+@pytest.mark.parametrize(
+    "role", [NO_ROLE, *ROLES.values()], ids=lambda role: role.name or "raw"
+)
+def test_spec_task_sample_from_held_out_run_is_withheld(corpus, role):
+    from kiln_ai.datamodel.spec import Spec, TaskSample
+    from kiln_ai.datamodel.spec_properties import SpecType, ToneProperties
+
+    client, base, _, judge, config, legacy_run, _ = corpus
+    spec = Spec(
+        name="Spec",
+        definition="d",
+        properties=ToneProperties(
+            spec_type=SpecType.tone, core_requirement="c", tone_description="t"
+        ),
+        eval_id=judge.split("/")[-3],
+        task_sample=TaskSample(input=legacy_run.input, output="held-out answer"),
+        parent=config.parent,
+    )
+    spec.save_to_file()
+    headers = {"X-Kiln-Role": role.name} if role.name else {}
+    listed = client.get(f"{base}/specs", headers=headers)
+    one = client.get(f"{base}/specs/{spec.id}", headers=headers)
+    if role.name == "tuner_val":
+        assert listed.status_code == one.status_code == 403
+        return
+    assert listed.status_code == one.status_code == 200
+    samples = [listed.json()[0]["task_sample"], one.json()["task_sample"]]
+    if role.withheld_item_splits:
+        assert samples == [None, None]
+        assert "held-out" not in listed.text + one.text
+    else:
+        assert samples == [{"input": "held-out input", "output": "held-out answer"}] * 2

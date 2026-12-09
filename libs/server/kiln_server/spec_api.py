@@ -7,8 +7,10 @@ from kiln_ai.datamodel.datamodel_enums import EvalStatus, Priority
 from kiln_ai.datamodel.eval import Eval
 from kiln_ai.datamodel.spec import Spec, SpecStatus, TaskSample
 from kiln_ai.datamodel.spec_properties import SpecProperties
+from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from pydantic import BaseModel, Field
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.task_api import task_from_id
@@ -206,6 +208,7 @@ def connect_spec_api(app: FastAPI):
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_specs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -216,7 +219,12 @@ def connect_spec_api(app: FastAPI):
     ) -> List[Spec]:
         """List the task's specs."""
         parent_task = task_from_id(project_id, task_id)
-        return parent_task.specs(readonly=True)
+        return await to_thread_retrying_torn_read(
+            lambda: [
+                access.visible_spec(parent_task, spec)
+                for spec in parent_task.specs(readonly=True)
+            ]
+        )
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
@@ -225,6 +233,7 @@ def connect_spec_api(app: FastAPI):
         openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_spec(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -235,7 +244,11 @@ def connect_spec_api(app: FastAPI):
         spec_id: Annotated[str, Path(description="The unique identifier of the spec.")],
     ) -> Spec:
         """Get one spec."""
-        return spec_from_id(project_id, task_id, spec_id)
+        task = task_from_id(project_id, task_id)
+        spec = spec_from_id(project_id, task_id, spec_id)
+        return await to_thread_retrying_torn_read(
+            lambda: access.visible_spec(task, spec)
+        )
 
     @app.patch(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
@@ -250,6 +263,7 @@ def connect_spec_api(app: FastAPI):
     )
     @config_reference_write
     async def update_spec(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -324,7 +338,10 @@ def connect_spec_api(app: FastAPI):
                     logger.exception("Failed to roll back eval after spec save failure")
             raise
 
-        return spec
+        task = task_from_id(project_id, task_id)
+        return await to_thread_retrying_torn_read(
+            lambda: access.visible_spec(task, spec)
+        )
 
     @app.delete(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
