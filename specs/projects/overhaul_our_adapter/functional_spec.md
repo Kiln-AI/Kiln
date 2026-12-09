@@ -78,6 +78,7 @@ Each capability is tested against any adapter. "In" means the adapter-agnostic s
 - Stop collecting the 256 deprecated model × provider pairs in the paid tests.
 - Restore a live usage-and-cost paid test (deleted in `ebb3af0fa`).
 - Fix small bugs the new tests find as part of this project, in whichever adapter has them, including LiteLLM. Larger fixes inside LiteLLM are discussed case by case.
+- **Last implementation phase, before the project's PR:** trim `research/llm_sdk_compare/` to the report, charts, summary data and scripts. Drop the raw dumps (import-time traces, pip freezes, raw API pulls, about 28 MB) and leave a pointer to the commit on `claude/festive-mayer-f94o51` that still holds them. The project needs the raw data until then.
 
 ## Out of scope
 
