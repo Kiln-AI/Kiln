@@ -81,6 +81,28 @@ class TestTheTrainSet:
         p.eval_input("vx", ["val_x"])
         assert "vx" in compute(p.root, TASK).eval_inputs
 
+    @pytest.mark.parametrize(
+        "train_text",
+        ["SECRET val question", "  secret   VAL question\n", "Secret val\tquestion"],
+    )
+    def test_a_train_input_with_a_held_out_input_text_is_out(
+        self, tmp_path, train_text
+    ):
+        # The same example under another id: case and white space differ.
+        p = trainset_project(tmp_path)
+        p.eval_input("dup", ["train_a"], text=train_text)
+        p.eval_input("near", ["train_a"], text="SECRET val question two")
+        train = compute(p.root, TASK)
+        assert "dup" not in train.eval_inputs
+        assert "dup" not in train.per_eval["e1"]
+        assert {"tr1", "tr2", "near"} <= train.eval_inputs
+
+    def test_a_train_input_with_a_held_out_task_run_input_is_out(self, tmp_path):
+        p = trainset_project(tmp_path)
+        p.eval("e3", "c", {"test": {"source": "task_run", "filter_id": "tag::t_c"}})
+        p.task_run("held_run", input="Train question ONE", tags=["t_c"])
+        assert compute(p.root, TASK).eval_inputs == {"tr2"}
+
     def test_round_trip_and_a_bad_file(self, tmp_path):
         train = compute(trainset_project(tmp_path).root, TASK)
         path = tmp_path / "train_set.json"

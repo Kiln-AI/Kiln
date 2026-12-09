@@ -25,6 +25,11 @@ An item in a train split of one eval and a val or test split of another is an
 overlap. The survey counts it separately. The tuner excludes it from its frozen
 train set, and Kiln withholds its rows from agents.
 
+A train item whose input text is a held-out item's input text (`input_key`:
+case, and runs of white space, ignored) is a text overlap: the same example
+under another id. The survey counts it with the overlaps, and the tuner
+excludes it from its frozen train set (`trainset`).
+
 A held-out item = in some eval's val or test split and in no eval's train
 split — or carrying a split-like tag (`val`, `test`, `val_*`, `test_*`,
 `holdout*`, `heldout*`, any case) and in no eval's train split, even when no
@@ -125,6 +130,8 @@ class QuarantinePlan:
     heldout_tags: set[str] = field(default_factory=set)
     heldout_items: set[ItemKey] = field(default_factory=set)
     overlap_items: set[ItemKey] = field(default_factory=set)
+    # Train items whose input text is a held-out item's (`input_key`).
+    text_overlap_items: set[ItemKey] = field(default_factory=set)
     orphan_items: set[ItemKey] = field(default_factory=set)
     orphan_tags: dict[str, int] = field(default_factory=dict)
     kept_shared_task_runs: int = 0
@@ -145,6 +152,8 @@ class QuarantineReport:
     heldout_tags: frozenset[str]
     orphan_items: int = 0
     orphan_tags: dict[str, int] = field(default_factory=dict)
+    # The train items out by their input text alone, also in `overlap_items`.
+    text_overlap_items: int = 0
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -304,6 +313,37 @@ def _input_text(eval_input: dict[str, Any]) -> str | None:
     return None
 
 
+def input_key(record: dict[str, Any], source: str) -> str | None:
+    """The input of an eval input (`source` "eval_input") or a task run, in
+    the form that finds the same example under another id: casefolded, runs
+    of white space made one space, stripped. A single-turn eval input gives
+    its user message; another eval input gives its whole `data`, as sorted
+    JSON. An eval input that resets an OpenEnv world adds its reset, so the
+    same text in another world or start state is another example. None when
+    the record has no input."""
+    text: Any
+    if source == "eval_input":
+        text = _input_text(record)
+        if text is None:
+            data = record.get("data")
+            text = (
+                data
+                if isinstance(data, str) or data is None
+                else (json.dumps(data, sort_keys=True))
+            )
+    else:
+        text = record.get("input")
+    if not isinstance(text, str):
+        return None
+    key = " ".join(text.casefold().split())
+    if not key:
+        return None
+    reset = record.get("openenv_reset") if source == "eval_input" else None
+    if reset:
+        key += "\n" + json.dumps(reset, sort_keys=True)
+    return key
+
+
 def _eval_run_key(run: dict[str, Any]) -> ItemKey | None:
     if run.get("eval_input_id"):
         return ("eval_input", str(run["eval_input_id"]))
@@ -325,6 +365,21 @@ def plan_quarantine(task_dir: Path) -> QuarantinePlan:
         orphan_items=member.orphans,
         orphan_tags=dict(member.orphan_tags),
     )
+
+    def key_text(key: ItemKey) -> str | None:
+        source, item_id = key
+        record = (
+            eval_inputs.get(item_id)
+            if source == "eval_input"
+            else task_runs.get(item_id, (None, None))[1]
+        )
+        return input_key(record, source) if record else None
+
+    held_keys = member.heldout_named | member.tagged_heldout
+    held_texts = {t for key in held_keys if (t := key_text(key))}
+    plan.text_overlap_items = {
+        key for key in train_any - held_keys if key_text(key) in held_texts
+    }
 
     for key in heldout:
         source, item_id = key
@@ -444,7 +499,10 @@ def survey_heldout(project_root: Path, task_id: str) -> QuarantineReport:
         stored_eval_runs=sum(len(p.eval_runs) for p in plans),
         stored_task_runs=sum(len(p.task_runs) for p in plans),
         heldout_items=sum(len(p.heldout_items) for p in plans),
-        overlap_items=sum(len(p.overlap_items) for p in plans),
+        # A text overlap is counted with the overlaps: both are out of the
+        # train set.
+        overlap_items=sum(len(p.overlap_items | p.text_overlap_items) for p in plans),
+        text_overlap_items=sum(len(p.text_overlap_items) for p in plans),
         kept_shared_task_runs=sum(p.kept_shared_task_runs for p in plans),
         heldout_tags=frozenset(t for p in plans for t in p.heldout_tags),
         orphan_items=sum(len(p.orphan_items) for p in plans),

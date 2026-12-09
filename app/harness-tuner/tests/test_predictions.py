@@ -23,7 +23,9 @@ from kiln_harness_tuner.orchestrator import orchestrate
 from kiln_harness_tuner.predictions import (
     PREDICTION_LINE_KEYS,
     fix_check_line,
+    fixes_needed,
     grade_predictions,
+    train_fix_evidence,
 )
 from kiln_harness_tuner.report import (
     PREDICTIONS_APPENDIX_HEADING,
@@ -31,10 +33,12 @@ from kiln_harness_tuner.report import (
     render_predictions_appendix,
 )
 from kiln_harness_tuner.schemas import (
+    AnalysisBundle,
     BaselineRef,
     BatchPlanInput,
     FixWork,
     ItemOutcome,
+    PerEvalResult,
     PredictionGrade,
     RcBuildResult,
     StopRule,
@@ -253,6 +257,64 @@ def test_every_grade_line_is_a_line_the_record_keeps():
     assert len(fitted) <= CONTENT_MAX_CHARS
     for line in g.lines:
         assert line in fitted.splitlines()
+
+
+# ---- the train evidence of a fix that val leaves inconclusive ----
+
+
+def _train_bundle(delta=0.05):
+    primary = PerEvalResult(
+        eval_id="eval_1",
+        score_key="accuracy",
+        split="train",
+        baseline_rc_id="rc_base",
+        compared_to="parent",
+        n_items=60,
+        delta=delta,
+        p_value=0.5,
+        significant=False,
+        fail_to_pass=3,
+        pass_to_fail=1,
+        spend_usd=0.0,
+        coverage=1.0,
+    )
+    return AnalysisBundle(per_eval=[primary], spend_total_usd=0.0, errors=[])
+
+
+def _fix_evidence(named: int, fixed: int, broke: int = 0):
+    judged = [row(f"f{i}", False, i < fixed, block="named") for i in range(named)]
+    g = grade(
+        [*judged, *passes(30, broke=broke)],
+        target_items=[f"f{i}" for i in range(named)],
+    )
+    return train_fix_evidence(g, _train_bundle(), "rc_base")
+
+
+@pytest.mark.parametrize(
+    ("named", "fixed", "supported"),
+    [
+        (4, 3, True),
+        (6, 3, True),  # half of the named items
+        (7, 3, False),  # 3 of 7: under half
+        (8, 4, True),
+        (3, 2, False),  # under MIN_DIFFERING_ITEMS
+        # Shotgun naming: every parent failure named, a few noise flips.
+        (30, 3, False),
+        (30, 15, True),
+    ],
+)
+def test_predicted_fixes_need_half_of_the_named_items(named, fixed, supported):
+    assert fixes_needed(named) == max(3, -(-named // 2))
+    evidence = _fix_evidence(named, fixed, broke=1)
+    assert (evidence is not None) is supported
+    if evidence is not None:
+        assert (evidence.named_fixes, evidence.fixed) == (named, fixed)
+
+
+def test_variant_ids_of_one_item_are_no_extra_fixes():
+    judged = [row(f"f{i}", False, True, block="named") for i in range(2)]
+    g = grade([*judged, *passes(5)], target_items=["f0", "F0", " f0 ", "f1"])
+    assert train_fix_evidence(g, _train_bundle(), "rc_base") is None
 
 
 # ---- through the item path ----

@@ -47,6 +47,7 @@ split only, so an id from another split is never judged: its grade is
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 
 from kiln_harness_tuner.estimate import Judged
@@ -75,10 +76,23 @@ PREDICTION_LINE_KEYS = (
 )
 
 
+def fixes_needed(named: int) -> int:
+    """The fixed items that `named` predicted fixes need before they can
+    support an inconclusive val gain: at least `MIN_DIFFERING_ITEMS`, and at
+    least `RESIDUAL_MIN_FIXED_SHARE` of the named items (rounded up). The
+    share is the one the `residual` stop rule asks of a discriminating
+    block: a fix passes at least half of the failures it set out to fix. So
+    a long list of named failures with a few noise flips is no prediction."""
+    share = math.ceil(RESIDUAL_MIN_FIXED_SHARE * named - 1e-9)
+    return max(MIN_DIFFERING_ITEMS, share)
+
+
 def train_fix_evidence(
     grade: PredictionGrade | None, bundle: AnalysisBundle, baseline_rc_id: str
 ) -> TrainFixEvidence | None:
-    """Count predeclared fixes on the first targeted score, which grades the items."""
+    """Count predeclared fixes on the first targeted score, which grades the
+    items. None unless the fixed items reach `fixes_needed` of the named
+    ones, every named risk held and the breaks are within noise."""
     if (
         not grade
         or not grade.complete
@@ -108,8 +122,9 @@ def train_fix_evidence(
         for item in grade.items
         if item.role == "fix" and item.eval_id == primary.eval_id
     ]
+    named_ids = {item.item_id for item in named}
     fixed_ids = {item.item_id for item in named if item.result == "fixed"}
-    if len(fixed_ids) < MIN_DIFFERING_ITEMS:
+    if len(fixed_ids) < fixes_needed(len(named_ids)):
         return None
     return TrainFixEvidence(
         baseline_rc_id=baseline_rc_id,

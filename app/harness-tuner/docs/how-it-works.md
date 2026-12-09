@@ -335,8 +335,10 @@ The goal is higher eval scores.
 - **Promotion.** A demonstrated gain on a selected score can move the baseline
   when the guards pass. A non-thin gain whose interval crosses zero can go to
   the promotion reviewer when the same primary train score improved against
-  the incumbent and at least three predicted fixes landed. This needs complete
-  comparisons and no declining val score. The reviewer may accept the fix or
+  the incumbent and at least three predicted fixes landed. The fixes must
+  also be at least half of the train items the plan named as targets, every
+  named risk must hold, and the other breaks must stay within noise. This
+  needs complete comparisons and no declining val score. The reviewer may accept the fix or
   keep the incumbent. An accepted fix keeps its issue open, and the report
   records the uncertainty. With multiple candidates, the reviewer ranks them.
   When nothing wins, a candidate whose technique says `Keep it.` can win on
@@ -394,7 +396,9 @@ The goal is lower provider cost per request with quality held. It works the
 same way as `speed`, with cost in place of latency.
 
 - **The metric.** The task run's own `usage.cost`. A model that has no price
-  in Kiln reports no cost, and the loop then counts its cost as $0. Before the
+  in Kiln reports no cost. The loop does not count such a request as $0: it
+  drops the pair, and a run config with a call of unknown price (a sub-agent
+  call included) has no cost comparison, so it cannot win on cost. Before the
   run, make sure that every model the planner can try has a price.
 - **Stop rules on train:** `cost_ratio` (clearly costlier than the baseline),
   `not_better` (not clearly cheaper at 30 pairs) and `guard_losses`, as under
