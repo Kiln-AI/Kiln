@@ -27,6 +27,8 @@ RELEASE_API = "https://api.github.com/repos/Kiln-AI/Kiln/releases/tags"
 LINUX_TRAILER = b"\nKiln-Harness-Tuner-Version: "
 MAC_BINARY = "Contents/MacOS/Kiln"
 MAC_VERSION = "Contents/Resources/harness-tuner.version"
+# A release that bundles the tuner says so in its notes (see README.md).
+BUNDLED_TUNER_MARKER = "<!-- kiln-bundled-harness-tuner -->"
 
 
 class LauncherError(Exception):
@@ -159,6 +161,13 @@ def release_asset(target: Target, requested: str) -> Asset:
     expected = f"{RELEASES}/v{requested}/{target.asset}"
     if release.get("tag_name") != f"v{requested}":
         raise LauncherError("GitHub returned a different Kiln release.")
+    # Refuse before the download: an archive without the tuner is hundreds of MB,
+    # and the cache would never hold a match, so every run would fetch it again.
+    if BUNDLED_TUNER_MARKER not in (release.get("body") or ""):
+        raise LauncherError(
+            f"Kiln v{requested} does not include Harness Tuner."
+            " Install a launcher version that matches a Kiln release with the tuner."
+        )
     for asset in release.get("assets", []):
         if asset.get("name") != target.asset:
             continue

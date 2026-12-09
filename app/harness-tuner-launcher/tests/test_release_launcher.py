@@ -138,7 +138,11 @@ def linux_release(tmp_path, monkeypatch):
         "size": len(raw),
         "digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
     }
-    metadata = {"tag_name": "v1.2.1", "assets": [asset]}
+    metadata = {
+        "tag_name": "v1.2.1",
+        "body": f"Notes.\n{launcher.BUNDLED_TUNER_MARKER}\n",
+        "assets": [asset],
+    }
 
     def get(url, timeout):
         if isinstance(url, launcher.urllib.request.Request):
@@ -150,6 +154,19 @@ def linux_release(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.urllib.request, "urlopen", get)
     monkeypatch.setattr(launcher.shutil, "which", lambda _: None)
     return target, version, asset, metadata
+
+
+@pytest.mark.parametrize("body", [None, "", "Notes without the marker."])
+def test_a_release_without_the_tuner_is_refused_before_download(
+    tmp_path, linux_release, monkeypatch, body
+):
+    target, version, _, metadata = linux_release
+    metadata["body"] = body
+    download = Mock(wraps=launcher.download)
+    monkeypatch.setattr(launcher, "download", download)
+    with pytest.raises(launcher.LauncherError, match="does not include Harness Tuner"):
+        launcher.locate(target, version, tmp_path)
+    download.assert_not_called()
 
 
 @pytest.mark.parametrize("cache_state", ["missing", "invalid", "wrong_version"])
