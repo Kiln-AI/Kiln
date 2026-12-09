@@ -40,10 +40,10 @@ def connect_smell_check_api(app: FastAPI, *, model_info: ModelInfoService) -> No
 
         Reports measured facts with the threshold and its source. Missing inputs
         can leave a check silent. Reads configuration, tool definitions, skill text
-        and model release metadata. OpenEnv tools are read from the environment's cached
-        tool list; MCP tools stay unread. Tools that cannot be read are listed under
-        `unread_tools`. The check opens no MCP session, starts no OpenEnv episode, and
-        requires no eval runs or traces.
+        and model release metadata. MCP tools are read by connecting to their server
+        and listing its tools; OpenEnv tools are read from the environment's cached tool
+        list. Tools that cannot be read are listed under `unread_tools`. The check starts
+        no OpenEnv episode and requires no eval runs or traces.
         """
 
         def read() -> ConfigInputs:

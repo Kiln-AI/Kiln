@@ -1,3 +1,4 @@
+import asyncio
 import os
 import stat
 from collections.abc import Iterator
@@ -9,7 +10,7 @@ from pathlib import Path
 from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
 from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.external_tool_server import ExternalToolServer, ToolServerType
-from kiln_ai.datamodel.openenv import OpenEnvServer, OpenEnvTool
+from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.rag import RagConfig
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.skill import SKILL_MD_FILENAME, Skill
@@ -17,11 +18,15 @@ from kiln_ai.datamodel.task import Task, TaskRunConfig
 from kiln_ai.datamodel.tool_id import (
     CODE_TOOL_ID_PREFIX,
     KILN_TASK_TOOL_ID_PREFIX,
+    MCP_LOCAL_TOOL_ID_PREFIX,
+    MCP_REMOTE_TOOL_ID_PREFIX,
     MEMORY_TOOL_ID_PREFIX,
     OPENENV_TOOL_ID_PREFIX,
     RAG_TOOL_ID_PREFIX,
     SKILL_TOOL_ID_PREFIX,
     KilnBuiltInToolId,
+    build_openenv_tool_id,
+    mcp_server_and_tool_name_from_id,
     openenv_and_tool_name_from_id,
 )
 from kiln_ai.openenv.session_manager import OpenEnvError, shared_session_manager
@@ -40,6 +45,10 @@ from app.desktop.studio_server.api_models.smell_check_models import (
     SmellCheckModel,
     SmellCheckResponse,
 )
+from app.desktop.studio_server.services.mcp_tools import (
+    MCP_LISTING_ERRORS,
+    read_mcp_tools,
+)
 from app.desktop.studio_server.services.model_info.service import ModelInfoService
 from app.desktop.studio_server.services.project_files import (
     Directory,
@@ -51,6 +60,12 @@ from app.desktop.studio_server.services.project_files import (
 from app.desktop.studio_server.services.project_records import project_records_by_id
 
 TEXT_ASSET_MAX_BYTES = 256 * 1024
+# The longest the check waits for one MCP server to list its tools.
+MCP_LIST_TOOLS_TIMEOUT_S = 20.0
+_MCP_PREFIXES = {
+    MCP_REMOTE_TOOL_ID_PREFIX: ToolServerType.remote_mcp,
+    MCP_LOCAL_TOOL_ID_PREFIX: ToolServerType.local_mcp,
+}
 
 
 def _prompt_text(task: Task, config: TaskRunConfig) -> str | None:
@@ -125,10 +140,53 @@ class OpenEnvToolRef:
     the environment's cached tool list when the check runs."""
 
     server: OpenEnvServer
-    tool_name: str
 
 
-AttachedTool = ToolText | KilnToolInterface | OpenEnvToolRef | None
+@dataclass(frozen=True)
+class MCPToolRef:
+    """An attached MCP tool whose server record is usable: its text comes from a
+    live listing of the server's tools when the check runs."""
+
+    server: ExternalToolServer
+
+
+ServerToolRef = OpenEnvToolRef | MCPToolRef
+AttachedTool = ToolText | KilnToolInterface | ServerToolRef | None
+
+
+def _mcp_refs(ids: list[str], project_path: Path | None) -> dict[str, MCPToolRef]:
+    """The attached MCP tools whose server is an unarchived MCP server of this
+    project of the type the id names. Another id is left out, so it stays unread
+    and no connection is opened for it."""
+    server_ids: dict[str, tuple[str, ToolServerType]] = {}
+    for tool_id in ids:
+        kind = next(
+            (t for prefix, t in _MCP_PREFIXES.items() if tool_id.startswith(prefix)),
+            None,
+        )
+        if kind is None:
+            continue
+        try:
+            server_id, _ = mcp_server_and_tool_name_from_id(tool_id)
+        except ValueError:
+            continue
+        server_ids[tool_id] = (server_id, kind)
+    # Keyed like a tool id so the shared record reader finds each server by its id.
+    servers = {
+        server.id: server
+        for _, server, _ in project_records_by_id(
+            ExternalToolServer,
+            "mcp::",
+            {f"mcp::{server_id}" for server_id, _ in server_ids.values()},
+            project_path,
+        )
+        if not server.properties.get("is_archived", False)
+    }
+    return {
+        tool_id: MCPToolRef(servers[server_id])
+        for tool_id, (server_id, kind) in server_ids.items()
+        if server_id in servers and servers[server_id].type == kind
+    }
 
 
 def _openenv_refs(
@@ -136,17 +194,15 @@ def _openenv_refs(
 ) -> dict[str, OpenEnvToolRef]:
     """The attached OpenEnv tools whose server is a live record of this project
     with a url. A tool of an unknown, archived or url-less server is left out."""
-    names: dict[str, tuple[str, str]] = {}
+    server_ids: dict[str, str] = {}
     for tool_id in ids:
         if tool_id.startswith(OPENENV_TOOL_ID_PREFIX):
             try:
-                names[tool_id] = openenv_and_tool_name_from_id(tool_id)
+                server_ids[tool_id], _ = openenv_and_tool_name_from_id(tool_id)
             except ValueError:
                 continue
     # Keyed like a tool id so the shared record reader finds each server by its id.
-    server_keys = {
-        f"{OPENENV_TOOL_ID_PREFIX}{server_id}" for server_id, _ in names.values()
-    }
+    server_keys = {f"{OPENENV_TOOL_ID_PREFIX}{sid}" for sid in server_ids.values()}
     servers = {
         server.id: server
         for _, server, _ in project_records_by_id(
@@ -155,8 +211,8 @@ def _openenv_refs(
         if not server.is_archived and server.url
     }
     return {
-        tool_id: OpenEnvToolRef(servers[server_id], tool_name)
-        for tool_id, (server_id, tool_name) in names.items()
+        tool_id: OpenEnvToolRef(servers[server_id])
+        for tool_id, server_id in server_ids.items()
         if server_id in servers
     }
 
@@ -164,8 +220,8 @@ def _openenv_refs(
 def _read_tools(
     ids: list[str], task: Task, project_path: Path | None
 ) -> dict[str, AttachedTool]:
-    # Initialize in attachment order. MCP tools need a live connection and stay
-    # unread; OpenEnv tools are resolved to their server here and read later.
+    # Initialize in attachment order. MCP and OpenEnv tools are resolved to their
+    # server here and read from its tool listing later.
     tools: dict[str, AttachedTool] = dict.fromkeys(ids)
     attached = set(ids)
     for tool_id, code, _ in project_records_by_id(
@@ -187,6 +243,7 @@ def _read_tools(
             if isinstance(name, str) and isinstance(description, str):
                 tools[tool_id] = ToolText(tool_id, name, description)
     tools.update(_openenv_refs(ids, project_path))
+    tools.update(_mcp_refs(ids, project_path))
     builtins = {tool.value for tool in KilnBuiltInToolId}
     for tool_id in ids:
         if tool_id in builtins or tool_id.startswith(MEMORY_TOOL_ID_PREFIX):
@@ -251,36 +308,58 @@ def read_config_inputs(
     )
 
 
-async def _openenv_tool_text(
-    tool_id: str,
-    ref: OpenEnvToolRef,
-    listings: dict[str, list[OpenEnvTool] | None],
-) -> ToolText | None:
-    """The tool's text from its environment's tool list, read once per server.
-    `fresh=False` answers from the per-version cache, and on a miss runs only the
-    environment's list_tools step: no reset and no episode. None when the
-    environment cannot list its tools or does not serve this one."""
-    server_id = str(ref.server.id)
-    if server_id not in listings:
+# A server's listing: each tool's text, by the tool id a run config uses.
+Listing = dict[str, ToolText]
+
+
+def _server_key(ref: ServerToolRef) -> tuple[str, str]:
+    return ("openenv" if isinstance(ref, OpenEnvToolRef) else "mcp", str(ref.server.id))
+
+
+async def _listing(ref: ServerToolRef) -> Listing | None:
+    """One server's tools, or None when it cannot list them.
+
+    An OpenEnv tool comes from `list_tools(fresh=False)`: the per-version cache,
+    and on a miss only the environment's list_tools step, with no reset and no
+    episode. An MCP tool comes from a live connection to its server."""
+    if isinstance(ref, OpenEnvToolRef):
         try:
-            listings[server_id] = await shared_session_manager().list_tools(
-                ref.server, fresh=False
-            )
+            tools = await shared_session_manager().list_tools(ref.server, fresh=False)
         except OpenEnvError:
-            listings[server_id] = None
-    listed = listings[server_id] or []
-    tool = next((t for t in listed if t.name == ref.tool_name), None)
-    return None if tool is None else ToolText(tool_id, tool.name, tool.description)
+            return None
+        return {
+            build_openenv_tool_id(ref.server.id, t.name): ToolText(
+                build_openenv_tool_id(ref.server.id, t.name), t.name, t.description
+            )
+            for t in tools
+        }
+    try:
+        listed = await read_mcp_tools(ref.server, MCP_LIST_TOOLS_TIMEOUT_S)
+    except MCP_LISTING_ERRORS:
+        return None
+    return {t.tool_id: ToolText(t.tool_id, t.name, t.description) for t in listed}
+
+
+async def _server_listings(
+    tools: dict[str, AttachedTool],
+) -> dict[tuple[str, str], Listing | None]:
+    """The listing of each server that an attached tool needs, read at once."""
+    first: dict[tuple[str, str], ServerToolRef] = {}
+    for tool in tools.values():
+        if isinstance(tool, OpenEnvToolRef | MCPToolRef):
+            first.setdefault(_server_key(tool), tool)
+    listings = await asyncio.gather(*(_listing(ref) for ref in first.values()))
+    return dict(zip(first, listings, strict=True))
 
 
 async def check_config(
     inputs: ConfigInputs, model_info: ModelInfoService, today: date
 ) -> SmellCheckResponse:
     definitions, unread_tools = [], []
-    listings: dict[str, list[OpenEnvTool] | None] = {}
+    listings = await _server_listings(inputs.tools)
     for tool_id, tool in inputs.tools.items():
-        if isinstance(tool, OpenEnvToolRef):
-            tool = await _openenv_tool_text(tool_id, tool, listings)
+        if isinstance(tool, OpenEnvToolRef | MCPToolRef):
+            tool = (listings[_server_key(tool)] or {}).get(tool_id)
         if tool is None:
             unread_tools.append(tool_id)
             continue

@@ -3101,18 +3101,22 @@ train rows cannot be read gives none.
 | `unused_tool` | `unnecessary-tools` | an attached tool whose definition could be read is called in no stored train run, and those runs cover `UNUSED_MIN_RUNS` (30) train items or more; one detection that names the tools |
 | `unused_skill` | `skill-never-opened` | an attached skill is opened in no stored train run, with the same count of train items; one detection that names the skills |
 
-**World tools.** Kiln's definition route resolves an OpenEnv tool
+**Server tools and editable tools.** Kiln's definition route connects to an
+MCP server once for each tool, and resolves an OpenEnv tool
 (`kiln_tool::openenv::…`) only while an episode runs. So `run_detectors`
-reads such a tool from Kiln's listing of its server's tools
-(`GET …/openenv_servers/{id}/tools`), which needs no episode. It reads one
-listing for each server. The definition of a world tool has `editable`
-False, because the world serves its text; every other definition has
-`editable` True. When the listing fails (for example a 502 while the world
-server is down), or does not hold the tool, the tool stays in
-`unread_tools`. For a tool that is not editable, the fact of
-`long_tool_description` says to detach the tool or to wrap it in a code
-tool with a shorter description, and the fact of `unused_tool` says that
-the fix is to detach it.
+reads an MCP tool (`mcp::remote::…`, `mcp::local::…`) from Kiln's listing
+of its server's tools (`GET …/tool_servers/{id}/tools`), and an OpenEnv
+tool from `GET …/openenv_servers/{id}/tools`, which needs no episode. It
+reads one listing for each server, and matches each tool on its id. When
+the listing fails (for example a 502 while the server is down), or does
+not hold the tool, the tool stays in `unread_tools`. Each definition has a
+`source` and `editable` (`smells.config.tool_source`): only a code, RAG or
+Kiln task tool is editable. For a tool that is not editable (an MCP tool,
+an OpenEnv tool, a built-in Kiln tool, a memory tool), the fact of
+`long_tool_description` names the source and says to detach the tool or to
+wrap it in a code tool with a shorter description, and the fact of
+`unused_tool` counts those tools by source and says that the fix is to
+detach them.
 
 The last five are the trace detectors. `run_near_limit` reports the runs
 that came close to a limit, not the runs that a limit stopped: Kiln ends

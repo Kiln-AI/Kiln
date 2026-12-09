@@ -16,8 +16,6 @@ from kiln_ai.datamodel.external_tool_server import (
 )
 from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.tool_id import (
-    MCP_LOCAL_TOOL_ID_PREFIX,
-    MCP_REMOTE_TOOL_ID_PREFIX,
     KilnBuiltInToolId,
     ToolId,
     build_code_tool_id,
@@ -54,9 +52,19 @@ from kiln_server.utils.agent_checks import (
 from mcp.types import Tool as MCPTool
 from pydantic import BaseModel, Field
 
+from app.desktop.studio_server.services.mcp_tools import (
+    MCP_LISTING_ERRORS,
+    MCPToolResponse,
+    list_mcp_tools,
+    read_mcp_tools,
+)
+
 logger = logging.getLogger(__name__)
 
 OPENENV_LIST_TOOLS_TIMEOUT_S = 5.0
+# The longest one MCP tool listing may take in the tool-listing route. One MCP
+# request may wait 30 s (the session's read timeout) after the connection opens.
+MCP_LIST_TOOLS_TIMEOUT_S = 40.0
 
 
 class KilnToolServerDescription(BaseModel):
@@ -263,28 +271,15 @@ async def available_mcp_tools(
     """
     Get the available tools from an MCP server (remote or local)
     """
-    # Determine the prefix based on server type
-    match server.type:
-        case ToolServerType.remote_mcp:
-            prefix = MCP_REMOTE_TOOL_ID_PREFIX
-        case ToolServerType.local_mcp:
-            prefix = MCP_LOCAL_TOOL_ID_PREFIX
-        case ToolServerType.kiln_task:
-            raise ValueError("Kiln task tools are not available from an MCP server")
-        case _:
-            raise_exhaustive_enum_error(server.type)
-
-    async with MCPSessionManager.shared().mcp_client(server) as session:
-        tools_result = await session.list_tools()
-        return [
-            ToolApiDescription(
-                id=f"{prefix}{server.id}::{tool.name}",
-                name=tool.name,
-                description=tool.description,
-                function_name=tool.name,
-            )
-            for tool in tools_result.tools
-        ]
+    return [
+        ToolApiDescription(
+            id=tool.tool_id,
+            name=tool.name,
+            description=tool.description,
+            function_name=tool.name,
+        )
+        for tool in await list_mcp_tools(server)
+    ]
 
 
 async def available_openenv_tool_sets(
@@ -743,6 +738,40 @@ def connect_tool_servers_api(app: FastAPI):
             available_tools=available_tools,
             missing_secrets=[],
         )
+
+    @app.get(
+        "/api/projects/{project_id}/tool_servers/{tool_server_id}/tools",
+        summary="List MCP Server Tools",
+        description="The tools the MCP server serves, read live by connecting to it.",
+        tags=["Tools & MCP"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
+    )
+    async def list_tool_server_tools(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        tool_server_id: Annotated[
+            str, Path(description="The unique identifier of the MCP tool server.")
+        ],
+    ) -> list[MCPToolResponse]:
+        tool_server = tool_server_from_id(project_id, tool_server_id)
+        if tool_server.properties.get("is_archived", False):
+            raise not_found_error(
+                "Tool server", tool_server_id, "project's tool servers"
+            )
+        if tool_server.type == ToolServerType.kiln_task:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Tool server '{tool_server.name}' is a Kiln task tool, not an MCP server.",
+            )
+        try:
+            return await read_mcp_tools(tool_server, MCP_LIST_TOOLS_TIMEOUT_S)
+        except MCP_LISTING_ERRORS as e:
+            reason = str(e) or type(e).__name__
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not list the tools of MCP server '{tool_server.name}': {reason}",
+            ) from e
 
     @app.get(
         "/api/projects/{project_id}/tool_servers/{tool_server_id}/config",

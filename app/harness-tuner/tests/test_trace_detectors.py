@@ -454,28 +454,41 @@ def test_unused_tool_reports_at_the_reference_count_of_items():
     )
 
 
-def test_an_unused_world_tool_names_detach_as_the_fix():
-    world = [{**tool(name), "editable": False} for name in ("refund", "dispute")]
+def fixed_tool(name: str, source: str) -> dict:
+    return {**tool(name), "source": source, "editable": False}
+
+
+def test_an_unused_tool_kiln_cannot_edit_names_its_source_and_detach():
     runs = plain_runs(UNUSED_MIN_RUNS, ("lookup", {}, "row"))
-    (one,) = detect("unused_tool", given(runs, [*TOOLS, world[0]]))
+    (one,) = detect("unused_tool", given(runs, [*TOOLS, fixed_tool("refund", "mcp")]))
     assert one.fact.endswith(
-        " 1 of them is an OpenEnv world tool, which Kiln cannot edit:"
-        " the fix is to detach it."
+        " Kiln cannot edit 1 of them (MCP server: 1): the fix is to detach it."
     )
-    (two,) = detect("unused_tool", given(runs, [*TOOLS, *world]))
-    assert "2 of them are OpenEnv world tools" in two.fact
-    assert two.fact.endswith("the fix is to detach them.")
-    assert not set(re.findall(r"[a-z]+", two.fact.lower())) & JUDGEMENT_WORDS
+    mixed = [
+        fixed_tool("refund", "openenv"),
+        fixed_tool("dispute", "openenv"),
+        fixed_tool("search", "mcp"),
+        fixed_tool("add_numbers", "built_in"),
+    ]
+    (many,) = detect("unused_tool", given(runs, [*TOOLS, *mixed]))
+    assert many.fact.endswith(
+        " Kiln cannot edit 4 of them (OpenEnv world: 2, MCP server: 1,"
+        " built-in Kiln tool: 1): the fix is to detach them."
+    )
+    assert not set(re.findall(r"[a-z]+", many.fact.lower())) & JUDGEMENT_WORDS
     (none,) = detect("unused_tool", given(runs, TOOLS))
-    assert "OpenEnv" not in none.fact
+    assert "Kiln cannot edit" not in none.fact
 
 
-def test_an_unused_world_tool_fact_fits_its_limit_with_long_names():
-    # Many long names and large counts: the note takes its room from the names.
-    many = [{**tool(f"{'w' * 80}_{n}"), "editable": False} for n in range(1_200)]
+def test_an_unused_tool_fact_fits_its_limit_with_long_names_and_every_source():
+    # Many long names, large counts and every source: the names get the room
+    # that is left.
+    sources = ["mcp", "openenv", "built_in", "other"]
+    many = [fixed_tool(f"{'w' * 80}_{n}", sources[n % 4]) for n in range(1_200)]
     runs = plain_runs(UNUSED_MIN_RUNS * 400, ("lookup", {}, "row"))
     (found,) = detect("unused_tool", given(runs, [tool("lookup"), *many]))
     assert found.fact.endswith("the fix is to detach them.")
+    assert len(found.fact) <= 300
 
 
 def test_unused_tool_counts_train_items_not_stored_runs():

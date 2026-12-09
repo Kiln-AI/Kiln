@@ -435,11 +435,12 @@ async def test_run_detectors_counts_the_attached_tools_whose_definition_is_unrea
 
 
 WORLD = "kiln_tool::openenv::424242000001"
+MCP = "mcp::remote::424242000003"
 
 
-def world_row(name: str, chars: int = 20) -> dict:
+def listed_row(prefix: str, name: str, chars: int = 20) -> dict:
     return {
-        "tool_id": f"{WORLD}::{name}",
+        "tool_id": f"{prefix}::{name}",
         "name": name,
         "description": "d" * chars,
         "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}},
@@ -454,14 +455,22 @@ async def _collected(ctx) -> DetectorInputs:
 
 
 def listing_calls(ctx) -> list[str]:
-    return [c[1] for c in ctx.kiln.calls if "/openenv_servers/" in c[1]]
+    return [c[1] for c in ctx.kiln.calls if c[1].endswith("/tools")]
 
 
-async def test_run_detectors_reads_a_world_tool_from_its_server_listing():
+@pytest.mark.parametrize(
+    ("prefix", "source", "lead"),
+    [
+        (WORLD, "openenv", "An OpenEnv world serves this tool"),
+        (MCP, "mcp", "An MCP server serves this tool"),
+    ],
+)
+async def test_run_detectors_reads_a_server_tool_from_its_listing(prefix, source, lead):
     ctx = make_ctx()
-    ctx.kiln.run_configs = [baseline_row("short", (f"{WORLD}::search_charges",))]
-    ctx.kiln.openenv_tools["424242000001"] = [
-        world_row("search_charges", LONG_TOOL_DESCRIPTION_CHARS + 1)
+    ctx.kiln.run_configs = [baseline_row("short", (f"{prefix}::search_charges",))]
+    listing = ctx.kiln.openenv_tools if source == "openenv" else ctx.kiln.mcp_tools
+    listing[prefix.rsplit("::", 1)[1]] = [
+        listed_row(prefix, "search_charges", LONG_TOOL_DESCRIPTION_CHARS + 1)
     ]
     (found,) = await run_detectors(ctx, "rc_base")
     assert (found.detector, found.smell) == (
@@ -469,46 +478,76 @@ async def test_run_detectors_reads_a_world_tool_from_its_server_listing():
         "very-long-tool-description",
     )
     assert "`search_charges`" in found.fact
+    assert f"{lead}, so Kiln cannot edit its description" in found.fact
     assert "detach it, or wrap it in a code tool" in found.fact
     (event,) = events(ctx, "smell_detections")
     assert event["unread_tools"] == []
-    # The definition route needs a running episode for a world tool.
+    # The definition route connects to an MCP server once for each tool, and
+    # needs a running episode for a world tool.
     assert not [c for c in ctx.kiln.calls if c[1].endswith("/definition")]
     collected = await _collected(ctx)
     (definition,) = collected.tool_definitions
     assert definition == {
-        "tool_id": f"{WORLD}::search_charges",
+        "tool_id": f"{prefix}::search_charges",
         "name": "search_charges",
         "description": "d" * (LONG_TOOL_DESCRIPTION_CHARS + 1),
-        "parameters": world_row("x")["input_schema"],
+        "parameters": listed_row(prefix, "x")["input_schema"],
+        "source": source,
         "editable": False,
     }
     assert collected.unread_tools == ()
 
 
-async def test_two_world_tools_of_one_server_share_one_listing_call():
+async def test_two_tools_of_one_server_share_one_listing_call():
     ctx = make_ctx()
     ctx.kiln.run_configs = [
         baseline_row(
-            "short", (f"{WORLD}::search_charges", f"{WORLD}::refund", "mcp::a")
+            "short",
+            (
+                f"{WORLD}::search_charges",
+                f"{MCP}::lookup",
+                f"{WORLD}::refund",
+                f"{MCP}::fetch",
+                "kiln_tool::code::c1",
+                "kiln_tool::add_numbers",
+            ),
         )
     ]
     ctx.kiln.openenv_tools["424242000001"] = [
-        world_row("search_charges"),
-        world_row("refund"),
+        listed_row(WORLD, "search_charges"),
+        listed_row(WORLD, "refund"),
     ]
-    ctx.kiln.tool_definitions["mcp::a"] = {"function_name": "a", "description": "x"}
+    ctx.kiln.mcp_tools["424242000003"] = [
+        listed_row(MCP, "lookup"),
+        listed_row(MCP, "fetch"),
+    ]
+    ctx.kiln.tool_definitions["kiln_tool::code::c1"] = {
+        "function_name": "c1",
+        "description": "x",
+    }
+    ctx.kiln.tool_definitions["kiln_tool::add_numbers"] = {
+        "function_name": "add_numbers",
+        "description": "x",
+    }
     collected = await _collected(ctx)
-    assert [(d["name"], d["editable"]) for d in collected.tool_definitions] == [
-        ("search_charges", False),
-        ("refund", False),
-        ("a", True),
+    assert [
+        (d["name"], d["source"], d["editable"]) for d in collected.tool_definitions
+    ] == [
+        ("search_charges", "openenv", False),
+        ("lookup", "mcp", False),
+        ("refund", "openenv", False),
+        ("fetch", "mcp", False),
+        ("c1", "code", True),
+        ("add_numbers", "built_in", False),
     ]
     assert collected.unread_tools == ()
-    assert listing_calls(ctx) == ["/api/projects/p1/openenv_servers/424242000001/tools"]
+    assert listing_calls(ctx) == [
+        "/api/projects/p1/openenv_servers/424242000001/tools",
+        "/api/projects/p1/tool_servers/424242000003/tools",
+    ]
 
 
-async def test_a_world_tool_stays_unread_when_its_server_cannot_list_it():
+async def test_a_server_tool_stays_unread_when_its_server_cannot_list_it():
     ctx = make_ctx()
     ctx.kiln.run_configs = [
         baseline_row(
@@ -516,43 +555,88 @@ async def test_a_world_tool_stays_unread_when_its_server_cannot_list_it():
             (
                 f"{WORLD}::search_charges",
                 f"{WORLD}::refund",
+                f"{MCP}::lookup",
+                f"{MCP}::fetch",
                 "kiln_tool::openenv::424242000002::not_served",
             ),
         )
     ]
-    # The world server is down: Kiln answers 502.
+    # The world server and the MCP server are down: Kiln answers 502.
     ctx.kiln.openenv_tools["424242000001"] = "http502"
-    ctx.kiln.openenv_tools["424242000002"] = [world_row("other")]
+    ctx.kiln.mcp_tools["424242000003"] = "http502"
+    ctx.kiln.openenv_tools["424242000002"] = [listed_row(WORLD, "other")]
     await run_detectors(ctx, "rc_base")
     (event,) = events(ctx, "smell_detections")
     assert event["unread_tools"] == [
         f"{WORLD}::search_charges",
         f"{WORLD}::refund",
+        f"{MCP}::lookup",
+        f"{MCP}::fetch",
         "kiln_tool::openenv::424242000002::not_served",
     ]
     # A failed listing is not asked again for the next tool of its server.
-    assert len(listing_calls(ctx)) == 2
+    assert len(listing_calls(ctx)) == 3
 
 
-def test_a_long_world_tool_description_names_detach_or_wrap():
-    world = {**tool("search_charges", LONG_TOOL_DESCRIPTION_CHARS + 1)}
-    world["editable"] = False
+@pytest.mark.parametrize(
+    ("tool_id", "lead"),
+    [
+        (f"{MCP}::search_charges", "An MCP server serves this tool"),
+        (f"{WORLD}::search_charges", "An OpenEnv world serves this tool"),
+        ("kiln_tool::add_numbers", "This is a built-in Kiln tool"),
+        ("kiln_tool::memory::recall", "This is a built-in Kiln tool"),
+    ],
+)
+def test_a_long_description_of_a_tool_kiln_cannot_edit_names_detach_or_wrap(
+    tool_id, lead
+):
+    from kiln_harness_tuner.smells.config import tool_source
+
+    source = tool_source(tool_id)
+    assert source in ("mcp", "openenv", "built_in")
+    fixed = {
+        "tool_id": tool_id,
+        "name": "search_charges",
+        "description": "d" * (LONG_TOOL_DESCRIPTION_CHARS + 1),
+        "source": source,
+        "editable": False,
+    }
     editable = {**tool("lookup", LONG_TOOL_DESCRIPTION_CHARS + 1), "editable": True}
-    found = BY_ID["long_tool_description"].run(inputs(tools=[world, editable]))
-    assert [d.fact.endswith("with a shorter description.") for d in found] == [
-        True,
-        False,
-    ]
-    assert "detach it, or wrap it in a code tool" in found[0].fact
+    found = BY_ID["long_tool_description"].run(inputs(tools=[fixed, editable]))
+    assert found[0].fact.endswith(
+        f" {lead}, so Kiln cannot edit its description: detach it, or wrap it"
+        " in a code tool with a shorter description."
+    )
+    assert "Kiln cannot edit" not in found[1].fact
     words = set(re.findall(r"[a-z]+", found[0].fact.lower()))
     assert not words & (JUDGEMENT_WORDS | {"shorten"})
-    # The longest name and size still fit the fact's length limit.
+    # The longest name, size and lead still fit the fact's length limit.
     longest = {
         **tool("n" * 200, 10_000_000),
+        "tool_id": "kiln_unmanaged::x",
         "editable": False,
     }
     (row,) = BY_ID["long_tool_description"].run(inputs(tools=[longest]))
     assert "detach it" in row.fact
+
+
+def test_only_code_rag_and_kiln_task_tools_are_editable():
+    from kiln_harness_tuner.smells.config import EDITABLE_SOURCES, tool_source
+
+    sources = {
+        "kiln_tool::code::c1": "code",
+        "kiln_tool::rag::r1": "rag",
+        "kiln_task::k1": "kiln_task",
+        "mcp::remote::s::t": "mcp",
+        "mcp::local::s::t": "mcp",
+        "kiln_tool::openenv::w::t": "openenv",
+        "kiln_tool::add_numbers": "built_in",
+        "kiln_tool::call_kiln_api": "built_in",
+        "kiln_tool::memory::recall": "built_in",
+        "kiln_unmanaged::x": "other",
+    }
+    assert {t: tool_source(t) for t in sources} == sources
+    assert EDITABLE_SOURCES == {"code", "rag", "kiln_task"}
 
 
 async def test_run_detectors_skips_when_the_run_config_cannot_be_read():

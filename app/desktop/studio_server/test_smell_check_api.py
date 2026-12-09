@@ -28,10 +28,13 @@ from kiln_ai.openenv.session_manager import (
     OpenEnvSessionManager,
     _ServerInfo,
 )
+from kiln_ai.tools.mcp_session_manager import KilnMCPError
 from kiln_server.custom_errors import connect_custom_errors
 
+from app.desktop.studio_server.services.mcp_tools import MCPToolResponse
 from app.desktop.studio_server.services.model_info.catalog_schema import CatalogModel
 from app.desktop.studio_server.services.model_info.service import ModelInfoService
+from app.desktop.studio_server.services.smell_check import MCP_LIST_TOOLS_TIMEOUT_S
 from app.desktop.studio_server.smell_check_api import connect_smell_check_api
 
 
@@ -240,7 +243,7 @@ def test_missing_project_task_or_run_config_returns_404(client, project_task, pa
     assert client.get(path).status_code == 404
 
 
-def test_inspection_never_opens_remote_or_local_sessions_even_for_mismatched_ids(
+def test_inspection_opens_no_session_for_mismatched_or_unusable_ids(
     client,
     project_task,
     agent_run_config_properties,
@@ -280,14 +283,25 @@ def test_inspection_never_opens_remote_or_local_sessions_even_for_mismatched_ids
             properties=properties,
             parent=project,
         ).save_to_file()
+    ExternalToolServer(
+        id="archived",
+        name="archived",
+        type=ToolServerType.remote_mcp,
+        properties=RemoteServerProperties(
+            server_url="https://example.invalid/mcp", is_archived=True
+        ),
+        parent=project,
+    ).save_to_file()
+    # An id whose prefix names the other MCP type, a Kiln task server or an
+    # archived server, and an unknown OpenEnv server, are not connected to.
     unread = [
-        "mcp::local::local::tool",
-        "mcp::remote::remote::tool",
         "mcp::remote::local::tool",
         "mcp::local::remote::tool",
         "kiln_task::local",
         "kiln_task::remote",
         "mcp::local::task::tool",
+        "mcp::remote::archived::tool",
+        "mcp::remote::missing::tool",
         "kiln_tool::openenv::environment::tool",
     ]
     props = agent_run_config_properties(
@@ -512,39 +526,85 @@ def test_openenv_tools_stay_unread_when_their_server_cannot_list_them(
     manager.start_episode.assert_not_called()
 
 
-def test_mcp_tools_stay_unread_beside_openenv_tools(
-    client, project_task, agent_run_config_properties, monkeypatch
-):
-    project, task = project_task
+def save_mcp_server(project, server_id: str = "remote") -> None:
     ExternalToolServer(
-        id="remote",
-        name="remote",
+        id=server_id,
+        name=server_id,
         type=ToolServerType.remote_mcp,
         properties=RemoteServerProperties(
             server_url="https://example.invalid/mcp", is_archived=False
         ),
         parent=project,
     ).save_to_file()
-    mcp_tool = "mcp::remote::remote::lookup"
-    save_world_run_config(
-        project,
-        task,
-        agent_run_config_properties,
-        [mcp_tool, "kiln_tool::openenv::world::refund"],
-    )
-    manager = Mock(spec=OpenEnvSessionManager)
-    manager.list_tools = AsyncMock(
-        return_value=[OpenEnvTool(name="refund", description="Refund a charge.")]
+
+
+def test_mcp_tools_are_read_through_one_live_listing_per_server(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    save_mcp_server(project)
+    tools = [
+        "mcp::remote::remote::search",
+        "mcp::remote::remote::fetch",
+        "mcp::remote::remote::not_served",
+    ]
+    props = agent_run_config_properties(ToolsRunConfig(tools=tools))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    listing = AsyncMock(
+        return_value=[
+            MCPToolResponse(
+                tool_id="mcp::remote::remote::search",
+                name="search",
+                description="d" * 4097,
+            ),
+            MCPToolResponse(
+                tool_id="mcp::remote::remote::fetch", name="fetch", description="Get."
+            ),
+        ]
     )
     monkeypatch.setattr(
-        "app.desktop.studio_server.services.smell_check.shared_session_manager",
-        lambda: manager,
-    )
-    unexpected = Mock(side_effect=AssertionError("MCP tools must stay unread"))
-    monkeypatch.setattr(
-        "kiln_ai.tools.mcp_session_manager.MCPSessionManager.shared", unexpected
+        "app.desktop.studio_server.services.smell_check.read_mcp_tools", listing
     )
     response = client.get(URL)
     assert response.status_code == 200, response.text
-    assert response.json()["unread_tools"] == [mcp_tool]
-    unexpected.assert_not_called()
+    result = response.json()
+    (detection,) = [
+        d for d in result["detections"] if d["detector"] == "long_tool_description"
+    ]
+    assert "`search`" in detection["fact"]
+    assert result["unread_tools"] == ["mcp::remote::remote::not_served"]
+    listing.assert_awaited_once()
+    server, timeout_s = listing.await_args.args
+    assert server.id == "remote"
+    assert timeout_s == MCP_LIST_TOOLS_TIMEOUT_S
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KilnMCPError("connection refused"),
+        ValueError("Tool server 'remote' is missing secrets: token"),
+        TimeoutError(),
+    ],
+    ids=["mcp_error", "missing_secrets", "timeout"],
+)
+def test_an_mcp_tool_stays_unread_when_its_server_cannot_list_it(
+    client, project_task, agent_run_config_properties, monkeypatch, error
+):
+    project, task = project_task
+    save_mcp_server(project)
+    tool_id = "mcp::remote::remote::search"
+    props = agent_run_config_properties(ToolsRunConfig(tools=[tool_id]))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    listing = AsyncMock(side_effect=error)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.read_mcp_tools", listing
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [tool_id]
+    listing.assert_awaited_once()
