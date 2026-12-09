@@ -2255,7 +2255,9 @@ class Detection(BaseModel):
     """One fact that a smell detector in code found about the baseline
     (`kiln_harness_tuner.smells`). It states the fact and its numbers, never
     a verdict: `smell` names a smell document of the knowledge skill, and
-    that document gives the remedies. No val: a detector reads the harness
+    that document gives the remedies. A tool that Kiln cannot edit (one an
+    OpenEnv world serves) is the exception: its fact names the fixes that
+    remain, because the document's usual remedy does not apply. No val: a detector reads the harness
     and stored train rows only, so a detection can go to an agent."""
 
     smell: str  # the id of a smell document

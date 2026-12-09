@@ -18,9 +18,14 @@ from collections.abc import Collection, Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
+from kiln_ai.datamodel.tool_id import (
+    OPENENV_TOOL_ID_PREFIX,
+    openenv_and_tool_name_from_id,
+)
 from kiln_mcp_server.skill_checks.knowledge_schema import SmellMeta
 
 from kiln_harness_tuner.gateway.trace_files import parse_trace, trace_stats
+from kiln_harness_tuner.job_drives import OPENENV_LIST_TIMEOUT_SECS
 from kiln_harness_tuner.kiln import KilnError
 from kiln_harness_tuner.knowledge.runtime import installed_knowledge
 from kiln_harness_tuner.memory_schema import (
@@ -791,7 +796,11 @@ async def _collect(
     ctx: Ctx, rc_id: str, *, traces: bool
 ) -> tuple[DetectorInputs, list[str]]:
     """The inputs of every detector, and the attached tools whose definition
-    could not be read. Raises when the run config cannot be read."""
+    could not be read. Raises when the run config cannot be read.
+
+    An OpenEnv tool is read from its server's tool listing, one listing for
+    each server: Kiln's definition route resolves such a tool only while an
+    episode runs."""
     from kiln_harness_tuner.probes import task_run_configs
 
     listing = await task_run_configs(ctx)
@@ -804,16 +813,22 @@ async def _collect(
     base = f"/api/projects/{ctx.target.project_id}/tasks/{ctx.target.task_id}"
     definitions: list[dict[str, Any]] = []
     unread: list[str] = []
+    listings: dict[str, list[Any] | None] = {}
     for tool_id in texts.tool_ids:
         if tool_id.startswith(SKILL_TOOL_PREFIX):
             # A skill is read through `texts.skills`; Kiln's definition
             # route does not resolve skill ids.
             continue
-        try:
-            response = await ctx.kiln.call("GET", f"{base}/tools/{tool_id}/definition")
-        except KilnError:
-            response = None
-        definition = _definition(tool_id, response)
+        if tool_id.startswith(OPENENV_TOOL_ID_PREFIX):
+            definition = await _openenv_definition(ctx, tool_id, listings)
+        else:
+            try:
+                response = await ctx.kiln.call(
+                    "GET", f"{base}/tools/{tool_id}/definition"
+                )
+            except KilnError:
+                response = None
+            definition = _definition(tool_id, response)
         if definition is None:
             unread.append(tool_id)
         else:
@@ -863,9 +878,9 @@ def _iso_date(value: str | None) -> date | None:
 
 
 def _definition(tool_id: str, row: Any) -> dict[str, Any] | None:
-    """One tool definition as `tool_id`, `name`, `description` and
-    `parameters`. The route answers with `function_name` at the top level;
-    the OpenAI form (`{"function": {...}}`) is read too."""
+    """One tool definition as `tool_id`, `name`, `description`,
+    `parameters` and `editable`. The route answers with `function_name` at
+    the top level; the OpenAI form (`{"function": {...}}`) is read too."""
     if not isinstance(row, dict):
         return None
     function = row.get("function") if isinstance(row.get("function"), dict) else row
@@ -874,6 +889,49 @@ def _definition(tool_id: str, row: Any) -> dict[str, Any] | None:
         "name": function.get("function_name") or function.get("name") or tool_id,
         "description": function.get("description"),
         "parameters": function.get("parameters"),
+        "editable": True,
+    }
+
+
+async def _openenv_definition(
+    ctx: Ctx, tool_id: str, listings: dict[str, list[Any] | None]
+) -> dict[str, Any] | None:
+    """The definition of the OpenEnv tool `tool_id`, from Kiln's listing of
+    its server's tools. The listing needs no episode. `listings` keeps one
+    listing for each server id, None when Kiln could not list the tools (for
+    example a 502 while the world server is down). None when the tool cannot
+    be read. The world serves the tool, so it is not `editable`."""
+    try:
+        server_id, _name = openenv_and_tool_name_from_id(tool_id)
+    except ValueError:
+        return None
+    if server_id not in listings:
+        path = (
+            f"/api/projects/{ctx.target.project_id}/openenv_servers/{server_id}/tools"
+        )
+        try:
+            body = await ctx.kiln.call(
+                "GET", path, timeout_secs=OPENENV_LIST_TIMEOUT_SECS, retries=False
+            )
+        except KilnError:
+            body = None
+        listings[server_id] = body if isinstance(body, list) else None
+    row = next(
+        (
+            r
+            for r in listings[server_id] or []
+            if isinstance(r, dict) and r.get("tool_id") == tool_id
+        ),
+        None,
+    )
+    if row is None:
+        return None
+    return {
+        "tool_id": tool_id,
+        "name": row.get("name") or tool_id,
+        "description": row.get("description"),
+        "parameters": row.get("input_schema"),
+        "editable": False,
     }
 
 

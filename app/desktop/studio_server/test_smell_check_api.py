@@ -15,6 +15,7 @@ from kiln_ai.datamodel.external_tool_server import (
     RemoteServerProperties,
     ToolServerType,
 )
+from kiln_ai.datamodel.openenv import OpenEnvServer, OpenEnvTool
 from kiln_ai.datamodel.prompt import BasePrompt
 from kiln_ai.datamodel.run_config import (
     McpRunConfigProperties,
@@ -22,6 +23,11 @@ from kiln_ai.datamodel.run_config import (
     ToolsRunConfig,
 )
 from kiln_ai.datamodel.task import TaskRunConfig
+from kiln_ai.openenv.session_manager import (
+    OpenEnvError,
+    OpenEnvSessionManager,
+    _ServerInfo,
+)
 from kiln_server.custom_errors import connect_custom_errors
 
 from app.desktop.studio_server.services.model_info.catalog_schema import CatalogModel
@@ -413,3 +419,132 @@ def test_finetune_lookup_is_scoped_and_missing_ids_are_404(
             == 404
         )
     lookup.assert_not_called()
+
+
+WORLD_URL = "http://127.0.0.1:9"
+
+
+def save_world_run_config(project, task, agent_run_config_properties, tools, **server):
+    OpenEnvServer(
+        id="world",
+        name="World",
+        parent=project,
+        **{"url": WORLD_URL, **server},
+    ).save_to_file()
+    props = agent_run_config_properties(ToolsRunConfig(tools=tools))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+
+
+def no_live_call(*_args, **_kwargs):
+    raise AssertionError("A cached tool list must answer without a connection")
+
+
+def test_openenv_tools_are_read_from_the_cached_tool_list(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    save_world_run_config(
+        project,
+        task,
+        agent_run_config_properties,
+        [
+            "kiln_tool::openenv::world::search_charges",
+            "kiln_tool::openenv::world::refund",
+            "kiln_tool::openenv::world::not_served",
+        ],
+    )
+    manager = OpenEnvSessionManager()
+    manager._servers["world"] = _ServerInfo(
+        base_url=WORLD_URL,
+        openenv_version="1",
+        tools=[
+            OpenEnvTool(name="search_charges", description="d" * 4097),
+            OpenEnvTool(name="refund", description="Refund a charge."),
+        ],
+    )
+    for method in ("_connect_remote", "_connect", "_open", "start_episode"):
+        monkeypatch.setattr(manager, method, no_live_call)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    result = client.get(URL).json()
+    (detection,) = [
+        d for d in result["detections"] if d["detector"] == "long_tool_description"
+    ]
+    assert "`search_charges`" in detection["fact"]
+    assert result["unread_tools"] == ["kiln_tool::openenv::world::not_served"]
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        {},
+        {"is_archived": True},
+        {"url": None},
+    ],
+    ids=["listing_fails", "archived", "no_url"],
+)
+def test_openenv_tools_stay_unread_when_their_server_cannot_list_them(
+    client, project_task, agent_run_config_properties, monkeypatch, server
+):
+    project, task = project_task
+    tool_id = "kiln_tool::openenv::world::search_charges"
+    save_world_run_config(
+        project, task, agent_run_config_properties, [tool_id], **server
+    )
+    manager = Mock(spec=OpenEnvSessionManager)
+    manager.list_tools = AsyncMock(side_effect=OpenEnvError("world is down"))
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [tool_id]
+    if server:
+        manager.list_tools.assert_not_awaited()
+    else:
+        manager.list_tools.assert_awaited_once()
+        assert manager.list_tools.await_args.kwargs == {"fresh": False}
+    manager.start_episode.assert_not_called()
+
+
+def test_mcp_tools_stay_unread_beside_openenv_tools(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    ExternalToolServer(
+        id="remote",
+        name="remote",
+        type=ToolServerType.remote_mcp,
+        properties=RemoteServerProperties(
+            server_url="https://example.invalid/mcp", is_archived=False
+        ),
+        parent=project,
+    ).save_to_file()
+    mcp_tool = "mcp::remote::remote::lookup"
+    save_world_run_config(
+        project,
+        task,
+        agent_run_config_properties,
+        [mcp_tool, "kiln_tool::openenv::world::refund"],
+    )
+    manager = Mock(spec=OpenEnvSessionManager)
+    manager.list_tools = AsyncMock(
+        return_value=[OpenEnvTool(name="refund", description="Refund a charge.")]
+    )
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    unexpected = Mock(side_effect=AssertionError("MCP tools must stay unread"))
+    monkeypatch.setattr(
+        "kiln_ai.tools.mcp_session_manager.MCPSessionManager.shared", unexpected
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [mcp_tool]
+    unexpected.assert_not_called()

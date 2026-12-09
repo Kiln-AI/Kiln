@@ -3175,8 +3175,10 @@ export interface paths {
          *
          *     Reports measured facts with the threshold and its source. Missing inputs
          *     can leave a check silent. Reads configuration, tool definitions, skill text
-         *     and model release metadata. Tools that require live discovery are listed under
-         *     `unread_tools`. The check opens no tool sessions and requires no eval runs or traces.
+         *     and model release metadata. OpenEnv tools are read from the environment's cached
+         *     tool list; MCP tools stay unread. Tools that cannot be read are listed under
+         *     `unread_tools`. The check opens no MCP session, starts no OpenEnv episode, and
+         *     requires no eval runs or traces.
          */
         get: operations["get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get"];
         put?: never;

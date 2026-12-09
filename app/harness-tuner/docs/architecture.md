@@ -3101,6 +3101,19 @@ train rows cannot be read gives none.
 | `unused_tool` | `unnecessary-tools` | an attached tool whose definition could be read is called in no stored train run, and those runs cover `UNUSED_MIN_RUNS` (30) train items or more; one detection that names the tools |
 | `unused_skill` | `skill-never-opened` | an attached skill is opened in no stored train run, with the same count of train items; one detection that names the skills |
 
+**World tools.** Kiln's definition route resolves an OpenEnv tool
+(`kiln_tool::openenv::…`) only while an episode runs. So `run_detectors`
+reads such a tool from Kiln's listing of its server's tools
+(`GET …/openenv_servers/{id}/tools`), which needs no episode. It reads one
+listing for each server. The definition of a world tool has `editable`
+False, because the world serves its text; every other definition has
+`editable` True. When the listing fails (for example a 502 while the world
+server is down), or does not hold the tool, the tool stays in
+`unread_tools`. For a tool that is not editable, the fact of
+`long_tool_description` says to detach the tool or to wrap it in a code
+tool with a shorter description, and the fact of `unused_tool` says that
+the fix is to detach it.
+
 The last five are the trace detectors. `run_near_limit` reports the runs
 that came close to a limit, not the runs that a limit stopped: Kiln ends
 such a run with an error and stores no trace for it, so no trace count

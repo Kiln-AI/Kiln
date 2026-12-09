@@ -434,6 +434,127 @@ async def test_run_detectors_counts_the_attached_tools_whose_definition_is_unrea
     assert len(event["unread_tools"]) == MANY_TOOLS + 1
 
 
+WORLD = "kiln_tool::openenv::424242000001"
+
+
+def world_row(name: str, chars: int = 20) -> dict:
+    return {
+        "tool_id": f"{WORLD}::{name}",
+        "name": name,
+        "description": "d" * chars,
+        "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}},
+    }
+
+
+async def _collected(ctx) -> DetectorInputs:
+    from kiln_harness_tuner.smells.run import _collect
+
+    collected, _unread = await _collect(ctx, "rc_base", traces=False)
+    return collected
+
+
+def listing_calls(ctx) -> list[str]:
+    return [c[1] for c in ctx.kiln.calls if "/openenv_servers/" in c[1]]
+
+
+async def test_run_detectors_reads_a_world_tool_from_its_server_listing():
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [baseline_row("short", (f"{WORLD}::search_charges",))]
+    ctx.kiln.openenv_tools["424242000001"] = [
+        world_row("search_charges", LONG_TOOL_DESCRIPTION_CHARS + 1)
+    ]
+    (found,) = await run_detectors(ctx, "rc_base")
+    assert (found.detector, found.smell) == (
+        "long_tool_description",
+        "very-long-tool-description",
+    )
+    assert "`search_charges`" in found.fact
+    assert "detach it, or wrap it in a code tool" in found.fact
+    (event,) = events(ctx, "smell_detections")
+    assert event["unread_tools"] == []
+    # The definition route needs a running episode for a world tool.
+    assert not [c for c in ctx.kiln.calls if c[1].endswith("/definition")]
+    collected = await _collected(ctx)
+    (definition,) = collected.tool_definitions
+    assert definition == {
+        "tool_id": f"{WORLD}::search_charges",
+        "name": "search_charges",
+        "description": "d" * (LONG_TOOL_DESCRIPTION_CHARS + 1),
+        "parameters": world_row("x")["input_schema"],
+        "editable": False,
+    }
+    assert collected.unread_tools == ()
+
+
+async def test_two_world_tools_of_one_server_share_one_listing_call():
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [
+        baseline_row(
+            "short", (f"{WORLD}::search_charges", f"{WORLD}::refund", "mcp::a")
+        )
+    ]
+    ctx.kiln.openenv_tools["424242000001"] = [
+        world_row("search_charges"),
+        world_row("refund"),
+    ]
+    ctx.kiln.tool_definitions["mcp::a"] = {"function_name": "a", "description": "x"}
+    collected = await _collected(ctx)
+    assert [(d["name"], d["editable"]) for d in collected.tool_definitions] == [
+        ("search_charges", False),
+        ("refund", False),
+        ("a", True),
+    ]
+    assert collected.unread_tools == ()
+    assert listing_calls(ctx) == ["/api/projects/p1/openenv_servers/424242000001/tools"]
+
+
+async def test_a_world_tool_stays_unread_when_its_server_cannot_list_it():
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [
+        baseline_row(
+            "short",
+            (
+                f"{WORLD}::search_charges",
+                f"{WORLD}::refund",
+                "kiln_tool::openenv::424242000002::not_served",
+            ),
+        )
+    ]
+    # The world server is down: Kiln answers 502.
+    ctx.kiln.openenv_tools["424242000001"] = "http502"
+    ctx.kiln.openenv_tools["424242000002"] = [world_row("other")]
+    await run_detectors(ctx, "rc_base")
+    (event,) = events(ctx, "smell_detections")
+    assert event["unread_tools"] == [
+        f"{WORLD}::search_charges",
+        f"{WORLD}::refund",
+        "kiln_tool::openenv::424242000002::not_served",
+    ]
+    # A failed listing is not asked again for the next tool of its server.
+    assert len(listing_calls(ctx)) == 2
+
+
+def test_a_long_world_tool_description_names_detach_or_wrap():
+    world = {**tool("search_charges", LONG_TOOL_DESCRIPTION_CHARS + 1)}
+    world["editable"] = False
+    editable = {**tool("lookup", LONG_TOOL_DESCRIPTION_CHARS + 1), "editable": True}
+    found = BY_ID["long_tool_description"].run(inputs(tools=[world, editable]))
+    assert [d.fact.endswith("with a shorter description.") for d in found] == [
+        True,
+        False,
+    ]
+    assert "detach it, or wrap it in a code tool" in found[0].fact
+    words = set(re.findall(r"[a-z]+", found[0].fact.lower()))
+    assert not words & (JUDGEMENT_WORDS | {"shorten"})
+    # The longest name and size still fit the fact's length limit.
+    longest = {
+        **tool("n" * 200, 10_000_000),
+        "editable": False,
+    }
+    (row,) = BY_ID["long_tool_description"].run(inputs(tools=[longest]))
+    assert "detach it" in row.fact
+
+
 async def test_run_detectors_skips_when_the_run_config_cannot_be_read():
     ctx = make_ctx()
     assert await run_detectors(ctx, "rc_missing") == []

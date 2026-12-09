@@ -454,6 +454,30 @@ def test_unused_tool_reports_at_the_reference_count_of_items():
     )
 
 
+def test_an_unused_world_tool_names_detach_as_the_fix():
+    world = [{**tool(name), "editable": False} for name in ("refund", "dispute")]
+    runs = plain_runs(UNUSED_MIN_RUNS, ("lookup", {}, "row"))
+    (one,) = detect("unused_tool", given(runs, [*TOOLS, world[0]]))
+    assert one.fact.endswith(
+        " 1 of them is an OpenEnv world tool, which Kiln cannot edit:"
+        " the fix is to detach it."
+    )
+    (two,) = detect("unused_tool", given(runs, [*TOOLS, *world]))
+    assert "2 of them are OpenEnv world tools" in two.fact
+    assert two.fact.endswith("the fix is to detach them.")
+    assert not set(re.findall(r"[a-z]+", two.fact.lower())) & JUDGEMENT_WORDS
+    (none,) = detect("unused_tool", given(runs, TOOLS))
+    assert "OpenEnv" not in none.fact
+
+
+def test_an_unused_world_tool_fact_fits_its_limit_with_long_names():
+    # Many long names and large counts: the note takes its room from the names.
+    many = [{**tool(f"{'w' * 80}_{n}"), "editable": False} for n in range(1_200)]
+    runs = plain_runs(UNUSED_MIN_RUNS * 400, ("lookup", {}, "row"))
+    (found,) = detect("unused_tool", given(runs, [tool("lookup"), *many]))
+    assert found.fact.endswith("the fix is to detach them.")
+
+
 def test_unused_tool_counts_train_items_not_stored_runs():
     # One item with a stored run on many evals is one item.
     runs = [

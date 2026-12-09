@@ -5,7 +5,8 @@ It is silent until the stored runs cover the reference count of train
 items: a tool that few items need is not seen in a small sample. Only the
 tools whose definition could be read are checked, because a trace names a
 tool by its function name. Skills are not tools here: `unused_skill` reads
-them.
+them. Kiln cannot edit a tool that an OpenEnv world serves, so when such a
+tool is unused the fact says that the fix is to detach it.
 """
 
 from __future__ import annotations
@@ -37,10 +38,16 @@ def detect(inputs: DetectorInputs) -> list[Detection]:
             str(tool["name"]) for tool in inputs.tool_definitions if tool.get("name")
         )
     )
+    fixed = {
+        str(tool["name"])
+        for tool in inputs.tool_definitions
+        if tool.get("name") and tool.get("editable") is False
+    }
     called = {name for run in runs for name in run.get("tools") or {}}
     unused = [name for name in attached if name not in called]
     if not unused:
         return []
+    note = _not_editable_note(sum(name in fixed for name in unused))
     return [
         Detection(
             smell=DETECTOR.smell,
@@ -49,14 +56,32 @@ def detect(inputs: DetectorInputs) -> list[Detection]:
             fact=(
                 f"{len(unused):,} of {len(attached):,} attached tools are called"
                 f" in no stored train run, over {items:,} train items:"
-                f" {listed(unused, NAMES_BUDGET)}. The reference is"
-                f" {UNUSED_MIN_RUNS} items or more."
+                # The note takes its room from the names, so the fact keeps
+                # within its length limit.
+                f" {listed(unused, NAMES_BUDGET - len(note))}. The reference is"
+                f" {UNUSED_MIN_RUNS} items or more.{note}"
             ),
             value=items,
             reference=UNUSED_MIN_RUNS,
             reference_source=UNUSED_MIN_RUNS_SOURCE,
         )
     ]
+
+
+def _not_editable_note(count: int) -> str:
+    """The sentence for the unused tools that an OpenEnv world serves, or
+    nothing when there are none."""
+    if count == 0:
+        return ""
+    if count == 1:
+        return (
+            " 1 of them is an OpenEnv world tool, which Kiln cannot edit:"
+            " the fix is to detach it."
+        )
+    return (
+        f" {count:,} of them are OpenEnv world tools, which Kiln cannot edit:"
+        " the fix is to detach them."
+    )
 
 
 DETECTOR = Detector(
