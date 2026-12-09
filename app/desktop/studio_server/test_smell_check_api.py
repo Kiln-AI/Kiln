@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -524,6 +525,31 @@ def test_openenv_tools_stay_unread_when_their_server_cannot_list_them(
         manager.list_tools.assert_awaited_once()
         assert manager.list_tools.await_args.kwargs == {"fresh": False}
     manager.start_episode.assert_not_called()
+
+
+def test_openenv_tools_stay_unread_when_their_server_does_not_answer(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    tool_id = "kiln_tool::openenv::world::search_charges"
+    save_world_run_config(project, task, agent_run_config_properties, [tool_id])
+
+    async def never_answers(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    manager = Mock(spec=OpenEnvSessionManager)
+    manager.list_tools = AsyncMock(side_effect=never_answers)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.OPENENV_LIST_TOOLS_TIMEOUT_S",
+        0.05,
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [tool_id]
 
 
 def save_mcp_server(project, server_id: str = "remote") -> None:

@@ -62,6 +62,10 @@ from app.desktop.studio_server.services.project_records import project_records_b
 TEXT_ASSET_MAX_BYTES = 256 * 1024
 # The longest the check waits for one MCP server to list its tools.
 MCP_LIST_TOOLS_TIMEOUT_S = 20.0
+# On a cache miss the listing opens a session and waits for one step reply,
+# which the session manager allows up to its step timeout (minutes). A
+# check is a GET, so it gives up sooner and leaves the tools unread.
+OPENENV_LIST_TOOLS_TIMEOUT_S = 20.0
 _MCP_PREFIXES = {
     MCP_REMOTE_TOOL_ID_PREFIX: ToolServerType.remote_mcp,
     MCP_LOCAL_TOOL_ID_PREFIX: ToolServerType.local_mcp,
@@ -324,8 +328,11 @@ async def _listing(ref: ServerToolRef) -> Listing | None:
     episode. An MCP tool comes from a live connection to its server."""
     if isinstance(ref, OpenEnvToolRef):
         try:
-            tools = await shared_session_manager().list_tools(ref.server, fresh=False)
-        except OpenEnvError:
+            tools = await asyncio.wait_for(
+                shared_session_manager().list_tools(ref.server, fresh=False),
+                OPENENV_LIST_TOOLS_TIMEOUT_S,
+            )
+        except (OpenEnvError, TimeoutError):
             return None
         return {
             build_openenv_tool_id(ref.server.id, t.name): ToolText(
