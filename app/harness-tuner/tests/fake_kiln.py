@@ -65,6 +65,10 @@ _RUN_CONFIGS_PATH = re.compile(
 _TOOL_DEFINITION_PATH = re.compile(
     r"^/api/projects/[^/]+/tasks/[^/]+/tools/(?P<tool>.+)/definition$"
 )
+# The tools one OpenEnv or MCP server serves, read by the smell detectors.
+_SERVER_TOOLS_PATH = re.compile(
+    r"^/api/projects/[^/]+/(?P<route>openenv_servers|tool_servers)/(?P<server>[^/]+)/tools$"
+)
 _EVALS_LIST_PATH = re.compile(
     r"^/api/projects/(?P<pid>[^/]+)/tasks/(?P<tid>[^/]+)/evals$"
 )
@@ -329,6 +333,13 @@ class FakeKiln:
         # its id (`tool_id`, `function_name`, `description`, `parameters`).
         # An id that is not here answers 404.
         self.tool_definitions: dict[str, Any] = {}
+        # `GET …/openenv_servers/{id}/tools`: the rows of each server by its
+        # id (`tool_id`, `name`, `description`, `input_schema`), or "http502"
+        # for a server whose environment is down. An id that is not here
+        # answers 404.
+        self.openenv_tools: dict[str, Any] = {}
+        # `GET …/tool_servers/{id}/tools`: the same, for each MCP server.
+        self.mcp_tools: dict[str, Any] = {}
         # Sub-agents (`add_sub_agent`): `tool_servers[server_id]` is the
         # saved tool server record that `GET …/tool_servers/{id}/config`
         # serves, and `sub_tasks[task_id]` holds a sub-agent task's record
@@ -1016,6 +1027,18 @@ class FakeKiln:
             return dict(self.tool_definitions[m["tool"]])
         if url_path == "/api/projects/p1/tasks" and method.upper() == "GET":
             return [{"id": "t1"}]
+        if (m := _SERVER_TOOLS_PATH.match(url_path)) and method.upper() == "GET":
+            by_server = (
+                self.openenv_tools
+                if m["route"] == "openenv_servers"
+                else self.mcp_tools
+            )
+            served = by_server.get(m["server"])
+            if served is None:
+                raise KilnAPIError(method, url_path, 404, {"detail": "no such server"})
+            if served == "http502":
+                raise KilnAPIError(method, url_path, 502, {"detail": "server is down"})
+            return [dict(row) for row in served]
         if _RUN_CONFIGS_PATH.match(url_path):
             # Rows are copied so a caller can't mutate fake state; a drifted
             # shape a test scripted (None, an envelope dict, a str body) is

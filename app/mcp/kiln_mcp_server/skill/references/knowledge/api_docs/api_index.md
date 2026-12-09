@@ -24,7 +24,7 @@ One catalogue per area of the Kiln API. A catalogue lists the endpoints of its a
 | `references/knowledge/api_docs/copilot_api_list.md` | Copilot | 15 | AI copilot for spec generation, refinement, and data generation. |
 | `references/knowledge/api_docs/code_tools_api_list.md` | Code Tools | 7 | Create, test, and manage user-authored Python code tools. |
 | `references/knowledge/api_docs/openenv_servers_api_list.md` | OpenEnv Servers | 11 | Manage OpenEnv servers: Kiln's saved pointers to running OpenEnv environments that play an agent's tool set, and the tools they serve. |
-| `references/knowledge/api_docs/tools_mcp_api_list.md` | Tools & MCP | 17 | Manage tool servers and MCP connections. |
+| `references/knowledge/api_docs/tools_mcp_api_list.md` | Tools & MCP | 18 | Manage tool servers and MCP connections. |
 | `references/knowledge/api_docs/providers_models_api_list.md` | Providers & Models | 16 | List and manage AI providers and models. |
 | `references/knowledge/api_docs/agent_api_list.md` | Agent | 1 | Token-efficient overview endpoints designed for the Kiln chat agent. |
 | `references/knowledge/api_docs/settings_utilities_api_list.md` | Settings & Utilities | 4 | Server settings, connectivity checks, and utility endpoints. |

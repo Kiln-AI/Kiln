@@ -35,7 +35,10 @@ class DetectorInputs:
     `properties`: the run config's properties. `texts`: its prompt, skills
     and code tools (`prompt_text.rc_texts`). `tool_definitions`: one dict for
     each attached tool whose definition could be read, with `tool_id`,
-    `name`, `description` and `parameters`. `trace_stats`: one
+    `name`, `description`, `parameters`, `source` and `editable`
+    (`smells.config.tool_source`). Only a code, RAG or Kiln task tool is
+    `editable`: Kiln cannot change the text of an MCP, OpenEnv, built-in or
+    other tool, so the fix is to detach it or to wrap it. `trace_stats`: one
     `trace_files.trace_stats` dict for each stored train run of the
     baseline, with its `eval_id` and `item_id`. These are the drives of the
     baseline's train measurement (the setup step for the first baseline,

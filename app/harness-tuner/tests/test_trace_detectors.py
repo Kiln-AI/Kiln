@@ -504,6 +504,43 @@ def test_unused_tool_reports_at_the_reference_count_of_items():
     )
 
 
+def fixed_tool(name: str, source: str) -> dict:
+    return {**tool(name), "source": source, "editable": False}
+
+
+def test_an_unused_tool_kiln_cannot_edit_names_its_source_and_detach():
+    runs = plain_runs(UNUSED_MIN_RUNS, ("lookup", {}, "row"))
+    (one,) = detect("unused_tool", given(runs, [*TOOLS, fixed_tool("refund", "mcp")]))
+    assert one.fact.endswith(
+        " Kiln cannot edit 1 of them (MCP server: 1): the fix is to detach it."
+    )
+    mixed = [
+        fixed_tool("refund", "openenv"),
+        fixed_tool("dispute", "openenv"),
+        fixed_tool("search", "mcp"),
+        fixed_tool("add_numbers", "built_in"),
+    ]
+    (many,) = detect("unused_tool", given(runs, [*TOOLS, *mixed]))
+    assert many.fact.endswith(
+        " Kiln cannot edit 4 of them (OpenEnv world: 2, MCP server: 1,"
+        " built-in Kiln tool: 1): the fix is to detach them."
+    )
+    assert not set(re.findall(r"[a-z]+", many.fact.lower())) & JUDGEMENT_WORDS
+    (none,) = detect("unused_tool", given(runs, TOOLS))
+    assert "Kiln cannot edit" not in none.fact
+
+
+def test_an_unused_tool_fact_fits_its_limit_with_long_names_and_every_source():
+    # Many long names, large counts and every source: the names get the room
+    # that is left.
+    sources = ["mcp", "openenv", "built_in", "other"]
+    many = [fixed_tool(f"{'w' * 80}_{n}", sources[n % 4]) for n in range(1_200)]
+    runs = plain_runs(UNUSED_MIN_RUNS * 400, ("lookup", {}, "row"))
+    (found,) = detect("unused_tool", given(runs, [tool("lookup"), *many]))
+    assert found.fact.endswith("the fix is to detach them.")
+    assert len(found.fact) <= 300
+
+
 def test_unused_tool_counts_train_items_not_stored_runs():
     # One item with a stored run on many evals is one item.
     runs = [

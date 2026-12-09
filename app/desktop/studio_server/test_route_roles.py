@@ -88,6 +88,7 @@ TRAIN = {
     ("GET", PROJECT + "/available_tools"),
     ("GET", PROJECT + "/openenv_servers"),
     ("GET", PROJECT + "/openenv_servers/{openenv_server_id}/tools"),
+    ("GET", PROJECT + "/tool_servers/{tool_server_id}/tools"),
     ("GET", TASK + "/tools/{tool_id}/definition"),
     (
         "GET",

@@ -15,6 +15,7 @@ from kiln_ai.datamodel.external_tool_server import (
     RemoteServerProperties,
     ToolServerType,
 )
+from kiln_ai.datamodel.openenv import OpenEnvServer, OpenEnvTool
 from kiln_ai.datamodel.prompt import BasePrompt
 from kiln_ai.datamodel.run_config import (
     McpRunConfigProperties,
@@ -22,10 +23,18 @@ from kiln_ai.datamodel.run_config import (
     ToolsRunConfig,
 )
 from kiln_ai.datamodel.task import TaskRunConfig
+from kiln_ai.openenv.session_manager import (
+    OpenEnvError,
+    OpenEnvSessionManager,
+    _ServerInfo,
+)
+from kiln_ai.tools.mcp_session_manager import KilnMCPError
 from kiln_server.custom_errors import connect_custom_errors
 
+from app.desktop.studio_server.services.mcp_tools import MCPToolResponse
 from app.desktop.studio_server.services.model_info.catalog_schema import CatalogModel
 from app.desktop.studio_server.services.model_info.service import ModelInfoService
+from app.desktop.studio_server.services.smell_check import MCP_LIST_TOOLS_TIMEOUT_S
 from app.desktop.studio_server.smell_check_api import connect_smell_check_api
 
 
@@ -234,7 +243,7 @@ def test_missing_project_task_or_run_config_returns_404(client, project_task, pa
     assert client.get(path).status_code == 404
 
 
-def test_inspection_never_opens_remote_or_local_sessions_even_for_mismatched_ids(
+def test_inspection_opens_no_session_for_mismatched_or_unusable_ids(
     client,
     project_task,
     agent_run_config_properties,
@@ -274,14 +283,25 @@ def test_inspection_never_opens_remote_or_local_sessions_even_for_mismatched_ids
             properties=properties,
             parent=project,
         ).save_to_file()
+    ExternalToolServer(
+        id="archived",
+        name="archived",
+        type=ToolServerType.remote_mcp,
+        properties=RemoteServerProperties(
+            server_url="https://example.invalid/mcp", is_archived=True
+        ),
+        parent=project,
+    ).save_to_file()
+    # An id whose prefix names the other MCP type, a Kiln task server or an
+    # archived server, and an unknown OpenEnv server, are not connected to.
     unread = [
-        "mcp::local::local::tool",
-        "mcp::remote::remote::tool",
         "mcp::remote::local::tool",
         "mcp::local::remote::tool",
         "kiln_task::local",
         "kiln_task::remote",
         "mcp::local::task::tool",
+        "mcp::remote::archived::tool",
+        "mcp::remote::missing::tool",
         "kiln_tool::openenv::environment::tool",
     ]
     props = agent_run_config_properties(
@@ -413,3 +433,178 @@ def test_finetune_lookup_is_scoped_and_missing_ids_are_404(
             == 404
         )
     lookup.assert_not_called()
+
+
+WORLD_URL = "http://127.0.0.1:9"
+
+
+def save_world_run_config(project, task, agent_run_config_properties, tools, **server):
+    OpenEnvServer(
+        id="world",
+        name="World",
+        parent=project,
+        **{"url": WORLD_URL, **server},
+    ).save_to_file()
+    props = agent_run_config_properties(ToolsRunConfig(tools=tools))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+
+
+def no_live_call(*_args, **_kwargs):
+    raise AssertionError("A cached tool list must answer without a connection")
+
+
+def test_openenv_tools_are_read_from_the_cached_tool_list(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    save_world_run_config(
+        project,
+        task,
+        agent_run_config_properties,
+        [
+            "kiln_tool::openenv::world::search_charges",
+            "kiln_tool::openenv::world::refund",
+            "kiln_tool::openenv::world::not_served",
+        ],
+    )
+    manager = OpenEnvSessionManager()
+    manager._servers["world"] = _ServerInfo(
+        base_url=WORLD_URL,
+        openenv_version="1",
+        tools=[
+            OpenEnvTool(name="search_charges", description="d" * 4097),
+            OpenEnvTool(name="refund", description="Refund a charge."),
+        ],
+    )
+    for method in ("_connect_remote", "_connect", "_open", "start_episode"):
+        monkeypatch.setattr(manager, method, no_live_call)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    result = client.get(URL).json()
+    (detection,) = [
+        d for d in result["detections"] if d["detector"] == "long_tool_description"
+    ]
+    assert "`search_charges`" in detection["fact"]
+    assert result["unread_tools"] == ["kiln_tool::openenv::world::not_served"]
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        {},
+        {"is_archived": True},
+        {"url": None},
+    ],
+    ids=["listing_fails", "archived", "no_url"],
+)
+def test_openenv_tools_stay_unread_when_their_server_cannot_list_them(
+    client, project_task, agent_run_config_properties, monkeypatch, server
+):
+    project, task = project_task
+    tool_id = "kiln_tool::openenv::world::search_charges"
+    save_world_run_config(
+        project, task, agent_run_config_properties, [tool_id], **server
+    )
+    manager = Mock(spec=OpenEnvSessionManager)
+    manager.list_tools = AsyncMock(side_effect=OpenEnvError("world is down"))
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.shared_session_manager",
+        lambda: manager,
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [tool_id]
+    if server:
+        manager.list_tools.assert_not_awaited()
+    else:
+        manager.list_tools.assert_awaited_once()
+        assert manager.list_tools.await_args.kwargs == {"fresh": False}
+    manager.start_episode.assert_not_called()
+
+
+def save_mcp_server(project, server_id: str = "remote") -> None:
+    ExternalToolServer(
+        id=server_id,
+        name=server_id,
+        type=ToolServerType.remote_mcp,
+        properties=RemoteServerProperties(
+            server_url="https://example.invalid/mcp", is_archived=False
+        ),
+        parent=project,
+    ).save_to_file()
+
+
+def test_mcp_tools_are_read_through_one_live_listing_per_server(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    save_mcp_server(project)
+    tools = [
+        "mcp::remote::remote::search",
+        "mcp::remote::remote::fetch",
+        "mcp::remote::remote::not_served",
+    ]
+    props = agent_run_config_properties(ToolsRunConfig(tools=tools))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    listing = AsyncMock(
+        return_value=[
+            MCPToolResponse(
+                tool_id="mcp::remote::remote::search",
+                name="search",
+                description="d" * 4097,
+            ),
+            MCPToolResponse(
+                tool_id="mcp::remote::remote::fetch", name="fetch", description="Get."
+            ),
+        ]
+    )
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.read_mcp_tools", listing
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    (detection,) = [
+        d for d in result["detections"] if d["detector"] == "long_tool_description"
+    ]
+    assert "`search`" in detection["fact"]
+    assert result["unread_tools"] == ["mcp::remote::remote::not_served"]
+    listing.assert_awaited_once()
+    server, timeout_s = listing.await_args.args
+    assert server.id == "remote"
+    assert timeout_s == MCP_LIST_TOOLS_TIMEOUT_S
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KilnMCPError("connection refused"),
+        ValueError("Tool server 'remote' is missing secrets: token"),
+        TimeoutError(),
+    ],
+    ids=["mcp_error", "missing_secrets", "timeout"],
+)
+def test_an_mcp_tool_stays_unread_when_its_server_cannot_list_it(
+    client, project_task, agent_run_config_properties, monkeypatch, error
+):
+    project, task = project_task
+    save_mcp_server(project)
+    tool_id = "mcp::remote::remote::search"
+    props = agent_run_config_properties(ToolsRunConfig(tools=[tool_id]))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    listing = AsyncMock(side_effect=error)
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.read_mcp_tools", listing
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["unread_tools"] == [tool_id]
+    listing.assert_awaited_once()

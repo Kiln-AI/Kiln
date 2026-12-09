@@ -3175,8 +3175,10 @@ export interface paths {
          *
          *     Reports measured facts with the threshold and its source. Missing inputs
          *     can leave a check silent. Reads configuration, tool definitions, skill text
-         *     and model release metadata. Tools that require live discovery are listed under
-         *     `unread_tools`. The check opens no tool sessions and requires no eval runs or traces.
+         *     and model release metadata. MCP tools are read by connecting to their server
+         *     and listing its tools; OpenEnv tools are read from the environment's cached tool
+         *     list. Tools that cannot be read are listed under `unread_tools`. The check starts
+         *     no OpenEnv episode and requires no eval runs or traces.
          */
         get: operations["get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get"];
         put?: never;
@@ -3394,6 +3396,26 @@ export interface paths {
          * @description Delete a tool server from the project.
          */
         delete: operations["delete_tool_server_api_projects__project_id__tool_servers__tool_server_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tool_servers/{tool_server_id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List MCP Server Tools
+         * @description The tools the MCP server serves, read live by connecting to it.
+         */
+        get: operations["list_tool_server_tools_api_projects__project_id__tool_servers__tool_server_id__tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -11190,6 +11212,34 @@ export interface components {
             output_schema?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * MCPToolResponse
+         * @description One tool an MCP server serves.
+         */
+        MCPToolResponse: {
+            /**
+             * Tool Id
+             * @description The id a run config uses to list this tool: mcp::remote::<tool_server_id>::<tool_name> or mcp::local::<tool_server_id>::<tool_name>.
+             */
+            tool_id: string;
+            /**
+             * Name
+             * @description The tool's function name, as the model sees it.
+             */
+            name: string;
+            /**
+             * Description
+             * @description The tool's description, as the model sees it.
+             */
+            description?: string | null;
+            /**
+             * Input Schema
+             * @description JSON schema of the tool's arguments.
+             */
+            input_schema?: {
+                [key: string]: unknown;
+            };
         };
         /** MaliciousnessProperties */
         MaliciousnessProperties: {
@@ -23521,6 +23571,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tool_server_tools_api_projects__project_id__tool_servers__tool_server_id__tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the MCP tool server. */
+                tool_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MCPToolResponse"][];
                 };
             };
             /** @description Validation Error */
