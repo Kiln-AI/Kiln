@@ -319,6 +319,8 @@ answer is judged only for having an `Integrity:` line.
 
 Loop agents access Kiln through role-scoped MCP on the local Kiln instance. Train-side jobs receive training rows, and the promotion and report jobs use aggregate validation evidence. Trusted loop code handles measurement and decides which data to pass into each job. The test split stays outside tuning.
 
+A model-authored Python tool is outside this containment. It runs with the owner's file and network access, so it can read held-out items from the project folder or call Kiln without a role. The `build_python_tool` workflow is therefore off by default (`PYTHON_TOOLS_REFUSED` in `dispatch/build_workflows.py`). `--allow-authored-python-tools` turns it on, and the run then has no split isolation.
+
 The client runs in a private working directory with access to the role's saved response files. The builder and probe also have scratch space. The two offline reviews run without an MCP connection. Kiln and its tuner run under the owner's account. Consult the [agent CLI guide](agent-cli.md) for session setup and the [role procedures](../../mcp/kiln_mcp_server/skill/references/client_guidance/harness_tuner/) for each job.
 
 ## Not built

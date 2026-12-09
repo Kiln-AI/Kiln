@@ -5,7 +5,7 @@ description: Build, test and measure a Python tool for the subject task.
 
 # Build a Python task tool
 
-Use an existing tool when it fits. The build and probe roles can request `build_python_tool` using the exchange in `references/client_guidance/harness_tuner/recipes/build_workflows.md`. Write a reusable function for the subject task. Keep judge code, eval labels, and item IDs out of the source. Work from synthetic examples and task arguments. Use the existing judges for measurement.
+Use an existing tool when it fits. The build and probe roles can request `build_python_tool` using the exchange in `references/client_guidance/harness_tuner/recipes/build_workflows.md`. The workflow is available only when the owner started the run with `--allow-authored-python-tools`. If the job's list of available workflows does not include it, use another lever. Write a reusable function for the subject task. Keep judge code, eval labels, and item IDs out of the source. Work from synthetic examples and task arguments. Use the existing judges for measurement.
 
 Return one intermediate request in this shape:
 

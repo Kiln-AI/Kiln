@@ -20,7 +20,7 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from kiln_harness_tuner.dispatch.build_workflows import RunWorkflows, allowed_workflows
+from kiln_harness_tuner.dispatch.build_workflows import RunWorkflows
 from kiln_harness_tuner.dispatch.candidate_run import (
     JOB_TOOLS,
     CandidateRun,
@@ -1062,7 +1062,7 @@ class ClaudeCliDispatcher:
                 + json.dumps(self._job.run_context, ensure_ascii=False)
                 + "\n"
             )
-        permitted = allowed_workflows(agent)
+        permitted = self.workflows.allowed(agent)
         workflow_instruction = ""
         if permitted and self._job.connection:
             workflow_instruction = (
@@ -1455,10 +1455,10 @@ class ClaudeCliDispatcher:
                     error_class="parse_failure",
                     detail="Read the assigned procedure before requesting a build workflow.",
                 ), usage
-            if request.workflow not in allowed_workflows(agent):
+            if request.workflow not in self.workflows.allowed(agent):
                 return ErrorInfo(
                     error_class="parse_failure",
-                    detail=f"{agent} cannot request {request.workflow}.",
+                    detail=self.workflows.refusal(agent, request.workflow),
                 ), usage
             try:
                 async with asyncio.timeout(max(0, deadline - time.monotonic())):

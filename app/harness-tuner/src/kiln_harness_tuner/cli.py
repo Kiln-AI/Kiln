@@ -307,6 +307,14 @@ def build_parser() -> _Parser:
         " use the conservative fallback for any question left unanswered",
     )
     parser.add_argument(
+        "--allow-authored-python-tools",
+        action="store_true",
+        default=False,
+        help="let builders and probes write and run Python task tools. The tools run"
+        " with your account's file and network access, so they can read held-out items:"
+        " this run then has no split isolation (default off)",
+    )
+    parser.add_argument(
         "--kiln-host",
         type=_kiln_host,
         default=DEFAULT_KILN_HOST,
@@ -851,6 +859,7 @@ def build_ctx(
     noise_check_items: int = 0,
     model_preflight: bool = True,
     model_catalog: Catalog | None = None,
+    allow_authored_python_tools: bool = False,
 ) -> Ctx:
     dispatch = make_dispatcher(
         agent_cli or parse_agent_cli(DEFAULT_AGENT_CLI),
@@ -905,6 +914,7 @@ def build_ctx(
         train_set_path=run_dir / "train_set.json",
     )
     dispatch.workflows.book_sample_usage = ctx.book_sample_usage
+    dispatch.workflows.allow_python_tools = allow_authored_python_tools
     dispatch.prepare_trace_stats = TraceStatsPreparer(ctx).prepare
     dispatch.native_memory_feed = NativeMemoryFeed(ctx.memory, lambda: ctx.log)
     return ctx
@@ -1208,6 +1218,7 @@ async def _run(
                 noise_check_items=args.noise_check,
                 model_preflight=not args.skip_model_preflight,
                 model_catalog=catalog,
+                allow_authored_python_tools=args.allow_authored_python_tools,
             )
             ctx.use_train_labels_for_open_questions = (
                 args.use_train_labels_for_open_questions
