@@ -5,10 +5,11 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -38,6 +39,7 @@ from kiln_ai.openenv.run_session import OpenEnvRunError
 from kiln_ai.openenv.session_manager import OpenEnvSessionManager
 from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.utils.config import Config
+from kiln_ai.utils.dataset_import import DatasetFileImporter
 from litellm.types.utils import ModelResponse
 
 from kiln_server.custom_errors import connect_custom_errors
@@ -50,6 +52,7 @@ from kiln_server.run_api import (
     model_provider_from_string,
     parse_splits,
     run_from_id,
+    upload_display_name,
 )
 
 
@@ -3939,6 +3942,150 @@ async def test_bulk_upload_single_turn_response_has_null_conversation_count(
     body = response.json()
     assert body["imported_count"] == 1
     assert body["imported_conversation_count"] is None
+
+
+def _escaping_upload_names(target: Path) -> list[str]:
+    """An absolute filename and a "../" filename that both point at `target`.
+
+    The "../" one starts with "..", climbing out of the system temp dir that the
+    old handler joined it to, then comes back down through the temp dir's own
+    name to `target`. It always holds a ".." component, even though pytest's
+    tmp_path usually sits inside the temp dir.
+
+    Paths are resolved first: on macOS /var is a symlink to /private/var and the
+    kernel resolves ".." physically, and on Windows the temp dir can be spelled
+    with 8.3 short names (RUNNER~1).
+    """
+    temp_dir = os.path.realpath(tempfile.gettempdir())
+    # The directory the leading ".." names must exist for the path to resolve.
+    assert os.path.isdir(os.path.join(temp_dir, os.pardir))
+    dot_dot_name = os.path.join(
+        os.pardir,
+        os.path.basename(temp_dir),
+        os.path.relpath(os.path.realpath(target), temp_dir),
+    )
+    assert PurePath(dot_dot_name).parts[0] == os.pardir
+    assert os.path.realpath(os.path.join(temp_dir, dot_dot_name)) == os.path.realpath(
+        target
+    )
+    return [str(target), dot_dot_name]
+
+
+@pytest.mark.windows_ci
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["absolute", "dot_dot"])
+async def test_bulk_upload_filename_cannot_escape_upload_dir(
+    client, task_run_setup, tmp_path, kind
+):
+    """GHSA-3592-ggm4-jcfq: the multipart filename must never pick the write path."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    victim_dir = tmp_path / "victim"
+    victim_dir.mkdir()
+    target = victim_dir / "PWNED.csv"
+    absolute_name, dot_dot_name = _escaping_upload_names(target)
+    upload_name = absolute_name if kind == "absolute" else dot_dot_name
+
+    csv_bytes = _build_csv_bytes([{"input": "hi", "output": "hello", "tags": ""}])
+
+    with patch("kiln_server.run_api.task_from_id") as mock_task_from_id:
+        mock_task_from_id.return_value = task
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+            files={"file": (upload_name, csv_bytes, "text/csv")},
+        )
+
+    assert response.status_code == 200
+    assert not target.exists()
+    assert list(victim_dir.iterdir()) == []
+    body = response.json()
+    assert body["filename"] == "PWNED.csv"
+    assert body["imported_count"] == 1
+
+
+@pytest.mark.windows_ci
+@pytest.mark.asyncio
+async def test_bulk_upload_rejected_csv_does_not_escape_upload_dir(
+    client, task_run_setup, tmp_path
+):
+    """An upload that fails to import must not have written outside the temp dir."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    target = tmp_path / "PWNED.txt"
+
+    with patch("kiln_server.run_api.task_from_id") as mock_task_from_id:
+        mock_task_from_id.return_value = task
+        for upload_name in _escaping_upload_names(target):
+            response = client.post(
+                f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+                files={"file": (upload_name, b"MARKER\nnot,a,valid,csv\n", "text/csv")},
+            )
+            assert response.status_code == 422
+
+    assert not target.exists()
+
+
+@pytest.mark.windows_ci
+@pytest.mark.asyncio
+@pytest.mark.parametrize("succeeds", [True, False])
+async def test_bulk_upload_removes_temp_file(client, task_run_setup, succeeds):
+    """The uploaded bytes live in a private temp dir that is gone afterwards."""
+
+    task = task_run_setup["task"]
+    project = task_run_setup["project"]
+    csv_bytes = (
+        _build_csv_bytes([{"input": "hi", "output": "hello", "tags": ""}])
+        if succeeds
+        else b"not,a,valid,csv\n"
+    )
+
+    seen_paths: list[str] = []
+
+    def recording_importer(task, config):
+        seen_paths.append(config.dataset_path)
+        assert os.path.isfile(config.dataset_path)
+        return DatasetFileImporter(task, config)
+
+    with (
+        patch("kiln_server.run_api.task_from_id", return_value=task),
+        patch(
+            "kiln_server.run_api.DatasetFileImporter", side_effect=recording_importer
+        ),
+    ):
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/runs/bulk_upload",
+            files={"file": ("data.csv", csv_bytes, "text/csv")},
+        )
+
+    assert response.status_code == (200 if succeeds else 422)
+    assert len(seen_paths) == 1
+    upload_path = Path(seen_paths[0])
+    assert upload_path.name == "upload.csv"
+    assert not upload_path.exists()
+    assert not upload_path.parent.exists()
+
+
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        ("data.csv", "data.csv"),
+        ("../../etc/data.csv", "data.csv"),
+        ("/etc/passwd", "passwd"),
+        ("..\\..\\Windows\\data.csv", "data.csv"),
+        ("C:\\Users\\me\\data.csv", "data.csv"),
+        ("dir/../", "untitled"),
+        ("..", "untitled"),
+        (".", "untitled"),
+        ("   ", "untitled"),
+        ("", "untitled"),
+        (None, "untitled"),
+    ],
+)
+@pytest.mark.windows_ci
+def test_upload_display_name(filename, expected):
+    assert upload_display_name(filename) == expected
 
 
 def test_position_chain_turns_reads_no_large_fields(

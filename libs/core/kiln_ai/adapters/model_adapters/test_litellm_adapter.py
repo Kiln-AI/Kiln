@@ -3093,6 +3093,43 @@ async def test_build_completion_kwargs_with_automatic_prompt_caching(config, moc
     ]
 
 
+@pytest.mark.parametrize(
+    ("provider_name", "litellm_model_id", "marked"),
+    [
+        (ModelProviderName.openai, "openai/gpt-6.1-sol", False),
+        (ModelProviderName.anthropic, "anthropic/claude-sonnet-4-6", True),
+        (ModelProviderName.openrouter, "openrouter/openai/gpt-6.1-sol", True),
+    ],
+)
+async def test_build_completion_kwargs_prompt_caching_skips_openai(
+    config, mock_task, provider_name, litellm_model_id, marked
+):
+    """OpenAI caches a shared prefix on its own; a marker would make LiteLLM send
+    explicit cache mode, which the /v1/responses bridge leaves with no breakpoint."""
+    adapter = LiteLlmAdapter(
+        config=config,
+        kiln_task=mock_task,
+        base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
+    )
+    mock_provider = Mock()
+    mock_provider.name = provider_name
+    mock_provider.temp_top_p_exclusive = False
+    mock_provider.litellm_allowed_openai_params = None
+    messages = [{"role": "user", "content": "Hello"}]
+
+    with (
+        patch.object(adapter, "model_provider", return_value=mock_provider),
+        patch.object(adapter, "litellm_model_id", return_value=litellm_model_id),
+        patch.object(adapter, "build_extra_body", return_value={}),
+        patch.object(adapter, "response_format_options", return_value={}),
+    ):
+        kwargs = await adapter.build_completion_kwargs(
+            mock_provider, messages, top_logprobs=None
+        )
+
+    assert ("cache_control_injection_points" in kwargs) is marked
+
+
 @pytest.mark.asyncio
 async def test_process_tool_calls_propagates_error_fields(config, mock_task):
     """Test that is_error and error_message from ToolCallResult propagate to the tool message wrapper."""

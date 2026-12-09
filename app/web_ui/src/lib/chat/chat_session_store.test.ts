@@ -13,6 +13,11 @@ vi.mock("$lib/api_client", () => ({
   base_url: "http://test:8000",
 }))
 
+// posthog-js adds window event listeners on import, which the stubbed window lacks.
+vi.mock("posthog-js", () => ({
+  default: { capture: vi.fn() },
+}))
+
 const mockAppState = {
   path: "/test",
   pageName: "Test Page",

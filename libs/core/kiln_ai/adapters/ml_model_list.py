@@ -59,6 +59,7 @@ class ModelFamily(str, Enum):
     kt = "kt"
     radixark = "radixark"
     upstage = "upstage"
+    amazon = "amazon"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -230,6 +231,7 @@ class ModelName(str, Enum):
     qwen_2p5_vl_72b = "qwen_2p5_vl_72b"
     qwq_32b = "qwq_32b"
     deepseek_4_1_flash_1017 = "deepseek_4_1_flash_1017"
+    deepseek_4_1_flash_1017_fast = "deepseek_4_1_flash_1017_fast"
     deepseek_4_1_flash = "deepseek_4_1_flash"
     deepseek_4_pro_0813 = "deepseek_4_pro_0813"
     deepseek_4_pro = "deepseek_4_pro"
@@ -264,6 +266,7 @@ class ModelName(str, Enum):
     qwen_3p5_27b = "qwen_3p5_27b"
     qwen_3p5_35b_a3b = "qwen_3p5_35b_a3b"
     qwen_4_max = "qwen_4_max"
+    qwen_4_35b_a3b = "qwen_4_35b_a3b"
     qwen_3p8_max_0902 = "qwen_3p8_max_0902"
     qwen_3p8_max = "qwen_3p8_max"
     qwen_3p8_max_prime = "qwen_3p8_max_prime"
@@ -324,6 +327,7 @@ class ModelName(str, Enum):
     kimi_k2_thinking = "kimi_k2_thinking"
     kimi_k2_5 = "kimi_k2_5"
     kimi_dev_72b = "kimi_dev_72b"
+    glm_5_4 = "glm_5_4"
     glm_5_3 = "glm_5_3"
     glm_5_3_fast = "glm_5_3_fast"
     glm_5_3_prime = "glm_5_3_prime"
@@ -353,6 +357,7 @@ class ModelName(str, Enum):
     hunyuan_hy3 = "hunyuan_hy3"
     hunyuan_a13b = "hunyuan_a13b"
     hunyuan_a13b_no_thinking = "hunyuan_a13b_no_thinking"
+    minimax_m4 = "minimax_m4"
     minimax_m3_1_flash = "minimax_m3_1_flash"
     minimax_m3 = "minimax_m3"
     minimax_m2_7 = "minimax_m2_7"
@@ -387,7 +392,9 @@ class ModelName(str, Enum):
     beam_1_0 = "beam_1_0"
     glimpse = "glimpse"
     xing_4_0_29b_a4b = "xing_4_0_29b_a4b"
+    ling_3_2_air = "ling_3_2_air"
     ling_3_1_flash = "ling_3_1_flash"
+    lingsante_3_1_air_vl = "lingsante_3_1_air_vl"
     mercury_3 = "mercury_3"
     ternary_bonsai_2_9b = "ternary_bonsai_2_9b"
     ultramarine_1_flash = "ultramarine_1_flash"
@@ -397,6 +404,7 @@ class ModelName(str, Enum):
     midm_k_3_0_pro = "midm_k_3_0_pro"
     daisyrose_27b = "daisyrose_27b"
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
+    amazon_ergo_1_0 = "amazon_ergo_1_0"
 
 
 class ModelParserID(str, Enum):
@@ -615,25 +623,13 @@ GPT_5_4_PRO_OPENAI_THINKING_LEVELS = {
 # GPT-6 Astra supports reasoning effort levels low/medium/high/xhigh/max with a
 # default of medium. Unlike the GPT-5.x models it does NOT support `none` or
 # `minimal`, and it adds a new `max` level, so it needs its own constant.
-# GPT-6.1 Sol on OpenRouter uses the same levels.
+# GPT-6.1 Sol and MiniMax M4 on OpenRouter use the same levels.
 GPT_6_ASTRA_OPENAI_THINKING_LEVELS = {
     "Low": "low",
     "Medium": "medium",
     "High": "high",
     "Extra High": "xhigh",
     "Max": "max",
-}
-
-# GPT-6.1 Sol, GPT-6.2 Sol and GPT-6.2 Astra on OpenAI direct. The 6.1 Sol
-# model page lists `max` as well, but
-# /v1/chat/completions (which Kiln uses) rejects it with a 400; only
-# /v1/responses accepts it. `none` and `minimal` are rejected on both.
-# https://developers.openai.com/api/docs/models/gpt-6.1-sol
-GPT_6_1_SOL_OPENAI_THINKING_LEVELS = {
-    "Low": "low",
-    "Medium": "medium",
-    "High": "high",
-    "Extra High": "xhigh",
 }
 
 # GPT-6 Sol and Luna support the same levels as Astra plus `none`, and default
@@ -645,6 +641,35 @@ GPT_6_OPENAI_THINKING_LEVELS = {
     "High": "high",
     "Extra High": "xhigh",
     "Max": "max",
+}
+
+# OpenAI direct hides `max` on GPT-6 Astra, Sol and Luna and on GPT-6.1 Sol and Terra.
+# /v1/chat/completions rejects `max` for these models with a 400; only /v1/responses
+# accepts it. LiteLLM sends a call to Responses only when tools are attached or a
+# reasoning summary is requested, so a `max` run without either fails. Restore `max`
+# once every call to these models goes to Responses.
+GPT_6_ASTRA_OPENAI_DIRECT_THINKING_LEVELS = {
+    "Low": "low",
+    "Medium": "medium",
+    "High": "high",
+    "Extra High": "xhigh",
+}
+
+GPT_6_OPENAI_DIRECT_THINKING_LEVELS = {
+    "Off/None": "none",
+    "Low": "low",
+    "Medium": "medium",
+    "High": "high",
+    "Extra High": "xhigh",
+}
+
+# GPT-6.1 Sol, GPT-6.2 Sol and GPT-6.2 Astra also reject `none` and `minimal`
+# on both endpoints. https://developers.openai.com/api/docs/models/gpt-6.1-sol
+GPT_6_1_SOL_OPENAI_THINKING_LEVELS = {
+    "Low": "low",
+    "Medium": "medium",
+    "High": "high",
+    "Extra High": "xhigh",
 }
 
 GPT_5_1_OPENAI_THINKING_LEVELS = {
@@ -1079,10 +1104,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_6_1_SOL_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1178,10 +1199,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_6_1_SOL_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1283,10 +1300,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_6_1_SOL_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1379,15 +1392,11 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openai,
                 model_id="gpt-6.1-terra",
                 structured_output_mode=StructuredOutputMode.json_schema,
-                # /v1/chat/completions accepts none through xhigh for this
-                # model and rejects max with a 400.
+                # `max` is hidden for the reason given above
+                # GPT_6_ASTRA_OPENAI_DIRECT_THINKING_LEVELS.
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1443,13 +1452,9 @@ built_in_models: List[KilnModel] = [
                 suggested_for_data_gen=True,
                 model_id="gpt-6-astra",
                 structured_output_mode=StructuredOutputMode.json_schema,
-                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_DIRECT_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1544,13 +1549,9 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openai,
                 model_id="gpt-6-sol",
                 structured_output_mode=StructuredOutputMode.json_schema,
-                available_thinking_levels=GPT_6_OPENAI_THINKING_LEVELS,
+                available_thinking_levels=GPT_6_OPENAI_DIRECT_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1647,13 +1648,9 @@ built_in_models: List[KilnModel] = [
                 suggested_for_data_gen=True,
                 model_id="gpt-6-luna",
                 structured_output_mode=StructuredOutputMode.json_schema,
-                available_thinking_levels=GPT_6_OPENAI_THINKING_LEVELS,
+                available_thinking_levels=GPT_6_OPENAI_DIRECT_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1713,10 +1710,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="none",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1778,10 +1771,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1843,10 +1832,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="none",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -1905,10 +1890,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="none",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4+. Disable function calling until Kiln routes these
-                # models to /v1/responses.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -2018,10 +1999,6 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=GPT_5_4_OPENAI_THINKING_LEVELS,
                 default_thinking_level="none",
                 openai_reasoning_summary="auto",
-                # OpenAI rejects reasoning_effort + tools on /v1/chat/completions
-                # for gpt-5.4 direct. Disable function calling until Kiln routes
-                # these models to /v1/responses. The OpenRouter route is unaffected.
-                supports_function_calling=False,
                 supports_doc_extraction=True,
                 supports_vision=True,
                 multimodal_capable=True,
@@ -6922,8 +6899,8 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openrouter,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 model_id="mistralai/mistral-large",
+                deprecated=True,
                 uncensored=True,
-                suggested_for_uncensored_data_gen=True,
             ),
             KilnModelProvider(
                 name=ModelProviderName.ollama,
@@ -7650,6 +7627,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: October 2026 snapshot of DeepSeek V4.1 Flash with updated weights.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1017 snapshot is newer than the plain V4.1 Flash.\n"
+            "Same weights: DeepSeek V4.1 Flash 1017 Fast is a faster hosted version on Together AI.\n"
             "Strengths: Strong open-weight coding-agent model."
         ),
         tags=["current", "recommended", "top_value", "top_open"],
@@ -7728,6 +7706,38 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
                 ],
+            ),
+        ],
+    ),
+    # DeepSeek V4.1 Flash 1017 Fast — Together AI's faster serving of the 1017 snapshot
+    KilnModel(
+        family=ModelFamily.deepseek,
+        name=ModelName.deepseek_4_1_flash_1017_fast,
+        friendly_name="DeepSeek V4.1 Flash 1017 Fast",
+        editorial_notes="Faster hosted version of DeepSeek V4.1 Flash 1017 on Together AI, at a higher price. Same 1M context and image input.",
+        agent_notes=(
+            "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1017.\n"
+            "Lineup: DeepSeek's ladder is Flash < Pro. 1017 Fast is a throughput variant of the V4.1 Flash 1017 snapshot.\n"
+            "Same weights: DeepSeek V4.1 Flash 1017 is the standard version; DeepSeek V4.1 Flash 1017 Fast is a faster hosted version."
+        ),
+        tags=["top_fast"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
@@ -8773,6 +8783,45 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Qwen 4 35B A3B
+    # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
+    KilnModel(
+        family=ModelFamily.qwen,
+        name=ModelName.qwen_4_35b_a3b,
+        friendly_name="Qwen 4 35B A3B",
+        agent_notes=(
+            "Description: Qwen's small open-weight multimodal MoE in the Qwen4 generation, built on the same architecture as Qwen 4 Max.\n"
+            "Lineup: Qwen's open models by size: 27B dense < 35B MoE < larger MoE. Replaced Qwen 3.6 35B A3B. The closed Qwen 4 Max is a separate line.\n"
+            "Deployment: MoE with 35B total and 3B active parameters; runs on lightweight hardware."
+        ),
+        tags=["current", "top_on_device"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="qwen/qwen4-35b-a3b",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                supports_function_calling=True,
+                available_thinking_levels=QWEN_4_MAX_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                supports_doc_extraction=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Qwen 3.8 Max 0902
     KilnModel(
         family=ModelFamily.qwen,
@@ -9255,9 +9304,10 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Qwen's efficient open-weight MoE with 3B active parameters.\n"
             "Lineup: Qwen's open models by size: 9B < 27B < 35B MoE < larger. Replaced Qwen 3.5 35B A3B.\n"
+            "Superseded by: Qwen 4 35B A3B, the Qwen4-generation model of the same size and architecture class.\n"
             "Deployment: MoE with only 3B active parameters; runs on lightweight hardware."
         ),
-        tags=["current", "top_on_device"],
+        tags=["top_on_device"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -11297,20 +11347,58 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # GLM 5.4
+    KilnModel(
+        family=ModelFamily.glm,
+        name=ModelName.glm_5_4,
+        friendly_name="GLM 5.4",
+        agent_notes=(
+            "Description: Z.ai's flagship in the GLM 5.4 generation, and its first flagship with native image and video input.\n"
+            "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3 < 5.4. Replaced GLM 5.3 at the base level."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="z-ai/glm-5.4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+            ),
+        ],
+    ),
     # GLM 5.3
     KilnModel(
         family=ModelFamily.glm,
         name=ModelName.glm_5_3,
         friendly_name="GLM 5.3",
         featured_rank=7,
-        editorial_notes="Z.ai's newest flagship, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
+        editorial_notes="Z.ai's flagship in the GLM 5.3 generation, with a 1M token context window and configurable reasoning. Strong long-horizon agentic and coding performance.",
         agent_notes=(
             "Description: Zhipu AI's open-weight flagship in the GLM 5.3 generation.\n"
             "Lineup: GLM generations progress 4.x < 5 < 5.1 < 5.2 < 5.3. Within 5.3: Flash < FlashX < base < Prime. Replaced GLM 5.2.\n"
+            "Superseded by: GLM 5.4, the base-level model of the next GLM generation, which adds image and video input.\n"
             "Same weights: GLM 5.3 Fast is a faster hosted version.\n"
             "Strengths: Strong at coding and agentic tasks with hybrid reasoning."
         ),
-        tags=["current", "top_open"],
+        tags=["top_open"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -11365,6 +11453,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of GLM 5.3.\n"
             "Lineup: Within GLM 5.3: Flash < FlashX < base < Prime. Fast is a throughput variant of the base.\n"
+            "Superseded by: GLM 5.4, which replaced the standard GLM 5.3.\n"
             "Same weights: GLM 5.3 is the standard version; GLM 5.3 Fast is a faster hosted version.\n"
             "Useful for: Not the fastest model overall, but the faster way to run GLM 5.3."
         ),
@@ -12669,6 +12758,13 @@ built_in_models: List[KilnModel] = [
                 model_id="tencent/Hy4",
                 structured_output_mode=StructuredOutputMode.json_instructions,
             ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+            ),
         ],
     ),
     # Hy4 Flash is Tencent's lower-cost Hy4 variant. OpenRouter lists no reasoning efforts for it, so it has no thinking levels.
@@ -12682,7 +12778,7 @@ built_in_models: List[KilnModel] = [
             "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. It has its own weights, so it is not a serving variant of Hy4."
         ),
         editorial_notes="Tencent's lower-cost Hy4 variant. Text and image input, 1M context. Not recommended as an eval judge: in testing it sometimes gave ratings outside the requested scale.",
-        tags=["current"],
+        tags=["current", "top_value"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -12715,6 +12811,13 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
                 ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="tencent/Hy4-flash",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),
@@ -12762,6 +12865,47 @@ built_in_models: List[KilnModel] = [
                 reasoning_optional_for_structured_output=True,
                 supports_data_gen=False,
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Minimax M4
+    KilnModel(
+        family=ModelFamily.minimax,
+        name=ModelName.minimax_m4,
+        friendly_name="Minimax M4",
+        agent_notes=(
+            "Description: MiniMax's flagship multimodal reasoning model in the M4 generation, built for agentic work, software engineering and long-horizon tasks.\n"
+            "Lineup: MiniMax progressed through M2.x < M3 < M3.1 < M4. Priced well above MiniMax M3.1 Flash, the lower-price model of the M3.1 generation.\n"
+            "Deployment: MoE with 2.74T total and 66B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            # OpenRouter lists response_format but not structured_outputs, and reasoning
+            # is mandatory (no Off level). LiteLLM rewrites reasoning_effort="max" to
+            # "xhigh" for OpenRouter, so the effort goes in the reasoning object.
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="minimax/minimax-m4",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                default_thinking_level="max",
+                openrouter_reasoning_object=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # documents (via PDF-as-image)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
             ),
         ],
     ),
@@ -13235,6 +13379,12 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MOV,
                 ],
             ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="stepfun-ai/Step-5",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+            ),
         ],
     ),
     # StepFun Step 5 Preview
@@ -13251,6 +13401,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="stepfun/step-5-preview",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=False,
                 supports_data_gen=True,
@@ -14017,8 +14168,55 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.siliconflow_cn,
                 model_id="XingChenAGI/Xing4.0-29B",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
+            ),
+        ],
+    ),
+    # Ling 3.2 Air
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.ling_3_2_air,
+        friendly_name="Ling 3.2 Air",
+        agent_notes=(
+            "Description: InclusionAI's open-weight native multimodal model in the 3.2 generation, a hybrid-linear mixture-of-experts model built for reasoning, workflow automation and document understanding.\n"
+            "Lineup: Air is a separate line from Ling 3.1 Flash. The LingSante models are InclusionAI's medical line."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=False,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="inclusionAI/Ling-3.2-air",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=False,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+                multimodal_capable=True,
+                supports_vision=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
             ),
         ],
     ),
@@ -14040,6 +14238,37 @@ built_in_models: List[KilnModel] = [
                 model_id="inclusionai/ling-3.1-flash",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
+            ),
+        ],
+    ),
+    # LingSante 3.1 Air VL
+    KilnModel(
+        family=ModelFamily.ling,
+        name=ModelName.lingsante_3_1_air_vl,
+        friendly_name="LingSante 3.1 Air VL",
+        editorial_notes="inclusionAI's medical vision-language MoE model (124B total, 5.5B active). Text and image input, 128K context.",
+        agent_notes=(
+            "Description: InclusionAI's medical vision-language model in the 3.1 generation.\n"
+            "Lineup: LingSante is InclusionAI's medical line, separate from the general-purpose Ling models such as Ling 3.1 Flash."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="inclusionai/lingsante-3.1-air-vl",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
@@ -14269,6 +14498,34 @@ built_in_models: List[KilnModel] = [
                 available_thinking_levels=SOLAR_MINI_4_5_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="medium",
                 openrouter_reasoning_object=True,
+            ),
+        ],
+    ),
+    # Amazon Ergo 1.0
+    KilnModel(
+        family=ModelFamily.amazon,
+        name=ModelName.amazon_ergo_1_0,
+        friendly_name="Amazon Ergo 1.0",
+        agent_notes=(
+            "Description: Amazon's open-weight agentic reasoning model for enterprise agents and software development, a mixture-of-experts model with 1.1T total and 55B active parameters.\n"
+            "Lineup: The first Ergo model. Kiln does not list Amazon's Nova models."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="amazon/ergo-1.0",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="Amazon-FMR/Ergo",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
             ),
         ],
     ),

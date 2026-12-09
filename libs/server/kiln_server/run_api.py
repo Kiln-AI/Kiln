@@ -6,6 +6,7 @@ import tempfile
 from asyncio import Lock
 from datetime import datetime
 from pathlib import Path as PathLibPath
+from pathlib import PureWindowsPath
 from typing import Annotated, Any, Dict
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, UploadFile
@@ -469,6 +470,18 @@ class ConversationOpenEnvSession(BaseModel):
         default=None,
         description='Why the conversation can\'t continue. Set when "ended".',
     )
+
+
+def upload_display_name(filename: str | None) -> str:
+    """Base name of a client-supplied upload filename, safe to show and store.
+
+    Splits on both "/" and "\\" so a Windows-style path is reduced too. Never
+    use the result as a path: the upload's bytes go to a server-named file.
+    """
+    name = PureWindowsPath(filename or "").name.strip()
+    if name in ("", ".", ".."):
+        return "untitled"
+    return name
 
 
 def run_from_id(project_id: str, task_id: str, run_id: str) -> TaskRun:
@@ -1194,36 +1207,44 @@ def connect_run_api(app: FastAPI):
         # Parse splits from json form data
         splits_dict = parse_splits(splits)
 
-        # store the file in temp directory
-        file_name = file.filename if file.filename else "untitled"
-        file_path = os.path.join(
-            tempfile.gettempdir(),
-            file_name,
-        )
-        with open(file_path, "wb") as f:
-            content = await file.read()
-            f.write(content)
+        # The client-supplied filename is untrusted: it can be absolute or contain
+        # "../", so it is never used as a path. We keep only its base name, to
+        # report back and record as the dataset name, and write the bytes to a
+        # server-named file in a private temporary directory.
+        file_name = upload_display_name(file.filename)
+        content = await file.read()
 
-        try:
-            importer = DatasetFileImporter(
-                task,
-                ImportConfig(
-                    dataset_type=DatasetImportFormat.CSV,
-                    dataset_path=file_path,
-                    dataset_name=file_name,
-                    tag_splits=splits_dict,
-                ),
-            )
-            import_result = importer.create_runs_from_file()
-        except KilnInvalidImportFormat as e:
-            logger.error(
-                f"Invalid import format in {file_name}: {e!s}",
-                exc_info=True,
-            )
-            raise HTTPException(
-                status_code=422,
-                detail=str(e),
-            )
+        # ignore_cleanup_errors: on Windows another process (an antivirus scanner,
+        # say) can briefly hold the file. A failed cleanup must not turn an import
+        # that already saved its runs into an error, which would invite a re-upload
+        # and duplicate runs.
+        with tempfile.TemporaryDirectory(
+            prefix="kiln_bulk_upload_", ignore_cleanup_errors=True
+        ) as tmp_dir:
+            file_path = os.path.join(tmp_dir, "upload.csv")
+            with open(file_path, "xb") as f:
+                f.write(content)
+
+            try:
+                importer = DatasetFileImporter(
+                    task,
+                    ImportConfig(
+                        dataset_type=DatasetImportFormat.CSV,
+                        dataset_path=file_path,
+                        dataset_name=file_name,
+                        tag_splits=splits_dict,
+                    ),
+                )
+                import_result = importer.create_runs_from_file()
+            except KilnInvalidImportFormat as e:
+                logger.error(
+                    f"Invalid import format in {file_name}: {e!s}",
+                    exc_info=True,
+                )
+                raise HTTPException(
+                    status_code=422,
+                    detail=str(e),
+                )
 
         return BulkUploadResponse(
             success=True,

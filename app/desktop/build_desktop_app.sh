@@ -110,6 +110,10 @@ else
   exit 1
 fi
 
+# litellm's Windows wheels ship its bundled tiktoken files with CRLF endings; restore
+# the bytes tiktoken expects so it never tries to rewrite them in the install folder.
+python desktop/fix_bundled_tokenizers.py
+
 # Builds the desktop app
 # We should use a spec instead of a long-winded command line
 # eval_helpers is imported only by user scorer code at runtime (the code-eval
