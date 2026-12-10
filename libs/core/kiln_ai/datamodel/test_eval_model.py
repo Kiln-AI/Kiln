@@ -3683,7 +3683,7 @@ class TestCodeEvalPropertiesValidation:
                 MAX_CODE_SOURCE_BYTES - len(_SCORE_SIZE_PREFIX),
                 MAX_CODE_SOURCE_BYTES,
             ),
-            # Well above the old 64KB cap.
+            # 64 KiB + 1, far below the cap.
             ("x", 64 * 1024 + 1, len(_SCORE_SIZE_PREFIX) + 64 * 1024 + 1),
         ],
     )
@@ -5684,6 +5684,25 @@ class TestCodeEvalFileStorage:
 
         with pytest.raises(ValidationError, match="too large"):
             EvalConfig.load_from_file(config.path)
+
+    def test_cached_config_reloads_when_scorer_py_changes(
+        self, tmp_path, model_cache_enabled
+    ):
+        config = _saved_code_eval_config(tmp_path, code=VALID_SCORE)
+        first = EvalConfig.load_from_file(config.path, readonly=True)
+        assert EvalConfig.load_from_file(config.path, readonly=True) is first
+
+        (config.path.parent / SCORER_CODE_FILENAME).write_text(
+            ASYNC_SCORE, encoding="utf-8"
+        )
+
+        reloaded = EvalConfig.load_from_file(config.path, readonly=True)
+        assert reloaded is not first
+        assert isinstance(reloaded.properties, CodeEvalProperties)
+        assert reloaded.properties.code == ASYNC_SCORE
+        editable = EvalConfig.load_from_file(config.path)
+        assert isinstance(editable.properties, CodeEvalProperties)
+        assert editable.properties.code == ASYNC_SCORE
 
     def test_load_compiles_code_once(self, tmp_path):
         config = _saved_code_eval_config(tmp_path)

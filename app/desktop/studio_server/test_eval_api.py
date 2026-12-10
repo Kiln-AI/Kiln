@@ -1586,19 +1586,20 @@ async def test_eval_config_from_id(
 def test_eval_config_from_id_compiles_code_judges_once(
     mock_task_from_id, mock_task, mock_eval, mock_eval_config, model_cache_enabled
 ):
-    # Each lookup must not parse and compile every code judge of the eval again:
-    # the readonly lookup serves them from the model cache.
+    # Each lookup must not parse and compile the code judge again: the readonly
+    # lookup serves it from the model cache.
     mock_task_from_id.return_value = mock_task
-    for i in range(2):
-        EvalConfig(
-            name=f"Code Judge {i}",
-            config_type=EvalConfigType.v2,
-            properties=CodeEvalProperties(
-                code="def score(output, trace, reference_data, task_input):\n"
-                "    return {'score1': 5}\n"
-            ),
-            parent=mock_eval,
-        ).save_to_file()
+    judge = EvalConfig(
+        name="Code Judge",
+        config_type=EvalConfigType.v2,
+        properties=CodeEvalProperties(
+            code="def score(output, trace, reference_data, task_input):\n"
+            "    return {'score1': 5}\n"
+        ),
+        parent=mock_eval,
+    )
+    judge.save_to_file()
+    assert judge.id is not None
 
     compiles: list[str] = []
     real_compile = builtins.compile
@@ -1611,15 +1612,13 @@ def test_eval_config_from_id_compiles_code_judges_once(
     with patch(
         "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
     ):
-        first = eval_config_from_id("project1", "task1", "eval1", "eval_config1")
-        first_compiles = len(compiles)
-        second = eval_config_from_id("project1", "task1", "eval1", "eval_config1")
+        first = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+        second = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
 
-    assert first_compiles <= 2
-    assert len(compiles) == first_compiles
-    # Callers get an editable copy whose parent is the eval.
     second.name = "Renamed"
-    assert first.name == "Test Eval Config"
+    assert first.name == "Code Judge"
     parent = second.parent_eval()
     assert parent is not None and parent.id == "eval1"
 

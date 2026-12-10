@@ -8,18 +8,20 @@ A process-wide cache of parsed, validated datamodel records, keyed by file path.
   nothing can turn it back on.
 - Only readonly loads add to it, always straight from a disk read, so each cached record
   matches the file it was parsed from. A record built in memory is never cached.
-- Before serving a record, the cache stats its file. If the modified time, size or file id
-  changed, or the file is gone, the entry is dropped and the caller reloads the file.
+- Before serving a record, the cache stats its file, and the files beside it that the
+  record was read from (`sibling_file_paths`, such as a code judge's `scorer.py`). If
+  the modified time, size or file id of any of them changed, or one appeared or is
+  gone, the entry is dropped and the caller reloads the file.
 - It caches the parsed model, not the raw file contents: parsing and validating is what's
   expensive, and a cache hit is over 99% faster than a load.
 - Records of a class with large fields (see `lazy_fields`) are kept in two parts: the
   record without its large values, and the large values, which code reads back through
   the record and which the cache can drop on their own.
 - Its memory is bounded by a budget of min(2 GiB, 20% of physical RAM), or
-  `KILN_CACHE_SIZE` bytes when that is set. Each record counts an estimate based on its
-  file size, split between its two parts. When an add takes the total over budget, the
-  cache drops large values, least recently used first, then whole records, least recently
-  used first, until the total is at 90% of the budget. A record larger than the whole
+  `KILN_CACHE_SIZE` bytes when that is set. Each record counts an estimate based on the
+  size of its file and its sibling files, split between its two parts. When an add takes
+  the total over budget, the cache drops large values, least recently used first, then
+  whole records, least recently used first, until the total is at 90% of the budget. A record larger than the whole
   budget is returned to its caller but not kept; so are large values larger than the
   budget.
 - Readonly loads that miss on the same file at once share one parse: the first thread
@@ -32,7 +34,7 @@ import os
 import sys
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -138,6 +140,23 @@ def _stat(path: Path) -> os.stat_result | None:
         return None
 
 
+DependencyIdentities = tuple[tuple[Path, "FileIdentity | None"], ...]
+"""Files a record was built from besides its own, each with its identity when the
+record was read (None when the file was missing)."""
+
+
+def dependency_identities(paths: "Iterable[Path]") -> DependencyIdentities:
+    """The current identity of each of `paths`. Take it before reading the files, so a
+    change during the read makes the cached record stale rather than wrongly fresh."""
+    return tuple((path, FileIdentity.from_path(path)) for path in paths)
+
+
+def _dependencies_unchanged(dependencies: DependencyIdentities) -> bool:
+    return all(
+        FileIdentity.from_path(path) == identity for path, identity in dependencies
+    )
+
+
 def _cache_key(path: Path) -> str:
     """The key for `path` in the cache's dicts: `os.path.normcase(path)`, which folds
     case on Windows the way `Path` equality does."""
@@ -180,6 +199,7 @@ class _Entry:
     model: "KilnBaseModel"
     identity: FileIdentity
     normal_bytes: int
+    dependencies: DependencyIdentities = ()
     large_bytes: int = 0
     # The `DetachedValues.owner` of the record, when it has large values; None otherwise.
     large_owner: object | None = None
@@ -276,13 +296,18 @@ class ModelCache:
         if entry is None:
             return None
         st = _stat(path)
+        dependencies_unchanged = _dependencies_unchanged(entry.dependencies)
 
         with self._lock:
             # Another thread removed or replaced the entry during the stat. A
             # replacement is a newer load, so leave it for the next read to check.
             if self._records.get(key) is not entry:
                 return None
-            if st is None or not entry.identity.matches(st):
+            if (
+                st is None
+                or not entry.identity.matches(st)
+                or not dependencies_unchanged
+            ):
                 self._remove(key)
                 return None
             if not isinstance(entry.model, model_type):
@@ -329,13 +354,16 @@ class ModelCache:
         model: "KilnBaseModel",
         identity: FileIdentity,
         detached: "DetachedValues | None" = None,
+        dependencies: DependencyIdentities = (),
     ) -> None:
         """Cache a readonly record parsed from `path`.
 
         `identity` must describe the exact bytes the record was parsed from, so take
         it from the open file descriptor (`os.fstat`), not from a later stat.
         `detached` holds the large values `detach_large_values` took out of `model`;
-        the cache keeps them apart and evicts them first.
+        the cache keeps them apart and evicts them first. `dependencies` are other
+        files the record was read from (see `dependency_identities`): a change to any
+        of them makes the record stale, and their sizes count against the budget.
         """
         if not self._enabled:
             return
@@ -344,7 +372,10 @@ class ModelCache:
             raise RuntimeError(
                 "Mutable models are not allowed to be cached. Model should be readonly."
             )
-        estimated_bytes = int(identity.size * MEMORY_FACTOR)
+        dependency_bytes = sum(
+            dependency.size for _, dependency in dependencies if dependency is not None
+        )
+        estimated_bytes = int((identity.size + dependency_bytes) * MEMORY_FACTOR)
         if detached is not None and detached.values:
             entry = _Entry(
                 model=model,
@@ -352,12 +383,14 @@ class ModelCache:
                 normal_bytes=max(estimated_bytes - detached.size, MIN_RECORD_BYTES),
                 large_bytes=detached.size,
                 large_owner=detached.owner,
+                dependencies=dependencies,
             )
         else:
             entry = _Entry(
                 model=model,
                 identity=identity,
                 normal_bytes=max(estimated_bytes, MIN_RECORD_BYTES),
+                dependencies=dependencies,
             )
         key = _cache_key(path)
         with self._lock:

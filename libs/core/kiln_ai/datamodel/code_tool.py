@@ -2,6 +2,7 @@
 
 import keyword
 import re
+from pathlib import Path
 from typing import Any
 
 from pydantic import (
@@ -81,6 +82,10 @@ class CodeTool(KilnParentedModel):
         default_factory=list,
         description="Explicit per-tool allowlist of tools this code tool may call.",
     )
+
+    @classmethod
+    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
+        return (path.parent / TOOL_CODE_FILENAME,)
 
     @model_validator(mode="before")
     @classmethod

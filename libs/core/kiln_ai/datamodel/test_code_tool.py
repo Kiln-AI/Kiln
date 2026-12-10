@@ -70,7 +70,7 @@ class TestCodeValidation:
         [
             # 1-byte chars, exactly at the cap.
             ("x", MAX_CODE_SOURCE_BYTES - len(_SIZE_PREFIX), MAX_CODE_SOURCE_BYTES),
-            # Well above the old 64KB cap.
+            # 64 KiB + 1, far below the cap.
             ("x", 64 * 1024 + 1, len(_SIZE_PREFIX) + 64 * 1024 + 1),
         ],
     )
@@ -423,6 +423,19 @@ class TestFileStorage:
 
         with pytest.raises(ValidationError, match="too large"):
             CodeTool.load_from_file(ct.path)
+
+    def test_cached_tool_reloads_when_tool_py_changes(
+        self, saved_project, model_cache_enabled
+    ):
+        ct = _save_tool(saved_project, code=SYNC_RUN)
+        first = CodeTool.load_from_file(ct.path, readonly=True)
+        assert CodeTool.load_from_file(ct.path, readonly=True) is first
+
+        (ct.path.parent / TOOL_CODE_FILENAME).write_text(ASYNC_RUN, encoding="utf-8")
+
+        reloaded = CodeTool.load_from_file(ct.path, readonly=True)
+        assert reloaded is not first
+        assert reloaded.code == ASYNC_RUN
 
     def test_save_is_idempotent(self, saved_project):
         ct = _save_tool(saved_project, code=SYNC_RUN)

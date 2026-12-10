@@ -1,6 +1,7 @@
 import json
 import math
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Union
 
 from pydantic import (
@@ -1273,6 +1274,11 @@ class EvalConfig(KilnParentedModel, KilnParentModel, parent_of={"runs": EvalRun}
         description="Properties to be used to execute the eval config. Legacy configs use a dict; V2 configs use typed properties.",
     )
     provenance: KilnArtifactProvenance | None = provenance_field()
+
+    @classmethod
+    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
+        # Only code judges have a scorer.py; for other configs it stays missing.
+        return (path.parent / SCORER_CODE_FILENAME,)
 
     @model_validator(mode="before")
     @classmethod

@@ -34,7 +34,12 @@ from kiln_ai.datamodel.lazy_fields import (
     detach_large_values,
     reload_path_for_editable_copy,
 )
-from kiln_ai.datamodel.model_cache import FileIdentity, LoadClaim, ModelCache
+from kiln_ai.datamodel.model_cache import (
+    FileIdentity,
+    LoadClaim,
+    ModelCache,
+    dependency_identities,
+)
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.formatting import snake_case
 from kiln_ai.utils.mime_type import guess_extension
@@ -443,6 +448,13 @@ class KilnBaseModel(BaseModel):
         return cls.type_name() + ".kiln"
 
     @classmethod
+    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
+        """Files beside the record at `path` that loading it reads, such as a code
+        tool's source. The model cache treats a change to any of them as a change to
+        the record."""
+        return ()
+
+    @classmethod
     def load_from_folder(cls: Type[T], folderPath: Path) -> T:
         """Load a model instance from a folder using the default filename.
 
@@ -513,6 +525,8 @@ class KilnBaseModel(BaseModel):
         readonly: bool,
         parent: "KilnBaseModel | None",
     ) -> T:
+        # Before the sibling files are read during validation (see dependency_identities).
+        dependencies = dependency_identities(cls.sibling_file_paths(path))
         with open(path, "r", encoding="utf-8") as file:
             # From the open descriptor, so the identity describes the bytes read below.
             identity = FileIdentity.from_stat(os.fstat(file.fileno()))
@@ -549,7 +563,7 @@ class KilnBaseModel(BaseModel):
                             raw, path, parent
                         ),
                     )
-                cache.set_model(path, m, identity, detached)
+                cache.set_model(path, m, identity, detached, dependencies)
 
         return m
 
