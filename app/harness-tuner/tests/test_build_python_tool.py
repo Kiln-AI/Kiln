@@ -92,7 +92,7 @@ async def test_author_test_save_then_use_promoted_task_tool(python_run):
 
     project, task, target, folder = python_run
     assert not has_add_code_trust(str(project.path))
-    workflows = build_workflows.RunWorkflows(allow_python_tools=True)
+    workflows = build_workflows.RunWorkflows()
     calls = [
         workflows.execute("create_experiment_rc", "sum-arm", target, folder, request())
         for _ in range(2)
@@ -134,37 +134,16 @@ async def test_author_test_save_then_use_promoted_task_tool(python_run):
 async def test_only_a_builder_or_probe_can_request_a_python_tool(python_run, role):
     project, _, target, folder = python_run
     with pytest.raises(LeverError, match="cannot request"):
-        await build_workflows.RunWorkflows(allow_python_tools=True).execute(
+        await build_workflows.RunWorkflows().execute(
             role, "example", target, folder, request()
         )
     assert not project.code_tools()
 
 
-@pytest.mark.parametrize("role", ["create_experiment_rc", "probe"])
-async def test_python_tools_are_refused_unless_the_owner_allows_them(python_run, role):
-    project, _, target, folder = python_run
-    workflows = build_workflows.RunWorkflows()
-    assert "build_python_tool" not in workflows.allowed(role)
-    with pytest.raises(LeverError, match="--allow-authored-python-tools"):
-        await workflows.execute(role, "example", target, folder, request())
-    assert not project.code_tools()
-
-
-def test_the_python_tool_opt_in_adds_only_that_workflow():
-    for job in ("create_experiment_rc", "probe", "batch_plan", "promote_best"):
-        off = build_workflows.allowed_workflows(job)
-        on = build_workflows.allowed_workflows(job, python_tools=True)
-        assert "build_python_tool" not in off
-        assert [w for w in on if w != "build_python_tool"] == list(off)
-    assert "build_python_tool" in build_workflows.allowed_workflows(
-        "probe", python_tools=True
-    )
-
-
 async def test_remote_target_cannot_create_a_local_python_tool(python_run):
     project, _, target, folder = python_run
     remote = target.model_copy(update={"kiln_host": "https://kiln.example"})
-    result = await build_workflows.RunWorkflows(allow_python_tools=True).execute(
+    result = await build_workflows.RunWorkflows().execute(
         "probe", "example", remote, folder, request()
     )
     assert "require local Kiln" in json.loads(result)["error"]
@@ -173,7 +152,7 @@ async def test_remote_target_cannot_create_a_local_python_tool(python_run):
 
 async def test_failed_sample_and_disallowed_reach_never_saved(python_run):
     project, _, target, folder = python_run
-    workflows = build_workflows.RunWorkflows(allow_python_tools=True)
+    workflows = build_workflows.RunWorkflows()
     for req, reason in [
         (request(expected_output="8"), "did not match"),
         (request(tool_allowlist=["kiln_tool::memory::save"]), "state tools"),
@@ -187,7 +166,7 @@ async def test_a_wrapper_calls_an_allowed_saved_tool_and_honors_nested_lock(pyth
     from kiln_harness_tuner.restrictions import Restrictions, write_restrictions
 
     project, _, target, folder = python_run
-    run = build_workflows.RunWorkflows(allow_python_tools=True)
+    run = build_workflows.RunWorkflows()
     helper = json.loads(await run.execute("probe", "sum", target, folder, request()))
     outer_request = request(
         name="Sum twice",
@@ -219,7 +198,7 @@ async def test_a_wrapper_calls_an_allowed_saved_tool_and_honors_nested_lock(pyth
 async def test_project_path_mismatch_cannot_run_source(python_run):
     project, _, target, folder = python_run
     mismatched = target.model_copy(update={"project_path": str(folder)})
-    result = await build_workflows.RunWorkflows(allow_python_tools=True).execute(
+    result = await build_workflows.RunWorkflows().execute(
         "probe",
         "sum",
         mismatched,
@@ -301,7 +280,7 @@ async def test_python_sample_projects_nested_evidence_and_books_paid_calls_once(
     from kiln_harness_tuner.wave_log import FanoutLog
 
     project, task, target, folder = python_run
-    workflows = build_workflows.RunWorkflows(allow_python_tools=True)
+    workflows = build_workflows.RunWorkflows()
     inner = json.loads(
         await workflows.execute("probe", "helper", target, folder, request())
     )

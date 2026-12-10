@@ -34,28 +34,14 @@ BUILD_WORKFLOWS = (
 )
 
 
-# A model-authored Python tool runs with the local account's file and network
-# access. It can read held-out items from the project folder or call Kiln with
-# no role, and its sample output returns to the agent. So the owner must opt in
-# (`--allow-authored-python-tools`), and the run then has no split isolation.
-PYTHON_TOOLS_REFUSED = (
-    "This run does not allow model-authored Python tools. The owner can allow them"
-    " with --allow-authored-python-tools. Use another lever."
-)
-
-
-def allowed_workflows(job: str, *, python_tools: bool = False) -> tuple[str, ...]:
+def allowed_workflows(job: str) -> tuple[str, ...]:
     if job == "create_experiment_rc":
-        found = BUILD_WORKFLOWS
-    elif job == "probe":
-        found = ("retrieval_parts", "preview_transform", "build_python_tool")
-    elif job in {"batch_plan", "analyze_experiment_results"}:
-        found = ("retrieval_parts",)
-    else:
-        found = ()
-    if python_tools:
-        return found
-    return tuple(w for w in found if w != "build_python_tool")
+        return BUILD_WORKFLOWS
+    if job == "probe":
+        return ("retrieval_parts", "preview_transform", "build_python_tool")
+    if job in {"batch_plan", "analyze_experiment_results"}:
+        return ("retrieval_parts",)
+    return ()
 
 
 async def apply_workflow(
@@ -63,10 +49,8 @@ async def apply_workflow(
     tools: BuildWorkflows,
     req: m.WorkflowRequest,
     book_usage: Callable[[MessageUsage], None] | None = None,
-    *,
-    python_tools: bool = False,
 ) -> BaseModel:
-    if req.workflow not in allowed_workflows(job, python_tools=python_tools):
+    if req.workflow not in allowed_workflows(job):
         raise LeverError(f"{job} cannot request {req.workflow}")
     args = req.arguments
     match req.workflow:
@@ -103,20 +87,9 @@ async def apply_workflow(
 class RunWorkflows:
     """Share one mutation lock across the parallel CLI jobs of this run."""
 
-    def __init__(self, *, allow_python_tools: bool = False) -> None:
+    def __init__(self) -> None:
         self._lock = asyncio.Lock()
         self.book_sample_usage: Callable[[MessageUsage], None] | None = None
-        self.allow_python_tools = allow_python_tools
-
-    def allowed(self, job: str) -> tuple[str, ...]:
-        return allowed_workflows(job, python_tools=self.allow_python_tools)
-
-    def refusal(self, job: str, workflow: str) -> str:
-        if workflow == "build_python_tool" and workflow in allowed_workflows(
-            job, python_tools=True
-        ):
-            return PYTHON_TOOLS_REFUSED
-        return f"{job} cannot request {workflow}."
 
     async def execute(
         self,
@@ -126,8 +99,8 @@ class RunWorkflows:
         run_dir: Path,
         req: m.WorkflowRequest,
     ) -> str:
-        if req.workflow not in self.allowed(job):
-            raise LeverError(self.refusal(job, req.workflow))
+        if req.workflow not in allowed_workflows(job):
+            raise LeverError(f"{job} cannot request {req.workflow}")
         try:
             if req.workflow == "build_python_tool" and not target.is_local_origin:
                 raise LeverError("New Python tools require local Kiln.")
@@ -177,11 +150,7 @@ class RunWorkflows:
                     tools = BuildWorkflows(client.call, state, before_write)
                     try:
                         result = await apply_workflow(
-                            job,
-                            tools,
-                            req,
-                            self.book_sample_usage,
-                            python_tools=self.allow_python_tools,
+                            job, tools, req, self.book_sample_usage
                         )
                     except (ValueError, KilnError, OSError) as exc:
                         if started:
