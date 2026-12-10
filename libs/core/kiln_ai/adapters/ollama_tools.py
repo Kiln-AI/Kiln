@@ -27,7 +27,7 @@ def ollama_base_url() -> str:
     """
     config_base_url = Config.shared().ollama_base_url
     if config_base_url:
-        return config_base_url
+        return config_base_url.rstrip("/")
     return "http://localhost:11434"
 
 

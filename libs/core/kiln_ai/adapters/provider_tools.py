@@ -709,7 +709,8 @@ def lite_llm_core_config_for_provider(
                 Config.shared().ollama_base_url or "http://localhost:11434"
             )
             return LiteLlmCoreConfig(
-                base_url=ollama_base_url + "/v1",
+                # A trailing slash would give "//v1", which Ollama redirects (POST becomes GET)
+                base_url=ollama_base_url.rstrip("/") + "/v1",
                 additional_body_options={
                     # LiteLLM errors without an api_key, even though Ollama doesn't support one
                     "api_key": PLACEHOLDER_API_KEY,

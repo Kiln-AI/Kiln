@@ -1880,6 +1880,24 @@ async def test_connect_ollama_uses_default_url_when_no_custom_url():
         ]
 
 
+async def test_connect_ollama_strips_trailing_slash_from_custom_url():
+    with (
+        mock_ollama_server("http://custom-url:11434") as ollama,
+        patch("app.desktop.studio_server.provider_api.Config.shared") as mock_config,
+    ):
+        mock_config.return_value.ollama_base_url = None
+
+        await connect_ollama("http://custom-url:11434/")
+
+        assert [str(call.request.url) for call in ollama.calls] == [
+            "http://custom-url:11434/api/tags",
+            "http://custom-url:11434/api/version",
+        ]
+        mock_config.return_value.save_setting.assert_called_once_with(
+            "ollama_base_url", "http://custom-url:11434"
+        )
+
+
 async def test_connect_ollama_saves_custom_url_on_success():
     with (
         mock_ollama_server("http://new-url:11434"),

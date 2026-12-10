@@ -1356,6 +1356,18 @@ def test_lite_llm_core_config_for_provider_ollama_default_url(
     assert config.base_url == "http://localhost:11434/v1"
 
 
+def test_lite_llm_core_config_for_provider_ollama_trailing_slash(
+    mock_config_for_lite_llm_core_config,
+):
+    mock_config_for_lite_llm_core_config.shared.return_value.ollama_base_url = (
+        "http://localhost:11434/"
+    )
+
+    config = lite_llm_core_config_for_provider(ModelProviderName.ollama)
+    assert config is not None
+    assert config.base_url == "http://localhost:11434/v1"
+
+
 @pytest.mark.asyncio
 async def test_provider_enabled_docker_model_runner_success():
     """Test provider_enabled for Docker Model Runner with successful connection"""
