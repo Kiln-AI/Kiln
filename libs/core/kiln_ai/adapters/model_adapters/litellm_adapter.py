@@ -121,17 +121,32 @@ def prompt_cache_injection_points(
 
     Only a Claude model gets any. Its system prompt is marked, so calls that share
     only the system prompt and tools (two runs of one task) share a cache entry.
+    When the messages hold a model reply, the message before the last reply is
+    marked: an earlier call marked that message, so this call reads its entry.
     The last message is marked when ``expects_later_call`` says a later call
     re-sends these messages (a tool loop, the next turn of a conversation).
     """
-    # Claude reads the cache only at a marked position. Other providers cache a
-    # shared prefix unasked, and a marker forwarded to them has side effects: a
-    # billed cachedContents object on Gemini, an unknown field on other servers.
+    # Claude reads the cache only at a marked position or up to 20 blocks before
+    # it. Other providers cache a shared prefix unasked, and a marker forwarded to
+    # them has side effects: a billed cachedContents object on Gemini, an unknown
+    # field on other servers.
     if "claude" not in litellm_model_id.lower():
         return []
     points: list[dict[str, Any]] = []
     if messages and messages[0].get("role") == "system":
         points.append({"location": "message", "index": 0})
+    last_reply = next(
+        (
+            i
+            for i in range(len(messages) - 1, -1, -1)
+            if messages[i].get("role") == "assistant"
+        ),
+        None,
+    )
+    if last_reply:
+        earlier_mark = {"location": "message", "index": last_reply - 1}
+        if earlier_mark not in points:
+            points.append(earlier_mark)
     # A cache write costs more than plain input, so it only pays for itself on
     # messages that a later call reads back.
     if expects_later_call:

@@ -3119,7 +3119,7 @@ SECOND_TURN = [
             SECOND_TURN,
             [],
             True,
-            [{"location": "message", "index": -1}],
+            [{"location": "message", "index": 0}, {"location": "message", "index": -1}],
             id="turn_is_not_the_last_of_the_run",
         ),
         pytest.param(
@@ -3127,7 +3127,7 @@ SECOND_TURN = [
             SECOND_TURN,
             [],
             False,
-            None,
+            [{"location": "message", "index": 0}],
             id="last_call_after_a_model_reply",
         ),
         pytest.param(
@@ -3174,10 +3174,11 @@ async def test_build_completion_kwargs_with_automatic_prompt_caching(
     [
         (ModelProviderName.openai, "openai/gpt-6.1-sol", False),
         (ModelProviderName.anthropic, "anthropic/claude-sonnet-4-6", True),
-        (ModelProviderName.openrouter, "openrouter/openai/gpt-6.1-sol", True),
+        (ModelProviderName.openrouter, "openrouter/openai/gpt-6.1-sol", False),
+        (ModelProviderName.openrouter, "openrouter/anthropic/claude-sonnet-4.6", True),
     ],
 )
-async def test_build_completion_kwargs_prompt_caching_skips_openai(
+async def test_build_completion_kwargs_prompt_caching_marks_claude_only(
     config, mock_task, provider_name, litellm_model_id, marked
 ):
     """OpenAI caches a shared prefix on its own; a marker would make LiteLLM send
@@ -3191,7 +3192,10 @@ async def test_build_completion_kwargs_prompt_caching_skips_openai(
     mock_provider.name = provider_name
     mock_provider.temp_top_p_exclusive = False
     mock_provider.litellm_allowed_openai_params = None
-    messages = [{"role": "user", "content": "Hello"}]
+    messages = [
+        {"role": "system", "content": "Instructions"},
+        {"role": "user", "content": "Hello"},
+    ]
 
     with (
         patch.object(adapter, "model_provider", return_value=mock_provider),

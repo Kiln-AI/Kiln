@@ -18,11 +18,12 @@ from kiln_ai.adapters.model_adapters.litellm_adapter import (
 from kiln_ai.adapters.model_adapters.test_paid_utils import (
     skip_if_missing_provider_keys,
 )
-from kiln_ai.datamodel import Project, Task
+from kiln_ai.datamodel import Project, Task, TaskRun
 from kiln_ai.datamodel.datamodel_enums import StructuredOutputMode, TurnMode
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.tools.built_in_tools.math_tools import AddTool
 from kiln_ai.utils.config import Config
+from kiln_ai.utils.usage import MessageUsage
 
 # Repeated to exceed minimum token thresholds for cache eligibility (e.g. 1024 tokens for Anthropic)
 CACHE_SEED_SYSTEM_PROMPT = ("You are a helpful assistant. " * 1000).strip()
@@ -137,7 +138,6 @@ async def test_prompt_caching_cache_hit(
     assert has_cached_tokens_at_least_once
 
 
-
 @pytest.mark.paid
 @pytest.mark.prerelease
 async def test_prompt_caching_cache_hit_on_openai_tool_run(tmp_path, test_output_dir):
@@ -185,13 +185,13 @@ async def test_prompt_caching_cache_hit_on_openai_tool_run(tmp_path, test_output
 @pytest.mark.paid
 @pytest.mark.prerelease
 async def test_prompt_caching_single_turn_cache_hit(tmp_path):
-    """Two runs of one task share only the system prompt; the second reads it from cache."""
+    """Runs of one task share only the system prompt; each run after the first reads it from cache."""
     skip_if_missing_provider_keys(ModelProviderName.anthropic)
 
     adapter = adapter_for_task(
         build_caching_test_task(tmp_path),
         KilnAgentRunConfigProperties(
-            model_name="claude_sonnet_4_5",
+            model_name="claude_sonnet_4_6",
             model_provider_name=ModelProviderName.anthropic,
             prompt_id="simple_prompt_builder",
             structured_output_mode=StructuredOutputMode.json_instructions,
@@ -199,11 +199,54 @@ async def test_prompt_caching_single_turn_cache_hit(tmp_path):
         base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
     )
 
-    await adapter.invoke("What is 2+2?")
-    second_run = await adapter.invoke("What is 3+3?")
+    cold_run = await adapter.invoke("What is 2+2?")
+    assert cold_run.usage is not None
+    system_prompt_tokens = cold_run.usage.cache_write_tokens
+    assert system_prompt_tokens
 
-    assert second_run.usage is not None
-    assert second_run.usage.cached_tokens
+    for i in range(4):
+        warm_run = await adapter.invoke(f"What is 3+{i}?")
+        assert warm_run.usage is not None
+        assert warm_run.usage.cached_tokens == system_prompt_tokens, i
+        assert warm_run.usage.cache_write_tokens == 0, i
+
+
+def assistant_call_usages(run: TaskRun) -> list[MessageUsage]:
+    return [
+        message["usage"]
+        for message in run.trace or []
+        if message.get("role") == "assistant" and message.get("usage") is not None
+    ]
+
+
+@pytest.mark.paid
+@pytest.mark.prerelease
+async def test_prompt_caching_chain_of_thought_cache_hit(tmp_path):
+    """The final call of a chain-of-thought run reads all that the thinking call cached, and writes nothing."""
+    skip_if_missing_provider_keys(ModelProviderName.anthropic)
+
+    adapter = adapter_for_task(
+        build_caching_test_task(tmp_path),
+        KilnAgentRunConfigProperties(
+            model_name="claude_sonnet_4_6",
+            model_provider_name=ModelProviderName.anthropic,
+            prompt_id="simple_chain_of_thought_prompt_builder",
+            structured_output_mode=StructuredOutputMode.json_instructions,
+        ),
+        base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
+    )
+
+    for i in range(3):
+        run = await adapter.invoke(f"What is 3+{i}? Think it through briefly.")
+        thinking_call, final_call = assistant_call_usages(run)
+        thinking_prompt_tokens = (thinking_call.cached_tokens or 0) + (
+            thinking_call.cache_write_tokens or 0
+        )
+        assert thinking_prompt_tokens, i
+        if i > 0:
+            assert thinking_call.cached_tokens, i
+        assert final_call.cached_tokens == thinking_prompt_tokens, i
+        assert final_call.cache_write_tokens == 0, i
 
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -338,6 +381,12 @@ SECOND_TURN_MESSAGES = [
     {"role": "assistant", "content": "hello"},
     {"role": "user", "content": "and now?"},
 ]
+TOOL_RESULT_MESSAGES = [
+    *ONE_SHOT_MESSAGES,
+    {"role": "assistant", "content": None, "tool_calls": []},
+    {"role": "tool", "tool_call_id": "call_1", "content": "4"},
+]
+FIRST_USER_MESSAGE_MARK = {"location": "message", "index": 1}
 
 
 @pytest.mark.parametrize(
@@ -372,8 +421,29 @@ SECOND_TURN_MESSAGES = [
             "anthropic/claude-sonnet-4-5-20250929",
             SECOND_TURN_MESSAGES,
             False,
-            [SYSTEM_MARK],
-            id="claude_no_later_call_expected_after_a_model_reply",
+            [SYSTEM_MARK, FIRST_USER_MESSAGE_MARK],
+            id="claude_after_a_model_reply_reads_the_earlier_mark",
+        ),
+        pytest.param(
+            "anthropic/claude-sonnet-4-5-20250929",
+            SECOND_TURN_MESSAGES,
+            True,
+            [SYSTEM_MARK, FIRST_USER_MESSAGE_MARK, LAST_MESSAGE_MARK],
+            id="claude_after_a_model_reply_with_later_call_expected",
+        ),
+        pytest.param(
+            "anthropic/claude-sonnet-4-5-20250929",
+            TOOL_RESULT_MESSAGES,
+            True,
+            [SYSTEM_MARK, FIRST_USER_MESSAGE_MARK, LAST_MESSAGE_MARK],
+            id="claude_tool_loop",
+        ),
+        pytest.param(
+            "anthropic/claude-sonnet-4-5-20250929",
+            SECOND_TURN_MESSAGES[1:],
+            False,
+            [{"location": "message", "index": 0}],
+            id="claude_without_system_prompt_after_a_model_reply",
         ),
         pytest.param(
             "anthropic/claude-sonnet-4-5-20250929",
@@ -462,11 +532,11 @@ async def test_multi_turn_claude_task_marks_system_prompt_and_each_new_turn(
     for request in (first_request, second_request):
         assert request["system"][-1]["cache_control"] == EPHEMERAL
     assert marked_message_texts(first_request) == ["What is 2+2?"]
-    assert marked_message_texts(second_request) == ["What is 3+3?"]
+    assert marked_message_texts(second_request) == ["What is 2+2?", "What is 3+3?"]
 
 
 @respx.mock
-async def test_chain_of_thought_run_marks_only_the_call_that_is_resent(offline_task):
+async def test_chain_of_thought_final_call_reads_the_thinking_call_entry(offline_task):
     route = respx.post(ANTHROPIC_URL).mock(
         side_effect=[anthropic_reply(CACHE_WRITE), anthropic_reply(CACHE_READ)]
     )
@@ -481,8 +551,9 @@ async def test_chain_of_thought_run_marks_only_the_call_that_is_resent(offline_t
     await adapter.invoke("What is 2+2?")
 
     thinking_request, final_request = request_bodies(route)
-    assert len(marked_message_texts(thinking_request)) == 1
-    assert marked_message_texts(final_request) == []
+    thinking_marks = marked_message_texts(thinking_request)
+    assert len(thinking_marks) == 1
+    assert marked_message_texts(final_request) == thinking_marks
 
 
 @respx.mock
