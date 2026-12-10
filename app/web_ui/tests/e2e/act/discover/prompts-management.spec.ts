@@ -15,7 +15,7 @@ test.describe("Prompts management", () => {
   - Page title is "Prompts" with subtitle "Manage prompts for this task."
   - Action button: "Create Prompt"
   - Empty state shows "No saved prompts yet."
-  - "Read the Docs" link points to https://docs.kiln.tech/docs/prompts
+  - "Read the Docs" link points to https://docs.kiln.app/docs/prompts
 
   ## Assertions
   - Page heading "Prompts" is visible.
@@ -50,7 +50,7 @@ test.describe("Prompts management", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/prompts",
+      "https://docs.kiln.app/docs/prompts",
     )
   })
 

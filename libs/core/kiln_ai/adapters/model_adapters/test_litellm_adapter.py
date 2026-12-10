@@ -716,6 +716,7 @@ def test_build_extra_body_openrouter_default_provider_order(config, mock_task):
     # Create a mock OpenRouter provider with minimal attributes
     mock_provider = Mock()
     mock_provider.name = ModelProviderName.openrouter
+    mock_provider.model_id = "deepseek/deepseek-chat"
     mock_provider.default_thinking_level = None
     mock_provider.require_openrouter_reasoning = False
     mock_provider.gemini_reasoning_enabled = False
@@ -742,6 +743,30 @@ def test_build_extra_body_openrouter_default_provider_order(config, mock_task):
         "nebius",
     ]
     assert extra_body["provider"]["order"] == expected_order
+
+
+@pytest.mark.parametrize("suffix", [":floor", ":nitro"])
+def test_build_extra_body_openrouter_routing_suffix_skips_default_order(
+    config, mock_task, suffix
+):
+    """Ids with a routing suffix keep OpenRouter's own price/throughput sorting"""
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+
+    mock_provider = Mock()
+    mock_provider.name = ModelProviderName.openrouter
+    mock_provider.model_id = f"deepseek/deepseek-chat{suffix}"
+    mock_provider.default_thinking_level = None
+    mock_provider.require_openrouter_reasoning = False
+    mock_provider.gemini_reasoning_enabled = False
+    mock_provider.anthropic_extended_thinking = False
+    mock_provider.r1_openrouter_options = False
+    mock_provider.logprobs_openrouter_options = False
+    mock_provider.openrouter_skip_required_parameters = False
+    mock_provider.siliconflow_enable_thinking = None
+
+    extra_body = adapter.build_extra_body(mock_provider)
+
+    assert "order" not in extra_body.get("provider", {})
 
 
 def test_build_extra_body_r1_overrides_default_order(config, mock_task):
@@ -3062,6 +3087,43 @@ async def test_build_completion_kwargs_with_automatic_prompt_caching(config, moc
     assert kwargs["cache_control_injection_points"] == [
         {"location": "message", "index": -1}
     ]
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "litellm_model_id", "marked"),
+    [
+        (ModelProviderName.openai, "openai/gpt-6.1-sol", False),
+        (ModelProviderName.anthropic, "anthropic/claude-sonnet-4-6", True),
+        (ModelProviderName.openrouter, "openrouter/openai/gpt-6.1-sol", True),
+    ],
+)
+async def test_build_completion_kwargs_prompt_caching_skips_openai(
+    config, mock_task, provider_name, litellm_model_id, marked
+):
+    """OpenAI caches a shared prefix on its own; a marker would make LiteLLM send
+    explicit cache mode, which the /v1/responses bridge leaves with no breakpoint."""
+    adapter = LiteLlmAdapter(
+        config=config,
+        kiln_task=mock_task,
+        base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
+    )
+    mock_provider = Mock()
+    mock_provider.name = provider_name
+    mock_provider.temp_top_p_exclusive = False
+    mock_provider.litellm_allowed_openai_params = None
+    messages = [{"role": "user", "content": "Hello"}]
+
+    with (
+        patch.object(adapter, "model_provider", return_value=mock_provider),
+        patch.object(adapter, "litellm_model_id", return_value=litellm_model_id),
+        patch.object(adapter, "build_extra_body", return_value={}),
+        patch.object(adapter, "response_format_options", return_value={}),
+    ):
+        kwargs = await adapter.build_completion_kwargs(
+            mock_provider, messages, top_logprobs=None
+        )
+
+    assert ("cache_control_injection_points" in kwargs) is marked
 
 
 @pytest.mark.asyncio

@@ -14,4 +14,8 @@ export interface ToolsSelectorSettings {
   // sandbox-only built-ins (`llm`, `llm_judge`) are offered. "none" by default, so
   // they stay out of every picker that is not editing such an allowlist.
   sandbox_code_context: SandboxCodeContext
+  // Leaves OpenEnv tools out of the options and drops any already selected. For
+  // pickers whose consumer can't use them, such as fine-tuning: an OpenEnv tool's
+  // definition is only known while its server is running.
+  hide_openenv_tools: boolean
 }

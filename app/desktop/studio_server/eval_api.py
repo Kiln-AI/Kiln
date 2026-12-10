@@ -1,7 +1,7 @@
 import json
 import logging
 from collections import defaultdict
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Annotated, Any, Dict, List, Set, Tuple, Type, TypeVar
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -14,6 +14,11 @@ from kiln_ai.adapters.eval.base_eval import (
     materialize_llm_judge_properties,
 )
 from kiln_ai.adapters.eval.eval_runner import EvalRunner, no_golden_set_message
+from kiln_ai.adapters.eval.openenv_fit import (
+    SkippedRunConfig,
+    openenv_server_label,
+    split_run_configs_by_openenv_fit,
+)
 from kiln_ai.adapters.eval.registry import v2_eval_adapter_from_config
 from kiln_ai.adapters.eval.v2_eval_code_eval import (
     CodeEvalAdapter,
@@ -320,17 +325,31 @@ def task_run_config_from_id(
     raise not_found_error("Task run config", run_config_id, "task's run configs")
 
 
-async def run_eval_runner_with_status(eval_runner: EvalRunner) -> StreamingResponse:
-    # Yields async messages designed to be used with server sent events (SSE)
+async def run_eval_runner_with_status(
+    eval_runner: EvalRunner,
+    skipped_run_configs: list[SkippedRunConfig] | None = None,
+    skipped_item_ids: list[str] | None = None,
+) -> StreamingResponse:
+    """Stream the runner's progress as server-sent events. Each progress frame carries
+    `skipped_run_configs` ({id, name, reason} each) when run configs were left out of the
+    run, and `skipped_item_ids` when items without a starting point in the eval's
+    OpenEnv server were."""
+
     # https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
     async def event_generator():
         async for progress in eval_runner.run():
-            data = {
+            data: dict[str, Any] = {
                 "progress": progress.complete,
                 "total": progress.total,
                 "errors": progress.errors,
             }
-            yield f"data: {json.dumps(data)}\n\n"
+            if skipped_run_configs:
+                data["skipped_run_configs"] = [
+                    asdict(skipped) for skipped in skipped_run_configs
+                ]
+            if skipped_item_ids:
+                data["skipped_item_ids"] = skipped_item_ids
+            yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
         # Send the final complete message the app expects, and uses to stop listening
         yield "data: complete\n\n"
@@ -2971,6 +2990,33 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         split = resolved_split_or_422(task, eval, "test")
         require_dataset_run_items_or_400(eval, eval_config.config_type, split)
 
+        # A grounded eval's cases only make sense in its OpenEnv server. Run All leaves out
+        # the run configs whose tools reach another server; a hand-picked one is refused.
+        # Both name the reason in words a user can act on, before the readiness check
+        # below reports the same misfit with item ids for API callers.
+        skipped_run_configs: list[SkippedRunConfig] = []
+        if eval.openenv_server_id is not None:
+            project = task.parent_project()
+            fitting_run_configs, misfits = split_run_configs_by_openenv_fit(
+                eval,
+                run_configs,
+                openenv_server_label(eval.openenv_server_id, project),
+                project,
+            )
+            if not all_run_configs and misfits:
+                raise HTTPException(
+                    status_code=400,
+                    detail=" ".join(misfit.reason for misfit in misfits),
+                )
+            if not fitting_run_configs:
+                raise HTTPException(
+                    status_code=400,
+                    detail="No run config can run this eval's cases. "
+                    + " ".join(misfit.reason for misfit in misfits),
+                )
+            run_configs = fitting_run_configs
+            skipped_run_configs = misfits
+
         eval_runner = EvalRunner(
             eval_configs=[eval_config],
             run_configs=run_configs,
@@ -2978,6 +3024,26 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             split=split,
             save_context=build_save_context(request),
         )
+
+        # A grounded eval can still hold items with no starting point in its server
+        # (added through Synthetic Data or the API). They're left out for every run
+        # config, so each one scores the same items, and the run says so.
+        skipped_item_ids: list[str] = []
+        if eval.openenv_server_id is not None:
+            skipped_item_ids = eval_runner.openenv_unrunnable_item_ids()
+            if skipped_item_ids:
+                skipped = set(skipped_item_ids)
+                runnable = {
+                    item.id for item in split.items if str(item.id) not in skipped
+                }
+                if not runnable:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="None of this eval's items have a starting point in "
+                        "its OpenEnv server, so a run config using that server's "
+                        "tools can't run them.",
+                    )
+                eval_runner.item_ids = runnable
 
         # Surface drive-config/run-config incompatibilities as one 400 before
         # the SSE stream opens — otherwise each job fails individually and
@@ -2990,10 +3056,14 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             eval_runner.validate_multi_turn_drive_readiness(
                 check_run_configs=not all_run_configs
             )
+            if eval.openenv_server_id is not None:
+                eval_runner.validate_openenv_readiness()
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-        return await run_eval_runner_with_status(eval_runner)
+        return await run_eval_runner_with_status(
+            eval_runner, skipped_run_configs, skipped_item_ids
+        )
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/set_current_eval_config/{eval_config_id}",

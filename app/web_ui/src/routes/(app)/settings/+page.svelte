@@ -113,8 +113,8 @@
         {
           label: "Docs & Getting Started",
           icon: BookIcon,
-          detail: "docs.kiln.tech",
-          href: "https://docs.kiln.tech",
+          detail: "docs.kiln.app",
+          href: "https://docs.kiln.app",
           is_external: true,
         },
         {

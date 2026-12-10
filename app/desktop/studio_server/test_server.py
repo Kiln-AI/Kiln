@@ -183,7 +183,7 @@ def test_cors_allowed_origins(client, origin_template):
     "origin",
     [
         "http://example.com",
-        "https://kiln.tech",
+        "https://kiln.app",
         "http://192.168.1.100",
         "http://localhost.com",
         "http://127.0.0.2",

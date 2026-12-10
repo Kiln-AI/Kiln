@@ -12,3 +12,7 @@ env-access:os\.environ\.get\("(?:PATH|SHELL|HOME)"
 
 # The API reference generator runs as a child process with the parent's environment plus two fixed variables; nothing is read as config.
 env-access:^app/mcp/kiln_mcp_server/skill_checks/api_reference\.py\tenv = \{\*\*os\.environ, "PYTHONUTF8"
+
+# SSL_CERT_FILE is OpenSSL's process-wide CA setting, not app config. setup_certs is
+# process bootstrap that only the desktop entry points call, and it keeps a user's own value.
+env-access:^app/desktop/studio_server/setup_certs\.py\t.*"SSL_CERT_FILE"

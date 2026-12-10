@@ -10,7 +10,7 @@ from kiln_mcp_server.skill_files import list_tree
 
 DOCS_FOLDER = "references/docs/"
 DOCS_INDEX_PATH = "references/docs/docs_index.md"
-PUBLIC_DOCS_URL = "https://docs.kiln.tech/docs/"
+PUBLIC_DOCS_URL = "https://docs.kiln.app/docs/"
 DOCS_INDEX_RULE = "docs-index"
 
 _HEADER = """\
@@ -25,9 +25,9 @@ Copies of Kiln's public help pages. When you point the user at a page, give them
 
 def online_url_for(path: str) -> str:
     """The public URL of the help article at skill path `path`: for example
-    `references/docs/evals.md` -> `https://docs.kiln.tech/docs/evals`, and
-    `references/docs/guides/README.md` -> `https://docs.kiln.tech/docs/guides`
-    (`references/docs/README.md` -> `https://docs.kiln.tech/docs/`).
+    `references/docs/evals.md` -> `https://docs.kiln.app/docs/evals`, and
+    `references/docs/guides/README.md` -> `https://docs.kiln.app/docs/guides`
+    (`references/docs/README.md` -> `https://docs.kiln.app/docs/`).
 
     Raises ValueError for a path outside `references/docs/` or not ending in `.md`.
     """

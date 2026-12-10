@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import AppPage from "../../../app_page.svelte"
   import { agentInfo } from "$lib/agent"
   import { client } from "$lib/api_client"
@@ -296,7 +297,7 @@
     )
     if (delete_error) {
       console.error("remove_model error", delete_error)
-      alert("There was an error deleting the model.")
+      show_error_alert("Failed to Remove Model", delete_error)
     }
 
     // Refresh list
@@ -372,7 +373,7 @@
   title="Custom Models"
   subtitle="Add models from your connected AI providers"
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/models-and-ai-providers"
+  sub_subtitle_link="https://docs.kiln.app/docs/models-and-ai-providers"
   breadcrumbs={get_breadcrumbs()}
   action_buttons={user_models && user_models.length > 0
     ? [

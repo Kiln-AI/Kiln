@@ -18,7 +18,7 @@
 <CopilotAuthPage
   title="Generate Synthetic Data Batch"
   subtitle="Kiln Pro plans and generates a diverse batch of synthetic data for your task."
-  docs_link="https://docs.kiln.tech/docs/synthetic-data-generation"
+  docs_link="https://docs.kiln.app/docs/synthetic-data-generation"
   breadcrumbs={[
     {
       label: "Synthetic Data Generation",

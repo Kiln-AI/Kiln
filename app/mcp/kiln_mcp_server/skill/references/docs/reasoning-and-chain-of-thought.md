@@ -1,7 +1,7 @@
 ---
 description: Improve your model's quality with inference time scaling
 icon: brain
-online_url: https://docs.kiln.tech/docs/reasoning-and-chain-of-thought
+online_url: https://docs.kiln.app/docs/reasoning-and-chain-of-thought
 ---
 
 # Reasoning & Chain of Thought
@@ -34,7 +34,7 @@ While reasoning models are generally more powerful than chain of thought, it's o
 Kiln has native support for both these methods. This includes:
 
 * [**Creating Reasoning Models**](references/docs/reasoning-and-chain-of-thought.md#building-your-own-reasoning-model-distillation)**:** You can fine-tune/distill reasoning models using Kiln. Models train on your Kiln dataset, using samples generated from reasoning models. This approach allows you to build small, fast, and high-quality thinking models, tuned to your use case.
-* [**Data Model**](https://docs.kiln.tech/developers/kiln-datamodel)**:** Our data model stores thinking separately from final answers, allowing you to evaluate or train on them independently.
+* [**Data Model**](https://docs.kiln.app/developers/kiln-datamodel)**:** Our data model stores thinking separately from final answers, allowing you to evaluate or train on them independently.
 * [**Custom Message Flow**](references/docs/reasoning-and-chain-of-thought.md#custom-message-chat-flow)**:** When using chain-of-thought with models that don't support reasoning we make a chain of calls to the model to formally separate the thinking from the answer.
 * [**Structured Data**](references/docs/structured-data-json.md): Our chat call flow allows for the final answer messages to use structured data tools (json\_schema, json\_object, tool-calls, etc.) without adding "thinking" fields to your data structures.
 * [**Prompts**](references/docs/prompts.md)**:** Prompts are divided into the primary system message and a separate "thinking instruction."

@@ -27,6 +27,8 @@
   import PromptTypeSelector from "./prompt_type_selector.svelte"
   import ToolsSelector from "./tools_selector.svelte"
   import SkillsSelector from "./skills_selector.svelte"
+  import EnvironmentPresetField from "./environment_preset_field.svelte"
+  import type { ResetKwargs } from "$lib/utils/openenv"
   import AdvancedRunOptions from "./advanced_run_options.svelte"
   import Collapse from "$lib/ui/collapse.svelte"
   import McpRunConfigPanel from "$lib/ui/run_config_component/mcp_run_config_panel.svelte"
@@ -35,7 +37,6 @@
   import { load_task_prompts } from "$lib/stores/prompts_store"
   import type { ModelDropdownSettings } from "./model_dropdown_settings"
   import FormElement from "$lib/utils/form_element.svelte"
-  import { arrays_equal } from "$lib/utils/collections"
   import type { ToolsSelectorSettings } from "./tools_selector_settings"
   import type { SkillsSelectorSettings } from "./skills_selector_settings"
   import { generate_memorable_name } from "$lib/utils/name_generator"
@@ -43,7 +44,10 @@
     filename_string_validator_default,
     normalize_filename_string,
   } from "$lib/utils/input_validators"
-  import { split_tool_and_skill_ids } from "$lib/stores/tools_store"
+  import {
+    split_tool_and_skill_ids,
+    tool_ids_match,
+  } from "$lib/stores/tools_store"
 
   // Props
   export let project_id: string
@@ -71,6 +75,9 @@
   export let selected_model_specific_run_config_id: string | null = null
   export let run_config_name: string = generate_memorable_name()
   export let show_name_field: boolean = true
+  // Show the Environment Preset field when the tools reach an OpenEnv server.
+  // Only for callers that start a run: the choice isn't part of the run config.
+  export let show_environment_preset: boolean = false
 
   export let model: string | null = $ui_state.selected_model
   // Optional: seed every run option (model, prompt, tools, temperature, top_p,
@@ -434,10 +441,11 @@
       config_properties.top_p !== top_p ||
       (config_properties.thinking_level ?? null) !== thinking_level ||
       output_mode_mismatch ||
-      !arrays_equal(config_properties.tools_config?.tools ?? [], [
-        ...tools,
-        ...skills,
-      ]) ||
+      !tool_ids_match(
+        config_properties.tools_config?.tools ?? [],
+        tools,
+        skills,
+      ) ||
       !inputTransformsEqual(
         config_properties.input_transform ?? null,
         input_transform,
@@ -567,6 +575,15 @@
     skills = []
   }
 
+  let environment_preset_field: EnvironmentPresetField | null = null
+
+  /** The chosen Environment Preset's reset arguments, or null if none applies. */
+  export async function get_openenv_reset_kwargs(): Promise<ResetKwargs | null> {
+    return environment_preset_field
+      ? await environment_preset_field.get_openenv_reset_kwargs()
+      : null
+  }
+
   // Put the options a user edits here back to where a fresh component would
   // have them for the model now selected. For a caller whose dialog stays
   // mounted between opens with no config to reseed from: an abandoned visit
@@ -654,6 +671,16 @@
             null}
           has_structured_output={requires_structured_output}
         />
+        <!-- Last, and collapsed with the rest: it appears only after the tools
+             lookup answers, so outside the collapse it would push the page down. -->
+        {#if show_environment_preset}
+          <EnvironmentPresetField
+            bind:this={environment_preset_field}
+            {project_id}
+            task_id={current_task?.id ?? null}
+            tool_ids={[...tools, ...skills]}
+          />
+        {/if}
       </Collapse>
     {:else}
       <Collapse title="Advanced Options">

@@ -2,6 +2,7 @@
   import posthog from "posthog-js"
   import CheckmarkIcon from "$lib/ui/icons/checkmark_icon.svelte"
   import { agentInfo } from "$lib/agent"
+  import SetupActionBar from "../setup_action_bar.svelte"
 
   agentInfo.set({
     name: "Setup: Support",
@@ -31,7 +32,7 @@
   Spread the Word
 </h1>
 
-<div class="md:w-[400px] max-w-[400px] mx-auto flex flex-col gap-6 mt-12">
+<div class="md:w-[400px] max-w-[400px] mx-auto flex flex-col gap-6 mt-12 mb-8">
   <button
     class="card card-bordered p-4 border-base-300 shadow-md hover:shadow-xl transition-all duration-300 flex flex-row gap-2 group items-center"
     on:click={star_on_github}
@@ -63,9 +64,7 @@
   </button>
 </div>
 
-<div
-  class="flex-none flex flex-col place-content-center md:flex-row gap-4 mt-12"
->
+<SetupActionBar>
   <a href="/setup/connect_providers">
     <button
       class="btn {github_starred ? 'btn-primary' : ''} w-full min-w-[130px]"
@@ -73,4 +72,4 @@
       {button_label(github_starred)}
     </button></a
   >
-</div>
+</SetupActionBar>

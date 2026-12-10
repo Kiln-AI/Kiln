@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import AppPage from "../../../app_page.svelte"
   import FeatureCarousel from "$lib/ui/feature_carousel.svelte"
   import { get_optimizers, type Optimizer } from "./optimizers"
@@ -282,7 +283,7 @@
       await update_task_default_run_config(project_id, task_id, config.id)
       task = await load_task(project_id, task_id)
     } catch (e) {
-      alert(createKilnError(e).getMessage() || "An unknown error occurred")
+      show_error_alert("Failed to Set Task Default", e)
     }
   }
 
@@ -354,7 +355,7 @@
   title="Optimize"
   subtitle="Find the best way to run your task."
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/optimizers"
+  sub_subtitle_link="https://docs.kiln.app/docs/optimizers"
 >
   {#if loading}
     <div class="w-full min-h-[50vh] flex justify-center items-center">
