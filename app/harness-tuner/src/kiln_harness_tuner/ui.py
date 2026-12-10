@@ -350,6 +350,8 @@ SETUP_LINE_EVENTS = frozenset(
         "defect_guard",
         # A planned item id that is not a train id, dropped from a fix arm.
         "item_ids",
+        # A planned item whose issue id is not an issue record, dropped.
+        "issue_id_refused",
         # An analyzer veto with no reason over a passing code rule, which
         # code set aside. A prediction-miss override has no line.
         "veto_overridden",

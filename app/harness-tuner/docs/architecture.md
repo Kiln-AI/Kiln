@@ -215,7 +215,17 @@ Per wave, in order:
    is logged (`dropped_idea_planned`) and still runs: the key of an idea is
    coarse, so the planner keeps the last word. **The planner's failure
    notes** (`BatchPlan.failure_notes`) are stored for the failure cards
-   (section 12) before the wave runs. **The defect guard**
+   (section 12) before the wave runs. **The issue id check**
+   (`items.drop_non_issue_items`): code reads, in one call, the record of
+   each `issue_memory_id` that a fix arm, an `eval_only` item or a
+   `measure_issue_baseline` item names. It drops an item whose id names no
+   memory, or a memory that is not tagged `issue` (an open-question
+   constraint, for example). Without the check the item runs, and each
+   issue write after it fails with `RecordKindError`, so a promoted fix
+   does not mark its issue fixed. Each drop is one `issue_id_refused`
+   event and one line, and each later planner input lists the lines
+   (`issue_id_lines`). A failed read is logged (`issue_id_check_failed`)
+   and keeps every item: each write still refuses a wrong id. **The defect guard**
    (`items.apply_defect_guard`): the plan's input carries each open defect record
    (`BatchPlanInput.external_defects`, section 8): a defect outside the
    harness, which no experiment can fix. After the planner returns, code

@@ -19,6 +19,7 @@ from conftest import (
     make_plan,
     make_result,
     measure_item,
+    seed_issues,
 )
 from kiln_harness_tuner.failure_notes import load_notes
 from kiln_harness_tuner.kiln import KilnAPIError
@@ -312,6 +313,7 @@ async def test_zero_winner_decision_leaves_the_baseline_untouched():
 
 async def test_promote_best_hard_fail_skips_promotion_and_continues():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)
@@ -338,6 +340,7 @@ async def test_promote_best_hard_fail_skips_promotion_and_continues():
 
 async def test_val_measurement_failure_becomes_missing_rows_not_a_crash():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)
@@ -367,6 +370,7 @@ async def test_partial_baseline_val_fill_does_not_drop_the_eval():
     # both attempts but stores v1 — the eval is NOT dropped for the
     # candidate; rows pair on the intersection and carry coverage.
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)
@@ -534,16 +538,23 @@ async def test_promotion_writes_the_baseline_pointer_and_the_val_stats_record():
 
 
 async def test_refused_issue_write_is_logged_and_the_apply_completes():
-    # The analyzer/planner named a record of the wrong kind as the landed
-    # issue. The refusal is deterministic: no 20s ladder, no fatal — the
-    # apply logs it and still stamps the winner (a moved baseline pointer
-    # with an unstamped winner would be the worse state).
+    # The landed issue's record is of the wrong kind when the apply writes
+    # it. (Code drops a planned item whose id is not an issue before the
+    # wave, so here the record changes kind after the plan.) The refusal is
+    # deterministic: no 20s ladder, no fatal — the apply logs it and still
+    # stamps the winner (a moved baseline pointer with an unstamped winner
+    # would be the worse state).
     ctx = make_ctx()
     _promotion_scenario(ctx)
-    ctx.kiln.memories["issue_1"]["tags"] = ["experiment"]  # wrong kind
-    ctx.kiln.memories["issue_1"]["overview"] = "EXP 0722-w0-9: x — +1pp, n=2, p=.5"
-    before = dict(ctx.kiln.memories["issue_1"])
-    ctx.dispatch.queue("promote_best", decision("rc_cand"))
+    before: dict = {}
+
+    def retag_then_decide(_req):
+        ctx.kiln.memories["issue_1"]["tags"] = ["experiment"]  # wrong kind
+        ctx.kiln.memories["issue_1"]["overview"] = "EXP 0722-w0-9: x — +1pp, n=2, p=.5"
+        before.update(ctx.kiln.memories["issue_1"])
+        return decision("rc_cand")
+
+    ctx.dispatch.queue("promote_best", retag_then_decide)
 
     result = await orchestrate(ctx, "", timeout_mins=180)
 
@@ -1240,6 +1251,7 @@ async def test_half_written_rejection_is_not_claimed_as_recorded():
 
 async def test_tripwire_aborts_wave_backs_off_and_continues():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     d = ctx.dispatch
@@ -1270,6 +1282,7 @@ async def test_tripwire_stamps_each_memory_with_its_own_error_class():
     # A minority-class failure riding a tripped wave keeps its OWN class in
     # the — ABANDONED reason, not the majority class that tripped the wave.
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     d = ctx.dispatch
@@ -1450,6 +1463,7 @@ async def test_no_tripwire_backoff_after_the_limit():
     # once, with no 5-minute backoff before it.
     clock = _SetClock()
     ctx = make_ctx(clock=clock)  # type: ignore[arg-type]
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     d = ctx.dispatch
     d.queue(
@@ -1906,6 +1920,7 @@ async def test_a_run_goes_on_past_an_archived_eval_kiln_cant_load():
 async def test_hard_4xx_from_measurement_is_fatal():
     # The 422 missing-split answer propagates out.
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)
@@ -1939,6 +1954,7 @@ def dropped_events(ctx) -> list[dict]:
 
 async def test_eval_building_off_drops_eval_items_and_runs_the_rest(caplog):
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -1994,6 +2010,7 @@ async def test_eval_building_off_a_plan_of_eval_items_only_is_planned_again():
     # One planner mistake must not end the run: when code drops every item,
     # the planner plans the same wave once more, told what was dropped.
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -2117,6 +2134,7 @@ async def test_n1_single_item_waves():
 
 async def test_run_start_and_enriched_wave_start_events():
     ctx = make_ctx(clock=FakeClock(0.0))
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -2313,6 +2331,7 @@ async def test_promotion_gate_phase_ends_even_on_fatal_apply_write():
 
 async def test_tripwire_backoff_phase_brackets_the_long_sleep():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     d = ctx.dispatch
     d.queue(
@@ -2539,6 +2558,7 @@ async def test_a_measure_item_runs_in_a_wave_and_never_reaches_promotion():
 
 async def test_candidate_fill_failure_puts_the_hole_on_the_wire():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)
@@ -2574,6 +2594,7 @@ async def test_ineligible_winner_is_blocked_at_the_gate():
     # ineligible winner is blocked, the baseline stays, and the wins stay
     # pooled (no rejection stamps).
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     kiln = ctx.kiln
     seed_baseline(kiln)
     seed_active_eval(kiln)

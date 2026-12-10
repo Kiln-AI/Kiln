@@ -2747,6 +2747,11 @@ class BatchPlanInput(BaseModel):
     # What that guard did to earlier plans of this run, one line each,
     #   oldest first. A dropped item never ran.
     defect_guard_lines: list[str] = []
+    # Each item that code dropped from an earlier plan of this run because
+    #   its `issue_memory_id` is not the id of an issue record (a constraint,
+    #   a lesson, or no memory at all), one line each, oldest first. A
+    #   dropped item never ran.
+    issue_id_lines: list[str] = []
     # A classifier task only (`kiln_harness_tuner.label_spread`): for each
     #   label field, the spread of the labels that the PRESENT baseline
     #   gave on train beside the spread of the expected labels. Train only,

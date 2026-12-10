@@ -162,6 +162,15 @@ def make_ctx(
     return ctx
 
 
+def seed_issues(kiln: FakeKiln, *issue_ids: str) -> None:
+    """Issue records for the ids a test plans: code drops a planned item
+    whose `issue_memory_id` is not an issue (`items.drop_non_issue_items`)."""
+    for issue_id in issue_ids:
+        kiln.add_memory(
+            f"issue body for {issue_id}", "task::t1", ["issue"], memory_id=issue_id
+        )
+
+
 def fix_item(
     item_id: str = "w1-1",
     *,

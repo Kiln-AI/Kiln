@@ -799,6 +799,24 @@ class MemoryWriter:
             raise MemoryRecordNotFoundError(f"memory {memory_id} not found")
         return rows[0]
 
+    async def not_issues(self, memory_ids: Iterable[str]) -> dict[str, str]:
+        """Each id of `memory_ids` that is not an issue record, with the
+        reason: no memory has the id, or the memory is not tagged `issue`.
+        An empty dict when every id is an issue. One `/by_ids` read."""
+        ids = sorted(set(memory_ids))
+        if not ids:
+            return {}
+        found = {record.id: record for record in await self._get_many(ids)}
+        reasons: dict[str, str] = {}
+        for memory_id in ids:
+            record = found.get(memory_id)
+            if record is None:
+                reasons[memory_id] = "no memory has this id"
+            elif RecordKind.ISSUE.value not in record.tags:
+                tags = ", ".join(record.tags) or "no tags"
+                reasons[memory_id] = f"the memory is not tagged `issue` (tags: {tags})"
+        return reasons
+
     async def _get_issue(self, issue_id: str) -> IssueView:
         """Hydrate an id the caller says is an issue. `RecordKindError` when
         the record is not tagged one — the id came from an agent."""

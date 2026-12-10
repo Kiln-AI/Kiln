@@ -87,6 +87,7 @@ from kiln_harness_tuner.items import (
     apply_defect_guard,
     call_with_retries,
     drop_eval_building_items,
+    drop_non_issue_items,
     execute_plan_item,
     resolve_item_ids,
     store_failure_notes,
@@ -555,6 +556,10 @@ class Ctx:
     #   (`BatchPlanInput.defect_guard_lines`). `external_defects`: the open
     #   defect records at the last read that worked, used when a read fails.
     defect_guard_lines: list[str] = field(default_factory=list)
+    # Each item that code dropped because its `issue_memory_id` is not an
+    #   issue record (`items.drop_non_issue_items`), oldest first, for every
+    #   later planner (`BatchPlanInput.issue_id_lines`).
+    issue_id_lines: list[str] = field(default_factory=list)
     external_defects: list[ExternalDefect] = field(default_factory=list)
     # The smell detectors in code (`kiln_harness_tuner.smells`): the
     #   detections of the present baseline, for every planner, and the rc
@@ -1221,6 +1226,7 @@ async def _dispatch_plan(
                 ),
                 external_defects=external_defects,
                 defect_guard_lines=list(ctx.defect_guard_lines),
+                issue_id_lines=list(ctx.issue_id_lines),
                 label_spreads=label_spreads,
                 label_spread_note=label_spread_note,
             ),
@@ -1258,6 +1264,7 @@ async def _dispatch_plan(
         # Every plan the loop runs comes from here, so the wave that follows
         # (and its `wave_start` line) carries only the items that will run.
         kept = drop_eval_building_items(ctx, result.data.items, wave)
+        kept = await drop_non_issue_items(ctx, kept, wave)
         # Before the defect guard: a shortened id must not pass it.
         kept = resolve_item_ids(ctx, kept, wave)
         kept = [

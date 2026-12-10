@@ -13,7 +13,7 @@ from fake_kiln import make_run
 from test_orchestrator import rc_ok, seed_active_eval, seed_baseline
 from test_speed_objective import _project, _rc
 
-from conftest import make_ctx, make_plan
+from conftest import make_ctx, make_plan, seed_issues
 from kiln_harness_tuner.orchestrator import (
     archive_probe_run_configs,
     baseline_is_covered,
@@ -372,6 +372,7 @@ async def test_the_loop_archives_at_wave_end(tmp_path):
 
     project = _project(tmp_path)
     ctx = make_ctx(gate_agent="auto")
+    seed_issues(ctx.kiln, "issue_1")
     ctx.target = ctx.target.model_copy(update={"project_path": str(project)})
     ctx.kiln.archive_project = project
     ctx.quarantine_root = tmp_path / "q"

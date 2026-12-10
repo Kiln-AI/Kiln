@@ -379,6 +379,64 @@ def drop_eval_building_items(ctx: Ctx, items: list, wave: int) -> list:
     return kept
 
 
+def planned_issue(item: BatchItem) -> str | None:
+    """The issue id that the planner gave an item: a fix arm, an
+    `eval_only` item or a `measure_issue_baseline` item. None for any other
+    item."""
+    if isinstance(item, ExperimentItem) and isinstance(item.work, FixWork):
+        return item.work.issue_memory_id
+    if isinstance(item, (EvalOnlyItem, MeasureIssueBaselineItem)):
+        return item.issue_memory_id
+    return None
+
+
+async def drop_non_issue_items(ctx: Ctx, items: list, wave: int) -> list:
+    """Drop each item whose `issue_memory_id` is not an issue record.
+
+    The planner writes the id. An id of a constraint, a lesson or another
+    record that is not an issue, or an id that no memory has, lets the item
+    run, but every issue write after it fails with `RecordKindError` or
+    `MemoryRecordNotFoundError`: a promoted fix does not mark its issue
+    fixed. So code reads the ids once, before the wave, and drops each item
+    that names one of them, with one `issue_id_refused` event and one line.
+    Every later planner reads the lines (`BatchPlanInput.issue_id_lines`).
+
+    When the read fails, the items are returned as they are: each write
+    still refuses a wrong id, as before this check."""
+    named = {issue for item in items if (issue := planned_issue(item)) is not None}
+    if not named:
+        return list(items)
+    try:
+        refused = await ctx.memory.not_issues(named)
+    except KilnError as exc:
+        logger.warning("could not check the issue ids of the plan: %s", exc)
+        ctx.log.event("issue_id_check_failed", wave=wave, error=repr(exc)[:200])
+        return list(items)
+    kept = []
+    for item in items:
+        issue_id = planned_issue(item)
+        reason = refused.get(issue_id) if issue_id is not None else None
+        if reason is None:
+            kept.append(item)
+            continue
+        line = (
+            f"dropped {item.id}: {issue_id} is not an issue id ({reason})."
+            " Give each item the id of an issue record"
+        )
+        ctx.log.event(
+            "issue_id_refused",
+            wave=wave,
+            item_id=item.id,
+            item_kind=item_kind(item),
+            issue_memory_id=issue_id,
+            reason=reason,
+            line=line,
+        )
+        logger.warning("%s", line)
+        ctx.issue_id_lines.append(line)
+    return kept
+
+
 def _ids(ids: Collection[str]) -> str:
     return ", ".join(sorted(ids))
 

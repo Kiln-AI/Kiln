@@ -16,7 +16,7 @@ from test_quarantine import TASK
 from test_status import make_tracker
 from test_ui import capture_console
 
-from conftest import fix_item, make_ctx, make_plan, make_result
+from conftest import fix_item, make_ctx, make_plan, make_result, seed_issues
 from kiln_harness_tuner.items import apply_defect_guard
 from kiln_harness_tuner.kiln import KilnAPIError
 from kiln_harness_tuner.memory_schema import (
@@ -392,6 +392,7 @@ def test_two_records_that_block_one_item_are_both_named():
 
 async def test_the_planner_gets_the_records_and_the_wave_runs_what_is_left():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1", "issue_2")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -429,6 +430,7 @@ async def test_the_planner_gets_the_records_and_the_wave_runs_what_is_left():
 
 async def test_a_plan_of_blocked_arms_only_is_planned_again():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -461,6 +463,7 @@ async def test_a_plan_of_blocked_arms_only_is_planned_again():
 async def test_a_record_written_while_planning_guards_that_same_plan():
     # The planner can record a defect in the session that returns the plan.
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")
@@ -499,6 +502,7 @@ async def test_the_planner_gets_no_item_that_is_held_out_now():
 
 async def test_a_failed_read_keeps_the_last_records_and_the_wave():
     ctx = make_ctx()
+    seed_issues(ctx.kiln, "issue_1")
     seed_baseline(ctx.kiln)
     seed_active_eval(ctx.kiln)
     seed_train(ctx.kiln, "rc_cand")

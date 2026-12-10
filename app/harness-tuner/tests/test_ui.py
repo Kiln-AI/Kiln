@@ -433,6 +433,28 @@ def test_plain_ui_prints_each_dropped_eval_build():
     )
 
 
+def test_plain_ui_prints_each_item_dropped_for_its_issue_id():
+    line = (
+        "dropped w1-2: constraint_1 is not an issue id (the memory is not"
+        " tagged `issue` (tags: constraint)). Give each item the id of an"
+        " issue record"
+    )
+    console, out = capture_console()
+    with PlainUi(make_tracker(), console=console) as ui:
+        ui.event(
+            "issue_id_refused",
+            wave=1,
+            item_id="w1-2",
+            item_kind="fix",
+            issue_memory_id="constraint_1",
+            reason="the memory is not tagged `issue` (tags: constraint)",
+            line=line,
+        )
+    assert "dropped w1-2: constraint_1 is not an issue id" in (
+        " ".join(out.getvalue().split())
+    )
+
+
 def test_plain_ui_prints_one_line_per_event():
     console, out = capture_console()
     stamp = datetime(2026, 7, 30, 14, 2, 3)
