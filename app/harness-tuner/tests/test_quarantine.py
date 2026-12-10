@@ -15,7 +15,6 @@ from kiln_harness_tuner.orchestrator import run_quarantine
 from kiln_harness_tuner.quarantine import (
     QuarantineError,
     heldout_item_ids,
-    input_key,
     membership,
     plan_quarantine,
     survey_heldout,
@@ -221,16 +220,6 @@ class TestSurvey:
         with pytest.raises(QuarantineError, match="fix: "):
             survey_heldout(tmp_path, TASK)
 
-    def test_a_train_input_with_a_held_out_text_counts_as_an_overlap(self, project):
-        project.eval_input("dup", ["train_a"], text="  The TEST question ")
-        plan = plan_quarantine(project.task)
-        assert plan.text_overlap_items == {("eval_input", "dup")}
-        assert not plan.overlap_items
-        report = survey_heldout(project.root, TASK)
-        assert (report.overlap_items, report.text_overlap_items) == (1, 1)
-        # Held out is by split only: Kiln still serves the train row.
-        assert heldout_item_ids(project.root, TASK) == {"va1", "te1"}
-
     def test_heldout_ids(self, project):
         assert heldout_item_ids(project.root, TASK) == {"va1", "te1"}
 
@@ -390,35 +379,3 @@ class TestHeldOutTagsByPattern:
         member, _loaded = membership(project.task)
         assert "val_shared" not in member.heldout_tags
         assert ("eval_input", "s1") not in member.heldout
-
-
-def test_a_text_duplicate_warns_that_kiln_still_serves_it(project, tmp_path, caplog):
-    """A train input with a held-out input's text is out of the train set, and
-    the warning says Kiln still serves it, unlike a shared id."""
-    project.eval_input("dup", ["train_a"], text="  The TEST question ")
-    ctx = make_ctx(dispatcher=FakeDispatcher())
-    ctx.target = ctx.target.model_copy(
-        update={"project_path": str(project.root), "task_id": TASK}
-    )
-    ctx.quarantine_root = tmp_path / "q"
-    ctx.train_set_path = tmp_path / "train_set.json"
-    run_quarantine(ctx)
-    train = json.loads(ctx.train_set_path.read_text())
-    assert "dup" not in train["eval_inputs"]
-    assert "1 train item(s) have the same input text as a val/test item" in caplog.text
-    assert "Kiln does not withhold them" in caplog.text
-    assert "match both train and val/test splits" not in caplog.text
-
-
-def test_the_same_text_in_another_openenv_world_is_another_example():
-    def item(server: str | None) -> dict:
-        doc: dict = {"data": {"user_message": {"text": "  Hi "}}}
-        if server:
-            doc["openenv_reset"] = {"openenv_server_id": server, "kwargs": {}}
-        return doc
-
-    assert input_key(item(None), "eval_input") == "hi"
-    assert input_key(item("shop"), "eval_input") == input_key(
-        item("shop"), "eval_input"
-    )
-    assert len({input_key(item(s), "eval_input") for s in (None, "shop", "maze")}) == 3

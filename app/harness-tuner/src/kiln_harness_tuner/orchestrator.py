@@ -4345,22 +4345,13 @@ def run_quarantine(ctx: Ctx) -> None:
         kept_shared_task_runs=report.kept_shared_task_runs,
     )
     logger.info("%s", line)
-    # `overlap_items` counts both kinds; the two sets are disjoint.
-    if shared_ids := report.overlap_items - report.text_overlap_items:
+    if report.overlap_items:
         logger.warning(
             "split check: %d item(s) match both train and val/test splits."
             " The tuner excludes them from its train set. Kiln withholds their"
             " rows from agents, even in train results"
             " for another eval. Use disjoint splits to expose these train rows.",
-            shared_ids,
-        )
-    if report.text_overlap_items:
-        logger.warning(
-            "split check: %d train item(s) have the same input text as a val/test"
-            " item. The tuner excludes them from its train set, but Kiln does not"
-            " withhold them: an agent can still read them by id. Remove the"
-            " duplicates from train to keep the held-out text out of tuning.",
-            report.text_overlap_items,
+            report.overlap_items,
         )
 
 

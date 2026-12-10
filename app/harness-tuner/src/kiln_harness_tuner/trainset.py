@@ -14,11 +14,7 @@ At startup the loop computes the train set from the evals' split definitions:
      (`SplitMembership.heldout_tags`): the tag of any non-train split, or a
      tag named `val`, `test`, `val_*`, `test_*`, `holdout*` or `heldout*`
      (any case) whether a current eval uses it or not, minus the tags a
-     train split uses;
-   - its input text is the input text of an item that a rule above holds
-     out (`quarantine.input_key`: case and runs of white space ignored):
-     the same example under another id. The quarantine survey counts these
-     with the overlaps.
+     train split uses.
 
 The result is two sets (eval inputs and dataset task runs) and, per eval,
 the train items of that eval. Kiln independently enforces current role visibility for
@@ -39,7 +35,6 @@ from typing import Any
 from kiln_harness_tuner.quarantine import (
     _children,
     _split_refs,
-    input_key,
     looks_held_out,
     membership,
     task_dirs,
@@ -218,22 +213,10 @@ def _task_snapshot(task_dir: Path) -> tuple[TrainSet, list[TrainRecord]]:
     }
     heldout_tags = (split_tags | named) - train_tags
 
-    def record_of(key: tuple[str, str]) -> dict[str, Any]:
-        kind, item = key
-        return (inputs if kind == "eval_input" else runs).get(item, {})
-
-    def held_out(key: tuple[str, str]) -> bool:
-        return key in held or bool(_tags(record_of(key)) & heldout_tags)
-
-    every_key = [("eval_input", i) for i in inputs] + [("task_run", i) for i in runs]
-    held_texts = {
-        text
-        for key in every_key
-        if held_out(key) and (text := input_key(record_of(key), key[0]))
-    }
-
     def excluded(key: tuple[str, str]) -> bool:
-        return held_out(key) or input_key(record_of(key), key[0]) in held_texts
+        kind, item = key
+        record = (inputs if kind == "eval_input" else runs).get(item, {})
+        return key in held or bool(_tags(record) & heldout_tags)
 
     per_eval = {
         e: frozenset(i for k, i in members if not excluded((k, i)))
