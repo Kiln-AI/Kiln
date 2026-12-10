@@ -1,17 +1,24 @@
 """Tests for the OpenEnv session manager against the test environment server. Kiln only
 connects to a running server named by `url`; it never starts one."""
 
-from unittest.mock import AsyncMock
+import asyncio
+import json
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+from websockets.exceptions import ConnectionClosed
 
 from kiln_ai.datamodel.openenv import OpenEnvServer
 from kiln_ai.datamodel.project import Project
 from kiln_ai.openenv import session_manager as session_manager_module
+from kiln_ai.openenv.conversations import HeldSession
 from kiln_ai.openenv.session_manager import (
+    OpenEnvCapacityError,
     OpenEnvError,
+    OpenEnvMetadata,
     OpenEnvRejectedError,
+    OpenEnvSessionLostError,
     OpenEnvSessionManager,
     OpenEnvTransientError,
     read_observation_error,
@@ -21,6 +28,7 @@ from kiln_ai.openenv.testing import (
     free_port,
     serve_in_thread,
 )
+from kiln_ai.run_context import EpisodeContext
 
 
 @pytest.fixture
@@ -128,6 +136,21 @@ class TestRemoteSessions:
             await session_manager.call_tool(episode, "append_note", {"note": "late"})
         assert await session_manager.end_episode(final) is final
 
+    async def test_counts_tool_calls_per_session(
+        self, session_manager, remote_openenv_server
+    ):
+        one = await session_manager.start_episode(remote_openenv_server, {})
+        two = await session_manager.start_episode(remote_openenv_server, {})
+        assert session_manager.tool_calls(one) == 0
+        await session_manager.call_tool(one, "append_note", {"note": "hi"})
+        # A call the environment reports as an error still counts.
+        await session_manager.call_tool(one, "explode", {})
+        assert session_manager.tool_calls(one) == 2
+        assert session_manager.tool_calls(two) == 0
+        await session_manager.release(one)
+        assert session_manager.tool_calls(one) == 0
+        await session_manager.release(two)
+
     async def test_sessions_are_isolated(self, session_manager, remote_openenv_server):
         one = await session_manager.start_episode(
             remote_openenv_server, {"fixture_id": "one"}
@@ -166,6 +189,26 @@ class TestRemoteSessions:
         with pytest.raises(OpenEnvError, match="did not answer /metadata"):
             await session_manager.list_tools(openenv_server)
 
+    async def test_check_reachable_reads_metadata_without_caching(
+        self, session_manager, project, server_url
+    ):
+        unsaved = OpenEnvServer(name="new", parent=project, url=server_url + "/")
+        await session_manager.check_reachable(unsaved)
+        assert session_manager._servers == {}
+
+    async def test_check_reachable_unreachable_url(self, session_manager, project):
+        unsaved = OpenEnvServer(
+            name="dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
+        )
+        with pytest.raises(OpenEnvError, match="did not answer /metadata"):
+            await session_manager.check_reachable(unsaved)
+
+    async def test_check_reachable_without_url(self, session_manager, project):
+        with pytest.raises(OpenEnvError, match="has no url"):
+            await session_manager.check_reachable(
+                OpenEnvServer(name="blank", parent=project)
+            )
+
     async def test_shutdown_closes_sessions(
         self, session_manager, remote_openenv_server
     ):
@@ -191,6 +234,18 @@ class TestFailurePaths:
             with pytest.raises(OpenEnvTransientError, match=r"within 0\.3s"):
                 await session_manager.call_tool(episode, "sleep", {"seconds": 1})
             assert session_manager._sessions == {}
+            cause = session_manager.lost_cause(episode)
+            assert cause is not None
+            assert cause.startswith("the sleep tool call failed: ")
+            assert "within 0.3s" in cause
+            with pytest.raises(
+                RuntimeError,
+                match=r"The OpenEnv session ended when the sleep tool call failed: .*"
+                r"OpenEnv tools can't be called again in this run\.",
+            ):
+                await session_manager.call_tool(episode, "read_notes", {})
+            await session_manager.release(episode)
+            assert session_manager.lost_cause(episode) is None
             with pytest.raises(RuntimeError, match="no live session"):
                 await session_manager.call_tool(episode, "read_notes", {})
         finally:
@@ -210,10 +265,11 @@ class TestFailurePaths:
     async def test_rejected_reset_leaves_no_session(
         self, session_manager, remote_openenv_server
     ):
-        with pytest.raises(OpenEnvRejectedError, match="reset refused"):
+        with pytest.raises(OpenEnvRejectedError, match="reset refused") as raised:
             await session_manager.start_episode(
                 remote_openenv_server, {"fail_reset": True}
             )
+        assert raised.value.server_message == "reset refused"
         assert session_manager._sessions == {}
 
     async def test_failed_state_still_ends_the_session(
@@ -234,7 +290,7 @@ class TestFailurePaths:
             openenv_server = OpenEnvServer(name="full", parent=project, url=base_url)
             openenv_server.save_to_file()
             first = await session_manager.start_episode(openenv_server, {})
-            with pytest.raises(OpenEnvTransientError, match="max_concurrent_envs"):
+            with pytest.raises(OpenEnvCapacityError, match="max_concurrent_envs"):
                 await session_manager.start_episode(openenv_server, {})
             await session_manager.release(first)
             second = await session_manager.start_episode(openenv_server, {})
@@ -295,6 +351,19 @@ class TestUnexpectedReplies:
                 session_manager, remote_openenv_server, {"type": "close"}
             )
 
+    @pytest.mark.parametrize("kind, is_capacity", [("reset", True), ("state", False)])
+    async def test_only_a_session_closed_on_reset_is_a_capacity_error(
+        self, session_manager, remote_openenv_server, kind, is_capacity
+    ):
+        with patch.object(
+            session_manager, "_send", side_effect=ConnectionClosed(None, None)
+        ):
+            with pytest.raises(OpenEnvTransientError) as raised:
+                await self._request(
+                    session_manager, remote_openenv_server, {"type": kind}
+                )
+        assert isinstance(raised.value, OpenEnvCapacityError) is is_capacity
+
     async def test_unknown_action_is_rejected(
         self, session_manager, remote_openenv_server
     ):
@@ -350,7 +419,470 @@ class TestUnexpectedReplies:
         ws.close.assert_awaited_once()
 
 
+class TestReadState:
+    async def test_reads_state_and_keeps_the_session(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager.call_tool(episode, "append_note", {"note": "one"})
+        state = await session_manager.read_state(episode)
+        assert state["notes"] == ["one"]
+        await session_manager.call_tool(episode, "append_note", {"note": "two"})
+        assert (await session_manager.read_state(episode))["notes"] == ["one", "two"]
+        await session_manager.release(episode)
+
+    async def test_rejected_state_keeps_the_session(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(
+            remote_openenv_server, {"fail_state": True}
+        )
+        with pytest.raises(OpenEnvRejectedError, match="state unavailable"):
+            await session_manager.read_state(episode)
+        assert episode.episode_id in session_manager._sessions
+        await session_manager.release(episode)
+
+    async def test_closed_session_is_dropped(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager._sessions[episode.episode_id].ws.close()
+        with pytest.raises(OpenEnvTransientError, match="closed the session"):
+            await session_manager.read_state(episode)
+        assert session_manager._sessions == {}
+
+    async def test_no_live_session_is_an_error(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager.release(episode)
+        with pytest.raises(OpenEnvSessionLostError, match="no live session"):
+            await session_manager.read_state(episode)
+
+    async def test_shutdown_closes_held_conversation_sessions(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        session_manager.conversations.put(
+            "run-1",
+            HeldSession(
+                context=EpisodeContext(
+                    episode=episode,
+                    openenv_server=remote_openenv_server,
+                    session_manager=session_manager,
+                ),
+                loop=asyncio.get_running_loop(),
+            ),
+        )
+        await session_manager.shutdown()
+        assert not session_manager.conversations.holds_turn("run-1")
+        assert session_manager._sessions == {}
+
+
+class TestSessionLost:
+    """Any failure that drops a session surfaces as an `OpenEnvError`, so callers that
+    check for environment errors see the session end; cancellation is never wrapped."""
+
+    @pytest.mark.parametrize("method", ["call_tool", "read_state"])
+    async def test_unexpected_error_drops_and_is_wrapped(
+        self, session_manager, remote_openenv_server, method
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        args = (episode, "read_notes", {}) if method == "call_tool" else (episode,)
+        cause = RuntimeError("attached to a different loop")
+        with patch.object(session_manager, "_request", side_effect=cause):
+            with pytest.raises(OpenEnvSessionLostError) as raised:
+                await getattr(session_manager, method)(*args)
+        assert raised.value.__cause__ is cause
+        assert session_manager._sessions == {}
+
+    async def test_cancellation_drops_and_is_not_wrapped(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        with patch.object(
+            session_manager, "_request", side_effect=asyncio.CancelledError()
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await session_manager.call_tool(episode, "read_notes", {})
+        assert session_manager._sessions == {}
+
+    async def test_forget_drops_the_reference_without_closing(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[episode.episode_id]
+        session_manager.forget(episode)
+        session_manager.forget(episode)
+        assert session_manager._sessions == {}
+        assert session.ws.state.name == "OPEN"
+        await session.ws.close()
+
+    async def test_call_without_a_session_is_a_lost_session(
+        self, session_manager, remote_openenv_server
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager.release(episode)
+        with pytest.raises(OpenEnvSessionLostError, match="no live session"):
+            await session_manager.call_tool(episode, "read_notes", {})
+
+
+def _report_session_limit(manager, max_sessions):
+    """Make the test server's capacity error report `max_sessions`, as OpenEnv's does.
+    Returns the patch and the list of refusals the server sent."""
+    real_request = manager._request
+    refusals: list[OpenEnvCapacityError] = []
+
+    async def request(ws, message, expected_type):
+        try:
+            return await real_request(ws, message, expected_type)
+        except OpenEnvCapacityError as e:
+            refusals.append(e)
+            raise OpenEnvCapacityError(str(e), max_sessions=max_sessions) from e
+
+    return patch.object(manager, "_request", new=request), refusals
+
+
+@pytest.fixture
+def limited_server(project, request):
+    """An OpenEnv server holding at most `request.param` sessions, and that limit."""
+    with serve_in_thread(max_sessions=request.param) as base_url:
+        openenv_server = OpenEnvServer(name="limited", parent=project, url=base_url)
+        openenv_server.save_to_file()
+        yield openenv_server, request.param
+
+
+class TestSessionLimit:
+    @pytest.mark.parametrize("limited_server", [1, 2], indirect=True)
+    async def test_episodes_over_the_limit_wait_their_turn(
+        self, session_manager, limited_server
+    ):
+        openenv_server, limit = limited_server
+        open_now = 0
+        peak = 0
+
+        async def run_one() -> None:
+            nonlocal open_now, peak
+            episode = await session_manager.start_episode(openenv_server, {})
+            open_now += 1
+            peak = max(peak, open_now)
+            await asyncio.sleep(0.3)
+            open_now -= 1
+            await session_manager.release(episode)
+
+        patcher, refusals = _report_session_limit(session_manager, limit)
+        with patcher:
+            await asyncio.gather(*(run_one() for _ in range(5)))
+
+        slots = session_manager._slots[openenv_server.id]
+        assert peak == limit
+        assert slots.limit == limit
+        # Only the first burst, sent before the limit was known, was refused.
+        assert len(refusals) == 5 - limit
+        assert slots.held == 0 and slots.waiting == []
+
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_waiting_gives_up_after_its_bound(self, limited_server):
+        openenv_server, _ = limited_server
+        manager = OpenEnvSessionManager(capacity_wait_s=0.3)
+        try:
+            first = await manager.start_episode(openenv_server, {})
+            patcher, refusals = _report_session_limit(manager, 1)
+            with patcher:
+                with pytest.raises(
+                    OpenEnvCapacityError, match=r"none came free within 0\.3s"
+                ) as raised:
+                    await manager.start_episode(openenv_server, {})
+            assert raised.value.max_sessions == 1
+            assert len(refusals) == 1
+            slots = manager._slots[openenv_server.id]
+            assert slots.held == 1 and slots.waiting == []
+            await manager.release(first)
+            assert slots.held == 0
+        finally:
+            await manager.shutdown()
+
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_a_zero_wait_fails_at_once_on_a_full_server(
+        self, session_manager, limited_server
+    ):
+        openenv_server, _ = limited_server
+        first = await session_manager.start_episode(openenv_server, {})
+        patcher, refusals = _report_session_limit(session_manager, 1)
+        with patcher:
+            # The refusal that teaches the limit fails at once too.
+            with pytest.raises(OpenEnvCapacityError):
+                await session_manager.start_episode(
+                    openenv_server, {}, capacity_wait_s=0
+                )
+            assert len(refusals) == 1
+            # Once the limit is known, a full server fails before any reset is sent.
+            with pytest.raises(OpenEnvCapacityError, match="all of them are in use"):
+                await session_manager.start_episode(
+                    openenv_server, {}, capacity_wait_s=0
+                )
+            assert len(refusals) == 1
+        slots = session_manager._slots[openenv_server.id]
+        assert slots.held == 1 and slots.waiting == []
+        await session_manager.release(first)
+
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_refusal_without_a_limit_raises_at_once(
+        self, session_manager, limited_server
+    ):
+        openenv_server, _ = limited_server
+        first = await session_manager.start_episode(openenv_server, {})
+        with pytest.raises(OpenEnvCapacityError) as raised:
+            await session_manager.start_episode(openenv_server, {})
+        assert raised.value.max_sessions is None
+        slots = session_manager._slots[openenv_server.id]
+        assert slots.limit is None and slots.held == 1
+        await session_manager.release(first)
+
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_refresh_forgets_the_limit(self, limited_server):
+        openenv_server, _ = limited_server
+        manager = OpenEnvSessionManager(capacity_wait_s=0.1)
+        try:
+            first = await manager.start_episode(openenv_server, {})
+            patcher, _ = _report_session_limit(manager, 1)
+            with patcher, pytest.raises(OpenEnvCapacityError):
+                await manager.start_episode(openenv_server, {})
+            slots = manager._slots[openenv_server.id]
+            assert slots.limit == 1
+            await manager.refresh(openenv_server)
+            assert slots.limit is None and slots.held == 1
+            await manager.release(first)
+        finally:
+            await manager.shutdown()
+
+    @pytest.mark.parametrize("limited_server", [1], indirect=True)
+    async def test_a_replacing_start_keeps_its_slot_ahead_of_waiters(
+        self, session_manager, limited_server
+    ):
+        openenv_server, _ = limited_server
+        first = await session_manager.start_episode(openenv_server, {})
+        patcher, _ = _report_session_limit(session_manager, 1)
+        with patcher:
+            waiter = asyncio.create_task(
+                session_manager.start_episode(openenv_server, {})
+            )
+            slots = session_manager._slots[openenv_server.id]
+            while slots.limit is None or not slots.waiting:
+                await asyncio.sleep(0.01)
+            second = await session_manager.start_episode(
+                openenv_server, {}, replacing=first
+            )
+            assert first.episode_id not in session_manager._sessions
+            assert second.episode_id in session_manager._sessions
+            assert slots.held == 1 and len(slots.waiting) == 1
+            assert not waiter.done()
+            await session_manager.release(second)
+            third = await asyncio.wait_for(waiter, timeout=5)
+        assert slots.held == 1
+        await session_manager.release(third)
+        assert slots.held == 0 and slots.waiting == []
+
+    async def test_replacing_an_episode_already_closed_takes_a_new_slot(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        await session_manager.release(first)
+        second = await session_manager.start_episode(
+            remote_openenv_server, {}, replacing=first
+        )
+        slots = session_manager._slots[remote_openenv_server.id]
+        assert slots.held == 1
+        await session_manager.release(second)
+        assert slots.held == 0
+
+    async def test_replacing_an_episode_on_another_server_frees_its_slot(
+        self, project, session_manager, remote_openenv_server
+    ):
+        with serve_in_thread() as other_url:
+            other = OpenEnvServer(name="other", parent=project, url=other_url)
+            other.save_to_file()
+            first = await session_manager.start_episode(other, {})
+            second = await session_manager.start_episode(
+                remote_openenv_server, {}, replacing=first
+            )
+            assert first.episode_id not in session_manager._sessions
+            assert session_manager._slots[other.id].held == 0
+            slots = session_manager._slots[remote_openenv_server.id]
+            assert slots.held == 1
+            await session_manager.release(second)
+            assert slots.held == 0
+
+    @pytest.mark.parametrize("fails_in", ["_server_for", "_reset_session"])
+    async def test_a_replacing_start_that_fails_frees_the_slot(
+        self, session_manager, remote_openenv_server, fails_in
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        slots = session_manager._slots[remote_openenv_server.id]
+        with patch.object(
+            session_manager, fails_in, side_effect=OpenEnvError("server gone")
+        ):
+            with pytest.raises(OpenEnvError, match="server gone"):
+                await session_manager.start_episode(
+                    remote_openenv_server, {}, replacing=first
+                )
+        assert first.episode_id not in session_manager._sessions
+        assert slots.held == 0
+
+    async def test_a_replacing_start_refused_for_capacity_queues_again(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        slots = session_manager._slots[remote_openenv_server.id]
+        real_reset = session_manager._reset_session
+        refused = False
+
+        async def reset_once_refused(*args, **kwargs):
+            nonlocal refused
+            if not refused:
+                refused = True
+                raise OpenEnvCapacityError("full", max_sessions=1)
+            return await real_reset(*args, **kwargs)
+
+        with patch.object(
+            session_manager, "_reset_session", side_effect=reset_once_refused
+        ):
+            second = await session_manager.start_episode(
+                remote_openenv_server, {}, replacing=first
+            )
+        assert refused
+        assert slots.held == 1 and slots.limit == 1
+        await session_manager.release(second)
+        assert slots.held == 0
+
+    async def test_closing_the_replaced_session_failing_frees_its_slot(
+        self, session_manager, remote_openenv_server
+    ):
+        first = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[first.episode_id]
+        slots = session_manager._slots[remote_openenv_server.id]
+        with patch.object(
+            session_manager, "_end_session", side_effect=RuntimeError("close failed")
+        ):
+            with pytest.raises(RuntimeError, match="close failed"):
+                await session_manager.start_episode(
+                    remote_openenv_server, {}, replacing=first
+                )
+        assert slots.held == 0
+        await session.ws.close()
+
+    @pytest.mark.parametrize("close", ["end_episode", "release"])
+    async def test_a_cancelled_close_frees_the_slot(
+        self, session_manager, remote_openenv_server, close
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[episode.episode_id]
+        slots = session_manager._slots[remote_openenv_server.id]
+        assert slots.held == 1
+        with patch.object(
+            session_manager, "_end_session", side_effect=asyncio.CancelledError()
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await getattr(session_manager, close)(episode)
+        assert slots.held == 0
+        await session.ws.close()
+
+    @pytest.mark.parametrize(
+        "close", ["end_episode", "release", "forget", "session_failure"]
+    )
+    async def test_every_way_a_session_ends_frees_its_slot(
+        self, session_manager, remote_openenv_server, close
+    ):
+        episode = await session_manager.start_episode(remote_openenv_server, {})
+        session = session_manager._sessions[episode.episode_id]
+        slots = session_manager._slots[remote_openenv_server.id]
+        assert slots.held == 1
+        if close == "end_episode":
+            await session_manager.end_episode(episode)
+        elif close == "release":
+            await session_manager.release(episode)
+        elif close == "forget":
+            session_manager.forget(episode)
+            await session.ws.close()
+        else:
+            with patch.object(
+                session_manager, "_request", side_effect=RuntimeError("boom")
+            ):
+                with pytest.raises(OpenEnvSessionLostError):
+                    await session_manager.call_tool(episode, "read_notes", {})
+        assert slots.held == 0
+        # A second close of the same episode frees nothing more.
+        await session_manager.release(episode)
+        assert slots.held == 0
+
+
+class TestCapacityRefusals:
+    @pytest.mark.parametrize(
+        "data, expected",
+        [
+            ({"max_sessions": 3}, 3),
+            ({}, None),
+            ({"max_sessions": 0}, None),
+            ({"max_sessions": True}, None),
+            ({"max_sessions": "3"}, None),
+        ],
+    )
+    def test_reads_the_reported_limit(self, data, expected):
+        error = session_manager_module._rejection_error(
+            "reset",
+            {"message": "Server at capacity", "code": "CAPACITY_REACHED", **data},
+        )
+        assert isinstance(error, OpenEnvCapacityError)
+        assert error.max_sessions == expected
+
+    @pytest.mark.parametrize(
+        "buffered, expected_limit, match",
+        [
+            (
+                {
+                    "type": "error",
+                    "data": {
+                        "message": "Server at capacity: 2/2 sessions active.",
+                        "code": "CAPACITY_REACHED",
+                        "max_sessions": 2,
+                    },
+                },
+                2,
+                "2/2 sessions active",
+            ),
+            (
+                {"type": "error", "data": {"message": "nope"}},
+                None,
+                "closed the session",
+            ),
+            (None, None, "closed the session"),
+        ],
+    )
+    async def test_reads_the_answer_sent_before_the_close(
+        self, session_manager, buffered, expected_limit, match
+    ):
+        """OpenEnv answers a session over capacity and closes the socket, often before
+        Kiln sends its reset: the answer is read from what arrived before the close."""
+        ws = AsyncMock()
+        ws.send.side_effect = ConnectionClosed(None, None)
+        if buffered is None:
+            ws.recv.side_effect = ConnectionClosed(None, None)
+        else:
+            ws.recv.return_value = json.dumps(buffered)
+        with pytest.raises(OpenEnvCapacityError, match=match) as raised:
+            await session_manager._request(ws, {"type": "reset"}, "observation")
+        assert raised.value.max_sessions == expected_limit
+
+
 class TestSharedSessionManager:
+    async def test_shared_conversation_sessions_belong_to_the_shared_manager(self):
+        manager = session_manager_module.shared_session_manager()
+        assert (
+            session_manager_module.shared_conversation_sessions()
+            is manager.conversations
+        )
+        await session_manager_module.shutdown_shared_session_manager()
+
     async def test_one_manager_per_process_until_shutdown(self):
         first = session_manager_module.shared_session_manager()
         assert session_manager_module.shared_session_manager() is first
@@ -476,3 +1008,125 @@ class TestKeepalive:
         assert seen["ping_timeout"] == session_manager_module.PING_TIMEOUT_S
         assert seen["ping_timeout"] > 20, "the library default is what we are avoiding"
         await session_manager.release(episode)
+
+
+RESET_SCHEMA = {
+    "type": "object",
+    "properties": {"company": {"type": "string", "enum": ["acme", "beta"]}},
+}
+
+
+class TestResetSchema:
+    def _server(self, project, url: str | None) -> OpenEnvServer:
+        openenv_server = OpenEnvServer(name="schema", parent=project, url=url)
+        openenv_server.save_to_file()
+        return openenv_server
+
+    async def test_reads_the_reset_schema(self, session_manager, project):
+        routes = {"/schema": {"action": {}, "reset": RESET_SCHEMA}}
+        with serve_in_thread(extra_routes=routes) as base_url:
+            schema = await session_manager.reset_schema(self._server(project, base_url))
+        assert schema == RESET_SCHEMA
+
+    @pytest.mark.parametrize(
+        "routes",
+        [
+            {},
+            {"/schema": {"action": {}}},
+            {"/schema": ["not", "an", "object"]},
+            {"/schema": {"reset": "nope"}},
+            {"/schema": {"reset": [1]}},
+        ],
+        ids=[
+            "no_schema_route",
+            "no_reset_key",
+            "non_object_body",
+            "string_reset",
+            "list_reset",
+        ],
+    )
+    async def test_no_schema_is_none(self, session_manager, project, routes):
+        with serve_in_thread(extra_routes=routes) as base_url:
+            assert (
+                await session_manager.reset_schema(self._server(project, base_url))
+                is None
+            )
+
+    async def test_body_that_isnt_json_is_none(self, session_manager, project):
+        async def not_json(self, url, **kwargs):
+            return httpx.Response(200, text="<html>not json</html>")
+
+        with patch.object(httpx.AsyncClient, "get", not_json):
+            schema = await session_manager.reset_schema(
+                self._server(project, "http://127.0.0.1:1")
+            )
+        assert schema is None
+
+    async def test_unreachable_url_is_an_error(self, session_manager, project):
+        openenv_server = self._server(project, f"http://127.0.0.1:{free_port()}")
+        with pytest.raises(OpenEnvError, match="did not answer /schema"):
+            await session_manager.reset_schema(openenv_server)
+
+    async def test_no_url_is_an_error(self, session_manager, project):
+        with pytest.raises(OpenEnvError, match="has no url"):
+            await session_manager.reset_schema(self._server(project, None))
+
+
+class TestMetadata:
+    def _server(self, project, url: str | None) -> OpenEnvServer:
+        return OpenEnvServer(name="described", parent=project, url=url)
+
+    async def test_reads_readme_and_description(self, session_manager, project):
+        metadata = {
+            "name": "helpdesk",
+            "version": "2.1.0",
+            "description": "A helpdesk.",
+            "readme_content": "# Helpdesk\nStart from a fixture.",
+        }
+        with serve_in_thread(metadata=metadata) as base_url:
+            result = await session_manager.metadata(self._server(project, base_url))
+        assert result == OpenEnvMetadata(
+            name="helpdesk",
+            version="2.1.0",
+            description="A helpdesk.",
+            readme_content="# Helpdesk\nStart from a fixture.",
+        )
+
+    async def test_missing_fields_are_none(self, session_manager, project):
+        with serve_in_thread(metadata={}) as base_url:
+            result = await session_manager.metadata(self._server(project, base_url))
+        assert result == OpenEnvMetadata(
+            name="described", version=None, description=None, readme_content=None
+        )
+
+    async def test_non_string_text_is_none(self, session_manager, project):
+        metadata = {
+            "name": "n",
+            "version": 3,
+            "description": ["not", "text"],
+            "readme_content": {"not": "text"},
+        }
+        with serve_in_thread(metadata=metadata) as base_url:
+            result = await session_manager.metadata(self._server(project, base_url))
+        assert result.version == "3"
+        assert result.description is None
+        assert result.readme_content is None
+
+    async def test_read_fresh_and_not_cached(self, session_manager, project):
+        with serve_in_thread() as base_url:
+            await session_manager.metadata(self._server(project, base_url))
+        assert session_manager._servers == {}
+
+    async def test_unreachable_url_is_an_error(self, session_manager, project):
+        openenv_server = self._server(project, f"http://127.0.0.1:{free_port()}")
+        with pytest.raises(OpenEnvError, match="did not answer /metadata"):
+            await session_manager.metadata(openenv_server)
+
+    async def test_non_object_is_an_error(self, session_manager, project):
+        with serve_in_thread(metadata=[1]) as base_url:
+            with pytest.raises(OpenEnvError, match="not a JSON object"):
+                await session_manager.metadata(self._server(project, base_url))
+
+    async def test_no_url_is_an_error(self, session_manager, project):
+        with pytest.raises(OpenEnvError, match="has no url"):
+            await session_manager.metadata(self._server(project, None))

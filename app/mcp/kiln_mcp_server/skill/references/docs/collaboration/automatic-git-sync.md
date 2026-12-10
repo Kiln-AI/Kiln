@@ -1,7 +1,7 @@
 ---
 description: Git, even if you've never used a terminal
 icon: github
-online_url: https://docs.kiln.tech/docs/collaboration/automatic-git-sync
+online_url: https://docs.kiln.app/docs/collaboration/automatic-git-sync
 ---
 
 # Automatic Git Sync

@@ -33,7 +33,7 @@ Successful Response
 
 |Field|Type|Description|
 |-|-|-|
-|cases|array of object|A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt.|
+|cases|array of object|A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, reset_kwargs: object} | null, judge_guidance?: str | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt. A case grounded in an OpenEnv server carries openenv_reset, the episode every turn runs in, and judge_guidance, its answer key as markdown; generated cases have neither.|
 
 ### 422 Validation Error
 

@@ -376,6 +376,28 @@ export interface paths {
         patch: operations["update_run_api_projects__project_id__tasks__task_id__runs__run_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/openenv_session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation OpenEnv Session
+         * @description Whether a message sent after this turn can use the conversation's OpenEnv
+         *     session. Sessions live in this process, so after a restart every
+         *     conversation that used one reports "ended".
+         */
+        get: operations["get_conversation_openenv_session_api_projects__project_id__tasks__task_id__runs__run_id__openenv_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/chain": {
         parameters: {
             query?: never;
@@ -3650,9 +3672,30 @@ export interface paths {
         head?: never;
         /**
          * Update OpenEnv Server
-         * @description Change an OpenEnv server's name, description or URL.
+         * @description Change an OpenEnv server. A new url is saved only if an OpenEnv server
+         *     answers at it; other changes are saved without contacting the server.
          */
         patch: operations["update_openenv_server_api_projects__project_id__openenv_servers__openenv_server_id__patch"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive OpenEnv Server
+         * @description Archive or unarchive an OpenEnv server. An archived server's tools aren't offered in tool pickers; run configs that already list them still run.
+         */
+        post: operations["archive_openenv_server_api_projects__project_id__openenv_servers__openenv_server_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/tools": {
@@ -3669,6 +3712,86 @@ export interface paths {
         get: operations["list_openenv_server_tools_api_projects__project_id__openenv_servers__openenv_server_id__tools_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get OpenEnv Server Reset Schema
+         * @description The JSON schema the OpenEnv server publishes for its reset arguments. Read fresh from the running server at url; null when it publishes none.
+         */
+        get: operations["get_openenv_server_reset_schema_api_projects__project_id__openenv_servers__openenv_server_id__reset_schema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_arguments_brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get OpenEnv Server Reset Arguments Brief
+         * @description The OpenEnv server's reset arguments as guidance for planning eval cases. Lists each argument with its description and allowed values, read fresh from the running server's reset schema; null when it publishes none.
+         */
+        get: operations["get_openenv_server_reset_arguments_brief_api_projects__project_id__openenv_servers__openenv_server_id__reset_arguments_brief_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Environment Version
+         * @description The name@version the environment's OpenEnv server reports. Read fresh from the running server at url.
+         */
+        get: operations["get_openenv_server_version_api_projects__project_id__openenv_servers__openenv_server_id__version_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/run_openenv_server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Run Environment
+         * @description The environment a run with these tools would use, found from tool ids alone. Contacts no server, and returns an error when the tools reach more than one environment.
+         */
+        post: operations["get_run_openenv_server_api_projects__project_id__tasks__task_id__run_openenv_server_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4140,6 +4263,50 @@ export interface paths {
          *     are built afterwards, per opened trace, via build_claims.
          */
         post: operations["judge_traces_api_projects__project_id__tasks__task_id__eval_builder_judge_traces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/eval_builder/ground_cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ground Cases in the OpenEnv Server
+         * @description Fit each planned case to the run config's OpenEnv server, or drop it.
+         *
+         *     For each case, an agent on the grounding model picks reset arguments, finds
+         *     what the case needs in a fresh episode, and writes the judge guidance. On a
+         *     multi-turn task it fills real specifics into the simulated user kiln_server
+         *     drafted; on a single-turn task it writes the input itself, as JSON matching
+         *     the task's input schema when there is one. Cases run concurrently.
+         *
+         *     Emits (all frames `type`-discriminated):
+         *       - grounding_started  { total }
+         *       - case_grounded      { case_index, scenario_index, status: "grounded",
+         *                              openenv_reset, seed_prompt, synthetic_user_info
+         *                              (multi-turn), input (single-turn),
+         *                              judge_guidance }
+         *       - case_dropped       { case_index, scenario_index, drop_reason,
+         *                              drop_detail }
+         *       - grounding_finished { grounded, dropped, usage, usage_complete }
+         *       - grounding_failed   { code, message }  (in place of
+         *                              grounding_finished: an error that is not a
+         *                              case's fault, such as an unreachable server,
+         *                              stopped every case)
+         *     Terminated by `data: complete`. case_index is the position in `cases`.
+         *     Disconnecting cancels the cases still running and ends their episodes.
+         *     A run config whose tools reach no OpenEnv server, or several, is a 400. Cases
+         *     whose shape doesn't match the task's turn mode are a 422.
+         */
+        post: operations["ground_cases_api_projects__project_id__tasks__task_id__eval_builder_ground_cases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5668,6 +5835,11 @@ export interface components {
              * @enum {string}
              */
             judge_score: "pass" | "fail";
+            /**
+             * Judge Guidance
+             * @description The case's judge guidance, for a case grounded in an OpenEnv server. The judge read it beside the rubric, so the claim builder does too.
+             */
+            judge_guidance?: string | null;
         };
         /**
          * BuildClaimsApiOutput
@@ -5896,6 +6068,8 @@ export interface components {
             tool_call_id: string;
             /** Kiln Task Tool Data */
             kiln_task_tool_data?: string | null;
+            /** @description Token usage and cost that this tool call reported. A Kiln task tool (sub-agent) reports its sub-task run's total, which already includes that run's own sub-agents. A code tool reports the total of the sub-agents its code called. The error message of a failed sub-agent call reports what it spent before it failed. Already counted in the `usage` and `cumulative_usage` of the run that made the call: do not add it, or the saved sub-task run's usage, to those again. Absent when the tool reported no usage, and on Kiln task tool messages in older task run files, whose sub-agent spend the run's usage does not hold. */
+            usage?: components["schemas"]["MessageUsage"] | null;
             /** Is Error */
             is_error?: boolean | null;
             /** Error Message */
@@ -6419,6 +6593,20 @@ export interface components {
              * @enum {string}
              */
             mode: "must_contain" | "must_not_contain";
+        };
+        /** ConversationOpenEnvSession */
+        ConversationOpenEnvSession: {
+            /**
+             * State
+             * @description "none" when the conversation uses no OpenEnv server, "open" when it can take another message, "ended" when its session is gone.
+             * @enum {string}
+             */
+            state: "none" | "open" | "ended";
+            /**
+             * Message
+             * @description Why the conversation can't continue. Set when "ended".
+             */
+            message?: string | null;
         };
         /** CorrelationResult */
         CorrelationResult: {
@@ -7197,6 +7385,11 @@ export interface components {
          *     generation, never at the output stage. Output behavior is the job of the
          *     task's system prompt, not this guide.
          *
+         *     On a multi-turn task the guide describes the people who talk to the agent
+         *     instead: their roles, what each asks for, and what each can and can't do.
+         *     The eval builder's planner and its OpenEnv grounding agent read it; it is
+         *     free text, with none of the sections below.
+         *
          *     The guide is a single markdown body. Two canonical shapes are supported
          *     depending on origin:
          *
@@ -7560,6 +7753,13 @@ export interface components {
              * @description The id of the chain-leaf TaskRun this case was driven in. A case whose run the human reviewed is represented by that rated run and is not minted. Empty when the drive recorded no run, which can never have been reviewed.
              */
             leaf_run_id: string;
+            /** @description The OpenEnv episode the case was grounded in and runs in. Saved on the minted EvalInput, so every eval run starts the same episode. Set on every case of a save with an openenv_server_id, and on none otherwise. */
+            openenv_reset?: components["schemas"]["OpenEnvReset"] | null;
+            /**
+             * Judge Guidance
+             * @description The grounded case's answer key, as markdown. Saved as the `judge_guidance` reference of its EvalInput, or of its golden run when the case was reviewed. Set exactly when openenv_reset is.
+             */
+            judge_guidance?: string | null;
         };
         /**
          * EmbeddingConfig
@@ -7813,6 +8013,11 @@ export interface components {
              * @default final_answer
              */
             evaluation_data_type: components["schemas"]["EvalDataType"] | null;
+            /**
+             * Openenv Server Id
+             * @description The OpenEnv server this eval's inputs were grounded in: every input's openenv_reset names it. None for an eval with no grounded inputs.
+             */
+            openenv_server_id?: string | null;
             /** Model Type */
             readonly model_type: string;
         };
@@ -8537,7 +8742,7 @@ export interface components {
             }[] | null;
             /**
              * Reference Data
-             * @description Ground-truth data for the item being evaluated, keyed by reference name. Taken from EvalInput.reference for an EvalInput-backed item; for a TaskRun-backed dataset item it is the item's own stored output under the key 'reference_answer', since that output is the curated answer. None when a TaskRun is scored as itself (judge calibration), where the item and the scored run are the same record.
+             * @description Ground-truth data for the item being evaluated, keyed by reference name. Taken from EvalInput.reference for an EvalInput-backed item. For a TaskRun-backed dataset item it is TaskRun.reference when that is set, even when the TaskRun is scored as itself (judge calibration). Otherwise it is the item's own stored output under the key 'reference_answer', since that output is the curated answer, and None when the TaskRun is scored as itself, where the item and the scored run are the same record.
              */
             reference_data?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -9448,7 +9653,7 @@ export interface components {
         GenerateCasesApiOutput: {
             /**
              * Cases
-             * @description A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt.
+             * @description A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, reset_kwargs: object} | null, judge_guidance?: str | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt. A case grounded in an OpenEnv server carries openenv_reset, the episode every turn runs in, and judge_guidance, its answer key as markdown; generated cases have neither.
              */
             cases: {
                 [key: string]: unknown;
@@ -9639,6 +9844,90 @@ export interface components {
              * @enum {string}
              */
             human_verdict: "pass" | "fail";
+        };
+        /**
+         * GroundCaseApi
+         * @description One planned case to ground: its plan item and, on a multi-turn task, the
+         *     simulated user kiln_server drafted for it. A single-turn task's case is its plan
+         *     item alone: the grounding agent writes its input.
+         */
+        GroundCaseApi: {
+            /**
+             * Scenario Index
+             * @description The plan item's position in the approved plan.
+             */
+            scenario_index: number;
+            /**
+             * Scenario
+             * @description The plan item's text.
+             */
+            scenario: string;
+            /**
+             * Seed Prompt
+             * @description Multi-turn only: the drafted opening message.
+             */
+            seed_prompt?: string | null;
+            /**
+             * Synthetic User Info
+             * @description Multi-turn only: kiln_server's tagged blob: <persona>, <goal>, optional <behavior_guidance>.
+             */
+            synthetic_user_info?: string | null;
+        };
+        /**
+         * GroundCasesRequest
+         * @description The grounding stream's request: the planned cases (with the simulated users
+         *     kiln_server drafted, on a multi-turn task), the run config whose OpenEnv server they
+         *     are checked against, and what the grounding agent reads about the eval. The run
+         *     config fields are the drive requests' own, so cases are grounded against the config
+         *     that will drive them.
+         */
+        GroundCasesRequest: {
+            /**
+             * Target Run Config
+             * @description Inline run config for the target task, used verbatim — the same full properties shape a manual run sends, tools included. For driving a config that isn't worth saving (ad-hoc experiments, scripting). Must be a Kiln agent config. Exactly one of target_run_config / target_run_config_id is required.
+             */
+            target_run_config?: (components["schemas"]["KilnAgentRunConfigProperties"] | components["schemas"]["McpRunConfigProperties"]) | null;
+            /**
+             * Target Run Config Id
+             * @description ID of one of the target task's saved run configs. The drive uses the saved config verbatim — model, prompt, sampling, and tools — so the agent under test behaves exactly like a manual run, and driven runs attribute back to the config. Exactly one of target_run_config / target_run_config_id is required.
+             */
+            target_run_config_id?: string | null;
+            /** @description The model the grounding agent runs on. It writes the answer key the judge grades against and, on a single-turn task, each input. */
+            grounding_model: components["schemas"]["GroundingModelApi"];
+            /**
+             * Specification
+             * @description The eval's specification: what the eval tests.
+             */
+            specification: string;
+            /**
+             * Data Guide
+             * @description The task's Data Guide: who uses the agent under test, what they ask and what its inputs look like. Omit when the task has none.
+             */
+            data_guide?: string | null;
+            /**
+             * Example Input
+             * @description Single-turn tasks only: a real input from the task's dataset, for the format and voice of the inputs the grounding agent writes.
+             */
+            example_input?: string | null;
+            /**
+             * Cases
+             * @description The cases to ground. Frames refer to each by its position here (case_index).
+             */
+            cases: components["schemas"]["GroundCaseApi"][];
+        };
+        /**
+         * GroundingModelApi
+         * @description The model the grounding agent runs on, at its thinking level.
+         */
+        GroundingModelApi: {
+            /** Model Name */
+            model_name: string;
+            model_provider: components["schemas"]["ModelProviderName"];
+            /**
+             * Thinking Level
+             * @description The thinking level, one of the levels the model's provider offers. Unset uses the model's default.
+             */
+            thinking_level?: string | null;
         };
         /** GuidePreviewInput */
         GuidePreviewInput: {
@@ -9980,6 +10269,11 @@ export interface components {
             /** Model Name */
             model_name: string;
             model_provider: components["schemas"]["ModelProviderName"];
+            /**
+             * Thinking Level
+             * @description The judge model's thinking level, one of the levels its provider offers. Unset uses the model's default.
+             */
+            thinking_level?: string | null;
         };
         /**
          * JudgeTracesRequest
@@ -9996,6 +10290,11 @@ export interface components {
              */
             leaf_run_ids: string[];
             judge: components["schemas"]["JudgeConfig"];
+            /**
+             * Judge Guidance
+             * @description Each case's judge guidance, in the order of leaf_run_ids, for cases grounded in an OpenEnv server; null for a case without one. Omit when no case has any.
+             */
+            judge_guidance?: (string | null)[] | null;
         };
         /**
          * KilnAgentRunConfigProperties
@@ -10634,6 +10933,13 @@ export interface components {
         /**
          * MeanUsage
          * @description Average token usage across eval runs.
+         *
+         *     Averages each scored task run's `usage`, which includes the run's sub-agents
+         *     only where its tool messages carry `usage`: a Kiln task tool's message, a code
+         *     tool's message for the sub-agents its code called, and the error message of a
+         *     failed sub-agent call. Task runs saved before tool messages carried it leave
+         *     out their sub-agents' spend, so a run config evaluated then and one evaluated
+         *     since are not comparable on cost.
          */
         MeanUsage: {
             /**
@@ -11408,7 +11714,7 @@ export interface components {
             target_run_config_id?: string | null;
             /**
              * Cases
-             * @description Cases as returned by /generate_cases, optionally edited. A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt.
+             * @description Cases as returned by /generate_cases, optionally edited. A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, reset_kwargs: object} | null, judge_guidance?: str | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt. A case grounded in an OpenEnv server carries openenv_reset, the episode every turn runs in, and judge_guidance, its answer key as markdown; generated cases have neither.
              */
             cases: {
                 [key: string]: unknown;
@@ -11452,6 +11758,11 @@ export interface components {
             cases: components["schemas"]["DrivenSyntheticCaseApi"][];
             /** @description The alignment-time drive settings (synthetic-user model + turn count), stamped on each minted EvalInput so eval-time re-drives match the conversations the judge was calibrated on. */
             drive_config: components["schemas"]["MultiTurnDriveConfig"];
+            /**
+             * Openenv Server Id
+             * @description The OpenEnv server the cases were grounded in, saved on the Eval. Every case's openenv_reset must name it. Omit when the build's run config used no OpenEnv server; no case may then carry a reset or judge guidance.
+             */
+            openenv_server_id?: string | null;
         };
         /**
          * MultiTurnSyntheticEvalInputData
@@ -11486,6 +11797,50 @@ export interface components {
             type: "multi_turn_synthetic";
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * NamedResetKwargs
+         * @description Reset keyword arguments saved under a name, so a run can pick them by name.
+         *
+         *     Shown in the UI as an Environment Preset. A run records the kwargs it used, not
+         *     the name, because a preset can be renamed or removed later.
+         */
+        NamedResetKwargs: {
+            /**
+             * Name
+             * @description User-facing name, unique within its environment.
+             */
+            name: string;
+            /**
+             * Description
+             * @description User-facing notes on what this preset starts the environment with.
+             */
+            description?: string | null;
+            /**
+             * Reset Kwargs
+             * @description Keyword arguments for the environment's reset(), passed verbatim.
+             */
+            reset_kwargs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /**
+         * NamedResetKwargsRequest
+         * @description Reset kwargs saved under a name, shown in the UI as an Environment Preset.
+         */
+        NamedResetKwargsRequest: {
+            /**
+             * Name
+             * @description User-facing name, unique within the environment.
+             */
+            name: string;
+            /**
+             * Description
+             * @description User-facing notes on what this preset starts the environment with.
+             */
+            description?: string | null;
+            /** @description Keyword arguments for the environment's reset(), as a JSON object. */
+            reset_kwargs?: components["schemas"]["JsonValue"];
         };
         /**
          * NewProposedSpecEditApi
@@ -11663,7 +12018,7 @@ export interface components {
          *     that episode.
          *
          *     `reset_kwargs` is opaque to Kiln: it is passed as the keyword arguments of the
-         *     environment's `reset` (a dataset or scenario identifier, a seed, a clock override). The
+         *     environment's `reset`, and which keywords exist depends on the environment. The
          *     trace key carries a digest of the whole reset, so an input whose reset is edited
          *     after its trace was made generates a new one rather than reusing it.
          */
@@ -11675,11 +12030,22 @@ export interface components {
             openenv_server_id: string;
             /**
              * Reset Kwargs
-             * @description Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist is the environment's business, e.g. which dataset or scenario to start from, a seed, a clock override.
+             * @description Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.
              */
             reset_kwargs?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /**
+         * OpenEnvServerArchiveRequest
+         * @description Archive or unarchive an OpenEnv server.
+         */
+        OpenEnvServerArchiveRequest: {
+            /**
+             * Is Archived
+             * @description Whether the OpenEnv server is archived.
+             */
+            is_archived: boolean;
         };
         /**
          * OpenEnvServerCreateRequest
@@ -11701,6 +12067,35 @@ export interface components {
              * @description Base URL of an OpenEnv server that is already running (e.g. http://127.0.0.1:8000). Kiln connects to it; it never starts one. Evals run in this OpenEnv server send their tool calls to it.
              */
             url?: string | null;
+            /**
+             * Named Reset Kwargs
+             * @description Named reset kwargs a run can start the environment with, in order. The first is the default. Names must be unique.
+             */
+            named_reset_kwargs?: components["schemas"]["NamedResetKwargsRequest"][];
+        };
+        /**
+         * OpenEnvServerResetArgumentsBriefResponse
+         * @description The OpenEnv server's reset arguments, written for a model that plans eval cases.
+         */
+        OpenEnvServerResetArgumentsBriefResponse: {
+            /**
+             * Brief
+             * @description Planner guidance listing each reset argument with its description and allowed values, or null when the server publishes no reset schema or it has no arguments.
+             */
+            brief?: string | null;
+        };
+        /**
+         * OpenEnvServerResetSchemaResponse
+         * @description The JSON schema the OpenEnv server publishes for its reset arguments.
+         */
+        OpenEnvServerResetSchemaResponse: {
+            /**
+             * Reset Schema
+             * @description The JSON schema of the server's reset arguments, or null when it publishes none.
+             */
+            reset_schema?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * OpenEnvServerResponse
@@ -11728,6 +12123,11 @@ export interface components {
              */
             url?: string | null;
             /**
+             * Named Reset Kwargs
+             * @description Named reset kwargs a run can start the environment with, in order. The first is the default. Names must be unique.
+             */
+            named_reset_kwargs?: components["schemas"]["NamedResetKwargs"][];
+            /**
              * Created At
              * @description When the OpenEnv server was created.
              */
@@ -11737,10 +12137,17 @@ export interface components {
              * @description Who created the OpenEnv server.
              */
             created_by?: string | null;
+            /**
+             * Is Archived
+             * @description Whether the OpenEnv server is archived.
+             * @default false
+             */
+            is_archived: boolean;
         };
         /**
          * OpenEnvServerUpdateRequest
-         * @description Changes to an OpenEnv server. Only the fields sent are changed.
+         * @description Changes to an OpenEnv server. Only the fields sent are changed, and
+         *     `named_reset_kwargs`, when sent, replaces the whole list.
          */
         OpenEnvServerUpdateRequest: {
             /**
@@ -11758,6 +12165,22 @@ export interface components {
              * @description Base URL of an OpenEnv server that is already running (e.g. http://127.0.0.1:8000). Kiln connects to it; it never starts one. Evals run in this OpenEnv server send their tool calls to it.
              */
             url?: string | null;
+            /**
+             * Named Reset Kwargs
+             * @description Named reset kwargs a run can start the environment with, in order. The first is the default. Names must be unique.
+             */
+            named_reset_kwargs?: components["schemas"]["NamedResetKwargsRequest"][] | null;
+        };
+        /**
+         * OpenEnvServerVersionResponse
+         * @description What the environment's OpenEnv server reports about itself.
+         */
+        OpenEnvServerVersionResponse: {
+            /**
+             * Openenv Version
+             * @description The name@version the server reports, or its name alone when it reports no version.
+             */
+            openenv_version: string;
         };
         /**
          * OpenEnvToolResponse
@@ -12922,7 +13345,7 @@ export interface components {
             target_run_config_id?: string | null;
             /**
              * Cases
-             * @description Cases as returned by /generate_cases, optionally edited. A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt.
+             * @description Cases as returned by /generate_cases, optionally edited. A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, reset_kwargs: object} | null, judge_guidance?: str | null}. The synthetic_user_info value is an XML-tagged blob: <persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps the case back to its plan prompt. A case grounded in an OpenEnv server carries openenv_reset, the episode every turn runs in, and judge_guidance, its answer key as markdown; generated cases have neither.
              */
             cases: {
                 [key: string]: unknown;
@@ -13040,6 +13463,31 @@ export interface components {
             mean_usage?: components["schemas"]["MeanUsage"] | null;
         };
         /**
+         * RunOpenEnvServerRequest
+         * @description The tools a run would use.
+         */
+        RunOpenEnvServerRequest: {
+            /**
+             * Tool Ids
+             * @description The run config's tool ids, saved or not yet saved.
+             */
+            tool_ids: string[];
+        };
+        /**
+         * RunOpenEnvServerResponse
+         * @description The environment a run with these tools would start a session on. Both fields
+         *     are null when the tools reach no environment.
+         */
+        RunOpenEnvServerResponse: {
+            /** @description The one environment the tools reach, directly or through code tools and Kiln task tools. */
+            openenv_server?: components["schemas"]["OpenEnvServerResponse"] | null;
+            /**
+             * Error
+             * @description Why the tools can't be run: they reach more than one environment, or the one they reach no longer exists.
+             */
+            error?: string | null;
+        };
+        /**
          * RunSummary
          * @description A summary of a task run for list views.
          */
@@ -13125,6 +13573,13 @@ export interface components {
              * @description The ID of the saved TaskRunConfig the caller used to populate run_config_properties, if any. Stored on the resulting TaskRun so the run can be traced back to its originating saved config. None for ad-hoc runs that were not initiated from a saved TaskRunConfig.
              */
             task_run_config_id?: string | null;
+            /**
+             * Openenv Reset Kwargs
+             * @description Keyword arguments for resetting the OpenEnv environment the run config's tools reach. Omit to reset it with none. Refused when the tools reach no environment.
+             */
+            openenv_reset_kwargs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
         };
         /**
          * SampleApi
@@ -13494,6 +13949,13 @@ export interface components {
              * @description The id of the TaskRun this input was run in. A case whose run the human reviewed is represented by that rated run and is not minted. Empty when the pipeline recorded no run, which can never have been reviewed.
              */
             leaf_run_id: string;
+            /** @description The OpenEnv episode the input was grounded in and runs in. Saved on the minted EvalInput, so every eval run starts the same episode. Set on every case of a save with an openenv_server_id, and on none otherwise. */
+            openenv_reset?: components["schemas"]["OpenEnvReset"] | null;
+            /**
+             * Judge Guidance
+             * @description The case's judge guidance: the facts of its episode the judge reads beside the rubric. Saved as the minted EvalInput's reference. Set exactly when openenv_reset is.
+             */
+            judge_guidance?: string | null;
         };
         /** SingleTurnEvalInputData */
         SingleTurnEvalInputData: {
@@ -13503,6 +13965,20 @@ export interface components {
              */
             type: "single_turn";
             user_message: components["schemas"]["UserMessage"];
+        };
+        /**
+         * SingleTurnGroundingApi
+         * @description Where a grounded single-turn input runs and what its judge reads: the
+         *     case's OpenEnv episode and judge guidance, from its case_grounded frame.
+         */
+        SingleTurnGroundingApi: {
+            /** @description The OpenEnv episode the input runs in. Its server must be the one the target run config's tools reach. */
+            openenv_reset: components["schemas"]["OpenEnvReset"];
+            /**
+             * Judge Guidance
+             * @description The case's facts of the environment, which the judge reads beside the rubric.
+             */
+            judge_guidance: string;
         };
         /**
          * SingleTurnPipelineRequest
@@ -13549,6 +14025,11 @@ export interface components {
              */
             batch_tag?: string | null;
             judge: components["schemas"]["JudgeConfig"];
+            /**
+             * Groundings
+             * @description Each input's OpenEnv episode and judge guidance, in the order of inputs, when the inputs were grounded in the OpenEnv server the target run config's tools reach. Omit for ungrounded inputs.
+             */
+            groundings?: components["schemas"]["SingleTurnGroundingApi"][] | null;
         };
         /**
          * SingleTurnSaveInfo
@@ -13573,6 +14054,11 @@ export interface components {
              * @description The cases the batch actually ran. Each unreviewed one becomes an EvalInput the runner executes fresh per run config at eval time; a reviewed one is golden instead.
              */
             inputs: components["schemas"]["SingleTurnCaseApi"][];
+            /**
+             * Openenv Server Id
+             * @description The OpenEnv server the inputs were grounded in, saved on the Eval. Every case's openenv_reset must name it. Omit when the build's run config used no OpenEnv server; no case may then carry a reset or judge guidance.
+             */
+            openenv_server_id?: string | null;
         };
         /**
          * SkillContentResponse
@@ -14573,11 +15059,11 @@ export interface components {
              * @default []
              */
             tags: string[];
-            /** @description Usage information for the task run. This includes the number of input tokens, output tokens, and total tokens used. */
+            /** @description Usage information for the task run: the tokens and cost of its own model calls plus the usage that its tool calls reported, such as a Kiln task tool (sub-agent) with its own nested sub-agents, including one called from inside a code tool. A sub-agent that fails, or that is stopped when its code tool times out or ends, reports the model calls it completed (a refused reply included) and those of its own sub-agents; a model call still in flight when it is stopped reports nothing. A sub-agent error that ends the run (a retryable error) fails this run too, so its spend is on no record. `total_llm_latency_ms` covers only this run's own model calls. The rule is per tool message: a tool message with `usage` is counted here, one without it is not. Older task run files have Kiln task tool messages without `usage`, whose sub-agent spend is not counted; a call that reported no usage has no `usage` either. */
             usage?: components["schemas"]["Usage"] | null;
-            /** @description Sum of per-message token usage and cost across the entire trace, including any seeded prior trace. None on records created before this field existed. For a fresh (non-seeded) run, the token / cost fields equal those of `usage`. */
+            /** @description Sum of per-message token usage and cost across the entire trace, including any seeded prior trace: model calls (assistant messages) and the usage that tool calls reported (tool messages). None on records created before this field existed. For a fresh (non-seeded) run, the token / cost fields equal those of `usage`. */
             cumulative_usage?: components["schemas"]["MessageUsage"] | null;
-            /** @description The synthetic-user driver model's spend for an eval-driven conversation, recorded beside the assistant's own usage so `usage` stays assistant-only. None for ordinary runs, and for migrated legacy traces whose driver cost is fused into `usage`. */
+            /** @description The synthetic-user driver model's spend for an eval-driven conversation, recorded beside `usage` so that `usage` stays the spend of the agent under test: its own model calls and its sub-agents, which are part of the agent. The synthetic user is not. None for ordinary runs, and for migrated legacy traces whose driver cost is fused into `usage`. */
             synthetic_user_usage?: components["schemas"]["Usage"] | null;
             /**
              * Trace
@@ -14593,6 +15079,13 @@ export interface components {
             eval_source?: components["schemas"]["EvalItemSource"] | null;
             /** @description Set when this run used an environment: the episode its environment tools ran in, ending with the environment's final state so graders can inspect what the run did there. Project tools in the run config ran as themselves, outside the environment. */
             openenv_episode?: components["schemas"]["OpenEnvEpisode"] | null;
+            /**
+             * Reference
+             * @description Optional reference data (ground truth) a judge reads when this run is a golden eval item, keyed by reference name. Same meaning as EvalInput.reference.
+             */
+            reference?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
         };
         /**
          * TaskRun
@@ -14658,11 +15151,11 @@ export interface components {
              * @default []
              */
             tags: string[];
-            /** @description Usage information for the task run. This includes the number of input tokens, output tokens, and total tokens used. */
+            /** @description Usage information for the task run: the tokens and cost of its own model calls plus the usage that its tool calls reported, such as a Kiln task tool (sub-agent) with its own nested sub-agents, including one called from inside a code tool. A sub-agent that fails, or that is stopped when its code tool times out or ends, reports the model calls it completed (a refused reply included) and those of its own sub-agents; a model call still in flight when it is stopped reports nothing. A sub-agent error that ends the run (a retryable error) fails this run too, so its spend is on no record. `total_llm_latency_ms` covers only this run's own model calls. The rule is per tool message: a tool message with `usage` is counted here, one without it is not. Older task run files have Kiln task tool messages without `usage`, whose sub-agent spend is not counted; a call that reported no usage has no `usage` either. */
             usage?: components["schemas"]["Usage"] | null;
-            /** @description Sum of per-message token usage and cost across the entire trace, including any seeded prior trace. None on records created before this field existed. For a fresh (non-seeded) run, the token / cost fields equal those of `usage`. */
+            /** @description Sum of per-message token usage and cost across the entire trace, including any seeded prior trace: model calls (assistant messages) and the usage that tool calls reported (tool messages). None on records created before this field existed. For a fresh (non-seeded) run, the token / cost fields equal those of `usage`. */
             cumulative_usage?: components["schemas"]["MessageUsage"] | null;
-            /** @description The synthetic-user driver model's spend for an eval-driven conversation, recorded beside the assistant's own usage so `usage` stays assistant-only. None for ordinary runs, and for migrated legacy traces whose driver cost is fused into `usage`. */
+            /** @description The synthetic-user driver model's spend for an eval-driven conversation, recorded beside `usage` so that `usage` stays the spend of the agent under test: its own model calls and its sub-agents, which are part of the agent. The synthetic user is not. None for ordinary runs, and for migrated legacy traces whose driver cost is fused into `usage`. */
             synthetic_user_usage?: components["schemas"]["Usage"] | null;
             /**
              * Trace
@@ -14678,6 +15171,13 @@ export interface components {
             eval_source?: components["schemas"]["EvalItemSource"] | null;
             /** @description Set when this run used an environment: the episode its environment tools ran in, ending with the environment's final state so graders can inspect what the run did there. Project tools in the run config ran as themselves, outside the environment. */
             openenv_episode?: components["schemas"]["OpenEnvEpisode"] | null;
+            /**
+             * Reference
+             * @description Optional reference data (ground truth) a judge reads when this run is a golden eval item, keyed by reference name. Same meaning as EvalInput.reference.
+             */
+            reference?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
             /** Model Type */
             readonly model_type: string;
         };
@@ -15219,7 +15719,7 @@ export interface components {
          * ToolSetType
          * @enum {string}
          */
-        ToolSetType: "search" | "mcp" | "kiln_task" | "demo" | "skill" | "builtin" | "code" | "sandbox_code";
+        ToolSetType: "search" | "mcp" | "kiln_task" | "demo" | "skill" | "builtin" | "code" | "openenv" | "sandbox_code";
         /**
          * ToolsRunConfig
          * @description A config describing which tools are available to a task.
@@ -16631,6 +17131,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskRun-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_openenv_session_api_projects__project_id__tasks__task_id__runs__run_id__openenv_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The latest turn of the multi-turn conversation. */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationOpenEnvSession"];
                 };
             };
             /** @description Validation Error */
@@ -23067,6 +23603,44 @@ export interface operations {
             };
         };
     };
+    archive_openenv_server_api_projects__project_id__openenv_servers__openenv_server_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the OpenEnv server. */
+                openenv_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenEnvServerArchiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenEnvServerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_openenv_server_tools_api_projects__project_id__openenv_servers__openenv_server_id__tools_get: {
         parameters: {
             query?: never;
@@ -23088,6 +23662,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenEnvToolResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_openenv_server_reset_schema_api_projects__project_id__openenv_servers__openenv_server_id__reset_schema_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the OpenEnv server. */
+                openenv_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenEnvServerResetSchemaResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_openenv_server_reset_arguments_brief_api_projects__project_id__openenv_servers__openenv_server_id__reset_arguments_brief_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the OpenEnv server. */
+                openenv_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenEnvServerResetArgumentsBriefResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_openenv_server_version_api_projects__project_id__openenv_servers__openenv_server_id__version_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the environment. */
+                openenv_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenEnvServerVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_openenv_server_api_projects__project_id__tasks__task_id__run_openenv_server_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunOpenEnvServerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOpenEnvServerResponse"];
                 };
             };
             /** @description Validation Error */
@@ -23751,6 +24465,44 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["JudgeTracesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ground_cases_api_projects__project_id__tasks__task_id__eval_builder_ground_cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroundCasesRequest"];
             };
         };
         responses: {

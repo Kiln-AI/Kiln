@@ -142,7 +142,7 @@
   <AppPage
     title="New Task from Tool"
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp/running-tools-as-tasks"
+    sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     breadcrumbs={[
       {
         label: "Optimize",

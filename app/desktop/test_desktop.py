@@ -460,10 +460,14 @@ def test_entry_script_runs_main_after_freeze_support():
             side_effect=lambda *args, **kwargs: calls.append("set_start_method"),
         ) as mock_set_start_method,
         patch(
+            "app.desktop.studio_server.setup_certs.setup_certs",
+            side_effect=lambda: calls.append("setup_certs"),
+        ),
+        patch(
             "app.desktop.desktop_main.main", side_effect=lambda: calls.append("main")
         ),
     ):
         runpy.run_path(str(ENTRY_SCRIPT), run_name="__main__")
 
-    assert calls == ["freeze_support", "set_start_method", "main"]
+    assert calls == ["freeze_support", "set_start_method", "setup_certs", "main"]
     mock_set_start_method.assert_called_once_with("spawn", force=True)

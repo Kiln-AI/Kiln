@@ -6,6 +6,8 @@ import pytest
 from jinja2 import UndefinedError
 
 from kiln_ai.adapters.eval.base_eval import (
+    GROUNDED_JUDGE_DATA_BLOCKS,
+    GROUNDED_JUDGE_INSTRUCTIONS,
     BaseEval,
     build_default_llm_judge_prompt,
     build_eval_steps,
@@ -1706,6 +1708,70 @@ def test_build_default_llm_judge_prompt_hardening_omits_absent_reference_tag():
     eval_obj = _make_eval_with_task(output_scores=_SAMPLE_SCORES)
     assert "reference_answer" not in _hardening_line(
         build_default_llm_judge_prompt(eval_obj)
+    )
+
+
+def _grounded_eval() -> Eval:
+    eval_obj = _make_eval_with_task(output_scores=_SAMPLE_SCORES)
+    eval_obj.openenv_server_id = "srv"
+    return eval_obj
+
+
+def test_build_default_llm_judge_prompt_grounded_shows_guidance_and_state():
+    """A judge added to a grounded eval grades from the same facts as the builder's."""
+    prompt = build_default_llm_judge_prompt(_grounded_eval())
+    assert GROUNDED_JUDGE_DATA_BLOCKS in prompt
+    assert GROUNDED_JUDGE_INSTRUCTIONS in prompt
+    assert "judge_guidance" in _hardening_line(prompt)
+    assert "final_state" in _hardening_line(prompt)
+    # The instructions say "the instructions above", so they follow the steps.
+    assert prompt.index("<steps>") < prompt.index(GROUNDED_JUDGE_INSTRUCTIONS)
+
+    from kiln_ai.utils.jinja_engine import _template_env
+
+    template = _template_env.from_string(prompt)
+    rendered = template.render(
+        trace=_SAMPLE_TRACE,
+        reference_data={"judge_guidance": "## Facts\nDune was published in 1965."},
+        openenv_episode={"final_state": {"loans": [3]}},
+        judge_instructions="",
+    )
+    assert "Dune was published in 1965." in rendered
+    assert '"loans": [\n    3\n  ]' in rendered
+    without_state = template.render(
+        trace=_SAMPLE_TRACE,
+        reference_data={"judge_guidance": "Facts"},
+        openenv_episode=None,
+        judge_instructions="",
+    )
+    assert "</final_state>" not in without_state
+
+
+def test_build_default_llm_judge_prompt_ungrounded_has_no_guidance():
+    prompt = build_default_llm_judge_prompt(
+        _make_eval_with_task(output_scores=_SAMPLE_SCORES)
+    )
+    assert "judge_guidance" not in prompt
+    assert "final_state" not in prompt
+
+
+def test_materialize_grounded_judge_requires_the_guidance():
+    """The default prompt shows the guidance, so the saved judge requires it."""
+    props = materialize_llm_judge_properties(
+        eval=_grounded_eval(),
+        model_name="gpt_4o",
+        model_provider="openai",
+        g_eval=False,
+    )
+    assert props.reference_keys == ["judge_guidance"]
+    assert (
+        materialize_llm_judge_properties(
+            eval=_make_eval_with_task(output_scores=_SAMPLE_SCORES),
+            model_name="gpt_4o",
+            model_provider="openai",
+            g_eval=False,
+        ).reference_keys
+        == []
     )
 
 

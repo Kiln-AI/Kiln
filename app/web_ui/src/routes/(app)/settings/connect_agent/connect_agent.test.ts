@@ -22,16 +22,6 @@ function read_repo_file(name: string): string {
   return readFileSync(path.join(REPO_ROOT, name), "utf-8")
 }
 
-// The stub skill of docs/agent_install.md step 3. A change here is a deliberate change to the stub.
-const STUB_SKILL = `---
-name: kiln
-description: Kiln is an app for building, evaluating and optimizing AI agents. Use when the user asks for /kiln or wants to work with Kiln.
----
-
-Call the \`kiln_skill\` tool from the \`kiln\` MCP server to learn how to use Kiln, then follow what it says.
-
-If the \`kiln_skill\` tool is not available, Kiln is installed but offline: ask the user to start the Kiln app, then try again.`
-
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -86,12 +76,10 @@ describe("build_prompt", () => {
   })
 
   it("points at the install guide", () => {
-    expect(
-      BASE_PROMPT.startsWith(
-        "Install Kiln's app, skill, and MCP following the guide here: ",
-      ),
-    ).toBe(true)
-    expect(BASE_PROMPT.endsWith(AGENT_INSTALL_GUIDE_URL)).toBe(true)
+    expect(AGENT_INSTALL_GUIDE_URL).toBe("https://kiln.app/install.md")
+    expect(BASE_PROMPT).toBe(
+      "Install Kiln's app, skill, and MCP following the guide here: https://kiln.app/install.md",
+    )
   })
 })
 
@@ -106,33 +94,10 @@ describe("app_origin", () => {
   })
 })
 
-describe("repo files that repeat the prompt and the stub skill", () => {
+describe("repo files that repeat the prompt", () => {
   it("README.md carries the same prompt in its own-agent section", () => {
     const lines = read_repo_file("README.md").split("\n")
     expect(lines).toContain(BASE_PROMPT)
     expect(lines).toContain("## Use Kiln from your own agent")
-  })
-
-  it("agent_install.md holds the stub skill and the details an agent needs", () => {
-    const guide = read_repo_file("docs/agent_install.md")
-    expect(guide).toContain(STUB_SKILL)
-    expect(guide).toContain("http://localhost:8757/mcp")
-    expect(guide).toContain("http://localhost:8757/ping")
-    expect(guide).toContain("https://kiln.tech/download")
-    const lines = guide.split("\n")
-    for (const heading of [
-      "### Claude Code",
-      "### Codex",
-      "### OpenCode",
-      "### Any other agent",
-    ]) {
-      expect(lines).toContain(heading)
-    }
-  })
-
-  it("agent_install.md stays short and does not name its own URL", () => {
-    const guide = read_repo_file("docs/agent_install.md")
-    expect(guide.trimEnd().split("\n").length).toBeLessThanOrEqual(130)
-    expect(guide).not.toContain(AGENT_INSTALL_GUIDE_URL)
   })
 })

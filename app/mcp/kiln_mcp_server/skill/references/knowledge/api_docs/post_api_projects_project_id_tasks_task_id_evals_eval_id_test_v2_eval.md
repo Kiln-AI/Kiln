@@ -25,7 +25,7 @@ Run a judge config on a few items without saving it, to check its scores.
 |properties|one of: LlmJudgeProperties, ExactMatchProperties, PatternMatchProperties, SetCheckProperties, ToolCallCheckProperties, ContainsProperties, StepCountCheckProperties, CodeEvalProperties or null|No|The V2 eval config properties to test. Required unless llm_judge_builder_input is set.|
 |eval_input.final_message|string|Yes|The final model output (task output text).|
 |eval_input.trace|one of: array of object or null|No|The full conversation trace, if available.|
-|eval_input.reference_data|one of: object or null|No|Ground-truth data for the item being evaluated, keyed by reference name. Taken from EvalInput.reference for an EvalInput-backed item; for a TaskRun-backed dataset item it is the item's own stored output under the key 'reference_answer', since that output is the curated answer. None when a TaskRun is scored as itself (judge calibration), where the item and the scored run are the same record.|
+|eval_input.reference_data|one of: object or null|No|Ground-truth data for the item being evaluated, keyed by reference name. Taken from EvalInput.reference for an EvalInput-backed item. For a TaskRun-backed dataset item it is TaskRun.reference when that is set, even when the TaskRun is scored as itself (judge calibration). Otherwise it is the item's own stored output under the key 'reference_answer', since that output is the curated answer, and None when the TaskRun is scored as itself, where the item and the scored run are the same record.|
 |eval_input.task_input|one of: string or null|No|The original task input text.|
 |eval_input.openenv_episode|one of: OpenEnvEpisode or null|No|The OpenEnv episode the trace's OpenEnv tools ran in, when the run used an OpenEnv server: the reset it started from, what the environment reported at reset, and the environment's final state. Judges reference it in their prompt template (e.g. {{ openenv_episode.final_state }}); code scorers receive it as the `openenv_episode` argument.|
 |llm_judge_builder_input|one of: LlmJudgeBuilderInput or null|No|Builder input for llm_judge; when set, the server bakes the full properties from the eval's output_scores.|
@@ -171,7 +171,7 @@ closed when the episode ends; `final_state` is the durable record.
 |Field|Type|Required|Description|
 |-|-|-|-|
 |reset.openenv_server_id|string|Yes|ID of the OpenEnv server to start the episode on. >=1 chars|
-|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist is the environment's business, e.g. which dataset or scenario to start from, a seed, a clock override.|
+|reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.|
 |episode_id|string|Yes|Kiln's id for this episode, passed to the environment's reset() as `episode_id`. >=1 chars|
 |openenv_version|string|Yes|The environment's name@version as its server reported it when the episode started (not the version of the openenv package): what produced this state. Kiln trusts a version to be immutable. >=1 chars|
 |reset_metadata|object|No|What the environment reported in the observation metadata when the episode was reset: facts about the starting state that judges may want, such as the scenario it started from or the clock it runs on.|

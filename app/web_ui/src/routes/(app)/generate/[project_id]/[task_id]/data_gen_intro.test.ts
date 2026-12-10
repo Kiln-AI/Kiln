@@ -3,8 +3,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { render, cleanup, fireEvent } from "@testing-library/svelte"
 import { tick } from "svelte"
 
-// The "Generate Eval Data" dialog refuses some evals, and every refusal is an alert()
-// string the user reads and acts on. None of them was asserted anywhere, and this branch
+// The "Generate Eval Data" dialog refuses some evals, and every refusal is an alert
+// dialog message the user reads and acts on. None of them was asserted anywhere, and this branch
 // has already shipped user-facing copy that was wrong (f191e0574, which swapped two
 // dataset descriptions and whose own message notes "None of these three strings had a
 // test asserting them"). These tests pin each string and the branch that picks it.
@@ -79,6 +79,7 @@ vi.mock("$lib/api_client", () => ({
 }))
 
 const DataGenIntro = (await import("./data_gen_intro.svelte")).default
+const { alert_dialog } = await import("$lib/stores/alert_dialog_store")
 
 // ---------------------------------------------------------------------------
 // The exact strings the user reads. Kept as constants so a copy change has to be
@@ -86,17 +87,21 @@ const DataGenIntro = (await import("./data_gen_intro.svelte")).default
 // ---------------------------------------------------------------------------
 
 const NOT_READY =
-  "This eval is not ready yet. Please configure its judge first."
+  "Eval Not Ready: This eval is not ready yet. Please configure its judge first."
 
 const NOT_TAG_SHAPED =
-  "We can't generate synthetic data for this eval because its test set isn't " +
+  "Eval Not Supported: We can't generate synthetic data for this eval because its test set isn't " +
   "defined by a tag filter. Select an eval which uses tags to define its datasets."
 
 let alerts: string[] = []
+let unsubscribe_alerts: (() => void) | null = null
 
 beforeEach(() => {
   alerts = []
-  vi.stubGlobal("alert", (message: string) => alerts.push(message))
+  alert_dialog.dismiss()
+  unsubscribe_alerts = alert_dialog.current.subscribe((current) => {
+    if (current) alerts.push(`${current.title}: ${current.message}`)
+  })
   // jsdom doesn't implement HTMLDialogElement.showModal/close.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(HTMLDialogElement.prototype as any).showModal = function (
@@ -115,9 +120,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  unsubscribe_alerts?.()
+  unsubscribe_alerts = null
   cleanup()
   mockGoto.mockClear()
-  vi.unstubAllGlobals()
 })
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))

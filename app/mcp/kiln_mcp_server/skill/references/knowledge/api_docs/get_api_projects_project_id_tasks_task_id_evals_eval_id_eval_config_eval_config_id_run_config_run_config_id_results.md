@@ -52,6 +52,7 @@ Successful Response
 |eval.status|one of: string or null|The status of the eval. None on evals created before status lived on evals; read through resolved_status(), which falls back to the associated spec.|
 |eval.template_properties|one of: object or null|Properties to be used to execute the eval. This is template_type specific and should serialize to a json dict.|
 |eval.evaluation_data_type|one of: string or null|The output of the task run to evaluate. Can be final answer, full trace, or None for V2 evals.|
+|eval.openenv_server_id|one of: string or null|The OpenEnv server this eval's inputs were grounded in: every input's openenv_reset names it. None for an eval with no grounded inputs.|
 |eval.model_type|string||
 |eval_config.v|integer|Schema version for migration support.|
 |eval_config.id|one of: string or null|Unique identifier for this record.|

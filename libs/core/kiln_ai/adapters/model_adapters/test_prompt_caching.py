@@ -2,6 +2,7 @@ import asyncio
 import json
 import random
 import re
+from unittest.mock import patch
 
 import httpx
 import litellm
@@ -20,6 +21,7 @@ from kiln_ai.adapters.model_adapters.test_paid_utils import (
 from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.datamodel_enums import StructuredOutputMode, TurnMode
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.tools.built_in_tools.math_tools import AddTool
 from kiln_ai.utils.config import Config
 
 # Repeated to exceed minimum token thresholds for cache eligibility (e.g. 1024 tokens for Anthropic)
@@ -133,6 +135,51 @@ async def test_prompt_caching_cache_hit(
         await asyncio.sleep(10)
 
     assert has_cached_tokens_at_least_once
+
+
+
+@pytest.mark.paid
+@pytest.mark.prerelease
+async def test_prompt_caching_cache_hit_on_openai_tool_run(tmp_path, test_output_dir):
+    """A GPT-5.6+ run with tools and reasoning on goes to /v1/responses. With automatic
+    prompt caching on, a later call that re-sends the same prefix reads OpenAI's cache.
+
+    Before Kiln stopped marking OpenAI calls, every one of these calls reported zero
+    cached tokens: LiteLLM sent explicit cache mode with no breakpoint.
+    """
+    skip_if_missing_provider_keys(ModelProviderName.openai)
+
+    task = build_caching_test_task(tmp_path)
+    adapter = adapter_for_task(
+        task,
+        KilnAgentRunConfigProperties(
+            model_name="gpt_6_1_sol",
+            model_provider_name=ModelProviderName.openai,
+            prompt_id="simple_prompt_builder",
+            structured_output_mode=StructuredOutputMode.default,
+            thinking_level="low",
+        ),
+        base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
+    )
+
+    cached_per_call: list[int | None] = []
+    log_path = test_output_dir / "prompt_caching_openai_tool_run.log"
+    trace = None
+    with patch.object(adapter, "available_tools", return_value=[AddTool()]):
+        for i in range(4):
+            run = await adapter.invoke(
+                f"What is 3 + {i}? Reply with the number only.", prior_trace=trace
+            )
+            trace = run.trace
+            usage = run.usage
+            cached_per_call.append(usage.cached_tokens if usage else None)
+            with log_path.open("a", encoding="utf-8") as log_file:
+                usage_json = usage.model_dump(mode="json") if usage else None
+                log_file.write(f"Request #{i}: {json.dumps(usage_json)}\n")
+            await asyncio.sleep(5)
+
+    # The first call seeds the cache; every later call re-sends its prefix.
+    assert any(cached for cached in cached_per_call[1:]), cached_per_call
 
 
 @pytest.mark.paid

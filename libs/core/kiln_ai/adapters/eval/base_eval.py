@@ -30,6 +30,7 @@ from kiln_ai.datamodel.json_schema import validate_schema_with_value_error
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.spec_properties import SpecType
 from kiln_ai.datamodel.task import RunConfigProperties, TaskOutputRatingType, TaskRun
+from kiln_ai.eval_grounding.judge_guidance import JUDGE_GUIDANCE_REFERENCE_KEY
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 
 DEFAULT_SYSTEM_PROMPT = "You are an evaluator."
@@ -405,15 +406,62 @@ def template_eval_steps(eval: Eval) -> list[str] | None:
     return None
 
 
+GROUNDED_JUDGE_INSTRUCTIONS = (
+    "This conversation ran in an OpenEnv environment that was checked before it "
+    "started. The judge guidance in the <judge_guidance> tags gives the facts of that "
+    "environment: what it held at the start, what was found in it, and the correct "
+    "answer and end state. "
+    "Grade against the specification, as the instructions above state it, using "
+    "the guidance only as the facts of the environment. Grade the end result and "
+    "what the agent told the user, not which tools the agent used to get there. "
+    "When the specification is about when the agent acts (for example before or "
+    "after the user replies), use the order of the agent's calls and messages in "
+    "the transcript. When the environment's final state is given, use it to check "
+    "what the agent changed. Check each figure, record or claim the agent states "
+    "against the facts in the guidance. When a figure differs from a fact, find the "
+    "tool result it came from: if the agent counted a different set of records or "
+    "read a different field, said which, and the result shows that figure, it is "
+    "not a contradiction; judge whether that reading fits the user's request. One "
+    "the facts contradict counts against whatever requirement of the specification "
+    "it touches, even when the steps above don't name it. The readings and outcomes "
+    "the guidance lists are what the environment allows, not a ruling on what the "
+    "user meant: decide that from the conversation."
+)
+"""What a judge of a grounded eval is told about its judge guidance and final state.
+It follows the judge's own grading instructions, which it calls "the instructions
+above"."""
+
+# pretty_json is a Kiln filter. A build without it (an older app judging an eval
+# saved by this one) falls back to Jinja's tojson, which escapes some characters but
+# still renders the state.
+GROUNDED_JUDGE_DATA_BLOCKS = (
+    "<judge_guidance>\n"
+    f"{{{{ reference_data.{JUDGE_GUIDANCE_REFERENCE_KEY} }}}}\n"
+    "</judge_guidance>\n\n"
+    "{% if openenv_episode and openenv_episode.final_state %}"
+    "<final_state>\n"
+    "{% if 'pretty_json' is filter %}"
+    "{{ openenv_episode.final_state | pretty_json }}"
+    "{% else %}{{ openenv_episode.final_state | tojson(indent=2) }}{% endif %}"
+    "\n</final_state>{% endif %}"
+)
+"""A grounded eval judge's data blocks: the case's judge guidance, then the episode's
+final state when there is one."""
+
+
 def derived_reference_keys(eval: Eval) -> list[str]:
     """The reference data keys a default judge for this eval requires.
 
     The one place this is decided. `materialize_llm_judge_properties` bakes it onto the
     saved config, and `get_default_llm_judge_prompt` returns it to the builder so the
     Test Judge pane can offer a place to supply it — two consumers of one answer rather
-    than two derivations of one rule.
+    than two derivations of one rule. A grounded eval (one with an OpenEnv server) also
+    requires each item's judge guidance, which its default prompt shows.
     """
-    return ["reference_answer"] if judge_shows_reference_answer(eval) else []
+    keys = ["reference_answer"] if judge_shows_reference_answer(eval) else []
+    if eval.openenv_server_id is not None:
+        keys.append(JUDGE_GUIDANCE_REFERENCE_KEY)
+    return keys
 
 
 def judge_shows_reference_answer(eval: Eval) -> bool:
@@ -453,6 +501,10 @@ def build_default_llm_judge_prompt(eval: Eval) -> str:
     config actually sends can differ from it, and the trace already carries the
     system message that was used. So the judge sees the full trace for both
     single- and multi-turn runs.
+
+    A grounded eval's prompt also shows each case's judge guidance and the episode's
+    final state, with the same instructions for them as the eval builder's judge, so a
+    judge added later grades from the same facts as the one the builder saved.
     """
     spec = eval.associated_spec(readonly=True)
 
@@ -484,10 +536,16 @@ def build_default_llm_judge_prompt(eval: Eval) -> str:
         "against its system prompt, tools or skills only where a step asks you to."
     )
 
+    grounded = eval.openenv_server_id is not None
+    tags = ["<trace>"]
+    if shows_reference_answer:
+        tags.append("<reference_answer>")
+    if grounded:
+        tags += ["<judge_guidance>", "<final_state>"]
     guarded_tags = (
-        "<trace> tags and the <reference_answer> tags"
-        if shows_reference_answer
-        else "<trace> tags"
+        f"{tags[0]} tags"
+        if len(tags) == 1
+        else f"{', '.join(tags[:-1])} and {tags[-1]} tags"
     )
     parts.append(
         "The <trace> tags below hold the trajectory of the model being evaluated: "
@@ -514,6 +572,8 @@ def build_default_llm_judge_prompt(eval: Eval) -> str:
             "{{ reference_data.reference_answer }}\n"
             "</reference_answer>"
         )
+    if grounded:
+        data_blocks += "\n\n" + GROUNDED_JUDGE_DATA_BLOCKS
     parts.append(data_blocks)
 
     if llm_judge_steps_derivable(eval, spec):
@@ -535,6 +595,9 @@ def build_default_llm_judge_prompt(eval: Eval) -> str:
             "{{ judge_instructions }}\n"
             "</steps>"
         )
+
+    if grounded:
+        parts.append(GROUNDED_JUDGE_INSTRUCTIONS)
 
     if score_lines:
         parts.append(
@@ -727,6 +790,7 @@ class BaseEval:
                 allow_saving=False,
                 skills=self.skills,
                 task_run_config_id=run_config_id,
+                open_openenv_session=False,
                 # Every item of a job sends the same system prompt and tools.
                 automatic_prompt_caching=True,
             ),
