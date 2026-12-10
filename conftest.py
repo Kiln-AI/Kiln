@@ -151,14 +151,10 @@ def large_field_restores() -> Iterator[MagicMock]:
 
 @pytest.fixture
 def unreachable_url() -> Iterator[str]:
-    """A localhost URL where nothing answers, for the whole test.
-
-    The socket stays bound and never listens, so a connection to it is refused
-    and no other test can start a server on its port. A port from a helper that
-    binds and closes is free again at once: under pytest-xdist another worker
-    can start a server on it, and the "dead" URL answers.
-    """
+    """A localhost URL where nothing answers for the whole test: a connection
+    to it is refused, and no other test can serve on its port."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # Bound but never listening: connects are refused, and the port stays taken.
         sock.bind(("127.0.0.1", 0))
         yield f"http://127.0.0.1:{sock.getsockname()[1]}"
 
