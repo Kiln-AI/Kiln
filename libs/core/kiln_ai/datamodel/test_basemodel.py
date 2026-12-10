@@ -527,7 +527,7 @@ def test_load_from_file_stores_identity(test_base_file, model_cache_enabled):
     model = KilnBaseModel.load_from_file(test_base_file, readonly=True)
 
     model_cache_enabled.set_model.assert_called_once_with(
-        test_base_file, model, FileIdentity.from_path(test_base_file), None
+        test_base_file, model, FileIdentity.from_path(test_base_file), None, ()
     )
 
 
