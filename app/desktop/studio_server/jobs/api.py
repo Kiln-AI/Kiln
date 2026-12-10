@@ -8,8 +8,6 @@ from typing import Annotated, Any, AsyncGenerator
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from kiln_ai.adapters.eval.eval_runner import EvalRunner
-from kiln_ai.datamodel import Project
-from kiln_ai.datamodel.eval import CodeEvalProperties
 from kiln_ai.datamodel.eval_splits import resolve_split
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.access.drive_attribution import (
@@ -18,7 +16,6 @@ from kiln_server.access.drive_attribution import (
 )
 from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.access.roles import NO_ROLE
-from kiln_server.access.subject_tools import run_config_tool_ids
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import not_found_error
 from kiln_server.task_api import task_from_id
@@ -174,7 +171,7 @@ class WaitForJobsRequest(BaseModel):
     )
 
 
-def _check_eval_job_request(params: EvalJobParams) -> tuple[Project | None, list[str]]:
+def _check_eval_job_request(params: EvalJobParams) -> None:
     """Raise unless the job can run: 404 if the eval, the eval config or the run config
     is missing, 422 if the eval has no such split or if `item_ids` names an item that is
     not in the split, and 400 for the checks the run_comparison endpoint also makes
@@ -183,10 +180,9 @@ def _check_eval_job_request(params: EvalJobParams) -> tuple[Project | None, list
     `EvalRunner.validate_openenv_readiness`). Without those, the job would start and fail
     every item one by one.
 
-    Returns the task's project and the tool ids the job will run: the run config's
-    tools, and a code judge's allowlist when the job judges. Discards the split. The
-    worker resolves the split again when the job actually runs, because a job runs the
-    items as they are then, not as they were when it was requested.
+    Deliberately discards what it resolved. The worker resolves the split again when the
+    job actually runs, because a job runs the items as they are then, not as they were
+    when it was requested.
     """
     eval = eval_from_id(params.project_id, params.task_id, params.eval_id)
     eval_config = eval_config_from_id(
@@ -224,10 +220,6 @@ def _check_eval_job_request(params: EvalJobParams) -> tuple[Project | None, list
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    tools = run_config_tool_ids(run_config.run_config_properties)
-    if params.judge and isinstance(eval_config.properties, CodeEvalProperties):
-        tools += eval_config.properties.tool_allowlist
-    return task.parent_project(), tools
 
 
 def _format_sse(event: JobEvent) -> str:
@@ -413,9 +405,7 @@ def connect_jobs_api(app: FastAPI) -> None:
         # Entity loads are blocking IO, so run them off the event loop. In the thread,
         # they can read a file that a running job is saving: read it again once.
         try:
-            project, tools = await to_thread_retrying_torn_read(
-                partial(_check_eval_job_request, params)
-            )
+            await to_thread_retrying_torn_read(partial(_check_eval_job_request, params))
         except HTTPException as exc:
             if access.withholds_item_data:
                 raise HTTPException(
@@ -430,9 +420,6 @@ def connect_jobs_api(app: FastAPI) -> None:
                 "writing it. Please try again.",
                 headers={"Retry-After": "1"},
             )
-        await to_thread_retrying_torn_read(
-            partial(access.require_subject_tools, project, tools)
-        )
         fingerprint = None
         if (
             not params.judge

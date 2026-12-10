@@ -104,19 +104,3 @@ def retrieval() -> str:
         "The corpus could contain inputs of a withheld split",
         "search a corpus that can be checked and contains no held-out inputs",
     )
-
-
-def subject_state_tools(tools: Collection[str]) -> str:
-    return _refusal(
-        f"a run whose tools reach the Kiln state tools {', '.join(sorted(tools))}",
-        "These tools read and write the project without this connection's split rules, directly or through a code tool or Kiln task tool",
-        "use a run config and judge whose tools, and the tools those tools can call, include no call_kiln_api and no memory tool",
-    )
-
-
-def subject_tools_unverifiable(tool_id: str) -> str:
-    return _refusal(
-        f"a run with the tool {tool_id}",
-        "Kiln cannot read or check the tools that this code tool or Kiln task tool can call",
-        "use a run config whose code tools and Kiln task tools exist and whose sub-agents are Kiln agents",
-    )

@@ -107,7 +107,6 @@ from kiln_server.access.drive_attribution import (
 )
 from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.access.roles import NO_ROLE
-from kiln_server.access.subject_tools import run_config_tool_ids
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
 from kiln_server.git_sync_decorators import (
@@ -2690,7 +2689,6 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     @config_reference_write
     async def create_task_run_config(
         http_request: Request,
-        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2703,11 +2701,6 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         """Create a run config for the task: the model, prompt, tools and settings to
         run it with."""
         task = task_from_id(project_id, task_id)
-        await asyncio.to_thread(
-            access.require_subject_tools,
-            task.parent_project(),
-            run_config_tool_ids(request.run_config_properties),
-        )
         name = request.name or generate_memorable_name()
         await validate_run_config_tools(task, request.run_config_properties)
 

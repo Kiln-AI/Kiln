@@ -31,7 +31,6 @@ from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.access import messages
 from kiln_server.access.retrieval import CheckedCorpus, RetrievalCache
 from kiln_server.access.roles import NO_ROLE, Role
-from kiln_server.access.subject_tools import UnverifiableToolError, kiln_state_tools
 from kiln_server.access.withheld import ItemRef, WithheldItems
 
 if TYPE_CHECKING:
@@ -345,26 +344,6 @@ class EvalAccess:
         if self._role.withheld_item_splits:
             return "Search failed while reading the checked corpus."
         return f"Search failed: {error!s}"
-
-    def require_subject_tools(
-        self, project: Project | None, tool_ids: Iterable[str]
-    ) -> None:
-        """Refuse a subject whose tools reach a Kiln state tool, or cannot be checked."""
-        if not self.protects_subject_evidence:
-            return
-        tools = list(tool_ids)
-        if not tools:
-            return
-        if project is None:
-            raise HTTPException(403, messages.subject_tools_unverifiable(tools[0]))
-        try:
-            reached = kiln_state_tools(project, tools)
-        except UnverifiableToolError as error:
-            raise HTTPException(
-                403, messages.subject_tools_unverifiable(error.tool_id)
-            ) from None
-        if reached:
-            raise HTTPException(403, messages.subject_state_tools(reached))
 
     def visible_spec(self, task: Task, spec: Spec) -> Spec:
         """The spec without its task sample unless the sample's input is the input of a

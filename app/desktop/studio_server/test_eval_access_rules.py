@@ -916,60 +916,6 @@ async def test_concurrent_eval_jobs_prepare_few_shot_once_off_loop(corpus, monke
     assert not a.sources_still_visible() and not b.sources_still_visible()
 
 
-STATE_TOOLS = ["kiln_tool::call_kiln_api", "kiln_tool::memory::save"]
-
-
-@pytest.mark.parametrize("role", [None, "chat", "open", "tuner_build"])
-@pytest.mark.parametrize("tool", STATE_TOOLS)
-def test_tuner_cannot_give_a_subject_kiln_state_tools(
-    corpus, monkeypatch, role, tool, agent_run_config_properties
-):
-    from kiln_ai.datamodel.run_config import ToolsRunConfig
-    from kiln_ai.datamodel.task import TaskRunConfig
-
-    from app.desktop.studio_server.jobs.registry import job_registry
-
-    client, base, _, judge, config, *_ = corpus
-    headers = {"X-Kiln-Role": role} if role else {}
-    properties = agent_run_config_properties(ToolsRunConfig(tools=[tool]))
-    created = client.post(
-        f"{base}/run_configs",
-        headers=headers,
-        json={"run_config_properties": properties.model_dump(mode="json")},
-    )
-    owner_config = TaskRunConfig(
-        name="owner", run_config_properties=properties, parent=config.parent
-    )
-    owner_config.save_to_file()
-    monkeypatch.setattr(
-        job_registry, "create", AsyncMock(return_value=Mock(id="j", status="pending"))
-    )
-    started = [
-        client.post(
-            "/api/jobs/evals/run",
-            headers=headers,
-            json={
-                "project_id": base.split("/")[3],
-                "task_id": base.split("/")[5],
-                "eval_id": judge.split("/")[-3],
-                "eval_config_id": judge.split("/")[-1],
-                "run_config_id": owner_config.id,
-                "split": split,
-                "judge": False,
-            },
-        )
-        for split in ("train", "test")
-    ]
-    if role == "tuner_build":
-        for response in [created, *started]:
-            assert response.status_code == 403, response.text
-            assert "Kiln state tools" in response.text and tool in response.text
-        job_registry.create.assert_not_called()
-    else:
-        assert created.status_code == 200, created.text
-        assert [response.status_code for response in started] == [201, 201]
-
-
 @pytest.mark.parametrize(
     "role", [NO_ROLE, *ROLES.values()], ids=lambda role: role.name or "raw"
 )

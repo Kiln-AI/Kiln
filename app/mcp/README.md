@@ -23,7 +23,7 @@ The Connect page continues to use `/mcp`. Its default role withholds validation 
 | `/mcp/tuner_review` | Baseline review and eval description | val and test | val and test | Same train-side protections |
 | `/mcp/tuner_val` | Aggregate confirmation and reporting | val and test | test | Read-only route set |
 
-A tuner profile cannot create or start an eval job with a run config (or a code judge) whose tools reach `call_kiln_api` or a memory tool, directly, through a code tool's allowlist or through a Kiln task tool's run config, because those tools act without the connection's role. A profile that withholds items gets a spec's `task_sample` only when its input is the input of a readable run and of no withheld item.
+A profile that withholds items gets a spec's `task_sample` only when its input is the input of a readable run and of no withheld item.
 
 Selecting the opt-out allows the agent to see held-out items, traces and scores. A subsequent tuning decision can then be influenced by data reserved for the owner's final measurement. It does not enable routes excluded from MCP. Configure the connection yourself, outside the agent session.
 
