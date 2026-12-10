@@ -187,7 +187,9 @@ async def test_mcp_search_checks_extracted_documents(
             elif state == "incomplete":
                 attachment.unlink()
             elif state == "symbol_input":
-                attachment.write_text("clean data")
+                # A held-out input with no word characters is matched as its
+                # raw text: the corpus holds it, so the search is refused.
+                attachment.write_text("clean data !?")
                 EvalInput(
                     data=SingleTurnEvalInputData(user_message=UserMessage(text="!?")),
                     tags=["hold"],

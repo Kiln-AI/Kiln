@@ -49,17 +49,34 @@ def _normalized(value: str) -> str:
     return " ".join(re.findall(r"\w+", re.sub(r'\\[nrt"/]', " ", value).casefold()))
 
 
-def _input_needle(value: str) -> str:
+def _raw(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+class Needle(NamedTuple):
+    """One part of a held-out input to look for in a corpus text.
+
+    `raw` is False for a part with word characters: it is matched against the
+    text's words (`_normalized`). It is True for a part with none, such as
+    emoji or punctuation only: the words would drop every character, so it is
+    matched against the text itself, with whitespace collapsed (`_raw`)."""
+
+    text: str
+    raw: bool = False
+
+
+def _input_needle(value: str) -> Needle | None:
     part = _normalized(value)
     if not part:
-        return ""
+        raw = _raw(value)
+        return Needle(raw, raw=True) if raw else None
     # Mixed-script phrases can adjoin other characters without a word boundary at either end.
     if regex.search(
         r"[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Bopomofo}]",
         part,
     ):
-        return part
-    return f" {part} "
+        return Needle(part)
+    return Needle(f" {part} ")
 
 
 def _values(value: object) -> Iterator[str]:
@@ -73,7 +90,7 @@ def _values(value: object) -> Iterator[str]:
         yield str(value)
 
 
-def _input_parts(item: TaskRun | EvalInput) -> frozenset[str] | None:
+def _input_parts(item: TaskRun | EvalInput) -> frozenset[Needle] | None:
     if isinstance(item, TaskRun):
         text = item.input
     elif isinstance(item.data, SingleTurnEvalInputData):
@@ -87,9 +104,11 @@ def _input_parts(item: TaskRun | EvalInput) -> frozenset[str] | None:
         parsed = json.loads(text)
     except ValueError:
         parsed = text
-    parts = frozenset(part for v in _values(parsed) if (part := _input_needle(v)))
-    # An input with no word characters, such as emoji only, gives nothing to match.
-    # An empty set would match every document.
+    parts = frozenset(
+        part for v in _values(parsed) if (part := _input_needle(v)) is not None
+    )
+    # An input of whitespace only gives nothing to match. An empty set would
+    # match every document.
     return parts or None
 
 
@@ -130,12 +149,14 @@ def _extractions(
 @dataclass
 class CheckedCorpus:
     texts_by_document: dict[str, list[str]]
-    withheld_inputs: set[frozenset[str]]
+    withheld_inputs: set[frozenset[Needle]]
 
     def overlaps_input(self, text: str) -> bool:
         normalized = " " + _normalized(text) + " "
+        raw = _raw(text)
         return any(
-            parts and all(part in normalized for part in parts)
+            parts
+            and all(part.text in (raw if part.raw else normalized) for part in parts)
             for parts in self.withheld_inputs
         )
 
@@ -162,7 +183,7 @@ def checked_retrieval_corpus(
     """Return the checked extracts, or None if the project has no held-out inputs."""
     if project.path is None or not project.path.is_file():
         raise ValueError("Missing project")
-    inputs: set[frozenset[str]] = set()
+    inputs: set[frozenset[Needle]] = set()
     for task in project.tasks(readonly=True):
         withheld = WithheldItems.for_task(task, splits)
         if withheld.inputs:
