@@ -73,6 +73,8 @@
 >
   <button
     class="size-10 text-gray-300 {section === 0 ? 'opacity-0' : ''}"
+    aria-label="Previous section"
+    disabled={section === 0}
     on:click={() => set_section(section - 1)}
   >
     <!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools -->
@@ -118,6 +120,8 @@
     class="size-10 text-primary {section === sections.length - 1
       ? 'opacity-0'
       : ''}"
+    aria-label="Next section"
+    disabled={section === sections.length - 1}
     on:click={() => set_section(section + 1)}
   >
     <!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools -->
