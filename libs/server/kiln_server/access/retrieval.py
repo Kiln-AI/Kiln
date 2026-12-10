@@ -87,7 +87,10 @@ def _input_parts(item: TaskRun | EvalInput) -> frozenset[str] | None:
         parsed = json.loads(text)
     except ValueError:
         parsed = text
-    return frozenset(part for v in _values(parsed) if (part := _input_needle(v)))
+    parts = frozenset(part for v in _values(parsed) if (part := _input_needle(v)))
+    # An input with no word characters, such as emoji only, gives nothing to match.
+    # An empty set would match every document.
+    return parts or None
 
 
 class RetrievalSources(Protocol):
@@ -132,7 +135,8 @@ class CheckedCorpus:
     def overlaps_input(self, text: str) -> bool:
         normalized = " " + _normalized(text) + " "
         return any(
-            all(part in normalized for part in parts) for parts in self.withheld_inputs
+            parts and all(part in normalized for part in parts)
+            for parts in self.withheld_inputs
         )
 
     def contains_chunk(self, document_id: str, text: str) -> bool:
