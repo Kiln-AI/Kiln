@@ -13869,7 +13869,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.thinking_machines,
         name=ModelName.inkling,
         friendly_name="Inkling",
-        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning. Hosted on Together AI.",
+        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning.",
         agent_notes=(
             "Description: Thinking Machines' reasoning model for coding tasks.\n"
             "Lineup: Inkling has a base and small variant. This is the full-size model."
