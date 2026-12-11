@@ -5,6 +5,7 @@ import uuid
 from abc import ABCMeta, abstractmethod
 from contextlib import nullcontext
 from dataclasses import dataclass
+from time import perf_counter
 from typing import TYPE_CHECKING, AsyncIterator, Callable, Dict, Tuple
 
 from litellm.types.utils import ModelResponseStream
@@ -189,7 +190,7 @@ class BaseAdapter(metaclass=ABCMeta):
             self.update_run_config_unknown_structured_output_mode()
             self.prompt_builder = (
                 self.base_adapter_config.prompt_builder
-                or prompt_builder_from_id(run_config.prompt_id, task)
+                or prompt_builder_from_id(run_config.prompt_id, task, for_subject=True)
             )
         else:
             self.prompt_builder = None
@@ -254,6 +255,7 @@ class BaseAdapter(metaclass=ABCMeta):
         prior_trace: list[ChatCompletionMessageParam] | None = None,
         parent_task_run: TaskRun | None = None,
     ) -> Tuple[TaskRun, RunOutput]:
+        subject_started = perf_counter()
         # Pre-run validation: these checks run before any model call, so
         # there is no trace to preserve. They stay outside the
         # exception-wrapping block and surface as plain exceptions.
@@ -358,6 +360,8 @@ class BaseAdapter(metaclass=ABCMeta):
 
                 run_output = parsed_output
 
+            usage = usage or Usage()
+            usage.subject_elapsed_ms = (perf_counter() - subject_started) * 1000
             run = self.generate_run(
                 input,
                 input_source,

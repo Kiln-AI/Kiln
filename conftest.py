@@ -13,6 +13,9 @@ from kiln_ai.pytest_mock_files import MockFileFactoryMimeType
 from kiln_ai.pytest_test_output import make_test_output_dir
 from kiln_ai.utils.config import Config
 
+collect_ignore = ["app/harness-tuner"]
+
+
 if TYPE_CHECKING:
     from kiln_ai.datamodel.basemodel import KilnAttachmentModel
     from kiln_ai.datamodel.model_cache import ModelCache

@@ -27,9 +27,8 @@ tool_description: same as the wrapped tool's, plus: "Errors come back as
 plain instructions (valid values, nearest matches, what to change)."
 
 parameters_schema: same as the wrapped tool's — read it from the
-clone-source GET (`GET /api/projects/{project_id}/code_tools/{code_tool_id}`)
-for a code tool, or from the tool definition call for an MCP, built-in,
-Kiln task or RAG tool; typically
+clone-source GET (`get_code_tool`) for a code tool, or from
+`get_tool_definition` for an MCP, built-in, Kiln task or RAG tool; typically
 {"type": "object", "properties": {
   "method": {"type": "string"}, "url_path": {"type": "string"},
   "query_params": {"type": "object"}, "body": {"type": "object"}},

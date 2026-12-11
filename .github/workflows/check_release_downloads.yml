@@ -322,6 +322,63 @@ jobs:
             echo "- ...and $(( ${#wrong_libraries[@]} - listed_limit )) more bundled files that lack \`$ARCH\`" >> "$problems"
           fi
 
+      - name: Check the released tuner command
+        if: matrix.kind == 'linux' || (matrix.kind == 'macos' && matrix.arch == 'arm64')
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYINSTALLER_SUPPRESS_SPLASH_SCREEN: '1'
+        run: |
+          problems="$RUNNER_TEMP/problems.md"
+          if [ -s "$problems" ] || [ -z "${APP_EXECUTABLE:-}" ]; then exit 0; fi
+          release=latest
+          if [ -n "$RELEASE_TAG" ]; then release="tags/$RELEASE_TAG"; fi
+          metadata="$RUNNER_TEMP/tuner-release.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release" > "$metadata"
+          tag=$(jq -er '.tag_name' "$metadata")
+          promised=$(jq -r '(.body // "") | contains("<!-- kiln-bundled-harness-tuner -->")' "$metadata")
+          bundled=$(python3 - "$APP_EXECUTABLE" <<'PYTHON'
+          import os, re, sys
+          from pathlib import Path
+          binary = Path(sys.argv[1])
+          if sys.platform == "darwin":
+              marker = binary.parents[1] / "Resources/harness-tuner.version"
+              value = marker.read_bytes().strip() if marker.is_file() else b""
+          else:
+              with binary.open("rb") as stream:
+                  stream.seek(max(0, os.fstat(stream.fileno()).st_size - 128))
+                  match = re.search(rb"\nKiln-Harness-Tuner-Version: ([0-9.]+)\n$", stream.read())
+              value = match[1] if match else b""
+          print(value.decode("ascii"))
+          PYTHON
+          )
+          if [ -z "$bundled" ]; then
+            if [ "$promised" = true ]; then
+              echo '- Release advertises a bundled tuner but its application has no launcher marker' >> "$problems"
+            fi
+            exit 0
+          fi
+          if [ "v$bundled" != "$tag" ]; then
+            echo "- Bundled tuner version $bundled differs from release $tag" >> "$problems"
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/$ASSET"
+          size=$(wc -c < "$archive")
+          digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$ASSET"
+          if ! jq -e --arg name "$ASSET" --arg url "$url" --argjson size "$size" --arg digest "sha256:$digest" '
+            first(.assets[] | select(.name == $name)) |
+            .browser_download_url == $url and .size == $size and $size > 0 and .digest == $digest
+          ' "$metadata" > /dev/null; then
+            echo "- Downloaded asset $ASSET does not match its launcher URL, size or SHA-256" >> "$problems"
+            exit 0
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then chmod +x "$APP_EXECUTABLE"; fi
+          if ! "$APP_EXECUTABLE" harness-tuner --help > "$RUNNER_TEMP/tuner-help.log" 2>&1 ||
+             ! grep -q 'usage: harness-tuner' "$RUNNER_TEMP/tuner-help.log"; then
+            echo '- Bundled harness-tuner --help failed' >> "$problems"
+          fi
+
       - name: Launch app and check /ping
         timeout-minutes: 10
         env:

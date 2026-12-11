@@ -9,6 +9,7 @@ cd "$REPO_ROOT"
 
 # Copy AGENTS.md to CLAUDE.md
 cp AGENTS.md CLAUDE.md
+cp app/harness-tuner/AGENTS.md app/harness-tuner/CLAUDE.md
 
 # Copy .worktreeinclude to repo root (worktrunk/Claude Code desktop require it there)
 rm -f .worktreeinclude

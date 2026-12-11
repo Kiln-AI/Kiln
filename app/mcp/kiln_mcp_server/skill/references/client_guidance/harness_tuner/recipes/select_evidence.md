@@ -1,0 +1,165 @@
+---
+name: select_evidence
+description: Read failure cards, identify constraints and choose a mechanism.
+---
+
+# Read failure cards, identify constraints and choose a mechanism
+
+The evidence boundary is in `references/knowledge/train_val_test.md`.
+
+## Step 1 — Generate candidates
+
+Read, in order: task-scope `issue` memories (`p0` first — the listing
+returns resolved issues too; skip `FIXED:`/`WONT_FIX:` overviews *as fix
+candidates*, but still read them: `FIXED:` status feeds merge-eligibility
+and `WONT_FIX:` reasons inform anti-starvation; `UNMEASURED:` issues **are**
+candidates — see Unmeasured issues below; `UNMEASURABLE:` ones never are,
+their eval is gone; a `baseline_audit` issue names text the
+baseline already carries that copies train items — it is a scrub to plan:
+a fix arm with `needs_eval: false` and an active eval the text serves, or,
+better, part of the next arm that rewrites the same skill or prompt for a
+real fix, because a scrub alone may hold the score rather than raise it);
+a `baseline_judge_copy` issue names text the baseline already
+carries that copies an eval (a judge prompt, a spec, an eval description, or
+an eval's name) — plan the scrub the same way, with each rule stated in new
+words), `dead_end` (before forming
+any idea),
+`hypothesis`, `experiment` overviews (verdicts since the last promotion —
+merge-eligible wins live here, and their `— PROMOTED` / `— REJECTED AT VAL`
+suffixes decide how a win may be reused: see Merge timing), project-scope
+`constraint` (incl. `OPEN:` records) and `lesson`. Your input's
+`external_defects` lists the open defect records: see "Defects outside the
+harness" below before you choose target items.
+
+**Start from matched train evidence.** Compare the baseline's failing and successful items using `references/client_guidance/harness_tuner/recipes/train_evidence.md`, "Failure cards". Match failures to a comparable success. Read the inputs, outputs, reference and previous notes. Identify the decision that diverged. Inspect an actual trace for each targeted failure class, then record a concise observation in `failure_notes` keyed by eval, run config and item. For cost and latency use task-run usage and the supplied measurements. A missing trace limits the diagnosis.
+
+**The generality check on every arm.** Before the train
+measurement, a reviewer reads what a build added to its parent's prompt, to
+its input transform and to
+the text of its attached skills, and names text that memorises the train set or
+games the measurement — a train item's entity, id or expected answer, a
+case-by-case rule, wording aimed at a grader. Naming a tool or a skill is fine.
+A leak gets one rebuild; a rebuild that still leaks ends the arm `— DEAD END
+(generality: …)` before any train spend, and the record's `generality:` line
+quotes the finding. A reused run config (`existing_rc_id`) is checked too and
+is not rebuilt: a leak ends that arm a dead end at once. Design the fix as a
+general rule from the start: an arm whose idea only works by naming what the
+train items contain is not an arm.
+
+**The judge-copy check on every arm.** Right after the build,
+code searches the WHOLE text of the run config — its prompt, its input
+transform, and every file
+of its skills and code tools — for a run of eight words from a judge
+prompt, an eval config, a spec or an eval description, and for an eval's
+full name. Text the baseline's prompt or the task's instructions already
+carry is exempt (for a skill or code-tool file, the baseline's whole text).
+The parent is NOT exempt: a phrase an earlier arm put in its prompt is found
+in every arm built on that prompt. A hit gets the same one rebuild, with the
+findings; a second hit ends the arm `— DEAD END (judge copy: …)` before any
+train spend, and the record's `judge copy:` line quotes the finding. The
+promotion gate runs the same check again on the prompt and blocks a
+candidate that copies an eval, after its val pass.
+
+**The input transform lever is for single-turn tasks.** An arm with
+`technique: input_transform` changes the template that renders the task
+input into the first user message (the knowledge lever
+`references/levers/input_transform.md`). the task read route gives the task's `turn_mode`. On
+a multi-turn task code ends such an arm `— DEAD END (input transform: …)`
+before its build, so do not plan one there. Code also checks that the
+lever was applied: an arm that names the lever and keeps its parent's
+transform, or whose first user message is its parent's on every train
+item, ends `— DEAD END (lever not applied: …)`. That dead end is about
+one build, not about the lever. A completed arm's record has one `input
+transform:` line with the change and the verdict.
+
+**Gate blocks: never build on a blocked prompt as it is.** A
+candidate the gate blocked for copying eval text is listed in your input's
+`gate_blocks` (this run) and carries a `- blocked at the val gate <MM-DD>:
+…` line on its experiment record, beside `— REJECTED AT VAL` (earlier
+runs). Each reason names the copied passage and the eval object. A block
+carries only that: the text copy is read from the prompt and the eval
+definitions, never from val, and no val result or val-trace flag reaches
+you through it. Read them
+before you choose a parent, a fork target (`parent_rc_id`) or a merge
+ingredient. Never plan an arm on that rc, or merge it, unless the arm's
+change removes the phrase and states the rule in new words; say so in the
+arm's hypothesis and in `rationale`. An arm that keeps the phrase is ended
+by the judge-copy check before it is measured.
+
+**Two scopes only: `scope=project` and `scope=task::<this task>`.** Every
+memory list or search names one of them; a call with no scope returns EVERY
+task's records, and another task's scope is evidence from a different
+baseline and corpus. A planner that reads it can predict a magnitude this
+task cannot reach, and write levers off on dead ends that are not this
+task's. Limit your reads to these scopes. Another task's history reaches you only through a
+project-scope `lesson` someone wrote on purpose.
+
+Then read **the baseline run-config itself** (the run-config list filtered to the parent ID with
+`baseline.rc_id`, or the run-config list; its prompt text with
+the prompt rendering route): its prompt, tools, and skills drive cost, technique, and
+cohesion judgments — a candidate branches from this config.
+Use the builder’s available operations when selecting the lever. An arm can rewrite, split, merge, scrub or detach an attached
+skill, attach an eligible existing tool, drop a tool, or change permitted
+parameters or models. When the evidence points to an inherited skill or
+tool, address that surface. If its replacement requires authoring or
+testing a Python wrapper or clone, record the deferral and missing capability.
+
+**Only config failures become fix arms.** Before you pick a lever, read the
+failure class the analyst named for the failing items (in the
+experiment's memory content): a config failure gets a lever; an eval-data
+or judge failure gets `measure_issue_baseline` or an `open_questions`
+entry for the eval's owner, never an arm, because no config change fixes
+an eval; an environment failure (a tool server, a provider) and noise get
+nothing until they recur.
+
+**Use train labels as evidence.** Compare failing training items with
+similar successes and look for counterexamples. A recurring error under a
+known requirement can support a general fix. If the correct behavior needs
+a policy decision, first check the task requirements, `guidance` and
+`owner_answers`. Follow explicit directions, including a choice to leave
+the policy as written, even if a different rule would score higher.
+
+When `use_train_labels_for_open_questions` is true, infer the general
+rule that explains comparable train cases and test it. When false, apply
+the conservative fallback to each unanswered policy question. For each open policy a fix, merge or reused config depends on, add a
+`policy_hypotheses` entry to its experiment item. Give the exact question,
+the general interpretation, the train pattern and counterexamples checked,
+and at least two distinct `train_item_ids` that support it. Use only
+training IDs read through the assigned connection. The promotion reviewer
+checks the claimed evidence and the actual change. Leave this list empty
+for a fix that follows a known requirement.
+Describe a rule that applies to new inputs. Keep train text, entities and
+item-specific answers out of the harness. If the labels conflict or there
+is too little evidence, keep the default and the question open. Only the
+owner can answer the question in memory.
+
+**Name the failure class before the lever**. Use the smell and playbook listings in
+`references/improving_agents/index.md`. For
+every issue you consider, read the decision point (before / with / after
+which tool call) and the failure pattern that the analyst wrote in the
+content of its experiment memories, take the failure to the playbook whose
+situation fits, and start from the first step whose condition holds. The
+playbooks are a source of ideas, not every option: when none fits this
+agent, propose a trace-backed idea following
+`references/client_guidance/harness_tuner/batch_plan.md`. The decision
+point tells you where the model needs the rule. For decisions before or
+during a call, inspect the tool description. After a call, inspect the
+tool response and what the description says to do with it. For skill
+selection, inspect the skill description. Prefer keeping a tool-specific
+rule with the tool so it follows later tool-set changes. For mechanical
+failures such as casing, ID format, pagination, oversized results or
+unusable errors, first look for an existing trusted tool that fixes the
+mechanism, or a skill restructure that fixes the observed decision. A new
+Python wrapper or code-tool clone requires creation and testing, which
+the candidate builder cannot perform. When no permitted tool or skill
+addresses the failure, record the deferral and its reason in `rejected_summary`.
+Your input's `max_concurrent_agents` and `lever_costs` are the
+capacity and cost signals (Step 3).
+
+Use `lever_attempts` to find prior arms on the issue. It counts every
+outcome, including wins and infrastructure errors. Read the train verdicts,
+`graded_predictions` and `rejected_ideas` to identify what actually
+failed. After two text edits fail to fix the same decision, change surface
+or defer that decision. A partial fix can
+support a different mechanism on a remaining failure. Check its train
+traces and the applicable owner guidance before deciding to defer it.

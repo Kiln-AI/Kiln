@@ -3,6 +3,7 @@ import copy
 import inspect
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Tuple
@@ -1079,9 +1080,9 @@ class LiteLlmAdapter(BaseAdapter):
         if cost is None and litellm_usage:
             cost = litellm_usage.get("cost", None)
 
-        usage = MessageUsage()
+        usage = MessageUsage(cost_complete=False)
 
-        if not litellm_usage and not cost:
+        if not litellm_usage and cost is None:
             return usage
 
         if litellm_usage and isinstance(litellm_usage, LiteLlmUsage):
@@ -1100,12 +1101,18 @@ class LiteLlmAdapter(BaseAdapter):
                 f"Unexpected usage format from litellm: {litellm_usage}. Expected Usage object, got {type(litellm_usage)}"
             )
 
-        if isinstance(cost, float):
-            usage.cost = cost
+        if (
+            isinstance(cost, (int, float))
+            and not isinstance(cost, bool)
+            and math.isfinite(cost)
+            and cost >= 0
+        ):
+            usage.cost = float(cost)
+            usage.cost_complete = True
         elif cost is not None:
             # None is allowed, but no other types are expected
             logger.warning(
-                f"Unexpected cost format from litellm: {cost}. Expected float, got {type(cost)}"
+                f"Unexpected cost format from litellm: {cost}. Expected a finite nonnegative price, got {type(cost)}"
             )
 
         return usage

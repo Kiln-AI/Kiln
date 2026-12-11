@@ -10,18 +10,9 @@ Every API endpoint is annotated with an `AgentPolicy` via FastAPI's `openapi_ext
 - `DENY_AGENT` -- agent cannot call
 - `agent_policy_require_approval("reason")` -- agent can initiate, but the user must approve
 
-## MCP policy (`x-mcp-policy`)
+## MCP roles
 
-A second, independent tag controls which endpoints an agent may call through Kiln's MCP server (`call_kiln_api`). Every endpoint is allowed unless it carries the block:
-
-```python
-@app.post("/api/settings", openapi_extra=with_mcp_deny(DENY_AGENT))
-```
-
-- `with_mcp_deny(agent_policy)` adds `DENY_MCP` (`{"x-mcp-policy": {"permission": "deny"}}`) to one of the agent-policy helpers above. The route's agent policy does not change.
-- There is no allow value: a missing key means allowed.
-- The MCP server reads the tag from the app's route objects with `is_mcp_denied(route.openapi_extra)`. The key also appears in `/openapi.json`.
-- `dump_annotations` reads only `x-agent-policy`, so the tag changes no file in `annotations/`.
+The Assistant approval annotation and MCP access rules are independent. For the role-aware server, see [role groups, eval-data checks and route declarations](../../../../../app/mcp/README.md).
 
 ## `annotations/` folder
 

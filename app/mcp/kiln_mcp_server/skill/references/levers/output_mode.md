@@ -1,7 +1,7 @@
 ---
 title: The output mode
 description: How Kiln asks the model for output that matches the task's output schema - the run config's structured_output_mode. A change is a model-level swap.
-reviewed: 2026-11-13
+reviewed: 2026-12-02
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md
   - references/knowledge/api_docs/get_api_model_info_model_details.md
@@ -35,45 +35,40 @@ An output that does not match fails the run.
 
 ## How to change it
 
-1. Read the parent's mode:
-   `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md`
-   gives `structured_output_mode` in `run_config_properties`.
-2. Read the default mode of each model:
-   `references/knowledge/api_docs/get_api_model_info_model_details.md` gives
-   the `default_structured_output_mode` of each provider entry: the
-   server's value for each pair that it offers. Your `allowed_models`
-   input does not carry it.
-3. Change it in one of three ways:
-   - **A screening**: a candidate with
-     `overrides: {"structured_output_mode": "<value>"}`. Code makes and
-     measures its run config.
-   - **A quick check** (`check`) with the same override answers one
-     mechanism question, for example whether every output parses as JSON
-     (`count: json_valid`), or whether the model still calls an attached
-     tool (`attach: probe_tool`, `count: tool_calls`). A quick check can set
-     the mode. It cannot set a model, a provider or a setting.
-   - **An experiment**: you make a new run config with
-     `references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_run_configs.md`.
-     You copy every property of the parent and change only
-     `structured_output_mode`. Its `technique` is `output_mode`.
-4. A model swap changes the mode too: see the lever
+1. Read `structured_output_mode` from the parent's `run_config_properties`.
+2. Read `default_structured_output_mode` for the model's provider entry
+   in `references/knowledge/api_docs/get_api_model_info_model_details.md`.
+   Kiln Harness Tuner's `allowed_models` input omits this field.
+3. Copy the parent's properties to a new run config and change only
+   `structured_output_mode`. Kiln Harness Tuner records `technique: output_mode`.
+   In a screening, it also accepts `overrides: {"structured_output_mode": "<value>"}`.
+   Its `check` uses the same override to count parseable outputs
+   (`count: json_valid`) or tool calls (`attach: probe_tool`, `count: tool_calls`).
+   This check cannot set a model, provider or setting.
+4. For a model swap, use the mode of the new pair as described in
    [model](references/levers/model.md).
 
 Rules of the object:
 
-- **A change of the mode is a model-level swap.** Code treats it as a
-  change of the model or of a setting (`items.SWAP_KEYS`). The experiment
-  gets judge-free timing drives, and the residual block of the parent's
-  failures does not gate it: a new mode changes how the model answers
-  every item, not only the parent's failures. In a screening, an
-  output-mode candidate keeps the screening's size. Under speed and cost, only a
-  model or provider change takes the larger count of baseline passes.
-- **The check is the output-validity count.** Code has no signal that the
-  mode reached the call, so no `lever not applied` verdict exists for it.
-  Code counts the outputs that do not parse as JSON or do not match the
-  task's schema (the stop rule `invalid_output_rate`). By default, one
-  invalid output stops a candidate or an experiment. In a smoke, count the runs
-  that fail with Kiln's schema error too.
+- Kiln Harness Tuner treats a mode change as a model-level swap
+  (`items.SWAP_KEYS`). It gets judge-free timing drives on all kinds
+  of items, including parent passes. The residual block for parent
+  failures does not apply. A screening keeps its usual size. Under speed
+  or cost only a change of model or provider takes the larger pass sample.
+- Kiln Harness Tuner refuses unknown modes and tool-incompatible modes.
+  Changing only the mode on a task with no schema is a screening dead end.
+- Kiln Harness Tuner checks whether the mode reached the call when it
+  differs from the parent's on a timing drive. It looks for
+  `task_response` in the two function-calling modes, and
+  `# Format Instructions` in the system message for `json_instructions`
+  and `json_instruction_and_object`. For other modes the saved run shows
+  which mode Kiln read. This alone cannot establish provider compliance.
+  A different recorded mode or an unexpected `task_response` call yields
+  `lever not applied`. A missing mark yields `lever unverified` and the
+  candidate continues.
+- Count invalid JSON and schema violations. Kiln Harness Tuner's
+  `invalid_output_rate` stop rule defaults to stopping on one invalid
+  output. Include schema errors from smoke runs.
 - **The properties of a run config are fixed when it is created.**
 
 ## Limits
@@ -94,7 +89,7 @@ Rules of the object:
 - Under another mode, the model can still call its tools less. The setup
   reconnaissance asks whether the baseline model calls an attached tool
   under its mode, and under `json_instructions` when the mode is
-  `json_schema`. The answers are in `probe_results`.
+  `json_schema`. For every mode it checks whether every baseline output parses as JSON. The answers are in `probe_results`.
 - A fine-tune can carry the mode it was trained with. Read it before a
   change (the lever [model](references/levers/model.md)).
 

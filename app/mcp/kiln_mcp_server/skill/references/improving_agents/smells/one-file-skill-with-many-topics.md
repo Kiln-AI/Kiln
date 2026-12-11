@@ -3,6 +3,8 @@ title: One-file skill with many topics
 description: An attached skill is one long file that holds many topics, with no reference files. The agent reads all of it to use one part of it.
 reviewed: 2026-11-13
 applies_to: all
+detected_by:
+  - agent
 ---
 
 # One-file skill with many topics

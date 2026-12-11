@@ -3,8 +3,11 @@ import logging
 import re
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
 
 import pytest
 from pydantic import ValidationError
@@ -254,6 +257,44 @@ def test_update_unknown_id_raises(store: MemoryStore):
         store.update_memory("999999999999", overview="x")
 
 
+def test_update_waits_for_owner_and_rechecks_protected_tags(project, store):
+    memory = store.save_memory(overview="draft", scope="project")
+    owner_holds_record = Event()
+    finish_owner_edit = Event()
+    second_writer_started = Event()
+
+    def hold_owner_edit(record):
+        owner_holds_record.set()
+        assert finish_owner_edit.wait(5)
+
+    def edit_visible_record():
+        second_writer_started.set()
+        MemoryStore(project).update_memory(
+            memory.id, overview="revised", exclude_tags={"protected"}
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(
+            store.update_memory,
+            memory.id,
+            tags=["protected"],
+            before_update=hold_owner_edit,
+        )
+        assert owner_holds_record.wait(5)
+        other = pool.submit(edit_visible_record)
+        try:
+            assert second_writer_started.wait(5)
+            with pytest.raises(FutureTimeout):
+                other.result(timeout=0.1)
+        finally:
+            finish_owner_edit.set()
+        owner.result()
+        with pytest.raises(MemoryNotFoundError):
+            other.result()
+    [saved] = store.get_memories([memory.id])
+    assert (saved.overview, saved.tags) == ("draft", ["protected"])
+
+
 def test_update_last_writer_wins(project: Project, store: MemoryStore):
     memory = add(project, "orig", "project", minutes=0)
     store.update_memory(memory.id, overview="first")
@@ -474,3 +515,22 @@ def test_by_id_lookup_skips_a_sibling_deleted_mid_scan(
         Memory, "load_from_file", classmethod(load_after_sibling_deleted)
     )
     assert [m.id for m in store.get_memories([target.id])] == [target.id]
+
+
+def test_excluded_tag_hides_records_before_paging_and_counts(store, project):
+    for index, tags in enumerate(([], ["visible"], ["visible", "also_visible"])):
+        add(project, f"Visible {index}", "project", index, tags=tags)
+    pages = [store.list_memories(limit=1, offset=i) for i in range(3)]
+    summary = store.memory_summary()
+    hidden = add(project, "Hidden", "project", 5, tags=["val", "visible"])
+    add(project, "Hidden scope", "other", 6, tags=["val"])
+
+    for i, page in enumerate(pages):
+        assert store.list_memories(limit=1, offset=i, exclude_tags={"val"}) == page
+    assert store.memory_summary(exclude_tags={"val"}) == summary
+    assert store.get_memories([hidden.id], exclude_tags={"val"}) == []
+    with pytest.raises(MemoryNotFoundError):
+        store.update_memory(hidden.id, overview="Changed", exclude_tags={"val"})
+    with pytest.raises(MemoryNotFoundError):
+        store.delete_memory(hidden.id, exclude_tags={"val"})
+    assert store.get_memories([hidden.id])[0].overview == "Hidden"

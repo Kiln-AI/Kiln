@@ -167,6 +167,26 @@ def test_from_trace_counts_usage_on_tool_messages():
     )
 
 
+def test_price_coverage_survives_loading_a_mixed_generation_trace():
+    priced = {
+        "role": "assistant",
+        "content": "done",
+        "usage": {"cost": 0.0, "cost_complete": True},
+    }
+    legacy_tool = {
+        "role": "tool",
+        "content": "done",
+        "tool_call_id": "k",
+        "kiln_task_tool_data": "p:::k:::t:::r",
+    }
+    for usage in [None, {"cost": 0.01}]:
+        trace = [{**legacy_tool, "usage": usage}, priced]
+        combined = MessageUsage.from_trace(trace)  # type: ignore[arg-type]
+        assert combined.cost_complete is False
+        assert combined.cost == (0.01 if usage else 0.0)
+        assert MessageUsage.model_validate_json(combined.model_dump_json()) == combined
+
+
 def test_from_trace_single_assistant_with_usage():
     usage = MessageUsage(input_tokens=10, output_tokens=5, total_tokens=15, cost=0.01)
     trace: list[ChatCompletionMessageParam] = [

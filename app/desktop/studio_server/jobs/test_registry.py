@@ -411,6 +411,9 @@ async def test_pause_then_resume_succeeds(registry):
     second_run_id = registry._jobs[job.id].run_id
     assert second_run_id is not None
     assert second_run_id != first_run_id
+    assert registry.error_attempt(job.id, first_run_id) == (job, first_run_id)
+    assert registry.error_attempt(job.id, None) == (job, second_run_id)
+    assert registry.error_attempt("other", first_run_id) is None
 
     await registry.cancel(job.id)
 
@@ -1268,3 +1271,54 @@ async def test_worker_without_key_never_dedupes(registry):
     first = await registry.create("noop", params)
     second = await registry.create("noop", params)
     assert second.id != first.id
+
+
+@pytest.mark.asyncio
+async def test_queued_and_resumed_jobs_retain_their_own_retrieval_policy():
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+
+    registry = JobRegistry(max_concurrent=1)
+    received = asyncio.Queue()
+    release = asyncio.Event()
+
+    class CaptureGuard(DedupeWorker):
+        type_name = "capture_guard"
+        supports_pause = True
+
+        async def run(self, params, ctx):
+            await received.put((ctx.job_id, rag_search_guard.get()))
+            await release.wait()
+            return _EmptyResult()
+
+    registry.register_type(CaptureGuard)
+
+    def guard_a():
+        return None
+
+    def guard_b():
+        return None
+
+    params = {"key": "shared"}
+
+    token = rag_search_guard.set(guard_a)
+    try:
+        first = await registry.create("capture_guard", params)
+        assert await asyncio.wait_for(received.get(), 1) == (first.id, guard_a)
+        assert (await registry.create("capture_guard", params)).id == first.id
+    finally:
+        rag_search_guard.reset(token)
+    token = rag_search_guard.set(guard_b)
+    try:
+        second = await registry.create("capture_guard", params)
+    finally:
+        rag_search_guard.reset(token)
+    ordinary = await registry.create("capture_guard", params)
+    assert len({first.id, second.id, ordinary.id}) == 3
+    # Pausing A starts the queued B. Resuming A from an unguarded caller queues it after the ordinary job.
+    await registry.pause(first.id)
+    assert await asyncio.wait_for(received.get(), 1) == (second.id, guard_b)
+    await registry.resume(first.id)
+    release.set()
+    assert await asyncio.wait_for(received.get(), 1) == (ordinary.id, None)
+    assert await asyncio.wait_for(received.get(), 1) == (first.id, guard_a)
+    await registry.wait(first.id, 1)

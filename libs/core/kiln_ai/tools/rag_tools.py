@@ -27,6 +27,7 @@ from kiln_ai.tools.base_tool import (
     ToolCallDefinition,
     ToolCallResult,
 )
+from kiln_ai.tools.retrieval_guard import RagSearchGuard, rag_search_guard
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.rag_utils import (
     convert_search_results_to_rerank_input,
@@ -192,6 +193,23 @@ class RagTool(KilnToolInterface):
         return reranked_search_results
 
     async def search(self, query: str) -> List[SearchResult]:
+        factory = rag_search_guard.get()
+        guard = factory() if factory is not None else None
+        if guard is not None:
+            await guard.require_safe_retrieval(self.project, self._rag_config)
+        if guard is None:
+            return await self._search(query, None)
+        try:
+            return await self._search(query, guard)
+        except Exception:
+            # Backend exceptions may quote stored text, including stale hits.
+            raise ValueError(
+                "Search failed while reading the checked corpus."
+            ) from None
+
+    async def _search(
+        self, query: str, guard: RagSearchGuard | None
+    ) -> List[SearchResult]:
         _, embedding_adapter = self.embedding
 
         vector_store_adapter = await self.vector_store()
@@ -217,9 +235,13 @@ class RagTool(KilnToolInterface):
             store_query.query_embedding = query_embedding_result.embeddings[0].vector
 
         search_results = await vector_store_adapter.search(store_query)
+        if guard is not None:
+            await guard.require_retrieved_chunks(search_results)
 
         if self.reranker is not None:
             reranked_search_results = await self.rerank(search_results, query)
+            if guard is not None:
+                await guard.require_retrieved_chunks(reranked_search_results)
             return reranked_search_results
 
         return search_results

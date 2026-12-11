@@ -2,6 +2,7 @@
 `knowledge-maintenance` skill that changes its knowledge."""
 
 import ast
+import csv
 import re
 from pathlib import Path
 
@@ -105,23 +106,66 @@ def test_the_generated_blocks_are_current():
             assert read_block(text, block) == rendered[(index, block)], (index, block)
 
 
-# The knowledge set of Kiln Harness Tuner at the commit that the
-# `knowledge-maintenance` skill records: files per component root, sub-files
-# included.
-IMPORTED_FILES = {"levers": 7, "techniques": 30, "smells": 15, "playbooks": 22}
+def test_tuner_component_ids_and_decision_inputs_survive_the_transfer():
+    root = (
+        REPO_ROOT
+        / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
+    )
+    with root.open() as stream:
+        inventory = list(csv.DictReader(stream, delimiter="\t"))
+    knowledge = load(default_root())
+    for kind in COMPONENT_ROOTS:
+        source_dir = f"kiln-harness-tuner-knowledge/references/{kind}/"
+        donors = (Path(row["donor_path"]) for row in inventory)
+        names = {
+            donor.stem
+            for donor in donors
+            if donor.parent.as_posix().endswith(source_dir.rstrip("/"))
+            and donor.suffix == ".md"
+        }
+        assert names, kind
+        for name in names:
+            doc = knowledge.get(kind, name)
+            assert doc and doc.meta, (kind, name)
+            if kind == "techniques":
+                assert doc.section("If it does not move the evals"), name
 
 
-def test_the_knowledge_was_imported_whole():
-    tree = get_index().files
-    counts = {
-        kind: sum(
-            1
-            for key in tree
-            if key.startswith(folder + "/") and key not in INDEX_BLOCKS
-        )
-        for kind, folder in COMPONENT_ROOTS.items()
-    }
-    assert all(counts[kind] >= IMPORTED_FILES[kind] for kind in IMPORTED_FILES), counts
+def test_tuner_recipe_section_references_point_to_the_named_heading():
+    index = get_index()
+    for key in index.files:
+        if not key.startswith("references/client_guidance/harness_tuner/recipes/"):
+            continue
+        body = read_file(key, index)
+        for target, section in re.findall(
+            r'`(references/[\w./-]+\.md)`,\s*"([^"]+)"', body
+        ):
+            headings = re.findall(r"^#{1,6} (.+)$", read_file(target, index), re.M)
+            section = " ".join(section.split())
+            assert any(h.startswith(section) for h in headings), (key, target, section)
+
+
+def test_tuner_content_manifest_covers_reference_assets_and_resolves_targets():
+    inventory = (
+        REPO_ROOT
+        / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
+    )
+    with inventory.open() as stream:
+        entries = list(csv.DictReader(stream, delimiter="\t"))
+    paths = {entry["donor_path"] for entry in entries}
+    assert len(paths) == len(entries)
+    skill = REPO_ROOT / "app/mcp/kiln_mcp_server/skill"
+    for entry in entries:
+        assert re.fullmatch("[a-f0-9]{40}", entry["donor_git_blob"])
+        if not entry["targets"]:
+            assert entry["disposition"] in {
+                "historical reference only",
+                "retired experimental eval builder",
+            }
+            continue
+        for target in entry["targets"].split(" | "):
+            root = skill if target.startswith("references/") else REPO_ROOT
+            assert (root / target).exists(), target
 
 
 def test_a_document_of_each_type_exists():
@@ -553,7 +597,7 @@ MEMORY_RULES = (
     "exempt from any length budget on that field",
     "Other agents: tell the user the finding once.",
     # A missing eval: the loop's path, then the case of other agents.
-    "the loop's `eval_only` item build the eval and bind the issue via `link_eval`",
+    "on the shared-role path the issue stays unbound",
     "It never guesses a binding.",
     "build it only when the user agrees (`references/knowledge/create_eval.md`)",
     # Priorities.
@@ -776,6 +820,8 @@ _T = "references/improving_agents/techniques/"
 _KNOWLEDGE = load(default_root())
 
 PROMPT_DOCUMENTS = (
+    f"{_T}make-conflicting-texts-agree.md",
+    f"{_S}conflicting-requirements.md",
     f"{_L}prompt.md",
     f"{_T}add-the-missing-requirement.md",
     f"{_T}one-general-rule-per-edit.md",
@@ -791,6 +837,8 @@ PROMPT_DOCUMENTS = (
     f"{_P}change-the-surface-not-the-words.md",
 )
 SKILL_DOCUMENTS = (
+    f"{_S}skill-never-opened.md",
+    f"{_S}too-many-skills.md",
     f"{_L}skill.md",
     f"{_T}long-prompt-into-a-skill.md",
     f"{_T}document-into-a-skill.md",
@@ -804,6 +852,12 @@ SKILL_DOCUMENTS = (
     f"{_P}skill-is-not-read.md",
 )
 RAG_DOCUMENTS = (
+    f"{_L}rag.md",
+    f"{_T}rag-or-a-skill-for-a-knowledge-source.md",
+    f"{_T}test-that-rag-helps-first.md",
+    f"{_T}add-a-reranker.md",
+    f"{_T}size-the-retrieved-context-in-tokens.md",
+    f"{_T}tune-the-search-type-and-the-chunker.md",
     f"{_P}answers-not-grounded.md",
     f"{_T}attach-the-knowledge-source.md",
     f"{_T}answer-only-from-the-source.md",
@@ -874,6 +928,9 @@ OVERLAP_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (  # 2 measuring and judging a change
         (
+            f"{_P}a-few-items-carry-the-signal.md",
+            f"{_P}an-eval-too-small-for-the-effect.md",
+            f"{_P}fix-breaks-passing-items.md",
             f"{_P}dealing-with-a-noisy-eval.md",
             f"{_P}dealing-with-train-wins-rejected-at-val.md",
             f"{_P}spending-the-budget.md",
@@ -953,8 +1010,32 @@ OVERLAP_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         (f"{_T}model-swap-inside-a-class.md", f"{_L}model.md"),
         (f"{_K}fine_tuning.md",),
     ),
+    (
+        (
+            f"{_L}sub_agent.md",
+            f"{_T}fixed-return-form-for-a-sub-agent.md",
+            f"{_T}deep-work-in-a-stronger-sub-agent.md",
+        ),
+        (f"{_K}subagents.md",),
+    ),
+    (
+        (
+            f"{_L}input_transform.md",
+            f"{_P}the-task-input-misleads-the-model.md",
+            f"{_S}input-with-fields-the-task-does-not-need.md",
+            f"{_S}very-long-input-field.md",
+            f"{_T}keep-only-the-fields-the-task-needs.md",
+            f"{_T}add-computed-input-features.md",
+            f"{_T}cut-long-input-text.md",
+            f"{_T}remove-a-misleading-input-field.md",
+        ),
+        (f"{_K}model_create_configs.md",),
+    ),
     (  # 15 a classifier on a decision model
-        (f"{_T}decision-model-for-a-classifier.md",),
+        (
+            f"{_T}decision-model-for-a-classifier.md",
+            f"{_P}classifier-collapses-to-one-class.md",
+        ),
         (f"{_K}typesafe_jev.md",),
     ),
 )

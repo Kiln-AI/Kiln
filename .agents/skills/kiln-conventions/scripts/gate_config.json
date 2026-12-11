@@ -38,6 +38,7 @@
     }
   },
   "env_access_allowed": [
+    "app/harness-tuner-launcher/src/harness_tuner_launcher/__init__.py",
     "libs/core/kiln_ai/utils/config.py",
     "app/desktop/desktop_main.py",
     "app/desktop/dev_server.py",

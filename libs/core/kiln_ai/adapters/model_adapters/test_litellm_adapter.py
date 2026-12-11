@@ -1136,6 +1136,7 @@ async def test_build_completion_kwargs_strips_kiln_only_fields(config, mock_task
         (None, None, None),
         # Only cost
         (None, 0.5, Usage(cost=0.5)),
+        (None, 0, Usage(cost=0.0)),
         # Only token counts
         (
             litellm.types.utils.Usage(
@@ -1219,6 +1220,9 @@ def test_usage_from_response(config, mock_task, litellm_usage, cost, expected_us
     result = adapter.usage_from_response(response)
 
     # Verify the result
+    assert result.cost_complete is (
+        expected_usage is not None and expected_usage.cost is not None
+    )
     if expected_usage is None:
         if result is not None:
             assert result.input_tokens is None

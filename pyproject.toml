@@ -9,6 +9,7 @@ dependencies = [
     "certifi>=2024.8.30",
     "jq>=1.11.0",
     "kiln-ai==0.5.3",
+    "kiln-harness-tuner",
     "kiln-mcp-server",
     "kiln-server",
     "kiln-studio-desktop",
@@ -39,9 +40,10 @@ exclude-newer-package = { pyinstaller = "2026-09-13T00:00:00Z" }
 override-dependencies = []
 
 [tool.uv.workspace]
-members = ["libs/core", "libs/server", "app/mcp", "app/desktop"]
+members = ["libs/core", "libs/server", "app/mcp", "app/desktop", "app/harness-tuner", "app/harness-tuner-launcher"]
 
 [tool.uv.sources]
+kiln-harness-tuner = { workspace = true }
 kiln-mcp-server = { workspace = true }
 kiln-server = { workspace = true }
 kiln-studio-desktop = { workspace = true }
@@ -49,11 +51,15 @@ kiln-ai = { workspace = true }
 openapi2skill = { git = "https://github.com/scosman/openapi2skill", rev = "c7c2ca55e5b5300e28678ba4e47e2ad6f5bd1d28" }
 
 [tool.ruff]
+src = [".", "src", "app/harness-tuner/src"]
 exclude = [
     ".worktrees",
     # Automatically generated code, so we don't lint it
     "app/desktop/studio_server/api_client/kiln_ai_server_client",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"app/harness-tuner/**" = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ty.src]
 exclude = [".worktrees", "**/test_*.py", "app/desktop/build/**", "app/web_ui/**", "**/.venv", "**/kiln_ai_server_client/**"]
@@ -75,6 +81,7 @@ extend-select = ["I","F401","RUF","FAST","TID"]
 "typing.cast" = { msg = "Avoid using typing.cast; prefer safer alternatives." }
 
 [tool.pytest.ini_options]
+pythonpath = ["app/harness-tuner-launcher/src"]
 addopts = "-n auto"
 asyncio_mode = "auto"
 # Needed to silence warning. See https://github.com/pytest-dev/pytest-asyncio/issues/924

@@ -137,3 +137,15 @@ def test_the_bundled_data_skips_hidden_names(tmp_path, monkeypatch):
     assert [Path(source).relative_to(package).as_posix() for source, _ in datas] == [
         "skill/SKILL.md"
     ]
+
+
+def test_tuner_hook_collects_demo_scorer_and_stylesheet():
+    data = runpy.run_path(str(HOOKS_DIR / "hook-kiln_harness_tuner.py"))["datas"]
+    filenames = {(Path(dst) / Path(src).name).as_posix() for src, dst in data}
+    assert any(name.endswith("/tui/tuner.tcss") for name in filenames)
+    assert any(
+        "demo_project/" in name and name.endswith("/scorer.py") for name in filenames
+    )
+    assert any(
+        "demo_project/" in name and name.endswith("/project.kiln") for name in filenames
+    )

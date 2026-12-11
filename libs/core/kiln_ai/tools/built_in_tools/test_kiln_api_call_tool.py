@@ -1253,3 +1253,17 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
                 },
             },
         }
+
+
+async def test_trusted_headers_preserve_json_content_type():
+    def check_headers(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-test"] == "from-transport"
+        assert request.headers.get_list("content-type") == ["application/json"]
+        return httpx.Response(200, json={})
+
+    tool = KilnApiCallTool(
+        "http://kiln",
+        httpx.MockTransport(check_headers),
+        headers={"x-test": "from-transport", "content-type": "text/plain"},
+    )
+    await tool.call(method="GET", url_path="/ping")

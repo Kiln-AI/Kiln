@@ -100,36 +100,44 @@ ToolNameString = Annotated[
 ]
 
 
-def skill_name_validator(name: str) -> str:
+def skill_name_errors(name: object) -> list[str]:
     if name is None or (isinstance(name, str) and len(name.strip()) == 0):
-        raise ValueError("Skill name cannot be empty")
+        return ["Skill name cannot be empty"]
 
     if not isinstance(name, str):
-        raise ValueError("Skill name must be a string")
+        return ["Skill name must be a string"]
 
+    errors: list[str] = []
     if len(name) > 64:
-        raise ValueError("Skill name must be 64 characters or fewer")
+        errors.append("Skill name must be 64 characters or fewer")
 
     if not re.compile(r"^[a-z0-9-]+$").match(name):
-        raise ValueError(
+        errors.append(
             "Skill name may only contain lowercase letters (a-z), numbers (0-9), and hyphens (-)"
         )
 
     if name.startswith("-") or name.endswith("-"):
-        raise ValueError("Skill name must not start or end with a hyphen")
+        errors.append("Skill name must not start or end with a hyphen")
 
     if "--" in name:
-        raise ValueError("Skill name must not contain consecutive hyphens")
+        errors.append("Skill name must not contain consecutive hyphens")
 
     if not re.match(r"^[a-z]", name):
-        raise ValueError("Skill name must start with a lowercase letter")
+        errors.append("Skill name must start with a lowercase letter")
 
     # Reserved: "skill" collides with the built-in skill tool and breaks runtime
     if name.lower() == "skill":
-        raise ValueError(
+        errors.append(
             '"skill" is a reserved skill name — please choose a different name'
         )
 
+    return errors
+
+
+def skill_name_validator(name: str) -> str:
+    errors = skill_name_errors(name)
+    if errors:
+        raise ValueError(errors[0])
     return name
 
 

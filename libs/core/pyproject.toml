@@ -20,6 +20,7 @@ classifiers = [
 dependencies = [
     "boto3>=1.37.10",
     "coverage>=7.6.4",
+    "filelock>=3.20.3",
     "httpx>=0.24.0",
     "google-cloud-aiplatform>=1.84.0",
     "google-genai>=1.21.1",

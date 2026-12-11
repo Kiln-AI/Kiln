@@ -72,11 +72,11 @@ Load the relevant endpoint doc **before** each call.
 | GET list available models | `references/knowledge/api_docs/get_api_available_models.md` |
 | GET available providers | `references/knowledge/api_docs/get_api_settings_available_providers.md` |
 | GET list provider models | `references/knowledge/api_docs/get_api_providers_models.md` |
-| GET run config eval scores (test split; see below) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md` |
+| GET run config eval scores (the split you name) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md` |
 | GET eval configs score summary | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_configs_score_summary.md` |
-| GET eval config score summary (per run config; test split) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_score_summary.md` |
+| GET eval config score summary (per run config, on the split you name) | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_score_summary.md` |
 
-The two score calls above read the test split. To compare or choose run configs, read train and val as `references/knowledge/train_val_test.md` says.
+Set the split to train or val on both score calls. Default access refuses their implicit test split. To compare or choose run configs, follow `references/knowledge/train_val_test.md`.
 
 ## Model Tier Categories
 
@@ -214,4 +214,4 @@ If the user asks "which model is best for this task?" or "what's the cheapest mo
 
 ## See also
 
-When and why, in the knowledge: `references/levers/model.md`, `references/improving_agents/techniques/model-swap-inside-a-class.md`, `references/improving_agents/techniques/faster-provider-for-the-same-model.md`, `references/improving_agents/smells/old-model.md`, `references/improving_agents/playbooks/dealing-with-an-eval-near-zero.md`, `references/improving_agents/playbooks/cheaper-or-faster.md`, `references/improving_agents/techniques/cap-and-preview-wrapper.md`, `references/improving_agents/techniques/decision-model-for-a-classifier.md`, `references/improving_agents/techniques/long-prompt-into-a-skill.md`, `references/improving_agents/techniques/prune-one-group-at-a-time.md`, `references/improving_agents/techniques/roll-up-tool.md`, `references/improving_agents/techniques/skill-into-the-prompt.md`, `references/improving_agents/techniques/state-the-output-contract.md`, `references/improving_agents/techniques/thinking-level-ladder.md`.
+When and why, in the knowledge: `references/levers/model.md`, `references/improving_agents/techniques/model-swap-inside-a-class.md`, `references/improving_agents/techniques/faster-provider-for-the-same-model.md`, `references/improving_agents/smells/old-model.md`, `references/improving_agents/playbooks/dealing-with-an-eval-near-zero.md`, `references/improving_agents/playbooks/cheaper-or-faster.md`, `references/improving_agents/techniques/cap-and-preview-wrapper.md`, `references/improving_agents/techniques/cut-long-input-text.md`, `references/improving_agents/techniques/decision-model-for-a-classifier.md`, `references/improving_agents/techniques/keep-only-the-fields-the-task-needs.md`, `references/improving_agents/techniques/long-prompt-into-a-skill.md`, `references/improving_agents/techniques/prune-one-group-at-a-time.md`, `references/improving_agents/techniques/roll-up-tool.md`, `references/improving_agents/techniques/skill-into-the-prompt.md`, `references/improving_agents/techniques/state-the-output-contract.md`, `references/improving_agents/techniques/thinking-level-ladder.md`.

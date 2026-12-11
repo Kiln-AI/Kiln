@@ -4,6 +4,8 @@ description: The agent's tools write to a real system, or read data that changes
 reviewed: 2026-11-19
 applies_to:
   - tools
+detected_by:
+  - agent
 ---
 
 # Tools on a live server
@@ -12,8 +14,8 @@ applies_to:
 
 An eval item has one right answer. A tool on a live or shared system can
 make that answer move: two measurements of the same agent then differ for
-a reason that is not the agent. This is a property of the design, whether
-an eval passes or fails. Each tool is in one of four cases:
+a reason outside the agent. This is a property of the design, whether
+an eval passes or fails. The four cases:
 
 | The tool | Verdict |
 |---|---|
