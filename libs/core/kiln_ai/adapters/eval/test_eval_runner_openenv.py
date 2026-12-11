@@ -983,13 +983,11 @@ async def test_rejected_openenv_tool_call_goes_back_to_the_model(
 
 
 async def test_failed_openenv_resolution_is_remembered_for_the_run(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """An environment that is down or hangs costs one attempt per run, not one per
     job."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     run_config = _run_config(
         task, [build_openenv_tool_id(openenv_server.id, "append_note")]
@@ -1202,13 +1200,11 @@ async def test_missing_openenv_is_an_error_not_a_skip(
 
 
 async def test_unreachable_openenv_is_a_job_error(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """The OpenEnv server record resolves but its server does not answer: the job errors before
     any generation and nothing is persisted."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     syn_tool_id = build_openenv_tool_id(openenv_server.id, "append_note")
     run_config = _run_config(task, [syn_tool_id])
@@ -1401,13 +1397,11 @@ async def test_multi_turn_skip_creates_no_episode(
 
 
 async def test_multi_turn_skip_needs_no_openenv_server(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """A multi-turn item that will be skipped is skipped before its environment is resolved,
     so an environment that is down does not turn the skip into a job error."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     run_config = _run_config(
         task, [build_openenv_tool_id(openenv_server.id, "append_note")]
