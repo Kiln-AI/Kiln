@@ -261,7 +261,7 @@ The prerelease set should cover, at minimum:
 | Document extraction (whitelist of models × probe mime types) | `test_extract_document_success_prerelease_smoke`, `test_provider_bad_request_prerelease_smoke` |
 | Semantic chunker (real embedding integration) | `test_semantic_chunker_real_integration` |
 | Fireworks fine-tune | `test_fetch_all_deployments` |
-| Prompt caching (Anthropic + OpenAI + Gemini + Fireworks + Together; OpenAI tool runs on `/v1/responses`) | `test_prompt_caching_cache_hit`, `test_prompt_caching_cache_hit_on_openai_tool_run` |
+| Prompt caching (Anthropic + OpenAI + Gemini + Fireworks + Together; single-turn and chain-of-thought runs on Anthropic; OpenAI tool runs on `/v1/responses`) | `test_prompt_caching_cache_hit`, `test_prompt_caching_single_turn_cache_hit`, `test_prompt_caching_chain_of_thought_cache_hit`, `test_prompt_caching_cache_hit_on_openai_tool_run` |
 
 If a new provider/family in `ml_model_list.py` isn't represented in the prerelease set, note the gap as a recommendation.
 

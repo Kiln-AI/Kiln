@@ -791,6 +791,8 @@ class BaseEval:
                 skills=self.skills,
                 task_run_config_id=run_config_id,
                 open_openenv_session=False,
+                # Every item of a job sends the same system prompt and tools.
+                automatic_prompt_caching=True,
             ),
         )
 
