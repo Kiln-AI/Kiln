@@ -14,6 +14,8 @@ from mcp.client.session import ClientSession
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamablehttp_client
 from mcp.shared.exceptions import McpError
+from mcp.types import PaginatedRequestParams
+from mcp.types import Tool as MCPTool
 
 from kiln_ai.datamodel.external_tool_server import ExternalToolServer, ToolServerType
 from kiln_ai.run_context import (
@@ -36,6 +38,21 @@ class KilnMCPError(RuntimeError):
     def __init__(self, message: str, stderr: str = ""):
         super().__init__(message)
         self.stderr = stderr
+
+
+async def list_all_mcp_tools(session: ClientSession) -> list[MCPTool]:
+    """List every tool on an MCP server, following tools/list pagination."""
+    result = await session.list_tools()
+    tools = list(result.tools)
+    seen_cursors: set[str] = set()
+    # Stop on a repeated cursor so a misbehaving server can't loop us forever
+    while result.nextCursor is not None and result.nextCursor not in seen_cursors:
+        seen_cursors.add(result.nextCursor)
+        result = await session.list_tools(
+            params=PaginatedRequestParams(cursor=result.nextCursor)
+        )
+        tools.extend(result.tools)
+    return tools
 
 
 class MCPSessionManager:
