@@ -1,6 +1,7 @@
 import json
 import math
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Union
 
 from pydantic import (
@@ -10,6 +11,7 @@ from pydantic import (
     Field,
     GetJsonSchemaHandler,
     JsonValue,
+    PrivateAttr,
     SerializationInfo,
     SerializerFunctionWrapHandler,
     TypeAdapter,
@@ -32,6 +34,10 @@ from kiln_ai.datamodel.basemodel import (
 from kiln_ai.datamodel.code_file_storage import (
     read_code_from_sibling_file,
     write_code_to_sibling_file,
+)
+from kiln_ai.datamodel.code_validation import (
+    defines_module_level_function,
+    parse_user_code,
 )
 from kiln_ai.datamodel.datamodel_enums import (
     EvalStatus,
@@ -277,6 +283,10 @@ class CodeEvalProperties(BaseModel):
         default_factory=list,
         description="Explicit per-tool allowlist of tools the scorer code may call.",
     )
+    # The code string validate_code last accepted. Pydantic re-runs this model's
+    # validators when an EvalConfig takes an already-built instance, and compiling
+    # a large scorer twice per load costs seconds.
+    _validated_code: str | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def validate_allowlist(self) -> Self:
@@ -390,32 +400,16 @@ class CodeEvalProperties(BaseModel):
 
     @model_validator(mode="after")
     def validate_code(self) -> Self:
-        code_bytes = self.code.encode("utf-8")
-        if len(code_bytes) > 64 * 1024:
-            raise ValueError(
-                f"Code is too large ({len(code_bytes)} bytes). Maximum size is 64KB."
-            )
-
-        try:
-            compile(self.code, "<code_eval>", "exec")
-        except SyntaxError as e:
-            raise ValueError(f"Code has a syntax error: {e}") from e
-
-        import ast
-
-        tree = ast.parse(self.code)
+        if self._validated_code is self.code:
+            return self
+        tree = parse_user_code(self.code, "<code_eval>")
         # Both sync and async score functions are accepted here.
         # Async coroutines are transparently awaited in sandbox_worker.execute_scorer_bridged.
-        has_score_fn = any(
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == "score"
-            for node in ast.iter_child_nodes(tree)
-        )
-        if not has_score_fn:
+        if not defines_module_level_function(tree, "score"):
             raise ValueError(
                 "Code must define a module-level 'score' function (def score(...))."
             )
-
+        self._validated_code = self.code
         return self
 
 
@@ -1280,6 +1274,11 @@ class EvalConfig(KilnParentedModel, KilnParentModel, parent_of={"runs": EvalRun}
         description="Properties to be used to execute the eval config. Legacy configs use a dict; V2 configs use typed properties.",
     )
     provenance: KilnArtifactProvenance | None = provenance_field()
+
+    @classmethod
+    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
+        # Only code judges have a scorer.py; for other configs it stays missing.
+        return (path.parent / SCORER_CODE_FILENAME,)
 
     @model_validator(mode="before")
     @classmethod

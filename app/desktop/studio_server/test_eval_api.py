@@ -1,3 +1,4 @@
+import builtins
 import json
 import logging
 from dataclasses import dataclass
@@ -32,6 +33,7 @@ from kiln_ai.datamodel.datamodel_enums import (
     StructuredOutputMode,
 )
 from kiln_ai.datamodel.eval import (
+    CodeEvalProperties,
     ContainsProperties,
     Eval,
     EvalConfig,
@@ -1579,6 +1581,46 @@ async def test_eval_config_from_id(
 
     with pytest.raises(HTTPException, match=r"Eval config not found. ID: non_existent"):
         eval_config_from_id("project1", "task1", "eval1", "non_existent")
+
+
+def test_eval_config_from_id_compiles_code_judges_once(
+    mock_task_from_id, mock_task, mock_eval, mock_eval_config, model_cache_enabled
+):
+    # Each lookup must not parse and compile the code judge again: the readonly
+    # lookup serves it from the model cache.
+    mock_task_from_id.return_value = mock_task
+    judge = EvalConfig(
+        name="Code Judge",
+        config_type=EvalConfigType.v2,
+        properties=CodeEvalProperties(
+            code="def score(output, trace, reference_data, task_input):\n"
+            "    return {'score1': 5}\n"
+        ),
+        parent=mock_eval,
+    )
+    judge.save_to_file()
+    assert judge.id is not None
+
+    compiles: list[str] = []
+    real_compile = builtins.compile
+
+    def counting_compile(source, filename, *args, **kwargs):
+        if filename == "<code_eval>":
+            compiles.append(filename)
+        return real_compile(source, filename, *args, **kwargs)
+
+    with patch(
+        "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
+    ):
+        first = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+        second = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+
+    second.name = "Renamed"
+    assert first.name == "Code Judge"
+    parent = second.parent_eval()
+    assert parent is not None and parent.id == "eval1"
 
 
 @pytest.mark.asyncio

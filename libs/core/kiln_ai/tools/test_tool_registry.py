@@ -942,7 +942,7 @@ class TestCodeToolRegistry:
             return real_compile(source, filename, *args, **kwargs)
 
         with patch(
-            "kiln_ai.datamodel.code_tool.compile", counting_compile, create=True
+            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
         ):
             first = tool_from_id_and_project(tool_id, project=project)
             second = tool_from_id_and_project(tool_id, project=project)

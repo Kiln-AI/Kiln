@@ -23,6 +23,7 @@ from kiln_ai.datamodel.model_cache import (
     _cache_key,
     apply_model_cache_setting,
     default_cache_budget_bytes,
+    dependency_identities,
     model_cache_enabled,
     physical_memory_bytes,
     set_model_cache_enabled,
@@ -320,6 +321,48 @@ def test_get_model_id_returns_cached_id(model_cache, test_path):
     test_path.write_text("different, longer contents")
 
     assert model_cache.get_model_id(test_path, KilnModelTest) is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["edit", "delete", "create"],
+)
+def test_changed_dependency_invalidates(model_cache, test_path, change):
+    sibling = test_path.parent / "source.py"
+    if change != "create":
+        sibling.write_text("x = 1\n")
+    model = readonly_model()
+    model_cache.set_model(
+        test_path,
+        model,
+        identity_of(test_path),
+        dependencies=dependency_identities([sibling]),
+    )
+    assert model_cache.get_model(test_path, KilnModelTest, readonly=True) is model
+
+    if change == "edit":
+        sibling.write_text("x = 2  # longer\n")
+    elif change == "delete":
+        sibling.unlink()
+    else:
+        sibling.write_text("x = 1\n")
+
+    assert model_cache.get_model(test_path, KilnModelTest, readonly=True) is None
+    assert model_cache.get_model_id(test_path, KilnModelTest) is None
+
+
+def test_dependency_size_counts_against_budget(model_cache, test_path):
+    sibling = test_path.parent / "source.py"
+    sibling.write_text("x" * 50_000)
+    model_cache.set_model(
+        test_path,
+        readonly_model(),
+        identity_of(test_path),
+        dependencies=dependency_identities([sibling]),
+    )
+
+    expected = int((identity_of(test_path).size + 50_000) * MEMORY_FACTOR)
+    assert model_cache.stats().total_bytes == expected
 
 
 def test_changed_mtime_invalidates(model_cache, test_path):
