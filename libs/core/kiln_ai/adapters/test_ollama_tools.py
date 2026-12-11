@@ -19,6 +19,7 @@ from kiln_ai.adapters.ollama_tools import (
     OllamaTagCache,
     ensure_ollama_tags_fresh,
     get_ollama_connection,
+    ollama_base_url,
     ollama_embedding_model_installed,
     ollama_model_installed,
     ollama_online,
@@ -761,3 +762,9 @@ async def test_ollama_tag_refresh_does_not_block_event_loop(ollama_api):
         resolve_ollama_model_variant("nemotron-3-nano", ["nemotron-3-nano:30b"])
         == "nemotron-3-nano:30b"
     )
+
+
+def test_ollama_base_url_strips_trailing_slash():
+    with patch("kiln_ai.adapters.ollama_tools.Config.shared") as mock_config:
+        mock_config.return_value.ollama_base_url = "http://localhost:11434/"
+        assert ollama_base_url() == "http://localhost:11434"
