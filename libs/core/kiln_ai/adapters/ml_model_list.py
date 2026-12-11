@@ -266,6 +266,7 @@ class ModelName(str, Enum):
     qwen_3p5_27b = "qwen_3p5_27b"
     qwen_3p5_35b_a3b = "qwen_3p5_35b_a3b"
     qwen_4_max = "qwen_4_max"
+    qwen_4_35b_a3b = "qwen_4_35b_a3b"
     qwen_3p8_max_0902 = "qwen_3p8_max_0902"
     qwen_3p8_max = "qwen_3p8_max"
     qwen_3p8_max_prime = "qwen_3p8_max_prime"
@@ -6898,8 +6899,8 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openrouter,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 model_id="mistralai/mistral-large",
+                deprecated=True,
                 uncensored=True,
-                suggested_for_uncensored_data_gen=True,
             ),
             KilnModelProvider(
                 name=ModelProviderName.ollama,
@@ -8782,6 +8783,45 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Qwen 4 35B A3B
+    # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
+    KilnModel(
+        family=ModelFamily.qwen,
+        name=ModelName.qwen_4_35b_a3b,
+        friendly_name="Qwen 4 35B A3B",
+        agent_notes=(
+            "Description: Qwen's small open-weight multimodal MoE in the Qwen4 generation, built on the same architecture as Qwen 4 Max.\n"
+            "Lineup: Qwen's open models by size: 27B dense < 35B MoE < larger MoE. Replaced Qwen 3.6 35B A3B. The closed Qwen 4 Max is a separate line.\n"
+            "Deployment: MoE with 35B total and 3B active parameters; runs on lightweight hardware."
+        ),
+        tags=["current", "top_on_device"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="qwen/qwen4-35b-a3b",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                supports_function_calling=True,
+                available_thinking_levels=QWEN_4_MAX_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                supports_doc_extraction=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Qwen 3.8 Max 0902
     KilnModel(
         family=ModelFamily.qwen,
@@ -9264,9 +9304,10 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Qwen's efficient open-weight MoE with 3B active parameters.\n"
             "Lineup: Qwen's open models by size: 9B < 27B < 35B MoE < larger. Replaced Qwen 3.5 35B A3B.\n"
+            "Superseded by: Qwen 4 35B A3B, the Qwen4-generation model of the same size and architecture class.\n"
             "Deployment: MoE with only 3B active parameters; runs on lightweight hardware."
         ),
-        tags=["current", "top_on_device"],
+        tags=["top_on_device"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -12737,7 +12778,7 @@ built_in_models: List[KilnModel] = [
             "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. It has its own weights, so it is not a serving variant of Hy4."
         ),
         editorial_notes="Tencent's lower-cost Hy4 variant. Text and image input, 1M context. Not recommended as an eval judge: in testing it sometimes gave ratings outside the requested scale.",
-        tags=["current"],
+        tags=["current", "top_value"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -13338,6 +13379,12 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MOV,
                 ],
             ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="stepfun-ai/Step-5",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+            ),
         ],
     ),
     # StepFun Step 5 Preview
@@ -13354,6 +13401,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="stepfun/step-5-preview",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=False,
                 supports_data_gen=True,
@@ -14120,6 +14168,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.siliconflow_cn,
                 model_id="XingChenAGI/Xing4.0-29B",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),

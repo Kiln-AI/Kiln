@@ -33,7 +33,7 @@ from kiln_ai.datamodel.task_output import (
 from kiln_ai.datamodel.tool_id import build_openenv_tool_id
 from kiln_ai.eval_grounding.judge_guidance import JUDGE_GUIDANCE_REFERENCE_KEY
 from kiln_ai.openenv.session_manager import OpenEnvSessionManager
-from kiln_ai.openenv.testing import free_port, serve_in_thread
+from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.run_context import (
     clear_agent_run_id,
     get_agent_run_id,
@@ -2042,10 +2042,14 @@ class TestTaskCapabilitiesWithOpenEnvTools:
         ]
 
     async def test_unreachable_server_is_a_500_with_its_url(
-        self, project_and_task, agent_run_config_properties, set_default_run_config
+        self,
+        project_and_task,
+        agent_run_config_properties,
+        set_default_run_config,
+        unreachable_url,
     ):
         project, task = project_and_task
-        url = f"http://127.0.0.1:{free_port()}"
+        url = unreachable_url
         server = OpenEnvServer(name="counter", url=url, parent=project)
         server.save_to_file()
         set_default_run_config(
