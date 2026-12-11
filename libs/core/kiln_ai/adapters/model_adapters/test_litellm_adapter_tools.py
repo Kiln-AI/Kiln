@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 import logging
 from collections.abc import Iterator
@@ -61,7 +62,7 @@ from kiln_ai.tools.built_in_tools.math_tools import (
     SubtractTool,
 )
 from kiln_ai.tools.kiln_task_tool import KilnTaskToolResult
-from kiln_ai.utils.open_ai_types import ChatCompletionMessageParam
+from kiln_ai.utils.open_ai_types import ChatCompletionMessageParam, serialize_trace
 
 
 def build_test_task(tmp_path: Path):
@@ -339,6 +340,95 @@ async def test_openai_narration_then_tool_call_paid(tmp_path, model_name: ModelN
     multiply_spy.run.assert_called()
     add_spy.run.assert_called()
     assert "4311" in run.output.output.replace(",", "")
+
+
+THOUGHT_SIGNATURE_SEPARATOR = "__thought__"
+
+
+def corrupt_saved_signatures(
+    trace: list[ChatCompletionMessageParam],
+) -> list[ChatCompletionMessageParam]:
+    """A copy of `trace` with every saved signature and encrypted reasoning value on
+    the last assistant message changed, including a Gemini signature LiteLLM encodes
+    in a tool call id."""
+    corrupted = copy.deepcopy(trace)
+    message: dict[str, Any] = corrupted[-1]  # type: ignore[assignment]
+    reasoning = message.get("provider_reasoning") or {}
+    for key in ("thinking_blocks", "reasoning_details", "reasoning_items"):
+        for item in reasoning.get(key) or []:
+            for field in ("signature", "data", "encrypted_content"):
+                if item.get(field):
+                    item[field] = "AAAA" + item[field][4:]
+    for call in message.get("tool_calls") or []:
+        call_id, separator, signature = call["id"].partition(
+            THOUGHT_SIGNATURE_SEPARATOR
+        )
+        if separator:
+            call["id"] = f"{call_id}{separator}AAAA{signature[4:]}"
+    return corrupted
+
+
+@pytest.mark.paid
+@pytest.mark.parametrize(
+    "model_name,provider_name",
+    [
+        (ModelName.claude_4_5_haiku, ModelProviderName.openrouter),
+        (ModelName.gemini_3_flash, ModelProviderName.openrouter),
+        (ModelName.claude_4_5_haiku, ModelProviderName.anthropic),
+        (ModelName.gemini_3_flash, ModelProviderName.gemini_api),
+    ],
+)
+async def test_resume_saved_tool_call_trace_keeps_reasoning_signatures_paid(
+    tmp_path, model_name: ModelName, provider_name: ModelProviderName
+):
+    # Kiln lists no Bedrock reasoning models; test_provider_reasoning_wire.py checks
+    # the Bedrock request format offline.
+    skip_if_missing_provider_keys(provider_name)
+    task = build_test_task(tmp_path)
+
+    def adapter():
+        return adapter_for_task(
+            task,
+            KilnAgentRunConfigProperties(
+                structured_output_mode=StructuredOutputMode.default,
+                model_name=model_name,
+                model_provider_name=provider_name,
+                prompt_id="simple_prompt_builder",
+                thinking_level="low",
+            ),
+            AdapterConfig(allow_saving=False, return_on_tool_call=True),
+        )
+
+    async def resume(trace: list[ChatCompletionMessageParam]) -> str:
+        [call] = trace[-1].get("tool_calls") or []
+        args = json.loads(call["function"]["arguments"])
+        resumed = adapter()
+        with patch.object(resumed, "available_tools", return_value=[AddTool()]):
+            run = await resumed.invoke(
+                {"tool_call_id": call["id"], "content": str(args["a"] + args["b"])},
+                prior_trace=trace,
+            )
+        return run.output.output
+
+    first = adapter()
+    with patch.object(first, "available_tools", return_value=[AddTool()]):
+        _, pending = await first.invoke_returning_run_output(
+            "What is 17 + 25? Use the add tool."
+        )
+    assert pending.trace is not None
+    saved_trace = json.loads(serialize_trace(pending.trace))
+    last = saved_trace[-1]
+    has_signature = bool(last.get("provider_reasoning")) or any(
+        THOUGHT_SIGNATURE_SEPARATOR in call["id"] for call in last.get("tool_calls", [])
+    )
+    assert has_signature, f"{model_name} on {provider_name} returned no signature"
+
+    assert "42" in await resume(saved_trace)
+
+    # A corrupted signature is rejected only if it reached the provider.
+    with pytest.raises(KilnRunError) as exc_info:
+        await resume(corrupt_saved_signatures(saved_trace))
+    assert "signature" in str(unwrap_kiln_run_error(exc_info.value)).lower()
 
 
 def check_supports_structured_output(model_name: str, provider_name: str):

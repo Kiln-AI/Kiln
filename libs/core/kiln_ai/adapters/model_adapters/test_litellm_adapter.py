@@ -28,6 +28,7 @@ from kiln_ai.adapters.model_adapters.litellm_adapter import (
     LiteLlmAdapter,
     ModelTurnResult,
     replace_unparseable_tool_arguments,
+    restore_provider_reasoning,
 )
 from kiln_ai.adapters.model_adapters.litellm_config import LiteLlmConfig
 from kiln_ai.datamodel import MessageUsage, Project, Task, Usage
@@ -1436,6 +1437,84 @@ async def test_build_completion_kwargs_keeps_reasoning_fields_for_other_provider
     assert kwargs["messages"][1] is messages[1]
     assert kwargs["messages"][1].reasoning_content == "thinking"
     assert kwargs["messages"][2]["reasoning_content"] == "thinking"
+
+
+SAVED_REASONING = {
+    "model_id": "anthropic/claude-x",
+    "thinking_blocks": [{"type": "thinking", "thinking": "t", "signature": "S"}],
+    "reasoning_details": [{"type": "reasoning.encrypted", "data": "E"}],
+    "reasoning_items": [{"type": "reasoning", "encrypted_content": "X"}],
+}
+
+
+@pytest.mark.parametrize(
+    "model_id, expected_keys",
+    [
+        pytest.param(
+            "anthropic/claude-x",
+            {"thinking_blocks", "reasoning_details", "reasoning_items"},
+            id="same_model_restored",
+        ),
+        pytest.param("anthropic/claude-y", set(), id="other_model_left_out"),
+    ],
+)
+def test_restore_provider_reasoning(model_id, expected_keys):
+    live_message = LiteLLMMessage(role="assistant", content="live")
+    saved = {"role": "assistant", "content": "x", "provider_reasoning": SAVED_REASONING}
+    messages = [{"role": "user", "content": "hi"}, saved, live_message]
+    original = copy.deepcopy(messages[:2])
+
+    restored = restore_provider_reasoning(messages, model_id)
+
+    assert restored[0] == messages[0]
+    assert restored[2] is live_message
+    assert set(restored[1]) - set(saved) == expected_keys
+    for key in expected_keys:
+        assert restored[1][key] == SAVED_REASONING[key]
+    assert messages[:2] == original
+
+
+@pytest.mark.parametrize(
+    "message_fields, expected",
+    [
+        pytest.param({}, None, id="none"),
+        pytest.param(
+            {"thinking_blocks": SAVED_REASONING["thinking_blocks"]},
+            {"thinking_blocks": SAVED_REASONING["thinking_blocks"]},
+            id="anthropic_thinking_blocks",
+        ),
+        pytest.param(
+            {
+                "provider_specific_fields": {
+                    "reasoning_details": SAVED_REASONING["reasoning_details"]
+                }
+            },
+            {"reasoning_details": SAVED_REASONING["reasoning_details"]},
+            id="openrouter_reasoning_details",
+        ),
+        pytest.param(
+            {"reasoning_items": SAVED_REASONING["reasoning_items"]},
+            {"reasoning_items": SAVED_REASONING["reasoning_items"]},
+            id="openai_reasoning_items",
+        ),
+    ],
+)
+def test_litellm_message_to_trace_message_keeps_provider_reasoning(
+    config, mock_task, message_fields, expected
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    message = LiteLLMMessage(role="assistant", content="hi", **message_fields)
+
+    with patch.object(adapter, "litellm_model_id", return_value="anthropic/claude-x"):
+        trace_message = adapter.litellm_message_to_trace_message(message)
+
+    if expected is None:
+        assert "provider_reasoning" not in trace_message
+    else:
+        assert trace_message.get("provider_reasoning") == {
+            "model_id": "anthropic/claude-x",
+            **expected,
+        }
 
 
 def _assistant_tool_calls(*arguments: str | None) -> dict:

@@ -45,6 +45,42 @@ from kiln_ai.utils.usage import MessageUsage
 TASK_RESPONSE_TOOL_NAME = "task_response"
 
 
+class ProviderReasoning(TypedDict, total=False):
+    """Signed or encrypted reasoning that a provider needs back, unmodified, to
+    continue a conversation: Anthropic and Bedrock reject a tool-use turn whose
+    thinking block is missing or altered, and Gemini rejects a corrupted thought
+    signature.
+
+    Each list holds the provider's dicts exactly as LiteLLM returned them. Keep them
+    untyped: a schema would drop keys it doesn't know, and the provider rejects any
+    change to a block.
+    """
+
+    model_id: Required[str]
+    """The LiteLLM model ID that produced this reasoning. Signatures are checked by
+    the provider that issued them, so the reasoning is only sent back to this model."""
+
+    thinking_blocks: List[dict[str, Any]]
+    """LiteLLM `thinking_blocks`: Anthropic and Bedrock `thinking` and
+    `redacted_thinking` blocks, and Gemini thought parts, each with its signature."""
+
+    reasoning_details: List[dict[str, Any]]
+    """OpenRouter `reasoning_details`: reasoning text with its signature, or
+    encrypted reasoning."""
+
+    reasoning_items: List[dict[str, Any]]
+    """OpenAI Responses API `reasoning` items, with their `encrypted_content`."""
+
+
+PROVIDER_REASONING_FIELDS: tuple[str, ...] = (
+    "thinking_blocks",
+    "reasoning_details",
+    "reasoning_items",
+)
+"""The `ProviderReasoning` lists, each named after the assistant-message key LiteLLM
+reads it from when building a provider request."""
+
+
 class ChatCompletionAssistantMessageParamWrapper(TypedDict, total=False):
     """
     Almost exact copy of ChatCompletionAssistantMessageParam, but two changes.
@@ -75,6 +111,11 @@ class ChatCompletionAssistantMessageParamWrapper(TypedDict, total=False):
     
     A LiteLLM property for reasoning data: https://docs.litellm.ai/docs/reasoning_content
     """
+
+    provider_reasoning: Optional[ProviderReasoning]
+    """Signed or encrypted reasoning to send back when this conversation continues on
+    the same model. Never sent as is: the LiteLLM adapter restores it into the
+    message fields LiteLLM reads, and drops it for any other model."""
 
     function_call: Optional[FunctionCall]
     """Deprecated and replaced by `tool_calls`.
@@ -168,11 +209,12 @@ KILN_ONLY_MESSAGE_FIELDS: frozenset[str] = frozenset(
         "error_message",
         "kiln_task_tool_data",
         "usage",
+        "provider_reasoning",
     }
 )
-"""Per-message fields kept on traces for UI/diagnostics. Providers reject unknown
-keys, so these are stripped before sending to LiteLLM. Add new Kiln-only message
-fields here when extending the wrappers above."""
+"""Per-message fields kept on traces for UI, diagnostics or later replay. Providers
+reject unknown keys, so these are stripped before sending to LiteLLM. Add new
+Kiln-only message fields here when extending the wrappers above."""
 
 
 def sanitize_messages_for_provider(messages: Iterable[Any]) -> list[Any]:

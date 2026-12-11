@@ -5937,6 +5937,7 @@ export interface components {
             content?: string | (components["schemas"]["ChatCompletionContentPartTextParam"] | components["schemas"]["ChatCompletionContentPartRefusalParam"])[] | null;
             /** Reasoning Content */
             reasoning_content?: string | null;
+            provider_reasoning?: components["schemas"]["ProviderReasoning"] | null;
             function_call?: components["schemas"]["FunctionCall"] | null;
             /** Name */
             name?: string;
@@ -12630,6 +12631,33 @@ export interface components {
             models: {
                 [key: string]: components["schemas"]["ProviderModel"];
             };
+        };
+        /**
+         * ProviderReasoning
+         * @description Signed or encrypted reasoning that a provider needs back, unmodified, to
+         *     continue a conversation: Anthropic and Bedrock reject a tool-use turn whose
+         *     thinking block is missing or altered, and Gemini rejects a corrupted thought
+         *     signature.
+         *
+         *     Each list holds the provider's dicts exactly as LiteLLM returned them. Keep them
+         *     untyped: a schema would drop keys it doesn't know, and the provider rejects any
+         *     change to a block.
+         */
+        ProviderReasoning: {
+            /** Model Id */
+            model_id: string;
+            /** Thinking Blocks */
+            thinking_blocks?: {
+                [key: string]: unknown;
+            }[];
+            /** Reasoning Details */
+            reasoning_details?: {
+                [key: string]: unknown;
+            }[];
+            /** Reasoning Items */
+            reasoning_items?: {
+                [key: string]: unknown;
+            }[];
         };
         /** ProviderRerankerModels */
         ProviderRerankerModels: {
