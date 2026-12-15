@@ -55,6 +55,14 @@ uv run python tests/packaging/smoke_installed_wheel.py --dist dist --with-deskto
 The tool is installed on the Python that runs the script, which must be 3.11
 or later. Both installed entry points use the third-party versions in the workspace lock.
 
+## Releasing the PyPI launcher
+
+The PyPI package `harness-tuner` is the launcher in `launcher/`. Its README is its PyPI page.
+
+Set the launcher’s `pyproject.toml` version and the tuner’s `src/kiln_harness_tuner/__init__.py` version to the desktop release version. Hatch reads the tuner’s wheel version from that module. Match the tuner’s exact `kiln-server` and `kiln-mcp-server` dependency pins to the versions in their respective package manifests, then run `uv lock`. The installed-wheel smoke checks that these packages install together.
+
+Build the desktop artifacts and run the bundled-launcher smoke in the desktop build workflow. Include the `<!-- kiln-bundled-harness-tuner -->` capability marker in the GitHub release notes. For a release that advertises the tuner, the release-download check verifies each supported asset’s URL, downloaded byte count, SHA-256 digest and bundled version. After the signed Kiln release assets are available on GitHub with SHA-256 digests, build the launcher from the repository root with `uv build --package harness-tuner --out-dir dist/launcher`. A PyPI maintainer publishes that wheel and source archive with `uv publish dist/launcher/*`. Verify `uvx harness-tuner --help` and a demo from a clean Apple silicon Mac, Linux x86_64, Linux ARM64 and WSL 2 before retiring the old distribution repository.
+
 ## Where things are
 
 ```
@@ -65,6 +73,7 @@ src/kiln_harness_tuner/  the orchestrator: CLI, wave loop, measurement, memory
   tui/                   the terminal app (Textual) of an interactive run
 docs/                    the reference documentation
 examples/                the moderation example and a model policy
+launcher/                the PyPI `harness-tuner` launcher, its own package
 tests/                   the offline test suite
   packaging/             the CI smoke test of the installed wheel
 ```
@@ -82,6 +91,10 @@ full.
 - **Write documentation in Simplified Technical English** (ASD-STE100): short
   sentences, one idea each, no metaphor. Describe what the code does now. Do
   not add dated change notes.
+- **Change `README.md`, not `launcher/README.md`.** The launcher's README is
+  the PyPI page, made from `README.md` with absolute links. After you change
+  `README.md`, run `uv run python app/harness-tuner/launcher/sync_readme.py`
+  from the Kiln root. A test fails while the two differ.
 - **Fence pseudo-code without a language.** `ruff format` rewrites
   Python-tagged code fences in Markdown.
 - **Kiln ids in this repository are invented.** Every twelve-digit id is in
