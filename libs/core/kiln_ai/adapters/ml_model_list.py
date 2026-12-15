@@ -7851,9 +7851,8 @@ built_in_models: List[KilnModel] = [
             ),
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
-                suggested_for_evals=True,
-                suggested_for_data_gen=True,
                 model_id="deepseek-ai/DeepSeek-V4-Pro-0813",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),
@@ -12836,6 +12835,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="tencent/hy3",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
             ),
             KilnModelProvider(
@@ -13869,7 +13869,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.thinking_machines,
         name=ModelName.inkling,
         friendly_name="Inkling",
-        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning. Hosted on Together AI.",
+        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning.",
         agent_notes=(
             "Description: Thinking Machines' reasoning model for coding tasks.\n"
             "Lineup: Inkling has a base and small variant. This is the full-size model."
@@ -13888,6 +13888,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
                 model_id="thinkingmachines/Inkling",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),
