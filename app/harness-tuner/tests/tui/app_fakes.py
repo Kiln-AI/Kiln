@@ -120,8 +120,10 @@ class FakeRun:
         for kind, fields in self.events:
             self.queue.put(Stamped.now(kind, fields))
         # Bounded: a test that fails before it stops the run must not leave
-        # this non-daemon thread to hold the process open.
-        deadline = time.monotonic() + 10
+        # this non-daemon thread to hold the process open. The bound is wide
+        # because a run that reaches it ends as finished, not as cancelled, and
+        # a test under coverage tracing can take over 10 s to stop the run.
+        deadline = time.monotonic() + 60
         try:
             while not self.release.is_set() and time.monotonic() < deadline:
                 await asyncio.sleep(0.01)
