@@ -6,6 +6,12 @@ from kiln_ai.utils.git_sync_protocols import AtomicWriteCapable, SaveContext
 F = TypeVar("F", bound=Callable)
 
 
+def config_reference_write(fn: F) -> F:
+    """This endpoint writes configs or their references inspected by tuner archival."""
+    fn._kiln_config_reference_write = True  # type: ignore[attr-defined]
+    return fn
+
+
 def write_lock(fn: F) -> F:
     """Mark a GET endpoint as requiring the git sync write lock.
 
@@ -27,17 +33,12 @@ def no_write_lock(fn: F) -> F:
 
 
 def build_save_context(request: Request) -> SaveContext | None:
-    """Return a SaveContext that wraps writes in manager.atomic_write(...),
-    or None if git sync is not active for this request.
-
-    The endpoint passes the returned value to its runner; the runner
-    defaults to a no-op context when None.
-    """
+    """Give a runner the desktop transaction for each save in a streaming request."""
     manager: AtomicWriteCapable | None = getattr(
         request.state, "git_sync_manager", None
     )
     if manager is None:
-        return None
+        return getattr(request.state, "local_config_save_context", None)
 
     context = f"{request.method} {request.url.path}"
 

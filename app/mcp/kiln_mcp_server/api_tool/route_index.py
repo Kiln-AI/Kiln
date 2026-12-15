@@ -13,7 +13,6 @@ from kiln_ai.tools.built_in_tools.kiln_api_call_tool import (
     ALLOWED_EXACT_PATHS,
     API_PATH_PREFIX,
 )
-from kiln_server.utils.agent_checks import is_mcp_denied
 
 
 @dataclass(frozen=True)
@@ -21,7 +20,6 @@ class RouteEntry:
     path: str
     methods: frozenset[str]
     regex: re.Pattern[str]
-    mcp_blocked: bool
 
 
 @dataclass(frozen=True)
@@ -47,7 +45,6 @@ class RouteIndex:
                     path=route.path,
                     methods=frozenset(route.methods or ()),
                     regex=route.path_regex,
-                    mcp_blocked=is_mcp_denied(route.openapi_extra),
                 )
                 for route in app.routes
                 if isinstance(route, APIRoute)

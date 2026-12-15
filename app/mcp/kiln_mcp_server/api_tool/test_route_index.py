@@ -1,9 +1,7 @@
 from urllib.parse import unquote
 
 import pytest
-from fastapi import FastAPI
 from fastapi.routing import APIRoute
-from kiln_server.utils.agent_checks import ALLOW_AGENT, with_mcp_deny
 from starlette.routing import Match
 
 from kiln_mcp_server.api_tool.route_index import RouteIndex, RouteMatch
@@ -40,33 +38,11 @@ def test_the_static_route_wins_over_the_parameter_route(index):
     assert match.path_params == {}
 
 
-def test_a_block_on_one_route_of_a_pair_does_not_block_the_other(index):
-    special = index.match("GET", "/api/things/special").entry
-    other = index.match("GET", "/api/things/other").entry
-    assert special is not None and special.mcp_blocked is True
-    assert other is not None and other.mcp_blocked is False
-    assert other.path == "/api/things/{thing_id}"
-
-
-def test_a_block_on_the_parameter_route_does_not_block_the_static_one():
-    app = FastAPI()
-    app.get("/api/jobs/events", openapi_extra=ALLOW_AGENT)(lambda: None)
-    app.get("/api/jobs/{job_id}", openapi_extra=with_mcp_deny(ALLOW_AGENT))(
-        lambda job_id: None
-    )
-    index = RouteIndex.from_app(app)
-    events = index.match("GET", "/api/jobs/events").entry
-    job = index.match("GET", "/api/jobs/7").entry
-    assert events is not None and events.mcp_blocked is False
-    assert job is not None and job.mcp_blocked is True
-
-
 @pytest.mark.parametrize("url_path", ["/api/things/specia%6C", "/api/things%2Fspecial"])
 def test_escapes_match_the_route_the_server_runs(index, url_path):
     match = index.match("GET", url_path)
     assert match.entry is not None
     assert match.entry.path == "/api/things/special"
-    assert match.entry.mcp_blocked is True
 
 
 def test_only_ping_and_api_routes_are_indexed(index):

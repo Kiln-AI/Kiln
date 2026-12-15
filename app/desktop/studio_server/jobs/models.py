@@ -249,7 +249,9 @@ class JobContext:
         report_progress: ReportProgress,
         report_progress_detail: ReportProgressDetail,
         report_error: ReportError,
+        probe_session: str | None = None,
     ) -> None:
+        self.probe_session = probe_session
         self.job_id = job_id
         self.run_id = run_id
         self._report_progress = report_progress

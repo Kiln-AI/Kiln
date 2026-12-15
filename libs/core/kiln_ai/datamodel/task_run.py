@@ -41,6 +41,14 @@ class EvalItemSource(BaseModel):
     `output.source.run_config_id`.
     """
 
+    drive_job_id: str | None = Field(
+        default=None, description="The judge-free job that generated this trace."
+    )
+    probe_session: str | None = Field(
+        default=None,
+        description="Accounting fingerprint of the tuner session that submitted the drive.",
+    )
+
     source_type: Literal["eval_input", "task_run"] = Field(
         description="Which store the dataset item came from: an EvalInput (V2) or a TaskRun (V1-backed split)."
     )

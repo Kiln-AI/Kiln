@@ -23,14 +23,7 @@ batch.
 
 ## The API — six REST endpoints on the running Kiln app
 
-In a Kiln Harness Tuner agent session there is no generic Kiln REST tool:
-use its gateway's memory operations, which apply the scopes and conventions
-below for you; the endpoint table is for other sessions. Elsewhere, no
-dedicated memory tool or server exists: call the endpoints with the
-generic Kiln REST tool you drive Kiln with (`call_kiln_api`). Records live in the Kiln project's `assistant_memory/`
-folder (human-readable `.kiln` files, concurrent-append safe) — reach them
-through the API only; in a Kiln Harness Tuner session the project tree is
-not readable. `{project_id}` = the Kiln project's id.
+Use the six endpoints below through `call_kiln_api` when your role permits the operation. The gateway baseline of Harness Tuner uses its installed memory tools. On the shared-role path the launcher supplies the project and task IDs. Records live in the Kiln project's `assistant_memory/` folder. Agents read and write these records through the API.
 
 Each row names that endpoint's doc — parameters, body fields, response
 shape. Read it before the first call.
@@ -52,10 +45,7 @@ project-wide knowledge (constraints, lessons); `"task::<task_id>"` = work
 on that task (issues, experiments, hypotheses, dead ends). Scope is an
 opaque exact-match string — a convention, not a reference. ⚠️ **A list or
 search with no `scope` returns every scope**, so an agent on one task can
-read another task's experiments and lessons. Inside Kiln Harness Tuner
-sessions the gateway refuses any memory list, search or write that does
-not name `project` or the run's own `task::<id>`; outside Kiln Harness
-Tuner, pass the scope yourself, every time.
+read another task's experiments and lessons. A tuner session uses only project scope or the assigned task scope. Explicitly pass the intended scope on the shared-role path.
 
 ## Orientation (session start, before assuming anything is unknown)
 
@@ -252,12 +242,7 @@ measures — so the two never drift into independently-edited twins.
   gets a purpose-built narrower eval Y) — it is only `UNMEASURABLE:` when
   *none* of its bindings is active.
 - **An issue must *end up* bound** — tag it when an eval already measures
-  it. When none does, the eval is missing. Kiln Harness Tuner: eval
-  building is experimental and off by default: only when a run turns it on does the loop's
-  `eval_only` item build the eval and bind the issue via `link_eval`
-  (`references/client_guidance/harness_tuner/eval_building.md`). While
-  it is off, the issue stays unbound, and the run's report tells the owner
-  to create its eval in the Kiln app. Setup repairs the mechanical cases
+  it. When none does, the eval is missing. Kiln Harness Tuner: on the shared-role path the issue stays unbound; report the gap for the owner to address in Kiln. Setup repairs the mechanical cases
   (exactly one eval id in the content, and that eval exists) and reports
   the rest. It never guesses a binding. Other agents: tell the user that
   the eval is missing, and build it only when the user agrees

@@ -14,7 +14,7 @@ import math
 import random
 import statistics
 import sys
-from typing import Iterable, Sequence
+from typing import Iterable, Literal, Sequence
 
 
 def wilson_ci(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
@@ -419,7 +419,7 @@ def z_for_confidence(confidence: float) -> float:
     """Two-sided z multiplier for a confidence level. ``0.95 -> 1.95996``."""
     if not (0.0 < confidence < 1.0):
         raise ValueError(f"confidence must be in (0, 1), got {confidence}")
-    return _inv_norm_cdf((1.0 + confidence) / 2.0)
+    return -_inv_norm_cdf((1.0 - confidence) / 2.0)
 
 
 def mcnemar_exact_p(b: int, c: int) -> float:
@@ -437,11 +437,13 @@ def mcnemar_exact_p(b: int, c: int) -> float:
     n = b + c
     if n == 0:
         return 1.0
-    k0 = min(b, c)
-    tail = 0.0
-    for k in range(0, k0 + 1):
-        tail += math.comb(n, k) * (0.5**n)
-    return min(1.0, 2.0 * tail)
+    # Individual binomial coefficients can overflow a float. Sum them as
+    # integers and divide once to obtain the tail probability.
+    coefficient = tail = 1
+    for k in range(min(b, c)):
+        coefficient = coefficient * (n - k) // (k + 1)
+        tail += coefficient
+    return min(1.0, (2 * tail) / 2**n)
 
 
 def mcnemar_chi2_cc(b: int, c: int) -> tuple[float, float]:
@@ -516,3 +518,76 @@ def paired_proportion_diff_ci(
     low = delta - math.sqrt(max(0.0, lower_var))
     high = delta + math.sqrt(max(0.0, upper_var))
     return (round(delta, 4), round(max(-1.0, low), 4), round(min(1.0, high), 4))
+
+
+PairedTest = Literal["mcnemar_paired", "compare_paired"]
+SIGNIFICANCE_FLOOR_SEARCH_LIMIT = 10_000
+
+
+def significance_floor(test: PairedTest, alpha: float) -> int:
+    """Fewest one-way changes that pass the server's two-sided paired test."""
+    start = 1 if test == "mcnemar_paired" else 5
+    for wins in range(start, SIGNIFICANCE_FLOOR_SEARCH_LIMIT):
+        if test == "mcnemar_paired":
+            p = mcnemar_exact_p(0, wins)
+        else:
+            p = wilcoxon_signed_rank_p([1.0] * wins)
+        if p is not None and p < alpha:
+            return wins
+    return SIGNIFICANCE_FLOOR_SEARCH_LIMIT
+
+
+def fewest_significant_wins(
+    test: PairedTest, n: int, room: int, alpha: float
+) -> int | None:
+    """Fewest significant wins achievable from this baseline."""
+    floor = significance_floor(test, alpha)
+    return floor if min(n, room) >= floor else None
+
+
+def _binary_interval_wins(n: int, room: int, limit: int, z: float) -> int | None:
+    for wins in range(1, limit + 1):
+        interval = paired_proportion_diff_ci(n - room, 0, wins, room - wins, z)
+        if interval is not None and interval[1] > 0:
+            return wins
+    return None
+
+
+def interval_wins(test: PairedTest, n: int, room: int, confidence: float) -> int | None:
+    """Fewest one-way wins for the paired interval to exclude zero."""
+    limit = min(n, room)
+    if limit <= 0:
+        return None
+    if test == "mcnemar_paired":
+        return _binary_interval_wins(n, room, limit, z_for_confidence(confidence))
+    # A bootstrap sample has zero mean exactly when all draws miss the wins.
+    for wins in range(1, limit + 1):
+        if n <= 2**53:
+            zero_probability = ((n - wins) / n) ** n
+        else:
+            # Preserve the probability when 1 - wins/n rounds to one.
+            fraction = wins / n
+            log_probability = (
+                wins * math.log1p(-fraction) / fraction if fraction else -wins
+            )
+            zero_probability = math.exp(log_probability)
+        if zero_probability < (1 - confidence) / 2:
+            return wins
+    return None
+
+
+def interval_best_case(test: PairedTest, n: int, confidence: float) -> int | None:
+    """Fewest interval wins achievable across all possible baselines."""
+    if test == "compare_paired":
+        # Room only limits the available wins for ratings.
+        return interval_wins(test, n, n, confidence)
+    z = z_for_confidence(confidence)
+    best = None
+    for room in range(1, n + 1):
+        limit = min(room, best - 1) if best is not None else room
+        wins = _binary_interval_wins(n, room, limit, z)
+        if wins is not None:
+            best = wins
+            if best == 1:
+                break
+    return best

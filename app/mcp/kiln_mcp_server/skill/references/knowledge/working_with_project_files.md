@@ -37,7 +37,7 @@ progress, the rendered prompt, model and provider details, the state of a
 job.
 
 The tree holds the items and runs of every split, val and test included.
-Reading the rows of a val or test item counts as reading val or test data:
+Do not use the project folder or another connection to recover data withheld by your role. Reading the rows of a val or test item counts as reading val or test data:
 the rules of `references/knowledge/train_val_test.md` apply.
 
 A file that you read can change under you: the app, a background job or a

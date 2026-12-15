@@ -23,7 +23,10 @@ from app.desktop.studio_server.services.model_info.catalog_build import (
     ModelsDevData,
     build_catalog,
 )
-from app.desktop.studio_server.services.model_info.catalog_schema import Catalog
+from app.desktop.studio_server.services.model_info.catalog_schema import (
+    Catalog,
+    CatalogModel,
+)
 from app.desktop.studio_server.services.model_info.models_dev import (
     ModelsDevSnapshot,
     ModelsDevSource,
@@ -74,6 +77,12 @@ class ModelInfoService:
     async def list_models(self, query: ListModelsQuery) -> ModelInfoList:
         catalog, offered, sources = await self._inputs()
         return view.list_models(catalog, offered, sources, query)
+
+    async def catalog_model(self, model_id: str) -> CatalogModel | None:
+        """Read catalogue facts independently of local provider availability."""
+        kiln = self._kiln_model_list()
+        snapshot = await self._models_dev.current()
+        return self._catalog(kiln, snapshot.data).model(model_id)
 
     async def model_details(
         self, model_id: str, provider: str | None

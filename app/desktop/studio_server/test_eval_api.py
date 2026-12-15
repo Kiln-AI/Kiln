@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from kiln_ai.datamodel import (
 from kiln_ai.datamodel.basemodel import ID_TYPE
 from kiln_ai.datamodel.code_tool import CodeTool
 from kiln_ai.datamodel.datamodel_enums import (
+    EvalStatus,
     FineTuneStatusType,
     StructuredOutputMode,
 )
@@ -71,7 +73,7 @@ from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
     UpdateRunConfigRequest,
-    _cached_test_split,
+    _cached_split,
     _split_judge_trace,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
@@ -1625,7 +1627,7 @@ async def test_task_run_config_from_id_finetune(mock_task_from_id, mock_task):
     )
 
     with patch(
-        "app.desktop.studio_server.eval_api.finetune_from_finetune_run_config_id"
+        "kiln_server.task_api.finetune_from_finetune_run_config_id"
     ) as mock_finetune_from_id:
         mock_finetune_from_id.return_value = mock_finetune
 
@@ -3068,6 +3070,11 @@ class TestEvalRunTraceJoin:
             by_id[legacy.id]["output"] == by_id[pointer.id]["output"] == "traced output"
         )
         assert by_id[legacy.id]["task_run_usage"] == by_id[pointer.id]["task_run_usage"]
+        assert by_id[legacy.id]["task_run_created_at"] is None
+        assert (
+            by_id[pointer.id]["task_run_created_at"]
+            == trace.model_dump(mode="json")["created_at"]
+        )
         assert json.loads(by_id[pointer.id]["task_run_trace"]) == json.loads(
             by_id[legacy.id]["task_run_trace"]
         )
@@ -6791,7 +6798,7 @@ class TestEvalResultsSummaryRealEvals:
     Every other case in this block builds its evals with `_build_mock_eval` *and* patches
     `resolve_split`, so both halves of "eval -> its test split -> its items" are stubbed
     and only the aggregation arithmetic is real. That leaves the read the endpoint is
-    built on untested: `_cached_test_split` asks for `eval.splits["test"]`, which on a
+    built on untested: `_cached_split` asks for `eval.splits["test"]`, which on a
     pre-existing project is populated only because `Eval.migrate_legacy_split_fields` ran
     at load. Hand-setting `.splits` on a `Mock` manufactures that postcondition, so if the
     migration stopped running — or ran after `validate_splits` — this endpoint would
@@ -6944,12 +6951,12 @@ class TestCachedTestSplit:
         with patch_resolve_split_by_ref(
             {("task_run", "tag::shared"): {"ds1"}}
         ) as mock_resolve:
-            first = _cached_test_split(
+            first = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_test_split(
+            second = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6964,12 +6971,12 @@ class TestCachedTestSplit:
         name whichever eval reached the filter first, quietly breaking that check."""
         cache = {}
         with patch_resolve_split_by_ref({("task_run", "tag::shared"): {"ds1"}}):
-            _cached_test_split(
+            _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_test_split(
+            second = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6985,12 +6992,12 @@ class TestCachedTestSplit:
                 ("eval_input", "tag::shared"): {"ei1"},
             }
         ) as mock_resolve:
-            task_run_backed = _cached_test_split(
+            task_run_backed = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            input_backed = _cached_test_split(
+            input_backed = _cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", EvalInputSplit(filter_id="tag::shared")),
                 cache,
@@ -7002,9 +7009,7 @@ class TestCachedTestSplit:
 
     def test_none_when_the_eval_has_no_test_split(self):
         with patch_resolve_split_by_ref({}) as mock_resolve:
-            assert (
-                _cached_test_split(Mock(spec=Task), self._eval("e", None), {}) is None
-            )
+            assert _cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
 
         mock_resolve.assert_not_called()
 
@@ -10245,3 +10250,353 @@ def test_eval_configs_score_summary_reads_no_large_fields(
     assert cache_off["dataset_size"] == 2
     assert fetch() == cache_off
     large_field_restores.assert_not_called()
+
+
+def test_score_summaries_scope_scores_and_coverage_to_one_split(
+    client,
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    mock_v2_eval,
+    data_source,
+):
+    def load_task(*args):
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        return mock_task
+
+    mock_task_from_id.side_effect = load_task
+    _two_run_configs_with_scores(mock_task, mock_eval, mock_eval_config, data_source)
+    items = sorted(mock_task.runs(), key=lambda item: item.input)
+    for split, item in zip(("train", "val", "test"), items, strict=True):
+        item.tags = [split]
+        item.save_to_file()
+        mock_eval.splits[split] = TaskRunSplit(filter_id=f"tag::{split}")
+    mock_eval.save_to_file()
+    EvalRun(
+        task_run_config_id="rc_a",
+        scores={"score1": 4.0, "overall_rating": 4.0},
+        input=items[2].input,
+        output="out",
+        dataset_id=items[2].id,
+        parent=mock_eval_config,
+    ).save_to_file()
+    TaskRun(
+        input="waiting for a score",
+        output=TaskOutput(output="out"),
+        input_source=data_source,
+        tags=["val"],
+        parent=mock_task,
+    ).save_to_file()
+
+    base = "/api/projects/project1/tasks/task1"
+    paths = (
+        f"{base}/evals/eval1/eval_config/eval_config1/score_summary",
+        f"{base}/eval_results_summary",
+        f"{base}/run_configs/rc_a/eval_scores",
+        f"{base}/run_configs/eval_scores",
+    )
+    for split, mean, size in (("train", 2, 1), ("val", 3, 2), ("test", 4, 1)):
+        responses = [client.get(path, params={"split": split}) for path in paths]
+        assert all(response.status_code == 200 for response in responses)
+        judge, table, single, batch = (response.json() for response in responses)
+        assert judge["results"]["rc_a"]["score1"]["mean_score"] == mean
+        assert judge["dataset_size"] == size
+        assert table["evals_by_id"]["eval1"]["dataset_size"] == size
+        assert (
+            table["scores_by_run_config_by_eval"]["rc_a"]["eval1"]["mean_scores"][
+                "score1"
+            ]
+            == mean
+        )
+        assert batch["rc_a"] == single
+        by_eval = {row["eval_id"]: row for row in single["eval_results"]}
+        assert by_eval["eval1"]["dataset_size"] == size
+        assert (
+            by_eval["eval1"]["eval_config_result"]["results"]["score1"]["mean_score"]
+            == mean
+        )
+        # The sibling eval has only a test split.
+        assert ("eval_v2" in table["evals_by_id"]) == (split == "test")
+        assert ("eval_v2" in by_eval) == (split == "test")
+        if split == "test":
+            for path, response in zip(paths, responses, strict=True):
+                assert client.get(path).json() == response.json()
+    for path in paths:
+        assert client.get(path, params={"split": "unknown"}).status_code == 422
+
+
+def test_judge_score_summary_distinguishes_missing_and_empty_split(
+    client, mock_task_from_id, mock_eval, mock_eval_config
+):
+    path = "/api/projects/project1/tasks/task1/evals/eval1/eval_config/eval_config1/score_summary"
+    missing = client.get(path, params={"split": "val"})
+    assert missing.status_code == 422
+    assert missing.json()["message"] == "Eval 'eval1' has no 'val' split."
+    mock_eval.splits["val"] = TaskRunSplit(filter_id="tag::no_items")
+    mock_eval.save_to_file()
+    empty = client.get(path, params={"split": "val"})
+    assert empty.status_code == 400
+    assert "val split is empty" in empty.json()["message"]
+
+
+class TestStoredEvalMeasurements:
+    detect_url = (
+        "/api/projects/project1/tasks/task1/run_configs/run_config1/eval_detectability"
+    )
+    compare_url = "/api/projects/project1/tasks/task1/evals/eval1/eval_config/eval_config1/run_config/candidate/paired_comparison"
+
+    @pytest.fixture
+    def measured_eval(
+        self, mock_task_from_id, mock_task, mock_eval, mock_eval_config, mock_run_config
+    ):
+        TaskRunConfig(
+            parent=mock_task,
+            id="candidate",
+            name="Candidate",
+            run_config_properties=mock_run_config.run_config_properties,
+        ).save_to_file()
+        mock_eval.current_config_id = mock_eval_config.id
+        mock_eval.eval_set_filter_id = None
+        mock_eval.splits = {
+            "train": EvalInputSplit(filter_id="tag::train"),
+            "val": EvalInputSplit(filter_id="tag::val"),
+            "test": EvalInputSplit(filter_id="tag::test"),
+        }
+        mock_eval.output_scores = [
+            EvalOutputScore(name="Accuracy", type=TaskOutputRatingType.pass_fail),
+            EvalOutputScore(name="Quality", type=TaskOutputRatingType.five_star),
+            EvalOutputScore(
+                name="Context",
+                type=TaskOutputRatingType.five_star,
+                direction=ScoreDirection.informational,
+            ),
+        ]
+        mock_eval.save_to_file()
+        return mock_eval
+
+    def test_results_are_split_scoped_repeatable_and_read_only(
+        self, client, measured_eval, mock_task, mock_eval_config, tmp_path
+    ):
+        train = _tagged_eval_input(mock_task, "train")
+        missing = _tagged_eval_input(mock_task, "train")
+        val = _tagged_eval_input(mock_task, "val")
+        test = _tagged_eval_input(mock_task, "test")
+        for item, config, accuracy, quality in [
+            (train, "run_config1", 0, 2),
+            (train, "run_config1", 1, 4),
+            (train, "candidate", 1, 4),
+            (val, "run_config1", 0, 1),
+            (test, "run_config1", 0, 1),
+        ]:
+            EvalRun(
+                parent=mock_eval_config,
+                task_run_config_id=config,
+                eval_input_id=item.id,
+                input="input",
+                output="output",
+                scores={"accuracy": accuracy, "quality": quality, "context": 3},
+            ).save_to_file()
+
+        def project_files():
+            return {
+                path.relative_to(tmp_path): path.stat().st_mtime_ns
+                for path in tmp_path.rglob("*")
+                if path.is_file()
+            }
+
+        before = project_files()
+        response = client.get(self.detect_url)
+        assert response.status_code == 200, response.text
+        rows = response.json()["rows"]
+        assert [row["score_key"] for row in rows] == ["accuracy", "quality"]
+        assert [(row["n"], row["room"], row["unscored"]) for row in rows] == [
+            (1, 0, 1),
+            (1, 1, 1),
+        ]
+        assert rows[0]["val"] == {
+            "n": 1,
+            "room_estimate": 0,
+            "best_case_change": None,
+            "interval_best_case": 1,
+        }
+        assert (
+            client.get(
+                self.detect_url, params=[("eval_ids", "eval1"), ("eval_ids", "eval1")]
+            ).json()
+            == response.json()
+        )
+
+        params = {"baseline_run_config_id": "run_config1", "split": "train"}
+        comparison = client.get(self.compare_url, params=params)
+        assert comparison.status_code == 200, comparison.text
+        result = comparison.json()
+        assert result["n_baseline_items"] == result["n_candidate_items"] == 1
+        binary, rating = result["rows"]
+        assert (
+            binary["score_key"],
+            binary["n_items"],
+            binary["n_differing"],
+            binary["n_room"],
+        ) == ("accuracy", 1, 0, 0)
+        assert (
+            rating["baseline_score"],
+            rating["candidate_score"],
+            rating["delta"],
+            rating["significant"],
+        ) == (3, 4, 1, True)
+        for item in (train, missing, val, test):
+            assert item.id not in comparison.text
+        assert client.get(self.compare_url, params=params).json() == result
+        outside = client.get(
+            self.compare_url, params={**params, "split": "test"}
+        ).json()
+        assert outside["n_baseline_items"] == 1 and outside["n_candidate_items"] == 0
+        assert all(
+            row["n_items"] == 0 and row["n_room"] is None for row in outside["rows"]
+        )
+        assert project_files() == before
+
+    def test_validation_summaries_count_only_eligible_items(
+        self, app, client, measured_eval, mock_task, mock_eval_config
+    ):
+        from kiln_server.access.eval_access import EvalAccess, eval_access
+        from kiln_server.access.roles import ROLES
+
+        app.dependency_overrides[eval_access] = lambda: EvalAccess(ROLES["tuner_val"])
+        Eval(
+            parent=mock_task,
+            name="Other eval",
+            splits={"test": EvalInputSplit(filter_id="tag::external_test")},
+            output_scores=measured_eval.output_scores,
+        ).save_to_file()
+        for tags, score in [(["val"], 1), (["val", "external_test"], 0)]:
+            item = _tagged_eval_input(mock_task, *tags)
+            for config in ("candidate", "run_config1"):
+                EvalRun(
+                    parent=mock_eval_config,
+                    task_run_config_id=config,
+                    eval_input_id=item.id,
+                    input="input",
+                    output="output",
+                    scores={"accuracy": score, "quality": 3, "context": 3},
+                ).save_to_file()
+        base = "/api/projects/project1/tasks/task1"
+        params = {"split": "val"}
+        paired = client.get(
+            self.compare_url, params={**params, "baseline_run_config_id": "run_config1"}
+        ).json()
+        assert paired["n_candidate_items"] == paired["n_baseline_items"] == 1
+        summary = client.get(
+            f"{base}/evals/eval1/eval_config/eval_config1/score_summary", params=params
+        ).json()
+        assert summary["results"]["candidate"]["accuracy"]["mean_score"] == 1
+        task_summary = client.get(f"{base}/eval_results_summary", params=params).json()
+        assert task_summary["evals_by_id"]["eval1"]["dataset_size"] == 1
+        one = client.get(
+            f"{base}/run_configs/candidate/eval_scores", params=params
+        ).json()
+        all_configs = client.get(
+            f"{base}/run_configs/eval_scores", params=params
+        ).json()
+        assert all_configs["candidate"] == one
+        assert one["eval_results"][0]["dataset_size"] == 1
+
+    def test_eval_selection_and_absent_splits(self, client, measured_eval):
+        measured_eval.splits.pop("val")
+        measured_eval.save_to_file()
+        rows = client.get(self.detect_url).json()["rows"]
+        assert len(rows) == 2
+        assert rows[0]["n"] == 0
+        assert all(value is None for value in rows[0]["val"].values())
+        missing = client.get(
+            self.compare_url,
+            params={"baseline_run_config_id": "run_config1", "split": "val"},
+        )
+        assert missing.status_code == 422
+        assert missing.json()["message"] == "Eval 'eval1' has no 'val' split."
+        measured_eval.status = EvalStatus.archived
+        measured_eval.save_to_file()
+        assert client.get(self.detect_url).json()["rows"] == []
+        assert (
+            len(
+                client.get(self.detect_url, params={"eval_ids": "eval1"}).json()["rows"]
+            )
+            == 2
+        )
+        measured_eval.splits.pop("train")
+        measured_eval.save_to_file()
+        assert (
+            client.get(self.detect_url, params={"eval_ids": "eval1"}).json()["rows"]
+            == []
+        )
+
+    def test_single_judge_still_needs_an_explicit_default(self, client, measured_eval):
+        measured_eval.current_config_id = None
+        measured_eval.save_to_file()
+        assert client.get(self.detect_url).json() == {"rows": []}
+
+    def test_resource_and_query_errors(self, client, measured_eval):
+        assert (
+            client.get(self.detect_url, params={"eval_ids": "unknown"}).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                self.compare_url,
+                params={"baseline_run_config_id": "unknown", "split": "train"},
+            ).status_code
+            == 404
+        )
+        missing = client.get(
+            self.compare_url, params={"baseline_run_config_id": "run_config1"}
+        )
+        assert missing.status_code == 422
+        assert missing.json()["message"] and missing.json()["error_messages"]
+        assert missing.json()["source_errors"][0]["loc"] == ["query", "split"]
+        assert client.get(self.compare_url, params={"split": "val"}).status_code == 422
+
+
+def test_probe_creation_marks_only_server_created_config(mock_task_from_id, mock_task):
+    from fastapi import Depends
+    from kiln_server.access.drive_attribution import (
+        PROBE_SESSION_HEADER,
+        is_session_probe,
+        probe_session_fingerprint,
+    )
+    from kiln_server.access.guard import ROLE_HEADER, role_guard
+
+    app = FastAPI(dependencies=[Depends(role_guard)])
+    connect_evals_api(app, app_origin=APP_ORIGIN)
+    mock_task_from_id.return_value = mock_task
+    token = "2c" * 16
+    fingerprints = frozenset([probe_session_fingerprint(token)])
+    with TestClient(app) as client:
+        body = {
+            "name": "Probe fork",
+            "run_config_properties": {
+                "model_name": "gpt-4o",
+                "model_provider_name": "openai",
+                "prompt_id": "simple_prompt_builder",
+                "structured_output_mode": "json_schema",
+            },
+        }
+        path = "/api/projects/project1/tasks/task1/run_configs"
+        headers = {ROLE_HEADER: "tuner_build", PROBE_SESSION_HEADER: token}
+        with (
+            patch(
+                "app.desktop.studio_server.eval_api.stamp_probe_owner",
+                side_effect=OSError("disk full"),
+            ),
+            pytest.raises(OSError, match="disk full"),
+        ):
+            client.post(path, headers=headers, json=body)
+        assert mock_task.run_configs() == []
+        response = client.post(path, headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    rc_id = response.json()["id"]
+    folder = TaskRunConfig.from_id_and_parent_path(rc_id, mock_task.path).path.parent
+    assert is_session_probe(folder, "project1", "task1", rc_id, fingerprints)
+    assert not is_session_probe(folder, "project1", "task1", "different", fingerprints)
+    assert not is_session_probe(folder, "project1", "task1", rc_id, frozenset())

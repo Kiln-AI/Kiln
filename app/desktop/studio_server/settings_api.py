@@ -4,10 +4,12 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.filesystem import open_folder
 from kiln_server.project_api import project_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
+    CHAT,
     DENY_AGENT,
+    NO_MCP,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 
 from app.desktop.log_config import get_log_file_path
@@ -30,7 +32,7 @@ def connect_settings(app: FastAPI):
         "/api/settings",
         summary="Update Settings",
         tags=["Settings & Utilities"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     def update_settings(
         new_settings: dict[str, int | float | str | bool | list | None],
@@ -42,7 +44,7 @@ def connect_settings(app: FastAPI):
         "/api/settings",
         summary="Get Settings",
         tags=["Settings & Utilities"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     def read_settings() -> dict[str, Any]:
         """Get the user's Kiln settings. Secrets such as API keys are hidden."""
@@ -53,7 +55,7 @@ def connect_settings(app: FastAPI):
         "/api/settings/{item_id}",
         summary="Get Setting Item",
         tags=["Settings & Utilities"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     def read_setting_item(
         item_id: Annotated[str, Path(description="The setting item key to retrieve.")],
@@ -66,10 +68,11 @@ def connect_settings(app: FastAPI):
         "/api/open_logs",
         summary="Open Logs Folder",
         tags=["Settings & Utilities"],
-        openapi_extra=with_mcp_deny(
+        openapi_extra=roles(
             agent_policy_require_approval(
                 "This will open an external application to view logs. Allow?"
-            )
+            ),
+            NO_MCP,
         ),
     )
     def open_logs():
@@ -84,7 +87,7 @@ def connect_settings(app: FastAPI):
         "/api/open_project_folder/{project_id}",
         summary="Open Project Folder",
         tags=["Settings & Utilities"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     def open_project_folder(
         project_id: Annotated[
@@ -107,7 +110,7 @@ def connect_settings(app: FastAPI):
         "/api/check_entitlements",
         summary="Check Entitlements",
         tags=["Settings & Utilities"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def check_entitlements(
         feature_codes: Annotated[

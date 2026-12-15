@@ -1,0 +1,20 @@
+[project]
+name = "harness-tuner"
+version = "1.3.1"
+description = "Run the harness tuner bundled with a Kiln release"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+harness-tuner = "harness_tuner_launcher:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/harness_tuner_launcher"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

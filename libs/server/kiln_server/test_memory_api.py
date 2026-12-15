@@ -541,3 +541,49 @@ def test_handlers_run_the_store_off_the_event_loop(
 
     assert resp.status_code == 200, resp.text
     assert on_loop == [False]
+
+
+@pytest.mark.parametrize("role", ["tuner_plan", "tuner_build"])
+def test_memory_role_filters_reads_and_protects_writes(project, role):
+    from kiln_server.server import make_app
+
+    client = TestClient(make_app(), headers={"X-Kiln-Role": role})
+    url = f"/api/projects/{project.id}/memories"
+    tags = ["val", "baseline", "owner_question"]
+    records = [
+        add(project, f"record-{tag}", "project", i, tags=[tag])
+        for i, tag in enumerate(tags)
+    ]
+    editable = add(project, "ordinary", "project", 3)
+    with _patch(project):
+        page = client.get(url, params={"limit": 2}).json()
+        assert (page["matched"], len(page["listings"]), page["remaining"]) == (3, 2, 1)
+        assert "val" not in page["remaining_tag_counts"]
+        summary = client.get(url + "/summary").json()
+        assert summary["total"] == 3
+        assert summary["scopes"][0]["tags"] == {"owner_question": 1, "baseline": 1}
+        ids = client.get(
+            url + "/by_ids", params={"ids": [r.id for r in records]}
+        ).json()
+        assert {r["id"] for r in ids} == {r.id for r in records[1:]}
+        hidden = client.get(url, params={"tags": ["val"]})
+        assert hidden.status_code == 403 and "memory.md" in hidden.text
+        for tag, record in zip(tags, records, strict=True):
+            refused = client.post(
+                url, json={"overview": "attempt", "scope": "project", "tags": [tag]}
+            )
+            assert refused.status_code == 403 and "memory.md" in refused.text
+            assert (
+                client.patch(f"{url}/{editable.id}", json={"tags": [tag]}).status_code
+                == 403
+            )
+            before = record.path.read_bytes()
+            changed = client.patch(
+                f"{url}/{record.id}", json={"tags": [], "overview": "changed"}
+            )
+            assert changed.status_code == (404 if tag == "val" else 403)
+            assert record.path.read_bytes() == before
+        assert (
+            client.patch(f"{url}/{editable.id}", json={"tags": ["probe"]}).status_code
+            == 200
+        )
