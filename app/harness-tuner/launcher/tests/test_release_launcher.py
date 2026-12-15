@@ -16,10 +16,10 @@ import pytest
 
 
 def test_versions_match_desktop():
-    app = Path(__file__).resolve().parents[2]
+    app = Path(__file__).resolve().parents[3]
     manifests = {
         package: tomllib.loads((app / package / "pyproject.toml").read_text())
-        for package in ("desktop", "harness-tuner", "harness-tuner-launcher")
+        for package in ("desktop", "harness-tuner", "harness-tuner/launcher")
     }
     tuner = manifests["harness-tuner"]
     assert "version" in tuner["project"]["dynamic"]
@@ -27,7 +27,7 @@ def test_versions_match_desktop():
     assert (
         runpy.run_path(str(source))["__version__"]
         == (manifests["desktop"]["project"]["version"])
-        == manifests["harness-tuner-launcher"]["project"]["version"]
+        == manifests["harness-tuner/launcher"]["project"]["version"]
     )
 
 

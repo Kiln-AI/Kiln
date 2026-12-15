@@ -376,13 +376,13 @@ The launcher does not start the Kiln app. HT's own start-up check asks for a run
 
 | Property | Value |
 |---|---|
-| Folder | `app/harness-tuner-launcher/`, with the package `harness_tuner_launcher` |
+| Folder | `app/harness-tuner/launcher/`, with the package `harness_tuner_launcher` |
 | Distribution | `harness-tuner`. It can be a workspace member: HT's distribution has another name |
 | Console script | `harness-tuner` only. HT's workspace distribution has a script of the same name, so the launcher is **not** a dependency of the root project. A developer's `uv run harness-tuner` stays HT itself |
 | Dependencies | None. Standard library only (`urllib`, `hashlib`, `zipfile`, `subprocess`), so `uvx harness-tuner` stays quick |
 | Version | Kiln's version, as every package in the repository. It is higher than 0.6.0, so an upgrade of the old package gets the launcher |
 | Licence fields | None, and no mention of MIT (1.2). The launcher's folder is under `app/` too |
-| README | `app/harness-tuner-launcher/README.md`. It is HT's README of today, with the edits below |
+| README | `app/harness-tuner/launcher/README.md`. It is HT's README of today, with the edits below |
 | Publishing | Not known. The repository has no workflow and no document that publishes to PyPI, for any package. HT is released by hand today: `uv build`, `uv publish`, a tag (HT's `.github/RELEASING.md`). Phase 7 writes the launcher's steps in its folder |
 
 The README must not depend on a link, a badge or an image that the old repository hosts. That repository becomes private as the last step (6.7), and PyPI would then show dead links and broken images. Edits to the README text:

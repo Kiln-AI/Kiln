@@ -42,6 +42,8 @@ docs/               the reference documentation
 specs/              backlog.md: the known gaps and
                     the pending ideas of the knowledge system
 examples/           the moderation example and a model policy
+launcher/           the PyPI `harness-tuner` launcher: its own package, which
+                    finds or installs a desktop release and runs its tuner
 tests/              the offline suite — no live server, no model spend
   tui/              the terminal app's tests
   packaging/        the CI smoke test of the installed wheel
