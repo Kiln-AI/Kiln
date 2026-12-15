@@ -39,9 +39,9 @@ jobs:
           # process, which silently dropped most of our coverage when -n auto
           # was enabled in pyproject.toml).
           uv run pytest --cov --cov-report=
-          # The root conftest ignores app/harness-tuner, which has its own pytest
-          # root and conftest. Run its suite too, or its source counts as
-          # uncovered. The slow terminal tests run in build_and_test.
+          # The root conftest ignores app/harness-tuner (except launcher/), which
+          # has its own pytest root and conftest. Run its suite too, or its source
+          # counts as uncovered. The slow terminal tests run in build_and_test.
           uv run pytest -m "not slow" --cov --cov-append --cov-report= app/harness-tuner/tests
           uv run coverage xml
           uv run coverage html
