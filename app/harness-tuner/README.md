@@ -1,13 +1,12 @@
 <p align="center">
     <a href="https://kiln.app">
         <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/d813a09e-3dc7-4423-aa6b-bcb8c19a2c5e">
-            <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/13cd1e73-8b58-4c95-870f-e8fc7235fe09">
-            <img width="360" alt="Kiln Harness Tuner Logo" src="https://github.com/user-attachments/assets/13cd1e73-8b58-4c95-870f-e8fc7235fe09">
+            <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/1f6c976f-10e5-4fca-9319-b226f5f0f6ad">
+            <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/52d78c6e-a699-4559-aaee-f9878bd3adfc">
+            <img width="360" alt="Kiln Harness Tuner Logo" src="https://github.com/user-attachments/assets/52d78c6e-a699-4559-aaee-f9878bd3adfc">
         </picture>
     </a>
 </p>
-
 
 <h3 align="center">
   Tune your agent's harness: tools, prompts, skills, model and hyperparams
@@ -19,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/UJfpzHJc0PQ"><img width="420" alt="Kiln Harness Tuner: watch the demo" src="https://github.com/user-attachments/assets/1edd32c9-dd09-421e-bb23-b3dec18d3d92" /></a>
+  <a href="https://youtu.be/UJfpzHJc0PQ"><img width="420" alt="Kiln Harness Tuner: watch the demo" src="https://github.com/user-attachments/assets/d8c582c0-0ade-4cce-825d-57777e2cb848" /></a>
 </p>
 
 **A real production agent, after tuning:** 2.5x fewer failures, 6x cheaper, 2x lower latency. Measured on held-out data, on a smaller model. It's a multi-turn agent with over 200 tools.
@@ -50,7 +49,7 @@ It tries different methods, not just different words: one big prompt or skills, 
 - **Runs on the coding agent you already use:** Claude Code, Codex or OpenCode, on your existing subscription.
 - **Works with [Kiln](https://github.com/Kiln-AI/Kiln).** Our free app tracks every experiment and shows the trade-offs side by side.
 
-<img width="861"  alt="Screenshot of Experiment Graph" src="https://github.com/user-attachments/assets/e93e24f6-d964-4ae8-acaf-015b7de37ac6" />
+<img width="861"  alt="Screenshot of Experiment Graph" src="https://github.com/user-attachments/assets/a415679c-0059-4afc-80fe-ffd2b7e80e98" />
 
 ## Optimize the demo project
 
