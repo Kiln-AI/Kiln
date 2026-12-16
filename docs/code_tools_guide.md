@@ -121,7 +121,7 @@ def run(tag: str) -> str:
 - `documents.read_many(document_ids)` returns the text of each document in one request, as a dict keyed by id. It is all or nothing: if any document is missing or has no text, it raises and names each one.
 - All three raise `documents.DocumentError` with a message for the model when a document does not exist or has no text. `list` raises `TypeError` for a tag that is not a string, and `read_many` for a single string instead of a list.
 - Prefer `read_many` to read many documents: it is one request, where each `read` is a separate round trip to the app.
-- Runs that must not see held-out eval data refuse every `kiln.documents` call with `DocumentError`. Kiln Harness Tuner runs code tools this way. Search the documents with a RAG tool there: RAG search checks each result against the held-out data.
+- Runs that must not see held-out eval data refuse every `kiln.documents` call with `DocumentError`. Kiln Harness Tuner runs this way, and so do the eval jobs and agent runs it starts. So Kiln Harness Tuner can't measure an agent whose code tool depends on `kiln.documents`: every call of that tool fails there, and its scores differ from the app's. Search the documents with a RAG tool in such runs: RAG search checks each result against the held-out data.
 
 ## Exceptions
 
