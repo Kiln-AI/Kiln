@@ -105,7 +105,7 @@ def run() -> str:
 
 ## Reading project documents
 
-`kiln.documents` reads the project's document library, the same documents that RAG and the Documents page use. It needs no allowlist entry, and code evals have it too.
+`kiln.documents` reads the project's document library, the same documents that RAG and the Documents page use. It needs no allowlist entry, and code evals have it too. `kiln.async_documents` has the same functions as awaitables, for an `async def run`.
 
 ```python
 from kiln import documents
@@ -117,10 +117,11 @@ def run(tag: str) -> str:
 ```
 
 - `documents.list(tags=None)` returns one dict per document: `id`, `name`, `description`, `tags`, `kind`, `mime_type` and `created_at`. With `tags` (one tag or a list), it keeps the documents that have at least one of them.
-- `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded. For another file, such as a PDF or an image, it returns the text of the newest extraction, so extract the file first.
+- `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded. For another file, such as a PDF or an image, it returns the text of the newest extraction by an extractor config that is not archived (the newest of all if every config is archived), so extract the file first.
 - `documents.read_many(document_ids)` returns the text of each document in one request, as a dict keyed by id. It is all or nothing: if any document is missing or has no text, it raises and names each one.
-- All three raise `documents.DocumentError` with a message for the model when a document does not exist or has no text.
-- Use `read_many` to read more than a few documents. Each `read` is a separate request that looks up its document among all the project's documents, so reading hundreds one by one takes seconds, where `read_many` takes a fraction of a second.
+- All three raise `documents.DocumentError` with a message for the model when a document does not exist or has no text. `list` raises `TypeError` for a tag that is not a string, and `read_many` for a single string instead of a list.
+- Prefer `read_many` to read many documents: it is one request, where each `read` is a separate round trip to the app.
+- Runs that must not see held-out eval data refuse every `kiln.documents` call with `DocumentError`. Kiln Harness Tuner runs code tools this way. Search the documents with a RAG tool there: RAG search checks each result against the held-out data.
 
 ## Exceptions
 
@@ -299,7 +300,7 @@ The fixture stubs the tools your code calls and records the calls it makes. It i
 | `kiln_tools.set_error(name, exc)` | Make a tool name raise a given `ToolNotAllowed` / `ToolTimeout` / `ToolCallError`. |
 | `kiln_tools.calls` | Ordered record of the calls made, each with `.name` and `.arguments`. |
 | `list_tools()` | `tools.list_tools()` returns the declarations you registered. |
-| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` and `documents.read_many(ids)` return. An unknown id raises `DocumentError`. |
+| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` and `documents.read_many(ids)` return, in `kiln.async_documents` too. Documents list in the order you add them. An unknown id raises `DocumentError`. |
 
 Fidelity notes -- the shim behaves like the real runtime:
 
