@@ -283,3 +283,35 @@ class TestEndToEnd:
         kiln_tools.set("get_user", '{"id": 1234, "name": "Alice"}')
         with pytest.raises(ToolNotAllowed):
             sample_tool_module.run(job_ids=["a"])
+
+
+class TestDocuments:
+    def test_documents_module_installed(self) -> None:
+        from kiln import documents
+
+        assert documents is sys.modules["kiln.documents"]
+        assert documents.DocumentError is tools_surface.DocumentError
+
+    def test_set_document_is_listed_and_read(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags=["a"])
+        kiln_tools.set_document("d2", "second", name="Second", tags=["b"])
+
+        assert [d["id"] for d in documents.list()] == ["d1", "d2"]
+        assert [d["name"] for d in documents.list(tags="b")] == ["Second"]
+        assert documents.read("d2") == "second"
+
+    def test_missing_document_raises(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        with pytest.raises(documents.DocumentError, match="set_document"):
+            documents.read("missing")
+
+    def test_reset_clears_documents(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.reset()
+
+        assert documents.list() == []

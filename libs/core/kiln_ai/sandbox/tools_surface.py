@@ -1,9 +1,10 @@
-"""Shared definition of the synthetic ``kiln.tools`` module surface.
+"""Shared definition of the synthetic ``kiln.tools`` and ``kiln.documents`` module surface.
 
 Stdlib only — no Pydantic / Kiln-model / DB / UI imports.
 
 This is the single source of truth for the ``kiln`` / ``kiln.tools`` /
-``kiln.async_tools`` surface that user code (``from kiln import tools``) sees.
+``kiln.async_tools`` / ``kiln.documents`` surface that user code
+(``from kiln import tools, documents``) sees.
 Both the sandbox runtime (``sandbox/tools_api.py``) and the test shim
 (``tool_testing/``) build the exact same module objects from here, so runtime
 and tests can never drift — a test that catches ``kiln.tools.ToolCallError``
@@ -56,6 +57,14 @@ class ToolCallError(Exception):
         super().__init__(message)
 
 
+class DocumentError(Exception):
+    """A project document could not be listed or read."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
+
+
 # ---------------------------------------------------------------------------
 # Bridge protocol
 # ---------------------------------------------------------------------------
@@ -67,11 +76,17 @@ class ToolBridge(Protocol):
     ``call`` receives the tool name plus the positional/keyword arguments the
     user passed to the proxy and returns the tool's raw output string (or raises
     one of the typed exceptions). ``list_tools`` returns the tool declarations.
+    ``list_documents`` and ``read_document`` back ``kiln.documents`` and raise
+    :class:`DocumentError` on failure.
     """
 
     def call(self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> str: ...
 
     def list_tools(self) -> list[dict[str, Any]]: ...
+
+    def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]: ...
+
+    def read_document(self, document_id: str) -> str: ...
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +116,32 @@ class _AsyncToolsModule(types.ModuleType):
             return await asyncio.to_thread(bridge.call, name, args, kw)
 
         return _async_proxy
+
+
+def _build_documents_module(bridge: ToolBridge) -> types.ModuleType:
+    """``kiln.documents``: the project's document library, read-only."""
+    documents_mod = types.ModuleType("kiln.documents")
+
+    def list_documents(tags: str | list[str] | None = None) -> list[dict[str, Any]]:
+        """List the project's documents, oldest first.
+
+        Each entry has ``id``, ``name``, ``description``, ``tags``, ``kind``,
+        ``mime_type`` and ``created_at``. With *tags* (one tag or a list), keep the
+        documents that have at least one of them.
+        """
+        if isinstance(tags, str):
+            tags = [tags]
+        return bridge.list_documents(list(tags) if tags else None)
+
+    def read(document_id: str) -> str:
+        """Return a document's text: a text file as uploaded, any other file from
+        its newest extraction."""
+        return bridge.read_document(str(document_id))
+
+    documents_mod.list = list_documents  # type: ignore[attr-defined]
+    documents_mod.read = read  # type: ignore[attr-defined]
+    documents_mod.DocumentError = DocumentError  # type: ignore[attr-defined]
+    return documents_mod
 
 
 def build_tools_modules(
@@ -137,6 +178,7 @@ def build_tools_modules(
 
     kiln_mod.tools = tools_mod  # type: ignore[attr-defined]
     kiln_mod.async_tools = async_tools_mod  # type: ignore[attr-defined]
+    kiln_mod.documents = _build_documents_module(bridge)  # type: ignore[attr-defined]
 
     return kiln_mod, tools_mod, async_tools_mod
 
@@ -154,5 +196,6 @@ def install_tools_modules_for_bridge(
     sys.modules["kiln"] = kiln_mod
     sys.modules["kiln.tools"] = tools_mod
     sys.modules["kiln.async_tools"] = async_tools_mod
+    sys.modules["kiln.documents"] = kiln_mod.documents  # type: ignore[attr-defined]
 
     return kiln_mod, tools_mod, async_tools_mod

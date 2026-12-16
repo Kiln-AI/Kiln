@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Union
 
 from kiln_ai.sandbox.tools_surface import (
+    DocumentError,
     ToolCallError,
     ToolNotAllowed,
 )
@@ -41,6 +42,7 @@ class FakeToolBridge:
     * :meth:`set_error` registers an exception a tool name should raise.
     * :attr:`calls` records every call in order for assertions.
     * :meth:`list_tools` returns the registered declarations.
+    * :meth:`set_document` adds a document that ``kiln.documents`` lists and reads.
 
     An unregistered name raises :class:`ToolNotAllowed`, matching the runtime's
     allowlist miss.
@@ -51,6 +53,7 @@ class FakeToolBridge:
         self._replies: dict[str, ToolReply] = {}
         self._errors: dict[str, BaseException] = {}
         self._declarations: dict[str, dict[str, Any]] = {}
+        self._documents: dict[str, tuple[dict[str, Any], str]] = {}
         self.calls: list[RecordedToolCall] = []
 
     # -- registration --
@@ -96,12 +99,43 @@ class FakeToolBridge:
             self._replies.pop(name, None)
             self._declarations[name] = self._build_declaration(name, declaration)
 
+    def set_document(
+        self,
+        document_id: str,
+        text: str,
+        *,
+        name: str | None = None,
+        tags: list[str] | None = None,
+        description: str = "",
+        mime_type: str = "text/plain",
+        kind: str = "document",
+    ) -> None:
+        """Add a document with *text* to the fake library, after the ones added before."""
+        if not isinstance(text, str):
+            raise TypeError(
+                f"kiln_tools.set_document('{document_id}', ...): text must be a str, "
+                f"got {type(text).__name__}"
+            )
+        with self._lock:
+            order = len(self._documents)
+            entry = {
+                "id": document_id,
+                "name": name or document_id,
+                "description": description,
+                "tags": list(tags or []),
+                "kind": kind,
+                "mime_type": mime_type,
+                "created_at": f"2000-01-01T00:00:00.{order:06d}",
+            }
+            self._documents[document_id] = (entry, text)
+
     def reset(self) -> None:
-        """Clear all registrations and the call log (per-test reset)."""
+        """Clear all registrations, documents and the call log (per-test reset)."""
         with self._lock:
             self._replies.clear()
             self._errors.clear()
             self._declarations.clear()
+            self._documents.clear()
             self.calls.clear()
 
     # -- ToolBridge protocol --
@@ -163,6 +197,25 @@ class FakeToolBridge:
         """Return the registered tool declarations (name + supplied fields)."""
         with self._lock:
             return [dict(decl) for decl in self._declarations.values()]
+
+    def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]:
+        """Return the added documents, filtered by *tags* as the runtime does."""
+        with self._lock:
+            entries = [dict(entry) for entry, _ in self._documents.values()]
+        if tags:
+            entries = [e for e in entries if any(t in e["tags"] for t in tags)]
+        return entries
+
+    def read_document(self, document_id: str) -> str:
+        """Return an added document's text, or raise :class:`DocumentError`."""
+        with self._lock:
+            found = self._documents.get(document_id)
+        if found is None:
+            raise DocumentError(
+                f"No document with id '{document_id}'. Add it with "
+                f"kiln_tools.set_document('{document_id}', text)."
+            )
+        return found[1]
 
     # -- internals --
 

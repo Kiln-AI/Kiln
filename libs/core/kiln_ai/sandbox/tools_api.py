@@ -27,6 +27,7 @@ from multiprocessing import Queue
 from typing import Any
 
 from kiln_ai.sandbox.tools_surface import (
+    DocumentError,
     ToolCallError,
     ToolNotAllowed,
     ToolTimeout,
@@ -112,12 +113,33 @@ class ToolCallBridge:
             message=err.get("message", "unknown error"),
         )
 
+    def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]:
+        """Ask the parent for the project's documents (``kiln.documents.list``)."""
+        msg = self._round_trip({"type": "list_documents", "tags": tags})
+        if "ok_list" in msg:
+            return msg["ok_list"]  # type: ignore[return-value]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
+    def read_document(self, document_id: str) -> str:
+        """Ask the parent for one document's text (``kiln.documents.read``)."""
+        msg = self._round_trip({"type": "read_document", "document_id": document_id})
+        if "ok" in msg:
+            return msg["ok"]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
     def start_dispatcher(self) -> None:
         """Start the daemon thread that reads parent replies."""
         t = threading.Thread(target=self._dispatch_loop, daemon=True)
         t.start()
 
     # -- internals --
+
+    def _round_trip(self, request: dict[str, Any]) -> dict[str, Any]:
+        call_id, pending = self._allocate()
+        self._requests.put({**request, "call_id": call_id})
+        pending.event.wait()
+        assert pending.result is not None
+        return pending.result
 
     def _allocate(self) -> tuple[int, "_PendingCall"]:
         with self._lock:

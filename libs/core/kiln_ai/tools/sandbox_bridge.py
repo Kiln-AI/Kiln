@@ -35,6 +35,11 @@ from kiln_ai.datamodel.tool_id import (
 )
 from kiln_ai.sandbox.spawn import start_process_with_light_main
 from kiln_ai.tools.base_tool import ToolCallContext
+from kiln_ai.tools.code_tool_documents import (
+    DocumentAccessError,
+    list_project_documents,
+    read_project_document,
+)
 from kiln_ai.utils.usage import MessageUsage
 
 logger = logging.getLogger(__name__)
@@ -155,6 +160,9 @@ class BridgeResult:
         return describe_crash(subject, self.exit_code)
 
 
+_DOCUMENT_REQUESTS = ("list_documents", "read_document")
+
+
 class NestedToolServer:
     """Handles nested tool-call IPC for one bridged run.
 
@@ -194,6 +202,10 @@ class NestedToolServer:
         responses: multiprocessing.Queue[dict[str, Any]],
     ) -> None:
         call_id = msg["call_id"]
+
+        if msg["type"] in _DOCUMENT_REQUESTS:
+            responses.put(await self._serve_document_request(msg))
+            return
 
         if msg["type"] == "list_tools":
             try:
@@ -411,6 +423,34 @@ class NestedToolServer:
             )
             self._record(tool_name, arguments, str(exc), True, start)
 
+    async def _serve_document_request(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """Answer a ``kiln.documents`` request from the run's project."""
+        reply: dict[str, Any] = {"type": "tool_result", "call_id": msg["call_id"]}
+        if self._project is None:
+            reply["error"] = {
+                "kind": "call_error",
+                "message": "kiln.documents needs a project, and this code runs outside one.",
+            }
+            return reply
+        try:
+            if msg["type"] == "list_documents":
+                reply["ok_list"] = await asyncio.to_thread(
+                    list_project_documents, self._project, msg.get("tags")
+                )
+            else:
+                reply["ok"] = await asyncio.to_thread(
+                    read_project_document, self._project, str(msg.get("document_id"))
+                )
+        except DocumentAccessError as exc:
+            reply["error"] = {"kind": "call_error", "message": str(exc)}
+        except Exception as exc:
+            logger.exception("kiln.documents request failed")
+            reply["error"] = {
+                "kind": "call_error",
+                "message": f"Unexpected error: {exc}",
+            }
+        return reply
+
     def _record(
         self,
         tool_name: str,
@@ -595,7 +635,7 @@ async def _pump(
                     )
                 continue
 
-            if msg["type"] in ("tool_call", "list_tools"):
+            if msg["type"] in ("tool_call", "list_tools", *_DOCUMENT_REQUESTS):
                 t = asyncio.create_task(server.serve(msg, responses))
                 pending_tasks.add(t)
                 t.add_done_callback(pending_tasks.discard)

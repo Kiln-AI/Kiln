@@ -12,7 +12,9 @@ from unittest.mock import patch
 import pytest
 
 from kiln_ai.adapters.errors import record_usage_before_cancel, usage_before_cancel
+from kiln_ai.datamodel.basemodel import KilnAttachmentModel
 from kiln_ai.datamodel.code_tool import CodeTool
+from kiln_ai.datamodel.extraction import Document, FileInfo, Kind
 from kiln_ai.datamodel.project import Project
 from kiln_ai.sandbox.spawn import _spawn_lock
 from kiln_ai.tools.base_tool import (
@@ -1823,3 +1825,88 @@ async def test_a_code_tool_stopped_by_an_outer_one_records_what_its_tools_spent(
     assert spent is not None
     assert spent.input_tokens == 100
     assert spent.cost == pytest.approx(0.01)
+
+
+class TestKilnDocuments:
+    """``kiln.documents`` read through a real child process and IPC bridge."""
+
+    @staticmethod
+    def _add_text_document(project: Project, tmp_path, name: str, text: str, tags):
+        source = tmp_path / f"{name}.txt"
+        source.write_text(text, encoding="utf-8")
+        document = Document(
+            name=name,
+            description="",
+            parent=project,
+            original_file=FileInfo(
+                filename=f"{name}.txt",
+                size=len(text),
+                mime_type="text/plain",
+                attachment=KilnAttachmentModel.from_file(source),
+            ),
+            kind=Kind.DOCUMENT,
+            tags=tags,
+        )
+        document.save_to_file()
+        return document
+
+    @pytest.mark.asyncio
+    async def test_lists_and_reads_project_documents(self, tmp_path):
+        code = textwrap.dedent("""\
+            import json
+            from kiln import documents
+            def run(x):
+                listed = documents.list(tags=x)
+                return json.dumps([[d["name"], documents.read(d["id"])] for d in listed])
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "monday", "Olá", ["day_1"])
+        self._add_text_document(tool._project, tmp_path, "tuesday", "Hi", ["day_2"])
+
+        result = await tool.run(x="day_2")
+
+        assert not result.is_error, result.output
+        assert json.loads(result.output) == [["tuesday", "Hi"]]
+
+    @pytest.mark.asyncio
+    async def test_unknown_document_raises_document_error(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                try:
+                    documents.read(x)
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+
+        result = await tool.run(x="missing")
+
+        assert not result.is_error, result.output
+        assert result.output.startswith("caught: No document with id 'missing'")
+
+    @pytest.mark.asyncio
+    async def test_documents_need_a_project(self):
+        server = NestedToolServer(allowlist=[], project=None, task=None, context=None)
+        replies: list[dict] = []
+
+        class _Responses:
+            def put(self, msg: dict) -> None:
+                replies.append(msg)
+
+        await server.serve(
+            {"type": "list_documents", "call_id": 7, "tags": None},
+            _Responses(),  # type: ignore[arg-type]
+        )
+
+        assert replies == [
+            {
+                "type": "tool_result",
+                "call_id": 7,
+                "error": {
+                    "kind": "call_error",
+                    "message": "kiln.documents needs a project, and this code runs outside one.",
+                },
+            }
+        ]
