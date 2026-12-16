@@ -7619,14 +7619,13 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # DeepSeek V4.1 Flash 1214
     KilnModel(
         family=ModelFamily.deepseek,
         name=ModelName.deepseek_4_1_flash_1214,
         friendly_name="DeepSeek V4.1 Flash 1214",
         editorial_notes="December 14, 2026 snapshot of DeepSeek V4.1 Flash. 1M context, configurable reasoning, and native image input.",
         agent_notes=(
-            "Description: December 2026 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
+            "Description: The 1214 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017."
         ),
         tags=["current"],
