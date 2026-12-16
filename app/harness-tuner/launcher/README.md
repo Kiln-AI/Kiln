@@ -1,24 +1,26 @@
 <p align="center">
-    <a href="https://kiln.app">
+    <a href="https://kiln.tech">
         <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/1f6c976f-10e5-4fca-9319-b226f5f0f6ad">
-            <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/52d78c6e-a699-4559-aaee-f9878bd3adfc">
-            <img width="360" alt="Kiln Harness Tuner Logo" src="https://github.com/user-attachments/assets/52d78c6e-a699-4559-aaee-f9878bd3adfc">
+            <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/d813a09e-3dc7-4423-aa6b-bcb8c19a2c5e">
+            <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/13cd1e73-8b58-4c95-870f-e8fc7235fe09">
+            <img width="360" alt="Kiln Harness Tuner Logo" src="https://github.com/user-attachments/assets/13cd1e73-8b58-4c95-870f-e8fc7235fe09">
         </picture>
     </a>
 </p>
+
 
 <h3 align="center">
   Tune your agent's harness: tools, prompts, skills, model and hyperparams
 </h3>
 
 <p align="center">
-  <a href="https://github.com/Kiln-AI/Kiln/actions/workflows/build_and_test.yml"><img src="https://github.com/Kiln-AI/Kiln/actions/workflows/build_and_test.yml/badge.svg" alt="CI: Build and Test"></a>
+  <a href="https://github.com/Kiln-AI/harness-tuner/actions/workflows/ci.yml"><img src="https://github.com/Kiln-AI/harness-tuner/actions/workflows/ci.yml/badge.svg" alt="CI: Build and Test"></a>
   <a href="https://pypi.org/project/harness-tuner/"><img src="https://img.shields.io/pypi/v/harness-tuner" alt="PyPI"></a>
+  <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT">          
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/UJfpzHJc0PQ"><img width="420" alt="Kiln Harness Tuner: watch the demo" src="https://github.com/user-attachments/assets/d8c582c0-0ade-4cce-825d-57777e2cb848" /></a>
+  <a href="https://youtu.be/UJfpzHJc0PQ"><img width="420" alt="Kiln Harness Tuner: watch the demo" src="https://github.com/user-attachments/assets/1edd32c9-dd09-421e-bb23-b3dec18d3d92" /></a>
 </p>
 
 **A real production agent, after tuning:** 2.5x fewer failures, 6x cheaper, 2x lower latency. Measured on held-out data, on a smaller model. It's a multi-turn agent with over 200 tools.
@@ -29,52 +31,49 @@ Better models move the frontier. A tuned harness gets you above it.
 
 Most optimizers tune the prompt. Harness Tuner tunes everything around the model.
 
-- **Tools.** The biggest win we see. Your tools probably wrap APIs written for code, not for agents. It rewrites them for the agent: smaller responses, better descriptions, no repeated calls. Builders and probes can write and test Python tools on local runs. This code runs as your account, with access to your files, credentials and network. Saved tools remain runnable in the project.
+- **Tools.** The biggest win we see. Your tools probably wrap APIs written for code, not for agents. It rewrites them for the agent: smaller responses, better descriptions, no repeated calls. When a script should do the job, it writes a new code tool.
 - **Prompts and skills.** It cuts contradictions, adds the requirements nobody wrote down, and moves long instructions into skills that load only when needed.
 - **Model and settings.** It tunes thinking level, temperature and the rest. It keeps your model by default. Allow other models at start-up, or optimize for speed or cost, and it also searches models and providers.
-- **RAG, fine-tunes and sub-agents.** It attaches, swaps or drops the ones in your project. It can also build a new sub-agent: a second agent that yours calls for one part of the work.
+- **RAG, fine-tunes and sub-agents.** It attaches, swaps or drops the ones in your project.
 
 It tries different methods, not just different words: one big prompt or skills, RAG or a skill, many small tools or one general one.
 
 ## How it works
 
-[See the tuning loop diagram.](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/how-it-works.md#the-path-of-a-run)
+<!-- TODO(img): loop diagram. Start from the mermaid flowchart in docs/how-it-works.md. -->
 
-- **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what to preserve. When your instructions leave a rule open, the tuner infers it from consistent training labels. Your explicit directions take priority. Use `--ask-owner` to answer open questions during an interactive run.
+- **You set the goal and steer.** Optimize for quality, cost or speed. When it cuts cost or latency, it holds quality. Tell it what to focus on and what not to touch, in plain English.
 - **Many goals, not one number.** Bring all your evals. It tracks every one.
-- **Test a proposed change.** A candidate can combine related fixes. Each experiment runs only the evals it targets, so trying an idea is cheap. Before promotion, the tuner checks the active evals on validation data. A missing known guard defers the decision.
+- **Fix one thing at a time.** Each experiment runs only the evals it targets, so trying an idea is cheap. Before anything is promoted, it's checked against every eval. Nothing regresses quietly.
 - **A graph, not a line.** Experiments branch from any earlier version, often from several parents, and the winners merge back.
-- **Train, val and test, enforced in code.** Planning and building roles see training examples. Promotion and reporting roles receive aggregate validation results. The tuner reserves test scores for your own evaluation.
+- **Train, val and test, enforced in code.** Agents only ever see train. Val decides promotions. Test is never read, so the number you report is one it never optimized against.
 - **Several winners, your pick.** It finds the best quality, the cheapest at good quality, a balanced option and the fastest. Compare them side by side in [Kiln](https://github.com/Kiln-AI/Kiln).
 - **Runs on the coding agent you already use:** Claude Code, Codex or OpenCode, on your existing subscription.
 - **Works with [Kiln](https://github.com/Kiln-AI/Kiln).** Our free app tracks every experiment and shows the trade-offs side by side.
 
-<img width="861"  alt="Screenshot of Experiment Graph" src="https://github.com/user-attachments/assets/a415679c-0059-4afc-80fe-ffd2b7e80e98" />
+<img width="861"  alt="Screenshot of Experiment Graph" src="https://github.com/user-attachments/assets/e93e24f6-d964-4ae8-acaf-015b7de37ac6" />
 
 ## Optimize the demo project
-
-Run this from the Kiln repository root.
 
 Copies a small moderation task, which ships with the tuner, into a new folder, adds it to Kiln, and tunes it: 624 labelled forum posts, and an eval. The baseline prompt doesn't know the forum's house rules, so there's plenty to find and fix.
 
 > Requires adding an OpenRouter API key to Kiln. The harness-tuner run will cost about $2.
 
 ```
-uv run harness-tuner --demo-project
+uv tool install harness-tuner
+harness-tuner --demo
 ```
 
 ## Quickstart
-
-From this checkout, run `uv run harness-tuner` at the Kiln repository root. For a desktop release that includes the tuner, install and run its launcher:
 
 ```
 uv tool install harness-tuner
 harness-tuner
 ```
 
-It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.app](https://kiln.app)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
+It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.tech](https://kiln.tech)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
 
-It works in waves until the budget or the clock runs out, wraps up, then writes a report and prints where it is. Details: [docs/your-own-task.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/your-own-task.md).
+It works in waves until the budget or the clock runs out, wraps up, then writes a report and prints where it is. Details: [docs/your-own-task.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/your-own-task.md).
 
 ## What you need
 
@@ -84,15 +83,15 @@ It works in waves until the budget or the clock runs out, wraps up, then writes 
 - **Your model provider keys,** stored in Kiln. Used for running the agent being tuned, and evals.
 - **[uv](https://docs.astral.sh/uv/),** to install it.
 
-Missing something? [docs/install.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/install.md) has a check and a fix for each requirement.
+Missing something? [docs/install.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/install.md) has a check and a fix for each requirement.
 
-Harness Tuner is free and open source, but it needs LLM API calls. See [docs/costs.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/costs.md) for details.
+Harness Tuner is free and open source, but it needs LLM API calls. See [docs/costs.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md) for details.
 
 ## Works with Kiln and Seahaven
 
 Tuning an agent takes more than a loop. [Kiln](https://github.com/Kiln-AI/Kiln) and [Seahaven](https://github.com/Kiln-AI/Seahaven) have the rest:
 
-- **[Evals](https://kiln.app/features/evals)** that say what good looks like, as many as your product needs.
+- **[Evals](https://kiln.tech/features/evals)** that say what good looks like, as many as your product needs.
 - **Synthetic users** that hold multi-turn conversations, the same for every candidate.
 - **[Synthetic worlds](https://github.com/Kiln-AI/Seahaven)** for agents that change data. Every run gets a fresh copy of the world, and evals grade what the agent actually did, not what it said it did.
 
@@ -158,7 +157,7 @@ Experiments call your agent's tools, so they need an environment where those too
 <details>
 <summary><b>How do train, val and test keep the results honest?</b></summary>
 
-Kiln checks split membership across evals before serving training examples to a tuning role. The promotion and report jobs receive aggregate validation results. You run the final test evaluation. These rules limit what the MCP roles can read. Python tools run with your local account’s access.
+The tuner's agents only ever see the train split. Val is used only to decide which candidates get promoted. Test is never read by the tuner: you run it for your final report, so the number you quote is one it never optimized against. This is enforced in code, not asked for in a prompt.
 
 </details>
 
@@ -174,7 +173,7 @@ Run the tuner again and pick the new model at start-up (or allow any model). It 
 
 Harness Tuner runs on [Kiln](https://github.com/Kiln-AI/Kiln), our free app. Kiln provides:
 
-- **Evals:** creating and running them ([Kiln evals](https://kiln.app/features/evals)).
+- **Evals:** creating and running them ([Kiln evals](https://kiln.tech/features/evals)).
 - **Experiment tracking:** the provenance of every experiment: what it changed, and which experiments it came from.
 - **Views of the results:** a Compare view to compare experiments on evals, cost and speed, and an Experiment Graph view to see how the tuning progressed.
 - **Harness history:** every experiment's harness is kept, for future experiments and comparisons.
@@ -192,24 +191,30 @@ Harness Tuner does several things to keep costs down:
 - **No wasted runs:** if your evals can't detect a real win, it says so before spending anything.
 - **Subscription agents:** the tuner's own agents run on your existing Claude Code, Codex or OpenCode subscription. It uses some of your quota, but that's usually much cheaper than per-token billing.
 
-Evals need direct API access and can't run on a coding agent subscription, so their tokens bill to your provider keys in Kiln. Details: [docs/costs.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/costs.md).
+Evals need direct API access and can't run on a coding agent subscription, so their tokens bill to your provider keys in Kiln. Details: [docs/costs.md](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md).
 
 </details>
 
 ## Docs
 
-- [How it works](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/how-it-works.md): the whole loop, with a diagram.
-- [Install](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/install.md): every requirement, with a check and a fix for each.
-- [Concepts](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/concepts.md): waves, experiments, splits and the promotion gate. Read it before your first run's report.
-- [Your own task](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/your-own-task.md): what your task needs, and how the first run starts.
-- [CLI reference](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/cli.md): every command and flag.
-- [Objectives and models](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/objectives.md): what to optimize, and which models it may use.
-- [Costs](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/costs.md): estimate a run before you start it.
-- [Limitations](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/limitations.md): what it doesn't do. Read it before planning a long run.
-- [Architecture](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/architecture.md): the wave loop, the gate, measurement, memory and the sandbox.
-- [Agents](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/agents.md): the ten agent roles and what each one does.
-- [Agent CLIs](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/agent-cli.md): how it runs on Claude Code, Codex and OpenCode.
+- [How it works](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/how-it-works.md): the whole loop, with a diagram.
+- [Install](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/install.md): every requirement, with a check and a fix for each.
+- [Concepts](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/concepts.md): waves, experiments, splits and the promotion gate. Read it before your first run's report.
+- [Your own task](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/your-own-task.md): what your task needs, and how the first run starts.
+- [CLI reference](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/cli.md): every command and flag.
+- [Objectives and models](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/objectives.md): what to optimize, and which models it may use.
+- [Costs](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/costs.md): estimate a run before you start it.
+- [Limitations](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/limitations.md): what it doesn't do. Read it before planning a long run.
+- [Architecture](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/architecture.md): the wave loop, the gate, measurement, memory and the sandbox.
+- [Agents](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/agents.md): the eleven agent roles and what each one does.
+- [Agent CLIs](https://github.com/Kiln-AI/harness-tuner/blob/main/docs/agent-cli.md): how it runs on Claude Code, Codex and OpenCode.
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/Kiln-AI/harness-tuner/blob/main/.github/CONTRIBUTING.md).
+
+## License
+
+Harness Tuner is [MIT licensed](https://github.com/Kiln-AI/harness-tuner/blob/main/LICENSE).
+
+The Kiln name and logos are trademarks of Chesterfield Laboratories Inc.

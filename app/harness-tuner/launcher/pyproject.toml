@@ -1,21 +1,121 @@
 [project]
 name = "harness-tuner"
-version = "1.3.1"
-description = "Run the harness tuner bundled with a Kiln release"
+version = "0.6.0"
+description = "Automatically tune an AI agent's harness (prompt, model, tools, skills), measured by your evals and confirmed on held-out data."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Kiln AI" }]
+keywords = ["kiln", "llm", "evals", "prompt-optimization", "agents"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+]
+# One floor for the whole repository, the vendored MCP server included. The
+# whole dependency set (`kiln-ai`, `jq`, `mcp`, `pydantic`, `rich`, `pyyaml`,
+# `httpx`) installs on CPython 3.11, and the full suite passes there.
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "httpx>=0.27",
+    "jq>=1.11",
+    "kiln-ai>=0.26",
+    # mcp 2.0 renamed mcp.server.fastmcp -> mcp.server.mcpserver (FastMCP ->
+    # MCPServer) and dropped mcp.client.streamable_http.streamablehttp_client,
+    # which kiln-ai still imports. kiln-ai only asks for mcp>=1.10.1, so the
+    # ceiling is held here.
+    "mcp>=1.10.1,<2",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    # Textual needs rich 14.2 or later.
+    "rich>=14.2",
+    # The terminal app of an interactive run (`kiln_harness_tuner.tui`). The
+    # plain path does not import it.
+    "textual>=8.2.8,<9",
+]
+
+[project.urls]
+Homepage = "https://kiln.tech"
+Repository = "https://github.com/Kiln-AI/harness-tuner"
 
 [project.scripts]
-harness-tuner = "harness_tuner_launcher:main"
+harness-tuner = "kiln_harness_tuner.launch:main"
+harness-tuner-skill-installer-mcp = "kiln_harness_tuner.skill_installer.mcp_server:main"
+harness-tuner-gateway-mcp = "kiln_harness_tuner.gateway.server:main"
+harness-tuner-install-agents = "kiln_harness_tuner.install_agents:main"
+kiln_api_mcp = "kiln_api_mcp.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.22",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/harness_tuner_launcher"]
+# The agent files (`kiln_harness_tuner/agent_files/`) ship as package data,
+# like the role templates (`kiln_harness_tuner/agents/`).
+packages = ["src/kiln_harness_tuner", "src/kiln_api_mcp"]
+
+[tool.hatch.build.targets.sdist]
+# The package source and its metadata only. Tests, docs, specs and
+# `examples/` (whose corpus holds every split's labels) stay in git.
+only-include = ["src", "pyproject.toml", "README.md"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
-markers = ["windows_ci: also runs in the windows-ci-tests CI job"]
+asyncio_mode = "auto"
+# Without this, pytest-asyncio warns once per async test about the unset
+# default loop scope.
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+# `-m "not slow"` leaves out the tests that drive the app in a
+# pseudo-terminal (`tests/tui/test_pty.py`). CI runs them all.
+markers = ["slow: a test that drives a real process in a pseudo-terminal"]
+
+[tool.pyright]
+# Anchor type-checking to the package venv — without this, an editor (or a
+# bare `uvx pyright`) resolves against whatever global env it finds and
+# flags venv-only deps (mcp, yaml) as unresolvable imports.
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+line-length = 88
+# `runs/` is a checkout's old run scratch, from before runs moved to the state
+# folder — agent-authored throwaway build scripts, never imported by the
+# package. Linting it would turn the project's own `uv run ruff check` red on
+# findings no one will fix.
+# `runs/**` (a relative pattern), not the bare name `runs`: ruff matches a
+# single-segment pattern against the BASENAME at any depth, so `runs` would
+# also drop a future `tests/runs/` out of lint and format.
+# `src/kiln_harness_tuner/agent_files/skills/**` (and a copy that
+# `harness-tuner-install-agents --dest .` installs in `.claude/skills/**`),
+# and `.agents/skills/**` (the tracked maintenance skill of the knowledge
+# system), are agent-facing text, not
+# package source: prose the agents read, plus wrapper templates they copy
+# verbatim into Kiln code tools. ruff formats Python fenced in Markdown, so
+# linting this tree would rewrite what the agents read. The templates are
+# proven by executing them (`tests/test_wrapper_templates.py`), which is the
+# check that matters here.
+extend-exclude = [
+    "runs/**",
+    "src/kiln_harness_tuner/agent_files/skills/**",
+    ".agents/skills/**",
+    ".claude/skills/**",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# The vendored MCP server has eleven lines over 88 columns. Ten are the
+# `description` strings the model reads before it calls `call_kiln_api`, and
+# reflowing them would rewrite the text the model sees; the eleventh is an
+# invalid-method error message. Two of the ten sit inside a triple-quoted
+# string, where a `# noqa` has no effect, so the rule is off for the file
+# rather than per line. The cost, stated because it is real: a NEW long line
+# in these two modules is not caught either.
+"src/kiln_api_mcp/*.py" = ["E501"]
