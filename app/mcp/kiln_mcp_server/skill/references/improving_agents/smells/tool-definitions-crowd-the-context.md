@@ -45,9 +45,11 @@ In how the agent runs:
   definitions.
 - With no trace, the detection is the measure. It counts characters, at 4
   characters a token, so read it as an estimate.
-- An unread tool is not measured. The detection lists it.
+- An unread tool is not measured, so the total can be too low. Kiln's
+  smell check lists the unread tools apart from the detections.
 - The reference is a default, not a measured optimum. Over the critical
-  level, fix this smell before other tool work.
+  level, fix this smell before other tool work, unless the goal is only
+  cost or speed: then check the prompt cache first.
 - **Not this smell:** one long description and small definitions
   elsewhere. That is
   [very long tool description](references/improving_agents/smells/very-long-tool-description.md).

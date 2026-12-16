@@ -269,8 +269,8 @@ def check_many_tools(tool_ids: Sequence[str]) -> list[SmellDetection]:
 
 
 def definition_chars(tool: ToolText) -> int:
-    """The length of the tool's definition in the compact JSON form that a
-    provider receives: its name, description and parameter schema."""
+    """An estimate of the tool's definition as a provider receives it: the
+    length of its name, description and parameter schema as compact JSON."""
     definition = {
         "name": tool.name,
         "description": tool.description or "",
@@ -289,7 +289,9 @@ def schema_text_chars(node: object) -> int:
             if key in ("description", "title") and isinstance(value, str):
                 total += len(value)
             elif key == "examples" and isinstance(value, list):
-                total += len(json.dumps(value, ensure_ascii=False))
+                total += len(
+                    json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+                )
             else:
                 total += schema_text_chars(value)
         return total

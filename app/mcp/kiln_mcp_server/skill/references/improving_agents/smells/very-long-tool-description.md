@@ -58,8 +58,12 @@ product that cuts a long description, the rule can also fall after the cut.
 - [New tool description](references/improving_agents/techniques/new-tool-description.md), when the
   description can be shorter: a code-tool clone or a wrapper with a
   description that says what the tool does and when to call it.
-- [Thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+- [Guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md),
   when the description holds a manual for the tool, which can move into a
   skill that the agent reads when it needs it.
+- [Thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+  when the parameter schemas are large too, or the size of all the tool
+  definitions is the issue: wrappers with short definitions, and the
+  detail in a guide skill.
 - [Fit the tool layer to the agent](references/improving_agents/playbooks/fit-the-tool-layer-to-the-agent.md),
   when other smells of the tools are present too.

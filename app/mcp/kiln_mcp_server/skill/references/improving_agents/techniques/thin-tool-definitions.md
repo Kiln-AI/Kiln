@@ -97,8 +97,9 @@ they replace (the lever [tool_config](references/levers/tool_config.md)).
    no error, and it cannot find the fix. The best error names each field
    that is wrong and gives the schema of that part, so that the agent can
    correct the call from the error alone. The minimum is an error that
-   says the arguments do not match, and names the leaf file to read. It
-   ties the tool to the skill, so prefer the full error. See
+   says the arguments do not match, and names the leaf file to read. With
+   that error, the agent must read the skill to find the fix. So prefer the
+   full error. See
    [errors the agent can act on](references/improving_agents/techniques/errors-the-agent-can-act-on.md).
 6. **Attach the wrappers and drop the tools that they replace**, on the
    same run config. Remove the prompt text that the skill now holds.
@@ -118,11 +119,24 @@ does not read the skill, or that the error does not tell it the fix.
 
 ## Budget
 
-Medium cost. The wrappers and the skill are built once. The saving is on
-every call of every run, so a long-lived agent repays the build many
-times. The measurement covers every active eval, because the change
-touches every call. When a detection is over the critical level, it is a
-good early step on any budget, after the removal of unused tools.
+Medium cost. The wrappers and the skill are built once. The measurement
+covers every active eval, because the change touches every call.
+
+It is a change to the design of the agent. It can improve quality, because
+the agent reads less text that does not apply at each step, and it can
+reduce the cost and the latency of each call. At run time it adds a cost:
+a read of the skill on each run, and at level 2 and level 3 a turn for
+each call that the wrapper refuses.
+
+- **The size causes problems**: wrong tool choices, missed rules, runs near
+  the context window, or a detection over the critical level. Then it is a
+  good early step on any budget, after the removal of unused tools.
+- **The goal is only cost or speed.** Then check the prompt cache first. A
+  cache that serves the definitions gets most of the saving in cost and
+  latency with no change to the harness, so this technique is a late step:
+  see [cheaper or faster](references/improving_agents/playbooks/cheaper-or-faster.md).
+- **Leave it out** when the definitions are under the reference and the
+  traces show no problem that their size causes.
 
 ## If it does not move the evals
 

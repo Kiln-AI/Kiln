@@ -70,10 +70,11 @@ screenings of Kiln Harness Tuner.
    For a task with a classifier shape:
    [decision model for a classifier](references/improving_agents/techniques/decision-model-for-a-classifier.md).
 8. **Both, as a last step.** Smaller tool definitions, when the smell
-   `tool-definitions-crowd-the-context` is reported. First read the cache hit of the drives
-   (`references/knowledge/experiment_costing.md`). A prompt cache serves
-   the same definitions on each call after the first, at a fraction of the
-   price and with a shorter wait, and it changes nothing in the harness. So
+   `tool-definitions-crowd-the-context` is reported. First read the
+   cache hit of the drives (`references/knowledge/experiment_costing.md`).
+   A prompt cache serves the same definitions on each call after the
+   first, at a fraction of the price and with a shorter wait, and it
+   changes nothing in the harness. So
    when the cache serves them, most of the cost and the latency is already
    saved, and a new tool layer saves little more. When the cache does not
    serve them, or the size also hurts the choice of tools:

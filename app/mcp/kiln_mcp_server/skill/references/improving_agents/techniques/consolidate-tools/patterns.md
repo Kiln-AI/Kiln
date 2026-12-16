@@ -7,9 +7,8 @@ it, the guide that goes with them, and the traps. Choose a pattern from the
 tool list and the traces. A tool set can need two patterns: for example,
 pattern 5 or 6 with pattern 1.
 
-Every pattern here replaces fixed schemas with a more general input. So in
-each one, the wrapper checks each call against the full schema of the
-operation, and its error tells the agent the fix: step 5 of
+When a pattern replaces fixed schemas with a more general input, the
+wrapper checks each call against the full schema of the operation, and its error tells the agent the fix: step 5 of
 [thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md).
 The guide skill is written with
 [guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md).

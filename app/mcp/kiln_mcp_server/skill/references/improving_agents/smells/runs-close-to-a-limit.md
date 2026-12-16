@@ -60,6 +60,7 @@ The reference is 80% of the context window or tool-step limit.
   in the confidence.
 - When the cause is one of these smells, report that smell too:
   [tool results flood the context](references/improving_agents/smells/tool-results-flood-the-context.md),
+  [tool definitions crowd the context](references/improving_agents/smells/tool-definitions-crowd-the-context.md),
   [repeated identical calls](references/improving_agents/smells/repeated-identical-calls.md) or
   [fixed call chain](references/improving_agents/smells/fixed-call-chain.md).
 

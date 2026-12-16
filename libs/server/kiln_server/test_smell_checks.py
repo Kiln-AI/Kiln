@@ -167,10 +167,10 @@ def test_schema_text_counts_free_text_and_reads_a_property_named_description():
         "title": "Args",
         "properties": {
             "description": {"type": "string", "description": "abc"},
-            "kind": {"enum": ["a", "b"], "examples": ["a"]},
+            "kind": {"enum": ["a", "b"], "examples": ["a", "b"]},
         },
     }
-    assert schema_text_chars(schema) == len("Args") + len("abc") + len('["a"]')
+    assert schema_text_chars(schema) == len("Args") + len("abc") + len('["a","b"]')
 
 
 def test_tool_definitions_size_reports_the_text_share_the_largest_and_the_levels():
