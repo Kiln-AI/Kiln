@@ -30,6 +30,12 @@ All of these hold:
 
 ## When not to use
 
+- **The agent runs where held-out eval data must stay hidden.** Kiln
+  refuses every `kiln.documents` call in such a run, with a
+  `DocumentError`. Kiln Harness Tuner's runs, and the eval jobs that they
+  start, are such runs. Kiln Harness Tuner: this technique is not
+  available to you; use a RAG tool. Other agents: an agent with this tool
+  fails each call of it when Kiln Harness Tuner measures the agent.
 - **One or two passages answer the question.** A RAG search finds them
   for less work and less context:
   [RAG or a skill for a knowledge source](references/improving_agents/techniques/rag-or-a-skill-for-a-knowledge-source.md).

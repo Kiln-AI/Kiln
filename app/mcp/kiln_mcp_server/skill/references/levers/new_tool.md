@@ -21,7 +21,9 @@ A code tool is a Python function that the subject model can call. Kiln runs
 it with no sandbox (`references/knowledge/code_tools.md`). It can call other
 tools through its `tool_allowlist`. It can read the text of the project's
 document library with `from kiln import documents`, with no allowlist
-entry (`references/knowledge/code_tools.md` gives the calls). The model sees its `tool_function_name`,
+entry (`references/knowledge/code_tools.md` gives the calls). Kiln
+Harness Tuner: `kiln.documents` is refused in your runs and in the eval
+jobs that they start. The model sees its `tool_function_name`,
 its `tool_description` and the descriptions in its `parameters_schema`.
 
 This lever covers three kinds of change:
