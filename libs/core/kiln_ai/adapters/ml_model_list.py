@@ -76,6 +76,7 @@ class ModelName(str, Enum):
     muse_spark_open = "muse_spark_open"
     muse_spark_1_2 = "muse_spark_1_2"
     muse_spark_1_1 = "muse_spark_1_1"
+    muse_ember_1_1 = "muse_ember_1_1"
     muse_ember = "muse_ember"
     muse_glimmer_30b = "muse_glimmer_30b"
     llama_3_1_8b = "llama_3_1_8b"
@@ -6738,18 +6739,61 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Muse Ember 1.1
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_ember_1_1,
+        friendly_name="Muse Ember 1.1",
+        editorial_notes="Meta's lightweight Muse reasoning model, successor to Muse Ember, built for high-volume coding and agent work. 1M-token context.",
+        agent_notes=(
+            "Description: A lightweight execution model from Meta in the Muse family, for high-volume coding and agent work.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember 1.1 replaced Muse Ember at the entry tier."
+        ),
+        tags=["current", "recommended", "top_value"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-ember-1.1",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="max",
+                supports_function_calling=True,
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents (html and csv excluded, as on the Muse Spark entries)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # audio (ogg excluded, as on Muse Wonder)
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Muse Ember
     KilnModel(
         family=ModelFamily.muse,
         name=ModelName.muse_ember,
         friendly_name="Muse Ember",
-        editorial_notes="Meta's smallest and most efficient Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
+        editorial_notes="The first Muse Ember release: Meta's entry-tier Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
         agent_notes=(
-            "Description: Meta's smallest and most efficient model in the Muse family.\n"
+            "Description: The first Muse Ember release, Meta's entry-tier model in the Muse family.\n"
             "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember is the entry tier.\n"
+            "Superseded by: Muse Ember 1.1, the next Ember release.\n"
             "Useful for: High-volume lightweight tasks."
         ),
-        tags=["current", "top_value", "top_fast"],
+        tags=["top_value", "top_fast"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
