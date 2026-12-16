@@ -16,10 +16,10 @@ import pytest
 
 
 def test_versions_match_desktop():
-    app = Path(__file__).resolve().parents[2]
+    app = Path(__file__).resolve().parents[3]
     manifests = {
         package: tomllib.loads((app / package / "pyproject.toml").read_text())
-        for package in ("desktop", "harness-tuner", "harness-tuner-launcher")
+        for package in ("desktop", "harness-tuner", "harness-tuner/launcher")
     }
     tuner = manifests["harness-tuner"]
     assert "version" in tuner["project"]["dynamic"]
@@ -27,8 +27,44 @@ def test_versions_match_desktop():
     assert (
         runpy.run_path(str(source))["__version__"]
         == (manifests["desktop"]["project"]["version"])
-        == manifests["harness-tuner-launcher"]["project"]["version"]
+        == manifests["harness-tuner/launcher"]["project"]["version"]
     )
+
+
+SYNC_README = runpy.run_path(
+    str(Path(__file__).resolve().parents[1] / "sync_readme.py")
+)
+
+
+@pytest.mark.windows_ci
+def test_pypi_readme_is_the_tuner_readme():
+    source = SYNC_README["SOURCE"].read_text(encoding="utf-8")
+    assert SYNC_README["TARGET"].read_text(encoding="utf-8") == SYNC_README["render"](
+        source
+    ), (
+        "launcher/README.md differs from app/harness-tuner/README.md. Run: "
+        "uv run python app/harness-tuner/launcher/sync_readme.py"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[Install](docs/install.md)", "[Install](BASE/docs/install.md)"),
+        ("[Run](docs/how-it-works.md#run)", "[Run](BASE/docs/how-it-works.md#run)"),
+        (
+            "[Skill](../mcp/skill/)",
+            "[Skill](https://github.com/Kiln-AI/Kiln/blob/main/app/mcp/skill/)",
+        ),
+        ('<img src="docs/graph.png">', '<img src="BASE/docs/graph.png">'),
+        ("[Kiln](https://kiln.app)", "[Kiln](https://kiln.app)"),
+        ('<a href="#install">', '<a href="#install">'),
+        ("[Mail](mailto:someone@example.com)", "[Mail](mailto:someone@example.com)"),
+    ],
+)
+def test_render_makes_relative_links_absolute(text, expected):
+    base = SYNC_README["BASE"].rstrip("/")
+    assert SYNC_README["render"](text) == expected.replace("BASE", base)
 
 
 @pytest.mark.parametrize(

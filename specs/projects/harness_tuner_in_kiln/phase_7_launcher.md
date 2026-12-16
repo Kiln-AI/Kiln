@@ -14,7 +14,7 @@ On Linux ARM64, the cached server command printed by the launcher started the de
 
 The x86-64 trial produced a 393,602,829-byte ZIP and tested its ELF in a separate clean home. The frozen executable passed both role preflight cases in 57.17 seconds. Its runtime source and build script matched commit `fde82b5e8` apart from a later CLI hint for requesting new Python tools against a remote server. These trials used a local server. The macOS and Linux ARM64 builds predated the switch to owner-opted-in Python task tools. They establish the launcher and MCP behavior of those builds. The [live Python tool trial](phase_1_trial.md) verifies the subsequent tool behavior separately.
 
-The normal desktop build tests bundled startup on macOS Apple silicon and both Linux architectures. The release-download check verifies the actual GitHub release assets. The maintainer marks a release that promises the bundled command as described in the [launcher release instructions](../../../app/harness-tuner-launcher/README.md#release).
+The normal desktop build tests bundled startup on macOS Apple silicon and both Linux architectures. The release-download check verifies the actual GitHub release assets. The maintainer marks a release that promises the bundled command as described in the [launcher release instructions](../../../app/harness-tuner/launcher/README.md#release).
 
 ## Differences and release acceptance
 

@@ -18,3 +18,4 @@ packages = ["src/harness_tuner_launcher"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+markers = ["windows_ci: also runs in the windows-ci-tests CI job"]

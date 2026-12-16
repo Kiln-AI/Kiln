@@ -13,7 +13,14 @@ from kiln_ai.pytest_mock_files import MockFileFactoryMimeType
 from kiln_ai.pytest_test_output import make_test_output_dir
 from kiln_ai.utils.config import Config
 
-collect_ignore = ["app/harness-tuner"]
+# Harness Tuner has its own pytest root and conftest (app/harness-tuner), so this
+# suite skips it. Its release launcher (app/harness-tuner/launcher) has no tuner
+# dependencies and its tests stay here, where they also run on Windows.
+collect_ignore = [
+    str(path)
+    for path in (Path(__file__).parent / "app" / "harness-tuner").iterdir()
+    if path.name != "launcher"
+]
 
 
 if TYPE_CHECKING:
