@@ -111,18 +111,16 @@ def run() -> str:
 from kiln import documents
 
 def run(tag: str) -> str:
-    found = []
-    for doc in documents.list(tags=tag):         # oldest first
-        text = documents.read(doc["id"])
-        if "invoice" in text.lower():
-            found.append(doc["name"])
-    return ", ".join(found)
+    listed = documents.list(tags=tag)                       # oldest first
+    texts = documents.read_many([d["id"] for d in listed])  # one request
+    return ", ".join(d["name"] for d in listed if "invoice" in texts[d["id"]].lower())
 ```
 
 - `documents.list(tags=None)` returns one dict per document: `id`, `name`, `description`, `tags`, `kind`, `mime_type` and `created_at`. With `tags` (one tag or a list), it keeps the documents that have at least one of them.
 - `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded. For another file, such as a PDF or an image, it returns the text of the newest extraction, so extract the file first.
-- Both raise `documents.DocumentError` with a message for the model when the document does not exist or has no text.
-- Each call is one round trip to the app, so read documents only as you need them, and cache their text in your code if you read it more than once.
+- `documents.read_many(document_ids)` returns the text of each document in one request, as a dict keyed by id. It is all or nothing: if any document is missing or has no text, it raises and names each one.
+- All three raise `documents.DocumentError` with a message for the model when a document does not exist or has no text.
+- Use `read_many` to read more than a few documents. Each `read` is a separate request that looks up its document among all the project's documents, so reading hundreds one by one takes seconds, where `read_many` takes a fraction of a second.
 
 ## Exceptions
 
@@ -301,7 +299,7 @@ The fixture stubs the tools your code calls and records the calls it makes. It i
 | `kiln_tools.set_error(name, exc)` | Make a tool name raise a given `ToolNotAllowed` / `ToolTimeout` / `ToolCallError`. |
 | `kiln_tools.calls` | Ordered record of the calls made, each with `.name` and `.arguments`. |
 | `list_tools()` | `tools.list_tools()` returns the declarations you registered. |
-| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` returns. An unknown id raises `DocumentError`. |
+| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` and `documents.read_many(ids)` return. An unknown id raises `DocumentError`. |
 
 Fidelity notes -- the shim behaves like the real runtime:
 
