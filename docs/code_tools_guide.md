@@ -103,6 +103,27 @@ def run() -> str:
 
 `list_tools()` is a reserved name that returns the tools in your allowlist. It takes priority over any allowlisted tool with the same name.
 
+## Reading project documents
+
+`kiln.documents` reads the project's document library, the same documents that RAG and the Documents page use. It needs no allowlist entry, and code evals have it too.
+
+```python
+from kiln import documents
+
+def run(tag: str) -> str:
+    found = []
+    for doc in documents.list(tags=tag):         # oldest first
+        text = documents.read(doc["id"])
+        if "invoice" in text.lower():
+            found.append(doc["name"])
+    return ", ".join(found)
+```
+
+- `documents.list(tags=None)` returns one dict per document: `id`, `name`, `description`, `tags`, `kind`, `mime_type` and `created_at`. With `tags` (one tag or a list), it keeps the documents that have at least one of them.
+- `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded. For another file, such as a PDF or an image, it returns the text of the newest extraction, so extract the file first.
+- Both raise `documents.DocumentError` with a message for the model when the document does not exist or has no text.
+- Each call is one round trip to the app, so read documents only as you need them, and cache their text in your code if you read it more than once.
+
 ## Exceptions
 
 Tool calls can raise typed exceptions. Import them from either module:
@@ -280,6 +301,7 @@ The fixture stubs the tools your code calls and records the calls it makes. It i
 | `kiln_tools.set_error(name, exc)` | Make a tool name raise a given `ToolNotAllowed` / `ToolTimeout` / `ToolCallError`. |
 | `kiln_tools.calls` | Ordered record of the calls made, each with `.name` and `.arguments`. |
 | `list_tools()` | `tools.list_tools()` returns the declarations you registered. |
+| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` returns. An unknown id raises `DocumentError`. |
 
 Fidelity notes -- the shim behaves like the real runtime:
 
