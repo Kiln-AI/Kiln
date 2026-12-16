@@ -7,6 +7,7 @@ them in a thread.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -35,11 +36,20 @@ class ProjectDocuments:
     don't scan the project again. A read that misses an id scans once more, since
     documents can be added while the code runs. Owned by one
     :class:`~kiln_ai.tools.sandbox_bridge.NestedToolServer`, so it lives for one run.
+
+    With *withheld* (a run that protects held-out eval data, see
+    :mod:`kiln_ai.tools.retrieval_guard`), a document whose name, description, tags
+    or text it flags is hidden: it is not listed, and a read of it fails as if the
+    id did not exist, so the code can't tell it from a missing document.
     """
 
-    def __init__(self, project: Project) -> None:
+    def __init__(
+        self, project: Project, withheld: Callable[[str], bool] | None = None
+    ) -> None:
         self._project = project
+        self._withheld = withheld
         self._documents: dict[str, Document] | None = None
+        self._hidden: dict[str, bool] = {}
 
     def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]:
         """Describe the project's documents, oldest first.
@@ -50,6 +60,9 @@ class ProjectDocuments:
         documents = list(self._scan().values())
         if tags:
             documents = [d for d in documents if any(t in d.tags for t in tags)]
+        if self._withheld is not None:
+            archived = self._archived_extractor_config_ids()
+            documents = [d for d in documents if not self._is_hidden(d, archived)]
         documents.sort(key=lambda d: (d.created_at, d.id or ""))
         return [
             {
@@ -92,10 +105,11 @@ class ProjectDocuments:
         texts: dict[str, str] = {}
         problems: list[str] = []
         for document_id in wanted:
+            document = documents.get(document_id)
+            if document is not None and self._is_hidden(document, archived):
+                document = None
             try:
-                texts[document_id] = _document_text(
-                    documents.get(document_id), document_id, archived
-                )
+                texts[document_id] = _document_text(document, document_id, archived)
             except DocumentAccessError as exc:
                 problems.append(str(exc))
         if len(problems) == 1:
@@ -118,7 +132,27 @@ class ProjectDocuments:
             d.id: d for d in self._project.documents(readonly=True) if d.id is not None
         }
         self._documents = documents
+        self._hidden.clear()
         return documents
+
+    def _is_hidden(self, document: Document, archived: set[str]) -> bool:
+        if self._withheld is None:
+            return False
+        key = str(document.id)
+        if key not in self._hidden:
+            # One text, so an input split across fields is still found.
+            fields = [
+                document.name,
+                document.friendly_name,
+                document.description or "",
+                *document.tags,
+            ]
+            try:
+                fields.append(_document_text(document, key, archived))
+            except DocumentAccessError:
+                pass  # No text to show, so only the metadata can leak.
+            self._hidden[key] = self._withheld("\n".join(fields))
+        return self._hidden[key]
 
     def _archived_extractor_config_ids(self) -> set[str]:
         return {

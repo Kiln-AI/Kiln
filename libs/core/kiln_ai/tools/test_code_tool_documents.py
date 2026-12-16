@@ -263,3 +263,69 @@ class TestReadMany:
         assert message.startswith("7 of 8 documents could not be read.")
         assert "missing-4" in message and "missing-5" not in message
         assert message.endswith("(and 2 more)")
+
+
+class TestWithheld:
+    @staticmethod
+    def _secret(text: str) -> bool:
+        return "secret" in text
+
+    def test_flagged_text_hides_the_document(self, project, tmp_path):
+        kept = _add_document(project, tmp_path, "kept", b"public notes")
+        hidden = _add_document(project, tmp_path, "hidden", b"the secret plan")
+        documents = ProjectDocuments(project, self._secret)
+
+        assert [d["id"] for d in documents.list_documents(None)] == [kept.id]
+        assert documents.read(str(kept.id)) == "public notes"
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(hidden.id))
+
+    def test_hidden_reads_like_a_missing_id(self, project, tmp_path):
+        hidden = _add_document(project, tmp_path, "hidden", b"secret")
+        documents = ProjectDocuments(project, self._secret)
+
+        with pytest.raises(DocumentAccessError) as hidden_error:
+            documents.read(str(hidden.id))
+        with pytest.raises(DocumentAccessError) as missing_error:
+            documents.read("nope")
+
+        assert str(hidden_error.value) == str(missing_error.value).replace(
+            "'nope'", f"'{hidden.id}'"
+        )
+
+    def test_read_many_with_a_hidden_document_fails(self, project, tmp_path):
+        kept = _add_document(project, tmp_path, "kept", b"public")
+        hidden = _add_document(project, tmp_path, "hidden", b"secret")
+
+        with pytest.raises(DocumentAccessError, match=r"^No document with id") as e:
+            ProjectDocuments(project, self._secret).read_many(
+                [str(kept.id), str(hidden.id)]
+            )
+        assert "secret" not in str(e.value)
+
+    @pytest.mark.parametrize("field", ["name", "description", "tag"])
+    def test_flagged_metadata_hides_the_document(self, project, tmp_path, field):
+        document = _add_document(project, tmp_path, "doc", b"public")
+        if field == "name":
+            document.name = "secret_doc"
+        elif field == "description":
+            document.description = "about the secret"
+        else:
+            document.tags = ["secret"]
+        document.save_to_file()
+
+        assert ProjectDocuments(project, self._secret).list_documents(None) == []
+
+    def test_a_file_without_text_is_checked_by_its_metadata(self, project, tmp_path):
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+
+        listed = ProjectDocuments(project, self._secret).list_documents(None)
+
+        assert [d["id"] for d in listed] == [document.id]
+
+    def test_without_a_filter_nothing_is_hidden(self, project, tmp_path):
+        document = _add_document(project, tmp_path, "doc", b"secret")
+
+        assert ProjectDocuments(project).read(str(document.id)) == "secret"

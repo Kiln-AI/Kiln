@@ -98,6 +98,14 @@ def hidden_tag(tag: str) -> str:
     )
 
 
+def documents() -> str:
+    return _refusal(
+        "this read of the project's documents",
+        "The documents could not be checked against the inputs of a withheld split",
+        "search the documents with a RAG tool",
+    )
+
+
 def retrieval() -> str:
     return _refusal(
         "this retrieval search",

@@ -159,9 +159,15 @@ class BridgeResult:
 
 
 _DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
-_DOCUMENTS_GUARDED = (
-    "kiln.documents is refused here because this run protects held-out eval data. "
-    "Search the documents with the project's RAG tool instead."
+# Under a retrieval guard, error text could quote a held-out document, so the code
+# gets these fixed messages in its place.
+_DOCUMENTS_UNCHECKED = (
+    "kiln.documents is refused here: this run protects held-out eval data, and the "
+    "documents could not be checked against it. Search the documents with the "
+    "project's RAG tool instead."
+)
+_DOCUMENTS_GUARDED_FAILURE = (
+    "kiln.documents failed while this run protects held-out eval data."
 )
 
 
@@ -435,14 +441,21 @@ class NestedToolServer:
                 "message": "kiln.documents needs a project, and this code runs outside one.",
             }
             return reply
-        # A retrieval guard means this run must not see held-out eval data. RAG search
-        # checks its results against the held-out inputs through the guard; the guard
-        # has no check for whole documents yet, so refuse (fail closed).
-        if rag_search_guard.get() is not None:
-            reply["error"] = {"kind": "call_error", "message": _DOCUMENTS_GUARDED}
-            return reply
+        # A retrieval guard means this run must not see held-out eval data: documents
+        # that overlap a held-out input are hidden, as RAG search refuses such chunks.
+        factory = rag_search_guard.get()
         if self._documents is None:
-            self._documents = ProjectDocuments(self._project)
+            withheld = None
+            if factory is not None:
+                try:
+                    withheld = await factory().document_filter(self._project)
+                except Exception:
+                    reply["error"] = {
+                        "kind": "call_error",
+                        "message": _DOCUMENTS_UNCHECKED,
+                    }
+                    return reply
+            self._documents = ProjectDocuments(self._project, withheld)
         documents = self._documents
         try:
             if msg["type"] == "list_documents":
@@ -465,7 +478,9 @@ class NestedToolServer:
             logger.exception("kiln.documents request failed")
             reply["error"] = {
                 "kind": "call_error",
-                "message": f"Unexpected error: {exc}",
+                "message": _DOCUMENTS_GUARDED_FAILURE
+                if factory is not None
+                else f"Unexpected error: {exc}",
             }
         return reply
 

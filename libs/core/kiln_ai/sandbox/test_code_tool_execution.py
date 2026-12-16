@@ -1943,6 +1943,74 @@ class TestKilnDocuments:
             },
         }
 
+    class _Guard:
+        """A retrieval guard whose document filter flags texts with 'secret'."""
+
+        def __init__(self, result: object = "flag secret") -> None:
+            self.result = result
+            self.calls = 0
+
+        async def document_filter(self, project):
+            self.calls += 1
+            if isinstance(self.result, Exception):
+                raise self.result
+            if self.result == "flag secret":
+                return lambda text: "secret" in text
+            return self.result
+
+    async def _serve_guarded(self, server, guard, msgs: list[dict]) -> list[dict]:
+        token = rag_search_guard.set(lambda: guard)  # type: ignore[arg-type,return-value]
+        try:
+            return [await self._serve(server, m) for m in msgs]
+        finally:
+            rag_search_guard.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_guard_hides_documents_that_overlap_held_out_data(self, tmp_path):
+        project = _make_project(tmp_path)
+        kept = self._add_text_document(project, tmp_path, "kept", "public", [])
+        hidden = self._add_text_document(project, tmp_path, "held", "a secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard()
+
+        listed, read_kept, read_hidden, read_both = await self._serve_guarded(
+            server,
+            guard,
+            [
+                {"type": "list_documents", "tags": None},
+                {"type": "read_document", "document_id": kept.id},
+                {"type": "read_document", "document_id": hidden.id},
+                {"type": "read_documents", "document_ids": [kept.id, hidden.id]},
+            ],
+        )
+
+        assert [d["id"] for d in listed["ok_list"]] == [kept.id]
+        assert read_kept["ok"] == "public"
+        for reply in (read_hidden, read_both):
+            assert reply["error"]["message"].startswith(
+                f"No document with id '{hidden.id}'"
+            )
+        assert "secret" not in json.dumps([listed, read_hidden, read_both])
+        assert guard.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_guard_without_held_out_inputs_hides_nothing(self, tmp_path):
+        project = _make_project(tmp_path)
+        doc = self._add_text_document(project, tmp_path, "doc", "a secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+
+        (reply,) = await self._serve_guarded(
+            server,
+            self._Guard(result=None),
+            [{"type": "read_document", "document_id": doc.id}],
+        )
+
+        assert reply["ok"] == "a secret"
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "msg",
@@ -1952,22 +2020,39 @@ class TestKilnDocuments:
             {"type": "read_documents", "document_ids": ["d1"]},
         ],
     )
-    async def test_refused_while_held_out_data_is_guarded(self, tmp_path, msg):
+    async def test_refused_when_the_guard_cannot_check(self, tmp_path, msg):
         project = _make_project(tmp_path)
         self._add_text_document(project, tmp_path, "held_out", "secret", [])
         server = NestedToolServer(
             allowlist=[], project=project, task=None, context=None
         )
 
-        token = rag_search_guard.set(lambda: None)  # type: ignore[arg-type,return-value]
-        try:
-            reply = await self._serve(server, msg)
-        finally:
-            rag_search_guard.reset(token)
+        (reply,) = await self._serve_guarded(
+            server, self._Guard(result=RuntimeError("quoted secret")), [msg]
+        )
 
         assert "secret" not in json.dumps(reply)
         assert reply["error"]["kind"] == "call_error"
-        assert "protects held-out eval data" in reply["error"]["message"]
+        assert "could not be checked" in reply["error"]["message"]
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_under_the_guard_quotes_nothing(self, tmp_path):
+        server = NestedToolServer(
+            allowlist=[], project=_make_project(tmp_path), task=None, context=None
+        )
+
+        with patch(
+            "kiln_ai.tools.sandbox_bridge.ProjectDocuments.read",
+            side_effect=RuntimeError("the secret text"),
+        ):
+            (reply,) = await self._serve_guarded(
+                server,
+                self._Guard(),
+                [{"type": "read_document", "document_id": "d1"}],
+            )
+
+        assert "secret" not in json.dumps(reply)
+        assert reply["error"]["kind"] == "call_error"
 
     @pytest.mark.asyncio
     async def test_unexpected_error_still_gets_a_reply(self, tmp_path):

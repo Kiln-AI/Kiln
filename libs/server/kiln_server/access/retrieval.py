@@ -173,14 +173,10 @@ class CheckedCorpus:
         )
 
 
-def checked_retrieval_corpus(
-    project: Project,
-    config: RetrievalSources,
-    splits: Collection[str],
-    *,
-    attachments: dict[Path, FileStamp] | None = None,
-) -> CheckedCorpus | None:
-    """Return the checked extracts, or None if the project has no held-out inputs."""
+def withheld_input_parts(
+    project: Project, splits: Collection[str]
+) -> set[frozenset[Needle]]:
+    """The parts of each held-out input of every task in the project."""
     if project.path is None or not project.path.is_file():
         raise ValueError("Missing project")
     inputs: set[frozenset[Needle]] = set()
@@ -196,6 +192,26 @@ def checked_retrieval_corpus(
                 if withheld.contains(task, run):
                     if (parts := _input_parts(run)) is not None:
                         inputs.add(parts)
+    return inputs
+
+
+def withheld_inputs_fingerprint(inputs: set[frozenset[Needle]]) -> str:
+    digest = hashlib.sha256()
+    for parts in sorted(sorted(parts) for parts in inputs):
+        digest.update(json.dumps(parts, ensure_ascii=False).encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def checked_retrieval_corpus(
+    project: Project,
+    config: RetrievalSources,
+    splits: Collection[str],
+    *,
+    attachments: dict[Path, FileStamp] | None = None,
+) -> CheckedCorpus | None:
+    """Return the checked extracts, or None if the project has no held-out inputs."""
+    inputs = withheld_input_parts(project, splits)
     if not inputs:
         return None
 
