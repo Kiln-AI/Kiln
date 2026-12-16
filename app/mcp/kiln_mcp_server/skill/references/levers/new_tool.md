@@ -22,8 +22,9 @@ it with no sandbox (`references/knowledge/code_tools.md`). It can call other
 tools through its `tool_allowlist`. It can read the text of the project's
 document library with `from kiln import documents`, with no allowlist
 entry (`references/knowledge/code_tools.md` gives the calls). Kiln
-Harness Tuner: `kiln.documents` is refused in your runs and in the eval
-jobs and agent runs that you start, so you cannot measure a tool that uses it. The model sees its `tool_function_name`,
+Harness Tuner: in your runs, and in the eval jobs and agent runs that you
+start, `kiln.documents` hides each document that contains a held-out eval
+input, as RAG search refuses such results. The model sees its `tool_function_name`,
 its `tool_description` and the descriptions in its `parameters_schema`.
 
 This lever covers three kinds of change:

@@ -30,14 +30,6 @@ All of these hold:
 
 ## When not to use
 
-- **Kiln Harness Tuner will improve the agent.** A run that must not see
-  held-out eval data refuses every `kiln.documents` call, with a
-  `DocumentError`. Kiln Harness Tuner's runs are such runs, and so are the
-  eval jobs and the agent runs that it starts. So Kiln Harness Tuner
-  cannot measure an agent whose tool uses `kiln.documents`: each call of
-  the tool fails there, and the scores differ from the scores in the app.
-  For such an agent, use a RAG tool. Kiln Harness Tuner: this technique
-  is not available to you; use a RAG tool.
 - **One or two passages answer the question.** A RAG search finds them
   for less work and less context:
   [RAG or a skill for a knowledge source](references/improving_agents/techniques/rag-or-a-skill-for-a-knowledge-source.md).
@@ -50,7 +42,12 @@ All of these hold:
   before then.
 - **The library holds eval items or their expected answers.** A tool that
   reads the whole library can return that text to the agent. The leak
-  rules of `references/knowledge/train_val_test.md` apply.
+  rules of `references/knowledge/train_val_test.md` apply. Kiln Harness
+  Tuner's runs, and the eval jobs and agent runs that it starts, hide each
+  document that contains the input of a held-out eval item. They do not
+  hide a document that holds only an expected answer. The app hides
+  nothing. So in those runs, a scan can find fewer documents, and a
+  count can be lower, than in the app.
 
 ## Alternatives
 
