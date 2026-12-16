@@ -160,9 +160,8 @@ class BridgeResult:
 
 _DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
 _DOCUMENTS_GUARDED = (
-    "kiln.documents is not available here: this run protects held-out eval data, "
-    "and whole documents can't be checked against it. Search the documents with "
-    "the project's RAG tool instead."
+    "kiln.documents is refused here because this run protects held-out eval data. "
+    "Search the documents with the project's RAG tool instead."
 )
 
 
@@ -437,7 +436,8 @@ class NestedToolServer:
             }
             return reply
         # A retrieval guard means this run must not see held-out eval data. RAG search
-        # checks each chunk against it; whole documents can't be checked, so refuse.
+        # checks its results against the held-out inputs through the guard; the guard
+        # has no check for whole documents yet, so refuse (fail closed).
         if rag_search_guard.get() is not None:
             reply["error"] = {"kind": "call_error", "message": _DOCUMENTS_GUARDED}
             return reply
