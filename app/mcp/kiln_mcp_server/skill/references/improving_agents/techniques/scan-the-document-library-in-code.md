@@ -30,12 +30,14 @@ All of these hold:
 
 ## When not to use
 
-- **The agent runs where held-out eval data must stay hidden.** Kiln
-  refuses every `kiln.documents` call in such a run, with a
-  `DocumentError`. Kiln Harness Tuner's runs, and the eval jobs that they
-  start, are such runs. Kiln Harness Tuner: this technique is not
-  available to you; use a RAG tool. Other agents: an agent with this tool
-  fails each call of it when Kiln Harness Tuner measures the agent.
+- **Kiln Harness Tuner will improve the agent.** A run that must not see
+  held-out eval data refuses every `kiln.documents` call, with a
+  `DocumentError`. Kiln Harness Tuner's runs are such runs, and so are the
+  eval jobs and the agent runs that it starts. So Kiln Harness Tuner
+  cannot measure an agent whose tool uses `kiln.documents`: each call of
+  the tool fails there, and the scores differ from the scores in the app.
+  For such an agent, use a RAG tool. Kiln Harness Tuner: this technique
+  is not available to you; use a RAG tool.
 - **One or two passages answer the question.** A RAG search finds them
   for less work and less context:
   [RAG or a skill for a knowledge source](references/improving_agents/techniques/rag-or-a-skill-for-a-knowledge-source.md).
