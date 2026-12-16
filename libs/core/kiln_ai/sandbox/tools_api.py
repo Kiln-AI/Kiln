@@ -127,6 +127,13 @@ class ToolCallBridge:
             return msg["ok"]
         raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
 
+    def read_documents(self, document_ids: list[str]) -> dict[str, str]:
+        """Ask the parent for many documents' text (``kiln.documents.read_many``)."""
+        msg = self._round_trip({"type": "read_documents", "document_ids": document_ids})
+        if "ok_map" in msg:
+            return msg["ok_map"]  # type: ignore[return-value]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
     def start_dispatcher(self) -> None:
         """Start the daemon thread that reads parent replies."""
         t = threading.Thread(target=self._dispatch_loop, daemon=True)

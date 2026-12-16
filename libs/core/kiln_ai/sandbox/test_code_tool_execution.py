@@ -1869,6 +1869,25 @@ class TestKilnDocuments:
         assert json.loads(result.output) == [["tuesday", "Hi"]]
 
     @pytest.mark.asyncio
+    async def test_read_many_returns_texts_by_id(self, tmp_path):
+        code = textwrap.dedent("""\
+            import json
+            from kiln import documents
+            def run(x):
+                ids = [d["id"] for d in documents.list()]
+                texts = documents.read_many(ids)
+                return json.dumps(sorted(texts.values()))
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "monday", "Olá", ["day_1"])
+        self._add_text_document(tool._project, tmp_path, "tuesday", "Hi", ["day_2"])
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert json.loads(result.output) == ["Hi", "Olá"]
+
+    @pytest.mark.asyncio
     async def test_unknown_document_raises_document_error(self, tmp_path):
         code = textwrap.dedent("""\
             from kiln import documents

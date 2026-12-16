@@ -315,3 +315,27 @@ class TestDocuments:
         kiln_tools.reset()
 
         assert documents.list() == []
+
+    def test_read_many_returns_texts_by_id(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.set_document("d2", "second")
+
+        assert documents.read_many(["d2", "d1"]) == {"d2": "second", "d1": "first"}
+
+    def test_read_many_is_all_or_nothing(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+
+        with pytest.raises(documents.DocumentError, match="'missing'"):
+            documents.read_many(["d1", "missing"])
+
+    def test_read_many_rejects_a_single_string(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        with pytest.raises(documents.DocumentError, match="use read"):
+            documents.read_many("d1")

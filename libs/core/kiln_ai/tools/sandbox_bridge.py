@@ -39,6 +39,7 @@ from kiln_ai.tools.code_tool_documents import (
     DocumentAccessError,
     list_project_documents,
     read_project_document,
+    read_project_documents,
 )
 from kiln_ai.utils.usage import MessageUsage
 
@@ -160,7 +161,7 @@ class BridgeResult:
         return describe_crash(subject, self.exit_code)
 
 
-_DOCUMENT_REQUESTS = ("list_documents", "read_document")
+_DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
 
 
 class NestedToolServer:
@@ -436,6 +437,12 @@ class NestedToolServer:
             if msg["type"] == "list_documents":
                 reply["ok_list"] = await asyncio.to_thread(
                     list_project_documents, self._project, msg.get("tags")
+                )
+            elif msg["type"] == "read_documents":
+                reply["ok_map"] = await asyncio.to_thread(
+                    read_project_documents,
+                    self._project,
+                    [str(i) for i in msg.get("document_ids") or []],
                 )
             else:
                 reply["ok"] = await asyncio.to_thread(

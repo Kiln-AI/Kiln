@@ -217,6 +217,18 @@ class FakeToolBridge:
             )
         return found[1]
 
+    def read_documents(self, document_ids: list[str]) -> dict[str, str]:
+        """Return each added document's text by id; all or nothing, as the runtime."""
+        with self._lock:
+            missing = [i for i in document_ids if i not in self._documents]
+            texts = {i: self._documents[i][1] for i in document_ids if i not in missing}
+        if missing:
+            raise DocumentError(
+                f"No document with id {', '.join(repr(i) for i in missing)}. Add each "
+                "with kiln_tools.set_document(id, text)."
+            )
+        return texts
+
     # -- internals --
 
     @staticmethod

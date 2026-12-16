@@ -76,7 +76,8 @@ class ToolBridge(Protocol):
     ``call`` receives the tool name plus the positional/keyword arguments the
     user passed to the proxy and returns the tool's raw output string (or raises
     one of the typed exceptions). ``list_tools`` returns the tool declarations.
-    ``list_documents`` and ``read_document`` back ``kiln.documents`` and raise
+    ``list_documents``, ``read_document`` and ``read_documents`` back
+    ``kiln.documents`` and raise
     :class:`DocumentError` on failure.
     """
 
@@ -87,6 +88,8 @@ class ToolBridge(Protocol):
     def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]: ...
 
     def read_document(self, document_id: str) -> str: ...
+
+    def read_documents(self, document_ids: list[str]) -> dict[str, str]: ...
 
 
 # ---------------------------------------------------------------------------
@@ -138,8 +141,21 @@ def _build_documents_module(bridge: ToolBridge) -> types.ModuleType:
         its newest extraction."""
         return bridge.read_document(str(document_id))
 
+    def read_many(document_ids: list[str]) -> dict[str, str]:
+        """Return the text of each document, keyed by id, in one request.
+
+        All or nothing: if any document is missing or has no text, raise
+        :class:`DocumentError` naming each one.
+        """
+        if isinstance(document_ids, str):
+            raise DocumentError(
+                "read_many takes a list of document ids; use read() for one id."
+            )
+        return bridge.read_documents([str(i) for i in document_ids])
+
     documents_mod.list = list_documents  # type: ignore[attr-defined]
     documents_mod.read = read  # type: ignore[attr-defined]
+    documents_mod.read_many = read_many  # type: ignore[attr-defined]
     documents_mod.DocumentError = DocumentError  # type: ignore[attr-defined]
     return documents_mod
 

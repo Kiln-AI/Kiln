@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 
@@ -15,6 +16,7 @@ from kiln_ai.tools.code_tool_documents import (
     DocumentAccessError,
     list_project_documents,
     read_project_document,
+    read_project_documents,
 )
 
 
@@ -146,3 +148,45 @@ class TestReadProjectDocument:
 
         with pytest.raises(DocumentAccessError, match="Could not read document"):
             read_project_document(project, str(document.id))
+
+
+class TestReadProjectDocuments:
+    def test_returns_each_text_by_id_from_one_scan(self, project, tmp_path):
+        first = _add_document(project, tmp_path, "first", b"one")
+        second = _add_document(project, tmp_path, "second", b"two")
+        ids = [str(second.id), str(first.id), str(second.id)]
+
+        with patch.object(
+            Document,
+            "from_ids_and_parent_path",
+            wraps=Document.from_ids_and_parent_path,
+        ) as scan:
+            texts = read_project_documents(project, ids)
+
+        assert texts == {str(second.id): "two", str(first.id): "one"}
+        assert scan.call_count == 1
+
+    def test_empty_list_returns_empty_dict(self, project):
+        assert read_project_documents(project, []) == {}
+
+    def test_one_failure_keeps_its_own_message(self, project, tmp_path):
+        good = _add_document(project, tmp_path, "good", b"ok")
+
+        with pytest.raises(DocumentAccessError, match=r"^No document with id 'nope'"):
+            read_project_documents(project, [str(good.id), "nope"])
+
+    def test_many_failures_are_summarised(self, project, tmp_path):
+        good = _add_document(project, tmp_path, "good", b"ok")
+        missing = [f"missing-{i}" for i in range(7)]
+
+        with pytest.raises(DocumentAccessError) as raised:
+            read_project_documents(project, [str(good.id), *missing])
+
+        message = str(raised.value)
+        assert message.startswith("7 of 8 documents could not be read.")
+        assert "missing-4" in message and "missing-5" not in message
+        assert message.endswith("(and 2 more)")
+
+    def test_unsaved_project_is_an_error(self):
+        with pytest.raises(DocumentAccessError, match="has not been saved"):
+            read_project_documents(Project(name="unsaved"), ["any"])

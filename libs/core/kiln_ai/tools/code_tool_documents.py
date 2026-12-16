@@ -16,11 +16,13 @@ __all__ = [
     "DocumentAccessError",
     "list_project_documents",
     "read_project_document",
+    "read_project_documents",
 ]
 
 # Original files of these types are returned as they are; other kinds are read from
 # their newest extraction.
 _TEXT_MIME_TYPES = frozenset({"text/plain", "text/markdown", "text/md", "text/html"})
+_MAX_PROBLEMS_SHOWN = 5
 
 
 class DocumentAccessError(Exception):
@@ -62,13 +64,43 @@ def read_project_document(project: Project, document_id: str) -> str:
     Raises:
         DocumentAccessError: no such document in the project, or no text to return.
     """
+    return read_project_documents(project, [document_id])[document_id]
+
+
+def read_project_documents(project: Project, document_ids: list[str]) -> dict[str, str]:
+    """Return the text of each document, keyed by id, read as :func:`read_project_document`
+    reads one. Finds all of them in one pass over the project's documents.
+
+    Raises:
+        DocumentAccessError: any document is missing or has no text. Nothing is
+            returned then; the message names each failing document.
+    """
     if project.path is None:
         raise DocumentAccessError(
             "The project has not been saved, so it has no documents."
         )
-    document = Document.from_id_and_parent_path(
-        document_id, project.path, readonly=True
-    )
+    wanted = list(dict.fromkeys(document_ids))
+    found = Document.from_ids_and_parent_path(set(wanted), project.path, readonly=True)
+    texts: dict[str, str] = {}
+    problems: list[str] = []
+    for document_id in wanted:
+        try:
+            texts[document_id] = _document_text(found.get(document_id), document_id)
+        except DocumentAccessError as exc:
+            problems.append(str(exc))
+    if len(problems) == 1:
+        raise DocumentAccessError(problems[0])
+    if problems:
+        shown = " ".join(problems[:_MAX_PROBLEMS_SHOWN])
+        more = len(problems) - _MAX_PROBLEMS_SHOWN
+        raise DocumentAccessError(
+            f"{len(problems)} of {len(wanted)} documents could not be read. {shown}"
+            + (f" (and {more} more)" if more > 0 else "")
+        )
+    return texts
+
+
+def _document_text(document: Document | None, document_id: str) -> str:
     if document is None or document.path is None:
         raise DocumentAccessError(
             f"No document with id '{document_id}' in this project. "
