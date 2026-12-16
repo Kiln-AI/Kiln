@@ -35,12 +35,9 @@ from kiln_ai.datamodel.tool_id import (
 )
 from kiln_ai.sandbox.spawn import start_process_with_light_main
 from kiln_ai.tools.base_tool import ToolCallContext
-from kiln_ai.tools.code_tool_documents import (
-    DocumentAccessError,
-    list_project_documents,
-    read_project_document,
-    read_project_documents,
-)
+from kiln_ai.tools.code_tool_documents import DocumentAccessError, ProjectDocuments
+from kiln_ai.tools.retrieval_guard import rag_search_guard
+from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_ai.utils.usage import MessageUsage
 
 logger = logging.getLogger(__name__)
@@ -162,6 +159,11 @@ class BridgeResult:
 
 
 _DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
+_DOCUMENTS_GUARDED = (
+    "kiln.documents is not available here: this run protects held-out eval data, "
+    "and whole documents can't be checked against it. Search the documents with "
+    "the project's RAG tool instead."
+)
 
 
 class NestedToolServer:
@@ -190,6 +192,7 @@ class NestedToolServer:
         # the name the code calls it (the last segment of its id).
         self._unavailable: dict[str, str] = {}
         self._usage = MessageUsage()
+        self._documents: ProjectDocuments | None = None
 
     @property
     def usage(self) -> MessageUsage | None:
@@ -433,20 +436,28 @@ class NestedToolServer:
                 "message": "kiln.documents needs a project, and this code runs outside one.",
             }
             return reply
+        # A retrieval guard means this run must not see held-out eval data. RAG search
+        # checks each chunk against it; whole documents can't be checked, so refuse.
+        if rag_search_guard.get() is not None:
+            reply["error"] = {"kind": "call_error", "message": _DOCUMENTS_GUARDED}
+            return reply
+        if self._documents is None:
+            self._documents = ProjectDocuments(self._project)
+        documents = self._documents
         try:
             if msg["type"] == "list_documents":
-                reply["ok_list"] = await asyncio.to_thread(
-                    list_project_documents, self._project, msg.get("tags")
+                reply["ok_list"] = await to_thread_retrying_torn_read(
+                    lambda: documents.list_documents(msg.get("tags"))
                 )
             elif msg["type"] == "read_documents":
-                reply["ok_map"] = await asyncio.to_thread(
-                    read_project_documents,
-                    self._project,
-                    [str(i) for i in msg.get("document_ids") or []],
+                ids = [str(i) for i in msg.get("document_ids") or []]
+                reply["ok_map"] = await to_thread_retrying_torn_read(
+                    lambda: documents.read_many(ids)
                 )
             else:
-                reply["ok"] = await asyncio.to_thread(
-                    read_project_document, self._project, str(msg.get("document_id"))
+                document_id = str(msg.get("document_id"))
+                reply["ok"] = await to_thread_retrying_torn_read(
+                    lambda: documents.read(document_id)
                 )
         except DocumentAccessError as exc:
             reply["error"] = {"kind": "call_error", "message": str(exc)}

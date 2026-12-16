@@ -54,6 +54,7 @@ class FakeToolBridge:
         self._errors: dict[str, BaseException] = {}
         self._declarations: dict[str, dict[str, Any]] = {}
         self._documents: dict[str, tuple[dict[str, Any], str]] = {}
+        self._documents_added = 0
         self.calls: list[RecordedToolCall] = []
 
     # -- registration --
@@ -117,7 +118,11 @@ class FakeToolBridge:
                 f"got {type(text).__name__}"
             )
         with self._lock:
-            order = len(self._documents)
+            # Each document gets a later created_at than the ones before it, and
+            # re-adding an id moves it to the end, so the fake lists in the same
+            # order as the runtime, which sorts by created_at.
+            self._documents_added += 1
+            self._documents.pop(document_id, None)
             entry = {
                 "id": document_id,
                 "name": name or document_id,
@@ -125,7 +130,7 @@ class FakeToolBridge:
                 "tags": list(tags or []),
                 "kind": kind,
                 "mime_type": mime_type,
-                "created_at": f"2000-01-01T00:00:00.{order:06d}",
+                "created_at": f"2000-01-01T00:00:00.{self._documents_added:06d}+00:00",
             }
             self._documents[document_id] = (entry, text)
 
@@ -136,6 +141,7 @@ class FakeToolBridge:
             self._errors.clear()
             self._declarations.clear()
             self._documents.clear()
+            self._documents_added = 0
             self.calls.clear()
 
     # -- ToolBridge protocol --

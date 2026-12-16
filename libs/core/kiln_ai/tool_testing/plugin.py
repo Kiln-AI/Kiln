@@ -2,11 +2,12 @@
 
 Auto-discovered via the ``pytest11`` entry point (see
 ``libs/core/pyproject.toml``). At plugin load it installs the same synthetic
-``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` surface the sandbox installs —
+``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` / ``kiln.documents`` surface the
+sandbox installs —
 built from :mod:`kiln_ai.sandbox.tools_surface` — into ``sys.modules`` *before*
 test modules are imported, so a top-level ``from kiln import tools`` in an
 author's ``tool.py`` resolves during collection. The ``kiln_tools`` fixture then
-lets authors stub each tool's reply and inspect calls.
+lets authors stub each tool's reply, add documents, and inspect calls.
 
 This is a test-support surface only: it never spawns a subprocess, never calls a
 real tool, and is never loaded inside the sandbox (the sandbox installs its own
@@ -43,8 +44,9 @@ def kiln_tools() -> Iterator[FakeToolBridge]:
     """Function-scoped access to the fake tool bridge, auto-reset each test.
 
     Use ``kiln_tools.set(name, reply)`` / ``kiln_tools.set_error(name, exc)`` to
-    stub tool replies, and inspect ``kiln_tools.calls`` for assertions. The same
-    registry backs both ``kiln.tools`` (sync) and ``kiln.async_tools`` (async).
+    stub tool replies, ``kiln_tools.set_document(id, text)`` to add documents for
+    ``kiln.documents``, and inspect ``kiln_tools.calls`` for assertions. The same
+    registry backs the sync and async modules.
     """
     _bridge.reset()
     try:

@@ -8,16 +8,13 @@ from kiln_ai.datamodel.extraction import (
     Document,
     Extraction,
     ExtractionSource,
+    ExtractorConfig,
+    ExtractorType,
     FileInfo,
     Kind,
 )
 from kiln_ai.datamodel.project import Project
-from kiln_ai.tools.code_tool_documents import (
-    DocumentAccessError,
-    list_project_documents,
-    read_project_document,
-    read_project_documents,
-)
+from kiln_ai.tools.code_tool_documents import DocumentAccessError, ProjectDocuments
 
 
 @pytest.fixture
@@ -54,14 +51,38 @@ def _add_document(
     return document
 
 
+def _add_extractor_config(project: Project, name: str, archived: bool) -> str:
+    config = ExtractorConfig(
+        name=name,
+        extractor_type=ExtractorType.LITELLM,
+        model_provider_name="gemini_api",
+        model_name="gemini-2.0-flash",
+        properties={
+            "extractor_type": ExtractorType.LITELLM,
+            "prompt_document": "Transcribe the document.",
+            "prompt_audio": "Transcribe the audio.",
+            "prompt_video": "Transcribe the video.",
+            "prompt_image": "Describe the image.",
+        },
+        is_archived=archived,
+        parent=project,
+    )
+    config.save_to_file()
+    return str(config.id)
+
+
 def _add_extraction(
-    document: Document, tmp_path, text: str, created_at: datetime
+    document: Document,
+    tmp_path,
+    text: str,
+    created_at: datetime,
+    extractor_config_id: str = "extractor-1",
 ) -> Extraction:
     source = tmp_path / f"{document.id}-{created_at.timestamp()}.md"
     source.write_text(text, encoding="utf-8")
     extraction = Extraction(
         source=ExtractionSource.PROCESSED,
-        extractor_config_id="extractor-1",
+        extractor_config_id=extractor_config_id,
         output=KilnAttachmentModel.from_file(source),
         parent=document,
         created_at=created_at,
@@ -70,12 +91,12 @@ def _add_extraction(
     return extraction
 
 
-class TestListProjectDocuments:
+class TestListDocuments:
     def test_lists_every_document_oldest_first(self, project, tmp_path):
         first = _add_document(project, tmp_path, "first", b"a", tags=["day_1"])
         second = _add_document(project, tmp_path, "second", b"b", tags=["day_2"])
 
-        listed = list_project_documents(project, None)
+        listed = ProjectDocuments(project).list_documents(None)
 
         assert [d["id"] for d in listed] == [first.id, second.id]
         assert listed[0] == {
@@ -87,6 +108,16 @@ class TestListProjectDocuments:
             "mime_type": "text/plain",
             "created_at": first.created_at.isoformat(),
         }
+
+    def test_order_follows_created_at_not_save_order(self, project, tmp_path):
+        later = _add_document(project, tmp_path, "later", b"a")
+        earlier = _add_document(project, tmp_path, "earlier", b"b")
+        earlier.created_at = later.created_at - timedelta(days=1)
+        earlier.save_to_file()
+
+        listed = ProjectDocuments(project).list_documents(None)
+
+        assert [d["name"] for d in listed] == ["earlier", "later"]
 
     @pytest.mark.parametrize(
         "tags,expected",
@@ -104,10 +135,16 @@ class TestListProjectDocuments:
         _add_document(project, tmp_path, "first", b"a", tags=["day_1"])
         _add_document(project, tmp_path, "second", b"b", tags=["day_2"])
 
-        assert [d["name"] for d in list_project_documents(project, tags)] == expected
+        listed = ProjectDocuments(project).list_documents(tags)
+
+        assert [d["name"] for d in listed] == expected
+
+    def test_unsaved_project_is_an_error(self):
+        with pytest.raises(DocumentAccessError, match="has not been saved"):
+            ProjectDocuments(Project(name="unsaved")).list_documents(None)
 
 
-class TestReadProjectDocument:
+class TestRead:
     @pytest.mark.windows_ci
     def test_text_file_is_returned_as_uploaded(self, project, tmp_path):
         content = "# Título\n\nlinha com acentuação\n"
@@ -115,7 +152,7 @@ class TestReadProjectDocument:
             project, tmp_path, "notes", content.encode("utf-8"), "text/markdown"
         )
 
-        assert read_project_document(project, str(document.id)) == content
+        assert ProjectDocuments(project).read(str(document.id)) == content
 
     def test_other_files_are_read_from_the_newest_extraction(self, project, tmp_path):
         document = _add_document(
@@ -125,7 +162,32 @@ class TestReadProjectDocument:
         _add_extraction(document, tmp_path, "old text", now - timedelta(hours=1))
         _add_extraction(document, tmp_path, "new text", now)
 
-        assert read_project_document(project, str(document.id)) == "new text"
+        assert ProjectDocuments(project).read(str(document.id)) == "new text"
+
+    def test_extractions_of_archived_configs_lose_to_active_ones(
+        self, project, tmp_path
+    ):
+        active = _add_extractor_config(project, "active", archived=False)
+        archived = _add_extractor_config(project, "archived", archived=True)
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        now = datetime.now()
+        _add_extraction(
+            document, tmp_path, "active text", now - timedelta(hours=1), active
+        )
+        _add_extraction(document, tmp_path, "archived text", now, archived)
+
+        assert ProjectDocuments(project).read(str(document.id)) == "active text"
+
+    def test_only_archived_extractions_still_give_text(self, project, tmp_path):
+        archived = _add_extractor_config(project, "archived", archived=True)
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        _add_extraction(document, tmp_path, "archived text", datetime.now(), archived)
+
+        assert ProjectDocuments(project).read(str(document.id)) == "archived text"
 
     def test_file_without_extraction_is_an_error(self, project, tmp_path):
         document = _add_document(
@@ -133,60 +195,71 @@ class TestReadProjectDocument:
         )
 
         with pytest.raises(DocumentAccessError, match="no extraction yet"):
-            read_project_document(project, str(document.id))
+            ProjectDocuments(project).read(str(document.id))
 
     def test_unknown_id_is_an_error(self, project):
         with pytest.raises(DocumentAccessError, match="No document with id 'nope'"):
-            read_project_document(project, "nope")
+            ProjectDocuments(project).read("nope")
 
     def test_unsaved_project_is_an_error(self):
         with pytest.raises(DocumentAccessError, match="has not been saved"):
-            read_project_document(Project(name="unsaved"), "any")
+            ProjectDocuments(Project(name="unsaved")).read("any")
 
     def test_unreadable_file_is_an_error(self, project, tmp_path):
         document = _add_document(project, tmp_path, "binary", b"\xff\xfe\xfa")
 
         with pytest.raises(DocumentAccessError, match="Could not read document"):
-            read_project_document(project, str(document.id))
+            ProjectDocuments(project).read(str(document.id))
 
 
-class TestReadProjectDocuments:
-    def test_returns_each_text_by_id_from_one_scan(self, project, tmp_path):
+class TestReadMany:
+    def test_returns_each_text_by_id(self, project, tmp_path):
         first = _add_document(project, tmp_path, "first", b"one")
         second = _add_document(project, tmp_path, "second", b"two")
         ids = [str(second.id), str(first.id), str(second.id)]
 
-        with patch.object(
-            Document,
-            "from_ids_and_parent_path",
-            wraps=Document.from_ids_and_parent_path,
-        ) as scan:
-            texts = read_project_documents(project, ids)
+        texts = ProjectDocuments(project).read_many(ids)
 
         assert texts == {str(second.id): "two", str(first.id): "one"}
+
+    def test_scans_the_project_once_per_run(self, project, tmp_path):
+        docs = [_add_document(project, tmp_path, f"d{i}", b"x") for i in range(3)]
+        documents = ProjectDocuments(project)
+
+        with patch.object(
+            Project, "documents", autospec=True, side_effect=Project.documents
+        ) as scan:
+            documents.read_many([str(d.id) for d in docs])
+            for d in docs:
+                documents.read(str(d.id))
+
         assert scan.call_count == 1
 
+    def test_a_document_added_during_the_run_is_found(self, project, tmp_path):
+        documents = ProjectDocuments(project)
+        assert documents.list_documents(None) == []
+
+        added = _add_document(project, tmp_path, "late", b"late text")
+
+        assert documents.read(str(added.id)) == "late text"
+
     def test_empty_list_returns_empty_dict(self, project):
-        assert read_project_documents(project, []) == {}
+        assert ProjectDocuments(project).read_many([]) == {}
 
     def test_one_failure_keeps_its_own_message(self, project, tmp_path):
         good = _add_document(project, tmp_path, "good", b"ok")
 
         with pytest.raises(DocumentAccessError, match=r"^No document with id 'nope'"):
-            read_project_documents(project, [str(good.id), "nope"])
+            ProjectDocuments(project).read_many([str(good.id), "nope"])
 
     def test_many_failures_are_summarised(self, project, tmp_path):
         good = _add_document(project, tmp_path, "good", b"ok")
         missing = [f"missing-{i}" for i in range(7)]
 
         with pytest.raises(DocumentAccessError) as raised:
-            read_project_documents(project, [str(good.id), *missing])
+            ProjectDocuments(project).read_many([str(good.id), *missing])
 
         message = str(raised.value)
         assert message.startswith("7 of 8 documents could not be read.")
         assert "missing-4" in message and "missing-5" not in message
         assert message.endswith("(and 2 more)")
-
-    def test_unsaved_project_is_an_error(self):
-        with pytest.raises(DocumentAccessError, match="has not been saved"):
-            read_project_documents(Project(name="unsaved"), ["any"])

@@ -1,10 +1,10 @@
-"""Shared definition of the synthetic ``kiln.tools`` and ``kiln.documents`` module surface.
+"""Shared definition of the synthetic ``kiln`` package that code tools and code evals import.
 
 Stdlib only — no Pydantic / Kiln-model / DB / UI imports.
 
 This is the single source of truth for the ``kiln`` / ``kiln.tools`` /
-``kiln.async_tools`` / ``kiln.documents`` surface that user code
-(``from kiln import tools, documents``) sees.
+``kiln.async_tools`` / ``kiln.documents`` / ``kiln.async_documents`` surface that
+user code (``from kiln import tools, documents``) sees.
 Both the sandbox runtime (``sandbox/tools_api.py``) and the test shim
 (``tool_testing/``) build the exact same module objects from here, so runtime
 and tests can never drift — a test that catches ``kiln.tools.ToolCallError``
@@ -121,9 +121,11 @@ class _AsyncToolsModule(types.ModuleType):
         return _async_proxy
 
 
-def _build_documents_module(bridge: ToolBridge) -> types.ModuleType:
-    """``kiln.documents``: the project's document library, read-only."""
-    documents_mod = types.ModuleType("kiln.documents")
+def _build_documents_modules(
+    bridge: ToolBridge,
+) -> tuple[types.ModuleType, types.ModuleType]:
+    """``kiln.documents`` and its awaitable mirror ``kiln.async_documents``: the
+    project's document library, read-only."""
 
     def list_documents(tags: str | list[str] | None = None) -> list[dict[str, Any]]:
         """List the project's documents, oldest first.
@@ -134,11 +136,15 @@ def _build_documents_module(bridge: ToolBridge) -> types.ModuleType:
         """
         if isinstance(tags, str):
             tags = [tags]
-        return bridge.list_documents(list(tags) if tags else None)
+        tags = list(tags) if tags else []
+        bad = [t for t in tags if not isinstance(t, str)]
+        if bad:
+            raise TypeError(f"tags must be strings, got {bad!r}")
+        return bridge.list_documents(tags or None)
 
     def read(document_id: str) -> str:
         """Return a document's text: a text file as uploaded, any other file from
-        its newest extraction."""
+        its newest extraction by an extractor config that is not archived."""
         return bridge.read_document(str(document_id))
 
     def read_many(document_ids: list[str]) -> dict[str, str]:
@@ -148,22 +154,38 @@ def _build_documents_module(bridge: ToolBridge) -> types.ModuleType:
         :class:`DocumentError` naming each one.
         """
         if isinstance(document_ids, str):
-            raise DocumentError(
+            raise TypeError(
                 "read_many takes a list of document ids; use read() for one id."
             )
         return bridge.read_documents([str(i) for i in document_ids])
 
-    documents_mod.list = list_documents  # type: ignore[attr-defined]
-    documents_mod.read = read  # type: ignore[attr-defined]
-    documents_mod.read_many = read_many  # type: ignore[attr-defined]
-    documents_mod.DocumentError = DocumentError  # type: ignore[attr-defined]
-    return documents_mod
+    async def async_list(
+        tags: str | list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(list_documents, tags)
+
+    async def async_read(document_id: str) -> str:
+        return await asyncio.to_thread(read, document_id)
+
+    async def async_read_many(document_ids: list[str]) -> dict[str, str]:
+        return await asyncio.to_thread(read_many, document_ids)
+
+    documents_mod = types.ModuleType("kiln.documents")
+    async_documents_mod = types.ModuleType("kiln.async_documents")
+    for mod, fns in (
+        (documents_mod, (list_documents, read, read_many)),
+        (async_documents_mod, (async_list, async_read, async_read_many)),
+    ):
+        mod.list, mod.read, mod.read_many = fns  # type: ignore[attr-defined]
+        mod.DocumentError = DocumentError  # type: ignore[attr-defined]
+    return documents_mod, async_documents_mod
 
 
 def build_tools_modules(
     bridge: ToolBridge,
 ) -> tuple[types.ModuleType, _SyncToolsModule, _AsyncToolsModule]:
-    """Build the ``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` modules.
+    """Build the ``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` modules, with
+    ``kiln.documents`` and ``kiln.async_documents`` as attributes of ``kiln``.
 
     Wires the modules to *bridge* and returns them WITHOUT installing them into
     ``sys.modules`` (see :func:`install_tools_modules_for_bridge`).
@@ -194,7 +216,9 @@ def build_tools_modules(
 
     kiln_mod.tools = tools_mod  # type: ignore[attr-defined]
     kiln_mod.async_tools = async_tools_mod  # type: ignore[attr-defined]
-    kiln_mod.documents = _build_documents_module(bridge)  # type: ignore[attr-defined]
+    documents_mod, async_documents_mod = _build_documents_modules(bridge)
+    kiln_mod.documents = documents_mod  # type: ignore[attr-defined]
+    kiln_mod.async_documents = async_documents_mod  # type: ignore[attr-defined]
 
     return kiln_mod, tools_mod, async_tools_mod
 
@@ -205,7 +229,8 @@ def install_tools_modules_for_bridge(
     """Build and install the synthetic ``kiln`` package into ``sys.modules``.
 
     Returns the built modules. After this call ``from kiln import tools`` (and
-    ``kiln.async_tools``) resolves against these objects.
+    ``kiln.async_tools``, ``kiln.documents``, ``kiln.async_documents``) resolves
+    against these objects.
     """
     kiln_mod, tools_mod, async_tools_mod = build_tools_modules(bridge)
 
@@ -213,5 +238,6 @@ def install_tools_modules_for_bridge(
     sys.modules["kiln.tools"] = tools_mod
     sys.modules["kiln.async_tools"] = async_tools_mod
     sys.modules["kiln.documents"] = kiln_mod.documents  # type: ignore[attr-defined]
+    sys.modules["kiln.async_documents"] = kiln_mod.async_documents  # type: ignore[attr-defined]
 
     return kiln_mod, tools_mod, async_tools_mod

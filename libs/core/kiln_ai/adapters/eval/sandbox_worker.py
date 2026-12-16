@@ -7,7 +7,8 @@ The parent spawns this via ``multiprocessing`` (spawn context) through
 :func:`kiln_ai.tools.sandbox_bridge.run_bridged_child`. Communication uses two
 queues (requests child->parent, responses parent->child), so the user ``score()``
 can call allowlisted tools (including ``tools.llm`` / ``tools.llm_judge``) via the
-synthetic ``kiln.tools`` / ``kiln.async_tools`` modules.
+synthetic ``kiln.tools`` / ``kiln.async_tools`` modules, and read the project's
+documents via ``kiln.documents`` / ``kiln.async_documents``.
 """
 
 import inspect

@@ -1,4 +1,4 @@
-"""Sandbox-side ``kiln.tools`` bridge for code-tool children.
+"""Sandbox-side ``kiln.tools`` and ``kiln.documents`` bridge for code-tool children.
 
 Stdlib only — no Pydantic / Kiln-model / DB / UI imports.
 
@@ -10,10 +10,11 @@ the sandbox's real IPC bridge and wires it into that surface.
 
 Provides:
 
-* ``ToolCallBridge``: thread-safe IPC bridge (child -> parent tool calls)
+* ``ToolCallBridge``: thread-safe IPC bridge (child -> parent tool calls and
+  document requests)
 * ``install_tools_modules()``: injects ``kiln``, ``kiln.tools``,
-  ``kiln.async_tools`` into ``sys.modules`` so user code can
-  ``from kiln import tools`` etc.
+  ``kiln.async_tools``, ``kiln.documents`` and ``kiln.async_documents`` into
+  ``sys.modules`` so user code can ``from kiln import tools`` etc.
 
 ``ToolNotAllowed`` / ``ToolTimeout`` / ``ToolCallError`` are re-exported here
 (they are defined in ``tools_surface``) so existing importers keep working.

@@ -287,10 +287,12 @@ class TestEndToEnd:
 
 class TestDocuments:
     def test_documents_module_installed(self) -> None:
-        from kiln import documents
+        from kiln import async_documents, documents
 
         assert documents is sys.modules["kiln.documents"]
+        assert async_documents is sys.modules["kiln.async_documents"]
         assert documents.DocumentError is tools_surface.DocumentError
+        assert async_documents.DocumentError is tools_surface.DocumentError
 
     def test_set_document_is_listed_and_read(self, kiln_tools: FakeToolBridge) -> None:
         from kiln import documents
@@ -337,5 +339,44 @@ class TestDocuments:
     ) -> None:
         from kiln import documents
 
-        with pytest.raises(documents.DocumentError, match="use read"):
+        with pytest.raises(TypeError, match="use read"):
             documents.read_many("d1")
+
+    def test_tags_must_be_strings(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        with pytest.raises(TypeError, match="tags must be strings"):
+            documents.list(tags=["a", 1])
+
+    def test_created_at_is_timezone_aware_and_ordered(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from datetime import datetime
+
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.set_document("d2", "second")
+        kiln_tools.set_document("d1", "first again")
+
+        listed = documents.list()
+        stamps = [datetime.fromisoformat(d["created_at"]) for d in listed]
+        assert [d["id"] for d in listed] == ["d2", "d1"]
+        assert all(t.tzinfo is not None for t in stamps)
+        assert stamps == sorted(stamps)
+
+    def test_async_documents_share_the_fake(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import async_documents
+
+        kiln_tools.set_document("d1", "first")
+
+        async def go() -> tuple:
+            return (
+                await async_documents.list(),
+                await async_documents.read("d1"),
+                await async_documents.read_many(["d1"]),
+            )
+
+        listed, one, many = asyncio.run(go())
+        assert [d["id"] for d in listed] == ["d1"]
+        assert one == "first" and many == {"d1": "first"}
