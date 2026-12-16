@@ -12,7 +12,7 @@ Feed the functional spec for the `decision_models` project (`specs/projects/deci
 
 - [x] Independent providers — Jev/TypeSafe, Clef, Luna and other startups: who they are, what they offer, how they're hosted, their API wire format
 - [ ] Major labs and aggregators — OpenAI, Google Gemini, OpenRouter (and any other big host): how each exposes decision models
-- [ ] Standards and convergence — is there a standard or de-facto common shape, and how SDKs/gateways abstract across providers
+- [x] Standards and convergence — is there a standard or de-facto common shape, and how SDKs/gateways abstract across providers
 - [x] Use cases and integration patterns — evals/judging, routing, classification; how other tools fit decision models into their design
 
 ## Focus Details
