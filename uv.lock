@@ -19,7 +19,6 @@ pyinstaller = "2026-09-13T00:00:00Z"
 
 [manifest]
 members = [
-    "harness-tuner",
     "kiln-ai",
     "kiln-harness-tuner",
     "kiln-mcp-server",
@@ -1381,11 +1380,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/e7/85/7c366e69d84c17bb7
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/22/e85faf23bd72a92d1921e37d674ca56eb298a3c8be31fdecef0ff2b3aaac/h2-4.4.1-py3-none-any.whl", hash = "sha256:0e25f1462b23c9cb82d9eb02e28bc706dac2a68cb457c6a0d74d63c8a2a5d0e6", size = 62636, upload-time = "2026-08-03T11:44:59.164Z" },
 ]
-
-[[package]]
-name = "harness-tuner"
-version = "1.3.1"
-source = { editable = "app/harness-tuner/launcher" }
 
 [[package]]
 name = "hf-xet"
