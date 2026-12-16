@@ -339,7 +339,10 @@ async def _listing(ref: ServerToolRef) -> Listing | None:
             return None
         return {
             build_openenv_tool_id(ref.server.id, t.name): ToolText(
-                build_openenv_tool_id(ref.server.id, t.name), t.name, t.description
+                build_openenv_tool_id(ref.server.id, t.name),
+                t.name,
+                t.description,
+                t.input_schema,
             )
             for t in tools
         }
@@ -347,7 +350,10 @@ async def _listing(ref: ServerToolRef) -> Listing | None:
         listed = await read_mcp_tools(ref.server, MCP_LIST_TOOLS_TIMEOUT_S)
     except MCP_LISTING_ERRORS:
         return None
-    return {t.tool_id: ToolText(t.tool_id, t.name, t.description) for t in listed}
+    return {
+        t.tool_id: ToolText(t.tool_id, t.name, t.description, t.input_schema)
+        for t in listed
+    }
 
 
 async def _server_listings(

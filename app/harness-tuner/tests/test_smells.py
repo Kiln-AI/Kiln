@@ -549,6 +549,26 @@ async def test_run_detectors_reads_a_server_tool_from_its_listing(prefix, source
     assert collected.unread_tools == ()
 
 
+@pytest.mark.parametrize("prefix", [WORLD, MCP])
+async def test_a_server_tool_schema_counts_toward_the_size_of_the_definitions(prefix):
+    ctx = make_ctx()
+    ctx.kiln.run_configs = [baseline_row("short", (f"{prefix}::search",))]
+    listing = ctx.kiln.openenv_tools if prefix == WORLD else ctx.kiln.mcp_tools
+    row = listed_row(prefix, "search")
+    row["input_schema"] = {
+        "type": "object",
+        "properties": {"q": {"description": "e" * TOOL_DEFINITIONS_CHARS}},
+    }
+    listing[prefix.rsplit("::", 1)[1]] = [row]
+    (found,) = await run_detectors(ctx, "rc_base")
+    assert (found.detector, found.smell) == (
+        "tool_definitions_size",
+        "tool-definitions-crowd-the-context",
+    )
+    assert found.value > TOOL_DEFINITIONS_CHARS
+    assert "The largest: `search`." in found.fact
+
+
 async def test_two_tools_of_one_server_share_one_listing_call():
     ctx = make_ctx()
     ctx.kiln.run_configs = [
