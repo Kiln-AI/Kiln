@@ -1,7 +1,7 @@
 ---
 title: RAG or a skill for a knowledge source
 description: Choose how the agent gets a body of documents - all in the prompt, a skill with one level of contents, or a RAG search tool - by its size in tokens and by the kind of question.
-reviewed: 2026-11-25
+reviewed: 2026-12-16
 status: active
 levers:
   - rag
@@ -46,6 +46,10 @@ and is a skill better than the RAG tool that exists?
   long document behind a lookup tool, and the decision is already "skill".
 - [Test that RAG helps first](references/improving_agents/techniques/test-that-rag-helps-first.md), when the
   decision is "RAG": it gives the first RAG config to build.
+- [Scan the document library in code](references/improving_agents/techniques/scan-the-document-library-in-code.md),
+  when the questions need every document that holds a term, or a count of
+  them. A RAG search returns a fixed number of chunks, so it cannot give
+  either.
 
 ## How
 

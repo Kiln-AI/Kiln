@@ -863,6 +863,7 @@ RAG_DOCUMENTS = (
     f"{_T}answer-only-from-the-source.md",
     f"{_T}document-into-a-skill.md",
     f"{_S}document-behind-a-lookup-tool.md",
+    f"{_T}scan-the-document-library-in-code.md",
 )
 
 

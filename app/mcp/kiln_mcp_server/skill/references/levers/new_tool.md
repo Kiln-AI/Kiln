@@ -1,7 +1,7 @@
 ---
 title: Code tools
 description: Python code tools for the subject task - a new tool, a clone of a code tool with a new description, or a wrapper of any attached tool.
-reviewed: 2026-11-13
+reviewed: 2026-12-16
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_code_tools.md
   - references/knowledge/api_docs/get_api_projects_project_id_code_tools_code_tool_id.md
@@ -19,7 +19,9 @@ api_docs:
 
 A code tool is a Python function that the subject model can call. Kiln runs
 it with no sandbox (`references/knowledge/code_tools.md`). It can call other
-tools through its `tool_allowlist`. The model sees its `tool_function_name`,
+tools through its `tool_allowlist`. It can read the text of the project's
+document library with `from kiln import documents`, with no allowlist
+entry (`references/knowledge/code_tools.md` gives the calls). The model sees its `tool_function_name`,
 its `tool_description` and the descriptions in its `parameters_schema`.
 
 This lever covers three kinds of change:
