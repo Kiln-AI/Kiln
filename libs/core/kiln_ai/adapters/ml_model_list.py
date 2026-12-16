@@ -230,6 +230,7 @@ class ModelName(str, Enum):
     qwen_2p5_vl_32b = "qwen_2p5_vl_32b"
     qwen_2p5_vl_72b = "qwen_2p5_vl_72b"
     qwq_32b = "qwq_32b"
+    deepseek_4_1_flash_1214 = "deepseek_4_1_flash_1214"
     deepseek_4_1_flash_1017 = "deepseek_4_1_flash_1017"
     deepseek_4_1_flash_1017_fast = "deepseek_4_1_flash_1017_fast"
     deepseek_4_1_flash = "deepseek_4_1_flash"
@@ -7618,6 +7619,80 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # DeepSeek V4.1 Flash 1214
+    KilnModel(
+        family=ModelFamily.deepseek,
+        name=ModelName.deepseek_4_1_flash_1214,
+        friendly_name="DeepSeek V4.1 Flash 1214",
+        editorial_notes="December 14, 2026 snapshot of DeepSeek V4.1 Flash. 1M context, configurable reasoning, and native image input.",
+        agent_notes=(
+            "Description: December 2026 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
+            "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="deepseek/deepseek-v4.1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                available_thinking_levels=DEEPSEEK_V4_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/deepseek-v4p1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_function_calling=False,
+            ),
+        ],
+    ),
     # DeepSeek V4.1 Flash 1017
     KilnModel(
         family=ModelFamily.deepseek,
@@ -7627,10 +7702,11 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: October 2026 snapshot of DeepSeek V4.1 Flash with updated weights.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1017 snapshot is newer than the plain V4.1 Flash.\n"
+            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot.\n"
             "Same weights: DeepSeek V4.1 Flash 1017 Fast is a faster hosted version on Together AI.\n"
             "Strengths: Strong open-weight coding-agent model."
         ),
-        tags=["current", "recommended", "top_value", "top_open"],
+        tags=["top_value", "top_open"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -7718,6 +7794,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1017.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. 1017 Fast is a throughput variant of the V4.1 Flash 1017 snapshot.\n"
+            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot.\n"
             "Same weights: DeepSeek V4.1 Flash 1017 is the standard version; DeepSeek V4.1 Flash 1017 Fast is a faster hosted version."
         ),
         tags=["top_fast"],
