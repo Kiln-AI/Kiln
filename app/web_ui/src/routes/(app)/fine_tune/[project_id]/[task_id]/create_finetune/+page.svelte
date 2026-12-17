@@ -885,6 +885,7 @@
             tools_selector_settings={{
               hide_create_kiln_task_tool_button: true,
               hide_info_description: true,
+              hide_openenv_tools: true,
               disabled: disabled_tools_selector,
               empty_label: disabled_tools_selector
                 ? "Tool calling not supported on this model"

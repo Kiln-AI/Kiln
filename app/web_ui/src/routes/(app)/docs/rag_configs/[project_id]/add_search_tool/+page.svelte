@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_alert } from "$lib/stores/alert_dialog_store"
   import AppPage from "../../../../app_page.svelte"
   import KilnSection from "$lib/ui/kiln_section.svelte"
   import FeatureCarousel from "$lib/ui/feature_carousel.svelte"
@@ -61,16 +62,20 @@
     template_id: string,
   ) {
     if (settings_error) {
-      alert(
-        "Settings unavailable: unable to check for necessary API keys. Please refresh and try again. Error: " +
+      show_alert({
+        title: "Settings Unavailable",
+        message:
+          "Unable to check for the necessary API keys. Refresh and try again.\n\n" +
           settings_error.getMessage(),
-      )
+      })
       return
     }
     if (!settings) {
-      alert(
-        "Settings unavailable: unable to check for necessary API keys. Please refresh and try again.",
-      )
+      show_alert({
+        title: "Settings Unavailable",
+        message:
+          "Unable to check for the necessary API keys. Refresh and try again.",
+      })
       return
     }
 

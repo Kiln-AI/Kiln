@@ -388,3 +388,71 @@ describe("ToolsSelector sandbox-only tool filtering", () => {
     expect(values).toEqual(["mcp::remote::demo::search"])
   })
 })
+
+describe("ToolsSelector hide_openenv_tools", () => {
+  const openenv_set: ToolSetApiDescription = {
+    type: "openenv",
+    set_name: "OpenEnv: library",
+    tools: [
+      {
+        id: "kiln_tool::openenv::openenv_1::list_items",
+        name: "list_items",
+        description: "List items",
+        function_name: "list_items",
+      },
+    ],
+  }
+
+  async function render_hidden(props: {
+    project_id: string
+    task_id?: string
+  }): Promise<{ values: string[]; value: string[] }> {
+    available_tools.set({ [props.project_id]: [mcp_set, openenv_set] })
+    const { container } = render(ToolsSelector, {
+      props: {
+        project_id: props.project_id,
+        task_id: props.task_id ?? null,
+        settings: { hide_openenv_tools: true },
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await tick()
+    const el = container.querySelector('[data-testid="form-element-options"]')
+    return {
+      values: JSON.parse(el?.getAttribute("data-option-values") ?? "[]"),
+      value: JSON.parse(el?.getAttribute("data-value") ?? "null"),
+    }
+  }
+
+  it("offers OpenEnv tools by default", async () => {
+    const { values } = await option_values("none", "proj_openenv_shown", [
+      mcp_set,
+      openenv_set,
+    ])
+    expect(values).toEqual([
+      "mcp::remote::demo::search",
+      "kiln_tool::openenv::openenv_1::list_items",
+    ])
+  })
+
+  it("leaves OpenEnv tools out of the options", async () => {
+    const { values } = await render_hidden({
+      project_id: "proj_openenv_hidden",
+    })
+    expect(values).toEqual(["mcp::remote::demo::search"])
+  })
+
+  it("drops selected OpenEnv tools, listed or offline", async () => {
+    const task_id = "task_openenv_hidden"
+    seed_persisted_tools(task_id, [
+      "mcp::remote::demo::search",
+      "kiln_tool::openenv::openenv_1::list_items",
+      "kiln_tool::openenv::openenv_offline::list_items",
+    ])
+    const { value } = await render_hidden({
+      project_id: "proj_openenv_hidden_selected",
+      task_id,
+    })
+    expect(value).toEqual(["mcp::remote::demo::search"])
+  })
+})

@@ -60,7 +60,10 @@ const page_body = region(
 const pro_arm_start = page_body.indexOf("{#if $kilnCopilotConnected === true}")
 const manual_arm_start = page_body.indexOf("{:else}")
 const assistant_arm = page_body.slice(pro_arm_start, manual_arm_start)
-const manual_arm = page_body.slice(manual_arm_start, page_body.indexOf("{/if}"))
+const manual_arm = page_body.slice(
+  manual_arm_start,
+  page_body.indexOf("{/if}", manual_arm_start),
+)
 
 // Where a section sits in the body, by the anchor that identifies it.
 function position_of(anchor: string): number {
@@ -72,11 +75,41 @@ function position_of(anchor: string): number {
 }
 
 describe("the run config dialog", () => {
-  it("opens on Continue instead of going straight to the builder", () => {
-    // The choice is asked before the wizard starts, because everything the
-    // wizard does afterwards reads the chosen config.
-    expect(contains("on:click={open_run_config_dialog}")).toBe(true)
+  it("goes straight in on a saved run config, and asks only when there is none", () => {
+    // Everything the wizard does reads the chosen config, so it is settled
+    // before the wizard starts: the summary above the button shows it, and
+    // the dialog opens only when the task has none saved.
+    expect(contains("on:click={write_my_eval}")).toBe(true)
+    expect(
+      contains(
+        "if (entry_run_config?.id) { goto_builder(entry_run_config.id) return } open_run_config_dialog()",
+      ),
+    ).toBe(true)
     expect(normalize(open_dialog_fn)).toContain("run_config_dialog?.show()")
+  })
+
+  it("names the run config it will use under the button, as a link to the dialog", () => {
+    expect(normalize(assistant_arm)).toContain(
+      'class="link underline text-sm text-gray-500 truncate max-w-full" title={entry_title} on:click={change_run_config} > {entry_line}',
+    )
+    expect(
+      contains(
+        "entry_line = entry_run_config ? entry_config_line( entry_run_config, task?.default_run_config_id, entry_world_name !== null, )",
+      ),
+    ).toBe(true)
+    expect(
+      contains(
+        "entry_title = entry_run_config ? entry_config_title(entry_run_config, entry_world_name)",
+      ),
+    ).toBe(true)
+    expect(
+      contains("task = (await load_task(project_id, task_id)) ?? task"),
+    ).toBe(true)
+    expect(
+      contains(
+        "entry_run_config = pick_entry_run_config( get(run_configs_by_task_composite_id)[key] ?? [], task.default_run_config_id, )",
+      ),
+    ).toBe(true)
   })
 
   it("hands over without a config when there is no task to pick from", () => {
@@ -109,7 +142,7 @@ describe("the run config dialog", () => {
     // it.
     expect(normalize(dialog)).toContain('title="Choose Run Config"')
     expect(normalize(dialog)).toContain(
-      'subtitle="Choose how your task will be run for generating examples in the eval builder."',
+      'subtitle="Eval builder will use this run config when generating examples."',
     )
   })
 
@@ -187,20 +220,13 @@ describe("the entry page's copy", () => {
 
   it("labels the primary for what it produces", () => {
     expect(normalize(assistant_arm)).toContain(
-      "on:click={open_run_config_dialog} > Write My Eval",
+      "on:click={write_my_eval} > Write My Eval",
     )
   })
 
-  it("offers the templates as a quiet alternative that stays on the page", () => {
-    // Someone who already knows the template they want moves down the page
-    // rather than navigating, so a typed description is not lost.
-    expect(normalize(assistant_arm)).toContain(
-      'class="link underline text-sm text-gray-500" on:click={scroll_to_templates} > or use templates',
-    )
-    expect(normalize(page_body)).toContain('<div id="llm_judge_templates"')
-    expect(normalize(page_source)).toContain(
-      'document .getElementById("llm_judge_templates")',
-    )
+  it("has no templates link under the primary: the templates are further down", () => {
+    expect(page_source).not.toContain("or use templates")
+    expect(page_source).not.toContain("scroll_to_templates")
   })
 })
 
@@ -227,5 +253,54 @@ describe("the entry page's sections", () => {
     // a section now, so the Collapse and its import are gone.
     expect(page_source).not.toContain("<Collapse")
     expect(page_source).not.toContain("collapse.svelte")
+  })
+})
+
+describe("changing the run config before describing the eval", () => {
+  it("opens the dialog from the config line without a description", () => {
+    const change = normalize(region("function change_run_config() {", "\n  }"))
+    expect(change).toContain("run_config_dialog?.show()")
+    expect(change).not.toContain("description")
+  })
+
+  it("keeps the choice for Write My Eval instead of starting the builder", () => {
+    const cont = normalize(
+      region("async function continue_with_description() {", "\n  }\n"),
+    )
+    expect(cont).not.toContain("if (!text) return")
+    expect(cont).toContain("if (!dialog_starts_builder || !text) {")
+    expect(cont).toContain("run_config_dialog?.close() return }")
+    expect(contains('submit_label="Continue"')).toBe(true)
+  })
+
+  it("starts the builder from the dialog only when Write My Eval opened it", () => {
+    const change = normalize(region("function change_run_config() {", "\n  }"))
+    expect(change).toContain("dialog_starts_builder = false")
+    expect(normalize(open_dialog_fn)).toContain("dialog_starts_builder = true")
+  })
+})
+
+describe("the run config's OpenEnv server", () => {
+  it('shows as "+ OpenEnv" in the config line, with its name on hover', () => {
+    // Labels are covered in entry_run_config_pick.test.ts; the page passes
+    // whether there is a server to the line and its name to the title.
+    expect(contains("entry_world_name !== null")).toBe(true)
+    expect(
+      contains("entry_config_title(entry_run_config, entry_world_name)"),
+    ).toBe(true)
+    expect(page_source).not.toContain("Task default")
+  })
+
+  it("shows as a gray note at the bottom of the dialog, from the picked tools", () => {
+    const dialog = region("<Dialog", "</Dialog>")
+    expect(dialog.indexOf("{#if dialog_world_name}")).toBeGreaterThan(
+      dialog.indexOf("<RunConfigComponent"),
+    )
+    expect(normalize(dialog)).toContain('warning_color="gray"')
+    expect(dialog).not.toContain("outline")
+    expect(normalize(dialog)).toContain(
+      'This eval will use the "${dialog_world_name}" OpenEnv server, as this run config uses that environment.',
+    )
+    expect(dialog).toContain("bind:tools={dialog_tools}")
   })
 })

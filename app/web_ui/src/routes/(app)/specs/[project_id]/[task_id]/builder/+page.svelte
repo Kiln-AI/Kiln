@@ -15,10 +15,14 @@
   import FormElement from "$lib/utils/form_element.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
+  import SeeAllDialog from "$lib/ui/see_all_dialog.svelte"
+  import ErrorDetailsDialog from "./error_details_dialog.svelte"
   import AvailableModelsDropdown from "$lib/ui/run_config_component/available_models_dropdown.svelte"
   import RunConfigComponent from "$lib/ui/run_config_component/run_config_component.svelte"
   import { build_suggested_models } from "$lib/ui/run_config_component/suggested_models"
+  import { THINKING_LEVEL_INFO_DESCRIPTION } from "$lib/utils/run_config_formatters"
   import {
+    available_model_details,
     available_models,
     get_task_composite_id,
     load_available_models,
@@ -41,8 +45,11 @@
     draft_is_resumable,
     questions_are_current,
     reset_draft_keeping_tags,
+    restore_cached_grounded_cases,
     restore_step,
+    restore_synthetic_user_guide,
     reusable_cached_cases,
+    reusable_grounded_cases,
     reusable_minted_inputs,
     should_invalidate_refined_values,
     should_prefill_suggested_name,
@@ -50,10 +57,44 @@
     EMPTY_BUILDER_DRAFT,
     type BuilderDraft,
     type CachedMintedInputs,
+    type CachedGroundedCases,
+    type CaseGroundingKey,
+    type CachedResetArgumentsBrief,
     type CachedSuCases,
     type DrivenCaseWire,
+    type OpenEnvServerLookup,
     type SyntheticUserCaseWire,
   } from "./builder_draft"
+  // Grounding a multi-turn build's cases in its OpenEnv server: the request,
+  // the stream's frames, and what the save and the review read from them.
+  import {
+    dropped_notice_drops,
+    drops_action,
+    dropped_cases_summary,
+    dropped_cases_verdict,
+    stops_after_grounding,
+    type PlannedNoun,
+    ground_cases_request,
+    grounded_server_id,
+    grounding_request_cases,
+    plan_row_cases,
+    model_choice_key,
+    openenv_lookup_key,
+    read_grounding_stream,
+    single_turn_items_from_cases,
+    single_turn_input_author,
+    single_turn_pipeline_inputs,
+    ungrounded_single_turn_items,
+    type GroundingDrop,
+    type GroundingModel,
+    type GroundingOutcome,
+    type SingleTurnItem,
+  } from "./grounding_flow"
+  import {
+    load_openenv_server_reset_arguments_brief,
+    lookup_run_openenv_server,
+  } from "$lib/api/openenv_server_api"
+  import { is_openenv_tool_id } from "$lib/utils/openenv"
   import { isKilnAgentRunConfig } from "$lib/types"
   // Reuse v1 spec_builder's Questions component so the clarify screen looks
   // identical across builders. When v1 evolves, v2 follows for free.
@@ -62,6 +103,7 @@
   // agrees/disagrees with distilled claims; the trace stays hidden in a modal.
   import ClaimEvidenceReview from "./claim_evidence_review.svelte"
   import ReviewIntro from "./review_intro.svelte"
+  import DropsRefineScreen from "./drops_refine_screen.svelte"
   // Multi-turn Step 4 is plan-first: the batch planner drafts one scenario
   // per conversation for approval before any conversation is driven.
   // Step 4 plan approval reuses the /generate batch-plan components — one
@@ -75,22 +117,28 @@
   // SDG does, so it opens by offering a guide and lets Refine Plan turn one
   // off, in SDG's words and SDG's controls.
   import DataGuideOffer from "../../../../generate/[project_id]/[task_id]/data_guide_offer.svelte"
+  import DataGuideTextDialog from "../../../../generate/[project_id]/[task_id]/data_guide_text_dialog.svelte"
   import SynthDataGuide, {
     open_data_guide_in_new_tab,
   } from "../../../../generate/[project_id]/[task_id]/synth_data_guide.svelte"
   import {
     data_guide_decision_pending,
     data_guide_offer_open,
+    guide_after_read,
     plan_used_data_guide,
     type DataGuideRead,
   } from "./data_guide_flow"
   import { with_data_guide_caller } from "$lib/utils/data_guide_return"
   import {
     compose_plan_guidance,
+    dropped_cases_section,
     grounding_data_guide,
+    is_unchecked_drop,
     join_data_guides,
     multiturn_plan_guidance,
+    reset_arguments_section,
     single_turn_plan_guidance,
+    data_guide_section,
   } from "./batch_plan_guidance"
   // The Step 4 dataset sizes: what the planner is asked for, and the splits
   // the save deals into.
@@ -148,12 +196,24 @@
     drive_cost_warning,
     drive_lanes_unchanged,
     drive_stop_banner,
+    drive_stop_error_details,
+    group_case_failures,
+    type CaseFailure,
     driven_data_confirm,
     first_preflight_failure,
+    load_plan_openenv_context,
     new_plan_confirm,
+    refine_after_drops_confirm,
+    throw_if_aborted,
     plan_drive,
+    record_driven_case,
     resolved_selected_count,
     is_partial_stop,
+    stale_case_caches,
+    pick_target_run_config,
+    prefilled_judge_thinking_level,
+    starting_thinking_level,
+    JUDGE_PREFERRED_THINKING_LEVEL,
     restore_turns_per_case,
     stop_primary_action,
     MAX_TURNS_PER_CASE,
@@ -207,6 +267,8 @@
   // The house stepper + label tooltip, for the Generation Settings turns row.
   import IncrementUi from "$lib/ui/increment_ui.svelte"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
+  import PropertyList from "$lib/ui/property_list.svelte"
+  import SettingsHeader from "$lib/ui/settings_header.svelte"
   import type {
     Task,
     ModelProviderName,
@@ -214,6 +276,7 @@
     QuestionWithAnswer,
     SpecType,
     KilnAgentRunConfigProperties,
+    DataGuide,
   } from "$lib/types"
   import posthog from "posthog-js"
 
@@ -346,6 +409,7 @@
     if (current_step === "generate" && batch_plan === null) {
       data_guide_skipped = false
     }
+    pending_retry_drops = []
     current_step = step
   }
   $: sync_step_from_history(
@@ -431,6 +495,7 @@
         batch_plan,
         batch_plan_edited,
         cached_su_cases,
+        cached_grounded_cases,
         cached_minted_inputs,
         grounding_sample,
         data_guide_text,
@@ -444,8 +509,13 @@
         input_generator,
         input_gen_run_config,
         judge_model,
+        judge_thinking_level,
+        grounding_model: grounding_lane_model,
+        grounding_thinking_level,
         turns_per_case,
         target_run_config_id,
+        openenv_server_lookup,
+        landed_plan_steer,
       }
     : null
   $: if (current_draft && draft_store) {
@@ -535,6 +605,9 @@
       batch_plan = saved.batch_plan
       batch_plan_edited = saved.batch_plan_edited
       cached_su_cases = saved.cached_su_cases ?? null
+      cached_grounded_cases = restore_cached_grounded_cases(
+        saved.cached_grounded_cases,
+      )
       cached_minted_inputs = saved.cached_minted_inputs ?? null
       grounding_sample = saved.grounding_sample ?? null
       // Older drafts lack the guide keys and restore as no guide, off.
@@ -551,6 +624,9 @@
       // to pre-population, exactly like a lane with no model on record.
       input_gen_run_config = saved.input_gen_run_config ?? null
       judge_model = saved.judge_model ?? null
+      judge_thinking_level = saved.judge_thinking_level ?? null
+      grounding_lane_model = saved.grounding_model ?? null
+      grounding_thinking_level = saved.grounding_thinking_level ?? null
       // Conversation length: no key, no choice on record, or a stored value
       // that isn't a number restores the default; a real number is clamped to
       // the current range.
@@ -558,9 +634,17 @@
         saved.turns_per_case,
         TURNS_PER_CASE,
       )
+      legacy_guide_prefill = restore_synthetic_user_guide(
+        saved.synthetic_user_guide,
+      )
       // A missing config reads as nothing chosen and keeps the task-default
       // behaviour.
       target_run_config_id = saved.target_run_config_id ?? null
+      // Older drafts lack the OpenEnv keys: the server is looked up again,
+      // and its brief read again, when the next plan needs them.
+      openenv_server_lookup = saved.openenv_server_lookup ?? null
+      // Older drafts lack the key: a Retry then re-plans without a steer.
+      landed_plan_steer = saved.landed_plan_steer ?? ""
       // Rebuild the shallow-routing chain up to the restored step (the
       // mount already seeded "describe") so the browser's Back walks the
       // wizard steps exactly as in the original session instead of
@@ -1049,6 +1133,9 @@
   // config, so a fix-config-then-drive-again loop shouldn't re-pay the
   // multi-minute generation. Rides the persisted draft.
   let cached_su_cases: CachedSuCases | null = null
+  // On an OpenEnv build, the same cases after grounding in the server, keyed
+  // on the server and judge model as well. Rides the persisted draft.
+  let cached_grounded_cases: CachedGroundedCases | null = null
   // The single-turn arm's minted inputs, reused on a re-run while the plan
   // and input-generator model are byte-unchanged. Rides the persisted draft.
   let cached_minted_inputs: CachedMintedInputs | null = null
@@ -1060,9 +1147,10 @@
   // was drafted under. Null when the task has no runs — grounding is
   // best-effort, never a gate.
   let grounding_sample: TaskSampleExample | null = null
-  // The task's saved Data Guide (single-turn only), as read when Step 4 was
-  // entered without a plan; rides the draft so a restore mints under the
-  // text its plan was drafted with. Multi-turn never reads it.
+  // The task's saved Data Guide, as read when Step 4 was entered without a
+  // plan; rides the draft so a restore mints under the text its plan was
+  // drafted with. Single-turn sends it to the planner and the input
+  // generator; multi-turn to the planner; OpenEnv builds also to grounding.
   let data_guide_text: string | null = null
   let use_data_guide = false
   // Continue Without Data Guide: the plan fires without one, now and on
@@ -1073,7 +1161,6 @@
   let data_guide_read: DataGuideRead = "unread"
   $: data_guide_decision_state = {
     on_generate_step: current_step === "generate",
-    is_multi_turn,
     read: data_guide_read,
     skipped: data_guide_skipped,
     has_plan: batch_plan !== null,
@@ -1092,7 +1179,6 @@
   // committed on/off state always describes the plan on screen, because
   // every change to it re-plans.
   $: plan_drafted_with_data_guide = plan_used_data_guide({
-    is_multi_turn,
     has_plan: batch_plan !== null,
     use_data_guide,
     has_guide: data_guide_text !== null,
@@ -1108,18 +1194,22 @@
     is_multi_turn,
     count: planned_total,
     turns_per_case: staged_drive_turns_per_case,
+    grounded: build_openenv_server_id !== null,
   })
   // Which loading stage Step 4 is in — drives the progress screen only.
   // The interactive plan-approval view is DERIVED (show_plan_approval below),
   // not a phase, so no code path can strand it behind a stale flag.
   // generating_cases is the multi-turn SU generation; minting_inputs is the
   // single-turn input generation — the same slot in each arm's sequence.
+  // grounding_cases follows generating_cases on a build with an OpenEnv
+  // server: each case is checked against the server before it is driven.
   type GenerationPhase =
     | "idle"
     | "authoring_judge"
     | "preflight"
     | "planning"
     | "generating_cases"
+    | "grounding_cases"
     | "minting_inputs"
     | "running_pipeline"
   let generation_phase: GenerationPhase = "idle"
@@ -1129,6 +1219,7 @@
     batch_plan !== null &&
     !generation_loading &&
     !generation_error &&
+    grounding_stop === null &&
     // The preparing-review gate owns the screen between drive and review.
     !preparing_review &&
     claims_gate_error === null
@@ -1157,6 +1248,7 @@
     judged_case_count = 0
     pipeline_failed_count = 0
     case_failure_messages = []
+    case_failures = []
     minting_done = 0
     minting_total = 0
   }
@@ -1165,6 +1257,78 @@
   // completed/total, polled while the minting phase runs.
   let minting_done = 0
   let minting_total = 0
+
+  // Grounding progress (OpenEnv builds): cases checked against the server so
+  // far, and how many of those were dropped.
+  let grounding_total = 0
+  let grounding_checked = 0
+  let grounding_dropped = 0
+  let grounding_unchecked = 0
+  // The provider's errors behind a dataset stop. The stop message never
+  // quotes them; they show in full, in an Output, behind the Error Details
+  // link. A stop with per-case failures lists them grouped by stage and
+  // error; a preflight or abort stop has one error, shown on its own.
+  $: drive_stop_details = drive_stop
+    ? drive_stop_error_details(drive_stop)
+    : null
+  $: drive_stop_groups =
+    drive_stop && !drive_stop.preflight && !drive_stop.aborted_error
+      ? group_case_failures(case_failures)
+      : []
+  $: has_drive_stop_details =
+    drive_stop_groups.length > 0 || drive_stop_details !== null
+  let drive_stop_details_dialog: SeeAllDialog | null = null
+  let error_details_dialog: ErrorDetailsDialog | null = null
+  function show_drive_stop_details() {
+    if (drive_stop_groups.length > 0) {
+      error_details_dialog?.show(drive_stop_groups)
+    } else if (drive_stop_details) {
+      drive_stop_details_dialog?.show("Error Details", drive_stop_details)
+    }
+  }
+
+  // Explains the "N dropped" count on the grounding progress line.
+  let dropped_cases_dialog: Dialog | null = null
+  // Counts the Dropped Cases dialog shows, set as it opens: live grounding
+  // progress, or the saved drops on the review start screen.
+  let dropped_dialog_dropped = 0
+  let dropped_dialog_unchecked = 0
+  let dropped_dialog_planned = 0
+  function show_dropped_cases(
+    dropped: number,
+    unchecked: number,
+    planned: number,
+  ) {
+    dropped_dialog_dropped = dropped
+    dropped_dialog_unchecked = unchecked
+    dropped_dialog_planned = planned
+    dropped_cases_dialog?.show()
+  }
+  // Set when grounding left too little to make a useful eval (see
+  // stops_after_grounding), so nothing was driven: Step 4 shows the refine
+  // screen in place of the plan.
+  let grounding_stop: {
+    drops: GroundingDrop[]
+    planned: number
+    fit: number
+  } | null = null
+  // A Refine Plan opened because cases dropped: the dropped scenarios and
+  // their reasons, added to the next plan's guidance. They belong to that
+  // plan alone: cleared once a plan lands, and by any other new plan (Refine
+  // Plan, or leaving the step to edit the spec). The error screen's Retry
+  // keeps them, since it re-tries the same plan.
+  let pending_retry_drops: GroundingDrop[] = []
+  // Set while the Refine Plan dialog is open because cases dropped: the drops
+  // its plan carries. Any close clears it.
+  let refine_from_drops: GroundingDrop[] | null = null
+  // The steer the plan on screen was drafted under. pending_plan_steer is
+  // spent when a plan lands, and a Refine Plan after drops re-plans with the
+  // same steer. Rides the draft.
+  let landed_plan_steer = ""
+  // How many of the current batch's planned cases grounding dropped. Kept
+  // with the batch's slots, so a retry measures the batch's shortfall against
+  // what it set out to drive.
+  let batch_grounding_drops = 0
 
   // The cases whose conversations were actually driven (chains exist on
   // disk), each carrying the run it drove into. Save mints one EvalInput per
@@ -1177,12 +1341,12 @@
   // successes. Not drafted: results don't survive a reload, so neither
   // does the batch's slot state.
   let batch_cases: SyntheticUserCaseWire[] | null = null
-  let batch_inputs: string[] | null = null
+  let batch_inputs: SingleTurnItem[] | null = null
   let built_by_case: (TraceClaims | null)[] = []
-  // Slots whose conversation was successfully driven. Guards driven_cases
-  // against a duplicate append when a top-off re-drives a case that drove
-  // but failed a later stage — its case must reach save exactly once.
-  let driven_slots = new Set<number>()
+  // Each driven slot's position in driven_cases. A top-off can re-drive a
+  // case that drove but failed a later stage: its case must reach save
+  // exactly once, carrying the run the re-drive produced.
+  let driven_slots = new Map<number, number>()
   // The synthetic-user model driven_cases actually ran with, captured at
   // batch commit. Save stamps THIS onto the minted items — the live
   // su_driver picker can change after the drive (Advanced dialog), and the
@@ -1215,6 +1379,9 @@
   // Per-case failure messages from the last drive's case_failed frames —
   // aggregated into the stop banner's "most common" diagnosis.
   let case_failure_messages: string[] = []
+  // The same failures with their stage, error type and case, for Error
+  // Details. Reassigned rather than pushed, so the dialog's groups update.
+  let case_failures: CaseFailure[] = []
   // The run config the drive ran with — named in the stop banner so a
   // config-class failure is diagnosable without leaving the wizard. The
   // model rides along for the abort banner (the model IS the usual culprit).
@@ -1232,6 +1399,113 @@
   // applies as before.
   let target_run_config_id: string | null = null
 
+  // The OpenEnv server the target run config's tools reach. The builder grounds
+  // every case in it, on either arm, and the planner reads its reset arguments. Looked up once per tool set and drafted, so a reload or
+  // a re-plan doesn't ask again. The lookup runs when the first plan needs it
+  // rather than right after step 1: nothing before planning reads it, and the
+  // planner is its first reader.
+  let openenv_server_lookup: OpenEnvServerLookup | null = null
+  // The server's reset arguments brief, read once per server per page load.
+  // Never drafted: the server's owner can rewrite it at any time, and a copy
+  // restored from the draft could name starting states the server lacks.
+  let reset_arguments_brief: CachedResetArgumentsBrief | null = null
+  $: build_openenv_server_id = openenv_server_lookup?.openenv_server_id ?? null
+  // A single-turn build on an OpenEnv server takes its inputs from grounded
+  // cases: each input is a grounded case's opening message, run in that case's
+  // episode. No input generator runs.
+  $: grounds_single_turn = !is_multi_turn && build_openenv_server_id !== null
+
+  // The server the run config's tools reach, or null when they reach none.
+  // Throws when they reach more than one, or one that no longer exists: the
+  // build can't ground its cases or drive them either way. A run config with
+  // no OpenEnv tool is never looked up, so a build without a server makes no
+  // extra call and plans and drives as it always has.
+  async function ensure_openenv_server(
+    tool_ids: string[],
+  ): Promise<string | null> {
+    if (!tool_ids.some(is_openenv_tool_id)) return null
+    const tool_ids_key = openenv_lookup_key(tool_ids)
+    if (openenv_server_lookup?.tool_ids_key === tool_ids_key) {
+      return openenv_server_lookup.openenv_server_id
+    }
+    const lookup = await lookup_run_openenv_server(
+      project_id,
+      task_id,
+      tool_ids,
+    ).catch((e: unknown) => {
+      throw createKilnError(e)
+    })
+    if (lookup.error) throw new KilnError(lookup.error)
+    const openenv_server_id = lookup.openenv_server?.id ?? null
+    openenv_server_lookup = { tool_ids_key, openenv_server_id }
+    return openenv_server_id
+  }
+
+  async function ensure_reset_arguments_brief(
+    openenv_server_id: string,
+  ): Promise<string | null> {
+    if (reset_arguments_brief?.openenv_server_id === openenv_server_id) {
+      return reset_arguments_brief.brief
+    }
+    const brief = await load_openenv_server_reset_arguments_brief(
+      project_id,
+      openenv_server_id,
+    )
+    reset_arguments_brief = { openenv_server_id, brief }
+    return brief
+  }
+
+  // The target run config's tools, for planning. Free of side effects: a
+  // config that can't be resolved here plans without an OpenEnv server, and
+  // the drive then reports why it can't run, as it always has.
+  async function target_run_config_tool_ids(): Promise<string[] | null> {
+    await load_task_run_configs(project_id, task_id)
+    const run_configs =
+      get(run_configs_by_task_composite_id)[
+        get_task_composite_id(project_id, task_id)
+      ] ?? []
+    const rcp = pick_target_run_config(
+      run_configs,
+      target_run_config_id,
+      task?.default_run_config_id,
+    )?.config.run_config_properties
+    return rcp && isKilnAgentRunConfig(rcp)
+      ? rcp.tools_config?.tools ?? []
+      : null
+  }
+
+  // The plan's guidance, on either arm: the arm's base, then on a build with
+  // an OpenEnv server the reset arguments it offers, the synthetic user guide
+  // and, on a Refine Plan after drops, the scenarios that didn't fit; the
+  // user's steer last. Throws an AbortError once the signal aborts, before the
+  // plan is requested.
+  async function plan_guidance(signal: AbortSignal): Promise<string> {
+    const { openenv_server_id, reset_arguments_brief: brief } =
+      await load_plan_openenv_context(
+        {
+          tool_ids: target_run_config_tool_ids,
+          openenv_server: ensure_openenv_server,
+          reset_arguments_brief: ensure_reset_arguments_brief,
+        },
+        signal,
+      )
+    const openenv = openenv_server_id !== null
+    const sections = [
+      openenv ? reset_arguments_section(brief) : null,
+      is_multi_turn
+        ? data_guide_section(use_data_guide ? data_guide_text : null)
+        : null,
+      openenv ? dropped_cases_section(pending_retry_drops) : null,
+    ]
+    return compose_plan_guidance(
+      is_multi_turn
+        ? multiturn_plan_guidance(spec_text(), { openenv })
+        : single_turn_plan_guidance(spec_text(), { openenv }),
+      sections,
+      pending_plan_steer,
+    )
+  }
+
   // Resolve the target run config a drive runs on (both arms): prefer the one
   // the entry page chose; then the task's default; if neither, fall back to
   // the first available config so the user doesn't have to detour into task
@@ -1245,6 +1519,7 @@
     id: string
     model_name: string
     model_provider: string
+    tool_ids: string[]
   } | null> {
     task = await load_task(project_id, task_id)
     if (!task?.id) {
@@ -1261,27 +1536,21 @@
         "Task has no run configs. Create one before creating eval data."
       return null
     }
-    // The entry page's choice wins: the whole eval was authored about that
-    // config. Only a builder entered without one falls back to the task
-    // default, and then to the first available config.
-    const chosen_by_user = target_run_config_id
-      ? run_configs.find((c) => c.id === target_run_config_id)
-      : undefined
-    // A choice that no longer resolves (the config was deleted while the
-    // wizard was open) stops the drive. Running the task default instead
-    // would generate eval data for an agent this eval does not describe, and
-    // say nothing about it.
-    if (target_run_config_id && !chosen_by_user) {
+    // The entry page's choice wins, then the task default, then the first
+    // config. A choice that no longer resolves stops the drive rather than
+    // silently evaluating another agent (pick_target_run_config).
+    const picked = pick_target_run_config(
+      run_configs,
+      target_run_config_id,
+      task.default_run_config_id,
+    )
+    if (!picked) {
       generation_error =
         "The run config this eval was written against is no longer on the task. Start a new eval to pick another one."
       return null
     }
-    const default_match = run_configs.find(
-      (c) => c.id === task!.default_run_config_id,
-    )
-    const chosen_config = chosen_by_user ?? default_match ?? run_configs[0]
-    fallback_run_config_name =
-      chosen_by_user || default_match ? null : chosen_config.name
+    const chosen_config = picked.config
+    fallback_run_config_name = picked.is_fallback ? chosen_config.name : null
     drive_run_config_name = chosen_config.name
     const rcp = chosen_config.run_config_properties
     if (!isKilnAgentRunConfig(rcp)) {
@@ -1298,6 +1567,7 @@
       id: chosen_config.id,
       model_name: rcp.model_name,
       model_provider: rcp.model_provider_name,
+      tool_ids: rcp.tools_config?.tools ?? [],
     }
   }
 
@@ -1359,6 +1629,13 @@
   // restored session can run again without reopening the dialog.
   let input_gen_run_config: KilnAgentRunConfigProperties | null = null
   let judge_model: ModelChoice | null = null
+  // Null runs the judge at its model's default thinking level.
+  let judge_thinking_level: string | null = null
+  // The model the grounding agent runs on, on a build with an OpenEnv server:
+  // it fits each case to the server's data through the server's tools, and on
+  // single-turn writes each input. Separate from the judge, which only judges.
+  let grounding_lane_model: ModelChoice | null = null
+  let grounding_thinking_level: string | null = null
   let drive_settings_dialog: Dialog | null = null
   // Model-only lane bindings: the combined "provider_id/model_id" string plus
   // the parsed ids the dropdown maintains. Committed to the lanes on submit —
@@ -1375,7 +1652,110 @@
   let judge_model_combined: string | null = null
   let judge_model_id: string | null = null
   let judge_provider_id: string | null = null
+  let staged_judge_thinking_level: string | null = null
+  let grounding_model_combined: string | null = null
+  let grounding_model_id: string | null = null
+  let grounding_provider_id: string | null = null
+  let staged_grounding_thinking_level: string | null = null
+  $: grounding_model_details = grounding_model_combined
+    ? available_model_details(
+        grounding_model_combined.split("/").slice(1).join("/"),
+        grounding_model_combined.split("/")[0],
+        $available_models,
+      )
+    : null
+  $: grounding_thinking_levels =
+    grounding_model_details?.available_thinking_levels ?? null
+  $: grounding_thinking_level_options = [
+    {
+      label: "Thinking Level",
+      options: Object.entries(grounding_thinking_levels ?? {}).map(
+        ([label, value]) => ({ label, value }),
+      ),
+    },
+  ]
+  // Prefilled and kept to what the model offers, like the judge's level.
+  $: staged_grounding_thinking_level = prefilled_judge_thinking_level(
+    staged_grounding_thinking_level,
+    grounding_model_details,
+    grounding_thinking_level === null &&
+      grounding_lane_model !== null &&
+      grounding_model_combined ===
+        `${grounding_lane_model.model_provider}/${grounding_lane_model.model_name}`,
+  )
+  // Read off the dropdown's combined value, not the ids it parses from it: the
+  // ids trail a reseed by a tick, and checking the level against the previous
+  // model could clear one the reseeded model offers.
+  $: judge_model_details = judge_model_combined
+    ? available_model_details(
+        judge_model_combined.split("/").slice(1).join("/"),
+        judge_model_combined.split("/")[0],
+        $available_models,
+      )
+    : null
+  $: judge_thinking_levels =
+    judge_model_details?.available_thinking_levels ?? null
+  $: judge_thinking_level_options = [
+    {
+      label: "Thinking Level",
+      options: Object.entries(judge_thinking_levels ?? {}).map(
+        ([label, value]) => ({ label, value }),
+      ),
+    },
+  ]
+  // The dropdown starts on the judge model's default level, and a level the
+  // newly picked model doesn't offer falls back to it. A committed blank is
+  // kept only while grounding still runs on the judge (an OpenEnv build with
+  // no Eval Planning Model yet), where the judge's level is part of the
+  // grounded cases' cache key (see prefilled_judge_thinking_level).
+  $: staged_judge_thinking_level = prefilled_judge_thinking_level(
+    staged_judge_thinking_level,
+    judge_model_details,
+    build_openenv_server_id !== null &&
+      grounding_lane_model === null &&
+      judge_thinking_level === null &&
+      judge_model !== null &&
+      judge_model_combined ===
+        `${judge_model.model_provider}/${judge_model.model_name}`,
+    JUDGE_PREFERRED_THINKING_LEVEL,
+  )
   let drive_settings_submitting = false
+  // The Generation Settings dialog opens on a summary of its lanes; Customize
+  // shows the form. A lane that can't be filled opens straight into the form.
+  let drive_settings_customizing = false
+  function lane_summary(combined: string | null | undefined): string {
+    if (!combined) return "Not set"
+    const provider = combined.split("/")[0]
+    const id = combined.split("/").slice(1).join("/")
+    const details = available_model_details(id, provider, $available_models)
+    return `${details?.name ?? id} (${provider_name_from_id(provider)})`
+  }
+  $: drive_settings_summary = [
+    ...(is_multi_turn
+      ? [
+          {
+            name: "Synthetic Users",
+            value: `Max ${staged_turns_per_case} turns, ${lane_summary(su_model_combined)}`,
+          },
+        ]
+      : !grounds_single_turn
+        ? [
+            {
+              name: "Input Generation Model",
+              value: lane_summary(input_gen_model_combined),
+            },
+          ]
+        : []),
+    ...(build_openenv_server_id !== null
+      ? [
+          {
+            name: "Eval Planning Model",
+            value: lane_summary(grounding_model_combined),
+          },
+        ]
+      : []),
+    { name: "Judge Model", value: lane_summary(judge_model_combined) },
+  ]
   // Typed as KilnError so the dialog's FormContainer renders it in its own
   // centered error slot, like every other form in the app.
   let drive_settings_error: KilnError | null = null
@@ -1389,6 +1769,7 @@
     su_model_combined,
     input_gen_model_combined,
     judge_model_combined,
+    staged_judge_thinking_level,
     staged_turns_per_case,
   )
 
@@ -1490,8 +1871,21 @@
 
   async function fill_null_lanes() {
     const su_needed = is_multi_turn && su_driver === null
-    const input_gen_needed = !is_multi_turn && input_generator === null
-    if (!su_needed && !input_gen_needed && judge_model !== null) return
+    const input_gen_needed =
+      !is_multi_turn && !grounds_single_turn && input_generator === null
+    const grounding_needed =
+      build_openenv_server_id !== null && grounding_lane_model === null
+    if (
+      !su_needed &&
+      !input_gen_needed &&
+      !grounding_needed &&
+      judge_model !== null
+    ) {
+      return
+    }
+    // A judge picked here starts on its model's default thinking level, as a
+    // model picked in the dropdown does.
+    const judge_was_null = judge_model === null
     if (judge_model === null) {
       try {
         const saved_judge = await last_saved_eval_judge()
@@ -1508,7 +1902,7 @@
         su_driver = model_choice(suggested.model_id, suggested.provider_id)
       }
     }
-    if (!is_multi_turn && input_generator === null) {
+    if (input_gen_needed) {
       // Same suggestion tier as /generate's input-generation dropdown (a
       // saved eval records no input-generator, so there is no replay tier).
       const suggested = build_suggested_models(models, "data_gen")[0]
@@ -1525,6 +1919,32 @@
         judge_model = model_choice(suggested.model_id, suggested.provider_id)
       }
     }
+    if (judge_was_null && judge_model !== null) {
+      judge_thinking_level = starting_thinking_level(
+        available_model_details(
+          judge_model.model_name,
+          judge_model.model_provider,
+          models,
+        ),
+        JUDGE_PREFERRED_THINKING_LEVEL,
+      )
+    }
+    // Starts on the judge model, which is what grounding ran on before it
+    // had a lane of its own.
+    if (grounding_needed && grounding_lane_model === null) {
+      grounding_lane_model = judge_model
+      // The model's own default, not the judge's raised level: grounding
+      // makes many calls per case, and a higher level slows every one.
+      grounding_thinking_level = judge_model
+        ? starting_thinking_level(
+            available_model_details(
+              judge_model.model_name,
+              judge_model.model_provider,
+              models,
+            ),
+          )
+        : null
+    }
   }
 
   async function open_drive_settings() {
@@ -1533,6 +1953,7 @@
     // gone the next time it opens. Unlike the lanes it waits on nothing, so it
     // is seeded up front rather than after the await below.
     staged_turns_per_case = turns_per_case
+    drive_settings_customizing = false
     // Await the pre-population pass (usually already in flight from the plan
     // surface, so this resolves at once) so the reseed below reads resolved
     // lanes. On failure the dialog still opens on whatever is committed.
@@ -1552,6 +1973,19 @@
     judge_model_combined = judge_model
       ? `${judge_model.model_provider}/${judge_model.model_name}`
       : judge_model_combined
+    staged_judge_thinking_level = judge_thinking_level
+    // With none committed, the Eval Planning Model starts on the judge, which is
+    // what grounding ran on before it had a lane. Seeded here rather than in
+    // fill_null_lanes, which can run before the build's server is known.
+    const grounding_seed = grounding_lane_model ?? judge_model
+    grounding_model_combined = grounding_seed
+      ? `${grounding_seed.model_provider}/${grounding_seed.model_name}`
+      : grounding_model_combined
+    // With no lane committed, blank: the prefill then gives the model's own
+    // default rather than the judge's raised level.
+    staged_grounding_thinking_level = grounding_lane_model
+      ? grounding_thinking_level
+      : null
     // The input lane holds more than a model, and its component stays mounted
     // between opens, so reseed the whole lane: a visit abandoned by Esc or
     // Cancel must not leave its tool and sampling edits on the next one. With
@@ -1704,10 +2138,11 @@
     // The input lane's run config comes out of its component whole. Only a
     // kiln_agent config with a model on it can mint, so anything else is
     // treated as an unset lane.
-    const input_gen_rcp = is_multi_turn
-      ? null
-      : input_gen_config_component?.run_options_as_run_config_properties() ??
-        null
+    const input_gen_rcp =
+      is_multi_turn || grounds_single_turn
+        ? null
+        : input_gen_config_component?.run_options_as_run_config_properties() ??
+          null
     const input_gen_config =
       input_gen_rcp &&
       isKilnAgentRunConfig(input_gen_rcp) &&
@@ -1716,12 +2151,27 @@
         ? input_gen_rcp
         : null
     const su_ok = !is_multi_turn || (su_model_id && su_provider_id)
-    const input_gen_ok = is_multi_turn || input_gen_config
-    if (!su_ok || !input_gen_ok || !judge_model_id || !judge_provider_id) {
+    const input_gen_ok =
+      is_multi_turn || grounds_single_turn || input_gen_config
+    const grounding_ok =
+      build_openenv_server_id === null ||
+      (grounding_model_id && grounding_provider_id)
+    if (
+      !su_ok ||
+      !input_gen_ok ||
+      !grounding_ok ||
+      !judge_model_id ||
+      !judge_provider_id
+    ) {
+      drive_settings_customizing = true
       drive_settings_error = new KilnError(
         is_multi_turn
-          ? "Select a model to play the user and a judge model to continue."
-          : "Select an input generation model and a judge model to continue.",
+          ? build_openenv_server_id !== null
+            ? "Select a model to play the user, an eval planning model and a judge model to continue."
+            : "Select a model to play the user and a judge model to continue."
+          : grounds_single_turn
+            ? "Select an eval planning model and a judge model to continue."
+            : "Select an input generation model and a judge model to continue.",
       )
       return
     }
@@ -1736,6 +2186,18 @@
       )
     }
     judge_model = model_choice(judge_model_id, judge_provider_id)
+    judge_thinking_level = staged_judge_thinking_level
+    if (
+      build_openenv_server_id !== null &&
+      grounding_model_id &&
+      grounding_provider_id
+    ) {
+      grounding_lane_model = model_choice(
+        grounding_model_id,
+        grounding_provider_id,
+      )
+      grounding_thinking_level = staged_grounding_thinking_level
+    }
     // Commit the staged length. Clamped on the way in so the committed value —
     // what the request, the draft, and the stamp all read — is always one the
     // drive route accepts.
@@ -1832,6 +2294,9 @@
   // in batch_plan_guidance), then pause on the approval screen. Nothing is
   // driven until the user approves.
   async function on_plan_batch() {
+    // One signal for the whole plan, lookups included: a Back before the
+    // planner is reached must stop it from being reached.
+    const signal = new_copilot_abort_signal()
     generation_loading = true
     generation_error = null
     batch_plan = null
@@ -1840,9 +2305,11 @@
     // plan (the byte compare would reject them anyway) — drop the payload
     // from the draft.
     cached_su_cases = null
+    cached_grounded_cases = null
     cached_minted_inputs = null
     reset_pipeline_counters()
     drive_stop = null
+    grounding_stop = null
     // Deliberately NOT clearing the live batch tag (save still needs it)
     // or undeleted_batch_tags: the next drive passes the cleanup list as
     // replace_batch_tags, and the server deletes those batches once the new
@@ -1856,9 +2323,10 @@
     // The batch's slot bookkeeping goes with the results: a later drive
     // must start a fresh batch, never top off a discarded one.
     batch_cases = null
+    batch_grounding_drops = 0
     batch_inputs = null
     built_by_case = []
-    driven_slots = new Set()
+    driven_slots = new Map()
     // Calibration rounds calibrated the discarded results' judge.
     reset_calibration_state()
     generation_phase = "planning"
@@ -1885,58 +2353,77 @@
           console.warn("Could not pick a grounding sample:", e)
           grounding_sample = null
         }
+        throw_if_aborted(signal)
       }
-      const { data, error } = await client.POST(
-        "/api/projects/{project_id}/tasks/{task_id}/copilot/batch_plan",
-        {
-          params: { path: { project_id, task_id } },
-          body: {
-            // The arm's base guidance carries the balance policy; the user's
-            // steer (when they typed one) is appended to it, never replaces
-            // it — see compose_plan_guidance.
-            guidance: compose_plan_guidance(
-              is_multi_turn
-                ? multiturn_plan_guidance(spec_text())
-                : single_turn_plan_guidance(spec_text()),
-              pending_plan_steer,
-            ),
-            count: planned_count(batch_size),
-            // The Data Guide and the grounding sample ride the planner's
-            // data-guide param (multi-turn plans scenarios, not inputs — no
-            // guide there).
-            data_guide: is_multi_turn ? null : single_turn_data_guide(),
-          },
-          signal: new_copilot_abort_signal(),
-        },
+      // The arm's base guidance carries the balance policy; the user's steer
+      // (when they typed one) is appended to it, never replaces it — see
+      // compose_plan_guidance.
+      const guidance = await plan_guidance(signal)
+      const planned = await request_batch_plan(
+        guidance,
+        planned_count(batch_size),
+        // The Data Guide and the grounding sample ride the planner's
+        // data-guide param (multi-turn plans scenarios, not inputs — no
+        // guide there).
+        is_multi_turn ? null : single_turn_data_guide(),
+        signal,
       )
-      if (error || !data) {
-        generation_error = `Couldn't draft a batch plan: ${createKilnError(
-          error,
-        ).getMessage()}`
-        return
-      }
-      // Clamp: the planner is an LLM and can over-deliver or emit blanks;
-      // both would 422 at drive time with no visible cause.
-      const prompts = data.prompts
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .slice(0, planned_count(batch_size))
-      if (prompts.length === 0) {
-        generation_error = `The planner returned no usable ${plan_noun}. Retry.`
-        return
-      }
-      batch_plan = { prompts, summary: data.summary }
+      if (!planned) return
+      batch_plan = planned
       // A plan landed, so the steer it was drafted under is spent. Every
       // earlier return in this function leaves it in place, which is what
-      // makes Retry re-send the steer the user asked for.
+      // makes Retry re-send the steer the user asked for. The dropped
+      // scenarios a Refine Plan after drops carried are spent the same way.
+      landed_plan_steer = pending_plan_steer
       pending_plan_steer = ""
       plan_steer = ""
+      pending_retry_drops = []
     } catch (e) {
       if (is_abort_error(e)) return
-      generation_error = e instanceof Error ? e.message : "Planning failed."
+      generation_error =
+        e instanceof KilnError
+          ? `Couldn't draft a batch plan: ${e.getMessage()}`
+          : e instanceof Error
+            ? e.message
+            : "Planning failed."
     } finally {
       generation_loading = false
     }
+  }
+
+  // One batch planner call. Its prompts are trimmed, blanks dropped and the
+  // list clamped to count: the planner is an LLM and can over-deliver or emit
+  // blanks, and both would 422 at drive time with no visible cause. Null
+  // after setting generation_error.
+  async function request_batch_plan(
+    guidance: string,
+    count: number,
+    data_guide: string | null,
+    signal: AbortSignal,
+  ): Promise<BatchPlan | null> {
+    const { data, error } = await client.POST(
+      "/api/projects/{project_id}/tasks/{task_id}/copilot/batch_plan",
+      {
+        params: { path: { project_id, task_id } },
+        body: { guidance, count, data_guide },
+        signal,
+      },
+    )
+    if (error || !data) {
+      generation_error = `Couldn't draft a batch plan: ${createKilnError(
+        error,
+      ).getMessage()}`
+      return null
+    }
+    const prompts = data.prompts
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .slice(0, count)
+    if (prompts.length === 0) {
+      generation_error = `The planner returned no usable ${plan_noun}. Retry.`
+      return null
+    }
+    return { prompts, summary: data.summary }
   }
 
   // Driven results worth guarding: the exact current plan has judged
@@ -1991,9 +2478,10 @@
     // The batch's slot bookkeeping goes with the results: a later drive
     // must start a fresh batch, never top off a discarded one.
     batch_cases = null
+    batch_grounding_drops = 0
     batch_inputs = null
     built_by_case = []
-    driven_slots = new Set()
+    driven_slots = new Map()
     reset_pipeline_counters()
     // The loop's rounds belong to the discarded results.
     reset_calibration_state()
@@ -2027,15 +2515,24 @@
   // warning rides inside the dialog (above its submit) rather than a native
   // confirm, so the same click that accepts the loss also chooses the size
   // and steer of what replaces it.
-  $: new_plan_warning = new_plan_confirm({
-    has_driven_results,
-    survivors: trace_claims.length,
-    include_review_progress: drive_stop === null,
-    plan_edited: batch_plan_edited,
-    plan_noun,
-  })
+  $: new_plan_warning = refine_from_drops
+    ? refine_after_drops_confirm({
+        is_multi_turn,
+        has_driven_results,
+        conversations: trace_claims.length,
+        plan_edited: batch_plan_edited,
+        plan_noun,
+      })
+    : new_plan_confirm({
+        has_driven_results,
+        survivors: trace_claims.length,
+        include_review_progress: drive_stop === null,
+        plan_edited: batch_plan_edited,
+        plan_noun,
+      })
 
-  function open_new_plan_dialog() {
+  async function open_new_plan_dialog() {
+    await refresh_data_guide()
     staged_batch_size = { ...batch_size }
     use_data_guide_draft = use_data_guide
     new_plan_dialog?.show()
@@ -2046,6 +2543,7 @@
   // A submitted one has already moved to pending_plan_steer, which this
   // restores verbatim.
   function discard_plan_steer_draft() {
+    refine_from_drops = null
     plan_steer = pending_plan_steer
     staged_batch_size = { ...batch_size }
     use_data_guide_draft = use_data_guide
@@ -2060,6 +2558,8 @@
     // Off plus Refine Plan re-plans without the guide; the mint follows the
     // plan, since both send the same value.
     use_data_guide = use_data_guide_draft
+    pending_retry_drops = refine_from_drops ?? []
+    refine_from_drops = null
     new_plan_dialog?.close()
     void on_plan_batch()
   }
@@ -2121,6 +2621,286 @@
     return first_preflight_failure(outcomes)
   }
 
+  // The plan's simulated-user cases: the cached ones when they were generated
+  // from exactly this plan and spec, else one kiln_server batch call, cached.
+  // Their generation depends only on the plan and the spec — never the run
+  // config — so a re-drive with both byte-unchanged (the
+  // fix-config-then-drive-again recovery loop) reuses them instead of
+  // re-paying the multi-minute copilot call. Any plan edit or Refine Plan
+  // misses the cache. Returns null after setting generation_error.
+  async function generated_cases_for_plan(
+    approved_prompts: string[],
+  ): Promise<SyntheticUserCaseWire[] | null> {
+    const cached = reusable_cached_cases(
+      cached_su_cases,
+      approved_prompts,
+      spec_text(),
+    )
+    if (cached) {
+      posthog.capture("eval_v2_su_cases_reused", {
+        num_cases: cached.length,
+      })
+      return cached
+    }
+    generation_phase = "generating_cases"
+    const cases = await request_generated_cases(
+      approved_prompts,
+      new_copilot_abort_signal(),
+    )
+    if (cases === null) return null
+    cached_su_cases = {
+      prompts_json: JSON.stringify(approved_prompts),
+      spec_text: spec_text(),
+      cases,
+    }
+    return cases
+  }
+
+  // One kiln_server generate_cases call: a simulated user per scenario
+  // prompt. Under the upstream salvage contract a flaky case is dropped
+  // instead of failing the batch; scenario_index maps each survivor back to
+  // its position in case_prompts. Returns null after setting
+  // generation_error.
+  async function request_generated_cases(
+    case_prompts: string[],
+    signal: AbortSignal,
+  ): Promise<SyntheticUserCaseWire[] | null> {
+    const cases_resp = await client.POST(
+      "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/generate_cases",
+      {
+        params: { path: { project_id, task_id } },
+        body: {
+          target_specification: spec_text(),
+          case_prompts,
+        },
+        signal,
+      },
+    )
+    if (cases_resp.error || !cases_resp.data) {
+      // The route's typed error nests {code, message} inside the handler's
+      // {message} wrapper — unwrap it and append it: the sentence alone
+      // leaves the user with nothing to act on, and the server's reason is
+      // the only thing that says which part of the plan the route refused.
+      const wrapped = (
+        cases_resp.error as
+          | { message?: string | { message?: string } }
+          | undefined
+      )?.message
+      const detail = typeof wrapped === "string" ? wrapped : wrapped?.message
+      generation_error = detail
+        ? `Failed to create eval inputs from the approved items: ${detail}`
+        : "Failed to create eval inputs from the approved items."
+      return null
+    }
+    return cases_resp.data.cases as SyntheticUserCaseWire[]
+  }
+
+  // Checks each generated case against the build's OpenEnv server over the
+  // ground_cases stream, counting progress as cases finish. Returns the cases
+  // that fit and the drops, or null after setting generation_error when the
+  // step fails (the server unreachable, the model provider failing): no case
+  // is dropped for an error that isn't the case's fault.
+  async function ground_planned_cases(
+    cases: SyntheticUserCaseWire[],
+    approved_prompts: string[],
+    target_run_config_id: string,
+    grounding_model: GroundingModel,
+    data_guide: string,
+    signal: AbortSignal,
+  ): Promise<GroundingOutcome | null> {
+    const request_cases = grounding_request_cases(
+      cases,
+      approved_prompts,
+      !is_multi_turn,
+    )
+    grounding_total = request_cases.length
+    grounding_checked = 0
+    grounding_dropped = 0
+    grounding_unchecked = 0
+    const body = ground_cases_request({
+      target_run_config_id,
+      grounding_model,
+      specification: spec_text(),
+      cases: request_cases,
+      data_guide,
+      // Single-turn: a real input from the task's dataset, for format.
+      example_input: is_multi_turn ? null : grounding_sample?.input ?? null,
+    })
+    // Aborting (Back, leaving the page) closes the stream, and the server
+    // ends every episode the cancelled cases had open.
+    const response = await fetch(
+      `${base_url}/api/projects/${project_id}/tasks/${task_id}/eval_builder/ground_cases`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify(body),
+        signal,
+      },
+    )
+    if (!response.ok || !response.body) {
+      const detail = await error_detail(response)
+      console.error(`ground_cases failed (${response.status}): ${detail}`)
+      posthog.capture("eval_v2_grounding_failed", { status: response.status })
+      generation_error = eval_data_error(detail)
+      return null
+    }
+    try {
+      return await read_grounding_stream(response.body.getReader(), {
+        cases,
+        request_cases,
+        on_progress: (progress) => {
+          grounding_total = progress.total
+          grounding_checked = progress.checked
+          grounding_dropped = progress.dropped
+          grounding_unchecked = progress.unchecked
+        },
+      })
+    } catch (e) {
+      if (!(e instanceof KilnError)) throw e
+      posthog.capture("eval_v2_grounding_failed", { code: e.getCode() })
+      generation_error = eval_data_error(e.getMessage())
+      return null
+    }
+  }
+
+  // Refine Plan, with the dropped scenarios and their reasons carried into
+  // the new plan's guidance and the steer of the plan on screen filled in.
+  // The new plan waits for approval like any other.
+  function open_refine_plan_after_drops(drops: GroundingDrop[]) {
+    refine_from_drops = drops
+    plan_steer = landed_plan_steer
+    void open_new_plan_dialog()
+  }
+
+  // The review start screen's warning of dropped conversations, once per
+  // grounded set. Continue or Refine Plan marks it seen, on the draft too, so
+  // a reload or a re-drive of the same set doesn't bring it back.
+  $: notice_drops =
+    current_step === "review" &&
+    trace_claims.length > 0 &&
+    !review_results_stale
+      ? dropped_notice_drops(cached_grounded_cases, driven_prompts_json)
+      : null
+  $: planned_noun = (is_multi_turn ? "conversation" : "input") as PlannedNoun
+  $: review_has_drops = (notice_drops?.length ?? 0) > 0
+  $: review_drops_action = drops_action(
+    notice_drops?.length ?? 0,
+    driven_plan_size,
+  )
+
+  function mark_dropped_notice_seen() {
+    if (cached_grounded_cases && !cached_grounded_cases.drops_notice_seen) {
+      cached_grounded_cases = {
+        ...cached_grounded_cases,
+        drops_notice_seen: true,
+      }
+    }
+  }
+
+  function start_review() {
+    mark_dropped_notice_seen()
+    review_intro_dismissed = true
+  }
+
+  // Refine Plan from the review start screen: back to the plan the review was
+  // pushed over, then the Refine Plan dialog over it. A cancelled dialog
+  // leaves the plan and its results as they were, with Continue back to the
+  // review.
+  function refine_plan_from_notice() {
+    const drops = notice_drops ?? []
+    mark_dropped_notice_seen()
+    history.back()
+    open_refine_plan_after_drops(drops)
+  }
+
+  type PlanCases = { cases: SyntheticUserCaseWire[]; grounding_drops: number }
+
+  // The cases a drive runs, on either arm: the cached grounded set when it was
+  // grounded from exactly this plan, spec, server and judge; else the plan's
+  // generated cases, grounded in the server when the build has one. The cases
+  // that fit run; the drops are kept for the review's notice. Returns null
+  // after setting generation_error or grounding_stop, with the previous
+  // drive's results untouched.
+  async function cases_for_plan(
+    approved_prompts: string[],
+    target_run_config_id: string,
+    grounding_model: GroundingModel,
+    grounding_key: CaseGroundingKey | null,
+  ): Promise<PlanCases | null> {
+    const grounded_cache = grounding_key
+      ? reusable_grounded_cases(
+          cached_grounded_cases,
+          approved_prompts,
+          spec_text(),
+          grounding_key,
+        )
+      : null
+    if (grounded_cache) {
+      posthog.capture("eval_v2_su_cases_reused", {
+        num_cases: grounded_cache.cases.length,
+        grounded: true,
+      })
+      return {
+        cases: grounded_cache.cases,
+        grounding_drops: grounded_cache.grounding_dropped,
+      }
+    }
+    // A grounded single-turn build has nothing to generate first: the
+    // grounding agent writes each input from its plan row.
+    const cases =
+      grounding_key && !is_multi_turn
+        ? plan_row_cases(approved_prompts)
+        : await generated_cases_for_plan(approved_prompts)
+    if (cases === null) return null
+    if (!grounding_key) return { cases, grounding_drops: 0 }
+    generation_phase = "grounding_cases"
+    const outcome = await ground_planned_cases(
+      cases,
+      approved_prompts,
+      target_run_config_id,
+      grounding_model,
+      grounding_key.data_guide,
+      new_copilot_abort_signal(),
+    )
+    if (outcome === null) return null
+    if (outcome.drops.length > 0) {
+      posthog.capture("eval_v2_grounding_dropped", {
+        num_cases: cases.length,
+        num_dropped: outcome.drops.length,
+      })
+    }
+    // Measured against the approved plan, as the review and the drive are: a
+    // multi-turn batch can reach grounding with fewer cases than were
+    // approved, and those losses aren't grounding drops.
+    if (
+      stops_after_grounding(
+        outcome.grounded.length,
+        outcome.drops.length,
+        approved_prompts.length,
+      )
+    ) {
+      grounding_stop = {
+        drops: outcome.drops,
+        planned: approved_prompts.length,
+        fit: outcome.grounded.length,
+      }
+      return null
+    }
+    cached_grounded_cases = {
+      prompts_json: JSON.stringify(approved_prompts),
+      spec_text: spec_text(),
+      ...grounding_key,
+      cases: outcome.grounded,
+      grounding_dropped: outcome.drops.length,
+      drops: outcome.drops,
+      drops_notice_seen: false,
+    }
+    return { cases: outcome.grounded, grounding_drops: outcome.drops.length }
+  }
+
   async function on_drive_multi_turn() {
     // Only the Generation Settings dialog's submit starts a drive, and it is
     // a plain click handler (no FormContainer submit debounce), so guard
@@ -2149,10 +2929,15 @@
     // before the post-preflight clear, and its error must not render
     // alongside a stale stop screen.
     drive_stop = null
+    grounding_stop = null
     generation_phase = "preflight"
     // Set once the drive's batch bookkeeping is committed; the abort
     // handler must leave the previous results untouched before that point.
     let drive_committed = false
+    // How many cases this drive sets out to drive: the plan, less any cases
+    // grounding dropped. The shortfall the stop screen reports is measured
+    // against it.
+    let planned_cases = approved_prompts.length
 
     try {
       // 1. Resolve target_run_config (task default → first config). The
@@ -2161,6 +2946,27 @@
       const drive_config = await resolve_drive_run_config()
       if (!drive_config) return
       const target_run_config_id = drive_config.id
+      // The OpenEnv server every case is grounded in and driven against, or
+      // null on a build without one, which drives exactly as before.
+      const openenv_server_id = await ensure_openenv_server(
+        drive_config.tool_ids,
+      )
+      // Drafts from before the Eval Planning Model lane ground on the judge, as
+      // they did then.
+      const grounding_model: GroundingModel = {
+        ...(grounding_lane_model ?? chosen_judge_model),
+        thinking_level: grounding_lane_model
+          ? grounding_thinking_level
+          : judge_thinking_level,
+      }
+      const grounding_key =
+        openenv_server_id === null
+          ? null
+          : {
+              openenv_server_id,
+              grounding_model: model_choice_key(grounding_model),
+              data_guide: grounding_guide_text,
+            }
 
       // 2. Author the judge before preflight and any SU spend, so a failure
       // costs nothing and the preflight below covers the judge lane too.
@@ -2174,6 +2980,7 @@
         prompt: authored,
         model_name: chosen_judge_model.model_name,
         model_provider: chosen_judge_model.model_provider,
+        thinking_level: judge_thinking_level,
       }
       generation_phase = "preflight"
 
@@ -2223,68 +3030,28 @@
       // instead of re-paying the multi-minute copilot call. Any plan edit
       // or Refine Plan misses the cache.
       //
-      // A batch whose every slot is filled but which is short of the plan
-      // lost cases to upstream salvage. Retrying with the cached list would
-      // replace the batch with the same shortfall forever; only a fresh
-      // generation can supply the missing scenarios.
-      if (
-        batch_cases !== null &&
-        built_by_case.length > 0 &&
-        built_by_case.every((s) => s !== null) &&
-        batch_cases.length < approved_prompts.length
-      ) {
-        cached_su_cases = null
-      }
-      let cases = reusable_cached_cases(
-        cached_su_cases,
+      // On an OpenEnv build the cases are then grounded in the server, and
+      // the grounded set is cached apart, keyed on the server and the judge
+      // model too: a grounding failure or a judge change re-grounds the
+      // cached generated cases rather than generating them again.
+      const stale = stale_case_caches({
+        batch_cases,
+        built_slots: built_by_case,
+        planned_cases: approved_prompts.length - batch_grounding_drops,
+        generated_cases: cached_su_cases?.cases ?? null,
+        grounded_cases: cached_grounded_cases?.cases ?? null,
+      })
+      if (stale.generated) cached_su_cases = null
+      if (stale.grounded) cached_grounded_cases = null
+      const resolved = await cases_for_plan(
         approved_prompts,
-        spec_text(),
+        target_run_config_id,
+        grounding_model,
+        grounding_key,
       )
-      if (cases) {
-        posthog.capture("eval_v2_su_cases_reused", {
-          num_cases: cases.length,
-        })
-      } else {
-        // Generate via copilot — one case per approved scenario prompt. Under
-        // the upstream salvage contract a flaky case is dropped instead of
-        // failing the batch; scenario_index maps each survivor back to its
-        // plan row.
-        generation_phase = "generating_cases"
-        const cases_resp = await client.POST(
-          "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/generate_cases",
-          {
-            params: { path: { project_id, task_id } },
-            body: {
-              target_specification: spec_text(),
-              case_prompts: approved_prompts,
-            },
-            signal: new_copilot_abort_signal(),
-          },
-        )
-        if (cases_resp.error || !cases_resp.data) {
-          // The route's typed error nests {code, message} inside the handler's
-          // {message} wrapper — unwrap it and append it: the sentence alone
-          // leaves the user with nothing to act on, and the server's reason is
-          // the only thing that says which part of the plan the route refused.
-          const wrapped = (
-            cases_resp.error as
-              | { message?: string | { message?: string } }
-              | undefined
-          )?.message
-          const detail =
-            typeof wrapped === "string" ? wrapped : wrapped?.message
-          generation_error = detail
-            ? `Failed to create eval inputs from the approved items: ${detail}`
-            : "Failed to create eval inputs from the approved items."
-          return
-        }
-        cases = cases_resp.data.cases as SyntheticUserCaseWire[]
-        cached_su_cases = {
-          prompts_json: JSON.stringify(approved_prompts),
-          spec_text: spec_text(),
-          cases,
-        }
-      }
+      if (resolved === null) return
+      const { cases, grounding_drops: drive_grounding_drops } = resolved
+      planned_cases = approved_prompts.length - drive_grounding_drops
 
       // 5. The drive plan: TOP OFF the current batch — drive only the
       // missing slots, into the same batch tag, keeping the paid
@@ -2325,6 +3092,7 @@
       const previous_batch_cases = batch_cases
       const previous_built_by_case = built_by_case
       const previous_driven_slots = driven_slots
+      const previous_batch_grounding_drops = batch_grounding_drops
       // The judge/identity stamps roll back with the results: a
       // nothing-driven drive restores the previous batch, and the stamps
       // must keep describing the verdicts on screen, not the failed
@@ -2338,8 +3106,9 @@
         trace_reviews = []
         selected_trace_indices = []
         driven_cases = []
-        driven_slots = new Set()
+        driven_slots = new Map()
         batch_cases = cases
+        batch_grounding_drops = drive_grounding_drops
         // Salvage can drop cases upstream: the batch's slot count is what
         // actually came back, not the plan size.
         built_by_case = new Array(cases.length).fill(null)
@@ -2428,21 +3197,17 @@
           any_case_driven = true
           // This case's conversation exists on disk — it belongs in the
           // saved eval slice even if a later stage (judge/claims) fails.
-          // The slot guard keeps a case in the slice exactly once: a
-          // top-off can re-drive a case whose earlier attempt drove but
-          // never judged.
+          // A top-off can re-drive a case whose earlier attempt drove but
+          // never judged; its entry then takes the new run, the one review
+          // grades. The run id comes from the event, not the case's
+          // position: driven_cases is in event order.
           const slot = drive_plan.slot_of_stream_index[event.case_index]
-          if (slot !== undefined && !driven_slots.has(slot)) {
-            driven_slots.add(slot)
-            // The run id comes from the event, not the case's position:
-            // driven_cases is appended in event order.
-            driven_cases = [
-              ...driven_cases,
-              {
+          if (slot !== undefined) {
+            ;({ cases: driven_cases, position_of_slot: driven_slots } =
+              record_driven_case(driven_cases, driven_slots, slot, {
                 ...drive_plan.items[event.case_index],
                 leaf_run_id: event.leaf_run_id,
-              },
-            ]
+              }))
           }
           // Chains exist on disk under this batch's tag from here on —
           // record it immediately so an abort can't orphan the batch.
@@ -2483,6 +3248,11 @@
               // null when the stream didn't carry it (legacy /
               // single-turn).
               trace: event.trace ?? null,
+              // A grounded case's episode and judge guidance: review shows
+              // them, and the claims build and re-judge read the guidance.
+              openenv_reset: drive_plan.items[event.case_index]?.openenv_reset,
+              judge_guidance:
+                drive_plan.items[event.case_index]?.judge_guidance,
             }
             judged_case_count += 1
           }
@@ -2491,6 +3261,16 @@
           // Keep the message: the stop banner aggregates these into the
           // dominant-error diagnosis.
           case_failure_messages.push(event.message)
+          const failed_slot = drive_plan.slot_of_stream_index[event.case_index]
+          case_failures = [
+            ...case_failures,
+            {
+              stage: event.stage,
+              message: event.message,
+              error_type: event.error_type ?? null,
+              case_number: failed_slot === undefined ? null : failed_slot + 1,
+            },
+          ]
           posthog.capture("eval_v2_pipeline_case_failed", {
             stage: event.stage,
             code: event.code,
@@ -2543,6 +3323,7 @@
         batch_cases = previous_batch_cases
         built_by_case = previous_built_by_case
         driven_slots = previous_driven_slots
+        batch_grounding_drops = previous_batch_grounding_drops
         // The stamps roll back with the results: they must keep describing
         // the verdicts on screen, not the failed attempt's lanes.
         review_judge = previous_review_judge
@@ -2568,7 +3349,7 @@
         // abort diagnosis leading the banner.
         drive_stop = {
           survivors: complete.length,
-          failed: approved_prompts.length - complete.length,
+          failed: planned_cases - complete.length,
           dominant_error: null,
           aborted_error: batch_abort.error,
         }
@@ -2579,7 +3360,7 @@
       // ANY shortfall vs the approved plan stops once on the plan screen
       // with the outcome and the recovery choice (continue with survivors /
       // re-drive) — informed consent instead of silent shrinkage.
-      const failed = approved_prompts.length - complete.length
+      const failed = planned_cases - complete.length
       if (failed > 0) {
         drive_stop = {
           survivors: complete.length,
@@ -2604,7 +3385,7 @@
             trace_claims = complete
             trace_reviews = build_trace_reviews(complete)
             selected_trace_indices = select_review_subset(complete)
-            const failed = approved_prompts.length - complete.length
+            const failed = planned_cases - complete.length
             if (failed > 0) {
               drive_stop = {
                 survivors: complete.length,
@@ -2698,7 +3479,18 @@
             typeof r.input === "string" ? r.input : JSON.stringify(r.input),
           )
         for (const r of data.results) {
-          if (r.error) case_failure_messages.push(r.error)
+          if (r.error) {
+            case_failure_messages.push(r.error)
+            case_failures = [
+              ...case_failures,
+              {
+                stage: "inputs",
+                message: r.error,
+                error_type: null,
+                case_number: null,
+              },
+            ]
+          }
         }
         if (inputs.length === 0) {
           throw new KilnError("No eval data could be written. Try again.")
@@ -2712,10 +3504,13 @@
     }
   }
 
-  // Step 4 (single-turn) part 2 — run from the approved plan: mint one test
-  // input per approved prompt (local, input-generator lane), then a single
-  // single_turn_pipeline stream runs [run → judge] per input — the task
-  // executes once per input with tools live on the user's keys.
+  // Step 4 (single-turn) part 2 — run from the approved plan. Without an
+  // OpenEnv server: mint one test input per approved prompt (local,
+  // input-generator lane). With one: generate a case per prompt and ground it
+  // in the server, and each grounded case's opening message is an input, run
+  // in that case's episode. Then a single single_turn_pipeline stream runs
+  // [run → judge] per input — the task executes once per input with tools
+  // live on the user's keys.
   async function on_drive_single_turn() {
     // Only the Generation Settings dialog's submit starts a run, and it is a
     // plain click handler, so guard reentry: a double-click must not start a
@@ -2730,13 +3525,13 @@
     const chosen_input_gen = input_generator
     const chosen_input_config = input_gen_run_config
     const chosen_judge_model = judge_model
-    if (!chosen_input_gen || !chosen_input_config || !chosen_judge_model) {
+    if (
+      !chosen_judge_model ||
+      (!grounds_single_turn && (!chosen_input_gen || !chosen_input_config))
+    ) {
       open_drive_settings()
       return
     }
-    // The cache key for the config the mint will run under, derived from the
-    // very object the request sends, so key and request cannot drift.
-    const input_gen_config_key = run_config_cache_key(chosen_input_config)
     const approved_prompts = batch_plan.prompts
     generation_loading = true
     generation_error = null
@@ -2748,6 +3543,10 @@
     // Set once the run's batch bookkeeping is committed; the abort
     // handler must leave the previous results untouched before that point.
     let drive_committed = false
+    // How many inputs this run sets out to run: the plan, less any cases
+    // grounding dropped. The shortfall the stop screen reports is measured
+    // against it.
+    let planned_inputs = approved_prompts.length
 
     try {
       // 1. Resolve target_run_config (task default → first config). The
@@ -2756,6 +3555,34 @@
       const drive_config = await resolve_drive_run_config()
       if (!drive_config) return
       const target_run_config_id = drive_config.id
+      // The OpenEnv server every input is grounded in and runs against, or
+      // null on a build without one, whose inputs are minted.
+      const openenv_server_id = await ensure_openenv_server(
+        drive_config.tool_ids,
+      )
+      // Drafts from before the Eval Planning Model lane ground on the judge, as
+      // they did then.
+      const grounding_model: GroundingModel = {
+        ...(grounding_lane_model ?? chosen_judge_model),
+        thinking_level: grounding_lane_model
+          ? grounding_thinking_level
+          : judge_thinking_level,
+      }
+      const grounding_key =
+        openenv_server_id === null
+          ? null
+          : {
+              openenv_server_id,
+              grounding_model: model_choice_key(grounding_model),
+              data_guide: grounding_guide_text,
+            }
+      if (
+        grounding_key === null &&
+        (!chosen_input_gen || !chosen_input_config)
+      ) {
+        open_drive_settings()
+        return
+      }
 
       // 2. The judge, authored BEFORE the pipeline so the preflight covers
       // its lane too. The server frames every rubric against a transcript,
@@ -2769,6 +3596,7 @@
         prompt: authored,
         model_name: chosen_judge_model.model_name,
         model_provider: chosen_judge_model.model_provider,
+        thinking_level: judge_thinking_level,
       }
       generation_phase = "preflight"
 
@@ -2783,11 +3611,15 @@
             model_name: drive_config.model_name,
             model_provider: drive_config.model_provider,
           },
-          {
-            lane: "input generator",
-            model_name: chosen_input_gen.model_name,
-            model_provider: chosen_input_gen.model_provider,
-          },
+          ...(grounding_key === null && chosen_input_gen
+            ? [
+                {
+                  lane: "input generator" as const,
+                  model_name: chosen_input_gen.model_name,
+                  model_provider: chosen_input_gen.model_provider,
+                },
+              ]
+            : []),
           {
             lane: "judge",
             model_name: judge.model_name,
@@ -2806,46 +3638,64 @@
         return
       }
 
-      // 4. Preflight passed. Mint the test inputs BEFORE committing to a
-      // run shape: the drive plan below compares them to the current batch
-      // to pick top-off vs fresh, and a minting failure here leaves the
-      // previous run's results intact. Their generation depends on the
-      // plan, the input generator's whole run config, and the grounding
-      // guide — never the task's own run config — so a re-run with all
+      // 4. Preflight passed. Resolve the inputs BEFORE committing to a run
+      // shape: the drive plan below compares them to the current batch to
+      // pick top-off vs fresh, and a failure here leaves the previous run's
+      // results intact. Both sources are cached, so a re-run with everything
       // byte-unchanged (the fix-config-then-run-again recovery loop) reuses
-      // the cached inputs instead of re-paying one generation call per
-      // prompt. Any plan edit or new plan misses the cache.
-      const mint_data_guide = single_turn_data_guide()
-      let inputs = reusable_minted_inputs(
-        cached_minted_inputs,
-        approved_prompts,
-        mint_data_guide,
-        input_gen_config_key,
-      )
-      if (inputs) {
-        posthog.capture("eval_v2_minted_inputs_reused", {
-          num_inputs: inputs.length,
-        })
-      } else {
-        generation_phase = "minting_inputs"
-        inputs = await mint_inputs_from_plan(
+      // them instead of paying again; any plan edit or new plan misses.
+      let items: SingleTurnItem[]
+      if (grounding_key !== null) {
+        const resolved = await cases_for_plan(
           approved_prompts,
-          chosen_input_config,
-          mint_data_guide,
-          new_copilot_abort_signal(),
+          target_run_config_id,
+          grounding_model,
+          grounding_key,
         )
-        // Cache only a COMPLETE mint: a partial set cached against the full
-        // prompt list would make the stop banner's "run the batch again"
-        // recovery reuse the same shortfall forever instead of re-minting
-        // the failures.
-        if (inputs.length === approved_prompts.length) {
-          cached_minted_inputs = {
-            prompts_json: JSON.stringify(approved_prompts),
-            data_guide: mint_data_guide,
-            run_config_json: input_gen_config_key,
-            inputs,
+        if (resolved === null) return
+        items = single_turn_items_from_cases(resolved.cases)
+        planned_inputs -= resolved.grounding_drops
+      } else if (chosen_input_config) {
+        // The mint depends on the plan, the input generator's whole run
+        // config, and the grounding guide — never the task's own run config.
+        // The cache key derives from the very object the request sends, so
+        // key and request cannot drift.
+        const input_gen_config_key = run_config_cache_key(chosen_input_config)
+        const mint_data_guide = single_turn_data_guide()
+        let inputs = reusable_minted_inputs(
+          cached_minted_inputs,
+          approved_prompts,
+          mint_data_guide,
+          input_gen_config_key,
+        )
+        if (inputs) {
+          posthog.capture("eval_v2_minted_inputs_reused", {
+            num_inputs: inputs.length,
+          })
+        } else {
+          generation_phase = "minting_inputs"
+          inputs = await mint_inputs_from_plan(
+            approved_prompts,
+            chosen_input_config,
+            mint_data_guide,
+            new_copilot_abort_signal(),
+          )
+          // Cache only a COMPLETE mint: a partial set cached against the full
+          // prompt list would make the stop banner's "run the batch again"
+          // recovery reuse the same shortfall forever instead of re-minting
+          // the failures.
+          if (inputs.length === approved_prompts.length) {
+            cached_minted_inputs = {
+              prompts_json: JSON.stringify(approved_prompts),
+              data_guide: mint_data_guide,
+              run_config_json: input_gen_config_key,
+              inputs,
+            }
           }
         }
+        items = ungrounded_single_turn_items(inputs)
+      } else {
+        return
       }
 
       // 5. The drive plan: TOP OFF the current batch — run only the
@@ -2857,7 +3707,7 @@
         batch_judge: review_judge,
       })
       const drive_plan = plan_drive({
-        items: inputs,
+        items,
         batch_items: judge_unchanged ? batch_inputs : null,
         built_slots: built_by_case,
         batch_tag: single_turn_batch_tag,
@@ -2885,10 +3735,10 @@
         trace_claims = []
         trace_reviews = []
         selected_trace_indices = []
-        batch_inputs = inputs
+        batch_inputs = items
         // Failed generations drop their input (the salvage posture): the
         // batch's slot count is what actually minted, not the plan size.
-        built_by_case = new Array(inputs.length).fill(null)
+        built_by_case = new Array(items.length).fill(null)
         driven_prompts_json = JSON.stringify(approved_prompts)
       }
       pipeline_total_cases = drive_plan.items.length
@@ -2916,9 +3766,13 @@
           Accept: "text/event-stream",
         },
         body: JSON.stringify({
-          inputs: drive_plan.items,
-          input_model_name: chosen_input_gen.model_name,
-          input_provider: chosen_input_gen.model_provider,
+          ...single_turn_pipeline_inputs(drive_plan.items),
+          ...single_turn_input_author(
+            grounding_key !== null,
+            grounding_model,
+            chosen_input_gen,
+            chosen_judge_model,
+          ),
           target_run_config_id,
           // A top-off runs into the existing batch's tag; null lets the
           // server mint a fresh one.
@@ -3004,6 +3858,12 @@
               // the modal's chat rendering; null when the run recorded
               // none.
               trace: event.trace ?? null,
+              // A grounded input's episode and judge guidance: review shows
+              // them, and the claims build, re-judge and save read them.
+              openenv_reset:
+                drive_plan.items[event.case_index]?.grounding?.openenv_reset,
+              judge_guidance:
+                drive_plan.items[event.case_index]?.grounding?.judge_guidance,
             }
             judged_case_count += 1
           }
@@ -3012,6 +3872,16 @@
           // Keep the message: the stop banner aggregates these into the
           // dominant-error diagnosis.
           case_failure_messages.push(event.message)
+          const failed_slot = drive_plan.slot_of_stream_index[event.case_index]
+          case_failures = [
+            ...case_failures,
+            {
+              stage: event.stage,
+              message: event.message,
+              error_type: event.error_type ?? null,
+              case_number: failed_slot === undefined ? null : failed_slot + 1,
+            },
+          ]
           posthog.capture("eval_v2_pipeline_case_failed", {
             stage: event.stage,
             code: event.code,
@@ -3078,7 +3948,7 @@
       if (batch_abort) {
         drive_stop = {
           survivors: complete.length,
-          failed: approved_prompts.length - complete.length,
+          failed: planned_inputs - complete.length,
           dominant_error: null,
           aborted_error: batch_abort.error,
         }
@@ -3088,7 +3958,7 @@
       // retried server-side. A clean batch auto-advances silently; ANY
       // shortfall vs the approved plan (minting drops included) stops once
       // on the plan screen with the outcome and the recovery choice.
-      const failed = approved_prompts.length - complete.length
+      const failed = planned_inputs - complete.length
       if (failed > 0) {
         drive_stop = {
           survivors: complete.length,
@@ -3113,7 +3983,7 @@
             trace_claims = complete
             trace_reviews = build_trace_reviews(complete)
             selected_trace_indices = select_review_subset(complete)
-            const failed = approved_prompts.length - complete.length
+            const failed = planned_inputs - complete.length
             if (failed > 0) {
               drive_stop = {
                 survivors: complete.length,
@@ -3183,10 +4053,6 @@
   // user's choice: Continue Without fires it here; Set Up leaves for the
   // setup chain, which returns to this step with the guide saved.
   async function plan_or_offer_data_guide() {
-    if (is_multi_turn) {
-      on_plan_batch()
-      return
-    }
     // A failed plan's error belongs to that attempt, not to this entry.
     generation_error = null
     await read_data_guide()
@@ -3206,6 +4072,10 @@
   // Continue), onto this step with the draft intact, and plans under the
   // new guide. Same tab, like SDG: only View opens a new one.
   function set_up_data_guide() {
+    if (is_multi_turn) {
+      data_guide_text_dialog?.show(legacy_guide_prefill)
+      return
+    }
     goto(
       with_data_guide_caller(
         `/generate/${project_id}/${task_id}/data_guide_chooser`,
@@ -3213,6 +4083,31 @@
       ),
     )
   }
+
+  // A multi-turn task writes its guide in a dialog rather than the
+  // single-turn setup pages, which build a guide from example inputs. Saving
+  // plans under it at once.
+  let data_guide_text_dialog: DataGuideTextDialog | null = null
+  // Text typed into the Generation Settings box that preceded the Data Guide,
+  // read from older drafts, to start the dialog with. "" when there is none.
+  let legacy_guide_prefill = ""
+  const MULTI_TURN_GUIDE_OFFER = [
+    "A Data Guide tells us who talks to your agent and what they ask. Without one, the model might guess.",
+    "Describe their roles, what each one asks for, and what each one can and can't do.",
+  ]
+  function on_multi_turn_guide_saved(saved: DataGuide) {
+    data_guide_text = saved.guide.trim() ? saved.guide : null
+    data_guide_read = data_guide_text === null ? "none" : "found"
+    use_data_guide = data_guide_text !== null
+    data_guide_skipped = false
+    legacy_guide_prefill = ""
+    if (data_guide_text !== null) on_plan_batch()
+  }
+
+  // The Data Guide text grounding reads, trimmed: the task's guide when it is
+  // on, "" otherwise. Part of the grounded cases' cache key.
+  $: grounding_guide_text =
+    use_data_guide && data_guide_text ? data_guide_text.trim() : ""
 
   // The single-turn data-guide param, one expression for both the plan and
   // the mint so the minted-input cache (keyed on it) cannot drift from what
@@ -3231,8 +4126,8 @@
   // (Back, then Continue) keeps the choice the user last committed. Runs
   // under the copilot abort signal, so Back cancels it like a plan request.
   async function read_data_guide(): Promise<void> {
-    const had_guide = data_guide_text !== null
     data_guide_read = "reading"
+    let saved_guide: string | null = null
     try {
       const { data, error } = await client.GET(
         "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
@@ -3242,21 +4137,44 @@
         },
       )
       if (error) throw error
-      data_guide_text = data?.guide?.trim() ? data.guide : null
-      data_guide_read = data_guide_text === null ? "none" : "found"
+      saved_guide = data?.guide ?? null
     } catch (e) {
       if (is_abort_error(e)) {
         data_guide_read = "unread"
         return
       }
       console.warn("Could not read the Data Guide:", e)
-      data_guide_text = null
       data_guide_read = "failed"
     }
-    if (data_guide_text === null) {
-      use_data_guide = false
-    } else if (!had_guide) {
-      use_data_guide = true
+    ;({ data_guide_text, use_data_guide } = guide_after_read(
+      data_guide_text,
+      use_data_guide,
+      saved_guide,
+    ))
+    if (data_guide_read === "reading") {
+      data_guide_read = data_guide_text === null ? "none" : "found"
+    }
+  }
+
+  // The guide can change while a plan is on screen (the header's Data Guide
+  // button leaves for the guide page), so a new plan reads it again first.
+  // Without the copilot signal, which would cancel whatever else is running;
+  // a failed read keeps the guide already loaded.
+  async function refresh_data_guide(): Promise<void> {
+    try {
+      const { data, error } = await client.GET(
+        "/api/projects/{project_id}/tasks/{task_id}/data_gen_guide",
+        { params: { path: { project_id, task_id } } },
+      )
+      if (error) throw error
+      ;({ data_guide_text, use_data_guide } = guide_after_read(
+        data_guide_text,
+        use_data_guide,
+        data?.guide,
+      ))
+      data_guide_read = data_guide_text === null ? "none" : "found"
+    } catch (e) {
+      console.warn("Could not read the Data Guide again:", e)
     }
   }
 
@@ -3453,6 +4371,8 @@
             eval_rubric: judge.prompt,
             judge_score: tc.judge_score,
             judge_reasoning: tc.judge_reasoning,
+            // The judge read the case's guidance beside the rubric.
+            judge_guidance: tc.judge_guidance ?? null,
           },
         },
       )
@@ -3743,6 +4663,16 @@
     return { ...judge, prompt: refined_prompt }
   }
 
+  // The judge guidance for each re-judged leaf, in leaf order, or undefined when no case is grounded (the route then judges without guidance).
+  function rejudge_guidance(
+    trace_indices: number[],
+  ): (string | null)[] | undefined {
+    const guidance = trace_indices.map(
+      (i) => trace_claims[i]?.judge_guidance ?? null,
+    )
+    return guidance.some((g) => g !== null) ? guidance : undefined
+  }
+
   // Re-judge every driven case with the refined judge over the judge_traces
   // stream (both arms — the server reloads each run by id and applies the
   // arm's judge reading). Returns fresh verdicts keyed by trace index; cases
@@ -3776,6 +4706,9 @@
       body: JSON.stringify({
         leaf_run_ids: entries.map((e) => e.id),
         judge,
+        // One per leaf, so each grounded case is re-judged against its own
+        // guidance. Left out when no case has any.
+        judge_guidance: rejudge_guidance(entries.map((e) => e.i)),
       }),
       signal: new_copilot_abort_signal(),
     })
@@ -4167,6 +5100,9 @@
                 batch_tag: saved_batch_tag,
                 reviewed_chains,
                 cases: driven_cases,
+                // The server the cases were grounded in, which the eval
+                // records. Null on a build without one.
+                openenv_server_id: grounded_server_id(driven_cases),
                 // The drive settings this wizard's conversations ran with —
                 // stamped onto each minted eval item, so eval-time re-drives
                 // replay the same synthetic user (model + turns).
@@ -4268,7 +5204,12 @@
                 // Empty when the pipeline recorded no run; such a case can't
                 // have been reviewed, so it is minted like any other.
                 leaf_run_id: tc.leaf_run_id ?? "",
+                openenv_reset: tc.openenv_reset ?? null,
+                judge_guidance: tc.judge_guidance ?? null,
               })),
+              // The server the inputs were grounded in, which the eval
+              // records. Null on a build without one.
+              openenv_server_id: grounded_server_id(trace_claims),
             },
             // The auto-picked sample that grounded planning and input
             // minting, recorded on the Spec for provenance (v1 parity).
@@ -4368,7 +5309,7 @@
           event.preventDefault()
           on_continue_with_survivors()
         }
-      } else if (!generation_error && !claims_gate_error) {
+      } else if (!generation_error && !claims_gate_error && !grounding_stop) {
         event.preventDefault()
         if (trace_claims.length > 0) {
           continue_to_review()
@@ -4497,7 +5438,11 @@
           ? "Checking Configuration"
           : generation_phase === "minting_inputs"
             ? "Creating Eval Dataset"
-            : "Creating Simulated Users"
+            : generation_phase === "grounding_cases"
+              ? "Preparing Your Test Cases"
+              : is_multi_turn
+                ? "Creating Simulated Users"
+                : "Creating Eval Inputs"
   $: generate_animation_description =
     generation_phase === "planning"
       ? is_multi_turn
@@ -4506,24 +5451,36 @@
       : generation_phase === "authoring_judge"
         ? "Authoring a judge rubric tailored to your eval."
         : generation_phase === "preflight"
-          ? `Checking that your run config, the ${
-              is_multi_turn
-                ? "model that plays the user"
-                : "input generation model"
-            }, and the judge all respond before creating your eval data.`
+          ? grounds_single_turn
+            ? "Checking that your run config and the judge both respond before creating your eval data."
+            : `Checking that your run config, the ${
+                is_multi_turn
+                  ? "model that plays the user"
+                  : "input generation model"
+              }, and the judge all respond before creating your eval data.`
           : generation_phase === "minting_inputs"
             ? `Creating ${planned_total} dataset items.`
-            : `Setting up ${planned_total} simulated users from the approved plan.`
+            : generation_phase === "grounding_cases"
+              ? is_multi_turn
+                ? "Aligning the cases to data in your environment."
+                : "Aligning the inputs to data in your environment."
+              : is_multi_turn
+                ? `Setting up ${planned_total} simulated users from the approved plan.`
+                : `Writing ${planned_total} inputs from the approved plan.`
 
   // The long-wait line, on exactly the stages that run one long request with
   // no progress bar. Stages that show a bar let the bar carry the wait, and
   // preflight is a reachability check measured in seconds, so a wait warning
   // there would set the wrong expectation. Both arms share the rule:
-  // generating_cases is multi-turn only, minting_inputs single-turn only.
+  // minting_inputs is single-turn only, and generating_cases runs on
+  // multi-turn and on single-turn builds with an OpenEnv server.
+  // Grounding has a bar, but it moves only when a whole case finishes, which
+  // can take minutes, so it gets the line too.
   $: generate_animation_warning =
     generation_phase === "planning" ||
     generation_phase === "authoring_judge" ||
-    generation_phase === "generating_cases"
+    generation_phase === "generating_cases" ||
+    generation_phase === "grounding_cases"
       ? "This may take a while"
       : null
 
@@ -4554,9 +5511,24 @@
       : undefined}
     breadcrumbs={[{ label: "Evals", href: `/specs/${project_id}/${task_id}` }]}
     no_y_padding
-    action_buttons={reset_available
-      ? [{ label: "Reset", handler: reset_draft_with_confirm }]
-      : []}
+    action_buttons={[
+      // The task's guide, beside Reset, as on the synthetic data page. The
+      // guide page returns here.
+      ...(data_guide_text !== null
+        ? [
+            {
+              label: "Data Guide",
+              href: with_data_guide_caller(
+                `/generate/${project_id}/${task_id}/data_guide`,
+                "builder",
+              ),
+            },
+          ]
+        : []),
+      ...(reset_available
+        ? [{ label: "Reset", handler: reset_draft_with_confirm }]
+        : []),
+    ]}
   >
     {#if $kilnCopilotConnected === null}
       <div class="w-full min-h-[50vh] flex justify-center items-center">
@@ -4753,6 +5725,9 @@
               surface="builder"
               on_set_up={set_up_data_guide}
               on_skip={skip_data_guide}
+              {...is_multi_turn
+                ? { description_paragraphs: MULTI_TURN_GUIDE_OFFER }
+                : {}}
             />
           {:else if fallback_run_config_name}
             <div class="mt-2">
@@ -4778,6 +5753,25 @@
                 description={generate_animation_description}
                 warning={generate_animation_warning}
               />
+              {#if generation_phase === "grounding_cases"}
+                <!-- One frame per finished case, so the bar moves as cases
+                     finish. The count is only the cases that fit; the ones
+                     that didn't ride the same line. -->
+                <ProgressCount
+                  value={grounding_checked - grounding_dropped}
+                  bar_value={grounding_checked}
+                  max={grounding_total}
+                  noun="cases ready"
+                  failed={grounding_dropped}
+                  failed_label="dropped"
+                  on_failed_click={() =>
+                    show_dropped_cases(
+                      grounding_dropped,
+                      grounding_unchecked,
+                      planned_total,
+                    )}
+                />
+              {/if}
             {:else}
               <AnalyzingAnimation
                 title={generate_animation_title}
@@ -4789,6 +5783,21 @@
                   value={minting_done}
                   max={minting_total}
                   noun="items created"
+                />
+              {:else if generation_phase === "grounding_cases"}
+                <ProgressCount
+                  value={grounding_checked - grounding_dropped}
+                  bar_value={grounding_checked}
+                  max={grounding_total}
+                  noun="inputs ready"
+                  failed={grounding_dropped}
+                  failed_label="dropped"
+                  on_failed_click={() =>
+                    show_dropped_cases(
+                      grounding_dropped,
+                      grounding_unchecked,
+                      planned_total,
+                    )}
                 />
               {/if}
             {/if}
@@ -4902,6 +5911,23 @@
                 </button>
               </div>
             </div>
+          {:else if grounding_stop && batch_plan}
+            <!-- Too little of the plan fit to drive or review: Refine Plan
+                 plans again with the drops, and Back to Plan returns to the
+                 same plan. -->
+            <DropsRefineScreen
+              dropped={grounding_stop.drops.length}
+              planned={grounding_stop.planned}
+              fit={grounding_stop.fit}
+              unchecked={grounding_stop.drops.filter(is_unchecked_drop).length}
+              noun={planned_noun}
+              on_refine_plan={() =>
+                grounding_stop &&
+                open_refine_plan_after_drops(grounding_stop.drops)}
+              on_back_to_plan={() => {
+                grounding_stop = null
+              }}
+            />
           {/if}
 
           {#if show_plan_approval && batch_plan}
@@ -4913,7 +5939,7 @@
                    provider text and a recovery deeplink, and its way out runs
                    through the plan (Refine Plan, testing the run config), so
                    those stay a banner above the plan below. -->
-              <div class="flex justify-center mt-[10vh]">
+              <div class="flex flex-col items-center mt-[10vh]">
                 <Intro
                   title="Errors During Dataset Creation"
                   description_markdown={drive_stop_banner(
@@ -4927,6 +5953,15 @@
                     <ExclaimCircleIcon />
                   </div>
                 </Intro>
+                {#if has_drive_stop_details}
+                  <button
+                    type="button"
+                    class="link underline text-sm text-gray-500 mt-4"
+                    on:click={show_drive_stop_details}
+                  >
+                    Error Details
+                  </button>
+                {/if}
               </div>
             {:else}
               {#if drive_stop}
@@ -4949,6 +5984,15 @@
                       drive_run_config_model,
                     )}
                   />
+                  {#if has_drive_stop_details}
+                    <button
+                      type="button"
+                      class="link underline text-sm text-gray-500 mt-2"
+                      on:click={show_drive_stop_details}
+                    >
+                      Error Details
+                    </button>
+                  {/if}
                 </div>
               {/if}
               <!-- Plan approval: the run starts only after the user approves
@@ -5010,11 +6054,7 @@
                 <div class="flex flex-row justify-end mt-4">
                   <div class="flex flex-row items-center gap-3">
                     <span class="font-light text-xs text-gray-500">
-                      {#if trace_claims.length < driven_plan_size}
-                        {trace_claims.length} of {driven_plan_size} eval inputs created
-                      {:else}
-                        {trace_claims.length} eval inputs created
-                      {/if}
+                      {trace_claims.length} eval inputs created
                     </span>
                     <!-- The screen's single solid primary: the re-drive
                          button on the plan surface above demotes to outline
@@ -5039,7 +6079,7 @@
                 </div>
               {/if}
             {/if}
-          {:else if !generation_loading && !generation_error && !preparing_review && !claims_gate_error && !data_guide_offer_pending}
+          {:else if !generation_loading && !generation_error && !grounding_stop && !preparing_review && !claims_gate_error && !data_guide_offer_pending}
             <div class="flex justify-end mt-8">
               {#if trace_claims.length > 0}
                 <!-- Generation already ran (navigated back into this step) —
@@ -5227,10 +6267,29 @@
             <!-- Keyed per round: a new round replaces the subset and resets
                  every grade, so the review component restarts on the new
                  selection instead of pointing at a stale index. -->
-            {#if !review_intro_dismissed}
+            {#if review_has_drops && review_drops_action === "refine_only"}
+              <DropsRefineScreen
+                dropped={notice_drops?.length ?? 0}
+                planned={driven_plan_size}
+                unchecked={notice_drops?.filter(is_unchecked_drop).length ?? 0}
+                noun={planned_noun}
+                on_refine_plan={refine_plan_from_notice}
+              />
+            {:else if !review_intro_dismissed || review_has_drops}
               <ReviewIntro
                 {judged_noun}
-                on_start={() => (review_intro_dismissed = true)}
+                dropped_count={notice_drops?.length ?? 0}
+                planned_count={driven_plan_size}
+                on_dropped_click={() =>
+                  show_dropped_cases(
+                    notice_drops?.length ?? 0,
+                    notice_drops?.filter(is_unchecked_drop).length ?? 0,
+                    driven_plan_size,
+                  )}
+                drops_action={review_drops_action}
+                kept_count={trace_claims.length}
+                on_start={start_review}
+                on_refine_plan={refine_plan_from_notice}
               />
             {:else}
               {#key calibration_rounds_completed}
@@ -5324,14 +6383,18 @@
       <!-- SDG's checkbox after the rows, where SDG puts it. Single-turn
            only: multi-turn never sends the guide. Renders nothing when the
            task has no guide. -->
-      {#if !is_multi_turn}
-        <SynthDataGuide
-          {project_id}
-          {task_id}
-          data_guide={data_guide_text ?? ""}
-          bind:use_data_guide={use_data_guide_draft}
-        />
-      {/if}
+      <SynthDataGuide
+        {project_id}
+        {task_id}
+        data_guide={data_guide_text ?? ""}
+        bind:use_data_guide={use_data_guide_draft}
+        {...is_multi_turn
+          ? {
+              description:
+                "A saved description of who talks to your agent and what they ask, so planned conversations match your real users.",
+            }
+          : {}}
+      />
     </KilnProBatchForm>
   </FormContainer>
 </Dialog>
@@ -5358,6 +6421,37 @@
      why. With no usable model, the empty state links to provider settings
      (same-tab, so the models list is fresh when the user returns) and submit
      refuses to start. -->
+<DataGuideTextDialog
+  bind:this={data_guide_text_dialog}
+  {project_id}
+  {task_id}
+  title="Create a Data Guide"
+  on_saved={on_multi_turn_guide_saved}
+/>
+
+<SeeAllDialog bind:this={drive_stop_details_dialog} />
+<ErrorDetailsDialog bind:this={error_details_dialog} />
+
+<Dialog
+  bind:this={dropped_cases_dialog}
+  title="Dropped Cases"
+  action_buttons={[{ label: "OK", isPrimary: true, action: () => true }]}
+>
+  <div class="flex flex-col gap-4 text-sm">
+    <p>
+      {dropped_cases_summary(
+        dropped_dialog_planned,
+        dropped_dialog_dropped,
+        dropped_dialog_unchecked,
+        planned_noun,
+      )}
+    </p>
+    <p>
+      {dropped_cases_verdict(dropped_dialog_dropped, dropped_dialog_planned)}
+    </p>
+  </div>
+</Dialog>
+
 <Dialog bind:this={drive_settings_dialog} title="Generation Settings">
   <FormContainer
     submit_label={`Generate Dataset (${planned_total} items)`}
@@ -5366,79 +6460,155 @@
     on:submit={submit_drive_settings}
     keyboard_submit={false}
   >
-    {#if is_multi_turn}
-      <AvailableModelsDropdown
-        label="Model that writes the user's messages"
-        info_description="Stands in for a real user in each test conversation. Your agent replies to it."
-        bind:model={su_model_combined}
-        bind:model_name={su_model_id}
-        bind:provider_name={su_provider_id}
-        settings={{
-          suggested_mode: "synthetic_user",
-        }}
-      />
-      <!-- Conversation length, in the synthetic data dialog's stepper-row
-           shape: label left, its tooltip pinned to the right of the label,
-           the stepper on the row's right. Inside the multi-turn branch by
-           construction — a single-turn run has no conversation to length.
-           The stepper's bounds are the drive route's own, so the dialog can
-           only compose a request the route accepts, and the cost warning
-           below restates the spend as it moves. -->
-      <div class="flex flex-row items-center gap-4">
-        <div class="flex flex-row items-center grow font-medium text-sm">
-          <span>Max turns per conversation</span>
-          <span class="grow"></span>
-          <div class="text-gray-500">
-            <InfoTooltip
-              tooltip_text="One turn is one exchange: the user sends a message and your agent replies. A conversation stops early once the simulated user has what it came for, so this is a ceiling rather than a target. A higher ceiling tests deeper behavior and costs more."
-            />
-          </div>
-        </div>
-        <IncrementUi
-          bind:value={staged_turns_per_case}
-          min={MIN_TURNS_PER_CASE}
-          max={MAX_TURNS_PER_CASE}
-        />
-      </div>
-    {:else}
-      <RunConfigComponent
-        bind:this={input_gen_config_component}
-        {project_id}
-        model_label="Input Generation Model"
-        model_info_description="Writes the input for each dataset item. Your run config then produces the output that the judge scores."
-        bind:model={input_gen_model_combined}
-        initial_run_config_properties={input_gen_run_config}
-        requires_structured_output={true}
-        hide_prompt_selector={true}
-        show_tools_selector_in_advanced={true}
-        show_name_field={false}
-        model_dropdown_settings={{
-          requires_data_gen: true,
-          suggested_mode: "data_gen",
-        }}
-      />
+    <!-- Opens on a summary of the lanes; Customize swaps in the form. The form
+         is hidden rather than unmounted, because the input lane's run config
+         component holds its own state and the submit reads it. -->
+    {#if !drive_settings_customizing}
+      <!-- Customize sits in the value column, in an unlabeled last row, so it
+           reads as editing the values above it. -->
+      <PropertyList
+        properties={[
+          ...drive_settings_summary,
+          { name: "", value: "", use_custom_slot: true },
+        ]}
+      >
+        <svelte:fragment slot="custom_value">
+          <button
+            type="button"
+            class="btn btn-sm mt-2"
+            on:click={() => (drive_settings_customizing = true)}
+          >
+            Customize
+          </button>
+        </svelte:fragment>
+      </PropertyList>
     {/if}
-    <AvailableModelsDropdown
-      label="Judge Model"
-      info_description={is_multi_turn
-        ? "Checks each conversation against your eval's criteria."
-        : "Checks each result against your eval's criteria."}
-      bind:model={judge_model_combined}
-      bind:model_name={judge_model_id}
-      bind:provider_name={judge_provider_id}
-      settings={{
-        requires_structured_output: true,
-        suggested_mode: "evals",
-      }}
-    />
+    <div class="flex flex-col gap-6" class:hidden={!drive_settings_customizing}>
+      {#if is_multi_turn}
+        <SettingsHeader
+          title="Synthetic User"
+          subtitle="Multi-turn agents are evaluated with synthetic users, who act as the user across turns."
+        />
+        <AvailableModelsDropdown
+          label="Model"
+          info_description="Stands in for a real user in each test conversation. Your agent replies to it."
+          bind:model={su_model_combined}
+          bind:model_name={su_model_id}
+          bind:provider_name={su_provider_id}
+          settings={{
+            suggested_mode: "synthetic_user",
+          }}
+        />
+        <!-- Conversation length, in the synthetic data dialog's stepper-row
+             shape: label left, its tooltip pinned to the right of the label,
+             the stepper on the row's right. The stepper's bounds are the
+             drive route's own, so the dialog can only compose a request the
+             route accepts, and the cost warning below restates the spend as
+             it moves. -->
+        <div class="flex flex-row items-center gap-4">
+          <div class="flex flex-row items-center grow font-medium text-sm">
+            <span>Max turns per conversation</span>
+            <span class="grow"></span>
+            <div class="text-gray-500">
+              <InfoTooltip
+                tooltip_text="One turn is one exchange: the user sends a message and your agent replies. A conversation stops early once the simulated user has what it came for, so this is a ceiling rather than a target. A higher ceiling tests deeper behavior and costs more."
+              />
+            </div>
+          </div>
+          <IncrementUi
+            bind:value={staged_turns_per_case}
+            min={MIN_TURNS_PER_CASE}
+            max={MAX_TURNS_PER_CASE}
+          />
+        </div>
+      {:else if !grounds_single_turn}
+        <SettingsHeader
+          title="Input Generation"
+          subtitle="Writes the input for each dataset item. Your run config then produces the output that the judge scores."
+        />
+        <RunConfigComponent
+          bind:this={input_gen_config_component}
+          {project_id}
+          model_label="Model"
+          bind:model={input_gen_model_combined}
+          initial_run_config_properties={input_gen_run_config}
+          requires_structured_output={true}
+          hide_prompt_selector={true}
+          show_tools_selector_in_advanced={true}
+          show_name_field={false}
+          model_dropdown_settings={{
+            requires_data_gen: true,
+            suggested_mode: "data_gen",
+          }}
+        />
+      {/if}
+      <!-- On a build with an OpenEnv server, the model that fits each case to
+           the server's data works through the server's tools, so the lane
+           asks for tool support. -->
+      {#if build_openenv_server_id !== null}
+        <SettingsHeader
+          title="Eval Planning"
+          subtitle={is_multi_turn
+            ? "Fits each planned conversation to real data in your OpenEnv server, and notes what the judge should check."
+            : "Writes each input from real data in your OpenEnv server, and notes what the judge should check."}
+        />
+        <AvailableModelsDropdown
+          label="Model"
+          info_description="Works inside your OpenEnv server through its tools before anything runs, so it needs tool calling."
+          bind:model={grounding_model_combined}
+          bind:model_name={grounding_model_id}
+          bind:provider_name={grounding_provider_id}
+          settings={{
+            requires_tool_support: true,
+            suggested_mode: "evals",
+          }}
+        />
+        {#if grounding_thinking_levels && Object.keys(grounding_thinking_levels).length > 0}
+          <FormElement
+            id="grounding_thinking_level"
+            label="Thinking Level"
+            inputType="fancy_select"
+            bind:value={staged_grounding_thinking_level}
+            fancy_select_options={grounding_thinking_level_options}
+            info_description={THINKING_LEVEL_INFO_DESCRIPTION}
+            optional={true}
+          />
+        {/if}
+      {/if}
+      <SettingsHeader
+        title="Judge"
+        subtitle={is_multi_turn
+          ? "Grades each conversation against your eval."
+          : "Grades each result against your eval."}
+      />
+      <AvailableModelsDropdown
+        label="Model"
+        bind:model={judge_model_combined}
+        bind:model_name={judge_model_id}
+        bind:provider_name={judge_provider_id}
+        settings={{
+          requires_structured_output: true,
+          suggested_mode: "evals",
+        }}
+      />
+      {#if judge_thinking_levels && Object.keys(judge_thinking_levels).length > 0}
+        <FormElement
+          id="judge_thinking_level"
+          label="Thinking Level"
+          inputType="fancy_select"
+          bind:value={staged_judge_thinking_level}
+          fancy_select_options={judge_thinking_level_options}
+          info_description={THINKING_LEVEL_INFO_DESCRIPTION}
+          optional={true}
+        />
+      {/if}
+    </div>
     <!-- What the run costs, last child of the form so it sits directly above
          the submit row (run_eval's placement). Multi-turn gets a red mark
          rather than the usual amber one: every case there is a whole
          conversation billed per turn on both sides, so the same item count
          costs many times what it does single-turn, and this sits directly
-         above the button that commits the spend. The form's gap spaces it
-         like every lane above it, and the default indent keeps its text on
-         the lanes' label line. -->
+         above the button that commits the spend. -->
     <Warning
       warning_color={is_multi_turn ? "error" : "warning"}
       warning_message={drive_cost_message}

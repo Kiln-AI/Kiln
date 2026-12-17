@@ -1,5 +1,11 @@
 <script lang="ts">
   import { onDestroy } from "svelte"
+  import { get } from "svelte/store"
+  import {
+    environment_preset_key,
+    environment_preset_store,
+    environment_preset_store_initialized,
+  } from "$lib/stores/environment_preset_store"
   import FormElement from "$lib/utils/form_element.svelte"
   import { lookup_run_openenv_server } from "$lib/api/openenv_server_api"
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
@@ -84,6 +90,8 @@
         task_id,
         tool_ids,
       )
+      // The remembered preset is read when the server is first shown.
+      await environment_preset_store_initialized
       apply_state(request, environment_preset_field_state(run_openenv_server))
     } catch (e) {
       const error = createKilnError(e)
@@ -109,10 +117,44 @@
         next.openenv_server.id === selected_openenv_server_id
       selected_preset = selected_preset_after_change(
         next.openenv_server,
-        same_openenv_server ? selected_preset : null,
+        same_openenv_server
+          ? selected_preset
+          : remembered_preset(next.openenv_server.id ?? null),
       )
       selected_openenv_server_id = next.openenv_server.id ?? null
     }
+  }
+
+  function remembered_preset(openenv_server_id: string | null): string | null {
+    if (!task_id || !openenv_server_id) {
+      return null
+    }
+    const key = environment_preset_key(task_id, openenv_server_id)
+    return get(environment_preset_store).selected_preset_by_key[key] ?? null
+  }
+
+  // Remember the shown preset for this task and server, so the next visit
+  // (a New Chat, say) starts on it.
+  $: remember_preset(task_id, selected_openenv_server_id, selected_preset)
+
+  function remember_preset(
+    task_id: string | null,
+    openenv_server_id: string | null,
+    preset: string | null,
+  ) {
+    if (!task_id || !openenv_server_id || !preset) {
+      return
+    }
+    const key = environment_preset_key(task_id, openenv_server_id)
+    if (get(environment_preset_store).selected_preset_by_key[key] === preset) {
+      return
+    }
+    environment_preset_store.update((state) => ({
+      selected_preset_by_key: {
+        ...state.selected_preset_by_key,
+        [key]: preset,
+      },
+    }))
   }
 
   /**

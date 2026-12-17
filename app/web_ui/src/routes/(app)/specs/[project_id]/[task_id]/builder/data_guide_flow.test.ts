@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   data_guide_decision_pending,
   data_guide_offer_open,
+  guide_after_read,
   plan_used_data_guide,
   type DataGuideDecisionState,
 } from "./data_guide_flow"
@@ -10,7 +11,6 @@ import {
 // guide read came back empty, not skipped, before any plan or results exist.
 const OPEN: DataGuideDecisionState = {
   on_generate_step: true,
-  is_multi_turn: false,
   read: "none",
   skipped: false,
   has_plan: false,
@@ -27,10 +27,6 @@ describe("data_guide_offer_open — the Step 4 offer gate", () => {
     expect(data_guide_offer_open({ ...OPEN, on_generate_step: false })).toBe(
       false,
     )
-  })
-
-  it("never opens on the multi-turn arm", () => {
-    expect(data_guide_offer_open({ ...OPEN, is_multi_turn: true })).toBe(false)
   })
 
   it("never opens before the guide read returns", () => {
@@ -90,7 +86,6 @@ describe("data_guide_decision_pending — what the draft persists", () => {
 
 describe("plan_used_data_guide — the proposal line's condition", () => {
   const USED = {
-    is_multi_turn: false,
     has_plan: true,
     use_data_guide: true,
     has_guide: true,
@@ -111,8 +106,34 @@ describe("plan_used_data_guide — the proposal line's condition", () => {
   it("is false when the task has no guide, whatever the checkbox says", () => {
     expect(plan_used_data_guide({ ...USED, has_guide: false })).toBe(false)
   })
+})
 
-  it("is false on the multi-turn arm", () => {
-    expect(plan_used_data_guide({ ...USED, is_multi_turn: true })).toBe(false)
+describe("guide_after_read", () => {
+  it("turns a guide found for the first time on", () => {
+    expect(guide_after_read(null, false, "Users are clerks.")).toEqual({
+      data_guide_text: "Users are clerks.",
+      use_data_guide: true,
+    })
   })
+
+  it("keeps the user's choice for a guide read again", () => {
+    expect(guide_after_read("old", false, "new")).toEqual({
+      data_guide_text: "new",
+      use_data_guide: false,
+    })
+    expect(guide_after_read("old", true, "new")).toEqual({
+      data_guide_text: "new",
+      use_data_guide: true,
+    })
+  })
+
+  it.each([null, undefined, "  \n"])(
+    "treats %j as no guide, and turns it off",
+    (saved) => {
+      expect(guide_after_read("old", true, saved)).toEqual({
+        data_guide_text: null,
+        use_data_guide: false,
+      })
+    },
+  )
 })

@@ -61,6 +61,8 @@ build_claims.
 |judge.prompt|string|Yes||
 |judge.model_name|string|Yes||
 |judge.model_provider|string|Yes|Enumeration of supported AI model providers. One of: openai, groq, amazon_bedrock, ollama, openrouter, fireworks_ai, kiln_fine_tune, kiln_custom_registry, openai_compatible, anthropic, gemini_api, azure_openai, huggingface, vertex, together_ai, siliconflow_cn, cerebras, docker_model_runner, featherless_ai, cloudflare, typesafe|
+|judge.thinking_level|one of: string or null|No|The judge model's thinking level, one of the levels its provider offers. Unset uses the model's default.|
+|groundings|one of: array of SingleTurnGroundingApi or null|No|Each input's OpenEnv episode and judge guidance, in the order of inputs, when the inputs were grounded in the OpenEnv server the target run config's tools reach. Omit for ungrounded inputs.|
 
 ## Responses
 
@@ -137,6 +139,17 @@ A configuration for running a task via an MCP tool.
 |tool_reference.tool_name|one of: string or null|No|The MCP tool name.|
 |tool_reference.input_schema|one of: object or null|No|Snapshot of the MCP tool input schema.|
 |tool_reference.output_schema|one of: object or null|No|Snapshot of the MCP tool output schema.|
+
+### SingleTurnGroundingApi
+
+Where a grounded single-turn input runs and what its judge reads: the
+case's OpenEnv episode and judge guidance, from its case_grounded frame.
+
+|Field|Type|Required|Description|
+|-|-|-|-|
+|openenv_reset.openenv_server_id|string|Yes|ID of the OpenEnv server to start the episode on. >=1 chars|
+|openenv_reset.reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.|
+|judge_guidance|string|Yes|The case's facts of the environment, which the judge reads beside the rubric. >=1 chars|
 
 ### ValidationError
 

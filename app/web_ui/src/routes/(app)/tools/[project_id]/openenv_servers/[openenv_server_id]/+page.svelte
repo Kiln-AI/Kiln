@@ -248,7 +248,7 @@
     const result: UiProperty[] = [
       { name: "ID", value: openenv_server.id || "Unknown" },
       { name: "Name", value: openenv_server.name || "Unknown" },
-      { name: "Description", value: openenv_server.description || "N/A" },
+      { name: "Description", value: openenv_server.description || "None" },
     ]
     if (openenv_server.created_at) {
       result.push({

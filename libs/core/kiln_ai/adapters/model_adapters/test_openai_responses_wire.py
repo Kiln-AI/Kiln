@@ -100,6 +100,15 @@ SUMMARY_PROVIDER_MODELS = [
     and provider.openai_reasoning_summary is not None
 ]
 
+SUMMARY_PROVIDER_LEVELS = [
+    pytest.param(model.name, level, id=f"{model.name}-{level}")
+    for model in built_in_models
+    for provider in model.providers
+    if provider.name == ModelProviderName.openai
+    and provider.openai_reasoning_summary is not None
+    for level in (provider.available_thinking_levels or {}).values()
+]
+
 UNVERIFIED_ORG_ERROR = {
     "error": {
         "message": (
@@ -402,6 +411,34 @@ async def test_reply_with_text_and_tool_call_runs_tool(plain_task):
     assert [call["function"]["name"] for call in tool_calls] == ["add"]
 
 
+# Chat Completions rejects function tools with reasoning on for these models, so every
+# tool run above `none` must reach Responses. At `none` it stays on Chat Completions.
+@respx.mock
+@pytest.mark.parametrize(("model_name", "thinking_level"), SUMMARY_PROVIDER_LEVELS)
+async def test_tool_runs_use_responses_unless_thinking_is_off(
+    plain_task, model_name, thinking_level
+):
+    responses_route = respx.post(RESPONSES_URL).mock(
+        return_value=httpx.Response(200, json=responses_body([FINAL_MESSAGE]))
+    )
+    chat_route = respx.post(CHAT_COMPLETIONS_URL).mock(
+        return_value=chat_completion_reply("The answer is [4]")
+    )
+    adapter = openai_adapter(plain_task, model_name, thinking_level=thinking_level)
+
+    with patch.object(adapter, "available_tools", return_value=[AddTool()]):
+        run = await adapter.invoke("what is 2+2")
+
+    assert run.output.output == "The answer is [4]"
+    expected_route, unused_route = (
+        (chat_route, responses_route)
+        if thinking_level == "none"
+        else (responses_route, chat_route)
+    )
+    assert expected_route.call_count == 1
+    assert not unused_route.called
+
+
 @respx.mock
 @pytest.mark.parametrize("model_name", SUMMARY_PROVIDER_MODELS)
 async def test_summaries_on_streams_to_responses_with_summary(
@@ -629,3 +666,82 @@ async def test_unverified_org_error_message(plain_task, summaries_on):
 
     assert str(exc_info.value) == REASONING_SUMMARY_VERIFICATION_ERROR_MESSAGE
     assert isinstance(exc_info.value.original, litellm.BadRequestError)
+
+
+def cache_markers(body: dict[str, Any]) -> tuple[Any, bool]:
+    """The request's cache mode and whether any of its content carries a breakpoint."""
+    return body.get("prompt_cache_options"), "prompt_cache_breakpoint" in json.dumps(
+        body
+    )
+
+
+@respx.mock
+async def test_litellm_bridge_keeps_explicit_cache_mode_but_drops_breakpoint():
+    """Pins the LiteLLM behaviour that makes Kiln leave OpenAI unmarked.
+
+    For GPT-5.6+, a cache marker becomes OpenAI's explicit cache mode plus a
+    breakpoint. A call bridged to /v1/responses (tools with reasoning on) keeps the
+    mode and loses the breakpoint, and in explicit mode a request with no breakpoint
+    neither reads nor writes the cache. If this test fails after a LiteLLM upgrade,
+    the bridge changed: check whether OpenAI calls could carry a marker again.
+    """
+    route = respx.post(RESPONSES_URL).mock(
+        return_value=httpx.Response(200, json=responses_body([FINAL_MESSAGE]))
+    )
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "add",
+            "description": "Add two numbers.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+    await litellm.acompletion(
+        model="openai/gpt-6.1-sol",
+        api_key=API_KEY,
+        messages=[
+            {"role": "system", "content": "Use tools for math"},
+            {"role": "user", "content": "what is 2+2"},
+        ],
+        tools=[tool],
+        reasoning_effort="medium",
+        cache_control_injection_points=[{"location": "message", "index": -1}],
+    )
+
+    assert route.call_count == 1
+    mode, has_breakpoint = cache_markers(request_body(route, 0))
+    assert mode == {"mode": "explicit"}
+    assert not has_breakpoint
+
+
+@respx.mock
+async def test_prompt_caching_leaves_bridged_openai_tool_loop_unmarked(plain_task):
+    """With automatic prompt caching on, a GPT-5.6+ tool loop sends no cache mode, so
+    OpenAI caches the shared prefix on its own."""
+    route = respx.post(RESPONSES_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=responses_body([REASONING_ITEM, ADD_CALL])),
+            httpx.Response(200, json=responses_body([FINAL_MESSAGE])),
+        ]
+    )
+    adapter = adapter_for_task(
+        plain_task,
+        KilnAgentRunConfigProperties(
+            model_name=ModelName.gpt_6_1_sol,
+            model_provider_name=ModelProviderName.openai,
+            prompt_id="simple_prompt_builder",
+            structured_output_mode="default",
+            thinking_level="medium",
+        ),
+        base_adapter_config=AdapterConfig(
+            allow_saving=False, automatic_prompt_caching=True
+        ),
+    )
+
+    with patch.object(adapter, "available_tools", return_value=[AddTool()]):
+        run = await adapter.invoke("what is 2+2")
+
+    assert run.output.output == "The answer is [4]"
+    assert route.call_count == 2
+    for call_index in range(2):
+        assert cache_markers(request_body(route, call_index)) == (None, False)

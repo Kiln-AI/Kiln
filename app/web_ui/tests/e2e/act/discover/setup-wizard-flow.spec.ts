@@ -75,13 +75,8 @@ test.describe("Setup wizard flow", () => {
     await expect(page.getByText("Build AI Systems in Minutes")).toBeVisible()
 
     // Navigate through all 5 sections (click forward 4 times)
-    // The forward button is the last SVG button (right arrow)
     for (let i = 0; i < 4; i++) {
-      await page
-        .locator("button")
-        .filter({ has: page.locator("svg") })
-        .last()
-        .click()
+      await page.getByRole("button", { name: "Next section" }).click()
     }
 
     // After reaching last section, Continue button should appear

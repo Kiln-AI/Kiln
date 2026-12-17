@@ -56,6 +56,8 @@ are built afterwards, per opened trace, via build_claims.
 |judge.prompt|string|Yes||
 |judge.model_name|string|Yes||
 |judge.model_provider|string|Yes|Enumeration of supported AI model providers. One of: openai, groq, amazon_bedrock, ollama, openrouter, fireworks_ai, kiln_fine_tune, kiln_custom_registry, openai_compatible, anthropic, gemini_api, azure_openai, huggingface, vertex, together_ai, siliconflow_cn, cerebras, docker_model_runner, featherless_ai, cloudflare, typesafe|
+|judge.thinking_level|one of: string or null|No|The judge model's thinking level, one of the levels its provider offers. Unset uses the model's default.|
+|judge_guidance|one of: array of one of: string or null or null|No|Each case's judge guidance, in the order of leaf_run_ids, for cases grounded in an OpenEnv server; null for a case without one. Omit when no case has any.|
 
 ## Responses
 

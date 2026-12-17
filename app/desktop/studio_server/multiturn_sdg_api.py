@@ -60,7 +60,7 @@ from kiln_ai.synthetic_user.runner import (
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.git_sync_decorators import build_save_context, no_write_lock
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import agent_policy_require_approval
+from kiln_server.utils.agent_checks import CHAT, agent_policy_require_approval, roles
 from pydantic import BaseModel, Field, model_validator
 from typing_extensions import Self
 
@@ -103,11 +103,14 @@ SU_CALLS_IN_FLIGHT = 4
 SyntheticUserCaseDict = dict[str, Any]
 _CASE_DICT_DESCRIPTION = (
     "A SyntheticUserCase. Shape: {seed_prompt: str, synthetic_user_info: str, "
-    "scenario_index?: int | null}. The synthetic_user_info value is an "
-    "XML-tagged blob: "
+    "scenario_index?: int | null, openenv_reset?: {openenv_server_id: str, "
+    "reset_kwargs: object} | null, judge_guidance?: str | null}. The "
+    "synthetic_user_info value is an XML-tagged blob: "
     "<persona>...</persona><goal>...</goal><behavior_guidance>...</behavior_guidance>. "
     "Parsed client-side by kiln_ai.synthetic_user.parser. scenario_index maps "
-    "the case back to its plan prompt."
+    "the case back to its plan prompt. A case grounded in an OpenEnv server "
+    "carries openenv_reset, the episode every turn runs in, and judge_guidance, "
+    "its answer key as markdown; generated cases have neither."
 )
 
 
@@ -323,7 +326,17 @@ def _event_to_payload(event: BatchEvent) -> dict:
         # New dataclass added without registering it — fail loud rather
         # than silently swallowing.
         raise RuntimeError(f"Unregistered BatchEvent type: {type(event).__name__}")
-    return {"event": name, **dataclasses.asdict(event)}
+    # The events hold no nested dataclasses, so their fields go on the frame as they
+    # are. The episode is left off: its final state can be large, and it is already
+    # saved on the leaf run.
+    return {
+        "event": name,
+        **{
+            field.name: getattr(event, field.name)
+            for field in dataclasses.fields(event)
+            if field.name != "openenv_episode"
+        },
+    }
 
 
 def _jsonable(obj: Any) -> Any:
@@ -401,8 +414,11 @@ def connect_multiturn_sdg_api(app: FastAPI) -> None:
         "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/generate_cases",
         tags=["Multiturn SDG"],
         summary="Generate Multi-Turn SU Cases",
-        openapi_extra=agent_policy_require_approval(
-            "Generate synthetic-user cases? Uses an LLM call (cost)."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Generate synthetic-user cases? Uses an LLM call (cost)."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the remote call
@@ -482,9 +498,12 @@ def connect_multiturn_sdg_api(app: FastAPI) -> None:
         "/api/projects/{project_id}/tasks/{task_id}/multiturn_sdg/run_cases_batch",
         tags=["Multiturn SDG"],
         summary="Run Multi-Turn SU Cases Batch",
-        openapi_extra=agent_policy_require_approval(
-            "Run a multi-turn synthetic-user batch? Invokes the target model "
-            "and the SU driver model for several turns per case (cost)."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run a multi-turn synthetic-user batch? Invokes the target model "
+                "and the SU driver model for several turns per case (cost)."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock

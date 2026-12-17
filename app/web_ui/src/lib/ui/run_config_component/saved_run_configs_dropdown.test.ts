@@ -4,7 +4,7 @@
 // copy is explaining something the house text does not — which run config an
 // eval is written against, say — so its text has to survive the options
 // loading underneath it.
-import { cleanup, render } from "@testing-library/svelte"
+import { cleanup, fireEvent, render } from "@testing-library/svelte"
 import { tick } from "svelte"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { model_info } from "$lib/stores"
@@ -26,8 +26,12 @@ vi.mock("$lib/stores/prompts_store", async () => {
 vi.mock("$lib/stores/run_configs_store", async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
   load_task_run_configs: vi.fn(),
+  update_task_default_run_config: vi.fn(async () => undefined),
 }))
 
+const SavedRunConfigsDropdown = (
+  await import("./saved_run_configs_dropdown.svelte")
+).default
 const SavedRunConfigsDropdownHarness = (
   await import("./__tests__/info_description_harness.svelte")
 ).default
@@ -91,5 +95,25 @@ describe("saved run configs dropdown tooltip", () => {
     expect(getByTestId("tooltip_copy").textContent).toBe(
       HOUSE_COPY_WITH_SAVED_CONFIGS,
     )
+  })
+})
+
+// A page that passes its own copy of the task (the dataset run page does, for
+// a multi-turn conversation) never sees the store reload that follows the
+// save, so the control has to show the new default itself.
+describe("set as task default", () => {
+  it("shows the new default straight away on a page holding its own task", async () => {
+    await load_two_saved_configs()
+    const task = { ...current_task, default_run_config_id: "rc_1" } as Task
+    const { queryByText } = render(SavedRunConfigsDropdown, {
+      props: { project_id, current_task: task, selected_run_config_id: "rc_2" },
+    })
+    await tick()
+    const link = queryByText("Set as task default")
+    expect(link).not.toBeNull()
+    await fireEvent.click(link as HTMLElement)
+    await tick()
+    await tick()
+    expect(queryByText("Set as task default")).toBeNull()
   })
 })

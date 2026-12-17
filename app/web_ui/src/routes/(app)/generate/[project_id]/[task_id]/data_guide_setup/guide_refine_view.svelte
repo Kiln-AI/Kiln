@@ -67,13 +67,14 @@
   let edit_dialog: Dialog
   let editing_guide: string = guide
   let edit_submit_error: KilnError | null = null
-  // Sync the editing buffer once the parent loads the saved guide. Without
-  // this, warn_before_unload on the dialog's FormContainer would compare an
-  // empty buffer to a populated saved value and fire on every navigation.
-  let editing_initialized: boolean = false
-  $: if (!editing_initialized && guide) {
+  // Resync the editing buffer whenever the saved guide changes: when the parent
+  // loads it, and when a save made outside this view (the multi-turn text
+  // dialog) replaces it. A stale buffer reads as unsaved edits, and
+  // warn_before_unload on the dialog's FormContainer would fire on navigation.
+  let synced_guide: string = guide
+  $: if (guide !== synced_guide) {
     editing_guide = guide
-    editing_initialized = true
+    synced_guide = guide
   }
 
   $: editing_has_changes = editing_guide !== guide

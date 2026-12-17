@@ -750,11 +750,12 @@ class EvalTaskInput(BaseModel):
         default=None,
         description=(
             "Ground-truth data for the item being evaluated, keyed by reference name. "
-            "Taken from EvalInput.reference for an EvalInput-backed item; for a "
-            "TaskRun-backed dataset item it is the item's own stored output under the "
-            "key 'reference_answer', since that output is the curated answer. None "
-            "when a TaskRun is scored as itself (judge calibration), where the item "
-            "and the scored run are the same record."
+            "Taken from EvalInput.reference for an EvalInput-backed item. For a "
+            "TaskRun-backed dataset item it is TaskRun.reference when that is set, even "
+            "when the TaskRun is scored as itself (judge calibration). Otherwise it is "
+            "the item's own stored output under the key 'reference_answer', since that "
+            "output is the curated answer, and None when the TaskRun is scored as itself, "
+            "where the item and the scored run are the same record."
         ),
     )
     task_input: str | None = Field(
@@ -806,14 +807,17 @@ class EvalTaskInput(BaseModel):
                     f"Unsupported EvalInput data type: {type(source.data).__name__}"
                 )
         elif isinstance(source, _TaskRun):
-            # A TaskRun-backed dataset item stores the curated answer as its output, so
-            # that output is the ground truth to compare the trace against. Skipped when
-            # source *is* trace (calibration, and `from_task_run`): there the golden item
-            # is itself what gets scored, so a reference would be byte-identical to
-            # `final_message` and every judge comparing them would pass.
-            reference_data = (
-                None if source is trace else {"reference_answer": source.output.output}
-            )
+            # An explicit `reference` is ground truth kept apart from the output, so it
+            # holds even when source *is* trace (calibration, and `from_task_run`).
+            # Without one, a dataset item's curated answer is its output. That is skipped
+            # when source is the trace: it would be byte-identical to `final_message` and
+            # every judge comparing them would pass.
+            if source.reference is not None:
+                reference_data = source.reference
+            elif source is trace:
+                reference_data = None
+            else:
+                reference_data = {"reference_answer": source.output.output}
             task_input = trace.input
         else:
             raise TypeError("Expected a TaskRun or EvalInput instance for source")
@@ -979,33 +983,12 @@ def validate_unique_display_names(output_scores: List[EvalOutputScore]) -> None:
         )
 
 
-class EvalRun(LazyFieldsMixin, KilnParentedModel):
-    """
-    The scores an eval produced for a single dataset item.
+class EvalRunFields(LazyFieldsMixin, KilnParentedModel):
+    """Score record fields shared by stored runs and read-only API projections."""
 
-    A run serves one of two purposes:
-    - eval_config_eval=False (scoring): evaluating a task run config — the item's
-      input was run through the task with task_run_config_id (which must be set)
-      and the evaluator scored that output.
-    - eval_config_eval=True (calibration): evaluating the eval config itself — an
-      existing human-rated dataset item's input and output were scored so the
-      evaluator can be compared against those human ratings. task_run_config_id
-      must be None.
-
-    A record is described by two independent facts — whether it points at a TaskRun, and
-    whether it was skipped — which `validate_record_mode` constrains to three legal
-    shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
-    never both.
-
-    - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
-      inline trace fields must be None.
-    - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
-      `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
-      be a pointer record too — and none if the skip happened before generation.
-    - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
-      is required unless the record was skipped. Every record written before the
-      trace/score split is in this state, and it stays valid forever.
-    """
+    @classmethod
+    def type_name(cls) -> str:
+        return "eval_run"
 
     dataset_id: ID_TYPE | None = Field(
         default=None,
@@ -1078,6 +1061,35 @@ class EvalRun(LazyFieldsMixin, KilnParentedModel):
         default=None,
         description="Case-specific detail for skipped runs (e.g. missing key name).",
     )
+
+
+class EvalRun(EvalRunFields):
+    """
+    The scores an eval produced for a single dataset item.
+
+    A run serves one of two purposes:
+    - eval_config_eval=False (scoring): evaluating a task run config — the item's
+      input was run through the task with task_run_config_id (which must be set)
+      and the evaluator scored that output.
+    - eval_config_eval=True (calibration): evaluating the eval config itself — an
+      existing human-rated dataset item's input and output were scored so the
+      evaluator can be compared against those human ratings. task_run_config_id
+      must be None.
+
+    A record is described by two independent facts — whether it points at a TaskRun, and
+    whether it was skipped — which `validate_record_mode` constrains to three legal
+    shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
+    never both.
+
+    - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
+      inline trace fields must be None.
+    - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
+      `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
+      be a pointer record too — and none if the skip happened before generation.
+    - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
+      is required unless the record was skipped. Every record written before the
+      trace/score split is in this state, and it stays valid forever.
+    """
 
     def parent_eval_config(self) -> Union["EvalConfig", None]:
         if self.parent is not None and self.parent.__class__.__name__ != "EvalConfig":
@@ -1517,6 +1529,10 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
     evaluation_data_type: EvalDataType | None = Field(
         default=EvalDataType.final_answer,
         description="The output of the task run to evaluate. Can be final answer, full trace, or None for V2 evals.",
+    )
+    openenv_server_id: ID_TYPE | None = Field(
+        default=None,
+        description="The OpenEnv server this eval's inputs were grounded in: every input's openenv_reset names it. None for an eval with no grounded inputs.",
     )
 
     @model_validator(mode="after")

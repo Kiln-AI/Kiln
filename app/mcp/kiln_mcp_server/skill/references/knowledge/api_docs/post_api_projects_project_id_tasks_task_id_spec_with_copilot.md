@@ -49,6 +49,7 @@ no data is persisted.
 |judge_info.prompt|string|Yes||
 |judge_info.model_name|string|Yes||
 |judge_info.model_provider|string|Yes|Enumeration of supported AI model providers. One of: openai, groq, amazon_bedrock, ollama, openrouter, fireworks_ai, kiln_fine_tune, kiln_custom_registry, openai_compatible, anthropic, gemini_api, azure_openai, huggingface, vertex, together_ai, siliconflow_cn, cerebras, docker_model_runner, featherless_ai, cloudflare, typesafe|
+|judge_info.thinking_level|one of: string or null|No|The judge model's thinking level, one of the levels its provider offers. Unset uses the model's default.|
 |splits|one of: array of SplitShare or null|No|The splits the eval is created with, each with its relative share of the unreviewed cases; list order wins a leftover case. Must name test. Required on a single_turn or multi_turn save.|
 |sdg_session_config|one of: SyntheticDataGenerationSessionConfigApi or null|No||
 |multi_turn|one of: MultiTurnSaveInfo or null|No||
@@ -330,6 +331,22 @@ batch through review to save — the save path writes the golden rating
 |feedback|string|No||
 |claim_review|one of: ClaimReviewApi or null|No||
 
+### OpenEnvReset
+
+Start a new episode on the OpenEnv server named by `openenv_server_id`, by calling the
+environment's `reset()` with these keyword arguments before the run. The trace records
+that episode.
+
+`reset_kwargs` is opaque to Kiln: it is passed as the keyword arguments of the
+environment's `reset`, and which keywords exist depends on the environment. The
+trace key carries a digest of the whole reset, so an input whose reset is edited
+after its trace was made generates a new one rather than reusing it.
+
+|Field|Type|Required|Description|
+|-|-|-|-|
+|openenv_server_id|string|Yes|ID of the OpenEnv server to start the episode on. >=1 chars|
+|reset_kwargs|object|No|Keyword arguments for the environment's reset(), passed verbatim. Which keywords exist depends on the environment.|
+
 ### DrivenSyntheticCaseApi
 
 One driven synthetic-user case from the builder session.
@@ -344,6 +361,8 @@ run config. A reviewed case is the golden answer key instead.
 |synthetic_user_info|string|Yes|The XML-tagged persona blob as generated (persona/goal/behavior_guidance). Wire format only: the save path parses it into the structured submodel before anything persists. >=1 chars|
 |scenario_index|one of: integer or null|No|Zero-based index into the builder's user-approved scenario plan identifying the scenario this case was generated from. Recorded on the minted EvalInput as a `scenario:{index}` provenance tag; omit when the case has no plan scenario.|
 |leaf_run_id|string|Yes|The id of the chain-leaf TaskRun this case was driven in. A case whose run the human reviewed is represented by that rated run and is not minted. Empty when the drive recorded no run, which can never have been reviewed.|
+|openenv_reset|one of: OpenEnvReset or null|No|The OpenEnv episode the case was grounded in and runs in. Saved on the minted EvalInput, so every eval run starts the same episode. Set on every case of a save with an openenv_server_id, and on none otherwise.|
+|judge_guidance|one of: string or null|No|The grounded case's answer key, as markdown. Saved as the `judge_guidance` reference of its EvalInput, or of its golden run when the case was reviewed. Set exactly when openenv_reset is.|
 
 ### MultiTurnSaveInfo
 
@@ -360,6 +379,7 @@ as an EvalInput the eval runner re-drives per run config.
 |drive_config.model_name|string|Yes|The model that plays the synthetic user during re-drives.|
 |drive_config.model_provider|string|Yes|The provider of the synthetic-user model.|
 |drive_config.turns|integer|Yes|Ceiling on the assistant turns per re-driven conversation. 1.0-20.0|
+|openenv_server_id|one of: string or null|No|The OpenEnv server the cases were grounded in, saved on the Eval. Every case's openenv_reset must name it. Omit when the build's run config used no OpenEnv server; no case may then carry a reset or judge guidance.|
 
 ### SingleTurnCaseApi
 
@@ -369,6 +389,8 @@ One case the single-turn pipeline ran: its input and the run it ran in.
 |-|-|-|-|
 |input|string|Yes|The generated task input the batch ran, as the pipeline ran it. On a task with an input schema this is the input encoded as a JSON string.|
 |leaf_run_id|string|Yes|The id of the TaskRun this input was run in. A case whose run the human reviewed is represented by that rated run and is not minted. Empty when the pipeline recorded no run, which can never have been reviewed.|
+|openenv_reset|one of: OpenEnvReset or null|No|The OpenEnv episode the input was grounded in and runs in. Saved on the minted EvalInput, so every eval run starts the same episode. Set on every case of a save with an openenv_server_id, and on none otherwise.|
+|judge_guidance|one of: string or null|No|The case's judge guidance: the facts of its episode the judge reads beside the rubric. Saved as the minted EvalInput's reference. Set exactly when openenv_reset is.|
 
 ### SingleTurnSaveInfo
 
@@ -382,6 +404,7 @@ an EvalInput. Nothing is generated at save time.
 |batch_tag|string|Yes|The batch_tag emitted by the single-turn pipeline (eval_builder single_turn_pipeline). Identifies the set of batch-tagged TaskRuns already persisted to disk that this Eval's golden runs are taken from.|
 |reviewed_runs|array of ReviewedChainApi|No|The human's review verdicts, one per reviewed run keyed by TaskRun id (the run itself is the leaf on this arm). Each becomes a golden RequirementRating on the run (plus Feedback / per-claim grades when present).|
 |inputs|array of SingleTurnCaseApi|Yes|The cases the batch actually ran. Each unreviewed one becomes an EvalInput the runner executes fresh per run config at eval time; a reviewed one is golden instead.|
+|openenv_server_id|one of: string or null|No|The OpenEnv server the inputs were grounded in, saved on the Eval. Every case's openenv_reset must name it. Omit when the build's run config used no OpenEnv server; no case may then carry a reset or judge guidance.|
 
 ### TaskSample
 

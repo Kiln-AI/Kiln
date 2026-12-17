@@ -11,7 +11,7 @@ import litellm
 import pytest
 
 from kiln_ai.adapters.errors import KilnRunError
-from kiln_ai.adapters.eval.base_eval import BaseEval, BaseV2EvalBridge
+from kiln_ai.adapters.eval.base_eval import BaseEval, TaskRunGenerator
 from kiln_ai.adapters.eval.conftest import SkippingStubV2Eval, StubV2Eval
 from kiln_ai.adapters.eval.eval_runner import (
     DEFAULT_EVAL_CONCURRENCY,
@@ -194,7 +194,7 @@ def generating(generator: TraceGenerator, evaluator_factory=StubV2Eval):
     exercises two adapters rather than sharing one.
     """
     with (
-        patch.object(BaseV2EvalBridge, "run_task", new=generator),
+        patch.object(TaskRunGenerator, "run_task", new=generator),
         patch(
             "kiln_ai.adapters.eval.registry.v2_eval_adapter_from_config",
             side_effect=lambda config, *args, **kwargs: evaluator_factory(config),
@@ -3872,6 +3872,7 @@ class TestRunV2MultiTurnRedrive:
             drive_kwargs["target_run_config"].model_name
             == mock_run_config.run_config_properties.model_name
         )
+        assert drive_kwargs["grounded"] is False
 
         # The judge saw the FRESH conversation, not stored data.
         assert len(stub.seen_inputs) == 1
@@ -3913,6 +3914,42 @@ class TestRunV2MultiTurnRedrive:
         assert saved.output is None
         assert saved.task_run_trace is None
         assert saved.task_run_usage is None
+
+    @pytest.mark.asyncio
+    async def test_a_grounded_input_is_driven_by_a_grounded_synthetic_user(
+        self,
+        mock_task,
+        mock_run_config,
+        mock_v2_redrive_config,
+        multi_turn_eval_input,
+        data_source,
+    ):
+        multi_turn_eval_input.reference = {"judge_guidance": "## Starting point\nX."}
+        runner = EvalRunner(
+            eval_configs=[mock_v2_redrive_config],
+            run_configs=[mock_run_config],
+            eval_run_type="task_run_eval",
+            split=_test_split([mock_v2_redrive_config]),
+        )
+        job = EvalJob(
+            item=multi_turn_eval_input,
+            eval_config=mock_v2_redrive_config,
+            type="task_run_eval",
+            task_run_config=mock_run_config,
+        )
+        with (
+            patch(
+                "kiln_ai.adapters.eval.registry.v2_eval_adapter_from_config",
+                return_value=RecordingStubV2Eval(mock_v2_redrive_config),
+            ),
+            patch(
+                "kiln_ai.adapters.eval.eval_runner.drive_case_for_eval",
+                new=AsyncMock(return_value=_fresh_leaf(mock_task, data_source)),
+            ) as mock_drive,
+        ):
+            assert await runner.run_job(job) is True
+
+        assert mock_drive.await_args.kwargs["grounded"] is True
 
     @pytest.mark.asyncio
     async def test_a_second_judge_reuses_the_driven_conversation(
@@ -5987,6 +6024,38 @@ async def test_run_notifies_observers_of_a_failed_item(
 # Drive-only runs (judge=False)
 # -------------------------------------------------------------------
 class TestDriveOnly:
+    async def test_narrow_drives_publish_traces_without_history_listings(
+        self, mock_task, mock_v2_eval_config, mock_run_config, mock_eval_inputs
+    ):
+        registry = TraceIndexRegistry()
+        generator = TraceGenerator(mock_task)
+        with (
+            generating(generator),
+            patch.object(
+                TraceIndex, "_seed", autospec=True, side_effect=TraceIndex._seed
+            ) as seed,
+        ):
+            for item_id in ("ei_1", "ei_2", "ei_1"):
+                drive = build_task_run_eval_runner(
+                    [mock_v2_eval_config],
+                    [mock_run_config],
+                    item_ids={item_id},
+                    judge=False,
+                    trace_index_registry=registry,
+                )
+                await run_to_completion(drive)
+            seed.assert_not_called()
+            judge = build_task_run_eval_runner(
+                [mock_v2_eval_config], [mock_run_config], trace_index_registry=registry
+            )
+            await run_to_completion(judge)
+            seed.assert_called_once()
+        assert len(generator.calls) == 3
+        rows = {
+            row.eval_input_id: row.scored_run_id for row in mock_v2_eval_config.runs()
+        }
+        assert rows["ei_1"] == drive.driven_runs[0].task_run_id
+
     @pytest.mark.asyncio
     async def test_drives_every_item_and_scores_none(
         self, mock_task, mock_v2_eval_config, mock_run_config, mock_eval_inputs
@@ -6037,13 +6106,80 @@ class TestDriveOnly:
         assert len(eval_traces(mock_task)) == 4
         assert len(mock_v2_eval_config.runs(readonly=True)) == 2
 
-    def test_refuses_a_legacy_judge(
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("legacy", [True, False])
+    async def test_drives_train_items_without_constructing_a_judge(
+        self,
+        mock_task,
+        mock_v2_eval,
+        mock_v2_eval_config,
+        mock_run_config,
+        mock_eval_inputs,
+        legacy,
+    ):
+        mock_v2_eval.splits["train"] = EvalInputSplit(filter_id="tag::math")
+        mock_v2_eval.save_to_file()
+        config = mock_v2_eval_config
+        if legacy:
+            config = EvalConfig(
+                name="legacy",
+                parent=mock_v2_eval,
+                model_name="gpt-4",
+                model_provider="openai",
+                properties={"eval_steps": ["step"]},
+            )
+            config.save_to_file()
+        runner = build_task_run_eval_runner(
+            [config],
+            [mock_run_config],
+            split_name="train",
+            item_ids={"ei_1"},
+            judge=False,
+        )
+        with (
+            patch.object(TaskRunGenerator, "run_task", new=TraceGenerator(mock_task)),
+            patch(
+                "kiln_ai.adapters.eval.registry.v2_eval_adapter_from_config",
+                side_effect=AssertionError,
+            ) as v2,
+            patch(
+                "kiln_ai.adapters.eval.eval_runner.legacy_eval_adapter_from_type",
+                side_effect=AssertionError,
+            ) as v1,
+        ):
+            async for _ in runner.run():
+                pass
+        v1.assert_not_called()
+        v2.assert_not_called()
+        [driven] = runner.driven_runs
+        assert driven.item_id == "ei_1"
+        assert trace_for(mock_task, driven.task_run_id).eval_source == EvalItemSource(
+            source_type="eval_input", source_id="ei_1"
+        )
+        assert config.runs(readonly=True) == []
+
+    @pytest.mark.asyncio
+    async def test_drives_dataset_run_with_legacy_config(
         self, mock_eval_config, mock_run_config, mock_task, data_source
     ):
-        with pytest.raises(ValueError, match="not a V2 judge with an adapter"):
-            build_task_run_eval_runner(
-                [mock_eval_config], [mock_run_config], judge=False
-            )
+        item = TaskRun(
+            parent=mock_task,
+            input="prompt",
+            output=TaskOutput(output="reference", source=data_source),
+        )
+        item.save_to_file()
+        runner = build_task_run_eval_runner(
+            [mock_eval_config], [mock_run_config], judge=False
+        )
+        with patch.object(TaskRunGenerator, "run_task", new=TraceGenerator(mock_task)):
+            async for _ in runner.run():
+                pass
+        [driven] = runner.driven_runs
+        assert driven.item_id == item.id
+        assert trace_for(mock_task, driven.task_run_id).eval_source == EvalItemSource(
+            source_type="task_run", source_id=str(item.id)
+        )
+        assert mock_eval_config.runs(readonly=True) == []
 
     def test_refuses_two_eval_configs(
         self, mock_v2_eval, mock_v2_eval_config, mock_run_config

@@ -29,8 +29,20 @@
   import SavedRunConfigsDropdown from "$lib/ui/run_config_component/saved_run_configs_dropdown.svelte"
   import RunConfigComponent from "$lib/ui/run_config_component/run_config_component.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
+  import Warning from "$lib/ui/warning.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
-  import { load_task } from "$lib/stores"
+  import { load_task, get_task_composite_id } from "$lib/stores"
+  import {
+    load_task_run_configs,
+    run_configs_by_task_composite_id,
+  } from "$lib/stores/run_configs_store"
+  import { get } from "svelte/store"
+  import {
+    pick_entry_run_config,
+    run_config_world_name,
+    entry_config_line,
+    entry_config_title,
+  } from "./entry_run_config"
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
 
   import DesiredBehaviourIcon from "$lib/ui/icons/spec_types/desired_behaviour_icon.svelte"
@@ -148,6 +160,59 @@
   let save_config_error: KilnError | null = null
   let set_default_error: KilnError | null = null
 
+  // The saved run config "Write My Eval" goes ahead with, shown above the
+  // button where it can be changed. Null when the task has none saved (or
+  // they couldn't be read): the button then asks with the dialog.
+  let entry_run_config: TaskRunConfig | null = null
+
+  // The OpenEnv server the summary's run config starts on, shown under its
+  // name. Each lookup checks it is still the latest before writing, so a slow
+  // answer for an earlier config can't overwrite a newer one.
+  let entry_world_name: string | null = null
+  let entry_world_request = 0
+  $: void load_entry_world_name(entry_run_config)
+  async function load_entry_world_name(rc: TaskRunConfig | null) {
+    const request = ++entry_world_request
+    // Only an agent run config has tools; an MCP one reaches no OpenEnv.
+    const props = rc?.run_config_properties
+    const name =
+      props?.type === "kiln_agent"
+        ? await run_config_world_name(
+            project_id,
+            task_id,
+            props.tools_config?.tools ?? [],
+          )
+        : null
+    if (request === entry_world_request) entry_world_name = name
+  }
+
+  $: entry_line = entry_run_config
+    ? entry_config_line(
+        entry_run_config,
+        task?.default_run_config_id,
+        entry_world_name !== null,
+      )
+    : ""
+  $: entry_title = entry_run_config
+    ? entry_config_title(entry_run_config, entry_world_name)
+    : ""
+
+  // Whether the dialog's Continue starts the builder. Only when Write My Eval
+  // opened it (the task has no saved run config to go ahead with). Opened
+  // from the config line, Continue only changes the config.
+  let dialog_starts_builder = false
+
+  // The same for the dialog, following the tools as they're picked there.
+  let dialog_tools: string[] = []
+  let dialog_world_name: string | null = null
+  let dialog_world_request = 0
+  $: void load_dialog_world_name(dialog_tools)
+  async function load_dialog_world_name(tool_ids: string[]) {
+    const request = ++dialog_world_request
+    const name = await run_config_world_name(project_id, task_id, tool_ids)
+    if (request === dialog_world_request) dialog_world_name = name
+  }
+
   onMount(async () => {
     try {
       task = await load_task(project_id, task_id)
@@ -157,7 +222,41 @@
       // before this page asked at all.
       task = null
     }
+    if (!task) return
+    try {
+      await load_task_run_configs(project_id, task_id)
+      const key = get_task_composite_id(project_id, task_id)
+      entry_run_config = pick_entry_run_config(
+        get(run_configs_by_task_composite_id)[key] ?? [],
+        task.default_run_config_id,
+      )
+    } catch (e) {
+      console.warn("Could not read the task's run configs:", e)
+      entry_run_config = null
+    }
   })
+
+  // The primary: straight into the builder on the run config shown above it,
+  // or the dialog when there is none to show.
+  function write_my_eval() {
+    if (!description.trim()) return
+    if (entry_run_config?.id) {
+      goto_builder(entry_run_config.id)
+      return
+    }
+    open_run_config_dialog()
+  }
+
+  // The run config summary's own action: the dialog, opened on the config the
+  // summary shows.
+  // Works before a description is typed: the dialog then only changes the
+  // config shown here, and Write My Eval goes ahead with it later.
+  function change_run_config() {
+    if (entry_run_config?.id) target_run_config_id = entry_run_config.id
+    dialog_starts_builder = false
+    run_config_error = null
+    run_config_dialog?.show()
+  }
 
   // The dropdown's own save path, so its "Save current options" action and
   // Continue below save the same way.
@@ -176,14 +275,6 @@
   // The offer is showing, as opposed to the picker behind it. Named once so
   // the page title and the body can never describe different screens.
   $: show_offer = $kilnCopilotConnected !== true && !chose_manual
-
-  // "or use templates" moves down the page rather than navigating: the
-  // description the user may have typed stays put.
-  function scroll_to_templates() {
-    document
-      .getElementById("llm_judge_templates")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
 
   function connect_kiln_pro() {
     goto("/specs/pro_auth")
@@ -217,6 +308,7 @@
       goto_builder(null)
       return
     }
+    dialog_starts_builder = true
     run_config_dialog?.show()
   }
 
@@ -226,7 +318,6 @@
   // first, which names it the way saving from the run page does.
   async function continue_with_description() {
     const text = description.trim()
-    if (!text) return
     run_config_error = null
     run_config_submitting = true
     try {
@@ -238,6 +329,20 @@
       }
       if (!run_config_id) {
         throw new Error("The saved run config has no id.")
+      }
+      // Opened from the config line: keep the choice for Write My Eval
+      // rather than starting the builder.
+      if (!dialog_starts_builder || !text) {
+        const key = get_task_composite_id(project_id, task_id)
+        entry_run_config =
+          (get(run_configs_by_task_composite_id)[key] ?? []).find(
+            (rc) => rc.id === run_config_id,
+          ) ?? entry_run_config
+        // The dialog can set a new task default; read it back so the line
+        // says "Default" for the right config.
+        task = (await load_task(project_id, task_id)) ?? task
+        run_config_dialog?.close()
+        return
       }
       goto_builder(run_config_id)
     } catch (e) {
@@ -307,24 +412,29 @@
               height="medium"
               bind:value={description}
             />
-            <!-- The primary and its quiet alternative read as one action
-                 group: someone who already knows the template they want
-                 jumps to the list below instead of describing anything. -->
+            <!-- The primary and the run config it uses read as one action
+                 group. -->
             <div class="flex flex-col items-end gap-1">
               <button
-                class="btn btn-primary min-w-48"
+                class="btn btn-primary min-w-64"
                 disabled={!description.trim()}
-                on:click={open_run_config_dialog}
+                on:click={write_my_eval}
               >
                 Write My Eval
               </button>
-              <button
-                type="button"
-                class="link underline text-sm text-gray-500"
-                on:click={scroll_to_templates}
-              >
-                or use templates
-              </button>
+              {#if entry_run_config}
+                <!-- The run config Write My Eval uses, in the quiet link style
+                     under the primary; it opens the dialog to change it. Long
+                     names truncate, with the full line in the title. -->
+                <button
+                  type="button"
+                  class="link underline text-sm text-gray-500 truncate max-w-full"
+                  title={entry_title}
+                  on:click={change_run_config}
+                >
+                  {entry_line}
+                </button>
+              {/if}
             </div>
           </div>
         {:else}
@@ -349,7 +459,7 @@
         </div>
         {#if $kilnCopilotConnected === true}
           <!-- The same list the Pro-off arm opens on, third here so the
-               assistant leads. Its id is what "or use templates" scrolls to. -->
+               assistant leads. -->
           <div id="llm_judge_templates" class="flex flex-col gap-4">
             <SettingsHeader title="LLM Judge Templates" />
             <OptionList
@@ -370,7 +480,7 @@
   <Dialog
     bind:this={run_config_dialog}
     title="Choose Run Config"
-    subtitle="Choose how your task will be run for generating examples in the eval builder."
+    subtitle="Eval builder will use this run config when generating examples."
   >
     <FormContainer
       submit_label="Continue"
@@ -391,6 +501,7 @@
         />
         <RunConfigComponent
           bind:this={run_config_component}
+          bind:tools={dialog_tools}
           {project_id}
           current_task={task}
           bind:selected_run_config_id={target_run_config_id}
@@ -400,6 +511,15 @@
           hide_prompt_selector={true}
           show_tools_selector_in_advanced={true}
         />
+        <!-- Last, under the tools it is derived from, so it follows the
+             config being picked. -->
+        {#if dialog_world_name}
+          <Warning
+            warning_color="gray"
+            warning_icon="info"
+            warning_message={`This eval will use the "${dialog_world_name}" OpenEnv server, as this run config uses that environment.`}
+          />
+        {/if}
       {/if}
     </FormContainer>
   </Dialog>

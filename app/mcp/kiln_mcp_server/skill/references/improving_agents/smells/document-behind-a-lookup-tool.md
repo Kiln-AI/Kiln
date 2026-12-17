@@ -4,6 +4,8 @@ description: A long reference document that the agent can reach only by page, by
 reviewed: 2026-11-13
 applies_to:
   - tools
+detected_by:
+  - agent
 ---
 
 # Document behind a lookup tool

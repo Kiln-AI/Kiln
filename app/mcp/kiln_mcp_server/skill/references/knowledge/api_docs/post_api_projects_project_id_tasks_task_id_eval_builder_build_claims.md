@@ -31,6 +31,7 @@ loop to regenerate claims without re-running the judge.
 |eval_rubric|string|Yes||
 |judge_reasoning|string|Yes||
 |judge_score|string|Yes|One of: pass, fail|
+|judge_guidance|one of: string or null|No|The case's judge guidance, for a case grounded in an OpenEnv server. The judge read it beside the rubric, so the claim builder does too.|
 
 ## Responses
 

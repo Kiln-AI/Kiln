@@ -9,10 +9,14 @@ No SDK types leak to the UI.
 
 from typing import Any, Literal
 
+from kiln_ai.adapters.eval.base_eval import validate_judge_thinking_level
 from kiln_ai.datamodel.claim_review import GradedClaim
 from kiln_ai.datamodel.datamodel_enums import ModelProviderName
 from kiln_ai.datamodel.json_schema import string_to_json_key
-from pydantic import BaseModel, ConfigDict, Field
+from kiln_ai.datamodel.openenv import OpenEnvReset
+from kiln_ai.eval_grounding.models import DropReason
+from kiln_ai.utils.usage import Usage
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # The binary verdict vocabulary, shared by every judge_score and human_verdict
 # field on this API surface (mirrors the server contract's enum).
@@ -48,6 +52,18 @@ class JudgeConfig(BaseModel):
     # model-lane field on this surface — a bad provider must 422 here, not
     # persist a judge config that fails deep inside every eval run.
     model_provider: ModelProviderName
+    thinking_level: str | None = Field(
+        default=None,
+        description="The judge model's thinking level, one of the levels its provider offers. Unset uses the model's default.",
+    )
+
+    @model_validator(mode="after")
+    def thinking_level_is_offered(self) -> "JudgeConfig":
+        if self.thinking_level is not None:
+            validate_judge_thinking_level(
+                self.model_name, self.model_provider, self.thinking_level
+            )
+        return self
 
 
 class CitationApi(BaseModel):
@@ -110,6 +126,11 @@ class BuildClaimsApiInput(BaseModel):
     eval_rubric: str
     judge_reasoning: str
     judge_score: JudgeScoreLiteral
+    judge_guidance: str | None = Field(
+        default=None,
+        description="The case's judge guidance, for a case grounded in an OpenEnv "
+        "server. The judge read it beside the rubric, so the claim builder does too.",
+    )
 
 
 class BuildClaimsApiOutput(BaseModel):
@@ -355,3 +376,135 @@ class PipelineBatchAbortedEvent(BaseModel):
     type: Literal["batch_aborted"] = "batch_aborted"
     error: str
     stage: Literal["drive", "run", "judge"]
+
+
+# ── Grounding stream (ground_cases) ───────────────────────────────────────
+#
+# One frame per finished case, in finishing order, between grounding_started
+# and grounding_finished (or grounding_failed, which ends the stream in its
+# place). case_index is the case's position in the request.
+
+
+class GroundingModelApi(BaseModel):
+    """The model the grounding agent runs on, at its thinking level."""
+
+    model_name: str = Field(min_length=1)
+    model_provider: ModelProviderName
+    thinking_level: str | None = Field(
+        default=None,
+        description="The thinking level, one of the levels the model's provider offers. Unset uses the model's default.",
+    )
+
+    @model_validator(mode="after")
+    def thinking_level_is_offered(self) -> "GroundingModelApi":
+        if self.thinking_level is not None:
+            validate_judge_thinking_level(
+                self.model_name, self.model_provider, self.thinking_level
+            )
+        return self
+
+
+class GroundCaseApi(BaseModel):
+    """One planned case to ground: its plan item and, on a multi-turn task, the
+    simulated user kiln_server drafted for it. A single-turn task's case is its plan
+    item alone: the grounding agent writes its input."""
+
+    scenario_index: int = Field(
+        ge=0, description="The plan item's position in the approved plan."
+    )
+    scenario: str = Field(min_length=1, description="The plan item's text.")
+    seed_prompt: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Multi-turn only: the drafted opening message.",
+    )
+    synthetic_user_info: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Multi-turn only: kiln_server's tagged blob: <persona>, <goal>, "
+        "optional <behavior_guidance>.",
+    )
+
+
+class SingleTurnGroundingApi(BaseModel):
+    """Where a grounded single-turn input runs and what its judge reads: the
+    case's OpenEnv episode and judge guidance, from its case_grounded frame."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    openenv_reset: OpenEnvReset = Field(
+        description="The OpenEnv episode the input runs in. Its server must be "
+        "the one the target run config's tools reach."
+    )
+    judge_guidance: str = Field(
+        min_length=1,
+        description="The case's facts of the environment, which the judge reads "
+        "beside the rubric.",
+    )
+
+
+class GroundingStartedEvent(BaseModel):
+    """First frame: how many cases will be grounded."""
+
+    type: Literal["grounding_started"] = "grounding_started"
+    total: int
+
+
+class CaseGroundedEvent(BaseModel):
+    """A case fits the environment. A multi-turn case's simulated user carries real
+    specifics; a single-turn case has the input the grounding agent wrote. Either way
+    `openenv_reset` and `judge_guidance` go with it to the drive, judge and save."""
+
+    type: Literal["case_grounded"] = "case_grounded"
+    case_index: int
+    scenario_index: int
+    status: Literal["grounded"] = "grounded"
+    openenv_reset: OpenEnvReset
+    seed_prompt: str | None = Field(
+        default=None, description="Multi-turn only: the filled-in opening message."
+    )
+    synthetic_user_info: str | None = Field(
+        default=None, description="Multi-turn only: the filled-in simulated user."
+    )
+    input: str | None = Field(
+        default=None,
+        description="Single-turn only: the input the agent under test gets.",
+    )
+    judge_guidance: str = Field(
+        description="The case's facts of the environment, as markdown: starting "
+        "point, facts with the tool call that showed each, expected outcome."
+    )
+
+
+class CaseDroppedEvent(BaseModel):
+    """A case couldn't be made to fit the environment."""
+
+    type: Literal["case_dropped"] = "case_dropped"
+    case_index: int
+    scenario_index: int
+    drop_reason: DropReason
+    drop_detail: str = Field(description="One sentence, shown to the user.")
+
+
+class GroundingFinishedEvent(BaseModel):
+    """Last frame before the terminator: every case finished."""
+
+    type: Literal["grounding_finished"] = "grounding_finished"
+    grounded: int
+    dropped: int
+    usage: Usage | None = Field(
+        description="Tokens and cost summed over the cases that reported any."
+    )
+    usage_complete: bool = Field(
+        description="False when some model calls' tokens and cost are missing from usage."
+    )
+
+
+class GroundingFailedEvent(BaseModel):
+    """Grounding stopped on an error that is not a case's fault, such as the server
+    going unreachable or the model provider failing. Sent in place of
+    grounding_finished; the cases still running were cancelled."""
+
+    type: Literal["grounding_failed"] = "grounding_failed"
+    code: Literal["openenv_unreachable", "grounding_error", "internal_error"]
+    message: str

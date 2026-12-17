@@ -37,7 +37,6 @@
   import { load_task_prompts } from "$lib/stores/prompts_store"
   import type { ModelDropdownSettings } from "./model_dropdown_settings"
   import FormElement from "$lib/utils/form_element.svelte"
-  import { arrays_equal } from "$lib/utils/collections"
   import type { ToolsSelectorSettings } from "./tools_selector_settings"
   import type { SkillsSelectorSettings } from "./skills_selector_settings"
   import { generate_memorable_name } from "$lib/utils/name_generator"
@@ -45,7 +44,10 @@
     filename_string_validator_default,
     normalize_filename_string,
   } from "$lib/utils/input_validators"
-  import { split_tool_and_skill_ids } from "$lib/stores/tools_store"
+  import {
+    split_tool_and_skill_ids,
+    tool_ids_match,
+  } from "$lib/stores/tools_store"
 
   // Props
   export let project_id: string
@@ -439,10 +441,11 @@
       config_properties.top_p !== top_p ||
       (config_properties.thinking_level ?? null) !== thinking_level ||
       output_mode_mismatch ||
-      !arrays_equal(config_properties.tools_config?.tools ?? [], [
-        ...tools,
-        ...skills,
-      ]) ||
+      !tool_ids_match(
+        config_properties.tools_config?.tools ?? [],
+        tools,
+        skills,
+      ) ||
       !inputTransformsEqual(
         config_properties.input_transform ?? null,
         input_transform,

@@ -25,8 +25,9 @@ from the skill root, `app/mcp/kiln_mcp_server/skill/`:
 | Playbook | `references/improving_agents/playbooks/` | How to solve one problem or reach one goal: an ordered list of things to try. |
 | Smell | `references/improving_agents/smells/` | An issue in the design of the agent: how to recognise and confirm it, and links to its remedies. |
 
-The file name without `.md` is the id. The two index files,
-`references/levers/index.md` and `references/improving_agents/index.md`, hold
+The file name without `.md` is the id. The index files `references/levers/index.md`,
+`references/improving_agents/index.md` and
+`references/improving_agents/technique_index.md` hold
 generated blocks. Code writes those blocks. A person or an agent never edits
 them. The text around the blocks is hand-written.
 
@@ -52,7 +53,7 @@ every other client ("Other agents: …" when it follows a labelled sentence).
 | The ports of Kiln Harness Tuner's shared skills: memory, its formats, experiment costing, code tool authoring, the split rule | `references/knowledge/`. Shared, ported word for word |
 | The rules for every call of `call_kiln_api` | `references/knowledge/api_docs/calling_the_kiln_api.md`, the one hand-written file of the generated folder. It opens with its condition: "if you have the `call_kiln_api` tool" |
 | Guidance only for chat clients: working with the user, the modes, the one-off experiment guide, how to read Kiln Harness Tuner's words | `references/client_guidance/chat/`. Each file opens with the line "For chat clients working with a user. …", and `references/client_guidance/chat/using_kiln_from_chat.md` lists them |
-| Guidance only for Kiln Harness Tuner, behind a gate: its experimental eval building | `references/client_guidance/harness_tuner/`. Each file opens with a gate that names its condition and says that every other client never reads or follows it. `SKILL.md`, "Who reads this skill", names each one |
+| Guidance only for Kiln Harness Tuner, behind a gate: its role procedures, recipes and two offline reviews | `references/client_guidance/harness_tuner/`. Each file opens with a gate that names its condition and says that every other client never reads or follows it. `SKILL.md`, "Who reads this skill", names each one |
 | A UI-first case: a task the app does better than the API from a chat | Its knowledge file says so and why, and the table "UI-first cases" of `references/client_guidance/chat/using_kiln_from_chat.md` lists it. Every other task uses the API |
 | A rule only for a chat: asking the user, or a link into `references/client_guidance/chat/` | An "In a chat with a user: …" clause beside the shared sentence, which stays the main text |
 
@@ -86,7 +87,7 @@ over MCP too. The tree check bans the first two.
 | Add a technique, playbook, smell or lever | 4.3 |
 | Add an idea or a gap for later | 4.4 |
 | A technique went out of fashion | 4.5 |
-| Port a fix from Kiln Harness Tuner | 4.6 |
+| Maintain Kiln Harness Tuner procedures | 4.6 |
 | Audit | Section 10 |
 
 If the request fits none of these, ask the person before you change a file.
@@ -184,7 +185,7 @@ decide the rank.
 
 A dormant technique can end with no links to it from other documents.
 `build` lists it in the block `techniques-dormant` of
-`references/improving_agents/index.md`, so it stays reachable from
+`references/improving_agents/technique_index.md`, so it stays reachable from
 `SKILL.md`, and it is not suggested. Each other rule still applies: a
 playbook that loses its last step, or a smell that loses its last remedy,
 fails the check.
@@ -192,60 +193,18 @@ fails the check.
 Reason: a dormant technique stays in the system, so a reader can see that it
 was tried and why it is not suggested. A deleted file loses that history.
 
-### 4.6 Port a fix from Kiln Harness Tuner
+### 4.6 Maintain the Kiln Harness Tuner procedures
 
-Kiln's copy of the knowledge is the source of truth. Kiln Harness Tuner keeps
-a duplicate for a short time, in
-`src/kiln_harness_tuner/agent_files/skills/kiln-harness-tuner-knowledge/` of
-its repository. A fix made there is ported here by hand. A fix made first in
-Kiln's copy is not ported back.
+Edit the canonical Kiln skill directly. The connected roles and their recipes live in
+`references/client_guidance/harness_tuner/`. The generality and integrity reviews
+receive their offline procedures from the same packaged tree. Evals and judges stay fixed.
+Use shared knowledge for rules that apply to chat clients too. Keep tuner-specific
+inputs, outputs and record formats in the tuner guidance.
 
-The port was last brought up to date with Kiln Harness Tuner at commit
-`b49f1594620862876d1e515cdda2f2deff018e95`.
-
-1. Diff that folder of Kiln Harness Tuner from the recorded commit to its
-   head.
-2. Port each change by hand. Kiln Harness Tuner's text is ported as
-   written, with only these changes:
-   - links become full paths from the skill root;
-   - a gateway operation becomes the path of its endpoint doc under
-     `references/knowledge/api_docs/`;
-   - a role (the planner, the builder, the analyzer) becomes "you";
-   - where "the tuner" is the subject of a rule that limits what may be
-     changed (the task, an eval, a fine-tune, a RAG config), the subject
-     becomes "an experiment" or "this lever"; everywhere else, "the tuner"
-     becomes "you";
-   - a word of the loop becomes the general word: "arm" becomes
-     "candidate" or "experiment", "the val gate" becomes "the confirmation
-     on val", "a probe" becomes "a quick check", "a screening round"
-     becomes "a screening", the owner of an agent or an eval becomes "the
-     user", and "the guidance" becomes "what the user asked";
-   - where the source names a role's skill or entry file as the holder of
-     a rule, name it as Kiln Harness Tuner's, or name the Kiln file that
-     now holds its table;
-   - where a sentence says that a gateway operation refuses something that
-     the Kiln endpoint does not, its subject becomes "Code";
-   - a smell whose source names only the reference of its code detection
-     gets the threshold number.
-
-   Keep Kiln Harness Tuner's inputs, outputs, code checks, verdicts, tools
-   and record strings as it writes them, named as its own. Do not turn them
-   into "ask the user" or "check it yourself", and do not add a rule that
-   "applies when running Kiln Harness Tuner". The section "How to read
-   the shared documents" of
-   `references/client_guidance/chat/using_kiln_from_chat.md` tells a chat
-   client how to read those words; change that section when a port adds a
-   new kind of input, check or tool. A sentence that
-   names the split rule names `references/knowledge/train_val_test.md`.
-   In the knowledge trees, the check bans the gateway operation names, the
-   role names, the loop words and a few other words of the tuner
-   (`gateway`, `the tuner`, `scratch folder`). A record string in
-   `HARNESS_TUNER_RECORD_STRINGS` of
-   `app/mcp/kiln_mcp_server/skill_checks/tree_check.py` can hold
-   a loop word. When a port quotes a new record string with a loop word,
-   add it there.
-3. Finish (section 9).
-4. Change the recorded commit above to the head that you ported.
+The knowledge import came from `d410c12b99aabf77db0294cab74c6ca76fce58f7`,
+and the role and shared-skill import from `b49f1594620862876d1e515cdda2f2deff018e95`.
+These commits record provenance. Run the tree checks in section 9 and the tuner's
+dispatch and shipped-skill tests after changing a role or recipe.
 
 ## 5. Placement rules
 

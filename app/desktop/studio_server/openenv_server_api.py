@@ -14,15 +14,19 @@ from fastapi import FastAPI, HTTPException, Path
 from kiln_ai.datamodel.basemodel import FilenameString
 from kiln_ai.datamodel.openenv import NamedResetKwargs, OpenEnvServer
 from kiln_ai.datamodel.tool_id import ToolId, build_openenv_tool_id
+from kiln_ai.openenv.reset_schema_brief import reset_arguments_brief
 from kiln_ai.openenv.session_manager import OpenEnvError, shared_session_manager
 from kiln_ai.tools.openenv_reach import OpenEnvReachError, single_openenv_server_id
 from kiln_server.custom_errors import not_found_error
 from kiln_server.git_sync_decorators import no_write_lock
 from kiln_server.project_api import project_from_id
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic import ValidationError as PydanticValidationError
@@ -153,6 +157,15 @@ class OpenEnvServerResetSchemaResponse(BaseModel):
     )
 
 
+class OpenEnvServerResetArgumentsBriefResponse(BaseModel):
+    """The OpenEnv server's reset arguments, written for a model that plans eval cases."""
+
+    brief: str | None = Field(
+        default=None,
+        description="Planner guidance listing each reset argument with its description and allowed values, or null when the server publishes no reset schema or it has no arguments.",
+    )
+
+
 class RunOpenEnvServerRequest(BaseModel):
     """The tools a run would use."""
 
@@ -244,8 +257,11 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers",
         summary="Create OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to create an OpenEnv server? Evals run in it will send their data to its URL."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to create an OpenEnv server? Evals run in it will send their data to its URL."
+            ),
+            CHAT,
         ),
     )
     async def create_openenv_server(
@@ -279,7 +295,7 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers",
         summary="List OpenEnv Servers",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def list_openenv_servers(
         project_id: Annotated[
@@ -301,7 +317,7 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Get OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_openenv_server(
         project_id: Annotated[
@@ -320,8 +336,11 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Update OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to update an OpenEnv server? Changing its URL changes where evals run in it send their data."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to update an OpenEnv server? Changing its URL changes where evals run in it send their data."
+            ),
+            CHAT,
         ),
     )
     async def update_openenv_server(
@@ -353,8 +372,11 @@ def connect_openenv_server_api(app: FastAPI):
         summary="Archive OpenEnv Server",
         description="Archive or unarchive an OpenEnv server. An archived server's tools aren't offered in tool pickers; run configs that already list them still run.",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to archive or unarchive an OpenEnv server?"
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to archive or unarchive an OpenEnv server?"
+            ),
+            CHAT,
         ),
     )
     async def archive_openenv_server(
@@ -375,8 +397,9 @@ def connect_openenv_server_api(app: FastAPI):
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}",
         summary="Delete OpenEnv Server",
         tags=["OpenEnv Servers"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to delete an OpenEnv server?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Allow agent to delete an OpenEnv server?"),
+            CHAT,
         ),
     )
     async def delete_openenv_server(
@@ -419,7 +442,7 @@ def connect_openenv_server_api(app: FastAPI):
         summary="List OpenEnv Server Tools",
         description="The tools the OpenEnv server's environment serves, read fresh from the running server at url.",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def list_openenv_server_tools(
         project_id: Annotated[
@@ -452,7 +475,7 @@ def connect_openenv_server_api(app: FastAPI):
         summary="Get OpenEnv Server Reset Schema",
         description="The JSON schema the OpenEnv server publishes for its reset arguments. Read fresh from the running server at url; null when it publishes none.",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_openenv_server_reset_schema(
         project_id: Annotated[
@@ -471,11 +494,36 @@ def connect_openenv_server_api(app: FastAPI):
         return OpenEnvServerResetSchemaResponse(reset_schema=reset_schema)
 
     @app.get(
+        "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/reset_arguments_brief",
+        summary="Get OpenEnv Server Reset Arguments Brief",
+        description="The OpenEnv server's reset arguments as guidance for planning eval cases. Lists each argument with its description and allowed values, read fresh from the running server's reset schema; null when it publishes none.",
+        tags=["OpenEnv Servers"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
+    )
+    async def get_openenv_server_reset_arguments_brief(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        openenv_server_id: Annotated[
+            str, Path(description="The unique identifier of the OpenEnv server.")
+        ],
+    ) -> OpenEnvServerResetArgumentsBriefResponse:
+        openenv_server = _openenv_server_from_id(project_id, openenv_server_id)
+        _require_url(openenv_server)
+        try:
+            reset_schema = await shared_session_manager().reset_schema(openenv_server)
+        except (OpenEnvError, ValueError) as e:
+            raise HTTPException(status_code=502, detail=str(e))
+        return OpenEnvServerResetArgumentsBriefResponse(
+            brief=reset_arguments_brief(reset_schema)
+        )
+
+    @app.get(
         "/api/projects/{project_id}/openenv_servers/{openenv_server_id}/version",
         summary="Get Environment Version",
         description="The name@version the environment's OpenEnv server reports. Read fresh from the running server at url.",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_openenv_server_version(
         project_id: Annotated[
@@ -499,7 +547,7 @@ def connect_openenv_server_api(app: FastAPI):
         summary="Get Run Environment",
         description="The environment a run with these tools would use, found from tool ids alone. Contacts no server, and returns an error when the tools reach more than one environment.",
         tags=["OpenEnv Servers"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     @no_write_lock  # writes nothing; the run page calls it on every tool change
     async def get_run_openenv_server(

@@ -46,7 +46,7 @@ from kiln_ai.openenv.session_manager import (
     OpenEnvSessionManager,
     OpenEnvTransientError,
 )
-from kiln_ai.openenv.testing import free_port, serve_in_thread
+from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.run_context import (
     EpisodeContext,
     get_episode,
@@ -201,8 +201,8 @@ class TestSetupErrors:
         assert raised.value.kind == "not_found"
         assert raised.value.message == "OpenEnv server gone wasn't found."
 
-    async def test_unreachable(self, project, task, session_manager):
-        url = f"http://127.0.0.1:{free_port()}"
+    async def test_unreachable(self, project, task, session_manager, unreachable_url):
+        url = unreachable_url
         openenv_server = _openenv_server(project, url)
         with pytest.raises(OpenEnvRunError) as raised:
             await _enter(
@@ -227,6 +227,35 @@ class TestSetupErrors:
             "OpenEnv server Acme is at capacity. Wait for a run to finish, or raise the "
             "server's session limit."
         )
+
+    async def test_at_capacity_fails_at_once_when_the_server_reports_its_limit(
+        self, project, task, session_manager
+    ):
+        # Batch callers wait for a slot once the limit is known; a run that opens
+        # its own session must not.
+        real_request = session_manager._request
+
+        async def reports_limit(ws, message, expected_type):
+            try:
+                return await real_request(ws, message, expected_type)
+            except OpenEnvCapacityError as e:
+                raise OpenEnvCapacityError(str(e), max_sessions=1) from e
+
+        with serve_in_thread(max_sessions=1) as url:
+            openenv_server = _openenv_server(project, url)
+            held = await session_manager.start_episode(openenv_server, {})
+            with patch.object(session_manager, "_request", new=reports_limit):
+                started = asyncio.get_running_loop().time()
+                with pytest.raises(OpenEnvRunError) as raised:
+                    await _enter(
+                        task,
+                        _openenv_server_properties(openenv_server),
+                        session_manager,
+                    )
+                elapsed = asyncio.get_running_loop().time() - started
+            await session_manager.release(held)
+        assert raised.value.kind == "at_capacity"
+        assert elapsed < 5
 
     async def test_full_at_reset(self, task, openenv_server, session_manager):
         # Listing tools succeeds, then the server fills up before the reset.

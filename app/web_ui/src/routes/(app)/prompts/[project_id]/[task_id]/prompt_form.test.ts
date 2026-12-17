@@ -112,6 +112,7 @@ describe("PromptForm provenance stamping", () => {
 
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
     const body = mockPost.mock.calls[0][1].body
+    expect(body.generator_id).toBe("task_run_config::proj1::task1::cfg-id")
     expect(body.provenance).toEqual({ origin: "human" })
   })
 })

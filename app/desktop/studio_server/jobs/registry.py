@@ -7,9 +7,14 @@ import secrets
 import traceback
 import uuid
 from collections.abc import Hashable
+from contextvars import copy_context
 from datetime import datetime
 from typing import Any
 
+from kiln_ai.datamodel import Task, TaskRun
+from kiln_ai.tools.retrieval_guard import RagSearchGuardFactory, rag_search_guard
+from kiln_server.access import Role
+from kiln_server.access.eval_access import SubjectAccessFactory
 from pydantic import BaseModel
 
 from . import error_log
@@ -83,6 +88,7 @@ class JobRegistry:
         self._jobs: dict[str, JobRecord] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._pending_ids: list[str] = []
+        self._attempts: dict[str, set[str]] = {}
         self._cancel_intent: set[str] = set()
         self._pause_intent: set[str] = set()
         # Job ids whose supervising task received a real (delivered-to-a-live-
@@ -99,6 +105,7 @@ class JobRegistry:
         self._completion_events: dict[str, asyncio.Event] = {}
         # Dedupe key per job (JobWorker.dedupe_key), for jobs whose worker defines one.
         self._dedupe_keys: dict[str, Hashable] = {}
+        self._retrieval_guards: dict[str, RagSearchGuardFactory] = {}
         self._running_count = 0
         self.events = JobEventBus(snapshot_provider=self._snapshot)
 
@@ -140,11 +147,16 @@ class JobRegistry:
         await self._reconcile(job, emit_on_change=True)
         return job
 
-    def run_id_for(self, job_id: str) -> str | None:
-        """Current run_id for a job, or None if unknown. A plain read — no
-        reconciliation (used by the best-effort errors endpoint)."""
+    def error_attempt(
+        self, job_id: str, run_id: str | None
+    ) -> tuple[JobRecord, str] | None:
         job = self._jobs.get(job_id)
-        return job.run_id if job is not None else None
+        if job is None:
+            return None
+        attempt = run_id or job.run_id
+        if attempt is None or attempt not in self._attempts.get(job_id, set()):
+            return None
+        return job, attempt
 
     def list_jobs(
         self,
@@ -179,12 +191,13 @@ class JobRegistry:
     ) -> JobRecord:
         worker = self.worker_for(type_name)
         validated = self._validate_params(worker, params)
+        guard = rag_search_guard.get()
         dedupe_key = worker.dedupe_key(validated)
         properties = await self._describe(worker, validated)
         # No await from here to the insertion below, so two concurrent creates
         # cannot both miss each other's job.
         if dedupe_key is not None:
-            existing = self._unfinished_job_with_key(type_name, dedupe_key)
+            existing = self._unfinished_job_with_key(type_name, dedupe_key, guard)
             if existing is not None:
                 return existing
         job_id = self._fresh_job_id()
@@ -199,6 +212,8 @@ class JobRegistry:
             supports_pause=worker.pausable(validated),
         )
         self._jobs[job_id] = job
+        if guard is not None:
+            self._retrieval_guards[job_id] = guard
         if dedupe_key is not None:
             self._dedupe_keys[job_id] = dedupe_key
         self._pending_ids.append(job_id)
@@ -206,8 +221,53 @@ class JobRegistry:
         self._dispatch_pending()
         return job
 
+    def verified_eval_drive(self, task: Task, run: TaskRun, role: Role) -> bool:
+        """Only a completed, guarded, drive-only worker records fresh task run IDs."""
+        if (
+            run.eval_source is None
+            or not run.eval_source.drive_job_id
+            or not run.output.source
+            or not run.output.source.run_config_id
+        ):
+            return False
+        job_id = run.eval_source.drive_job_id
+        guard = self._retrieval_guards.get(job_id)
+        if not isinstance(
+            guard, SubjectAccessFactory
+        ) or not role.withheld_item_splits.issubset(guard.role.withheld_item_splits):
+            return False
+        job = self._jobs.get(job_id)
+        if (
+            not job
+            or job.type != "eval"
+            or job.status != BackgroundJobStatus.SUCCEEDED
+            or not job.result
+            or not job.run_id
+        ):
+            return False
+        project = task.parent_project()
+        if project is None:
+            return False
+        params = job.params
+        if (
+            params.get("project_id"),
+            params.get("task_id"),
+            params.get("run_config_id"),
+            params.get("split"),
+            params.get("judge"),
+        ) != (project.id, task.id, run.output.source.run_config_id, "train", False):
+            return False
+        for row in job.result.get("driven_runs") or ():
+            if (row["task_run_id"], row["item_source"], row["item_id"]) == (
+                run.id,
+                run.eval_source.source_type,
+                run.eval_source.source_id,
+            ):
+                return guard.sources_still_visible()
+        return False
+
     def _unfinished_job_with_key(
-        self, type_name: str, dedupe_key: Hashable
+        self, type_name: str, dedupe_key: Hashable, guard: RagSearchGuardFactory | None
     ) -> JobRecord | None:
         """An unfinished (pending, running or paused) job of this type with this key."""
         for job_id, key in self._dedupe_keys.items():
@@ -216,6 +276,7 @@ class JobRegistry:
                 job is not None
                 and job.type == type_name
                 and key == dedupe_key
+                and self._retrieval_guards.get(job_id) == guard
                 and not job.status.is_terminal
             ):
                 return job
@@ -287,13 +348,19 @@ class JobRegistry:
     def _launch(self, job: JobRecord) -> None:
         worker = self.worker_for(job.type)
         run_id = str(uuid.uuid4())
+        self._attempts.setdefault(job.id, set()).add(run_id)
         job.run_id = run_id
         job.status = BackgroundJobStatus.RUNNING
         job.started_at = _utc_now()
         self._touch(job)
         self._running_count += 1
         self._emit(job)
-        task = asyncio.create_task(self._supervise(job.id, worker, run_id))
+        # The task releasing a slot or resuming a job need not be its creator.
+        context = copy_context()
+        context.run(rag_search_guard.set, self._retrieval_guards.get(job.id))
+        task = asyncio.create_task(
+            self._supervise(job.id, worker, run_id), context=context
+        )
         self._tasks[job.id] = task
 
     async def _supervise(self, job_id: str, worker: JobWorker, run_id: str) -> None:
@@ -360,10 +427,21 @@ class JobRegistry:
             self._emit(job)
 
         async def report_error(message: str, extra: dict[str, Any]) -> None:
-            error_log.append_error(run_id, {"error_message": message, **extra})
+            await asyncio.to_thread(
+                error_log.append_error,
+                run_id,
+                {"error_message": message, **extra},
+                job_id=job_id,
+                job_type=worker.type_name,
+            )
 
         return JobContext(
-            job_id, run_id, report_progress, report_progress_detail, report_error
+            job_id,
+            run_id,
+            report_progress,
+            report_progress_detail,
+            report_error,
+            probe_session=self._jobs[job_id].metadata.get("probe_session"),
         )
 
     def _finish_succeeded(self, job: JobRecord, result: BaseModel) -> None:
@@ -387,6 +465,8 @@ class JobRegistry:
                 ),
                 "fatal": True,
             },
+            job_id=job.id,
+            job_type=job.type,
         )
         self._emit(job)
 
@@ -487,8 +567,9 @@ class JobRegistry:
         self._remove_pending(job_id)
         self._completion_events.pop(job_id, None)
         self._dedupe_keys.pop(job_id, None)
-        if job.run_id is not None:
-            error_log.delete_errors(job.run_id)
+        self._retrieval_guards.pop(job_id, None)
+        for attempt_id in self._attempts.pop(job_id, set()):
+            error_log.delete_errors(attempt_id)
         self.events.publish_deleted(job_id, job.type, job.project_id)
 
     async def _cancel_task(self, job_id: str) -> None:
@@ -551,7 +632,11 @@ class JobRegistry:
             return False
         params = worker.params_model.model_validate(job.params)
         try:
-            derived = await worker.compute_state(params)
+            token = rag_search_guard.set(self._retrieval_guards.get(job.id))
+            try:
+                derived = await worker.compute_state(params)
+            finally:
+                rag_search_guard.reset(token)
         except Exception:
             # compute_state may touch on-disk entities (project/task/eval) that
             # could be deleted or transiently unavailable. A failure here must

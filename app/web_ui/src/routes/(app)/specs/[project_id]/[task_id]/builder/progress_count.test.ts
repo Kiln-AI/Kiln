@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from "vitest"
-import { render, cleanup } from "@testing-library/svelte"
+import { describe, it, expect, afterEach, vi } from "vitest"
+import { render, cleanup, fireEvent } from "@testing-library/svelte"
 import ProgressCount from "./progress_count.svelte"
 
 afterEach(() => cleanup())
@@ -55,6 +55,19 @@ describe("ProgressCount", () => {
     expect(line(container)).toBe("3 of 20 judged — 2 failed")
   })
 
+  it("names the failed count with failed_label", () => {
+    const { container } = render(ProgressCount, {
+      props: {
+        value: 3,
+        max: 20,
+        noun: "cases checked",
+        failed: 1,
+        failed_label: "dropped",
+      },
+    })
+    expect(line(container)).toBe("3 of 20 cases checked — 1 dropped")
+  })
+
   it("lets the bar run ahead of the count when failures still count as done", () => {
     // A failed case is finished, just not judged: the bar reaches full while
     // the count beside it stays short, rather than stalling on the failure.
@@ -81,5 +94,31 @@ describe("ProgressCount", () => {
     })
     expect(readout(container)).toBeNull()
     expect(container.querySelector("progress")).not.toBeNull()
+  })
+
+  it("makes the failed count a link when on_failed_click is set", async () => {
+    const on_failed_click = vi.fn()
+    const { container } = render(ProgressCount, {
+      props: {
+        value: 13,
+        max: 26,
+        noun: "cases ready",
+        failed: 2,
+        failed_label: "dropped",
+        on_failed_click,
+      },
+    })
+    expect(line(container)).toBe("13 of 26 cases ready — 2 dropped")
+    const link = readout(container)?.querySelector("button")
+    expect(link?.textContent?.trim()).toBe("2 dropped")
+    await fireEvent.click(link as HTMLElement)
+    expect(on_failed_click).toHaveBeenCalledOnce()
+  })
+
+  it("keeps the failed count plain text without on_failed_click", () => {
+    const { container } = render(ProgressCount, {
+      props: { value: 1, max: 4, noun: "cases ready", failed: 1 },
+    })
+    expect(readout(container)?.querySelector("button")).toBeNull()
   })
 })

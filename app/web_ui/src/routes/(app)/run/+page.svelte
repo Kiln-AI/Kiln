@@ -343,7 +343,9 @@
             </div>
           </div>
         </div>
-        <div class="w-72 2xl:w-96 flex-none flex flex-col gap-4">
+        <!-- pb-12 gives back the bottom margin AppPage drops for this layout
+             (no_y_padding), so the last option doesn't sit on the page edge. -->
+        <div class="w-72 2xl:w-96 flex-none flex flex-col gap-4 pb-12">
           <div class="text-xl font-bold">Options</div>
           <SavedRunConfigurationsDropdown
             {project_id}

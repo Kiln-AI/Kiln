@@ -4,6 +4,8 @@ description: The tools are listed nowhere the model can read, so the agent must 
 reviewed: 2026-11-13
 applies_to:
   - tools
+detected_by:
+  - agent
 ---
 
 # Tool search
