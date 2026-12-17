@@ -1,11 +1,19 @@
 ---
 name: decision_models
 description: |
-  Using decision models in Kiln: models that answer typed questions about an input with a probability for every allowed answer, instead of writing text. TypeSafe AI's Jev is one; OpenRouter serves decision models from several labs. Load when: the user mentions decision models, TypeSafe, Jev, "System One", OpenRouter decision models, a classification model as a judge, a cheaper or faster judge for pass/fail evals, asks what decision models are bad at, or asks why a decision-model run or judge failed or scored strangely.
+  Using decision models in Kiln: models that answer typed questions about an input with a probability for every allowed answer, instead of writing text. Examples: Jev, GPT-6 Luna Decisions, Gemini Decision 2, Clef 2. Load when: the user mentions decision models, TypeSafe, Jev, "System One", one of those models, a classification model as a judge, a cheaper or faster judge for pass/fail evals, asks what decision models are bad at, or asks why a decision-model run or judge failed or scored strangely.
 ---
 # Knowledge: decision models
 
-A decision model answers typed questions about an input and returns a probability for every possible answer. It never generates text, calls tools, or reasons out loud. Several labs ship them; TypeSafe AI's Jev started the category, and most providers accept the same request shape, TypeSafe's "System One". Kiln runs every decision model through one adapter, on the `typesafe` provider (Jev) and on the `openrouter` provider (decision models from several labs, Jev among them). A decision model can serve an LLM judge and any structured task whose output is a closed set. This file covers picking one, connecting it, designing for it, reading what it returns, and the documented limits.
+A decision model takes language input but returns only structured output: a probability for every allowed answer to each question it is asked. It is, in effect, a classifier.
+
+- **Extremely fast.** A call takes a fraction of a second.
+- **Extremely cheap.** It charges a few cents per million input tokens; output is free.
+- **No reasoning.** It does not think before it answers. A task that needs reasoning loses quality on a decision model; many tasks do not need it. An eval judge on a decision model gives scores with no reasoning, so a user who wants the judge's reasoning needs an LLM judge.
+- **Extremely constrained output.** It answers only from a small set of question types. In Kiln, the task must have an output schema, and every property must be a supported type (boolean, enum, bounded integer, number from 0 to 1). See "How Kiln's shapes become questions" below.
+- **When to use it:** classifier tasks; sub-agent tasks that make a quick, cheap decision; and eval judges, through Kiln's LLM-as-Judge evals.
+
+Several labs ship decision models: TypeSafe (Jev, which started the category), OpenAI (GPT-6 Luna Decisions), Google (Gemini Decision 2), Cloudflare (Clef 2) and others. Most accept TypeSafe's "System One" request shape, and Kiln runs all of them through one adapter. The list changes with each Kiln build: a decision model's editorial notes say "A decision model", and current names come from the model tools, never from memory.
 
 Most of the design guidance below comes from TypeSafe's documentation and from Kiln's measurements on Jev. It describes how this class of model behaves, but each model differs in accuracy, calibration and limits: validate the model in use on the user's own task before trusting a rule here.
 
@@ -15,17 +23,12 @@ Most of the design guidance below comes from TypeSafe's documentation and from K
 - `references/knowledge/judge_types.md` — the judge menu; a decision model serves the LLM judge type; deterministic checks and code evals take the work a decision model should not do
 - `references/knowledge/model_work.md` — the mandatory connected-providers check and the model info endpoints for current model names
 
-## Check it exists before recommending it
-
-Decision models ship only in Kiln builds that include them, and the list changes with each build. Run the connectivity check exactly as `references/knowledge/model_work.md` specifies. A model is a decision model when its editorial notes say "A decision model". If no connected provider offers one, the user's build either lacks them or has no key for a provider that serves them, and a decision model must not be recommended. Take model names from the model tools, never from memory.
-
 ## Choosing a decision model
 
-- **Providers.** `typesafe` serves TypeSafe's Jev directly. `openrouter` serves the decision models in the user's build, from several labs, with the user's existing OpenRouter key.
 - **Compare on the user's data.** Public leaderboards rank these models differently from task to task. Add two or three candidates as judges on the same eval and compare them with the incumbent on the judge-comparison view. Re-scoring costs cents.
 - **Confidence does not compare across models.** Each provider computes `confidence` its own way, and some change it between versions. Compare models by their probabilities and by agreement with human ratings, never by confidence.
 - **A threshold belongs to one model version.** Providers change calibration between versions without changing the request. Re-tune every stored threshold when the model or its version changes.
-- **Limits differ per model.** Models differ in how many questions they take per request, how many score levels and choice options they accept, and which question types they serve. A request a model cannot serve fails with the provider's message (on OpenRouter, the message lists the accepted question types).
+- **Limits differ per model.** Models differ in how many questions they take per request, how many score levels and choice options they accept, and which question types they serve. A request a model cannot serve fails with the provider's message, which often lists the accepted question types.
 - **A model can decline a question.** Some providers refuse a single question, for example on a safety filter. Kiln fails that run with "declined to answer"; it never saves a refusal as a fail.
 
 ## How Kiln's shapes become questions
@@ -53,7 +56,7 @@ A run config with tools or skills is rejected before any call, with a message na
 
 ## Connecting
 
-`typesafe` uses the standard API-key flow described in `references/knowledge/provider_setup.md`; validating the key spends no tokens. OpenRouter decision models need only the OpenRouter connection the user may already have.
+Jev runs on the `typesafe` provider, with the standard API-key flow described in `references/knowledge/provider_setup.md`. The other decision models, and Jev too, run on the `openrouter` provider with the user's OpenRouter key.
 
 ## Design principles, applied to Kiln's levers
 
@@ -156,7 +159,7 @@ Each run and eval run carries two extra intermediate outputs: `decision_probabil
 
 ## Cost and speed
 
-Decision models charge per input token, at a few cents per million, with output free and no reasoning tokens; the model info endpoints give each model's price. Kiln never estimates a cost for a decision model. On `openrouter` the run's cost is the price OpenRouter reports for the call; on `typesafe` the cost field stays empty, because TypeSafe reports no price. Re-scoring a whole eval set costs cents, so re-running after a rubric edit is cheap. Calls take a fraction of a second.
+The model info endpoints give each model's price. Kiln never estimates a cost for a decision model. On `openrouter` the run's cost is the price OpenRouter reports for the call; on `typesafe` the cost field stays empty, because TypeSafe reports no price.
 
 TypeSafe's documented figures for Jev:
 
@@ -182,7 +185,7 @@ TypeSafe's documented figures for Jev:
 | "Authentication with `<provider>` failed" | Bad or missing key | Reconnect the provider |
 | "`<provider>` rate limit exceeded" | 429 from the provider | The eval runner retries; wait and rerun the rest |
 | "`<model>` declined to answer '...'" | The provider refused or skipped a question; no verdict is saved for it, so it never counts as a fail | Rerun; if it repeats, reword that criterion or use another judge |
-| "`<provider>` rejected the request" with a detail | The provider refused the body: most often the input is over the model's token limit, or the model does not serve a question type or an option count (OpenRouter lists the accepted question types) | Read the detail; shorten the input, slice the trace, reduce the options, or pick another decision model |
+| "`<provider>` rejected the request" with a detail | The provider refused the body: most often the input is over the model's token limit, or the model does not serve a question type or an option count | Read the detail; shorten the input, slice the trace, reduce the options, or pick another decision model |
 | "No logprobs found for output" | A G-Eval judge on a decision model | Turn `g_eval` off or use another judge model |
 | Judge scores look random, or P(pass) barely separates human passes from fails | A legacy judge on a decision model, steps dropped | Recreate it as the current LLM judge type |
 | Pass rate tracks one keyword | Literal reading of an under-specified spec | See "Signs a decision-model judge is misreading the rubric" |
