@@ -1,7 +1,7 @@
 ---
 title: Decision model for a classifier
 description: Run a classifier-shaped task on a decision model - a fast, cheap model that returns a prediction from a fixed set, not text - when cost or latency matters.
-reviewed: 2026-11-13
+reviewed: 2026-12-17
 status: active
 levers:
   - model
@@ -56,9 +56,10 @@ faster and cheaper than a language model on the same input.
 ## How
 
 The change is the model and the provider on a run config (the lever
-[model](references/levers/model.md)). In Kiln, at the date of this document, the
-decision model Jev is reachable as a model with its own provider, when the
-run's model policy allows it and the server lists it.
+[model](references/levers/model.md)). In Kiln, at the date of this document, a
+decision model is reachable as a model: Jev on its own provider, and other
+decision models through OpenRouter when the build lists them. It is a
+candidate when the run's model policy allows it and the server lists it.
 
 1. **Check the shape.** Read the task's output schema. Each field takes a
    closed set of values. The task has no tools and is single-turn.

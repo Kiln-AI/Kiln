@@ -80,7 +80,7 @@ There are **no import restrictions** — but only what ships in the Kiln app's b
 
 ## The v2 LLM judge
 
-`properties`: `prompt_template` (Jinja over `final_message`/`trace`/`task_input`/`reference_data` — it must reference the output or the save is rejected), `model_name` + `model_provider` (inside properties), optional `system_prompt`, `judge_instructions`, `reference_keys`, and `g_eval: bool`. **Keep `g_eval: false`** — `true` switches to logprob-weighted scoring and fails on models/providers without logprobs; same reasoning as the legacy "never `g_eval`" rule in `references/knowledge/specs_and_evals.md`. TypeSafe AI's Jev models serve this judge type for pass/fail and bounded scores, with `g_eval` off; see `references/knowledge/typesafe_jev.md`.
+`properties`: `prompt_template` (Jinja over `final_message`/`trace`/`task_input`/`reference_data` — it must reference the output or the save is rejected), `model_name` + `model_provider` (inside properties), optional `system_prompt`, `judge_instructions`, `reference_keys`, and `g_eval: bool`. **Keep `g_eval: false`** — `true` switches to logprob-weighted scoring and fails on models/providers without logprobs; same reasoning as the legacy "never `g_eval`" rule in `references/knowledge/specs_and_evals.md`. Decision models (TypeSafe AI's Jev, and decision models on OpenRouter) serve this judge type for pass/fail and bounded scores, with `g_eval` off; see `references/knowledge/decision_models.md`.
 
 ## Creating judges
 

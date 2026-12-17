@@ -1036,7 +1036,7 @@ OVERLAP_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
             f"{_T}decision-model-for-a-classifier.md",
             f"{_P}classifier-collapses-to-one-class.md",
         ),
-        (f"{_K}typesafe_jev.md",),
+        (f"{_K}decision_models.md",),
     ),
 )
 
