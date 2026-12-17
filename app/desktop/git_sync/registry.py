@@ -68,9 +68,7 @@ class GitSyncRegistry:
                 # Config is the source of truth. Unconditionally overwrite so a
                 # token cleared in persistent config (e.g. on auth_mode switch)
                 # doesn't linger in the in-memory manager.
-                existing._pat_token = pat_token
-                existing._oauth_token = oauth_token
-                existing._auth_mode = auth_mode
+                existing.update_credentials(auth_mode, pat_token, oauth_token)
             return cls._managers[resolved]
 
     @classmethod
