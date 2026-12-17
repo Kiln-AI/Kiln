@@ -81,6 +81,7 @@ A config describing which tools are available to a task.
 |Field|Type|Required|Description|
 |-|-|-|-|
 |tools|array of string|Yes|The IDs of the tools available to the task.|
+|end_turn_tools|array of string|No|The IDs of tools that end the turn, for example a tool that only shows suggestion buttons. When a model message has text and calls only these tools, Kiln runs the tools and returns that text as the turn's output, with no further model call. Each ID must also be in `tools`. Skills can't end the turn.|
 
 ### JinjaInputTransform
 
