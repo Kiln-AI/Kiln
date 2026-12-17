@@ -360,7 +360,9 @@ async def test_run_task_forwards_task_run_config_id(client, task_run_setup):
 
 
 @pytest.mark.asyncio
-async def test_run_task_requests_prompt_caching(client, task_run_setup):
+async def test_run_task_does_not_request_prompt_caching(client, task_run_setup):
+    """Prompt caching is for eval jobs, which repeat one prompt across many items;
+    a single run from the run endpoint would pay the cache write premium for nothing."""
     task = task_run_setup["task"]
     captured: dict = {}
 
@@ -382,7 +384,7 @@ async def test_run_task_requests_prompt_caching(client, task_run_setup):
         )
 
     assert response.status_code == 200
-    assert captured["adapter_config"].automatic_prompt_caching is True
+    assert captured["adapter_config"].automatic_prompt_caching is False
 
 
 @pytest.mark.asyncio
