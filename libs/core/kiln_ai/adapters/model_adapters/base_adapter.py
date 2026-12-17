@@ -19,6 +19,7 @@ from kiln_ai.adapters.chat.chat_formatter import (
 )
 from kiln_ai.adapters.errors import (
     KilnRunError,
+    MaxOutputTokensReachedError,
     StructuredOutputParseError,
     format_error_message,
 )
@@ -81,6 +82,17 @@ if TYPE_CHECKING:
     from kiln_ai.adapters.model_adapters.adapter_stream import AdapterStream
 
 SkillsDict = Dict[str, Skill]
+
+
+def _unparseable_structured_output_error(
+    message: str, run_output: RunOutput
+) -> StructuredOutputParseError | MaxOutputTokensReachedError:
+    """The error for structured output that isn't a JSON object. A reply cut off
+    at the run config's max_output_tokens fails the same way on every retry, so
+    it gets the non-retryable error that names the limit."""
+    if run_output.max_output_tokens_reached is not None:
+        return MaxOutputTokensReachedError(run_output.max_output_tokens_reached)
+    return StructuredOutputParseError(message)
 
 
 @dataclass
@@ -313,16 +325,19 @@ class BaseAdapter(metaclass=ABCMeta):
                                 parsed_output.output
                             )
                         except ValueError as e:
-                            # Re-type (message unchanged) so retries treat bad
-                            # JSON like a schema mismatch: a one-off model slip.
-                            raise StructuredOutputParseError(str(e)) from e
+                            # Re-type so retries treat bad JSON like a schema
+                            # mismatch: a one-off model slip.
+                            raise _unparseable_structured_output_error(
+                                str(e), run_output
+                            ) from e
 
                     if not isinstance(parsed_output.output, dict):
                         # Valid JSON of the wrong shape (often the object wrapped
                         # in a list) is the same one-off model slip as bad JSON,
                         # so it carries the retryable type too.
-                        raise StructuredOutputParseError(
-                            f"structured response is not a dict: {parsed_output.output}"
+                        raise _unparseable_structured_output_error(
+                            f"structured response is not a dict: {parsed_output.output}",
+                            run_output,
                         )
                     validate_schema_with_value_error(
                         parsed_output.output,
@@ -547,15 +562,18 @@ class BaseAdapter(metaclass=ABCMeta):
                     try:
                         parsed_output.output = parse_json_string(parsed_output.output)
                     except ValueError as e:
-                        # Re-type (message unchanged) so retries treat bad JSON
-                        # like a schema mismatch: a one-off model slip.
-                        raise StructuredOutputParseError(str(e)) from e
+                        # Re-type so retries treat bad JSON like a schema
+                        # mismatch: a one-off model slip.
+                        raise _unparseable_structured_output_error(
+                            str(e), run_output
+                        ) from e
                 if not isinstance(parsed_output.output, dict):
                     # Valid JSON of the wrong shape (often the object wrapped in
                     # a list) is the same one-off model slip as bad JSON, so it
                     # carries the retryable type too.
-                    raise StructuredOutputParseError(
-                        f"structured response is not a dict: {parsed_output.output}"
+                    raise _unparseable_structured_output_error(
+                        f"structured response is not a dict: {parsed_output.output}",
+                        run_output,
                     )
                 validate_schema_with_value_error(
                     parsed_output.output,

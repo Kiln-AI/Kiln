@@ -56,7 +56,7 @@ Rules of the object:
   from models.dev: `false` says that the model does not take a temperature.
 - The output mode is not part of this lever. It has its own lever,
   [output_mode](references/levers/output_mode.md).
-- A newer Kiln can have `max_output_tokens`, `seed`,
+- A run config also has `max_output_tokens`, `seed`,
   `frequency_penalty` and `presence_penalty`. They are not levers of the
   tuner yet: a candidate keeps the parent's value, for comparisons. Kiln has no setting for `top_k`.
 

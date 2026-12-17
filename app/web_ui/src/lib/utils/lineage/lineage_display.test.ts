@@ -299,6 +299,26 @@ describe("change_rows", () => {
     )
   })
 
+  it("names the optional model settings, and Default when one is unset", () => {
+    const [row] = change_rows(
+      agent({ max_output_tokens: 1024, seed: null }),
+      agent({
+        max_output_tokens: null,
+        seed: 7,
+        frequency_penalty: 0.5,
+        presence_penalty: -0.25,
+      }),
+      ["settings"],
+      LOADED,
+    )
+    expect(row.type === "value" && [row.value.text, row.previous.text]).toEqual(
+      [
+        "Max output tokens Default · Seed 7 · Frequency penalty 0.5 · Presence penalty -0.25",
+        "Max output tokens 1024 · Seed Default · Frequency penalty Default · Presence penalty Default",
+      ],
+    )
+  })
+
   it("shows the MCP tool as the model, and a dash or nothing for kinds it lacks", () => {
     const rows = change_rows(
       agent({ prompt_id: "p_new", tools_config: { tools: [] } }),
