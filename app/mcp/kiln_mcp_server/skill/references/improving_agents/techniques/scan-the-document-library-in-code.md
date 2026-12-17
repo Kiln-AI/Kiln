@@ -85,11 +85,16 @@ RAG tool when other questions still need it.
    the documents one at a time with `read`, and skip each one that raises.
    Return the names of the skipped documents, so that the agent knows that
    the result is partial. Before the search, change each run of whitespace
-   to one space, and join each word that a hyphen splits at a line end. Do
-   the same to the term. Text from a PDF often splits a term in this way.
+   to one space, in the text and in the term. Text from a PDF often splits
+   a term across lines. A hyphen at a line end can split a word
+   (`suppli-` then `er`) or be part of the word (`well-` then `known`).
+   So search two forms of the text: one that keeps the hyphen, and one
+   that removes it. Count a match at one place one time only.
 3. **Return each match, with little text.** Give the total count, the
    number of documents that match, and the name of each document that
-   matches. Give one short line of context for the first matches only,
+   matches. For a pattern, give each different value that it matched,
+   with its count, for example each invoice id that `invoice-[0-9]+`
+   finds. Give one short line of context for the first matches only,
    and say when the tool cut the context. A count or a list then stays
    complete:
    [cap and preview wrapper](references/improving_agents/techniques/cap-and-preview-wrapper.md)
