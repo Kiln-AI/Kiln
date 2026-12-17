@@ -7755,6 +7755,21 @@ built_in_models: List[KilnModel] = [
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_function_calling=False,
             ),
+            KilnModelProvider(
+                name=ModelProviderName.cloudflare,
+                model_id="@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=DEEPSEEK_V4_1_FLASH_CLOUDFLARE_THINKING_LEVELS,
+                default_thinking_level="high",
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
         ],
     ),
     # DeepSeek V4.1 Flash 1017
