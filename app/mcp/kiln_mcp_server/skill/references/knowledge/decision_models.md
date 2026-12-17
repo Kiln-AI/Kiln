@@ -7,7 +7,7 @@ description: |
 
 A decision model answers typed questions about an input and returns a probability for every possible answer. It never generates text, calls tools, or reasons out loud. Several labs ship them; TypeSafe AI's Jev started the category, and most providers accept the same request shape, TypeSafe's "System One". Kiln runs every decision model through one adapter, on the `typesafe` provider (Jev) and on the `openrouter` provider (decision models from several labs, Jev among them). A decision model can serve an LLM judge and any structured task whose output is a closed set. This file covers picking one, connecting it, designing for it, reading what it returns, and the documented limits.
 
-Most of the design guidance below comes from TypeSafe's documentation and from Kiln's measurements on Jev. It describes how this class of model behaves, but each model differs in accuracy, calibration and limits: validate the model in use on the user's own golden set before trusting a rule here for it.
+Most of the design guidance below comes from TypeSafe's documentation and from Kiln's measurements on Jev. It describes how this class of model behaves, but each model differs in accuracy, calibration and limits: validate the model in use on the user's own task before trusting a rule here.
 
 ## Knowledge Required
 
