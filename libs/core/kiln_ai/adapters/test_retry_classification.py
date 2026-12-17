@@ -7,6 +7,7 @@ import pytest
 from kiln_ai.adapters.errors import (
     EMPTY_RESPONSE_ERROR_MESSAGE,
     KilnRunError,
+    MaxOutputTokensReachedError,
     StructuredOutputParseError,
 )
 from kiln_ai.adapters.model_adapters.adapter_stream import (
@@ -251,6 +252,28 @@ class TestEmptyModelResponseClassification:
             )
         assert not str(exc_info.value).startswith(EMPTY_RESPONSE_ERROR_MESSAGE)
         assert is_retryable_error(exc_info.value) is False
+
+
+class TestMaxOutputTokensClassification:
+    """A reply cut off at the run config's max_output_tokens: the same config
+    hits the same limit on every attempt, so it is never retried."""
+
+    def test_real_empty_reply_at_the_limit_is_not_retryable(self):
+        with pytest.raises(MaxOutputTokensReachedError) as exc_info:
+            raise_for_empty_model_response(
+                {"finish_reason": "length", "message": {"content": None}},
+                max_output_tokens=50,
+            )
+        assert is_retryable_error(exc_info.value) is False
+        assert is_retryable_error(_wrapped(exc_info.value)) is False
+
+    def test_error_is_a_value_error_that_names_the_limit(self):
+        # A ValueError, so format_error_message shows the user this text.
+        error = MaxOutputTokensReachedError(50)
+        assert isinstance(error, ValueError)
+        assert "max_output_tokens" in str(error)
+        assert "(50 tokens)" in str(error)
+        assert error.max_output_tokens == 50
 
 
 class TestToolErrorClassification:

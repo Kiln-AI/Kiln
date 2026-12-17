@@ -44,6 +44,7 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
+    max_output_tokens_reached,
     raise_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.base_adapter import (
@@ -394,7 +395,9 @@ class LiteLlmAdapter(BaseAdapter):
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                raise_for_empty_model_response(response_choice)
+                raise_for_empty_model_response(
+                    response_choice, self.max_output_tokens()
+                )
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
@@ -614,6 +617,9 @@ class LiteLlmAdapter(BaseAdapter):
             intermediate_outputs=intermediate_outputs,
             output_logprobs=logprobs,
             trace=trace,
+            max_output_tokens_reached=max_output_tokens_reached(
+                final_choice, self.max_output_tokens()
+            ),
         )
 
         return output, usage
@@ -982,6 +988,9 @@ class LiteLlmAdapter(BaseAdapter):
             automatic_allowed_params.append("tool_choice")
 
         return list(set(explicit_allowed_params_validated + automatic_allowed_params))
+
+    def max_output_tokens(self) -> int | None:
+        return as_kiln_agent_run_config(self.run_config).max_output_tokens
 
     async def build_completion_kwargs(
         self,

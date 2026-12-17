@@ -15,8 +15,13 @@ from litellm.types.utils import (
 from litellm.types.utils import Message as LiteLLMMessage
 
 from kiln_ai.adapters.chat import ChatFormatter
+from kiln_ai.adapters.errors import (
+    EMPTY_RESPONSE_ERROR_MESSAGE,
+    MaxOutputTokensReachedError,
+)
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
+    max_output_tokens_reached,
     raise_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.stream_events import (
@@ -127,6 +132,7 @@ class FakeStreamingCompletion:
 def mock_adapter():
     adapter = MagicMock()
     adapter.build_completion_kwargs = AsyncMock(return_value={"model": "test"})
+    adapter.max_output_tokens = MagicMock(return_value=None)
     adapter.usage_from_response = MagicMock(return_value=MessageUsage())
     adapter.process_tool_calls = AsyncMock(return_value=(None, []))
     adapter._extract_and_validate_logprobs = MagicMock(return_value=None)
@@ -742,6 +748,45 @@ class TestRaiseForEmptyModelResponse:
         with pytest.raises(ValueError, match="no content or tool calls") as exc_info:
             raise_for_empty_model_response(choice)
         assert "content-filter/refusal" not in str(exc_info.value)
+
+
+class TestMaxOutputTokensReached:
+    @pytest.mark.parametrize(
+        "choice",
+        [
+            {"finish_reason": "length", "message": {"content": None}},
+            Choices(
+                index=0,
+                message=LiteLLMMessage(content=None, role="assistant"),
+                finish_reason="length",
+            ),
+        ],
+        ids=["dict", "object"],
+    )
+    def test_empty_reply_at_the_limit_names_the_limit(self, choice):
+        assert max_output_tokens_reached(choice, 50) == 50
+        with pytest.raises(MaxOutputTokensReachedError, match=r"\(50 tokens\)"):
+            raise_for_empty_model_response(choice, max_output_tokens=50)
+
+    @pytest.mark.parametrize(
+        "finish_reason,max_output_tokens",
+        [("length", None), ("stop", 50), (None, 50)],
+        ids=["provider_default_limit", "finished_normally", "no_finish_reason"],
+    )
+    def test_other_empty_replies_raise_generic(self, finish_reason, max_output_tokens):
+        choice = {"finish_reason": finish_reason, "message": {"content": None}}
+        assert max_output_tokens_reached(choice, max_output_tokens) is None
+        with pytest.raises(ValueError) as exc_info:
+            raise_for_empty_model_response(choice, max_output_tokens=max_output_tokens)
+        assert str(exc_info.value) == EMPTY_RESPONSE_ERROR_MESSAGE
+
+    def test_refusal_wins_over_the_limit(self):
+        choice = {
+            "finish_reason": "length",
+            "message": {"content": None, "refusal": "I cannot help with that."},
+        }
+        with pytest.raises(ValueError, match="content-filter/refusal"):
+            raise_for_empty_model_response(choice, max_output_tokens=50)
 
 
 class TestAdapterStreamPerMessageUsage:

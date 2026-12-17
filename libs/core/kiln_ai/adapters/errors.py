@@ -7,6 +7,8 @@ Provides:
   it to the client.
 - `StructuredOutputParseError`: on a structured-output task, the model's
   response wasn't parseable JSON, or parsed to something other than an object.
+- `MaxOutputTokensReachedError`: the reply stopped at the run config's
+  `max_output_tokens` and could not be used.
 - `format_error_message`: maps known exceptions to user-friendly text.
 - `EMPTY_RESPONSE_ERROR_MESSAGE`: the error raised when a model returns an
   assistant message with no content and no tool calls.
@@ -136,6 +138,25 @@ class StructuredOutputParseError(ValueError):
     classification can treat wrong-shape output like a schema mismatch: both
     mean the model flubbed its output shape once, and a retry may fix it.
     """
+
+
+class MaxOutputTokensReachedError(ValueError):
+    """Raised when a reply stopped at the run config's `max_output_tokens`
+    (finish_reason "length") and could not be used: it was empty, or its
+    structured output did not parse.
+
+    Deterministic: the same run config hits the same limit on every attempt,
+    so retry classification never retries it. Subclasses ValueError so the
+    message reaches the user unchanged.
+    """
+
+    def __init__(self, max_output_tokens: int) -> None:
+        super().__init__(
+            f"The model's reply stopped at the run config's max_output_tokens "
+            f"limit ({max_output_tokens} tokens) before it finished, so it could "
+            "not be used. Raise max_output_tokens or unset it."
+        )
+        self.max_output_tokens = max_output_tokens
 
 
 def _safe_str(exc: Exception) -> str:

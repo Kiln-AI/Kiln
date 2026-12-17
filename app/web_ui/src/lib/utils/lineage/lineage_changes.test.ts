@@ -47,6 +47,10 @@ describe("detect_changes", () => {
       ["settings", { temperature: 0.2 }],
       ["settings", { top_p: 0.9 }],
       ["settings", { thinking_level: "high" }],
+      ["settings", { max_output_tokens: 1024 }],
+      ["settings", { seed: 7 }],
+      ["settings", { frequency_penalty: 0.5 }],
+      ["settings", { presence_penalty: -0.5 }],
       ["settings", { structured_output_mode: "json_mode" }],
       [
         "settings",
@@ -116,6 +120,27 @@ describe("changed_setting_fields", () => {
     ).toEqual([])
   })
 
+  it("treats null and missing optional model settings as equal", () => {
+    const unset = {
+      max_output_tokens: null,
+      seed: null,
+      frequency_penalty: null,
+      presence_penalty: null,
+    }
+    expect(
+      changed_setting_fields(agent_properties(unset), agent_properties()),
+    ).toEqual([])
+  })
+
+  it("detects a zero seed or penalty set from null", () => {
+    expect(
+      changed_setting_fields(
+        agent_properties({ seed: null, frequency_penalty: null }),
+        agent_properties({ seed: 0, frequency_penalty: 0 }),
+      ),
+    ).toEqual(["seed", "frequency_penalty"])
+  })
+
   it("detects a thinking level set from null", () => {
     expect(
       changed_setting_fields(
@@ -148,6 +173,10 @@ describe("changed_setting_fields", () => {
         agent_properties({
           input_transform: { type: "jinja", template: "{{ input }}" },
           structured_output_mode: "json_mode",
+          presence_penalty: 1,
+          frequency_penalty: 1,
+          seed: 3,
+          max_output_tokens: 256,
           thinking_level: "low",
           top_p: 0.5,
           temperature: 0,
@@ -157,6 +186,10 @@ describe("changed_setting_fields", () => {
       "temperature",
       "top_p",
       "thinking_level",
+      "max_output_tokens",
+      "seed",
+      "frequency_penalty",
+      "presence_penalty",
       "structured_output_mode",
       "input_transform",
     ])
