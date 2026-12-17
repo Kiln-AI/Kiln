@@ -1136,6 +1136,7 @@ async def test_build_completion_kwargs_strips_kiln_only_fields(config, mock_task
         (None, None, None),
         # Only cost
         (None, 0.5, Usage(cost=0.5)),
+        (None, 0, Usage(cost=0.0)),
         # Only token counts
         (
             litellm.types.utils.Usage(
@@ -1219,6 +1220,9 @@ def test_usage_from_response(config, mock_task, litellm_usage, cost, expected_us
     result = adapter.usage_from_response(response)
 
     # Verify the result
+    assert result.cost_complete is (
+        expected_usage is not None and expected_usage.cost is not None
+    )
     if expected_usage is None:
         if result is not None:
             assert result.input_tokens is None
@@ -3087,6 +3091,43 @@ async def test_build_completion_kwargs_with_automatic_prompt_caching(config, moc
     assert kwargs["cache_control_injection_points"] == [
         {"location": "message", "index": -1}
     ]
+
+
+@pytest.mark.parametrize(
+    ("provider_name", "litellm_model_id", "marked"),
+    [
+        (ModelProviderName.openai, "openai/gpt-6.1-sol", False),
+        (ModelProviderName.anthropic, "anthropic/claude-sonnet-4-6", True),
+        (ModelProviderName.openrouter, "openrouter/openai/gpt-6.1-sol", True),
+    ],
+)
+async def test_build_completion_kwargs_prompt_caching_skips_openai(
+    config, mock_task, provider_name, litellm_model_id, marked
+):
+    """OpenAI caches a shared prefix on its own; a marker would make LiteLLM send
+    explicit cache mode, which the /v1/responses bridge leaves with no breakpoint."""
+    adapter = LiteLlmAdapter(
+        config=config,
+        kiln_task=mock_task,
+        base_adapter_config=AdapterConfig(automatic_prompt_caching=True),
+    )
+    mock_provider = Mock()
+    mock_provider.name = provider_name
+    mock_provider.temp_top_p_exclusive = False
+    mock_provider.litellm_allowed_openai_params = None
+    messages = [{"role": "user", "content": "Hello"}]
+
+    with (
+        patch.object(adapter, "model_provider", return_value=mock_provider),
+        patch.object(adapter, "litellm_model_id", return_value=litellm_model_id),
+        patch.object(adapter, "build_extra_body", return_value={}),
+        patch.object(adapter, "response_format_options", return_value={}),
+    ):
+        kwargs = await adapter.build_completion_kwargs(
+            mock_provider, messages, top_logprobs=None
+        )
+
+    assert ("cache_control_injection_points" in kwargs) is marked
 
 
 @pytest.mark.asyncio

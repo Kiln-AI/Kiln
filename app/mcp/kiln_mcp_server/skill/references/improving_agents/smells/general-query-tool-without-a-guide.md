@@ -4,6 +4,8 @@ description: The agent has a SQL, GraphQL or general API tool, with no examples 
 reviewed: 2026-11-13
 applies_to:
   - tools
+detected_by:
+  - agent
 ---
 
 # General query tool without a guide

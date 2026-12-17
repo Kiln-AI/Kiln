@@ -7,7 +7,7 @@ from kiln_ai.datamodel.project import Project
 from kiln_ai.datamodel.task import Task
 from kiln_ai.datamodel.tool_id import build_openenv_tool_id
 from kiln_ai.openenv.session_manager import OpenEnvError, OpenEnvSessionManager
-from kiln_ai.openenv.testing import free_port, serve_in_thread
+from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.tools.run_config_tools import (
     served_openenv_tools,
     tool_definitions_without_episode,
@@ -112,8 +112,10 @@ class TestServedOpenenvTools:
                 task, [build_openenv_tool_id("999", "append_note")], manager
             )
 
-    async def test_an_unreachable_server_raises_with_its_url(self, task, manager):
-        url = f"http://127.0.0.1:{free_port()}"
+    async def test_an_unreachable_server_raises_with_its_url(
+        self, task, manager, unreachable_url
+    ):
+        url = unreachable_url
         server = _server(task, url)
         with pytest.raises(OpenEnvError, match=url):
             await served_openenv_tools(

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 from kiln_ai.adapters.errors import KilnRunError
-from kiln_ai.adapters.eval.base_eval import BaseV2EvalBridge
+from kiln_ai.adapters.eval.base_eval import BaseV2EvalBridge, TaskRunGenerator
 from kiln_ai.adapters.ml_model_list import ModelProviderName
 from kiln_ai.datamodel import (
     DataSource,
@@ -272,6 +272,7 @@ class _RecordingCtx:
     """A JobContext stand-in that records the progress and errors a run reports."""
 
     job_id = "j_test"
+    probe_session = None
     run_id = "run_test"
 
     def __init__(self) -> None:
@@ -993,11 +994,11 @@ async def test_run_builds_the_runner_again_after_a_torn_read(
     original = eval_runner.TraceIndex
     builds: list[int] = []
 
-    def trace_index(task, registry=None):
+    def trace_index(task, registry=None, *, load_existing=True):
         builds.append(1)
         if len(builds) == 1:
             raise json.JSONDecodeError("Expecting value", "", 0)
-        return original(task, registry)
+        return original(task, registry, load_existing=load_existing)
 
     monkeypatch.setattr(eval_runner, "TraceIndex", trace_index)
 
@@ -1756,6 +1757,7 @@ def _eval_traces(task) -> list[TaskRun]:
     ]
 
 
+@pytest.mark.parametrize("legacy", [True, False])
 async def test_drive_only_job_drives_in_the_openenv_and_names_its_task_runs(
     resolve_project,
     task,
@@ -1763,6 +1765,8 @@ async def test_drive_only_job_drives_in_the_openenv_and_names_its_task_runs(
     openenv_run_config,
     openenv_eval_config,
     shared_openenv_sessions,
+    input_backed_eval,
+    legacy,
 ):
     # End to end on the job path: each item runs in a fresh episode, its trace is
     # saved with the episode, no judge runs and no score is stored, and the result
@@ -1783,13 +1787,19 @@ async def test_drive_only_job_drives_in_the_openenv_and_names_its_task_runs(
     )
     ctx = _RecordingCtx()
 
-    with patch.object(BaseV2EvalBridge, "run_task", new=generator):
+    config = (
+        EvalConfig.from_id_and_parent_path("eval_config_v2", input_backed_eval.path)
+        if legacy
+        else openenv_eval_config
+    )
+    assert config is not None
+    with patch.object(TaskRunGenerator, "run_task", new=generator):
         result = await EvalJobWorker().run(
-            _openenv_params(openenv_eval_config, openenv_run_config, judge=False),
+            _openenv_params(config, openenv_run_config, judge=False),
             ctx,
         )
 
-    assert openenv_eval_config.runs(readonly=True) == []
+    assert config.runs(readonly=True) == []
     traces = {str(run.id): run for run in _eval_traces(task)}
     assert len(traces) == 2
     assert result.total == 2 and result.success == 2 and result.error == 0
@@ -1829,7 +1839,7 @@ async def test_drive_only_job_drives_scored_items_again(
     )
     worker = EvalJobWorker()
 
-    with patch.object(BaseV2EvalBridge, "run_task", new=generator):
+    with patch.object(TaskRunGenerator, "run_task", new=generator):
         judged = await worker.run(
             _openenv_params(openenv_eval_config, openenv_run_config),
             _RecordingCtx(),

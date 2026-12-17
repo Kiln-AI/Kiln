@@ -9,7 +9,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from kiln_ai.adapters.errors import ErrorWithTrace, KilnRunError
 from kiln_ai.adapters.provider_tools import ProviderNotConnectedError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
+
+from kiln_server.access.eval_access import eval_access
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +23,22 @@ PROVIDER_NOT_CONNECTED_NEXT_STEP = (
 # Pydantic puts these in front of the text of a ValueError or an assert raised
 # by a validator. They say nothing to the reader of the error.
 _PYDANTIC_MESSAGE_PREFIXES = ("Value error, ", "Assertion failed, ")
+
+
+class ValidationIssue(BaseModel):
+    type: str
+    loc: list[str]
+    msg: str
+    input: str
+    ctx: dict[str, str]
+
+
+class ValidationErrorResponse(BaseModel):
+    """A repair message and, for invalid request fields, their locations and errors."""
+
+    message: str
+    error_messages: list[str] | None = None
+    source_errors: list[ValidationIssue] | None = None
 
 
 def not_found_error(kind: str, item_id: str | None, plural: str) -> HTTPException:
@@ -97,12 +115,41 @@ def validation_error_message(error: Mapping[str, Any]) -> str:
     return f"{location}: {message}"
 
 
+def _internal_data_error(status_code: int) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        headers={"Access-Control-Allow-Origin": "*"},
+        content={
+            "message": "Kiln could not process the data for this request. Check the project in the Kiln app."
+        },
+    )
+
+
+def _wraps_validation_error(exc: Exception) -> bool:
+    cause = exc.__cause__ or exc.__context__
+    seen = set()
+    while cause is not None and id(cause) not in seen:
+        if isinstance(cause, ValidationError):
+            return True
+        seen.add(id(cause))
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
 def connect_custom_errors(app: FastAPI):
     @app.exception_handler(ValidationError)
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError | ValidationError
     ):
+        # A stored record can fail validation before its split can be checked.
+        # Pydantic includes input values in fields, messages and validator context.
+        if (
+            isinstance(exc, ValidationError)
+            and (await eval_access(request)).withholds_item_data
+        ):
+            return _internal_data_error(status.HTTP_422_UNPROCESSABLE_ENTITY)
+
         # Warn level because user data being incorrect isn't a server problem
         # Format errors as JSON string so they're fully captured in dev logs
         if logger.isEnabledFor(logging.WARNING):
@@ -139,6 +186,10 @@ def connect_custom_errors(app: FastAPI):
     # Wrap in a format that the client can understand (message, and error_messages)
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException):
+        if (exc.status_code >= 500 or _wraps_validation_error(exc)) and (
+            await eval_access(request)
+        ).withholds_item_data:
+            return _internal_data_error(exc.status_code)
         return JSONResponse(
             status_code=exc.status_code,
             headers={"Access-Control-Allow-Origin": "*"},
@@ -190,6 +241,8 @@ def connect_custom_errors(app: FastAPI):
     # Fallback error handler for any other exception
     @app.exception_handler(Exception)
     async def fallback_error_handler(request: Request, exc: Exception):
+        if (await eval_access(request)).withholds_item_data:
+            return _internal_data_error(status.HTTP_500_INTERNAL_SERVER_ERROR)
         # Prefer the message/detail from the exception if available, fallback to the exception string
         message = str(exc)
         message = getattr(exc, "detail", message)

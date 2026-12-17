@@ -172,4 +172,4 @@ Kiln shows no cost estimate for this provider; the run's cost field stays empty.
 
 ## See also
 
-When and why, in the knowledge: `references/improving_agents/techniques/decision-model-for-a-classifier.md`.
+When and why, in the knowledge: `references/improving_agents/techniques/decision-model-for-a-classifier.md`, `references/improving_agents/playbooks/classifier-collapses-to-one-class.md`.

@@ -3,8 +3,8 @@ from kiln_mcp_server.skill_checks.__main__ import main
 from kiln_mcp_server.skill_checks.docs_index import DOCS_INDEX_PATH
 from kiln_mcp_server.skill_checks.knowledge_schema import default_root
 from kiln_mcp_server.skill_checks.test_knowledge_check import (
-    IMPROVING_INDEX,
     TECHNIQUE,
+    TECHNIQUE_INDEX,
     TECHNIQUES,
     build_tree,
 )
@@ -59,7 +59,7 @@ def test_build_rewrites_the_indexes_then_checks(tmp_path, capsys):
     assert main(["build", "--root", str(tree.root)]) == 1
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == [
-        f"rewrote {tree.root / IMPROVING_INDEX}",
+        f"rewrote {tree.root / TECHNIQUE_INDEX}",
         f"rewrote {tree.root / DOCS_INDEX_PATH}",
     ]
     # The help article is not reachable from SKILL.md, and its online_url is
@@ -68,7 +68,7 @@ def test_build_rewrites_the_indexes_then_checks(tmp_path, capsys):
         "tree-front-matter",
         "tree-unreachable",
     }
-    assert "t-two" in tree.read(IMPROVING_INDEX)
+    assert "t-two" in tree.read(TECHNIQUE_INDEX)
 
 
 def test_build_on_a_current_tree_rewrites_nothing(tmp_path, capsys):
@@ -81,7 +81,7 @@ def test_check_reports_a_stale_knowledge_index(tmp_path, capsys):
     tree = build_tree(tmp_path)
     tree.edit(f"{TECHNIQUES}/t-one.md", "which edits the prompt", "which changes it")
     assert main(["check", "--root", str(tree.root)]) == 1
-    assert f"index  {IMPROVING_INDEX}  the block 'techniques' is stale" in (
+    assert f"index  {TECHNIQUE_INDEX}  the block 'techniques' is stale" in (
         capsys.readouterr().out
     )
 

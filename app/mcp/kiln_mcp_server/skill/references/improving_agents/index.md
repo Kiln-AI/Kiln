@@ -36,6 +36,18 @@ noise does not refute a technique: see [dealing with a noisy
 eval](references/improving_agents/playbooks/dealing-with-a-noisy-eval.md).
 When two options tie, the knowledge can settle the choice.
 
+### Promotion on a tie
+
+Kiln Harness Tuner can use a technique's **If it does not move the evals**
+section once per run under the quality objective. When validation finds
+no winner, a candidate naming an active technique for its lever can win
+on `Keep it.` only if its measured quality on every eval, cost and latency
+pass the baseline comparisons. A missing measurement for a new tool can
+rule out the tie. `It must move an eval.`, `It depends.`, an unmatched or
+missing technique, and a merge all require a gain. A candidate that
+improves is judged under the ordinary gain rule. See
+`references/knowledge/train_val_test.md`.
+
 **How to work through a playbook:**
 
 1. **Read the smells of the present baseline.** The detections in your
@@ -92,18 +104,25 @@ does not matter.
 <!-- BEGIN GENERATED: smells -->
 | Smell | Applies to | Description |
 |---|---|---|
+| `references/improving_agents/smells/conflicting-requirements.md` | all | Two texts that the agent reads - the prompt, a skill, a tool description, a tool's response - ask for things that cannot both hold, and no text says which one wins. |
 | `references/improving_agents/smells/document-behind-a-lookup-tool.md` | tools | A long reference document that the agent can reach only by page, by search or by section, through a lookup tool, with no contents to choose from. |
 | `references/improving_agents/smells/faulty-inherited-skill.md` | all | A skill that the baseline attaches is wrong or stale, contradicts the task, or holds an example whose answer contradicts a rule. It can be changed as a new version. |
 | `references/improving_agents/smells/fixed-call-chain.md` | tools | The agent calls the same tools in the same order on each run, and passes an id from one result to the next call. The model decides nothing new between the calls. |
 | `references/improving_agents/smells/general-query-tool-without-a-guide.md` | tools | The agent has a SQL, GraphQL or general API tool, with no examples and no guide to the schema, so it must learn the data model on each run. |
+| `references/improving_agents/smells/input-with-fields-the-task-does-not-need.md` | single_turn | The task input is a record made for another reader - ids, audit fields, metadata, one fact in several fields, a field with a wrong name - and the model reads all of it on every item. |
 | `references/improving_agents/smells/old-model.md` | all | The baseline's model was released more than the reference time (8 months) before the run. A code detector reads the release date, and the detection gives the age, the reference and its source. |
 | `references/improving_agents/smells/one-file-skill-with-many-topics.md` | all | An attached skill is one long file that holds many topics, with no reference files. The agent reads all of it to use one part of it. |
-| `references/improving_agents/smells/skill-too-small-to-earn-its-place.md` | all | An attached skill holds a few words and no other file. Its description is in every run and opening it costs a call, so it can cost more than it saves. |
+| `references/improving_agents/smells/repeated-identical-calls.md` | tools | The agent makes the same tool call, with the same arguments, many times in one run. When the data does not change, a repeat returns nothing new and costs a model call. |
+| `references/improving_agents/smells/runs-close-to-a-limit.md` | all | Some runs use most of a hard limit - Kiln's limit on the tool steps of one turn, or the model's context window. A run that reaches the limit fails and stores no result. |
+| `references/improving_agents/smells/skill-never-opened.md` | all | An attached skill that no run opens. Its description is in the context of every run, and its content never reaches the model. |
+| `references/improving_agents/smells/skill-too-small-to-earn-its-place.md` | all | An attached skill holds a few words and no other file. Its description is in every run and opening it costs a call. Code measures the body of each skill. |
+| `references/improving_agents/smells/too-many-skills.md` | all | The run config attaches more than 20 skills, and the name and description of each skill are in the context of every call. A code detector counts them. |
 | `references/improving_agents/smells/too-many-tools.md` | tools | The run config attaches more than 40 tools, and every tool definition is in the context of every call. A code detector counts them. |
-| `references/improving_agents/smells/tool-results-flood-the-context.md` | tools | A tool returns a very large result - a list with every field, a full schema, many pages - or the agent makes one call for each item of a list. |
+| `references/improving_agents/smells/tool-results-flood-the-context.md` | tools | A tool returns a very large result - a list with every field, a full schema, many pages - or the agent makes one call for each item of a list. Code measures the largest results. |
 | `references/improving_agents/smells/tool-search.md` | tools | The tools are listed nowhere the model can read, so the agent must guess that a tool exists and guess the raw search terms that find it. |
 | `references/improving_agents/smells/tools-on-a-live-server.md` | tools | The agent's tools write to a real system, or read data that changes, so the right answer to an eval item moves and a measurement cannot be repeated. A read of fixed data (RAG) is fine. |
-| `references/improving_agents/smells/unnecessary-tools.md` | tools | Tools that overlap - two tools used for the same kind of request - or tools never called in the traces. One tool for each job, and each tool needed. |
+| `references/improving_agents/smells/unnecessary-tools.md` | tools | Tools that overlap - two tools used for the same kind of request - or tools never called in the traces. Code lists the tools that no stored train run calls. |
+| `references/improving_agents/smells/very-long-input-field.md` | single_turn | One text field of the task input is very long on some items - a description, a thread, a log - so a few items take most of the input tokens and the decisive part is a small share. |
 | `references/improving_agents/smells/very-long-prompt.md` | all | The system prompt is longer than the reference length (200,000 characters), or it holds many unrelated topics and each request needs a few. Code measures the length. |
 | `references/improving_agents/smells/very-long-skill-description.md` | all | A skill description is longer than the reference length (1,024 characters), or it holds rules that the agent needs only after it opens the skill. Code measures the length. |
 | `references/improving_agents/smells/very-long-tool-description.md` | tools | The description of an attached tool is longer than the reference length, 4,096 characters. A code detector measures each tool, and each detection names the tool. |
@@ -138,15 +157,19 @@ A class of failure seen in the traces of eval items.
 <!-- BEGIN GENERATED: playbooks-failure -->
 | Playbook | Applies to | Description |
 |---|---|---|
+| `references/improving_agents/playbooks/a-defect-outside-the-harness.md` | tools | A tool is broken, its data is stale, or a quota stops it. No harness change fixes that. Tell it from a harness problem, do what the harness still can, then record it for the user. |
 | `references/improving_agents/playbooks/answers-not-grounded.md` | all | The answers need knowledge that is not in the agent's context - attach the source, then add scope discipline. A source behind a lookup tool can move into a skill. |
 | `references/improving_agents/playbooks/change-the-surface-not-the-words.md` | all | Two text changes failed on one issue, or the failure is mechanical. Change what the model touches before the words it reads. A policy failure comes here only after two text candidates failed. |
+| `references/improving_agents/playbooks/classifier-collapses-to-one-class.md` | classifier | A classifier gives one class to most inputs, also to inputs that expect another class. Find why the other classes lose their items before you change the model or its settings. |
 | `references/improving_agents/playbooks/failure-at-a-tool-call.md` | tools | The failing message comes before or with a tool call - a preamble, or a narration that rides the call. A new tool description, then a directive in the tool's response. |
+| `references/improving_agents/playbooks/fix-breaks-passing-items.md` | all | The change fixes the items it was built for, and items that passed now fail. Read what the broken items share, give the rule its condition, then move it to the narrowest place that holds it. |
 | `references/improving_agents/playbooks/lost-in-long-instructions.md` | all | The agent misses a part of a long prompt or of a one-file skill. Progressive disclosure when the model reads skills, a prompt structure when it does not. A quick check first. |
 | `references/improving_agents/playbooks/malformed-tool-calls.md` | tools | The agent calls a tool with the wrong case, the wrong form of an id, a body on a GET, or a misspelled tool name. A wrapper that normalises, errors the agent can act on, a guard at the tool. |
 | `references/improving_agents/playbooks/missing-context-the-agent-could-be-given.md` | tools | The agent fails because it did not know a fact that a tool could give it - if it had known that, it would have done the right thing. A prompt line to always call that tool, or a new tool. |
 | `references/improving_agents/playbooks/output-contract-not-met.md` | all | The output breaks its format - broken JSON or JSON that misses the task's schema, a closing block, a layout of free text, an escaping rule, or the form of a field. |
 | `references/improving_agents/playbooks/requirement-missing-from-the-prompt.md` | all | The eval checks for something that neither the prompt nor the task instruction asks for. State the requirement in new words - do not copy the eval. |
 | `references/improving_agents/playbooks/skill-is-not-read.md` | all | The agent never loads a skill file, guesses a path, or loads the skill and does not follow it. A rewrite of the skill, then a prompt rule. |
+| `references/improving_agents/playbooks/the-task-input-misleads-the-model.md` | single_turn | The wrong answers come from how the task input reaches the model - a field it should not follow, a fact it must derive, a long text. Change the input with an input transform, the narrow change first. |
 | `references/improving_agents/playbooks/wrong-scope-or-refusal.md` | all | The agent answers requests outside its scope, or refuses valid ones. A paragraph of decline rules, then a rebalance for the refusals that remain. |
 | `references/improving_agents/playbooks/wrong-tool-chosen.md` | tools | The agent picks the wrong tool, or breaks a rule that the product enforces. Fit the tool layer first when the agent as a whole needs it, then remove and scope tools, descriptions, guards. |
 <!-- END GENERATED: playbooks-failure -->
@@ -158,11 +181,13 @@ The measurement is the problem.
 <!-- BEGIN GENERATED: playbooks-eval -->
 | Playbook | Applies to | Description |
 |---|---|---|
-| `references/improving_agents/playbooks/dealing-with-a-noisy-eval.md` | all | A score moves between repeats with no change to the agent. Read the noise, predict effects larger than it, confirm on val, and do not let a decision turn on one or two items. |
+| `references/improving_agents/playbooks/a-few-items-carry-the-signal.md` | all | Every difference between candidates comes from the same few items. Find out why those items move - noise, a wrong expected output, or the only real failures - before you plan against them. |
+| `references/improving_agents/playbooks/an-eval-too-small-for-the-effect.md` | all | The eval has too few items, or too few that fail, to show a change of the size you predict. Check the size before the candidate, then aim at more items, a larger effect, or a merge. |
+| `references/improving_agents/playbooks/dealing-with-a-noisy-eval.md` | all | A score moves between repeats with no change to the agent. Read the noise, repeat a measurement that a decision rests on, confirm on val, and do not decide on one or two items. |
 | `references/improving_agents/playbooks/dealing-with-a-saturated-eval.md` | all | The baseline passes almost every item of an eval, so a candidate has no room to show a gain on it. Keep the eval as a guard, put the effort elsewhere, and ask the user for harder items. |
 | `references/improving_agents/playbooks/dealing-with-a-wrong-eval.md` | all | The judge fails right answers or passes wrong ones, or the eval does not measure the issue. Classify each fire, try changes only on the config failures, report the rest. Do not tune toward the judge. |
 | `references/improving_agents/playbooks/dealing-with-an-eval-near-zero.md` | all | The baseline passes almost no item of an eval. Read the raw outputs first - text fixes a missing requirement or a wrong format. Try a smarter model only on evidence that the model cannot do the task. |
-| `references/improving_agents/playbooks/dealing-with-train-wins-rejected-at-val.md` | all | A train win ends REJECTED AT VAL. Read the reason first - passed over, copied eval text, an eval dropped, no gain, or a gain not clear. Only "no gain" shows that the win did not carry. |
+| `references/improving_agents/playbooks/dealing-with-train-wins-rejected-at-val.md` | all | A train win ends REJECTED AT VAL. Read the reason first - passed over, copied eval text, an eval dropped, no gain, not clear, unverified, val incomplete. Only "no gain" shows a win did not carry. |
 <!-- END GENERATED: playbooks-eval -->
 
 ## Design
@@ -177,43 +202,9 @@ The response to a smell that needs more than one technique.
 
 ## Techniques
 
-<!-- BEGIN GENERATED: techniques -->
-| Technique | Levers | Applies to | Cost | Description |
-|---|---|---|---|---|
-| `references/improving_agents/techniques/add-the-missing-requirement.md` | prompt | all | low | One prompt rule, in new words, for a requirement that the eval checks and that neither the prompt nor the task instruction asks for. |
-| `references/improving_agents/techniques/answer-only-from-the-source.md` | prompt | all | low | A short prompt rule of scope discipline - answer from the attached source, and say so when the source does not cover the question. |
-| `references/improving_agents/techniques/attach-the-knowledge-source.md` | tool_config, skill | all | medium | Give the agent the knowledge its answers need - attach an existing search or RAG tool, or write the knowledge into a skill - when the answers are not grounded. |
-| `references/improving_agents/techniques/cap-and-preview-wrapper.md` | new_tool | tools | medium | A wrapper that returns only what this agent needs from a large tool result - a trim that says when it cut and how to get more, a capped preview with a follow-up, or an error when it is too large. |
-| `references/improving_agents/techniques/consolidate-tools.md` | new_tool, tool_config | tools | high | Replace many narrow or overlapping tools with a few general wrappers by job, each with the product's policy inside - its permission checks, guards and defaults. |
-| `references/improving_agents/techniques/decision-model-for-a-classifier.md` | model | single_turn, structured_output, classifier, no_tools | medium | Run a classifier-shaped task on a decision model - a fast, cheap model that returns a prediction from a fixed set, not text - when cost or latency matters. |
-| `references/improving_agents/techniques/decline-rules-paragraph.md` | prompt | all | low | One prompt paragraph that states the agent's scope as rules - what it does, what it declines, how it declines, and what is not a reason to decline. |
-| `references/improving_agents/techniques/directive-in-the-tool-response.md` | new_tool | tools | medium | A wrapper whose response states the tool's own status for the reply - derived facts, a fixable error, or how the tool works - as facts about the result, not as orders to the agent. |
-| `references/improving_agents/techniques/document-into-a-skill.md` | skill, tool_config | tools | medium | Move a long reference document that sits behind a lookup tool into a skill - a contents body with key terms, one reference file per section - and drop the tool. |
-| `references/improving_agents/techniques/errors-the-agent-can-act-on.md` | new_tool | tools | medium | A wrapper that turns a raw tool error into an error the agent can correct from - what was wrong, the valid values or nearest matches, and what to do next. |
-| `references/improving_agents/techniques/faster-provider-for-the-same-model.md` | model | all | low | Serve the same model from another provider - a faster one, or a cheaper one - with the harness unchanged, when the run allows that provider and the goal is latency or cost. |
-| `references/improving_agents/techniques/guard-tool-calls-at-the-boundary.md` | new_tool, prompt | tools | medium | A check in a wrapper that refuses a call which breaks a rule the product enforces, with an error that says why, and the rule moved from the prompt into the tool's description. |
-| `references/improving_agents/techniques/guide-skill-for-a-tool-set.md` | skill | tools | medium | A side skill that describes the agent's tools by progressive disclosure - which tool for which work, then one leaf file per tool or per query area. |
-| `references/improving_agents/techniques/long-prompt-into-a-skill.md` | skill, prompt | all | medium | Move the topics of a long prompt into a skill by progressive disclosure - a short prompt, a router body, one reference file per topic, a path index. |
-| `references/improving_agents/techniques/model-swap-inside-a-class.md` | model | all | high | Lock one model of the class the task needs, tune the harness on it, then scan the class again for a model that is better, cheaper or faster with that harness. |
-| `references/improving_agents/techniques/new-tool-description.md` | new_tool | tools | low | A new description for a tool - a code-tool clone, or a wrapper - for a failure at a call. A rule in the tool moves with the tool, so the prompt does not change with the tool set. |
-| `references/improving_agents/techniques/normalize-inputs-wrapper.md` | new_tool | tools | medium | A wrapper that accepts the input forms the agent sends - case, aliases, display numbers, types - maps each to what the tool needs, and names the valid values when it cannot. |
-| `references/improving_agents/techniques/one-general-rule-per-edit.md` | prompt, skill | all | low | A text edit states one general rule, with its reason and its source, and replaces text - not one rule for each failing case. |
-| `references/improving_agents/techniques/policy-as-step-by-step-procedures.md` | prompt, skill | all | low | Rewrite a policy that is written as prose into numbered procedures, one for each type of request, with yes-or-no conditions and a check after each fix. |
-| `references/improving_agents/techniques/prune-one-group-at-a-time.md` | prompt, skill, tool_config | all | low | Find what helps in a large harness - remove one group (a prompt section, a skill, a set of tools) on each candidate and measure it, or add groups one at a time to a bare base. |
-| `references/improving_agents/techniques/remove-or-scope-tools.md` | tool_config | tools | low | Drop the attached tools that this task does not need, or that overlap, so the agent chooses among fewer tools and reads fewer descriptions on every call. |
-| `references/improving_agents/techniques/rewrite-an-inherited-skill.md` | skill | all | medium | A new version of a skill that the baseline attaches - split, merged, restructured or scrubbed - attached in place of the old one on a new run config. |
-| `references/improving_agents/techniques/roll-up-tool.md` | new_tool, prompt | tools | medium | One code tool that does what the agent does in many calls - a fixed chain that passes an id along, a loop of one call per item, or the context the agent needs at the start. |
-| `references/improving_agents/techniques/skill-into-the-prompt.md` | prompt, skill | all | low | Move the content of a skill into the prompt and drop the skill - for a small skill, content that most runs need, or a skill the agent does not open. |
-| `references/improving_agents/techniques/state-the-output-contract.md` | prompt | all | low | One prompt line that states a format rule the model gets in no other way - a layout of free text, a closing block, an escaping rule, or a rule about a field. |
-| `references/improving_agents/techniques/structure-a-long-prompt.md` | prompt | all | low | Give a long prompt a structure - topics under headings, the must-include parts marked, and a last step that checks each required property before the answer. |
-| `references/improving_agents/techniques/thinking-level-ladder.md` | params | all | low | Change the thinking level one rung at a time from the baseline's level - up only for hard cases, down for cost or latency once quality is stable - and temperature at most once. |
-<!-- END GENERATED: techniques -->
+[Technique index](references/improving_agents/technique_index.md) lists the active
+techniques, their levers, task shapes and costs.
 
 ## Dormant techniques
 
-These are not suggested. They stay so that you can see what was tried and why
-it is not suggested.
-
-<!-- BEGIN GENERATED: techniques-dormant -->
-None yet.
-<!-- END GENERATED: techniques-dormant -->
+See the [dormant techniques](references/improving_agents/technique_index.md#dormant-techniques).

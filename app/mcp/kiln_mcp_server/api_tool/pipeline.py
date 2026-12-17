@@ -10,17 +10,21 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from kiln_ai.sandbox.jq_filter import run_job_jq
 from kiln_ai.tools.built_in_tools import (
     KilnApiCallTool,
     KilnApiResponse,
     KilnApiResponseError,
     prepare_api_request,
 )
+from kiln_server.access.drive_attribution import PROBE_SESSION_HEADER
+from kiln_server.access.guard import ROLE_HEADER
+from kiln_server.access.roles import NO_ROLE, ROLES
 from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
 
 from kiln_mcp_server.api_tool import messages
-from kiln_mcp_server.api_tool.policy import ApiCall
+from kiln_mcp_server.api_tool.policy import scope_for_request
 from kiln_mcp_server.api_tool.progress import ProgressSender, run_with_progress
 from kiln_mcp_server.api_tool.tmp_files import TmpFileError
 
@@ -109,25 +113,28 @@ async def run_api_call(
         logger.debug("call_kiln_api refused, unknown endpoint: %s %s", method, url_path)
         return _error(messages.unknown_endpoint(method, url_path))
 
+    scope = scope_for_request(request)
+    if jq_filter and method != "GET":
+        try:
+            await asyncio.to_thread(run_job_jq, jq_filter)
+        except ValueError as e:
+            return _error(str(e))
     params = coerce_query_params(query_params)
 
-    scope = deps.policy.scope_for_request(request)
-    decision = deps.policy.check(
-        ApiCall(
-            method=method,
-            url_path=url_path,
-            route=route,
-            path_params=match.path_params,
-            query_params=params,
-            body=prepared.body_str,
-        ),
-        scope,
-    )
-    if not decision.allowed:
-        logger.debug("call_kiln_api refused by policy: %s %s", method, url_path)
-        return _error(decision.message or messages.blocked_endpoint(method, route.path))
-
-    tool = KilnApiCallTool(deps.api_base_url, deps.transport)
+    headers = {ROLE_HEADER: scope.role}
+    if (
+        request is not None
+        and ROLES.get(scope.role, NO_ROLE).attribute_probe_jobs
+        and route.path
+        in {
+            "/api/jobs/evals/run",
+            "/api/projects/{project_id}/tasks/{task_id}/run_configs",
+        }
+        and method == "POST"
+    ):
+        if token := request.headers.get(PROBE_SESSION_HEADER):
+            headers[PROBE_SESSION_HEADER] = token
+    tool = KilnApiCallTool(deps.api_base_url, deps.transport, headers=headers)
     try:
         response = await run_with_progress(
             tool.call(
@@ -135,7 +142,6 @@ async def run_api_call(
                 url_path=url_path,
                 body=prepared.body_str,
                 query_params=params,
-                jq_filter=jq_filter,
             ),
             send_progress,
             label=f"{method} {url_path}",
@@ -158,9 +164,25 @@ async def run_api_call(
         logger.exception("call_kiln_api failed: %s %s", method, url_path)
         return _error(messages.unexpected_error(e))
 
-    return await asyncio.to_thread(
-        _shape_result, deps, response, method, body_limit, save_to_tmpfile
-    )
+    try:
+        return await asyncio.to_thread(
+            _shape_result,
+            deps,
+            response,
+            method,
+            body_limit,
+            save_to_tmpfile,
+            scope.role,
+            jq_filter,
+        )
+    except RecursionError:
+        return _error(
+            messages.response_unusable(
+                "The result is too deeply nested to return.",
+                method,
+                response.status_code,
+            )
+        )
 
 
 def _shape_result(
@@ -169,12 +191,31 @@ def _shape_result(
     method: str,
     body_limit: int,
     save_to_tmpfile: bool,
+    role: str,
+    jq_filter: str | None = None,
 ) -> CallToolResult:
     is_2xx = 200 <= response.status_code < 300
+    if is_2xx and jq_filter:
+        try:
+            text = run_job_jq(jq_filter, response.body_text)
+            response = KilnApiResponse.from_body_text(
+                response.status_code,
+                response.content_type,
+                response.is_sse,
+                text,
+                filtered=True,
+            )
+        except ValueError as exc:
+            detail = str(exc)
+            if method == "GET":
+                detail += " Request a smaller page or save the response without a filter and read the issued file."
+            return _error(
+                messages.response_unusable(detail, method, response.status_code)
+            )
     # The agent needs an API error in full, so a non-2xx is never saved or cut.
     if is_2xx and save_to_tmpfile:
         try:
-            saved = deps.tmp_files.save(response.body_text, response.body_is_json)
+            saved = deps.tmp_files.save(response.body_text, response.body_is_json, role)
         except (TmpFileError, OSError) as e:
             return _error(messages.save_failed(str(e), method, response.status_code))
         return _text_result(

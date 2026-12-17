@@ -58,7 +58,7 @@ def openenv_reach(project: Project, tool_ids: list[str]) -> list[OpenEnvReach]:
     """Every environment the tools reach, in the order first reached, once per
     distinct way it's reached. Code tools, tool servers, tasks and run configs that
     can't be found are skipped: other validation reports those."""
-    walk = _ReachWalk(project)
+    walk = ToolReachWalk(project)
     queue: deque[tuple[str, str | None]] = deque((tid, None) for tid in tool_ids)
     # Keyed with the outermost tool too, so a tool listed both directly and inside
     # another still reports both ways it's reached. Still finite: one pass per pair.
@@ -120,7 +120,7 @@ def _openenv_server_id_of(tool_id: str) -> str | None:
         return None
 
 
-class _ReachWalk:
+class ToolReachWalk:
     """Resolves one tool id to what it reaches. Each tool, and the project's tool
     servers, are read from disk at most once per walk."""
 

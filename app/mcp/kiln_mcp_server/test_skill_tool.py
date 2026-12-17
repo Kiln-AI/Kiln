@@ -1,3 +1,8 @@
+import csv
+import hashlib
+import re
+from pathlib import Path
+
 import pytest
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -192,3 +197,73 @@ def test_description_is_100_to_150_words_and_front_loaded():
     assert 100 <= len(SKILL_TOOL_DESCRIPTION.split()) <= 150
     trigger_rule = "that is a request to call this tool."
     assert SKILL_TOOL_DESCRIPTION.index(trigger_rule) + len(trigger_rule) <= 500
+
+
+async def test_shipped_tuner_procedures_and_their_references_are_readable():
+    from kiln_mcp_server.skill_files import get_index
+
+    server = make_mcp(get_index())
+    base = "references/client_guidance/harness_tuner/"
+    expected = {
+        "preflight": "/ping",
+        "describe_eval": "EvalDescription",
+        "baseline_review": "BaselineReviewResult",
+        "batch_plan": "BatchPlan",
+        "create_experiment_rc": "RcBuildResult",
+        "probe": "ProbeResult",
+        "analyze_experiment_results": "ExperimentResult",
+        "promote_best": "PromotionDecision",
+        "report_writer": "ReportMarkdown",
+        "generality_review": "GeneralityReviewResult",
+        "integrity_review": "IntegrityReviewResult",
+    }
+    async with create_connected_server_and_client_session(server._mcp_server) as client:
+
+        async def read(path):
+            response = await client.call_tool(SKILL_TOOL_NAME, {"path": path})
+            assert not response.isError, path
+            content = response.content[0]
+            assert isinstance(content, TextContent)
+            return content.text
+
+        assert base + "index.md" in await read("SKILL.md")
+        listing = await read(base + "index.md")
+        references = set()
+        for job, contract in expected.items():
+            path = f"{base}{job}.md"
+            assert path in listing
+            procedure = await read(path)
+            assert contract in procedure
+            references.update(re.findall(r"references/[\w./-]+\.md", procedure))
+        visited = set()
+        while references:
+            path = references.pop()
+            if path in visited:
+                continue
+            visited.add(path)
+            body = await read(path)
+            assert body.strip(), path
+            if path.startswith(base):
+                references.update(re.findall(r"references/[\w./-]+\.md", body))
+        recipes = {
+            key for key in get_index().files if key.startswith(base + "recipes/")
+        }
+        assert recipes and recipes <= visited
+
+        manifest = (
+            Path(__file__).resolve().parents[3]
+            / "specs/projects/harness_tuner_in_kiln/components/agent_content_manifest.tsv"
+        )
+        with manifest.open() as stream:
+            wrappers = [
+                r
+                for r in csv.DictReader(stream, delimiter="\t")
+                if r["kind"] == "executable Python template"
+            ]
+        assert len(wrappers) == 8
+        for wrapper in wrappers:
+            body = await read(wrapper["targets"])
+            (module,) = re.findall(r"^```python\n(.*?)^```$", body, re.S | re.M)
+            data = module.encode()
+            digest = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+            assert digest == wrapper["donor_git_blob"], wrapper["donor_path"]

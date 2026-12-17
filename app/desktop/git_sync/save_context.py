@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from kiln_ai.utils.git_sync_protocols import SaveContext
+from kiln_ai.utils.project_file_lock import project_config_transaction
 
 from app.desktop.git_sync.config import get_git_sync_config, project_path_from_id
 from app.desktop.git_sync.git_sync_manager import GitSyncManager
@@ -46,15 +48,19 @@ def get_manager_for_project(project_id: str) -> GitSyncManager | None:
 
 
 def save_context_for_project(project_id: str, context: str) -> SaveContext | None:
-    """Return a SaveContext wrapping writes in manager.atomic_write(context=...),
-    or None when git sync is not active for this project.
+    """Serialize background eval saves with project config changes, including local projects.
 
     Mirrors build_save_context(request) for callers that have only a project_id
     (e.g. background job workers). Runners coalesce None to a no-op context.
     """
     manager = get_manager_for_project(project_id)
     if manager is None:
-        return None
+        project_path = project_path_from_id(project_id)
+        return (
+            partial(project_config_transaction, Path(project_path))
+            if project_path
+            else None
+        )
 
     bg_sync = GitSyncRegistry.get_background_sync(manager.repo_path)
     if bg_sync is not None:

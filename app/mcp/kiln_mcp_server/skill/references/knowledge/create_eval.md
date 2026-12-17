@@ -9,7 +9,7 @@ How to help the user create an eval. You create a deterministic eval yourself. T
 
 **Never create eval data through this connection**: no eval inputs, no runs made or tagged to fill an eval's splits, no inputs or outputs you write or generate. Creating eval data needs the user's input at each step, and Kiln's synthetic data tools are built for that (`references/knowledge/synthetic_data.md`). Create the eval only, then send the user to add its data ("Adding the eval's data" below).
 
-Kiln Harness Tuner: the rules for its experimental eval building are in `references/client_guidance/harness_tuner/eval_building.md`. Other agents never read that file.
+Kiln Harness Tuner: shared roles use existing evals. Guidance for missing coverage is in `references/client_guidance/harness_tuner/eval_building.md`. Other agents never read that file.
 
 ## Knowledge Required
 

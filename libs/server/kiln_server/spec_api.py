@@ -7,14 +7,20 @@ from kiln_ai.datamodel.datamodel_enums import EvalStatus, Priority
 from kiln_ai.datamodel.eval import Eval
 from kiln_ai.datamodel.spec import Spec, SpecStatus, TaskSample
 from kiln_ai.datamodel.spec_properties import SpecProperties
+from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from pydantic import BaseModel, Field
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.custom_errors import not_found_error
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    TUNER_TRAIN,
     agent_policy_require_approval,
+    roles,
 )
 from kiln_server.utils.spec_utils import (
     SpecNameConflictError,
@@ -97,7 +103,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/available_spec_name",
         summary="Resolve an Available Spec Name",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def available_spec_name(
         project_id: Annotated[
@@ -139,7 +145,7 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs",
         summary="Create Spec",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_spec(
         project_id: Annotated[
@@ -199,9 +205,10 @@ def connect_spec_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/specs",
         summary="List Specs",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_specs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -212,15 +219,21 @@ def connect_spec_api(app: FastAPI):
     ) -> List[Spec]:
         """List the task's specs."""
         parent_task = task_from_id(project_id, task_id)
-        return parent_task.specs(readonly=True)
+        return await to_thread_retrying_torn_read(
+            lambda: [
+                access.visible_spec(parent_task, spec)
+                for spec in parent_task.specs(readonly=True)
+            ]
+        )
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Get Spec",
         tags=["Specs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_spec(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -231,17 +244,26 @@ def connect_spec_api(app: FastAPI):
         spec_id: Annotated[str, Path(description="The unique identifier of the spec.")],
     ) -> Spec:
         """Get one spec."""
-        return spec_from_id(project_id, task_id, spec_id)
+        task = task_from_id(project_id, task_id)
+        spec = spec_from_id(project_id, task_id, spec_id)
+        return await to_thread_retrying_torn_read(
+            lambda: access.visible_spec(task, spec)
+        )
 
     @app.patch(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Update Spec",
         tags=["Specs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit spec? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit spec? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
+    @config_reference_write
     async def update_spec(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -316,13 +338,16 @@ def connect_spec_api(app: FastAPI):
                     logger.exception("Failed to roll back eval after spec save failure")
             raise
 
-        return spec
+        task = task_from_id(project_id, task_id)
+        return await to_thread_retrying_torn_read(
+            lambda: access.visible_spec(task, spec)
+        )
 
     @app.delete(
         "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
         summary="Delete Spec",
         tags=["Specs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_spec(
         project_id: Annotated[

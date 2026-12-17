@@ -39,6 +39,9 @@ vi.mock("posthog-js", () => ({
 }))
 
 import ConnectProviders from "./connect_providers.svelte"
+import { client } from "$lib/api_client"
+import { alert_dialog } from "$lib/stores/alert_dialog_store"
+import { get } from "svelte/store"
 
 const invalid_key_message = "Failed to connect to OpenAI. Invalid API key."
 
@@ -454,5 +457,52 @@ describe("ConnectProviders OpenAI reasoning summaries option", () => {
     await open_provider_dialog("OpenAI")
 
     expect(reasoning_summaries_checkbox().checked).toBe(false)
+  })
+})
+
+describe("ConnectProviders disconnect alerts", () => {
+  beforeEach(() => {
+    alert_dialog.dismiss()
+    vi.stubGlobal("confirm", () => true)
+  })
+
+  function connected_button(provider_name: string): HTMLElement {
+    const provider_row = screen.getByAltText(provider_name)
+      .parentElement as HTMLElement
+    return within(provider_row).getByAltText("Connected")
+      .parentElement as HTMLElement
+  }
+
+  it("explains that Ollama can't be disconnected", async () => {
+    vi.mocked(client.POST).mockResolvedValueOnce({
+      data: { version: "0.6.0", supported_models: ["llama3.1"] },
+      error: undefined,
+      response: new Response(),
+    })
+    await render_connect_providers()
+
+    await fireEvent.click(connected_button("Ollama"))
+
+    const current = get(alert_dialog.current)
+    expect(current?.title).toBe("Ollama Can't Be Disconnected")
+    expect(current?.message).toContain("can't be manually disconnected")
+  })
+
+  it("shows the server's reason when a disconnect fails", async () => {
+    mock_saved_settings({ typesafe_api_key: "saved-key" })
+    await render_connect_providers()
+    vi.mocked(client.POST).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: "Settings file is read-only." },
+      response: new Response(),
+    })
+
+    await fireEvent.click(connected_button("TypeSafe AI"))
+
+    await waitFor(() => {
+      const current = get(alert_dialog.current)
+      expect(current?.title).toBe("Failed to Disconnect Provider")
+      expect(current?.message).toBe("Settings file is read-only.")
+    })
   })
 })

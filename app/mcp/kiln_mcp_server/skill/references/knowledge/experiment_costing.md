@@ -241,8 +241,9 @@ chunks it reached (a clearly slower one: its first 15 drives).
 An arm goes through the same engine on its whole targeted train split: up
 to 30 timing drives for it and the baseline when speed or cost matter (or
 the arm swaps the model), then its train items judged in chunks, hard ones first. Price the
-full split as the ceiling and expect less: a stop rule ends a failing arm
-after its first chunk (the named items, or 8 failures and 4 passes).
+full split as the ceiling. An arm that meets a stop condition pays only
+for the chunks judged. Named targets lead the queue. An explicit `targets`
+rule can stop the arm after that block.
 
 Every measured candidate carries a spending cap (`max_usd` with a
 `budget_reason`, or code's default; clamped to a share of the remaining run
