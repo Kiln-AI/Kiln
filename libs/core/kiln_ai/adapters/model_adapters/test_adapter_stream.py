@@ -688,11 +688,14 @@ class TestAdapterStreamEdgeCases:
 
 class TestAdapterStreamEmptyReplyAfterToolResults:
     async def _stream_output(
-        self, mock_adapter, mock_provider, text_with_tool_call: str | None
+        self, mock_adapter, mock_provider, texts_with_tool_calls: list[str | None]
     ) -> str:
         tool_call = _make_tool_call(call_id="call_1", name="show_suggestions")
         replies = [
-            _make_model_response(content=text_with_tool_call, tool_calls=[tool_call]),
+            *(
+                _make_model_response(content=text, tool_calls=[tool_call])
+                for text in texts_with_tool_calls
+            ),
             _make_model_response(content=None),
         ]
         streams = iter(
@@ -723,17 +726,31 @@ class TestAdapterStreamEmptyReplyAfterToolResults:
                 pass
         return stream.result.run_output.output
 
+    @pytest.mark.parametrize(
+        "texts",
+        [
+            pytest.param(["Here is the summary."], id="one_tool_round"),
+            pytest.param(["Let me check.", "Here is the summary."], id="latest_text"),
+            pytest.param(["Here is the summary.", None], id="later_call_without_text"),
+        ],
+    )
     @pytest.mark.asyncio
-    async def test_ends_turn_with_earlier_text(self, mock_adapter, mock_provider):
-        output = await self._stream_output(
-            mock_adapter, mock_provider, "Here is the summary."
-        )
+    async def test_ends_turn_with_earlier_text(
+        self, mock_adapter, mock_provider, texts
+    ):
+        output = await self._stream_output(mock_adapter, mock_provider, texts)
         assert output == "Here is the summary."
 
+    @pytest.mark.parametrize(
+        "texts",
+        [pytest.param([None], id="no_text"), pytest.param(["\n\n"], id="whitespace")],
+    )
     @pytest.mark.asyncio
-    async def test_raises_without_earlier_text(self, mock_adapter, mock_provider):
+    async def test_raises_without_earlier_text(
+        self, mock_adapter, mock_provider, texts
+    ):
         with pytest.raises(ValueError, match="no content or tool calls"):
-            await self._stream_output(mock_adapter, mock_provider, None)
+            await self._stream_output(mock_adapter, mock_provider, texts)
 
 
 class TestRaiseForEmptyModelResponse:

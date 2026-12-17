@@ -4,6 +4,7 @@ import copy
 import json
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, AsyncIterator, NoReturn
 
@@ -72,33 +73,74 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
     raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
 
 
-def reply_for_empty_model_response(response_choice: Any, turn_reply: str | None) -> str:
+# Provider finish reasons for a normal end of the reply. LiteLLM maps some provider
+# errors (for example Gemini's MALFORMED_FUNCTION_CALL) to "stop". It keeps the
+# provider's own reason as `native_finish_reason` for most providers, but not for
+# Anthropic or Bedrock responses.
+_NORMAL_NATIVE_FINISH_REASONS = frozenset(
+    {"stop", "end_turn", "stop_sequence", "STOP", "COMPLETE", "eos", "eos_token"}
+)
+
+
+def reply_for_empty_model_response(
+    response_choice: Any, messages: Sequence[Any]
+) -> str:
     """The output of a turn whose latest assistant message is empty.
 
     Some models (Claude often) write the reply and call a tool in one message,
-    then answer the tool results with an empty message. `turn_reply` is the
-    latest text of an assistant message in this turn that called tools. When it
-    exists and the model stopped normally, it is the output of the turn. Any
-    other empty message raises, as `raise_for_empty_model_response` does.
+    then answer the tool results with an empty message. When `messages` ends with
+    tool results, an assistant message after the last user message has text, and
+    the model stopped normally, the latest such text is the output of the turn.
+    Any other empty message raises, as `raise_for_empty_model_response` does.
+
+    A response with no `native_finish_reason` (a streamed response, an Anthropic
+    or Bedrock response, or one with no finish reason) is judged by its mapped
+    finish reason only, so a provider error that LiteLLM maps to "stop" also ends
+    the turn there.
     """
-    finish_reason, refusal = _finish_reason_and_refusal(response_choice)
-    if turn_reply and finish_reason == "stop" and not refusal:
-        return turn_reply
+    reply = _turn_reply_before_tool_results(messages)
+    if reply is not None and _stopped_normally(response_choice):
+        return reply
     raise_for_empty_model_response(response_choice)
 
 
+def _turn_reply_before_tool_results(messages: Sequence[Any]) -> str | None:
+    if not messages or _field(messages[-1], "role") != "tool":
+        return None
+    for message in reversed(messages):
+        role = _field(message, "role")
+        if role == "user":
+            return None
+        content = _field(message, "content")
+        if role == "assistant" and isinstance(content, str) and content.strip():
+            return content
+    return None
+
+
+def _stopped_normally(response_choice: Any) -> bool:
+    finish_reason, refusal = _finish_reason_and_refusal(response_choice)
+    provider_fields = _field(response_choice, "provider_specific_fields")
+    native = (
+        provider_fields.get("native_finish_reason")
+        if isinstance(provider_fields, dict)
+        else None
+    )
+    return (
+        finish_reason == "stop"
+        and not refusal
+        and (native is None or native in _NORMAL_NATIVE_FINISH_REASONS)
+    )
+
+
 def _finish_reason_and_refusal(response_choice: Any) -> tuple[Any, Any]:
-    if isinstance(response_choice, dict):
-        message = response_choice.get("message")
-        refusal = (
-            message.get("refusal")
-            if isinstance(message, dict)
-            else getattr(message, "refusal", None)
-        )
-        return response_choice.get("finish_reason"), refusal
-    message = getattr(response_choice, "message", None)
-    refusal = getattr(message, "refusal", None) if message is not None else None
-    return getattr(response_choice, "finish_reason", None), refusal
+    message = _field(response_choice, "message")
+    return _field(response_choice, "finish_reason"), _field(message, "refusal")
+
+
+def _field(value: Any, name: str) -> Any:
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)
 
 
 @dataclass
@@ -230,7 +272,6 @@ class AdapterStream:
     ) -> AsyncIterator[AdapterStreamEvent | _ModelTurnComplete]:
         usage = Usage()
         tool_calls_count = 0
-        turn_reply: str | None = None
 
         while tool_calls_count < MAX_TOOL_CALLS_PER_TURN:
             completion_kwargs = await self._adapter.build_completion_kwargs(
@@ -258,7 +299,9 @@ class AdapterStream:
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                content = reply_for_empty_model_response(response_choice, turn_reply)
+                content = reply_for_empty_model_response(
+                    response_choice, self._messages
+                )
 
             self._messages.append(response_choice.message)
             self._message_latency[len(self._messages) - 1] = call_latency_ms
@@ -320,8 +363,6 @@ class AdapterStream:
                     )
                     return
 
-                if content:
-                    turn_reply = content
                 tool_calls_count += 1
                 continue
 

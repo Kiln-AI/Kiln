@@ -121,7 +121,7 @@ def trace_stats(
     tools: dict[str, dict[str, int]] = {}
     chars: dict[str, int] = {}
     turns: list[dict[str, Any]] = []
-    assistant = user = calls = errors = final_reply = 0
+    assistant = user = calls = errors = final_reply = turn_text = 0
 
     def tool(name: str) -> dict[str, int]:
         return tools.setdefault(
@@ -140,13 +140,19 @@ def trace_stats(
                     names[call_id] = name
                 tool(name)["calls"] += 1
             calls += len(made)
-            if text.strip() and not made:
-                final_reply = len(text)
+            if text.strip():
+                turn_text = len(text)
+                if not made:
+                    final_reply = turn_text
+            elif not made:
+                # An empty message can end a turn whose reply came with a tool call.
+                final_reply = turn_text
             usage = _usage(message.get("usage"), message.get("latency_ms"))
             if any(v is not None for v in usage.values()):
                 turns.append({"message": index, **usage, "tool_calls": len(made)})
         elif role == "user":
             user += 1
+            turn_text = 0
         elif role in ("tool", "function"):
             counts = tool(tool_result_name(message, names))
             counts["result_chars"] += len(text)

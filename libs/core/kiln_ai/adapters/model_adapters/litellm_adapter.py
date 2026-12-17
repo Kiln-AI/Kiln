@@ -357,7 +357,6 @@ class LiteLlmAdapter(BaseAdapter):
 
         usage = Usage()
         tool_calls_count = 0
-        turn_reply: str | None = None
         # Per-LLM-call latency / usage, keyed by index in the messages list.
         # Kept separate because we don't own the LiteLLM message objects.
         if message_latency is None:
@@ -400,7 +399,7 @@ class LiteLlmAdapter(BaseAdapter):
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                content = reply_for_empty_model_response(response_choice, turn_reply)
+                content = reply_for_empty_model_response(response_choice, messages)
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
@@ -454,8 +453,6 @@ class LiteLlmAdapter(BaseAdapter):
 
                 # If there were tool calls, increment counter and continue
                 if tool_call_messages:
-                    if content:
-                        turn_reply = content
                     tool_calls_count += 1
                     continue
 

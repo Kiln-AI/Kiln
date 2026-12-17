@@ -1760,12 +1760,19 @@ async def test_tool_call_without_name_fails_run_before_any_tool_runs(tools_adapt
 
 
 SUMMARY = "Here is the summary."
+TOOL_CALL = {
+    "id": "call_0",
+    "type": "function",
+    "function": {"name": "show_suggestions", "arguments": "{}"},
+}
 
 
-def _show_suggestions_reply(content: str | None) -> ModelResponse:
+def _show_suggestions_reply(
+    content: str | None, call_id: str = "call_0"
+) -> ModelResponse:
     return _make_model_response(
         content=content,
-        tool_calls=[_make_raw_tool_call("call_1", "show_suggestions", "{}")],
+        tool_calls=[_make_raw_tool_call(call_id, "show_suggestions", "{}")],
     )
 
 
@@ -1786,6 +1793,7 @@ def _empty_reply(
 async def _invoke_with_replies(
     adapter: LiteLlmAdapter,
     replies: list[ModelResponse],
+    input: Any = "summarize my week",
     prior_trace: list[ChatCompletionMessageParam] | None = None,
 ) -> datamodel.TaskRun:
     with (
@@ -1801,14 +1809,28 @@ async def _invoke_with_replies(
             side_effect=[(reply, reply.choices[0]) for reply in replies],
         ),
     ):
-        return await adapter.invoke("summarize my week", prior_trace=prior_trace)
+        return await adapter.invoke(input, prior_trace=prior_trace)
 
 
+@pytest.mark.parametrize(
+    "earlier_texts, finish_reason",
+    [
+        pytest.param([SUMMARY], "stop", id="one_tool_round"),
+        pytest.param([SUMMARY], "end_turn", id="native_end_turn"),
+        pytest.param(["Let me check.", SUMMARY], "stop", id="latest_text"),
+        pytest.param([SUMMARY, None], "stop", id="later_call_without_text"),
+    ],
+)
 async def test_empty_reply_after_tool_results_ends_turn_with_earlier_text(
-    tools_adapter,
+    tools_adapter, earlier_texts, finish_reason
 ):
+    replies = [
+        _show_suggestions_reply(text, f"call_{i}")
+        for i, text in enumerate(earlier_texts)
+    ]
+
     run = await _invoke_with_replies(
-        tools_adapter, [_show_suggestions_reply(SUMMARY), _empty_reply()]
+        tools_adapter, [*replies, _empty_reply(finish_reason)]
     )
 
     assert run.output.output == SUMMARY
@@ -1816,13 +1838,29 @@ async def test_empty_reply_after_tool_results_ends_turn_with_earlier_text(
     assert [m["role"] for m in run.trace] == [
         "system",
         "user",
-        "assistant",
-        "tool",
+        *["assistant", "tool"] * len(earlier_texts),
         "assistant",
     ]
-    assert run.trace[2].get("content") == SUMMARY
     assert run.trace[-1].get("content") is None
     assert "tool_calls" not in run.trace[-1]
+
+
+async def test_empty_reply_after_resumed_client_tool_results_ends_turn(
+    tools_adapter,
+):
+    prior_trace: list[ChatCompletionMessageParam] = [
+        {"role": "user", "content": "summarize my week"},
+        {"role": "assistant", "content": SUMMARY, "tool_calls": [TOOL_CALL]},
+    ]
+
+    run = await _invoke_with_replies(
+        tools_adapter,
+        [_empty_reply()],
+        input=[{"tool_call_id": "call_0", "content": "shown"}],
+        prior_trace=prior_trace,
+    )
+
+    assert run.output.output == SUMMARY
 
 
 @pytest.mark.parametrize(
@@ -1833,10 +1871,19 @@ async def test_empty_reply_after_tool_results_ends_turn_with_earlier_text(
             [None], _empty_reply(), EMPTY_RESPONSE_ERROR_MESSAGE, id="no_earlier_text"
         ),
         pytest.param(
+            ["\n\n"], _empty_reply(), EMPTY_RESPONSE_ERROR_MESSAGE, id="whitespace_text"
+        ),
+        pytest.param(
             [SUMMARY],
             _empty_reply("length"),
             EMPTY_RESPONSE_ERROR_MESSAGE,
             id="stopped_at_token_limit",
+        ),
+        pytest.param(
+            [SUMMARY],
+            _empty_reply("MALFORMED_FUNCTION_CALL"),
+            EMPTY_RESPONSE_ERROR_MESSAGE,
+            id="provider_error_mapped_to_stop",
         ),
         pytest.param(
             [SUMMARY],
@@ -1866,13 +1913,15 @@ async def test_other_empty_replies_still_fail_the_run(
 async def test_empty_reply_ignores_text_from_an_earlier_turn(tools_adapter):
     prior_trace: list[ChatCompletionMessageParam] = [
         {"role": "user", "content": "summarize my day"},
-        {"role": "assistant", "content": SUMMARY},
+        {"role": "assistant", "content": SUMMARY, "tool_calls": [TOOL_CALL]},
+        {"role": "tool", "tool_call_id": "call_0", "content": "shown"},
+        {"role": "assistant", "content": None},
     ]
 
     with pytest.raises(KilnRunError) as exc_info:
         await _invoke_with_replies(
             tools_adapter,
-            [_show_suggestions_reply(None), _empty_reply()],
+            [_show_suggestions_reply(None, "call_1"), _empty_reply()],
             prior_trace=prior_trace,
         )
 

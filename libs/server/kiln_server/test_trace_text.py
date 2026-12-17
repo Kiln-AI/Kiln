@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from kiln_server.trace_text import (
     parse_trace,
     render_trace_text,
@@ -117,3 +119,35 @@ def test_incomplete_tool_calls_leave_unmatched_results_unattributed():
     assert stats["tool_errors"] == 1
     assert stats["tools"]["lookup"]["result_chars"] == 0
     assert stats["tools"]["?"]["result_chars"] == len("orphan")
+
+
+@pytest.mark.parametrize(
+    "text_with_tool_call, expected_chars",
+    [("Here is the summary.", len("Here is the summary.")), (None, 0)],
+)
+def test_final_reply_of_a_turn_that_ends_with_an_empty_message(
+    text_with_tool_call, expected_chars
+):
+    """A model can write its reply with a tool call, then end the turn with an
+    empty message after the tool result. Text from an earlier turn does not count."""
+    stats = trace_stats(
+        [
+            {"role": "user", "content": "summarize my day"},
+            {"role": "assistant", "content": "Your day was quiet."},
+            {"role": "user", "content": "summarize my week"},
+            {
+                "role": "assistant",
+                "content": text_with_tool_call,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "show_suggestions", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "shown"},
+            {"role": "assistant", "content": None},
+        ]
+    )
+    assert stats["final_reply_chars"] == expected_chars
