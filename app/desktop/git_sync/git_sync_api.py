@@ -443,11 +443,14 @@ def _validate_clone_path(clone_path: str) -> Path:
     return resolved
 
 
-async def _deregister_project(project_path: str) -> None:
-    """Remove a project from config and unregister its git-sync manager."""
-    clone_path = remove_project_from_config(project_path)
+async def _stop_git_sync(clone_path: str | None) -> None:
     if clone_path is not None:
         await GitSyncRegistry.unregister(Path(clone_path))
+
+
+async def _deregister_project(project_path: str) -> None:
+    """Remove a project from config and unregister its git-sync manager."""
+    await _stop_git_sync(remove_project_from_config(project_path))
 
 
 def connect_git_sync_api(app: FastAPI):
@@ -751,6 +754,10 @@ def connect_git_sync_api(app: FastAPI):
                 config["oauth_token"] = None
 
         save_git_sync_config(project_path, config)
+        # The background poller fast-forwards with a forced checkout, which would
+        # overwrite uncommitted edits in a manual-mode clone.
+        if config["sync_mode"] != "auto":
+            await _stop_git_sync(config.get("clone_path"))
 
         return GitSyncConfigResponse(
             sync_mode=config["sync_mode"],
@@ -939,5 +946,5 @@ def connect_git_sync_api(app: FastAPI):
         project_path = project_path_from_id(project_id)
         if project_path is None:
             raise HTTPException(status_code=404, detail="Project not found")
-        delete_git_sync_config(project_path)
+        await _stop_git_sync(delete_git_sync_config(project_path))
         return DeleteConfigResponse(message="Config deleted")
