@@ -20,6 +20,7 @@ from .models import (
     NoulAnswer,
     NoulCriteria,
     NoulQuestion,
+    RefusalAnswer,
     ScoreAnswer,
     ScoreQuestion,
     SystemOneRequest,
@@ -28,6 +29,7 @@ from .models import (
 )
 from .to_jev import (
     ROOT_KEY,
+    DeclinedToAnswerError,
     IncompatibleSchemaError,
     JSONSchema2Jev,
     MappedKind,
@@ -43,6 +45,7 @@ __all__ = [
     "ROOT_KEY",
     "ChoiceAnswer",
     "ChoiceQuestion",
+    "DeclinedToAnswerError",
     "DecodedResult",
     "IncompatibleSchemaError",
     "JSONSchema2Jev",
@@ -58,6 +61,7 @@ __all__ = [
     "NoulQuestion",
     "PropertyFailure",
     "QuestionSet",
+    "RefusalAnswer",
     "ScoreAnswer",
     "ScoreDecode",
     "ScoreQuestion",

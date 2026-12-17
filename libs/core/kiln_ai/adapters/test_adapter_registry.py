@@ -1559,6 +1559,21 @@ class TestAdapterRouting:
         assert isinstance(adapter, JevAdapter)
         assert adapter.adapter_name() == "kiln_jev_adapter"
 
+    def test_built_in_openrouter_chat_model_still_routes_to_litellm(
+        self, mock_config, basic_task
+    ):
+        adapter = adapter_for_task(
+            kiln_task=basic_task,
+            run_config_properties=KilnAgentRunConfigProperties(
+                model_name="gpt_6_luna",
+                model_provider_name=ModelProviderName.openrouter,
+                prompt_id="simple_prompt_builder",
+                structured_output_mode="json_schema",
+            ),
+        )
+
+        assert isinstance(adapter, LiteLlmAdapter)
+
     def test_default_entry_routes_to_litellm_adapter(
         self, mock_config, mock_lite_llm_core_config_for_provider, basic_task
     ):

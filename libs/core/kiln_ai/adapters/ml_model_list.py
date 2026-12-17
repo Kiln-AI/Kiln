@@ -457,7 +457,7 @@ class KilnModelProvider(BaseModel):
         multimodal_mime_types: The mime types that the model supports for multimodal inputs (e.g. image/jpeg, video/mp4, application/pdf, etc.)
         multimodal_requires_pdf_as_image: Whether the model requires PDFs to be processed as images
         supports_vision: Whether the model supports vision inputs (e.g. images, video)
-        adapter: Which Kiln adapter runs this model. Defaults to LiteLLM; set to jev for TypeSafe's System One API.
+        adapter: Which Kiln adapter runs this model. Defaults to LiteLLM; set to jev for decision models served in the System One shape (TypeSafe AI, OpenRouter).
         tags: Labels for agents, true of this provider entry only (for example speed). Allowed tags are in PROVIDER_ENTRY_TAGS in kiln_ai.adapters.model_agent_info.
     """
 
@@ -565,6 +565,10 @@ class KilnModelProvider(BaseModel):
         return self
 
 
+MODEL_TYPE_LLM = "llm"
+MODEL_TYPE_DECISION = "decision"
+
+
 class KilnModel(BaseModel):
     """
     Configuration for a specific AI model.
@@ -578,12 +582,14 @@ class KilnModel(BaseModel):
         editorial_notes: Short text for people, shown in the Kiln UI.
         agent_notes: Notes for an agent that chooses or configures the model, such as the Harness Tuner optimizer or the Kiln assistant: strengths, weaknesses and quirks compared with models at the same price. The rules are in kiln_ai.adapters.model_agent_info.
         tags: Labels for agents, true of the model on every provider. Allowed tags are in MODEL_TAGS in kiln_ai.adapters.model_agent_info.
+        model_type: What kind of model this is. Known values are MODEL_TYPE_LLM ("llm", the default: a model that generates text) and MODEL_TYPE_DECISION ("decision": a model that answers typed questions about its input with probabilities and never generates text, run through the Jev adapter). A newer remote config can add types, so consumers must not treat an unrecognised value as "llm".
     """
 
     family: str
     name: str
     friendly_name: str
     providers: List[KilnModelProvider]
+    model_type: str = MODEL_TYPE_LLM
 
     # Editorial
     featured_rank: int | None = None
@@ -14263,7 +14269,8 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.jev,
         name=ModelName.jev_1_13,
         friendly_name="Jev 1.13",
-        editorial_notes="TypeSafe AI's classification model. No text generation: it answers a fixed set of typed questions about its input, returning a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        model_type=MODEL_TYPE_DECISION,
+        editorial_notes="TypeSafe AI's decision model. No text generation: it answers a fixed set of typed questions about its input, returning a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.typesafe,

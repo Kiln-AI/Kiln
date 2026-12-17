@@ -897,6 +897,7 @@ map. That is why the plumbing PR must not skip them.
 - Logprobs: `logprobs_openrouter_options=True` if supported
 - Always `multimodal_requires_pdf_as_image=True` (OpenRouter's PDF routing breaks LiteLLM)
 - Thinking levels: offer only values in the model's `reasoning.supported_efforts` (see [Thinking Levels Reference](#thinking-levels-reference)). OpenRouter maps an unlisted effort to a listed one, so an extra level silently runs a different effort. When the model has no `reasoning.supported_efforts`, OpenRouter turns the effort into a thinking-token budget for Claude, so `CLAUDE_OPENROUTER_THINKING_LEVELS` (with Minimal) fits only those Claude models. `check_thinking_levels.py` checks every OpenRouter entry; a missing level list on OpenRouter is a note, because Kiln leaves levels off some models on purpose.
+- Decision models (`output_modalities=decisions`) are not chat models and none of the rules above apply to them (no PDF-as-image, logprobs or thinking levels; `check_thinking_levels.py` reports them as `not_in_catalog` notes). See the OpenRouter bullet under [TypeSafe AI](#typesafe-ai).
 
 ### Fireworks AI and Together AI: thinking levels
 
@@ -914,11 +915,13 @@ Serverless host for HuggingFace-hosted open weights. Several hard constraints �
 
 ### TypeSafe AI
 
-Serves TypeSafe's Jev models (System One API). The only provider in the catalog that does not run through LiteLLM — read this before adding an entry:
+Serves TypeSafe's Jev models (System One API). The only provider whose every entry bypasses LiteLLM (OpenRouter's decision models do too; see below) — read this before adding an entry:
 
 - **Adapter-backed, not LiteLLM-backed.** Every provider entry must set `adapter=ModelAdapterId.jev`; `JevAdapter` calls `POST /v1/systemone` directly. `lite_llm_core_config_for_provider` and `get_litellm_provider_info` raise for `typesafe` on purpose, so the LiteLLM parametrized tests exclude it.
+- **A decision model.** Set `model_type=MODEL_TYPE_DECISION` on the `KilnModel`. Only decision models set it; the models view in the web UI tags and filters on it.
 - **Structured output only.** No text generation, no tools, no multi-turn. A task runs only if its output schema maps onto Jev's question types (enum, boolean, score); anything else fails before the network call. Set `supports_structured_output=True`, `supports_data_gen=False`, `supports_function_calling=False`, and `structured_output_mode=StructuredOutputMode.json_schema`.
 - **No logprobs.** `supports_logprobs=False`. Jev returns its own per-answer probabilities instead, which is what keeps it out of G-Eval.
+- **OpenRouter decision models use the same adapter.** OpenRouter serves Jev and other labs' decision models through `POST /api/v1/decisions`, in the same System One shape. Their `openrouter` entries set `adapter=ModelAdapterId.jev` and the same flags as above, and their `KilnModel` sets `model_type=MODEL_TYPE_DECISION`; `JevAdapter` picks OpenRouter's endpoint and key from the provider. They are missing from OpenRouter's default `GET /api/v1/models`; list them with `?output_modalities=decisions` (`fetch_openrouter` in `.agents/scripts/provider_utils.py` reads both). Pin a dated slug, never a `~...-latest` alias or a `:free` variant, and add a model only after a paid smoke run (`libs/core/kiln_ai/adapters/jev/test_jev_paid_smoke.py`) shows it returns probabilities for `choice` and `score`: OpenRouter makes them optional.
 - **Not in models.dev or the LiteLLM catalog, and `GET /v1/models` cannot confirm a `model_id`.** It lists aliases (`jev-latest`, `jev-preview`), not the pinned versions Kiln registers, and it returns `{"models": [{"name", ...}]}` rather than the OpenAI `{"data": [{"id", ...}]}` shape, so the shared `fetch_openai_compat` path cannot read it either. That is why `typesafe` is in `SKIP_PROVIDERS` in `.agents/scripts/provider_utils.py` rather than in `PROVIDER_CONFIG`. The authoritative check for a pinned id is a `POST /v1/systemone` round trip that the API accepts — that is how `jev-1.13.0` was confirmed. (The listing is still what the connect flow uses to validate a key; it is account-scoped and rejects a bad one.)
 
 ### Cloudflare (Workers AI)

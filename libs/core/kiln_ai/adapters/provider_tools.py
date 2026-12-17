@@ -20,6 +20,9 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.ml_provider_list import get_provider_info
 from kiln_ai.adapters.ollama_tools import get_ollama_connection
+from kiln_ai.adapters.openrouter_constants import (
+    OPENROUTER_ATTRIBUTION_HEADERS,
+)
 from kiln_ai.adapters.user_model_entry import UserModelEntry
 from kiln_ai.datamodel import Finetune, Task
 from kiln_ai.datamodel.datamodel_enums import ChatStrategy
@@ -657,10 +660,7 @@ def lite_llm_core_config_for_provider(
                 base_url=(
                     os.getenv("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1"
                 ),
-                default_headers={
-                    "HTTP-Referer": "https://kiln.tech/openrouter",
-                    "X-Title": "KilnAI",
-                },
+                default_headers=dict(OPENROUTER_ATTRIBUTION_HEADERS),
                 additional_body_options={
                     "api_key": Config.shared().open_router_api_key,
                 },

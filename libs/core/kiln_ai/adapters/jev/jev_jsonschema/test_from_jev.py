@@ -4,8 +4,9 @@ import jsonschema
 import pytest
 
 from .from_jev import MAX_ECHOED_VALUE_CHARS, JevResult2JsonSchema
-from .models import ChoiceAnswer, NoulAnswer, NoulQuestion, ScoreAnswer
+from .models import ChoiceAnswer, NoulAnswer, NoulQuestion, RefusalAnswer, ScoreAnswer
 from .to_jev import (
+    DeclinedToAnswerError,
     JSONSchema2Jev,
     MappedKind,
     MappedQuestion,
@@ -180,7 +181,7 @@ def test_raw_dict_answers_accepted():
     "raw",
     [
         {"type": "vibes", "vibes": 1},
-        {"type": "choice", "choice": "pass"},
+        {"type": "choice", "probabilities": {"pass": 1.0}},
         "not-a-dict",
     ],
 )
@@ -189,9 +190,51 @@ def test_invalid_raw_dict_answer_raises(raw: Any):
         decode_one({"enum": ["pass", "fail"]}, raw)
 
 
-def test_missing_answer_raises():
-    with pytest.raises(UnexpectedAnswerError, match="no answer for 'field'"):
+def test_missing_answer_is_declined():
+    with pytest.raises(DeclinedToAnswerError) as err:
         JevResult2JsonSchema().convert(question_set_for({"type": "boolean"}), {})
+    assert err.value.keys == ("field",)
+    assert str(err.value) == "the model declined to answer 'field'"
+
+
+@pytest.mark.parametrize(
+    "refusal", [RefusalAnswer(type="refusal"), {"type": "refusal", "reason": "policy"}]
+)
+def test_refusals_and_missing_answers_are_all_reported(refusal: Any):
+    """A refusal is "not answered", never a negative verdict: decoding stops before any
+    value is produced, and every unanswered question is named, in schema order."""
+    answers = {
+        "verdict": choice_answer("pass", {"pass": 1.0}),
+        "attempts": refusal,
+        "correctness": NoulAnswer(type="noul", noul=0.0),
+        "stars": score_answer(1.0, {"1": 1.0}),
+    }
+    with pytest.raises(DeclinedToAnswerError) as err:
+        JevResult2JsonSchema().convert(
+            JSONSchema2Jev().convert(ALL_KINDS_SCHEMA), answers
+        )
+    assert err.value.keys == ("attempts", "is_spam")
+
+
+def test_choice_without_probabilities_or_confidence():
+    decoded = decode_one(
+        {"enum": ["pass", "fail"]}, ChoiceAnswer(type="choice", choice="fail")
+    )
+
+    assert decoded.output == {"field": "fail"}
+    assert decoded.probabilities == {"field": {}}
+    assert decoded.confidence == {"field": None}
+
+
+def test_score_without_probabilities_uses_the_expected_value():
+    decoded = decode_one(
+        {"type": "integer", "minimum": 1, "maximum": 5},
+        ScoreAnswer(type="score", score=2.6),
+    )
+
+    assert decoded.output == {"field": 4}
+    assert decoded.probabilities == {"field": {}}
+    assert decoded.confidence == {"field": None}
 
 
 @pytest.mark.parametrize(

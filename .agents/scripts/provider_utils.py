@@ -160,11 +160,19 @@ def fetch_openrouter_models() -> list[dict]:
     return fetch_json("https://openrouter.ai/api/v1/models")["data"]
 
 
+def fetch_openrouter_decision_models() -> list[dict]:
+    """OpenRouter's decision models, which its default model listing leaves out."""
+    return fetch_json(
+        "https://openrouter.ai/api/v1/models?output_modalities=decisions"
+    )["data"]
+
+
 def fetch_openrouter() -> tuple[set[str], dict[str, str]]:
-    """Returns (model_ids, expiring_dict) from OpenRouter. No auth required."""
+    """Returns (model_ids, expiring_dict) from OpenRouter, decision models included.
+    No auth required."""
     ids: set[str] = set()
     expiring: dict[str, str] = {}
-    for m in fetch_openrouter_models():
+    for m in fetch_openrouter_models() + fetch_openrouter_decision_models():
         ids.add(m["id"])
         if m.get("expiration_date"):
             expiring[m["id"]] = m["expiration_date"]

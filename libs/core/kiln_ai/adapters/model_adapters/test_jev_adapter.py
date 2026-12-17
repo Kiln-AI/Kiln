@@ -7,11 +7,17 @@ import pytest
 from kiln_ai import datamodel
 from kiln_ai.adapters.chat.chat_formatter import format_user_message
 from kiln_ai.adapters.errors import KilnRunError
-from kiln_ai.adapters.jev import JevApiError, JevClient
+from kiln_ai.adapters.jev import (
+    OPENROUTER_ENDPOINT,
+    TYPESAFE_ENDPOINT,
+    JevApiError,
+    JevClient,
+)
 from kiln_ai.adapters.jev.jev_jsonschema import (
     ChoiceAnswer,
     DecodedResult,
     NoulAnswer,
+    RefusalAnswer,
     ScoreAnswer,
     SystemOneRequest,
     SystemOneResponse,
@@ -24,11 +30,11 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.adapters.model_adapters.jev_adapter import (
-    ERROR_PREFIX,
     JevAdapter,
     build_jev_state,
 )
 from kiln_ai.adapters.prompt_builders import PromptGenerators
+from kiln_ai.adapters.retry_classification import is_retryable_error
 from kiln_ai.datamodel.datamodel_enums import StructuredOutputMode
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties, ToolsRunConfig
 from kiln_ai.datamodel.tool_id import SKILL_TOOL_ID_PREFIX
@@ -118,13 +124,22 @@ class FakeJevClient(JevClient):
         return self._response
 
 
+# The run config fixture names the built-in Jev 1.13 entry, so messages use its friendly name.
+ERROR_PREFIX = "Jev 1.13 can't run this task:"
+
+
 def jev_response(
-    answers=None, input_tokens: int | None = 120, output_tokens: int | None = 8
+    answers=None,
+    input_tokens: int | None = 120,
+    output_tokens: int | None = 8,
+    cost: float | None = None,
 ) -> SystemOneResponse:
     return SystemOneResponse(
         model="jev-1.13.0",
         answers=answers if answers is not None else dict(ANSWERS),
-        usage=SystemOneUsage(input_tokens=input_tokens, output_tokens=output_tokens),
+        usage=SystemOneUsage(
+            input_tokens=input_tokens, output_tokens=output_tokens, cost=cost
+        ),
     )
 
 
@@ -186,7 +201,9 @@ async def test_rejects_prior_trace(adapter):
     client = FakeJevClient(jev_response())
     with pytest.raises(
         ValueError,
-        match=re.escape(f"{ERROR_PREFIX} Jev only supports single-turn runs."),
+        match=re.escape(
+            f"{ERROR_PREFIX} decision models only support single-turn runs."
+        ),
     ):
         await adapter(client)._run(
             "hi", [], prior_trace=[{"role": "user", "content": "earlier"}]
@@ -210,7 +227,7 @@ async def test_rejects_tools(adapter, run_config, tool_location):
     client = FakeJevClient(jev_response())
     with pytest.raises(
         ValueError,
-        match=re.escape(f"{ERROR_PREFIX} Jev does not support tools."),
+        match=re.escape(f"{ERROR_PREFIX} decision models do not support tools."),
     ):
         await adapter(
             client,
@@ -226,7 +243,7 @@ async def test_rejects_skills_with_their_own_message(adapter, run_config):
     client = FakeJevClient(jev_response())
     with pytest.raises(
         ValueError,
-        match=re.escape(f"{ERROR_PREFIX} Jev does not support skills,"),
+        match=re.escape(f"{ERROR_PREFIX} decision models do not support skills,"),
     ):
         await adapter(
             client,
@@ -245,7 +262,7 @@ async def test_tools_reported_before_skills(adapter, run_config):
     """A config with both reports the tools, which the skills message would not cover."""
     with pytest.raises(
         ValueError,
-        match=re.escape(f"{ERROR_PREFIX} Jev does not support tools."),
+        match=re.escape(f"{ERROR_PREFIX} decision models do not support tools."),
     ):
         await adapter(
             run_config_override=run_config.model_copy(
@@ -267,7 +284,7 @@ async def test_rejects_task_without_output_schema(adapter, run_config):
     with pytest.raises(
         ValueError,
         match=re.escape(
-            f"{ERROR_PREFIX} Jev only supports tasks with a structured output schema."
+            f"{ERROR_PREFIX} decision models only support tasks with a structured output schema."
         ),
     ):
         await adapter(client, task_override=plaintext_task)._run("hi", [])
@@ -285,7 +302,7 @@ async def test_preflight_checks_run_in_order(adapter, run_config):
     )
     with pytest.raises(ValueError, match="single-turn"):
         await broken._run("hi", [], prior_trace=[{"role": "user", "content": "x"}])
-    with pytest.raises(ValueError, match="does not support tools"):
+    with pytest.raises(ValueError, match="do not support tools"):
         await broken._run("hi", [])
 
 
@@ -316,7 +333,7 @@ async def test_incompatible_schema_reports_every_property(adapter):
 
     message = str(err.value)
     assert message.startswith(
-        f"{ERROR_PREFIX} the output schema has properties Jev can't answer:"
+        f"{ERROR_PREFIX} the output schema has properties a decision model can't answer:"
     )
     assert "- summary: type 'string' is not supported" in message
     assert "- tags: type 'array' is not supported" in message
@@ -507,6 +524,7 @@ async def test_usage_from_response(adapter):
     assert usage.output_tokens == 8
     assert usage.total_tokens == 128
     assert usage.cost is None
+    assert usage.cost_complete is False
     assert usage.total_llm_latency_ms is not None
     assert usage.total_llm_latency_ms >= 0
 
@@ -519,12 +537,58 @@ async def test_usage_without_token_counts(adapter):
     assert usage.total_tokens is None
 
 
+async def test_reported_cost_recorded_on_usage_and_trace(adapter):
+    client = FakeJevClient(jev_response(cost=0.00042))
+    trace_ref: list = []
+    _, usage = await adapter(client)._run("hi", trace_ref)
+
+    assert usage is not None
+    assert usage.cost == 0.00042
+    assert usage.cost_complete is True
+    assert usage.total_tokens == 128
+    assert trace_ref[2]["usage"].cost == 0.00042
+    assert trace_ref[2]["usage"].cost_complete is True
+
+
+async def test_zero_cost_is_recorded_as_a_price(adapter):
+    client = FakeJevClient(jev_response(cost=0.0))
+    _, usage = await adapter(client)._run("hi", [])
+
+    assert usage is not None
+    assert usage.cost == 0.0
+    assert usage.cost_complete is True
+
+
+async def test_unreported_cost_recorded_as_none_on_trace(adapter):
+    trace_ref: list = []
+    await adapter()._run("hi", trace_ref)
+
+    assert trace_ref[2]["usage"].cost is None
+    assert trace_ref[2]["usage"].cost_complete is False
+
+
+async def test_reported_cost_reaches_the_saved_run(task, run_config):
+    client = FakeJevClient(jev_response(cost=0.00042))
+    adapter = JevAdapter(kiln_task=task, run_config=run_config, client=client)
+
+    task_run = await adapter.invoke("Is this spam?")
+
+    assert task_run.usage is not None
+    assert task_run.usage.cost == 0.00042
+    assert task_run.usage.cost_complete is True
+    assert task_run.cumulative_usage is not None
+    assert task_run.cumulative_usage.cost == 0.00042
+    assert task_run.cumulative_usage.cost_complete is True
+
+
 async def test_intermediate_outputs(adapter):
     run_output, _ = await adapter()._run("hi", [])
 
     assert run_output.intermediate_outputs is not None
-    probabilities = json.loads(run_output.intermediate_outputs["jev_probabilities"])
-    confidence = json.loads(run_output.intermediate_outputs["jev_confidence"])
+    probabilities = json.loads(
+        run_output.intermediate_outputs["decision_probabilities"]
+    )
+    confidence = json.loads(run_output.intermediate_outputs["decision_confidence"])
 
     assert probabilities["verdict"] == {"pass": 0.8235, "fail": 0.1765}
     # Score probabilities are keyed by the schema value, not Jev's 0-based level.
@@ -576,7 +640,8 @@ async def test_end_to_end_through_invoke(task, run_config):
     assert task_run.trace is not None and len(task_run.trace) == 3
     assert task_run.cumulative_usage is not None
     assert task_run.cumulative_usage.total_tokens == 128
-    assert "jev_probabilities" in (task_run.intermediate_outputs or {})
+    assert task_run.cumulative_usage.cost is None
+    assert "decision_probabilities" in (task_run.intermediate_outputs or {})
 
 
 async def test_mapping_bug_rejected_by_base_validation(task, run_config):
@@ -614,9 +679,8 @@ async def test_api_error_reaches_caller(task, run_config):
     assert err.value.original is error
 
 
-async def test_missing_answer_reports_unexpected_response(adapter):
-    answers = dict(ANSWERS)
-    del answers["rating"]
+async def test_wrong_answer_type_reports_unexpected_response(adapter):
+    answers = {**ANSWERS, "rating": NoulAnswer(type="noul", noul=0.5)}
     client = FakeJevClient(jev_response(answers=answers))
     with pytest.raises(RuntimeError) as err:
         await adapter(client)._run("hi", [])
@@ -624,6 +688,110 @@ async def test_missing_answer_reports_unexpected_response(adapter):
     message = str(err.value)
     assert message.startswith("TypeSafe AI returned an unexpected response:")
     assert "rating" in message
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        pytest.param(
+            {
+                **ANSWERS,
+                "rating": RefusalAnswer(type="refusal"),
+                "is_spam": RefusalAnswer(type="refusal"),
+            },
+            id="refusal",
+        ),
+        pytest.param(
+            {k: v for k, v in ANSWERS.items() if k not in ("rating", "is_spam")},
+            id="missing",
+        ),
+    ],
+)
+async def test_unanswered_question_fails_the_run(task, run_config, answers):
+    """A refused or missing answer is "not answered", never a negative verdict, so the
+    run fails instead of saving a value for it."""
+    adapter = JevAdapter(
+        kiln_task=task,
+        run_config=run_config,
+        client=FakeJevClient(jev_response(answers=answers)),
+    )
+
+    with pytest.raises(KilnRunError) as err:
+        await adapter.invoke("Is this spam?")
+
+    message = str(err.value.original)
+    assert message.startswith("Jev 1.13 declined to answer 'rating', 'is_spam'.")
+    assert "not counted as a negative answer" in message
+    assert is_retryable_error(err.value) is False
+    assert task.runs() == []
+
+
+async def test_answers_without_distributions_still_decode(adapter):
+    """OpenRouter sends choice and score probabilities and confidence only when the
+    upstream provider does; the output still decodes, with nothing invented for them."""
+    answers = {
+        **ANSWERS,
+        "verdict": ChoiceAnswer(type="choice", choice="fail"),
+        "rating": ScoreAnswer(type="score", score=2.6),
+    }
+    run_output, _ = await adapter(FakeJevClient(jev_response(answers=answers)))._run(
+        "hi", []
+    )
+
+    assert run_output.output == {**EXPECTED_OUTPUT, "verdict": "fail", "rating": 4}
+    assert run_output.intermediate_outputs is not None
+    probabilities = json.loads(
+        run_output.intermediate_outputs["decision_probabilities"]
+    )
+    confidence = json.loads(run_output.intermediate_outputs["decision_confidence"])
+    assert probabilities["verdict"] == {}
+    assert probabilities["rating"] == {}
+    assert confidence["verdict"] is None
+    assert confidence["rating"] is None
+
+
+async def test_messages_name_the_selected_model_and_provider(
+    task, run_config, jev_model_provider
+):
+    jev_model_provider.return_value = KilnModelProvider(
+        name=ModelProviderName.openrouter,
+        model_id="openai/gpt-6-luna-decisions",
+        adapter=ModelAdapterId.jev,
+    )
+    answers = {**ANSWERS, "rating": NoulAnswer(type="noul", noul=0.5)}
+    client = JevClient(api_key="k", endpoint=OPENROUTER_ENDPOINT)
+    luna = run_config.model_copy(
+        update={
+            "model_name": "jev_1_13",
+            "model_provider_name": ModelProviderName.openrouter,
+        }
+    )
+
+    with patch.object(
+        client, "system_one", return_value=jev_response(answers=answers)
+    ) as call:
+        with pytest.raises(RuntimeError) as err:
+            await JevAdapter(kiln_task=task, run_config=luna, client=client)._run(
+                "hi", []
+            )
+
+    assert call.call_args.args[0].model == "openai/gpt-6-luna-decisions"
+    assert str(err.value).startswith("OpenRouter returned an unexpected response:")
+
+    with pytest.raises(ValueError) as err:
+        await JevAdapter(kiln_task=task, run_config=luna, client=client)._run(
+            "hi", [], prior_trace=[{"role": "user", "content": "x"}]
+        )
+    assert str(err.value).startswith("Jev 1.13 can't run this task:")
+
+
+async def test_unknown_model_name_is_used_as_is_in_messages(adapter, run_config):
+    custom = run_config.model_copy(update={"model_name": "user_model::my-decider"})
+    with pytest.raises(ValueError) as err:
+        await adapter(run_config_override=custom)._run(
+            "hi", [], prior_trace=[{"role": "user", "content": "x"}]
+        )
+    assert str(err.value).startswith("user_model::my-decider can't run this task:")
 
 
 async def test_streaming_not_supported(adapter):
@@ -636,7 +804,19 @@ def test_rejects_non_agent_run_config(task):
         JevAdapter(kiln_task=task, run_config="not-a-run-config")  # type: ignore[arg-type]
 
 
-async def test_builds_client_from_config_when_none_injected(task, run_config):
+@pytest.mark.parametrize(
+    "provider_name,endpoint",
+    [
+        (ModelProviderName.typesafe, TYPESAFE_ENDPOINT),
+        (ModelProviderName.openrouter, OPENROUTER_ENDPOINT),
+    ],
+)
+async def test_builds_client_for_the_model_provider_when_none_injected(
+    task, run_config, jev_model_provider, provider_name, endpoint
+):
+    jev_model_provider.return_value = KilnModelProvider(
+        name=provider_name, model_id="some-decider", adapter=ModelAdapterId.jev
+    )
     adapter = JevAdapter(kiln_task=task, run_config=run_config)
 
     with (
@@ -648,10 +828,45 @@ async def test_builds_client_from_config_when_none_injected(task, run_config):
         ),
     ):
         mock_client.return_value = FakeJevClient(jev_response())
-        mock_config.shared.return_value.typesafe_api_key = "key-from-config"
+        mock_config.shared.return_value.typesafe_api_key = "typesafe-key"
+        mock_config.shared.return_value.open_router_api_key = "openrouter-key"
         await adapter._run("hi", [])
 
-    mock_client.assert_called_once_with(api_key="key-from-config")
+    expected_key = (
+        "openrouter-key"
+        if provider_name == ModelProviderName.openrouter
+        else "typesafe-key"
+    )
+    mock_client.assert_called_once_with(api_key=expected_key, endpoint=endpoint)
+
+
+async def test_unsupported_provider_raises(task, run_config, jev_model_provider):
+    jev_model_provider.return_value = KilnModelProvider(
+        name=ModelProviderName.openai, model_id="gpt-x", adapter=ModelAdapterId.jev
+    )
+    adapter = JevAdapter(kiln_task=task, run_config=run_config)
+
+    with pytest.raises(
+        ValueError, match="Decision models can't run on provider 'openai'"
+    ):
+        await adapter._run("hi", [])
+
+
+async def test_missing_openrouter_key_raises_the_provider_warning(
+    task, run_config, jev_model_provider
+):
+    jev_model_provider.return_value = KilnModelProvider(
+        name=ModelProviderName.openrouter,
+        model_id="openai/gpt-6-luna-decisions",
+        adapter=ModelAdapterId.jev,
+    )
+    adapter = JevAdapter(kiln_task=task, run_config=run_config)
+
+    with patch("kiln_ai.adapters.provider_tools.get_config_value", return_value=None):
+        with pytest.raises(
+            ValueError, match="Attempted to use OpenRouter without an API key set"
+        ):
+            await adapter._run("hi", [])
 
 
 async def test_missing_api_key_raises_the_provider_warning(task, run_config):

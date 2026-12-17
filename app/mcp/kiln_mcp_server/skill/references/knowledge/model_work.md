@@ -48,7 +48,7 @@ When creating **3+ run configs** in one plan, show the proposed list (model, tie
 
 ### Provider-Availability Caveat
 
-TypeSafe AI is a classification-only provider (its Jev models return probabilities, never text); load `references/knowledge/typesafe_jev.md` before recommending it for anything.
+Decision models are classification-only: they return probabilities, never text. TypeSafe AI serves only decision models (Jev), and OpenRouter serves some beside its chat models; their editorial notes say "A decision model". Load `references/knowledge/decision_models.md` before recommending one for anything.
 
 When answering "what's the cheapest / best model?" without a task context, always caveat: "These recommendations depend on which providers you have connected" + deep-link to [Provider Settings](http://localhost:8757/settings/providers).
 

@@ -3,6 +3,8 @@ from collections import Counter
 import pytest
 
 from kiln_ai.adapters.ml_model_list import (
+    MODEL_TYPE_DECISION,
+    MODEL_TYPE_LLM,
     KilnModel,
     KilnModelProvider,
     ModelAdapterId,
@@ -758,6 +760,47 @@ class TestUserModelEntry:
         assert entry.overrides["model_id"] == "different-model"
 
 
+def _decision_model_providers() -> list[tuple[str, KilnModelProvider]]:
+    return [
+        (model.name, provider)
+        for model in built_in_models
+        if model.model_type == MODEL_TYPE_DECISION
+        for provider in model.providers
+    ]
+
+
+@pytest.mark.parametrize("model", built_in_models, ids=lambda m: m.name)
+def test_built_in_model_type_is_known(model: KilnModel):
+    assert model.model_type in {MODEL_TYPE_LLM, MODEL_TYPE_DECISION}
+
+
+@pytest.mark.parametrize("model", built_in_models, ids=lambda m: m.name)
+def test_model_type_is_decision_exactly_when_run_by_jev(model: KilnModel):
+    adapters = {provider.adapter for provider in model.providers}
+    if model.model_type == MODEL_TYPE_DECISION:
+        assert adapters == {ModelAdapterId.jev}
+    else:
+        assert ModelAdapterId.jev not in adapters
+
+
+def test_model_type_defaults_to_llm():
+    model = KilnModel(family="gpt", name="m", friendly_name="M", providers=[])
+    assert model.model_type == MODEL_TYPE_LLM
+
+
+def test_model_type_accepts_unrecognised_value():
+    model = KilnModel.model_validate(
+        {
+            "family": "gpt",
+            "name": "m",
+            "friendly_name": "M",
+            "providers": [],
+            "model_type": "embedding_v9",
+        }
+    )
+    assert model.model_type == "embedding_v9"
+
+
 def test_jev_entry_declares_no_logprobs():
     """`supports_logprobs=False` on the shipped entry is what keeps Jev out of G-Eval.
 
@@ -776,16 +819,45 @@ def test_jev_entry_declares_no_logprobs():
     assert provider.supports_data_gen is False
 
 
+@pytest.mark.parametrize(
+    "model_name,provider",
+    [
+        pytest.param(name, provider, id=f"{name}-{provider.name.value}")
+        for name, provider in _decision_model_providers()
+    ],
+)
+def test_decision_model_entries_declare_what_they_cannot_do(
+    model_name: str, provider: KilnModelProvider
+):
+    """Every decision-model entry pins the flags that keep it out of the features it
+    cannot serve: G-Eval (logprobs), synthetic data gen (text) and tool use."""
+    assert provider.supports_logprobs is False, model_name
+    assert provider.supports_data_gen is False, model_name
+    assert provider.supports_function_calling is False, model_name
+    assert provider.supports_structured_output is True, model_name
+    assert provider.structured_output_mode == StructuredOutputMode.json_schema
+
+
+def test_decision_model_slugs_are_pinned():
+    """An OpenRouter `~...-latest` alias would change the model under a saved eval."""
+    for model_name, provider in _decision_model_providers():
+        assert provider.model_id is not None, model_name
+        assert not provider.model_id.startswith("~"), model_name
+        assert not provider.model_id.endswith(":free"), model_name
+
+
 def test_built_in_models_adapter_matches_provider():
-    """Only TypeSafe AI entries are served by an adapter other than LiteLLM."""
+    """TypeSafe AI entries are always served by the Jev adapter. OpenRouter entries use it
+    only for decision models; every other provider runs through LiteLLM."""
     for model in built_in_models:
         for provider in model.providers:
-            expected = (
-                ModelAdapterId.jev
-                if provider.name == ModelProviderName.typesafe
-                else ModelAdapterId.litellm
-            )
-            assert provider.adapter == expected, (
+            if provider.name == ModelProviderName.typesafe:
+                allowed = {ModelAdapterId.jev}
+            elif provider.name == ModelProviderName.openrouter:
+                allowed = {ModelAdapterId.jev, ModelAdapterId.litellm}
+            else:
+                allowed = {ModelAdapterId.litellm}
+            assert provider.adapter in allowed, (
                 f"{model.name} / {provider.name} has adapter {provider.adapter}"
             )
 

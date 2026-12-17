@@ -49,7 +49,7 @@ Do **not** confuse `available_models` (runtime: providers with working credentia
 
 ## Provider Setup Approaches
 
-**TypeSafe AI:** the standard API-key flow (key from the user's TypeSafe AI console; the connect dialog links to it). Its Jev models are classification-only; load `references/knowledge/typesafe_jev.md` before recommending them.
+**TypeSafe AI:** the standard API-key flow (key from the user's TypeSafe AI console; the connect dialog links to it). Its Jev models are classification-only decision models; load `references/knowledge/decision_models.md` before recommending them.
 
 > **Which path do I start on?** Error symptom (user reports "not working", timeout, 429, 401, or unexpected model behavior) → start at **Diagnose First** below. Fresh setup or adding a new provider (no error symptom) → skip to **Approach for first-time setup** further down.
 

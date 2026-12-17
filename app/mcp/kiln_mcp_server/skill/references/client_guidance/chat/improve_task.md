@@ -110,7 +110,7 @@ When the request changes to creating project resources that are not about an imp
 | `references/knowledge/prompt_audit.md` | A review checklist for a prompt: a new prompt, or a user who asks for a review |
 | `references/knowledge/fine_tuning.md` | The fine-tune workflow, datasets, the check before submitting, status: to fine-tune |
 | `references/knowledge/local_private_on_prem.md` | Open-weight models for privacy or local use: a local or private deployment |
-| `references/knowledge/typesafe_jev.md` | A classification-only provider for judges and closed-set tasks: a classifier or a judge on a decision model |
+| `references/knowledge/decision_models.md` | Classification-only decision models for judges and closed-set tasks: a classifier or a judge on a decision model |
 
 **Evals**
 

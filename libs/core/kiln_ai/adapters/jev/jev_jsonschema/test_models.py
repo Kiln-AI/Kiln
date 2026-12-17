@@ -10,6 +10,7 @@ from .models import (
     NoulAnswer,
     NoulCriteria,
     NoulQuestion,
+    RefusalAnswer,
     ScoreAnswer,
     ScoreQuestion,
     SystemOneRequest,
@@ -155,6 +156,41 @@ def test_response_usage_defaults_to_empty():
     response = SystemOneResponse.model_validate({"model": "jev-latest", "answers": {}})
     assert response.usage.input_tokens is None
     assert response.usage.output_tokens is None
+    assert response.usage.cost is None
+
+
+@pytest.mark.parametrize("cost,expected", [(0.00042, 0.00042), (0, 0.0), (3, 3.0)])
+def test_usage_parses_reported_cost(cost, expected):
+    usage = SystemOneUsage.model_validate({"input_tokens": 50, "cost": cost})
+
+    assert usage.cost == expected
+    assert isinstance(usage.cost, float)
+
+
+@pytest.mark.parametrize(
+    "cost", [None, -0.01, "0.001", True, float("nan"), float("inf"), {"usd": 1}]
+)
+def test_usage_treats_malformed_cost_as_unreported(cost):
+    """A bad price must not fail a response whose answers and token counts are fine."""
+    usage = SystemOneUsage.model_validate(
+        {"input_tokens": 50, "output_tokens": 3, "cost": cost}
+    )
+
+    assert usage.cost is None
+    assert usage.input_tokens == 50
+    assert usage.output_tokens == 3
+
+
+def test_response_with_bare_nan_cost_still_parses():
+    response = SystemOneResponse.model_validate(
+        json.loads(
+            '{"model": "jev-latest", "answers": {}, '
+            '"usage": {"input_tokens": 5, "cost": NaN}}'
+        )
+    )
+
+    assert response.usage.cost is None
+    assert response.usage.input_tokens == 5
 
 
 def test_response_rejects_unknown_answer_type():
@@ -304,3 +340,24 @@ def test_response_rejects_bare_nan_token_from_the_wire():
 
     with pytest.raises(ValidationError):
         SystemOneResponse.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"type": "choice", "choice": "pass"},
+        {"type": "score", "score": 1.5},
+    ],
+)
+def test_choice_and_score_answers_tolerate_missing_distribution_and_confidence(
+    raw: dict,
+):
+    """OpenRouter sends these only when the upstream provider returns them."""
+    answer = answer_adapter.validate_python(raw)
+    assert answer.probabilities is None
+    assert answer.confidence is None
+
+
+def test_refusal_answer_parses():
+    answer = answer_adapter.validate_python({"type": "refusal", "reason": "policy"})
+    assert isinstance(answer, RefusalAnswer)
