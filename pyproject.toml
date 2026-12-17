@@ -40,7 +40,10 @@ exclude-newer-package = { pyinstaller = "2026-09-13T00:00:00Z" }
 override-dependencies = []
 
 [tool.uv.workspace]
-members = ["libs/core", "libs/server", "app/mcp", "app/desktop", "app/harness-tuner", "app/harness-tuner/launcher"]
+members = ["libs/core", "libs/server", "app/mcp", "app/desktop", "app/harness-tuner"]
+# The PyPI launcher installs a `harness-tuner` command too. Outside the
+# workspace, `uv run harness-tuner` runs the tuner from this checkout.
+exclude = ["app/harness-tuner/launcher"]
 
 [tool.uv.sources]
 kiln-harness-tuner = { workspace = true }

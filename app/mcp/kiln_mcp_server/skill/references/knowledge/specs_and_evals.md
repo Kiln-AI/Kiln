@@ -56,6 +56,7 @@ An ML product can be described as a set of evals — the itemized requirements, 
 - **Eval Builder** (recommended for an LLM judge) — a guided interactive flow that handles judge prompt creation, edge case discovery, synthetic data generation, and human alignment automatically. Requires a Kiln Pro account. Typical effort: 5-10 minutes.
 - **A deterministic check or a code eval** — an agent creates it well through the API; the user adds its data in the app.
 - **Manual Evals** — the user defines the eval and judge in the app's forms, and adds its data with the synthetic data tools. Typical effort: 30+ minutes.
+- **Reference Answer Accuracy (RAG)** — for a RAG task whose eval checks the answers: a short form, and Q&A pairs that the app generates from the documents. Not the Eval Builder, which does not read the documents.
 
 Which to use for a new eval, and the links: `references/knowledge/create_eval.md`.
 
@@ -86,7 +87,7 @@ The judge doesn't have to be an LLM. When the concern is **mechanical**, a deter
 **Your job:**
 1. Recognize that the user needs an eval (from their intent)
 2. Help them think through what to evaluate — propose ideas, discuss what "good" looks like
-3. Create the eval as `references/knowledge/create_eval.md` says: a deterministic check or a code eval you create through the API; an LLM-judge eval goes to the Eval Builder. Never create the eval's data: the user adds it in the app.
+3. Create the eval as `references/knowledge/create_eval.md` says: a deterministic check or a code eval you create through the API; an LLM-judge eval goes to the Eval Builder, except a RAG task's answer-accuracy eval, which is the Reference Answer Accuracy eval. Never create the eval's data: the user adds it in the app.
 4. Remind them about the default run config — evals run against it. If the task's `default_run_config_id` is set, name and link it ([Run Config](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid})); if null, tell them to set one first ([Run Configs](http://localhost:8757/optimize/{project_id}/{task_id}))
 5. Once the eval has data, run it (below), read the scores and build comparison tables
 
@@ -183,6 +184,7 @@ Tags and splits are managed automatically by the Eval Builder; don't rename or r
 | Create Eval (every way to make an eval: the Eval Builder, the templates and the checks) | `http://localhost:8757/specs/{project_id}/{task_id}/select_template` |
 | Form for a template — new "should do X" eval | `http://localhost:8757/specs/{project_id}/{task_id}/spec_builder?type=desired_behaviour` |
 | Form for a template — new bug/regression eval | `http://localhost:8757/specs/{project_id}/{task_id}/spec_builder?type=issue` |
+| Form for a template — RAG answer accuracy (Reference Answer Accuracy) | `http://localhost:8757/specs/{project_id}/{task_id}/spec_builder?type=reference_answer_accuracy` |
 | View an eval definition (spec) | `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}` |
 | View a spec-based eval (detail / results) | `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}/{eval_id}` |
 | View a legacy eval — no spec (e.g. from `create_evaluator`) | `http://localhost:8757/specs/{project_id}/{task_id}/legacy/{eval_id}` |

@@ -53,24 +53,24 @@ It tries different methods, not just different words: one big prompt or skills, 
 
 ## Optimize the demo project
 
-Run this from the Kiln repository root.
-
 Copies a small moderation task, which ships with the tuner, into a new folder, adds it to Kiln, and tunes it: 624 labelled forum posts, and an eval. The baseline prompt doesn't know the forum's house rules, so there's plenty to find and fix.
 
 > Requires adding an OpenRouter API key to Kiln. The harness-tuner run will cost about $2.
 
 ```
-uv run harness-tuner --demo-project
+uvx harness-tuner --demo-project
 ```
 
 ## Quickstart
 
-From this checkout, run `uv run harness-tuner` at the Kiln repository root. For a desktop release that includes the tuner, install and run its launcher:
+Install the tuner and start it:
 
 ```
 uv tool install harness-tuner
 harness-tuner
 ```
+
+The `harness-tuner` command runs the tuner that ships with Kiln. It works on Apple silicon Macs, on Linux (x86_64 and ARM64) and on Windows inside WSL 2. It uses your installed Kiln, or downloads the matching Kiln release. Details: [docs/install.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/install.md).
 
 It walks you through the rest: starting [Kiln](https://github.com/Kiln-AI/Kiln) (or getting it from [kiln.app](https://kiln.app)), then picking the project and task to tune. Your agent needs to be a task in Kiln, with evals. Kiln can walk you through creating both.
 
@@ -86,7 +86,7 @@ It works in waves until the budget or the clock runs out, wraps up, then writes 
 
 Missing something? [docs/install.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/install.md) has a check and a fix for each requirement.
 
-Harness Tuner is free and open source, but it needs LLM API calls. See [docs/costs.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/costs.md) for details.
+Harness Tuner is free, but it needs LLM API calls. See [docs/costs.md](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/docs/costs.md) for details.
 
 ## Works with Kiln and Seahaven
 

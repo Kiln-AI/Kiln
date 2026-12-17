@@ -88,6 +88,7 @@ class ModelName(str, Enum):
     llama_3_3_70b = "llama_3_3_70b"
     llama_4_maverick = "llama_4_maverick"
     llama_4_scout = "llama_4_scout"
+    gpt_6_3_astra = "gpt_6_3_astra"
     gpt_6_2_astra_pro = "gpt_6_2_astra_pro"
     gpt_6_2_astra = "gpt_6_2_astra"
     gpt_6_2_sol_pro = "gpt_6_2_sol_pro"
@@ -664,7 +665,7 @@ GPT_6_OPENAI_DIRECT_THINKING_LEVELS = {
     "Extra High": "xhigh",
 }
 
-# GPT-6.1 Sol, GPT-6.2 Sol and GPT-6.2 Astra also reject `none` and `minimal`
+# GPT-6.1 Sol, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.3 Astra also reject `none` and `minimal`
 # on both endpoints. https://developers.openai.com/api/docs/models/gpt-6.1-sol
 GPT_6_1_SOL_OPENAI_THINKING_LEVELS = {
     "Low": "low",
@@ -1048,6 +1049,63 @@ QWEN_3P8_CLOUDFLARE_THINKING_LEVELS = {
 
 
 built_in_models: List[KilnModel] = [
+    # GPT 6.3 Astra
+    KilnModel(
+        family=ModelFamily.gpt,
+        name=ModelName.gpt_6_3_astra,
+        friendly_name="GPT-6.3 Astra",
+        agent_notes=(
+            "Description: OpenAI's top-tier reasoning model in the GPT-6.3 generation, for complex coding, visual design and research.\n"
+            "Lineup: OpenAI's ladder is Luna < Terra < Sol < Astra. Astra is the top tier, above GPT-6.2 Sol. Replaced GPT-6.2 Astra.\n"
+            "Behavior: At low and medium effort it often answers short tasks without reasoning, so no reasoning text or summary comes back; high effort and above reason reliably."
+        ),
+        tags=["current", "recommended"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openai,
+                model_id="gpt-6.3-astra",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=GPT_6_1_SOL_OPENAI_THINKING_LEVELS,
+                default_thinking_level="medium",
+                openai_reasoning_summary="auto",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="openai/gpt-6.3-astra",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                default_thinking_level="medium",
+                # Use OpenRouter's reasoning object so reasoning is preserved
+                # when tools are sent (the bare reasoning_effort param is
+                # silently dropped on tool calls for these models).
+                openrouter_reasoning_object=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
     # GPT 6.2 Astra Pro
     KilnModel(
         family=ModelFamily.gpt,
@@ -1093,10 +1151,11 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: OpenAI's top-tier model in the GPT-6.2 generation.\n"
             "Lineup: OpenAI's ladder is Luna < Terra < Sol < Astra. Astra is the top tier, above GPT-6.2 Sol. Replaced GPT-6 Astra.\n"
+            "Superseded by: GPT-6.3 Astra, which scores higher on the Artificial Analysis Intelligence Index.\n"
             "Same weights: GPT-6.2 Astra Pro serves the same model in OpenAI's pro reasoning mode, which spends far more reasoning per task.\n"
             "Behavior: At low and medium effort it often answers short tasks without reasoning, so no reasoning text or summary comes back; high effort and above reason reliably."
         ),
-        tags=["current", "recommended"],
+        tags=[],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openai,
@@ -2371,6 +2430,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2418,6 +2478,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-mini",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2465,6 +2526,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-nano",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2873,6 +2935,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Low": "low"},
                 default_thinking_level="low",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2895,6 +2958,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Medium": "medium"},
                 default_thinking_level="medium",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2917,6 +2981,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"High": "high"},
                 default_thinking_level="high",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -8909,6 +8974,22 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MOV,
                 ],
                 multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="Qwen/Qwen4-35B-A3B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
             ),
         ],
     ),

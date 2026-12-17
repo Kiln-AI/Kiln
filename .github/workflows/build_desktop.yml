@@ -90,7 +90,7 @@ jobs:
           else
             export KILN_TEST_FROZEN_TUNER="$PWD/app/desktop/build/dist/Kiln"
           fi
-          uv build --package harness-tuner --out-dir "$RUNNER_TEMP/launcher-dist"
+          uv build app/harness-tuner/launcher --out-dir "$RUNNER_TEMP/launcher-dist"
           uv run python app/harness-tuner/launcher/tests/test_bundled_launcher_smoke.py "$KILN_TEST_FROZEN_TUNER" "$RUNNER_TEMP"/launcher-dist/*.whl
           uv run pytest -q -n 0 app/harness-tuner/tests/packaging/test_candidate_desktop_cli.py -k installed_wheel_on_real_desktop
 
