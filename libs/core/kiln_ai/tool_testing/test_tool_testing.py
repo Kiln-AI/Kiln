@@ -348,6 +348,84 @@ class TestDocuments:
         with pytest.raises(TypeError, match="tags must be strings"):
             documents.list(tags=["a", 1])
 
+    def test_read_many_failures_match_the_runtime_message(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+
+        with pytest.raises(documents.DocumentError) as raised:
+            documents.read_many(["d1", "m1", "m2", "m1"])
+
+        message = raised.value.message
+        assert message.startswith("2 of 3 documents could not be read.")
+        assert message.count("'m1'") == 2  # its own message names it twice
+
+    def test_a_document_without_text_is_listed_but_not_read(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("scan", None, mime_type="application/pdf")
+
+        assert [d["id"] for d in documents.list()] == ["scan"]
+        with pytest.raises(documents.DocumentError, match="no extraction yet"):
+            documents.read("scan")
+
+    def test_one_tag_may_be_a_string(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags="invoice")
+        kiln_tools.set_document("d2", "second", tags=["receipt", "paid"])
+
+        assert documents.list()[0]["tags"] == ["invoice"]
+        assert [d["id"] for d in documents.list(tags="invoice")] == ["d1"]
+        assert [d["id"] for d in documents.list(tags=["paid", "x"])] == ["d2"]
+
+    @pytest.mark.parametrize("tags", [[""], ["has space"], [1]])
+    def test_set_document_rejects_tags_the_runtime_rejects(
+        self, kiln_tools: FakeToolBridge, tags: list
+    ) -> None:
+        with pytest.raises(ValueError, match="set_document"):
+            kiln_tools.set_document("d1", "first", tags=tags)
+
+    def test_set_document_rejects_an_id_that_is_not_a_string(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        with pytest.raises(TypeError, match="document_id must be a str"):
+            kiln_tools.set_document(3, "first")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "mime_type,kind",
+        [("text/plain", "document"), ("image/png", "image"), ("x/unknown", "document")],
+    )
+    def test_kind_follows_the_mime_type(
+        self, kiln_tools: FakeToolBridge, mime_type: str, kind: str
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", mime_type=mime_type)
+
+        assert documents.list()[0]["kind"] == kind
+
+    def test_list_returns_copies(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags=["a"])
+        documents.list()[0]["tags"].append("injected")
+
+        assert documents.list()[0]["tags"] == ["a"]
+        assert documents.list(tags="injected") == []
+
+    def test_async_documents_have_names_and_help(self) -> None:
+        from kiln import async_documents, documents
+
+        for name in ("list", "read", "read_many"):
+            sync_fn, async_fn = getattr(documents, name), getattr(async_documents, name)
+            assert sync_fn.__name__ == async_fn.__name__ == name
+            assert async_fn.__doc__ and sync_fn.__doc__ in async_fn.__doc__
+
     def test_created_at_is_timezone_aware_and_ordered(
         self, kiln_tools: FakeToolBridge
     ) -> None:

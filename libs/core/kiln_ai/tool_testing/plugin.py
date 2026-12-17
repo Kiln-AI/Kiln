@@ -2,9 +2,9 @@
 
 Auto-discovered via the ``pytest11`` entry point (see
 ``libs/core/pyproject.toml``). At plugin load it installs the same synthetic
-``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` / ``kiln.documents`` surface the
-sandbox installs —
-built from :mod:`kiln_ai.sandbox.tools_surface` — into ``sys.modules`` *before*
+``kiln`` / ``kiln.tools`` / ``kiln.async_tools`` / ``kiln.documents`` /
+``kiln.async_documents`` surface the sandbox installs — built from
+:mod:`kiln_ai.sandbox.tools_surface` — into ``sys.modules`` *before*
 test modules are imported, so a top-level ``from kiln import tools`` in an
 author's ``tool.py`` resolves during collection. The ``kiln_tools`` fixture then
 lets authors stub each tool's reply, add documents, and inspect calls.
