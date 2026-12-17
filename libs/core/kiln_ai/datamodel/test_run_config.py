@@ -198,6 +198,58 @@ class TestKilnAgentRunConfigProperties:
         assert config.tools_config.tools == ["kiln_tool::add_numbers"]
 
 
+SHOW_SUGGESTIONS_ID = "kiln_tool::code::101"
+
+
+class TestEndTurnTools:
+    def test_defaults_to_empty(self):
+        assert ToolsRunConfig(tools=["kiln_tool::add_numbers"]).end_turn_tools == []
+
+    def test_config_file_without_the_field_loads(self):
+        config = ToolsRunConfig.model_validate({"tools": ["kiln_tool::add_numbers"]})
+        assert config.end_turn_tools == []
+
+    def test_accepts_ids_in_tools(self):
+        config = ToolsRunConfig(
+            tools=["kiln_tool::add_numbers", SHOW_SUGGESTIONS_ID],
+            end_turn_tools=[SHOW_SUGGESTIONS_ID],
+        )
+        assert config.end_turn_tools == [SHOW_SUGGESTIONS_ID]
+
+    def test_rejects_id_not_in_tools(self):
+        with pytest.raises(
+            ValidationError,
+            match=f"end_turn_tools must also be in tools: {SHOW_SUGGESTIONS_ID}",
+        ):
+            ToolsRunConfig(
+                tools=["kiln_tool::add_numbers"], end_turn_tools=[SHOW_SUGGESTIONS_ID]
+            )
+
+    def test_rejects_skill(self):
+        skill_id = "kiln_tool::skill::202"
+        with pytest.raises(ValidationError, match="A skill can't end the turn"):
+            ToolsRunConfig(tools=[skill_id], end_turn_tools=[skill_id])
+
+    def test_rejects_invalid_tool_id(self):
+        with pytest.raises(ValidationError, match="Invalid tool ID"):
+            ToolsRunConfig(tools=["not_a_tool"], end_turn_tools=["not_a_tool"])
+
+    def test_round_trips_through_json(self):
+        config = KilnAgentRunConfigProperties(
+            model_name="gpt-4",
+            model_provider_name=ModelProviderName.openai,
+            prompt_id=PromptGenerators.SIMPLE,
+            structured_output_mode=StructuredOutputMode.json_schema,
+            tools_config=ToolsRunConfig(
+                tools=[SHOW_SUGGESTIONS_ID], end_turn_tools=[SHOW_SUGGESTIONS_ID]
+            ),
+        )
+        loaded = run_config_adapter.validate_json(config.model_dump_json())
+        assert isinstance(loaded, KilnAgentRunConfigProperties)
+        assert loaded.tools_config is not None
+        assert loaded.tools_config.end_turn_tools == [SHOW_SUGGESTIONS_ID]
+
+
 class TestMcpRunConfigProperties:
     def test_direct_construction(self):
         config = McpRunConfigProperties(

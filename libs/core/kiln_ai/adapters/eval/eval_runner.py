@@ -183,10 +183,15 @@ def conversation_health_problem(
         return f"expected {required_turns} user turns, found {user_turns}"
     if not messages:
         return "the conversation is empty"
-    last_role = messages[-1].get("role")
+    reply = len(messages) - 1
+    # A turn that a run config's `end_turn_tools` ended closes on the tool results
+    # that follow the assistant reply.
+    while reply > 0 and messages[reply].get("role") == "tool":
+        reply -= 1
+    last_role = messages[reply].get("role")
     if last_role != "assistant":
         return f"the conversation ends with a '{last_role}' message, not an assistant reply"
-    if not _has_text_content(messages[-1].get("content")):
+    if not _has_text_content(messages[reply].get("content")):
         return "the final assistant message has no text content"
     return None
 

@@ -36,6 +36,11 @@ from kiln_ai.adapters.model_adapters.test_adapter_stream import (
     _make_streaming_chunk,
     _make_tool_call,
 )
+from kiln_ai.adapters.model_adapters.test_litellm_adapter_tools import (
+    REPLY,
+    SHOW_SUGGESTIONS_ID,
+    ShowSuggestionsTool,
+)
 from kiln_ai.adapters.model_adapters.test_paid_utils import (
     OPENAI_RESPONSES_TOOL_MODELS,
 )
@@ -871,7 +876,10 @@ async def test_invoke_structured_output_with_return_on_tool_call_and_resume(
 
 
 def _make_mocked_adapter(
-    task: Task, structured: bool = False, return_on_tool_call: bool = True
+    task: Task,
+    structured: bool = False,
+    return_on_tool_call: bool = True,
+    tools_config: ToolsRunConfig | None = None,
 ) -> LiteLlmAdapter:
     """Create a LiteLlmAdapter backed by openai_compatible for use with mocked API calls."""
     return LiteLlmAdapter(
@@ -887,7 +895,8 @@ def _make_mocked_adapter(
                     if structured
                     else StructuredOutputMode.unknown
                 ),
-                tools_config=ToolsRunConfig(
+                tools_config=tools_config
+                or ToolsRunConfig(
                     tools=[
                         KilnBuiltInToolId.ADD_NUMBERS,
                         KilnBuiltInToolId.SUBTRACT_NUMBERS,
@@ -1269,3 +1278,55 @@ async def test_mocked_ai_sdk_stream_tool_call_without_name_fails_before_any_tool
     assert str(exc_info.value) == MISSING_TOOL_NAME_ERROR
     assert streaming_completion.call_count == 1
     process_tool_calls.assert_not_called()
+
+
+async def test_mocked_ai_sdk_stream_end_turn_tool_ends_the_turn(task: Task):
+    adapter = _make_mocked_adapter(
+        task,
+        return_on_tool_call=False,
+        tools_config=ToolsRunConfig(
+            tools=[SHOW_SUGGESTIONS_ID], end_turn_tools=[SHOW_SUGGESTIONS_ID]
+        ),
+    )
+    reply = _make_model_response(
+        content=REPLY,
+        tool_calls=[
+            _make_tool_call(
+                call_id="call_1",
+                name="show_suggestions",
+                arguments={"suggestions": ["Tell me more"]},
+            )
+        ],
+    )
+
+    with (
+        patch.object(
+            adapter, "cached_available_tools", return_value=[ShowSuggestionsTool()]
+        ),
+        patch(
+            "kiln_ai.adapters.model_adapters.adapter_stream.StreamingCompletion",
+            return_value=FakeStreamingCompletion(
+                reply,
+                [
+                    _make_streaming_chunk(content=REPLY),
+                    _make_streaming_chunk(finish_reason="tool_calls"),
+                ],
+            ),
+        ) as streaming_completion,
+    ):
+        stream = adapter.invoke_ai_sdk_stream(input="What is the capital of France?")
+        events = [event async for event in stream]
+
+    assert streaming_completion.call_count == 1
+    assert [e for e in events if isinstance(e, ToolOutputAvailableEvent)] == [
+        ToolOutputAvailableEvent(toolCallId="call_1", output="shown")
+    ]
+    task_run = stream.task_run
+    assert task_run.output.output == REPLY
+    assert task_run.trace is not None
+    assert [m["role"] for m in task_run.trace] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+    ]

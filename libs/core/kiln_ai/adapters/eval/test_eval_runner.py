@@ -5594,6 +5594,33 @@ class TestConversationHealthProblem:
         ]
         assert conversation_health_problem(trace, 1) is None
 
+    @pytest.mark.parametrize(
+        "content, problem",
+        [
+            ("Paris is the capital of France.", None),
+            (None, "the final assistant message has no text content"),
+        ],
+    )
+    def test_tool_results_may_follow_the_final_assistant_reply(self, content, problem):
+        """A tool in the run config's `end_turn_tools` ends the turn on its result,
+        after the assistant reply that called it."""
+        trace: list[ChatCompletionMessageParam] = [
+            {"role": "user", "content": "What is the capital of France?"},
+            {
+                "role": "assistant",
+                "content": content,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "show_suggestions", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "shown"},
+        ]
+        assert conversation_health_problem(trace, 1) == problem
+
 
 class TestDrivenConversationIsVettedBeforeSaving:
     @pytest.mark.asyncio

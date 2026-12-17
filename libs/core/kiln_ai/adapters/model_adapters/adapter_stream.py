@@ -302,6 +302,17 @@ class AdapterStream:
                     )
                     return
 
+                end_turn_output = await self._adapter.end_turn_output(
+                    content, tool_calls
+                )
+                if end_turn_output is not None:
+                    yield _ModelTurnComplete(
+                        assistant_message=end_turn_output,
+                        model_choice=response_choice,
+                        usage=usage,
+                    )
+                    return
+
                 tool_calls_count += 1
                 continue
 

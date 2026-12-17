@@ -129,6 +129,7 @@ def mock_adapter():
     adapter.build_completion_kwargs = AsyncMock(return_value={"model": "test"})
     adapter.usage_from_response = MagicMock(return_value=MessageUsage())
     adapter.process_tool_calls = AsyncMock(return_value=(None, []))
+    adapter.end_turn_output = AsyncMock(return_value=None)
     adapter._extract_and_validate_logprobs = MagicMock(return_value=None)
     adapter._extract_reasoning_to_intermediate_outputs = MagicMock()
     adapter.all_messages_to_trace = MagicMock(return_value=[])

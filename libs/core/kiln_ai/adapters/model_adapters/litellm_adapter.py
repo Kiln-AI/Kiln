@@ -430,6 +430,18 @@ class LiteLlmAdapter(BaseAdapter):
                         message_usage=message_usage,
                     )
 
+                end_turn_output = await self.end_turn_output(content, tool_calls)
+                if end_turn_output is not None:
+                    return ModelTurnResult(
+                        assistant_message=end_turn_output,
+                        all_messages=messages,
+                        model_response=model_response,
+                        model_choice=response_choice,
+                        usage=usage,
+                        message_latency=message_latency,
+                        message_usage=message_usage,
+                    )
+
                 # If there were tool calls, increment counter and continue
                 if tool_call_messages:
                     tool_calls_count += 1
@@ -1148,6 +1160,31 @@ class LiteLlmAdapter(BaseAdapter):
             seen_names.add(name)
 
         return [_non_strict_unless_set(d) for d in merged]
+
+    async def end_turn_output(
+        self,
+        content: str | None,
+        tool_calls: list[ChatCompletionMessageToolCall],
+    ) -> str | None:
+        """The turn's output when a model message ends the turn, else None.
+
+        A message ends the turn once its tool calls have run when it has text and
+        every tool it calls is in the run config's `end_turn_tools`. Its text is
+        then the turn's output, and the caller makes no further model call.
+        """
+        if not isinstance(content, str) or not content.strip() or not tool_calls:
+            return None
+        tools_config = as_kiln_agent_run_config(self.run_config).tools_config
+        if tools_config is None or not tools_config.end_turn_tools:
+            return None
+        end_turn_names = {
+            await tool.name()
+            for tool in await self.cached_available_tools()
+            if await tool.id() in tools_config.end_turn_tools
+        }
+        if all(call.function.name in end_turn_names for call in tool_calls):
+            return content
+        return None
 
     async def process_tool_calls(
         self, tool_calls: list[ChatCompletionMessageToolCall] | None

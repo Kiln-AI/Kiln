@@ -16,7 +16,7 @@ from kiln_ai.datamodel.datamodel_enums import (
 )
 from kiln_ai.datamodel.input_transform import InputTransform
 from kiln_ai.datamodel.prompt_id import PromptId
-from kiln_ai.datamodel.tool_id import ToolId
+from kiln_ai.datamodel.tool_id import SKILL_TOOL_ID_PREFIX, ToolId
 
 
 class MCPToolReference(BaseModel):
@@ -43,6 +43,28 @@ class ToolsRunConfig(BaseModel):
     tools: List[ToolId] = Field(
         description="The IDs of the tools available to the task."
     )
+    end_turn_tools: List[ToolId] = Field(
+        default_factory=list,
+        description=(
+            "The IDs of tools that end the turn, for example a tool that only shows "
+            "suggestion buttons. When a model message has text and calls only these "
+            "tools, Kiln runs the tools and returns that text as the turn's output, "
+            "with no further model call. Each ID must also be in `tools`. Skills "
+            "can't end the turn."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_end_turn_tools(self) -> Self:
+        not_in_tools = [t for t in self.end_turn_tools if t not in self.tools]
+        if not_in_tools:
+            raise ValueError(
+                f"end_turn_tools must also be in tools: {', '.join(not_in_tools)}"
+            )
+        skills = [t for t in self.end_turn_tools if t.startswith(SKILL_TOOL_ID_PREFIX)]
+        if skills:
+            raise ValueError(f"A skill can't end the turn: {', '.join(skills)}")
+        return self
 
 
 class KilnAgentRunConfigProperties(BaseModel):

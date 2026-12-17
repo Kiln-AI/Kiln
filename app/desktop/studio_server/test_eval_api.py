@@ -9407,6 +9407,62 @@ async def test_create_task_run_config_rejects_duplicate_tool_function_names(
 
 
 @pytest.mark.asyncio
+async def test_create_task_run_config_round_trips_end_turn_tools(
+    client, mock_task_from_id, mock_task
+):
+    mock_task_from_id.return_value = mock_task
+    project = mock_task.parent_project()
+    tool_ids = []
+    for function_name in ["show_suggestions", "lookup"]:
+        code_tool = CodeTool(
+            name=function_name,
+            tool_function_name=function_name,
+            tool_description="d",
+            parameters_schema={"type": "object", "properties": {}},
+            code="def run() -> str:\n    return 'ok'\n",
+            parent=project,
+        )
+        code_tool.save_to_file()
+        tool_ids.append(build_code_tool_id(code_tool.id))
+    show_suggestions_id = tool_ids[0]
+
+    def request_body(end_turn_tools: list[str]) -> dict:
+        return {
+            "name": "RC",
+            "run_config_properties": {
+                "model_name": "gpt-4o",
+                "model_provider_name": "openai",
+                "prompt_id": "simple_prompt_builder",
+                "structured_output_mode": "json_schema",
+                "tools_config": {"tools": tool_ids, "end_turn_tools": end_turn_tools},
+            },
+        }
+
+    response = client.post(
+        "/api/projects/project1/tasks/task1/run_configs",
+        json=request_body([show_suggestions_id]),
+    )
+    assert response.status_code == 200, response.text
+    tools_config = response.json()["run_config_properties"]["tools_config"]
+    assert tools_config["end_turn_tools"] == [show_suggestions_id]
+
+    fetch_response = client.get("/api/projects/project1/tasks/task1/run_configs")
+    assert fetch_response.status_code == 200
+    [config] = fetch_response.json()
+    assert config["run_config_properties"]["tools_config"]["end_turn_tools"] == [
+        show_suggestions_id
+    ]
+
+    # An end-turn tool must also be one of the run config's tools.
+    response = client.post(
+        "/api/projects/project1/tasks/task1/run_configs",
+        json=request_body([build_code_tool_id("999")]),
+    )
+    assert response.status_code == 422
+    assert "end_turn_tools must also be in tools" in response.text
+
+
+@pytest.mark.asyncio
 async def test_create_task_run_config_rejects_tool_colliding_with_skill_loader(
     client, mock_task_from_id, mock_task
 ):

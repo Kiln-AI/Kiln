@@ -40,9 +40,9 @@ from kiln_ai.adapters.retry_classification import unwrap_kiln_run_error
 from kiln_ai.adapters.test_prompt_adaptors import get_all_models_and_providers
 from kiln_ai.datamodel import PromptId
 from kiln_ai.datamodel.datamodel_enums import ModelProviderName, StructuredOutputMode
-from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties, ToolsRunConfig
 from kiln_ai.datamodel.task_output import TASK_OUTPUT_SCHEMA_ERROR_PREFIX
-from kiln_ai.datamodel.tool_id import ToolId
+from kiln_ai.datamodel.tool_id import KilnBuiltInToolId, ToolId
 from kiln_ai.openenv.session_manager import (
     OpenEnvError,
     OpenEnvRejectedError,
@@ -1247,13 +1247,15 @@ def _tool_success(tool_call_id: str, content: str) -> dict:
     }
 
 
-def _tool_call_response(*calls: tuple[str, str, str]) -> ModelResponse:
+def _tool_call_response(
+    *calls: tuple[str, str, str], content: str | None = None
+) -> ModelResponse:
     return ModelResponse(
         model="gpt-4o-mini",
         choices=[
             {
                 "message": {
-                    "content": None,
+                    "content": content,
                     "tool_calls": [
                         {
                             "id": call_id,
@@ -1270,7 +1272,9 @@ def _tool_call_response(*calls: tuple[str, str, str]) -> ModelResponse:
 
 @contextmanager
 def _offline_tools_adapter(
-    task: datamodel.Task, structured_output_mode: StructuredOutputMode
+    task: datamodel.Task,
+    structured_output_mode: StructuredOutputMode,
+    tools_config: ToolsRunConfig | None = None,
 ) -> Iterator[LiteLlmAdapter]:
     adapter = LiteLlmAdapter(
         config=LiteLlmConfig(
@@ -1279,6 +1283,7 @@ def _offline_tools_adapter(
                 model_name="gpt_4_1_mini",
                 model_provider_name=ModelProviderName.openai,
                 prompt_id="simple_prompt_builder",
+                tools_config=tools_config,
             )
         ),
         kiln_task=task,
@@ -2018,3 +2023,259 @@ async def test_process_tool_calls_kiln_task_tool_result(tmp_path):
         tool_messages[0].get("kiln_task_tool_data")
         == "proj123:::tool456:::task789:::run101"
     )
+
+
+SHOW_SUGGESTIONS_ID = "kiln_tool::code::101"
+SUGGESTIONS_ARGUMENTS = '{"suggestions": ["Tell me more"]}'
+REPLY = "Paris is the capital of France."
+
+
+class ShowSuggestionsTool(UnmanagedKilnTool):
+    """A display-only tool: the app shows the suggestions as buttons, and the
+    model needs nothing from its result."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            tool_id=SHOW_SUGGESTIONS_ID,
+            name="show_suggestions",
+            description="Show follow-up questions to the user as buttons.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "suggestions": {"type": "array", "items": {"type": "string"}}
+                },
+                "required": ["suggestions"],
+            },
+        )
+
+    async def run(
+        self, context: ToolCallContext | None = None, **kwargs
+    ) -> ToolCallResult:
+        return ToolCallResult(output="shown")
+
+
+def _text_response(text: str) -> ModelResponse:
+    return ModelResponse(
+        model="gpt-4o-mini",
+        choices=[{"message": {"content": text, "tool_calls": None}}],
+    )
+
+
+def _completions(*responses: ModelResponse) -> list[tuple[ModelResponse, Any]]:
+    return [(response, response.choices[0]) for response in responses]
+
+
+@contextmanager
+def _end_turn_adapter(
+    tmp_path: Path, end_turn_tools: list[ToolId]
+) -> Iterator[LiteLlmAdapter]:
+    tools_config = ToolsRunConfig(
+        tools=[SHOW_SUGGESTIONS_ID, KilnBuiltInToolId.ADD_NUMBERS],
+        end_turn_tools=end_turn_tools,
+    )
+    with (
+        _offline_tools_adapter(
+            build_test_task(tmp_path), StructuredOutputMode.json_schema, tools_config
+        ) as adapter,
+        patch.object(
+            adapter,
+            "cached_available_tools",
+            return_value=[ShowSuggestionsTool(), AddTool()],
+        ),
+        patch.object(adapter, "build_completion_kwargs", return_value={}),
+    ):
+        yield adapter
+
+
+async def test_end_turn_tool_with_text_ends_the_turn_after_one_model_call(tmp_path):
+    reply = _tool_call_response(
+        ("call_1", "show_suggestions", SUGGESTIONS_ARGUMENTS), content=REPLY
+    )
+    with _end_turn_adapter(tmp_path, [SHOW_SUGGESTIONS_ID]) as adapter:
+        with patch.object(
+            adapter, "acompletion_checking_response", side_effect=_completions(reply)
+        ) as completion:
+            run = await adapter.invoke("What is the capital of France?")
+
+    assert completion.call_count == 1
+    assert run.output.output == REPLY
+    assert run.trace is not None
+    assert [m["role"] for m in run.trace] == ["system", "user", "assistant", "tool"]
+    assert run.trace[-1]["content"] == "shown"
+    assert not run.is_toolcall_pending
+
+
+async def test_end_turn_tool_beside_another_tool_continues_the_loop(tmp_path):
+    first = _tool_call_response(
+        ("call_1", "show_suggestions", SUGGESTIONS_ARGUMENTS),
+        ("call_2", "add", '{"a": 2, "b": 2}'),
+        content="Let me add that.",
+    )
+    final = _text_response("2 + 2 is [4].")
+    with _end_turn_adapter(tmp_path, [SHOW_SUGGESTIONS_ID]) as adapter:
+        with patch.object(
+            adapter,
+            "acompletion_checking_response",
+            side_effect=_completions(first, final),
+        ) as completion:
+            run = await adapter.invoke("What is 2+2?")
+
+    assert completion.call_count == 2
+    assert run.output.output == "2 + 2 is [4]."
+    assert run.trace is not None
+    assert run.trace[-1]["role"] == "assistant"
+
+
+@pytest.mark.parametrize("content", [None, "", " \n "])
+async def test_end_turn_tool_without_text_continues_the_loop(tmp_path, content):
+    first = _tool_call_response(
+        ("call_1", "show_suggestions", SUGGESTIONS_ARGUMENTS), content=content
+    )
+    with _end_turn_adapter(tmp_path, [SHOW_SUGGESTIONS_ID]) as adapter:
+        with patch.object(
+            adapter,
+            "acompletion_checking_response",
+            side_effect=_completions(first, _text_response(REPLY)),
+        ) as completion:
+            run = await adapter.invoke("What is the capital of France?")
+
+    assert completion.call_count == 2
+    assert run.output.output == REPLY
+
+
+async def test_tool_not_in_end_turn_tools_continues_the_loop(tmp_path):
+    first = _tool_call_response(
+        ("call_1", "show_suggestions", SUGGESTIONS_ARGUMENTS), content=REPLY
+    )
+    with _end_turn_adapter(tmp_path, []) as adapter:
+        with patch.object(
+            adapter,
+            "acompletion_checking_response",
+            side_effect=_completions(first, _text_response("Anything else?")),
+        ) as completion:
+            run = await adapter.invoke("What is the capital of France?")
+
+    assert completion.call_count == 2
+    assert run.output.output == "Anything else?"
+
+
+async def test_conversation_continues_after_a_turn_that_an_end_turn_tool_ended(
+    tmp_path,
+):
+    first = _tool_call_response(
+        ("call_1", "show_suggestions", SUGGESTIONS_ARGUMENTS), content=REPLY
+    )
+    second = _text_response("About two million people live in Paris.")
+    with _end_turn_adapter(tmp_path, [SHOW_SUGGESTIONS_ID]) as adapter:
+        with patch.object(
+            adapter,
+            "acompletion_checking_response",
+            side_effect=_completions(first, second),
+        ):
+            run_1 = await adapter.invoke("What is the capital of France?")
+            run_2 = await adapter.invoke(
+                "How many people live there?", prior_trace=run_1.trace
+            )
+        sent_messages = adapter.build_completion_kwargs.call_args.args[1]
+
+    assert [m["role"] for m in sent_messages] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "user",
+    ]
+    assert run_2.output.output == "About two million people live in Paris."
+    assert run_2.trace is not None
+    assert [m["role"] for m in run_2.trace] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "user",
+        "assistant",
+    ]
+
+
+@pytest.mark.paid
+async def test_end_turn_tool_skips_the_extra_model_call_paid(tmp_path):
+    """Without `end_turn_tools`, Kiln calls the model again after show_suggestions,
+    and that call has nothing to add. With it, the turn ends after one model call,
+    and the next user turn continues after the tool result."""
+    skip_if_missing_provider_keys(ModelProviderName.anthropic)
+    project = datamodel.Project(name="test", path=tmp_path / "test.kiln")
+    project.save_to_file()
+    task = datamodel.Task(
+        parent=project,
+        name="geography helper",
+        instruction=(
+            "Answer the user's question in one or two sentences. Write your reply, "
+            "then call show_suggestions in the same message with two short "
+            "follow-up questions. After that, write nothing more."
+        ),
+    )
+    task.save_to_file()
+
+    def adapter_with(end_turn_tools: list[ToolId]) -> LiteLlmAdapter:
+        adapter = adapter_for_task(
+            task,
+            KilnAgentRunConfigProperties(
+                model_name=ModelName.claude_haiku_5_5,
+                model_provider_name=ModelProviderName.anthropic,
+                prompt_id="simple_prompt_builder",
+                structured_output_mode=StructuredOutputMode.default,
+                tools_config=ToolsRunConfig(
+                    tools=[SHOW_SUGGESTIONS_ID], end_turn_tools=end_turn_tools
+                ),
+            ),
+        )
+        assert isinstance(adapter, LiteLlmAdapter)
+        return adapter
+
+    without = adapter_with([])
+    with (
+        patch.object(without, "available_tools", return_value=[ShowSuggestionsTool()]),
+        patch.object(
+            without,
+            "acompletion_checking_response",
+            wraps=without.acompletion_checking_response,
+        ) as completion,
+    ):
+        try:
+            run = await without.invoke("What is the capital of France?")
+            outcome = f"output={run.output.output!r}"
+        except Exception as error:
+            outcome = f"error={unwrap_kiln_run_error(error)!r}"
+    print(f"\nwithout end_turn_tools: {completion.call_count} model calls, {outcome}")
+    assert completion.call_count >= 2
+
+    with_option = adapter_with([SHOW_SUGGESTIONS_ID])
+    with (
+        patch.object(
+            with_option, "available_tools", return_value=[ShowSuggestionsTool()]
+        ),
+        patch.object(
+            with_option,
+            "acompletion_checking_response",
+            wraps=with_option.acompletion_checking_response,
+        ) as completion,
+    ):
+        run = await with_option.invoke("What is the capital of France?")
+        first_turn_calls = completion.call_count
+        print(
+            f"with end_turn_tools: {first_turn_calls} model call, "
+            f"output={run.output.output!r}"
+        )
+        assert first_turn_calls == 1
+        assert run.trace is not None
+        assert run.trace[-1]["role"] == "tool"
+        assert run.output.output == run.trace[-2]["content"]
+
+        next_run = await with_option.invoke(
+            "And the capital of Italy?", prior_trace=run.trace
+        )
+        print(
+            f"next turn: {completion.call_count - first_turn_calls} model call(s), "
+            f"output={next_run.output.output!r}"
+        )
+        assert "Rome" in next_run.output.output

@@ -16295,6 +16295,11 @@ export interface components {
              * @description The IDs of the tools available to the task.
              */
             tools: string[];
+            /**
+             * End Turn Tools
+             * @description The IDs of tools that end the turn, for example a tool that only shows suggestion buttons. When a model message has text and calls only these tools, Kiln runs the tools and returns that text as the turn's output, with no further model call. Each ID must also be in `tools`. Skills can't end the turn.
+             */
+            end_turn_tools?: string[];
         };
         /** ToxicityProperties */
         ToxicityProperties: {
