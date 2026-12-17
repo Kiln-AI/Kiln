@@ -1,7 +1,7 @@
 ---
 title: Cheap reader for a large source
 description: A sub-agent on a cheap model reads a large source - a long document, a large search or tool result - and returns only the lines that the main agent needs.
-reviewed: 2026-11-25
+reviewed: 2026-12-17
 status: active
 levers:
   - sub_agent
@@ -59,6 +59,8 @@ and its context ends with its call.
   stable document of a size that a skill holds.
 - [Roll-up tool](references/improving_agents/techniques/roll-up-tool.md), when the large context comes from many
   small calls, not from one large source.
+- [Scan the document library in code](references/improving_agents/techniques/scan-the-document-library-in-code.md), when a term or a
+  pattern selects the part, and the answer needs every match or a count.
 
 ## How
 

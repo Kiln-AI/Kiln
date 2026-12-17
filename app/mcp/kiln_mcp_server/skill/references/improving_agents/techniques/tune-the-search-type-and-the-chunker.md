@@ -1,7 +1,7 @@
 ---
 title: Tune the search type and the chunker
 description: When a RAG tool helps but its searches miss, change one part at a time - the search type for the kind of query, then the chunk size with the retrieved tokens held equal.
-reviewed: 2026-11-25
+reviewed: 2026-12-17
 status: active
 levers:
   - rag
@@ -32,6 +32,9 @@ cost: medium
 - **The train set is small.** A RAG setting that wins on a few items often
   loses on more. With under about 30 items that touch the documents, one
   change at a time is the most that the evals can tell apart.
+- **The question needs every match, or a count.** No search type or chunk
+  size returns all the matches. See
+  [scan the document library in code](references/improving_agents/techniques/scan-the-document-library-in-code.md).
 
 ## Alternatives
 

@@ -882,7 +882,9 @@ def _cheaper_or_faster_documents() -> tuple[str, ...]:
 def _tool_documents() -> tuple[str, ...]:
     """The tool levers and playbooks, then the techniques whose levers include
     `tool_config` or `new_tool` and the smells that apply to `tools`, except
-    the documents of the prompt, skill and RAG groups."""
+    the documents of the prompt, skill and RAG groups. Those groups take
+    precedence: a tool technique about a knowledge source (for example
+    `scan-the-document-library-in-code`) is listed in the RAG group only."""
     taken = {*PROMPT_DOCUMENTS, *SKILL_DOCUMENTS, *RAG_DOCUMENTS}
     techniques = sorted(
         d.path

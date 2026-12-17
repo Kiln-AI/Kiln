@@ -1,7 +1,7 @@
 ---
 title: Code tools
 description: Python code tools for the subject task - a new tool, a clone of a code tool with a new description, or a wrapper of any attached tool.
-reviewed: 2026-12-16
+reviewed: 2026-12-17
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_code_tools.md
   - references/knowledge/api_docs/get_api_projects_project_id_code_tools_code_tool_id.md
@@ -21,11 +21,9 @@ A code tool is a Python function that the subject model can call. Kiln runs
 it with no sandbox (`references/knowledge/code_tools.md`). It can call other
 tools through its `tool_allowlist`. It can read the text of the project's
 document library with `from kiln import documents`, with no allowlist
-entry (`references/knowledge/code_tools.md` gives the calls). Kiln
-Harness Tuner: in your runs, and in the eval jobs and agent runs that you
-start, `kiln.documents` hides each document that contains a held-out eval
-input, as RAG search refuses such results. The model sees its `tool_function_name`,
-its `tool_description` and the descriptions in its `parameters_schema`.
+entry (`references/knowledge/code_tools.md` gives the calls). The model
+sees the tool's `tool_function_name`, its `tool_description` and the
+descriptions in its `parameters_schema`.
 
 This lever covers three kinds of change:
 
@@ -91,6 +89,8 @@ Rules of the object:
 - No value from a train item goes into the code or the description (the
   leak rules of `references/knowledge/train_val_test.md`). Code searches
   each build for copies of train content and of eval text.
+- Kiln Harness Tuner: `kiln.documents` hides some documents in your runs
+  (`references/knowledge/code_tools.md`).
 - The tool's description moves with the tool. A run config that drops the
   tool drops its description too.
 - When the parent's output mode sends the schema as a tool
