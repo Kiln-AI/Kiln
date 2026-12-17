@@ -64,24 +64,41 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
 
     Accepts either a dict-shaped or object-shaped choice.
     """
+    finish_reason, refusal = _finish_reason_and_refusal(response_choice)
+    if refusal or _is_content_filter_finish_reason(finish_reason):
+        raise ValueError(
+            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason=finish_reason)
+        )
+    raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
+
+
+def reply_for_empty_model_response(response_choice: Any, turn_reply: str | None) -> str:
+    """The output of a turn whose latest assistant message is empty.
+
+    Some models (Claude often) write the reply and call a tool in one message,
+    then answer the tool results with an empty message. `turn_reply` is the
+    latest text of an assistant message in this turn that called tools. When it
+    exists and the model stopped normally, it is the output of the turn. Any
+    other empty message raises, as `raise_for_empty_model_response` does.
+    """
+    finish_reason, refusal = _finish_reason_and_refusal(response_choice)
+    if turn_reply and finish_reason == "stop" and not refusal:
+        return turn_reply
+    raise_for_empty_model_response(response_choice)
+
+
+def _finish_reason_and_refusal(response_choice: Any) -> tuple[Any, Any]:
     if isinstance(response_choice, dict):
-        finish_reason = response_choice.get("finish_reason")
         message = response_choice.get("message")
         refusal = (
             message.get("refusal")
             if isinstance(message, dict)
             else getattr(message, "refusal", None)
         )
-    else:
-        finish_reason = getattr(response_choice, "finish_reason", None)
-        message = getattr(response_choice, "message", None)
-        refusal = getattr(message, "refusal", None) if message is not None else None
-
-    if refusal or _is_content_filter_finish_reason(finish_reason):
-        raise ValueError(
-            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason=finish_reason)
-        )
-    raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
+        return response_choice.get("finish_reason"), refusal
+    message = getattr(response_choice, "message", None)
+    refusal = getattr(message, "refusal", None) if message is not None else None
+    return getattr(response_choice, "finish_reason", None), refusal
 
 
 @dataclass
@@ -213,6 +230,7 @@ class AdapterStream:
     ) -> AsyncIterator[AdapterStreamEvent | _ModelTurnComplete]:
         usage = Usage()
         tool_calls_count = 0
+        turn_reply: str | None = None
 
         while tool_calls_count < MAX_TOOL_CALLS_PER_TURN:
             completion_kwargs = await self._adapter.build_completion_kwargs(
@@ -240,7 +258,7 @@ class AdapterStream:
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                raise_for_empty_model_response(response_choice)
+                content = reply_for_empty_model_response(response_choice, turn_reply)
 
             self._messages.append(response_choice.message)
             self._message_latency[len(self._messages) - 1] = call_latency_ms
@@ -302,6 +320,8 @@ class AdapterStream:
                     )
                     return
 
+                if content:
+                    turn_reply = content
                 tool_calls_count += 1
                 continue
 

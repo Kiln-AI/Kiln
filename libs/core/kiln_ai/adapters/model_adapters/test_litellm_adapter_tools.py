@@ -14,7 +14,7 @@ from litellm.types.utils import Usage as LiteLlmUsage
 
 from kiln_ai import datamodel
 from kiln_ai.adapters.adapter_registry import adapter_for_task
-from kiln_ai.adapters.errors import KilnRunError
+from kiln_ai.adapters.errors import EMPTY_RESPONSE_ERROR_MESSAGE, KilnRunError
 from kiln_ai.adapters.litellm_utils.tool_calls import MISSING_TOOL_NAME_ERROR
 from kiln_ai.adapters.ml_model_list import (
     KilnModelProvider,
@@ -22,6 +22,7 @@ from kiln_ai.adapters.ml_model_list import (
     built_in_models,
     get_model_by_name,
 )
+from kiln_ai.adapters.model_adapters.adapter_stream import CONTENT_FILTER_ERROR_MESSAGE
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig
 from kiln_ai.adapters.model_adapters.litellm_adapter import (
     LiteLlmAdapter,
@@ -1756,6 +1757,126 @@ async def test_tool_call_without_name_fails_run_before_any_tool_runs(tools_adapt
     assert str(original) == MISSING_TOOL_NAME_ERROR
     assert model_call.call_count == 1
     process_tool_calls.assert_not_called()
+
+
+SUMMARY = "Here is the summary."
+
+
+def _show_suggestions_reply(content: str | None) -> ModelResponse:
+    return _make_model_response(
+        content=content,
+        tool_calls=[_make_raw_tool_call("call_1", "show_suggestions", "{}")],
+    )
+
+
+def _empty_reply(
+    finish_reason: str = "stop", refusal: str | None = None
+) -> ModelResponse:
+    return ModelResponse(
+        model="test-model",
+        choices=[
+            {
+                "message": {"content": None, "tool_calls": None, "refusal": refusal},
+                "finish_reason": finish_reason,
+            }
+        ],
+    )
+
+
+async def _invoke_with_replies(
+    adapter: LiteLlmAdapter,
+    replies: list[ModelResponse],
+    prior_trace: list[ChatCompletionMessageParam] | None = None,
+) -> datamodel.TaskRun:
+    with (
+        patch.object(
+            adapter,
+            "cached_available_tools",
+            return_value=[MockNoArgumentsTool("show_suggestions")],
+        ),
+        patch.object(adapter, "build_completion_kwargs", return_value={}),
+        patch.object(
+            adapter,
+            "acompletion_checking_response",
+            side_effect=[(reply, reply.choices[0]) for reply in replies],
+        ),
+    ):
+        return await adapter.invoke("summarize my week", prior_trace=prior_trace)
+
+
+async def test_empty_reply_after_tool_results_ends_turn_with_earlier_text(
+    tools_adapter,
+):
+    run = await _invoke_with_replies(
+        tools_adapter, [_show_suggestions_reply(SUMMARY), _empty_reply()]
+    )
+
+    assert run.output.output == SUMMARY
+    assert run.trace is not None
+    assert [m["role"] for m in run.trace] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+    ]
+    assert run.trace[2].get("content") == SUMMARY
+    assert run.trace[-1].get("content") is None
+    assert "tool_calls" not in run.trace[-1]
+
+
+@pytest.mark.parametrize(
+    "earlier_texts, empty_reply, expected_error",
+    [
+        pytest.param([], _empty_reply(), EMPTY_RESPONSE_ERROR_MESSAGE, id="first"),
+        pytest.param(
+            [None], _empty_reply(), EMPTY_RESPONSE_ERROR_MESSAGE, id="no_earlier_text"
+        ),
+        pytest.param(
+            [SUMMARY],
+            _empty_reply("length"),
+            EMPTY_RESPONSE_ERROR_MESSAGE,
+            id="stopped_at_token_limit",
+        ),
+        pytest.param(
+            [SUMMARY],
+            _empty_reply("content_filter"),
+            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason="content_filter"),
+            id="content_filter",
+        ),
+        pytest.param(
+            [SUMMARY],
+            _empty_reply(refusal="I can't help with that."),
+            CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason="stop"),
+            id="refusal",
+        ),
+    ],
+)
+async def test_other_empty_replies_still_fail_the_run(
+    tools_adapter, earlier_texts, empty_reply, expected_error
+):
+    replies = [_show_suggestions_reply(text) for text in earlier_texts]
+
+    with pytest.raises(KilnRunError) as exc_info:
+        await _invoke_with_replies(tools_adapter, [*replies, empty_reply])
+
+    assert str(unwrap_kiln_run_error(exc_info.value)) == expected_error
+
+
+async def test_empty_reply_ignores_text_from_an_earlier_turn(tools_adapter):
+    prior_trace: list[ChatCompletionMessageParam] = [
+        {"role": "user", "content": "summarize my day"},
+        {"role": "assistant", "content": SUMMARY},
+    ]
+
+    with pytest.raises(KilnRunError) as exc_info:
+        await _invoke_with_replies(
+            tools_adapter,
+            [_show_suggestions_reply(None), _empty_reply()],
+            prior_trace=prior_trace,
+        )
+
+    assert str(unwrap_kiln_run_error(exc_info.value)) == EMPTY_RESPONSE_ERROR_MESSAGE
 
 
 @pytest.mark.parametrize("content", [None, "some text"])

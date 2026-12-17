@@ -1582,6 +1582,44 @@ async def test_build_completion_kwargs_replaces_unparseable_tool_arguments(
     assert messages == original
 
 
+@pytest.mark.parametrize(
+    "empty_message",
+    [
+        pytest.param({"role": "assistant", "content": None}, id="null_content"),
+        pytest.param({"role": "assistant", "content": ""}, id="empty_content"),
+        pytest.param(
+            LiteLLMMessage(role="assistant", content=None), id="litellm_message"
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_build_completion_kwargs_drops_empty_assistant_messages(
+    config, mock_task, empty_message
+):
+    adapter = LiteLlmAdapter(config=config, kiln_task=mock_task)
+    mock_provider = Mock()
+    mock_provider.name = ModelProviderName.anthropic
+    mock_provider.temp_top_p_exclusive = False
+    mock_provider.litellm_allowed_openai_params = None
+    conversation = [
+        {"role": "user", "content": "summarize my week"},
+        {**_assistant_tool_calls("{}"), "content": "Here is the summary."},
+        {"role": "tool", "content": "shown", "tool_call_id": "c0"},
+        {"role": "user", "content": "thanks"},
+    ]
+    messages = [*conversation[:3], empty_message, conversation[3]]
+
+    with (
+        patch.object(adapter, "model_provider", return_value=mock_provider),
+        patch.object(adapter, "litellm_model_id", return_value="anthropic/test"),
+        patch.object(adapter, "build_extra_body", return_value={}),
+        patch.object(adapter, "response_format_options", return_value={}),
+    ):
+        kwargs = await adapter.build_completion_kwargs(mock_provider, messages, None)
+
+    assert kwargs["messages"] == conversation
+
+
 @pytest.mark.asyncio
 async def test_build_completion_kwargs_includes_tools(
     config, mock_task, mock_math_tools

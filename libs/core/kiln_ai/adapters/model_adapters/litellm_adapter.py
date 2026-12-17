@@ -26,7 +26,6 @@ import kiln_ai.datamodel as datamodel
 from kiln_ai.adapters.chat import ChatCompletionMessageIncludingLiteLLM
 from kiln_ai.adapters.chat.chat_formatter import chat_message_to_dict
 from kiln_ai.adapters.errors import (
-    EMPTY_RESPONSE_ERROR_MESSAGE,
     KilnRunError,
     record_usage_before_cancel,
     take_usage_before_cancel,
@@ -44,7 +43,7 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
-    raise_for_empty_model_response,
+    reply_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.base_adapter import (
     AdapterConfig,
@@ -211,6 +210,28 @@ def replace_unparseable_tool_arguments(messages: Iterable[Any]) -> list[Any]:
     return replaced
 
 
+def drop_empty_assistant_messages(messages: Iterable[Any]) -> list[Any]:
+    """Return ``messages`` without the assistant messages that have no content and
+    no tool calls.
+
+    The trace keeps the empty message that can end a tool loop (see
+    ``reply_for_empty_model_response``). It gives the model nothing, and some
+    providers reject an empty assistant message in the history."""
+    return [message for message in messages if not _is_empty_assistant(message)]
+
+
+def _is_empty_assistant(message: Any) -> bool:
+    if isinstance(message, LiteLLMMessage):
+        role, content, tool_calls = message.role, message.content, message.tool_calls
+    elif isinstance(message, dict):
+        role = message.get("role")
+        content = message.get("content")
+        tool_calls = message.get("tool_calls")
+    else:
+        return False
+    return role == "assistant" and not content and not tool_calls
+
+
 def _with_object_tool_arguments(message: dict[str, Any]) -> dict[str, Any]:
     tool_calls = message.get("tool_calls")
     if message.get("role") != "assistant" or not tool_calls:
@@ -336,6 +357,7 @@ class LiteLlmAdapter(BaseAdapter):
 
         usage = Usage()
         tool_calls_count = 0
+        turn_reply: str | None = None
         # Per-LLM-call latency / usage, keyed by index in the messages list.
         # Kept separate because we don't own the LiteLLM message objects.
         if message_latency is None:
@@ -378,7 +400,7 @@ class LiteLlmAdapter(BaseAdapter):
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                raise_for_empty_model_response(response_choice)
+                content = reply_for_empty_model_response(response_choice, turn_reply)
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
@@ -432,6 +454,8 @@ class LiteLlmAdapter(BaseAdapter):
 
                 # If there were tool calls, increment counter and continue
                 if tool_call_messages:
+                    if content:
+                        turn_reply = content
                     tool_calls_count += 1
                     continue
 
@@ -1064,7 +1088,7 @@ class LiteLlmAdapter(BaseAdapter):
             completion_kwargs["allowed_openai_params"] = allowed_openai_params
 
         provider_messages = replace_unparseable_tool_arguments(
-            sanitize_messages_for_provider(messages)
+            drop_empty_assistant_messages(sanitize_messages_for_provider(messages))
         )
         if provider.name == ModelProviderName.cerebras:
             provider_messages = strip_assistant_fields_for_cerebras(provider_messages)
@@ -1355,9 +1379,6 @@ class LiteLlmAdapter(BaseAdapter):
 
         if usage is not None:
             message["usage"] = usage
-
-        if not message.get("content") and not message.get("tool_calls"):
-            raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
 
         return message
 

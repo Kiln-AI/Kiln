@@ -186,9 +186,24 @@ def conversation_health_problem(
     last_role = messages[-1].get("role")
     if last_role != "assistant":
         return f"the conversation ends with a '{last_role}' message, not an assistant reply"
-    if not _has_text_content(messages[-1].get("content")):
+    if not _final_turn_has_reply_text(messages):
         return "the final assistant message has no text content"
     return None
+
+
+def _final_turn_has_reply_text(messages: list[ChatCompletionMessageParam]) -> bool:
+    """Whether an assistant message after the last user message carries text.
+
+    A tool loop can end with an empty assistant message when the reply came with
+    the tool calls, so the reply is not always in the final message.
+    """
+    for message in reversed(messages):
+        role = message.get("role")
+        if role == "user":
+            return False
+        if role == "assistant" and _has_text_content(message.get("content")):
+            return True
+    return False
 
 
 def _splits_a_turn_into_two_messages(

@@ -686,6 +686,56 @@ class TestAdapterStreamEdgeCases:
         assert "finish_reason='content_filter'" in str(exc_info.value)
 
 
+class TestAdapterStreamEmptyReplyAfterToolResults:
+    async def _stream_output(
+        self, mock_adapter, mock_provider, text_with_tool_call: str | None
+    ) -> str:
+        tool_call = _make_tool_call(call_id="call_1", name="show_suggestions")
+        replies = [
+            _make_model_response(content=text_with_tool_call, tool_calls=[tool_call]),
+            _make_model_response(content=None),
+        ]
+        streams = iter(
+            FakeStreamingCompletion(
+                reply, [_make_streaming_chunk(finish_reason="stop")]
+            )
+            for reply in replies
+        )
+        mock_adapter.process_tool_calls = AsyncMock(
+            return_value=(
+                None,
+                [{"role": "tool", "tool_call_id": "call_1", "content": "shown"}],
+            )
+        )
+
+        with patch(
+            "kiln_ai.adapters.model_adapters.adapter_stream.StreamingCompletion",
+            side_effect=lambda **kw: next(streams),
+        ):
+            stream = AdapterStream(
+                adapter=mock_adapter,
+                provider=mock_provider,
+                chat_formatter=FakeChatFormatter(),
+                initial_messages=[],
+                top_logprobs=None,
+            )
+            async for _ in stream:
+                pass
+        return stream.result.run_output.output
+
+    @pytest.mark.asyncio
+    async def test_ends_turn_with_earlier_text(self, mock_adapter, mock_provider):
+        output = await self._stream_output(
+            mock_adapter, mock_provider, "Here is the summary."
+        )
+        assert output == "Here is the summary."
+
+    @pytest.mark.asyncio
+    async def test_raises_without_earlier_text(self, mock_adapter, mock_provider):
+        with pytest.raises(ValueError, match="no content or tool calls"):
+            await self._stream_output(mock_adapter, mock_provider, None)
+
+
 class TestRaiseForEmptyModelResponse:
     """Direct unit tests for raise_for_empty_model_response."""
 

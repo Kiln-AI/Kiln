@@ -5594,6 +5594,39 @@ class TestConversationHealthProblem:
         ]
         assert conversation_health_problem(trace, 1) is None
 
+    @pytest.mark.parametrize(
+        "text_with_tool_call, expected_problem",
+        [
+            ("Here is the summary.", None),
+            (None, "the final assistant message has no text content"),
+        ],
+    )
+    def test_an_empty_message_after_tool_results_needs_reply_text_in_the_final_turn(
+        self, text_with_tool_call, expected_problem
+    ):
+        """A model can write its reply with a tool call, then end the turn with an
+        empty message after the tool result. Text from an earlier turn does not
+        count."""
+        trace: list[ChatCompletionMessageParam] = [
+            {"role": "user", "content": "summarize my day"},
+            {"role": "assistant", "content": "Your day was quiet."},
+            {"role": "user", "content": "summarize my week"},
+            {
+                "role": "assistant",
+                "content": text_with_tool_call,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "show_suggestions", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "shown"},
+            {"role": "assistant", "content": None},
+        ]
+        assert conversation_health_problem(trace, 2) == expected_problem
+
 
 class TestDrivenConversationIsVettedBeforeSaving:
     @pytest.mark.asyncio
