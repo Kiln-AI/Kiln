@@ -114,11 +114,8 @@ class Skill(KilnParentedModel):
                 f"File is not a readable text file: {relative_path}"
             ) from None
 
-    def save_skill_md(self, body: str) -> None:
-        """Write SKILL.md with YAML frontmatter (name, description) + markdown body.
-
-        Reads name and description from self to keep SKILL.md in sync with skill.kiln.
-        """
+    def render_skill_md(self, body: str) -> str:
+        """Build the instructions file with front matter from the skill metadata."""
         if not body or not body.strip():
             raise ValueError("body must be non-empty")
         frontmatter = yaml.dump(
@@ -127,8 +124,11 @@ class Skill(KilnParentedModel):
             allow_unicode=True,
             sort_keys=False,
         ).rstrip("\n")
-        content = f"---\n{frontmatter}\n---\n\n{body}"
-        self.skill_md_path().write_text(content, encoding="utf-8")
+        return f"---\n{frontmatter}\n---\n\n{body}"
+
+    def save_skill_md(self, body: str) -> None:
+        """Write SKILL.md and create the skill's resource folders."""
+        self.skill_md_path().write_text(self.render_skill_md(body), encoding="utf-8")
         self.references_dir().mkdir(exist_ok=True)
         self.assets_dir().mkdir(exist_ok=True)
 

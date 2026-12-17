@@ -4,7 +4,7 @@
 
 **Tags:** Evals
 
-Get the test-split scores of every eval of the task, for every run config, in
+Get scores on the selected split of every eval of the task, for every run config, in
 one table.
 
 ## Request
@@ -15,6 +15,12 @@ one table.
 |-|-|-|-|
 |project_id|string|Yes|The unique identifier of the project.|
 |task_id|string|Yes|The unique identifier of the task within the project.|
+
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|split|string|No|test|Which dataset split to summarize. Defaults to test. Evals without this split are omitted. One of: train, val, test|
 
 ## Responses
 

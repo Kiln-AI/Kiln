@@ -169,4 +169,4 @@ After the basics are set up:
 
 ## See also
 
-When and why, in the knowledge: `references/levers/model.md`, `references/levers/new_tool.md`, `references/levers/output_mode.md`, `references/levers/params.md`, `references/levers/prompt.md`, `references/levers/skill.md`, `references/levers/tool_config.md`.
+When and why, in the knowledge: `references/levers/input_transform.md`, `references/levers/model.md`, `references/levers/new_tool.md`, `references/levers/output_mode.md`, `references/levers/params.md`, `references/levers/prompt.md`, `references/levers/rag.md`, `references/levers/skill.md`, `references/levers/sub_agent.md`, `references/levers/tool_config.md`.

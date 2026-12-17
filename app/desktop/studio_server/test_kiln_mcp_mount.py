@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from kiln_server.access import ROLES
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
@@ -48,7 +49,10 @@ def app() -> FastAPI:
 
 
 def test_mcp_route_is_last_before_the_web_host(app):
-    *_, mcp_route, web_host = app.routes
+    *_, mcp_route, role_route, web_host = app.routes
+    assert isinstance(role_route, Route)
+    assert role_route.path == "/mcp/{role}"
+    assert role_route.endpoint is app.state.kiln_mcp_server.asgi_app
     assert isinstance(mcp_route, Route)
     assert mcp_route.path == "/mcp"
     assert mcp_route.endpoint is app.state.kiln_mcp_server.asgi_app
@@ -82,7 +86,10 @@ def test_the_temp_folder_is_the_test_folder(app, kiln_mcp_tmp_root):
     kiln_mcp_tmp_root.mkdir(mode=0o700)
     (kiln_mcp_tmp_root / "kiln_api_old.json").write_text("{}")
     with TestClient(app, base_url="http://localhost:8757"):
-        assert list(kiln_mcp_tmp_root.iterdir()) == []
+        assert {p.name for p in kiln_mcp_tmp_root.iterdir()} == ROLES.keys()
+        assert all(
+            p.is_dir() and not list(p.iterdir()) for p in kiln_mcp_tmp_root.iterdir()
+        )
 
 
 def test_get_is_not_allowed(app):
@@ -97,12 +104,13 @@ def test_the_default_test_client_host_is_refused(app):
         assert mcp_post(client, "tools/list").status_code == 421
 
 
-def test_git_sync_middleware_sees_the_no_write_lock_marker(app):
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/open"])
+def test_git_sync_middleware_sees_the_no_write_lock_marker(app, path):
     request = Request(
         {
             "type": "http",
             "method": "POST",
-            "path": "/mcp",
+            "path": path,
             "root_path": "",
             "query_string": b"",
             "headers": [],
@@ -220,7 +228,7 @@ def test_end_to_end_on_the_running_app():
     assert _text(results["unknown"]).startswith(
         "No Kiln API endpoint matches GET /api/nope."
     )
-    assert results["blocked"].isError is True
-    assert _text(results["blocked"]).startswith(
-        "The endpoint GET /api/jobs/events is not available to agents over MCP."
-    )
+    assert results["blocked"].isError is False
+    blocked = json.loads(_text(results["blocked"]))
+    assert blocked["status_code"] == 403
+    assert 'not in the role "chat"' in blocked["body"]["message"]

@@ -4901,3 +4901,130 @@ async def test_get_tool_definition_task_not_found(client, test_project):
 
         assert response.status_code == 404
         assert "Task not found" in response.json()["message"]
+
+
+# ---- GET …/tool_servers/{tool_server_id}/tools ----
+
+
+def save_tool_server(project, server_id: str, kind: ToolServerType, **extra):
+    properties = {
+        ToolServerType.remote_mcp: {
+            "server_url": "https://example.com/mcp",
+            "is_archived": False,
+        },
+        ToolServerType.local_mcp: {
+            "command": "run-mcp",
+            "args": [],
+            "is_archived": False,
+        },
+        ToolServerType.kiln_task: {
+            "name": "subtask",
+            "description": "A sub-agent.",
+            "task_id": "t",
+            "run_config_id": "rc",
+            "is_archived": False,
+        },
+    }[kind]
+    ExternalToolServer(
+        id=server_id,
+        name=server_id,
+        type=kind,
+        properties={**properties, **extra},
+        parent=project,
+    ).save_to_file()
+
+
+@pytest.mark.parametrize(
+    ("kind", "prefix"),
+    [
+        (ToolServerType.remote_mcp, "mcp::remote::"),
+        (ToolServerType.local_mcp, "mcp::local::"),
+    ],
+)
+async def test_list_tool_server_tools_lists_attachable_tools(
+    client, test_project, mock_project_from_id, kind, prefix
+):
+    save_tool_server(test_project, "srv", kind)
+    schema = {"type": "object", "properties": {"q": {"type": "string"}}}
+    async with mock_mcp_success(
+        tools=[
+            Tool(name="search", description="Search the docs.", inputSchema=schema),
+            Tool(name="fetch", inputSchema={"type": "object"}),
+        ]
+    ):
+        response = client.get(f"/api/projects/{test_project.id}/tool_servers/srv/tools")
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        {
+            "tool_id": f"{prefix}srv::search",
+            "name": "search",
+            "description": "Search the docs.",
+            "input_schema": schema,
+        },
+        {
+            "tool_id": f"{prefix}srv::fetch",
+            "name": "fetch",
+            "description": None,
+            "input_schema": {"type": "object"},
+        },
+    ]
+
+
+async def test_list_tool_server_tools_answers_502_when_the_listing_fails(
+    client, test_project, mock_project_from_id
+):
+    save_tool_server(test_project, "srv", ToolServerType.remote_mcp)
+    async with mock_mcp_connection_error("connection refused"):
+        response = client.get(f"/api/projects/{test_project.id}/tool_servers/srv/tools")
+    assert response.status_code == 502
+    assert "connection refused" in response.json()["message"]
+
+
+async def test_list_tool_server_tools_answers_502_on_missing_secrets(
+    client, test_project, mock_project_from_id
+):
+    save_tool_server(
+        test_project, "srv", ToolServerType.remote_mcp, secret_header_keys=["Token"]
+    )
+    with patch("app.desktop.studio_server.tool_api.MCPSessionManager.shared") as shared:
+        response = client.get(f"/api/projects/{test_project.id}/tool_servers/srv/tools")
+    assert response.status_code == 502
+    assert "missing secrets" in response.json()["message"]
+    shared.assert_not_called()
+
+
+async def test_list_tool_server_tools_answers_502_on_timeout(
+    client, test_project, mock_project_from_id
+):
+    save_tool_server(test_project, "srv", ToolServerType.remote_mcp)
+    with patch(
+        "app.desktop.studio_server.services.mcp_tools.list_mcp_tools",
+        AsyncMock(side_effect=TimeoutError()),
+    ):
+        response = client.get(f"/api/projects/{test_project.id}/tool_servers/srv/tools")
+    assert response.status_code == 502
+    assert "TimeoutError" in response.json()["message"]
+
+
+@pytest.mark.parametrize("server_id", ["missing", "archived"])
+def test_list_tool_server_tools_answers_404_for_an_unknown_or_archived_server(
+    client, test_project, mock_project_from_id, server_id
+):
+    save_tool_server(
+        test_project, "archived", ToolServerType.remote_mcp, is_archived=True
+    )
+    with patch("app.desktop.studio_server.tool_api.MCPSessionManager.shared") as shared:
+        response = client.get(
+            f"/api/projects/{test_project.id}/tool_servers/{server_id}/tools"
+        )
+    assert response.status_code == 404
+    shared.assert_not_called()
+
+
+def test_list_tool_server_tools_answers_400_for_a_kiln_task_server(
+    client, test_project, mock_project_from_id
+):
+    save_tool_server(test_project, "task", ToolServerType.kiln_task)
+    response = client.get(f"/api/projects/{test_project.id}/tool_servers/task/tools")
+    assert response.status_code == 400
+    assert "not an MCP server" in response.json()["message"]

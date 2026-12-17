@@ -16,7 +16,7 @@ from kiln_ai.datamodel.task_output import DataSourceType
 from kiln_ai.utils.formatting import truncate_to_words_with_agent_sentinel
 from kiln_server.prompt_api import prompt_generators
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, roles
 from pydantic import BaseModel, Field
 
 from app.desktop.studio_server.eval_api import get_all_run_configs
@@ -535,7 +535,7 @@ def connect_agent_api(app: FastAPI):
         summary="Agent Overview",
         description="An overview of a task and all it's components, optimized for agents.",
         tags=["Agent"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def agent_overview(
         project_id: Annotated[

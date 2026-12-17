@@ -3,6 +3,11 @@ title: Very long skill description
 description: A skill description is longer than the reference length (1,024 characters), or it holds rules that the agent needs only after it opens the skill. Code measures the length.
 reviewed: 2026-11-13
 applies_to: all
+detected_by:
+  - code
+  - agent
+detectors:
+  - long_skill_description
 ---
 
 # Very long skill description

@@ -3,6 +3,11 @@ title: Very long prompt
 description: The system prompt is longer than the reference length (200,000 characters), or it holds many unrelated topics and each request needs a few. Code measures the length.
 reviewed: 2026-11-13
 applies_to: all
+detected_by:
+  - code
+  - agent
+detectors:
+  - long_prompt
 ---
 
 # Very long prompt

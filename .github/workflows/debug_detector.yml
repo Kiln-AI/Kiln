@@ -17,7 +17,7 @@ jobs:
           found=0
 
           echo "Checking for python print statements"
-          prints=$(grep -nRP --include='*.py' --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=.git --exclude-dir=.github --exclude-dir=build --exclude-dir=dist --exclude-dir=.svelte-kit --exclude=conventions_gate.py -e '(?<!\.)\bprint\(' . || true)
+          prints=$(grep -nRP --include='*.py' --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=.git --exclude-dir=.github --exclude-dir=build --exclude-dir=dist --exclude-dir=.svelte-kit --exclude=conventions_gate.py -e '(?<!\.)\bprint\(' . | grep -vE '^\./app/harness-tuner/(tests/|src/kiln_harness_tuner/cli_output\.py:)' || true)
           if [ -n "$prints" ]; then
             echo "$prints"
             found=1

@@ -5,7 +5,7 @@ description: |
 ---
 # Knowledge: Synthetic Data
 
-Kiln's synthetic data generation makes data for a task, for two main goals: the items of an eval (its train, val and test splits), and the training data of a fine-tune. It generates realistic inputs, shaped by the task's Data Guide (`references/knowledge/data_guides.md`), and runs the task on them to make the outputs. The runs are saved to the dataset with tags, for an eval's splits or for a fine-tune. For a RAG task it generates question and answer pairs from the documents.
+Kiln's synthetic data generation makes data for a task, for two main goals: the items of an eval (its train, val and test splits), and the training data of a fine-tune. It generates realistic inputs, shaped by the task's Data Guide (`references/knowledge/data_guides.md`), and runs the task on them to make the outputs. The runs are saved to the dataset with tags, for an eval's splits or for a fine-tune. For a RAG task it generates question and answer pairs from the documents: the data of a Reference Answer Accuracy eval (`references/knowledge/create_eval.md`).
 
 ## The app does this better than an agent
 

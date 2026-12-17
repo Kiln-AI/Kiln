@@ -376,6 +376,29 @@ export interface paths {
         patch: operations["update_run_api_projects__project_id__tasks__task_id__runs__run_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/trace_text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Trace As Text
+         * @description Get one run's trace as readable plain text, with the system prompt at the top.
+         *
+         *     The text includes the stored messages. Tool definitions are available from the tool
+         *     routes using the tool IDs from the run config.
+         */
+        get: operations["get_run_trace_text_api_projects__project_id__tasks__task_id__runs__run_id__trace_text_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/openenv_session": {
         parameters: {
             query?: never;
@@ -428,7 +451,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run.
+         * @description List the task's runs (its dataset items), in full. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are returned. Intermediate runs in a chain are filtered out. For single-turn tasks this is equivalent to listing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
          */
         get: operations["get_runs_api_projects__project_id__tasks__task_id__runs_get"];
         put?: never;
@@ -452,7 +475,7 @@ export interface paths {
         };
         /**
          * List Run Summaries
-         * @description List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run.
+         * @description List short summaries of the task's runs, lighter than List Runs. For multi-turn tasks, only leaf TaskRuns (those that are not the parent of another run via parent_task_run_id) are summarized. For single-turn tasks this is equivalent to summarizing every run. With exclude_eval_sets, a run that is in a named split (train, val or test) of any eval of the task is left out. The answer does not say how many runs were left out.
          */
         get: operations["get_runs_summary_api_projects__project_id__tasks__task_id__runs_summaries_get"];
         put?: never;
@@ -1464,7 +1487,9 @@ export interface paths {
          *     - "mcnemar_paired": the PAIRED test for two binary pass/fail conditions scored over the SAME items — more powerful than compare_proportions; prefer it when comparing run configs on one eval dataset. Params: `outcomes_a`, `outcomes_b` — two aligned 0/1 arrays (fetch per-item eval results and pair on dataset_id).
          *     - "compare_paired": paired comparison of two numeric arrays for continuous/count metrics (latency, tokens, cost) — NOT binary pass/fail. Params: `values_a`, `values_b`.
          *
-         *     Returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95.
+         *     - "significance_floor": plan a paired evaluation. Set `test` to `mcnemar_paired` or `compare_paired`. Optionally give `n` paired items and `room` items with room to improve. Returns the fewest one-way wins for significance and separate thresholds for the interval to exclude zero.
+         *
+         *     For observed comparisons, returns JSON with the statistic, a confidence interval, a boolean `significant`, and a one-sentence `interpretation`. `confidence` defaults to 0.95.
          */
         post: operations["compute_statistics_api_statistics_post"];
         delete?: never;
@@ -2962,7 +2987,7 @@ export interface paths {
         };
         /**
          * Get Run Config Score Summary
-         * @description Get one judge's mean scores on the eval's test split, for every run config of
+         * @description Get one judge's mean scores on the selected split, for every run config of
          *     the task.
          */
         get: operations["get_eval_config_score_summary_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__score_summary_get"];
@@ -2983,7 +3008,7 @@ export interface paths {
         };
         /**
          * Get Eval Results Summary
-         * @description Get the test-split scores of every eval of the task, for every run config, in
+         * @description Get scores on the selected split of every eval of the task, for every run config, in
          *     one table.
          */
         get: operations["get_eval_results_summary_api_projects__project_id__tasks__task_id__eval_results_summary_get"];
@@ -3008,6 +3033,60 @@ export interface paths {
          *     well each judge agrees.
          */
         get: operations["get_eval_configs_score_summary_api_projects__project_id__tasks__task_id__evals__eval_id__eval_configs_score_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Config Eval Detectability
+         * @description Report what each eval score can show for this run config, from its stored train rows.
+         *
+         *     Returns measured facts and validation estimates at 95% confidence. Only the size
+         *     of the validation split contributes. Validation and test scores are never used.
+         *     The caller decides whether to proceed with an evaluation. On train, `room` counts
+         *     scored items that could improve. `fewest_wins` counts one-way changes needed to
+         *     pass the paired test, or is null if the baseline leaves too little room.
+         *     `interval_wins` gives the separate threshold for the interval to exclude zero.
+         *     Validation room is an estimate based on the train fraction.
+         */
+        get: operations["get_run_config_eval_detectability_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_detectability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Paired Comparison Of Two Run Configs
+         * @description Compare a candidate run config with a baseline on one split of an eval, from stored results.
+         *
+         *     Returns aggregate scores and counts without item IDs or individual results.
+         *     Each item counts once, with repeated scores averaged before pairing. Positive
+         *     deltas favor the candidate. A score with no matched items has null evidence
+         *     counts. This read runs no jobs. Use the eval job endpoint first to score an
+         *     unmeasured split.
+         */
+        get: operations["get_paired_comparison_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__paired_comparison_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3077,6 +3156,53 @@ export interface paths {
          *     judges can run.
          */
         post: operations["add_code_trust_endpoint_api_projects__project_id__add_code_trust_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Run Config For Smells
+         * @description Check a run configuration for seven configuration-based smells.
+         *
+         *     Reports measured facts with the threshold and its source. Missing inputs
+         *     can leave a check silent. Reads configuration, tool definitions, skill text
+         *     and model release metadata. MCP tools are read by connecting to their server
+         *     and listing its tools; OpenEnv tools are read from the environment's cached tool
+         *     list. Tools that cannot be read are listed under `unread_tools`. The check starts
+         *     no OpenEnv episode and requires no eval runs or traces.
+         */
+        get: operations["get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/archive_tuner_config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Tuner Config
+         * @description Remove a tuner-owned probe or noise judge whose quarantine copy matches its current files.
+         */
+        post: operations["archive_tuner_config_api_projects__project_id__tasks__task_id__archive_tuner_config_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3270,6 +3396,26 @@ export interface paths {
          * @description Delete a tool server from the project.
          */
         delete: operations["delete_tool_server_api_projects__project_id__tool_servers__tool_server_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tool_servers/{tool_server_id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List MCP Server Tools
+         * @description The tools the MCP server serves, read live by connecting to it.
+         */
+        get: operations["list_tool_server_tools_api_projects__project_id__tool_servers__tool_server_id__tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3859,6 +4005,95 @@ export interface paths {
          * @description Get a skill's SKILL.md: the full file and its body.
          */
         get: operations["get_skill_content_api_projects__project_id__skills__skill_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/from_folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Skill From Folder
+         * @description Create a skill from a folder on the machine that runs Kiln, with its reference and asset files.
+         *
+         *     Supply an absolute folder path. Its root holds a SKILL.md with name and
+         *     description in YAML front matter and a nonblank body. Optional references/
+         *     and assets/ folders can contain nested UTF-8 text files. Each file can
+         *     be up to 4 MiB and the folder up to 25 MiB. Symlinks are refused.
+         *     The tool_id in the response attaches this version to a run configuration.
+         */
+        post: operations["create_skill_from_folder_api_projects__project_id__skills_from_folder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/from_bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Skill From Bundle
+         * @description Create a project skill from supplied UTF-8 text files. Include SKILL.md
+         *     with a name, description and body. Optional resources go under references/
+         *     and assets/. Each file may contain up to 4 MiB, and all files together up
+         *     to 25 MiB. Attach the returned tool_id to a run configuration.
+         */
+        post: operations["create_skill_from_bundle_api_projects__project_id__skills_from_bundle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/{skill_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skill Files
+         * @description List the files of a skill, with the size of each.
+         */
+        get: operations["list_project_skill_files_api_projects__project_id__skills__skill_id__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/skills/{skill_id}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Skill File
+         * @description Get one file of a skill as plain text.
+         */
+        get: operations["get_skill_file_api_projects__project_id__skills__skill_id__files__path__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4940,21 +5175,24 @@ export interface paths {
          *     the eval config or the run config does not exist. A 422 means that the
          *     eval has no such split, or that `item_ids` names an item outside it. A 400
          *     means that the job cannot run as requested: a V1 judge on items it cannot
-         *     score, multi-turn items that cannot be driven, or, with a V2 judge, items
-         *     that the run config's environment tools cannot run, or an environment that the project
-         *     does not have while the run config lists tools. Problems that need
+         *     score or multi-turn items that cannot be driven. A drive-only job or a job with a
+         *     V2 judge also returns 400 for items the run config's environment tools cannot run,
+         *     or an environment missing from the project when the run config lists tools. Problems that need
          *     the running server fail item by item, in `GET /api/jobs/{id}/errors`:
          *     an environment that cannot be reached or refuses a reset, and a run config
          *     that lists the project's own version of a tool that the environment serves. A
          *     503 means that a project file was not readable, for example while another
          *     job wrote it. Send the request again.
          *
+         *     A caller that cannot read a split's results can still start a job on that split.
+         *     The user can see the result of a test split in the Kiln app, in the compare view.
+         *
          *     With `judge` false the job drives every selected item again and judges
          *     nothing: read `result.driven_runs` for the task runs, and each task run's
          *     `usage` for the agent's cost and latency. For a multi-turn item, add the task
          *     run's `synthetic_user_usage` for the drive's full model cost. Such a job is never
-         *     deduplicated and cannot be paused, and a 400 also means that its eval config
-         *     is not a V2 judge.
+         *     deduplicated and cannot be paused. Any kind of eval config can be used because
+         *     its judge is not run.
          */
         post: operations["run_eval_job_api_jobs_evals_run_post"];
         delete?: never;
@@ -5062,8 +5300,9 @@ export interface paths {
         };
         /**
          * Get Job Errors
-         * @description Get the errors a background job logged for its items. Empty when the job is
-         *     unknown or had none.
+         * @description Get the errors a background job logged for its items. Pass the run ID to read a
+         *     retained attempt after a server restart. Returns an empty list when the caller
+         *     cannot read the log or the attempt has no recorded errors.
          */
         get: operations["get_job_errors_api_jobs__id__errors_get"];
         put?: never;
@@ -5128,6 +5367,26 @@ export interface paths {
          * @description Cancel a background job.
          */
         post: operations["cancel_job_api_jobs__id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get MCP Connection Info
+         * @description List MCP connection paths and the folders where each role saves API responses.
+         */
+        get: operations["get_mcp_info_api_mcp_info_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5561,6 +5820,20 @@ export interface components {
             tool_id?: string;
             /** Tool Function Name */
             tool_function_name?: string;
+        };
+        /** ArchiveTunerConfigRequest */
+        ArchiveTunerConfigRequest: {
+            /** Config Id */
+            config_id: string;
+            /** Quarantine Digest */
+            quarantine_digest: string;
+            /** Eval Id */
+            eval_id?: string | null;
+            /**
+             * Probe Sessions
+             * @default []
+             */
+            probe_sessions: string[];
         };
         /** ArgMatch */
         ArgMatch: {
@@ -8170,6 +8443,44 @@ export interface components {
          * @enum {string}
          */
         EvalDataType: "final_answer" | "full_trace" | "reference_answer";
+        /** EvalDetectability */
+        EvalDetectability: {
+            /**
+             * Rows
+             * @description Train evidence and validation estimates for each comparable score.
+             */
+            rows: components["schemas"]["EvalDetectabilityRow"][];
+        };
+        /** EvalDetectabilityRow */
+        EvalDetectabilityRow: {
+            /** N */
+            n: number;
+            /** Room */
+            room: number;
+            /** Unscored */
+            unscored: number;
+            /** Floor */
+            floor: number;
+            /** Fewest Wins */
+            fewest_wins: number | null;
+            /** Best Case Change */
+            best_case_change: number | null;
+            /** Interval Wins */
+            interval_wins: number | null;
+            /** Eval Id */
+            eval_id: string;
+            /** Eval Name */
+            eval_name: string;
+            /** Eval Config Id */
+            eval_config_id: string;
+            /** Score Key */
+            score_key: string;
+            /** Score Type */
+            score_type: string;
+            /** Direction */
+            direction: string;
+            val: components["schemas"]["ValFacts"];
+        };
         /**
          * EvalInput
          * @description A single evaluation input item, stored as a child of a Task.
@@ -8267,6 +8578,16 @@ export interface components {
          */
         EvalItemSource: {
             /**
+             * Drive Job Id
+             * @description The judge-free job that generated this trace.
+             */
+            drive_job_id?: string | null;
+            /**
+             * Probe Session
+             * @description Accounting fingerprint of the tuner session that submitted the drive.
+             */
+            probe_session?: string | null;
+            /**
              * Source Type
              * @description Which store the dataset item came from: an EvalInput (V2) or a TaskRun (V1-backed split).
              * @enum {string}
@@ -8326,7 +8647,7 @@ export interface components {
             item_ids?: string[] | null;
             /**
              * Judge
-             * @description Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later judged job on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Needs a V2 eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.
+             * @description Whether to judge the items. False drives each item exactly as a judged job does (a fresh episode for an item with an openenv_reset, the synthetic user for a multi-turn item) and saves its trace as a task run with its usage, but runs no judge and stores no score. Every item is driven again, scored or not, so the usage is of this job. `result.driven_runs` names the task runs. A later V2 judge on the same items and run config reuses these traces instead of driving again. For an item in an environment, only while the item's openenv_reset and the environment's version are unchanged: a trace is reused only for the reset and version it ran with. Accepts any kind of eval config. A drive-only job is never deduplicated and cannot be paused: each one is a new measurement.
              * @default true
              */
             judge: boolean;
@@ -8516,31 +8837,8 @@ export interface components {
             name: string;
         };
         /**
-         * EvalRun
-         * @description The scores an eval produced for a single dataset item.
-         *
-         *     A run serves one of two purposes:
-         *     - eval_config_eval=False (scoring): evaluating a task run config — the item's
-         *       input was run through the task with task_run_config_id (which must be set)
-         *       and the evaluator scored that output.
-         *     - eval_config_eval=True (calibration): evaluating the eval config itself — an
-         *       existing human-rated dataset item's input and output were scored so the
-         *       evaluator can be compared against those human ratings. task_run_config_id
-         *       must be None.
-         *
-         *     A record is described by two independent facts — whether it points at a TaskRun, and
-         *     whether it was skipped — which `validate_record_mode` constrains to three legal
-         *     shapes. What is exclusive is where the trace lives: on the record, or on the TaskRun,
-         *     never both.
-         *
-         *     - **Pointer** (new): `scored_run_id` names the TaskRun that holds the trace. All
-         *       inline trace fields must be None.
-         *     - **Skipped**: `skipped_reason` set, so scores are not required. It also carries a
-         *       `scored_run_id` if the trace existed and only scoring was skipped — so a skip can
-         *       be a pointer record too — and none if the skip happened before generation.
-         *     - **Legacy inline**: no `scored_run_id`; the trace lives on this record, and `input`
-         *       is required unless the record was skipped. Every record written before the
-         *       trace/score split is in this state, and it stays valid forever.
+         * EvalRunFields
+         * @description Score record fields shared by stored runs and read-only API projections.
          */
         EvalRun: {
             /**
@@ -8691,6 +8989,12 @@ export interface components {
             /** @description The score record itself, without its judge_trace, which can be large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace is true. */
             eval_run: components["schemas"]["EvalRun"];
             /**
+             * Subject Evidence Withheld
+             * @description Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.
+             * @default false
+             */
+            subject_evidence_withheld: boolean;
+            /**
              * Has Judge Trace
              * @description Whether the score record saved a non-empty judge_trace.
              */
@@ -8710,6 +9014,11 @@ export interface components {
              * @description The JSON formatted trace of the task run that produced the output, if it recorded one.
              */
             task_run_trace: string | null;
+            /**
+             * Task Run Created At
+             * @description When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.
+             */
+            task_run_created_at?: string | null;
             /** @description The usage of the task run that produced the output. Not the judge's own usage, which is on the EvalRun as eval_usage. */
             task_run_usage: components["schemas"]["Usage"] | null;
         };
@@ -10904,6 +11213,34 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * MCPToolResponse
+         * @description One tool an MCP server serves.
+         */
+        MCPToolResponse: {
+            /**
+             * Tool Id
+             * @description The id a run config uses to list this tool: mcp::remote::<tool_server_id>::<tool_name> or mcp::local::<tool_server_id>::<tool_name>.
+             */
+            tool_id: string;
+            /**
+             * Name
+             * @description The tool's function name, as the model sees it.
+             */
+            name: string;
+            /**
+             * Description
+             * @description The tool's description, as the model sees it.
+             */
+            description?: string | null;
+            /**
+             * Input Schema
+             * @description JSON schema of the tool's arguments.
+             */
+            input_schema?: {
+                [key: string]: unknown;
+            };
+        };
         /** MaliciousnessProperties */
         MaliciousnessProperties: {
             /**
@@ -10915,6 +11252,26 @@ export interface components {
             core_requirement: string;
             /** Malicious Examples */
             malicious_examples: string;
+        };
+        /** McpInfo */
+        McpInfo: {
+            /** Default Role */
+            default_role: string;
+            /** Default Url Path */
+            default_url_path: string;
+            /** Roles */
+            roles: components["schemas"]["McpRoleInfo"][];
+        };
+        /** McpRoleInfo */
+        McpRoleInfo: {
+            /** Role */
+            role: string;
+            /** Url Path */
+            url_path: string;
+            /** Saved Files Folder */
+            saved_files_folder: string;
+            /** Saved Files Folder Real */
+            saved_files_folder_real: string;
         };
         /**
          * McpRunConfigProperties
@@ -11121,6 +11478,11 @@ export interface components {
              * @description The cost in US dollars, saved at runtime (prices can change over time).
              */
             cost?: number | null;
+            /**
+             * Cost Complete
+             * @description Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.
+             */
+            cost_complete?: boolean | null;
             /**
              * Cached Tokens
              * @description Number of tokens served from prompt cache. None if not reported.
@@ -12251,6 +12613,24 @@ export interface components {
             text: string;
             /** Citations */
             citations: components["schemas"]["CitationApi"][];
+        };
+        /** PairedComparison */
+        PairedComparison: {
+            /**
+             * Rows
+             * @description Aggregate measurements for each comparable score, in eval definition order.
+             */
+            rows: components["schemas"]["ScoreComparison"][];
+            /**
+             * N Baseline Items
+             * @description Distinct baseline items with stored, unskipped results on the requested split.
+             */
+            n_baseline_items: number;
+            /**
+             * N Candidate Items
+             * @description Distinct candidate items with stored, unskipped results on the requested split.
+             */
+            n_candidate_items: number;
         };
         /**
          * ParseImportFileApiOutput
@@ -13763,6 +14143,44 @@ export interface components {
              */
             untagged?: number | null;
         };
+        /** ScoreComparison */
+        ScoreComparison: {
+            /** Score Key */
+            score_key: string;
+            /** Score Type */
+            score_type: string;
+            /** Direction */
+            direction: string;
+            /** N Items */
+            n_items: number;
+            /**
+             * Significant
+             * @default false
+             */
+            significant: boolean;
+            /** Baseline Score */
+            baseline_score?: number | null;
+            /** Candidate Score */
+            candidate_score?: number | null;
+            /** Delta */
+            delta?: number | null;
+            /** Ci Low */
+            ci_low?: number | null;
+            /** Ci High */
+            ci_high?: number | null;
+            /** P Value */
+            p_value?: number | null;
+            /** N Differing */
+            n_differing?: number | null;
+            /** N Room */
+            n_room?: number | null;
+            /** Headroom */
+            headroom?: number | null;
+            /** Fail To Pass */
+            fail_to_pass?: number | null;
+            /** Pass To Fail */
+            pass_to_fail?: number | null;
+        };
         /**
          * ScoreDirection
          * @description The direction of improvement for an eval output score.
@@ -14084,6 +14502,84 @@ export interface components {
             /** @description Provenance: why this skill exists and what it was derived from. */
             provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
         };
+        /** SkillFileEntry */
+        SkillFileEntry: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** SkillFileList */
+        SkillFileList: {
+            /**
+             * Files
+             * @description Files with their relative paths and sizes in bytes.
+             */
+            files: components["schemas"]["SkillFileEntry"][];
+        };
+        /** SkillFromBundleRequest */
+        SkillFromBundleRequest: {
+            /**
+             * Files
+             * @description UTF-8 file contents by relative path, including SKILL.md.
+             */
+            files: {
+                [key: string]: string;
+            };
+            /** @description Why this skill exists and what it was derived from. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+        };
+        /** SkillFromFolderRequest */
+        SkillFromFolderRequest: {
+            /**
+             * Folder Path
+             * @description Absolute path to the skill folder on the machine that runs Kiln.
+             */
+            folder_path: string;
+            /** @description Why this skill exists and what it was derived from. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+        };
+        /** SkillFromFolderResponse */
+        SkillFromFolderResponse: {
+            /**
+             * Id
+             * @description The unique identifier of the skill.
+             */
+            id?: string | null;
+            /**
+             * Name
+             * @description The human-readable name of the skill.
+             */
+            name: string;
+            /**
+             * Description
+             * @description What the skill does.
+             */
+            description: string;
+            /**
+             * Is Archived
+             * @description Whether the skill is archived.
+             * @default false
+             */
+            is_archived: boolean;
+            /**
+             * Created By
+             * @description The user who created the skill.
+             */
+            created_by?: string | null;
+            /**
+             * Created At
+             * @description When the skill was created.
+             */
+            created_at?: string | null;
+            /** @description Why this skill exists and what it was derived from, if recorded. */
+            provenance?: components["schemas"]["KilnArtifactProvenance"] | null;
+            /**
+             * Tool Id
+             * @description The skill tool ID to attach to a run configuration.
+             */
+            tool_id: string;
+        };
         /**
          * SkillResponse
          * @description A skill with its metadata.
@@ -14133,6 +14629,80 @@ export interface components {
              * @description Whether the skill is archived.
              */
             is_archived?: boolean | null;
+        };
+        /** SmellCheckLimit */
+        SmellCheckLimit: {
+            /** Detector */
+            detector: string;
+            /** Smell */
+            smell: string;
+            /** Reference */
+            reference: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "characters" | "tools" | "skills" | "months";
+            /** Reference Source */
+            reference_source: string;
+        };
+        /** SmellCheckModel */
+        SmellCheckModel: {
+            /** Model Name */
+            model_name: string;
+            /** Model Provider Name */
+            model_provider_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Release Date */
+            release_date: string | null;
+            /** Release Date Estimated */
+            release_date_estimated: boolean;
+        };
+        /** SmellCheckResponse */
+        SmellCheckResponse: {
+            /**
+             * Detections
+             * @description Configuration measurements outside the reference limits, in check and attachment order.
+             */
+            detections: components["schemas"]["SmellDetection"][];
+            /**
+             * Checked
+             * @description All supported checks and their limits, including checks with unavailable inputs.
+             */
+            checked: components["schemas"]["SmellCheckLimit"][];
+            /**
+             * Unread Tools
+             * @description Attached tool IDs whose definitions could not be read.
+             */
+            unread_tools: string[];
+            /**
+             * Unread Skills
+             * @description Attached skill tool IDs whose text could not be read.
+             */
+            unread_skills: string[];
+            /** @description Selected model and its catalogue release date, when available. */
+            model: components["schemas"]["SmellCheckModel"] | null;
+        };
+        /** SmellDetection */
+        SmellDetection: {
+            /** Smell */
+            smell: string;
+            /** Detector */
+            detector: string;
+            /**
+             * Scope
+             * @constant
+             */
+            scope: "harness";
+            /** Fact */
+            fact: string;
+            /** Value */
+            value: number;
+            /** Reference */
+            reference: number;
+            /** Reference Source */
+            reference_source: string;
         };
         /**
          * Spec
@@ -14376,7 +14946,7 @@ export interface components {
              * @description Which test to run (see the per-field [operation] tags for the params each one takes).
              * @enum {string}
              */
-            operation: "proportion_ci" | "compare_proportions" | "mcnemar_paired" | "compare_paired";
+            operation: "proportion_ci" | "compare_proportions" | "mcnemar_paired" | "compare_paired" | "significance_floor";
             /**
              * Confidence
              * @description Confidence level in (0,1). Default 0.95.
@@ -14390,9 +14960,19 @@ export interface components {
             proportion?: number | null;
             /**
              * N
-             * @description [proportion_ci] sample size (> 0).
+             * @description [proportion_ci, significance_floor] sample size (> 0). For the binary significance_floor search, up to 10,000 paired items.
              */
             n?: number | null;
+            /**
+             * Test
+             * @description [significance_floor] paired test: mcnemar_paired for pass/fail, compare_paired for ratings.
+             */
+            test?: ("mcnemar_paired" | "compare_paired") | null;
+            /**
+             * Room
+             * @description [significance_floor] number of paired items whose baseline score can improve.
+             */
+            room?: number | null;
             /**
              * Proportion A
              * @description [compare_proportions] baseline proportion in [0,1].
@@ -16019,6 +16599,11 @@ export interface components {
              */
             cost?: number | null;
             /**
+             * Cost Complete
+             * @description Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.
+             */
+            cost_complete?: boolean | null;
+            /**
              * Cached Tokens
              * @description Number of tokens served from prompt cache. None if not reported.
              */
@@ -16028,6 +16613,11 @@ export interface components {
              * @description Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.
              */
             total_llm_latency_ms?: number | null;
+            /**
+             * Subject Elapsed Ms
+             * @description Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.
+             */
+            subject_elapsed_ms?: number | null;
         };
         /** UserMessage */
         UserMessage: {
@@ -16072,6 +16662,17 @@ export interface components {
             /** Id */
             id?: string;
         };
+        /** ValFacts */
+        ValFacts: {
+            /** N */
+            n: number | null;
+            /** Room Estimate */
+            room_estimate: number | null;
+            /** Best Case Change */
+            best_case_change: number | null;
+            /** Interval Best Case */
+            interval_best_case: number | null;
+        };
         /** ValidateInputTransformTemplateRequest */
         ValidateInputTransformTemplateRequest: {
             /**
@@ -16105,6 +16706,33 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ValidationErrorResponse
+         * @description A repair message and, for invalid request fields, their locations and errors.
+         */
+        ValidationErrorResponse: {
+            /** Message */
+            message: string;
+            /** Error Messages */
+            error_messages?: string[] | null;
+            /** Source Errors */
+            source_errors?: components["schemas"]["ValidationIssue"][] | null;
+        };
+        /** ValidationIssue */
+        ValidationIssue: {
+            /** Type */
+            type: string;
+            /** Loc */
+            loc: string[];
+            /** Msg */
+            msg: string;
+            /** Input */
+            input: string;
+            /** Ctx */
+            ctx: {
+                [key: string]: string;
+            };
         };
         /**
          * VectorStoreConfig
@@ -17124,6 +17752,42 @@ export interface operations {
             };
         };
     };
+    get_run_trace_text_api_projects__project_id__tasks__task_id__runs__run_id__trace_text_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The unique identifier of the task run. */
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
     get_conversation_openenv_session_api_projects__project_id__tasks__task_id__runs__run_id__openenv_session_get: {
         parameters: {
             query?: never;
@@ -17203,6 +17867,8 @@ export interface operations {
                 limit?: number | null;
                 /** @description Only return the runs with these IDs. Repeat the parameter for each ID. IDs of intermediate runs, or IDs that match no run, are ignored. When omitted, runs are not filtered by ID. */
                 run_ids?: string[] | null;
+                /** @description Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out. */
+                exclude_eval_sets?: ("train" | "val" | "test")[] | null;
             };
             header?: never;
             path: {
@@ -17275,7 +17941,10 @@ export interface operations {
     };
     get_runs_summary_api_projects__project_id__tasks__task_id__runs_summaries_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Eval splits whose runs are left out of the list: train, val or test. Repeat the key to name more than one. A run that is in a named split of any eval of the task is not returned. When omitted, no run is left out. */
+                exclude_eval_sets?: ("train" | "val" | "test")[] | null;
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -22165,7 +22834,10 @@ export interface operations {
     };
     get_eval_config_score_summary_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__score_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -22203,7 +22875,10 @@ export interface operations {
     };
     get_eval_results_summary_api_projects__project_id__tasks__task_id__eval_results_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -22271,9 +22946,96 @@ export interface operations {
             };
         };
     };
+    get_run_config_eval_detectability_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_detectability_get: {
+        parameters: {
+            query?: {
+                /** @description Repeat for each eval to include. Defaults to unarchived evals. */
+                eval_ids?: string[] | null;
+            };
+            header?: never;
+            path: {
+                /** @description The project ID. */
+                project_id: string;
+                /** @description The task ID. */
+                task_id: string;
+                /** @description The baseline run config ID. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDetectability"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_paired_comparison_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__paired_comparison_get: {
+        parameters: {
+            query: {
+                /** @description The run config against which to compare the candidate. */
+                baseline_run_config_id: string;
+                /** @description The eval split containing the paired items. */
+                split: "train" | "val" | "test";
+            };
+            header?: never;
+            path: {
+                /** @description The project ID. */
+                project_id: string;
+                /** @description The task ID. */
+                task_id: string;
+                /** @description The eval ID. */
+                eval_id: string;
+                /** @description The judge config ID. */
+                eval_config_id: string;
+                /** @description The candidate run config ID. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedComparison"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
     get_run_config_eval_scores_api_projects__project_id__tasks__task_id__run_configs__run_config_id__eval_scores_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -22309,7 +23071,10 @@ export interface operations {
     };
     get_all_run_configs_eval_scores_api_projects__project_id__tasks__task_id__run_configs_eval_scores_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which dataset split to summarize. Defaults to test. Evals without this split are omitted. */
+                split?: "train" | "val" | "test";
+            };
             header?: never;
             path: {
                 /** @description The unique identifier of the project. */
@@ -22394,6 +23159,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeTrustResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_smell_check_api_projects__project_id__tasks__task_id__run_configs__run_config_id__smell_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The run configuration to inspect. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmellCheckResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    archive_tuner_config_api_projects__project_id__tasks__task_id__archive_tuner_config_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveTunerConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
                 };
             };
             /** @description Validation Error */
@@ -22732,6 +23571,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tool_server_tools_api_projects__project_id__tool_servers__tool_server_id__tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the MCP tool server. */
+                tool_server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MCPToolResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -23965,6 +24838,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_skill_from_folder_api_projects__project_id__skills_from_folder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillFromFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFromFolderResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    create_skill_from_bundle_api_projects__project_id__skills_from_bundle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillFromBundleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFromFolderResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    list_project_skill_files_api_projects__project_id__skills__skill_id__files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the skill. */
+                skill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFileList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_skill_file_api_projects__project_id__skills__skill_id__files__path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the skill. */
+                skill_id: string;
+                /** @description SKILL.md or a relative file path under references/ or assets/. */
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -25919,6 +26934,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mcp_info_api_mcp_info_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpInfo"];
                 };
             };
         };

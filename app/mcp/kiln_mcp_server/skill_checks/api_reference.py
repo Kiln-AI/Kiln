@@ -13,7 +13,8 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
-from kiln_server.utils.agent_checks import is_mcp_denied
+from kiln_server.access import DEFAULT_MCP_ROLE
+from kiln_server.utils.agent_checks import route_roles
 
 from kiln_mcp_server.skill_checks.docs_index import table_cell
 from kiln_mcp_server.skill_files import (
@@ -66,10 +67,10 @@ def _operations(spec: Mapping) -> list[tuple[str, str, dict]]:
 
 
 def _is_blocked(operation: Mapping) -> bool:
-    return is_mcp_denied(dict(operation))
+    return DEFAULT_MCP_ROLE.name not in (route_roles(operation) or ())
 
 
-def drop_blocked(spec: dict) -> dict:
+def drop_not_in_chat(spec: dict) -> dict:
     """A copy of `spec` without the MCP-blocked operations, and without the
     path items they leave empty.
 
@@ -234,9 +235,9 @@ def render(
     spec: dict, *, command: Sequence[str] = GENERATOR_COMMAND
 ) -> dict[str, bytes]:
     """Every file of the API reference folder, by name, for the OpenAPI
-    document `spec`. Raises ApiReferenceError (see `drop_blocked` and
+    document `spec`. Raises ApiReferenceError (see `drop_not_in_chat` and
     `run_generator`)."""
-    prepared = normalise(drop_blocked(spec))
+    prepared = normalise(drop_not_in_chat(spec))
     with tempfile.TemporaryDirectory(prefix="kiln_api_reference_") as workdir:
         files = run_generator(prepared, Path(workdir), command=command)
     files[API_CATALOGUE_INDEX_NAME] = catalogue_index(prepared, files)

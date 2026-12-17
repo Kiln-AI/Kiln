@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Path
 from kiln_ai.synthetic_user.runner import NUM_CASES_MAX
 from kiln_server.git_sync_decorators import no_write_lock
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import agent_policy_require_approval
+from kiln_server.utils.agent_checks import CHAT, agent_policy_require_approval, roles
 from pydantic import BaseModel, Field
 
 from app.desktop.studio_server.api_client.kiln_ai_server_client.api.copilot import (
@@ -105,8 +105,8 @@ def connect_batch_plan_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/copilot/batch_plan",
         tags=["Copilot"],
-        openapi_extra=agent_policy_require_approval(
-            "Plan a synthetic batch with Copilot?"
+        openapi_extra=roles(
+            agent_policy_require_approval("Plan a synthetic batch with Copilot?"), CHAT
         ),
     )
     @no_write_lock  # writes nothing; the lock would be held through the remote call

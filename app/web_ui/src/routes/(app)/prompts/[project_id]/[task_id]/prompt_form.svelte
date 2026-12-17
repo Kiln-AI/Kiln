@@ -44,12 +44,7 @@
   $: cot_enabled_for_submit =
     (show_chain_of_thought && is_chain_of_thought) || has_generator_cot
 
-  // Provenance lineage (`derived_from_ids`) records RAW datamodel sibling ids, but
-  // the Prompt API exposes saved-prompt ids with an "id::" prefix. Strip that prefix
-  // so the recorded parent matches a real sibling. Only saved prompts are recordable
-  // siblings — generator prompts (task_run_config::, fine_tune_prompt::, disabled::,
-  // ...) are not, so cloning one records no parent (origin-only provenance) rather
-  // than a non-sibling id the backend would reject with a 400.
+  // Only saved prompts are siblings. Other sources use their qualified generator ID.
   const SAVED_PROMPT_API_ID_PREFIX = "id::"
   $: clone_derived_from_id =
     clone_mode && clone_source_prompt_id?.startsWith(SAVED_PROMPT_API_ID_PREFIX)
@@ -71,15 +66,15 @@
             },
           },
           body: {
-            generator_id: generator_id,
+            generator_id:
+              clone_mode && !clone_derived_from_id
+                ? clone_source_prompt_id
+                : generator_id,
             name: prompt_name,
             prompt: prompt,
             chain_of_thought_instructions: cot_enabled_for_submit
               ? chain_of_thought_instructions
               : null,
-            // Stamp lineage: cloning a saved prompt derives from that sibling; a
-            // fresh create (or a clone of a non-saved generator prompt) is human-origin
-            // with no parent. origin is required whenever provenance is set.
             provenance: clone_derived_from_id
               ? {
                   origin: "human",
