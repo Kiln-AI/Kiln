@@ -55,8 +55,10 @@ def save_git_sync_config(
     config.git_sync_projects = raw
 
 
-def delete_git_sync_config(project_path: str) -> None:
+def delete_git_sync_config(project_path: str) -> str | None:
+    """Remove the project's git sync config. Returns its clone_path, if it had one."""
     config = Config.shared()
     raw = config.git_sync_projects or {}
-    raw.pop(project_path, None)
+    removed = raw.pop(project_path, None)
     config.git_sync_projects = raw
+    return removed.get("clone_path") if removed else None

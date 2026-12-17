@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from pathlib import Path
 
 import pygit2
@@ -198,3 +199,29 @@ async def test_fetch_failure_logs_and_retries(manager, git_repos, second_clone, 
 
     assert call_count >= 2
     assert (local_path / "retry_file.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_repeated_sync_error_logs_once(manager, caplog):
+    calls = 0
+
+    def forbidden_fetch():
+        nonlocal calls
+        calls += 1
+        raise pygit2.GitError("unexpected http status code: 403")
+
+    manager._fetch_sync = forbidden_fetch  # type: ignore[assignment]
+
+    bg = BackgroundSync(manager, poll_interval=0.01, idle_pause_after=60.0)
+    with caplog.at_level(logging.WARNING):
+        await bg.start()
+        try:
+            while calls < 3:
+                await asyncio.sleep(0.01)
+        finally:
+            await bg.stop()
+
+    failures = [r for r in caplog.records if "Background sync" in r.getMessage()]
+    assert len(failures) == 1
+    assert "403" in failures[0].getMessage()
+    assert failures[0].exc_info is None
