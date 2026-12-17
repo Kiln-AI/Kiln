@@ -13,10 +13,20 @@ from kiln_ai.tools.base_tool import (
     ToolCallResult,
 )
 from kiln_ai.utils.project_utils import project_from_id
+from kiln_ai.utils.usage import MessageUsage, Usage
 
 
 class KilnTaskToolResult(ToolCallResult):
     kiln_task_tool_data: str
+
+
+def _sub_task_usage(run_usage: Usage | None) -> MessageUsage:
+    """Forward the whole subtree's known spend and price completeness."""
+    usage = run_usage.without_latency() if run_usage else MessageUsage()
+    if usage.cost_complete is None:
+        # An adapter without price coverage can return a numeric subtotal.
+        usage.cost_complete = False
+    return usage
 
 
 class KilnTaskTool(KilnToolInterface):
@@ -112,6 +122,7 @@ class KilnTaskTool(KilnToolInterface):
         return KilnTaskToolResult(
             output=task_run.output.output,
             kiln_task_tool_data=f"{self._project_id}:::{self._tool_id}:::{self._task.id}:::{task_run.id}",
+            usage=_sub_task_usage(task_run.usage),
         )
 
     @cached_property

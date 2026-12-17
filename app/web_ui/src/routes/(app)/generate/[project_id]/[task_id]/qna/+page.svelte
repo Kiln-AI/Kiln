@@ -319,7 +319,7 @@
     title="Synthetic Data Generation"
     no_y_padding
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals"
+    sub_subtitle_link="https://docs.kiln.app/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals"
     action_buttons={[
       {
         label: "Reset",
@@ -335,7 +335,7 @@
       },
       {
         label: "Docs & Guide",
-        href: "https://docs.kiln.tech/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals",
+        href: "https://docs.kiln.app/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals",
       },
     ]}
   >

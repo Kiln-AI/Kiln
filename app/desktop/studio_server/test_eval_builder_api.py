@@ -1,8 +1,10 @@
 import asyncio
+import contextlib
 import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import litellm
@@ -28,14 +30,17 @@ from kiln_ai.datamodel.eval import (
     SkippedReason,
     V2EvalResult,
 )
+from kiln_ai.datamodel.openenv import OpenEnvEpisode, OpenEnvReset
 from kiln_ai.datamodel.run_config import (
     KilnAgentRunConfigProperties,
     ToolsRunConfig,
 )
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType, TaskOutput
 from kiln_ai.datamodel.task_run import TaskRun
+from kiln_ai.openenv.session_manager import OpenEnvCapacityError
 from kiln_ai.synthetic_user.runner import NUM_CASES_MAX
 from kiln_ai.utils.async_job_runner import RETRY_BACKOFF_FACTOR
+from kiln_ai.utils.jinja_engine import _template_env
 from kiln_server.custom_errors import connect_custom_errors
 from pydantic import ValidationError
 
@@ -72,17 +77,20 @@ from app.desktop.studio_server.eval_builder_api import (
     run_judge_with_retry,
 )
 from app.desktop.studio_server.multiturn_sdg_api import connect_multiturn_sdg_api
+from app.desktop.studio_server.services.eval_grounding import NoGroundingServerError
 from app.desktop.studio_server.utils.copilot_utils import (
     find_multi_turn_chain_leaves,
     find_single_turn_batch_runs,
 )
 from app.desktop.studio_server.utils.eval_builder_utils import (
+    AGENT_TEXT_JUDGE_INSTRUCTIONS,
     JudgeVerdict,
     build_judge_prompt_template,
     build_transient_judge_eval_config,
     run_judge_for_trace,
 )
 
+EVAL_BUILDER_API = "app.desktop.studio_server.eval_builder_api"
 BUILD_CLAIMS_URL = "/api/projects/p1/tasks/t1/eval_builder/build_claims"
 
 
@@ -218,6 +226,20 @@ class TestBuildJudgePromptTemplate:
         assert "{{ trace | format_trace }}" in template
         assert "{{ final_message }}" not in template
 
+    def test_transcript_judge_is_told_the_agent_prompt_is_not_a_rule(self):
+        for grounded in (False, True):
+            template = build_judge_prompt_template(
+                "Check the policy.", multi_turn=True, grounded=grounded
+            )
+            assert AGENT_TEXT_JUDGE_INSTRUCTIONS in template
+            assert template.index(AGENT_TEXT_JUDGE_INSTRUCTIONS) < template.index(
+                "<conversation_transcript>"
+            )
+
+    def test_io_pair_judge_has_no_transcript_reading_rule(self):
+        template = build_judge_prompt_template("Check the policy.", multi_turn=False)
+        assert AGENT_TEXT_JUDGE_INSTRUCTIONS not in template
+
     def test_jinja_in_judge_prompt_is_raw_wrapped(self):
         # Spec text with Jinja syntax must not break rendering or inject template
         # code — it gets wrapped in {% raw %} and survives as a literal.
@@ -233,6 +255,32 @@ class TestBuildJudgePromptTemplate:
 
 
 class TestBuildTransientJudgeEvalConfig:
+    def test_judge_thinking_level_reaches_the_judge_call(
+        self, in_memory_task, judge_config
+    ):
+        unset = build_transient_judge_eval_config(
+            in_memory_task, judge_config, multi_turn=True
+        ).properties
+        assert isinstance(unset, LlmJudgeProperties)
+        assert unset.run_config is None
+
+        thinking = judge_config.model_copy(update={"thinking_level": "high"})
+        properties = build_transient_judge_eval_config(
+            in_memory_task, thinking, multi_turn=True
+        ).properties
+        assert isinstance(properties, LlmJudgeProperties)
+        assert properties.run_config is not None
+        assert properties.run_config.thinking_level == "high"
+
+    def test_judge_thinking_level_must_be_one_the_model_offers(self):
+        with pytest.raises(ValueError, match="not available for judge model"):
+            JudgeConfig(
+                prompt="Judge it.",
+                model_name="claude_sonnet_4_6",
+                model_provider="anthropic",
+                thinking_level="xhigh",
+            )
+
     def test_single_turn_config_shape(self, in_memory_task, judge_config):
         config = build_transient_judge_eval_config(
             in_memory_task, judge_config, multi_turn=False
@@ -431,7 +479,9 @@ class TestBuildClaims:
             mock_config.kiln_copilot_api_key = None
             response = client.post(BUILD_CLAIMS_URL, json=build_claims_input)
             assert response.status_code == 401
-            assert "API key not configured" in response.json()["message"]
+            assert (
+                "needs Kiln Pro, which is not connected" in response.json()["message"]
+            )
 
     def test_build_claims_success(
         self, client, build_claims_input, mock_api_key, build_claims_task
@@ -630,7 +680,9 @@ class TestAuthorJudge:
             mock_config.kiln_copilot_api_key = None
             response = client.post(AUTHOR_JUDGE_URL, json=author_judge_input)
             assert response.status_code == 401
-            assert "API key not configured" in response.json()["message"]
+            assert (
+                "needs Kiln Pro, which is not connected" in response.json()["message"]
+            )
 
     def test_author_judge_success(
         self, client, author_judge_input, mock_api_key, author_judge_task
@@ -818,9 +870,8 @@ class TestAuthorJudge:
             )
 
         assert response.status_code == 404
-        assert (
-            response.json()["message"]
-            == "Task run config not found. ID: no-such-config"
+        assert response.json()["message"].startswith(
+            "Task run config not found. ID: no-such-config."
         )
         mock_post.assert_not_awaited()
 
@@ -943,7 +994,9 @@ class TestRefineJudge:
             mock_config.kiln_copilot_api_key = None
             response = client.post(REFINE_JUDGE_URL, json=refine_judge_input)
             assert response.status_code == 401
-            assert "API key not configured" in response.json()["message"]
+            assert (
+                "needs Kiln Pro, which is not connected" in response.json()["message"]
+            )
 
     def test_refine_judge_success(self, client, refine_judge_input, mock_api_key):
         mock_output = MagicMock(spec=RefineJudgePromptOutput)
@@ -1873,7 +1926,7 @@ class TestMultiTurnPipeline:
             resp = client.post(PIPELINE_URL, json=pipeline_request)
 
         assert resp.status_code == 401
-        assert "API key not configured" in resp.json()["message"]
+        assert "needs Kiln Pro, which is not connected" in resp.json()["message"]
         runner_mock.assert_not_called()
 
     def test_rejects_own_batch_tag_in_replace_list(
@@ -2008,9 +2061,11 @@ class TestJudgeTraces:
             trace = call.kwargs["trace"]
             assert any(m.get("role") == "system" for m in trace)
             assert any(m.get("role") == "tool" for m in trace)
-        # One bulk disk scan serves the whole batch.
+        # One bulk disk scan serves the whole batch, and reads it as readonly
+        # cached records rather than copies.
         judge_traces_seams["loader"].assert_called_once()
         assert judge_traces_seams["loader"].call_args.args[0] == {"leaf-0", "leaf-1"}
+        assert judge_traces_seams["loader"].call_args.kwargs == {"readonly": True}
 
     def test_case_index_follows_request_order(
         self, client, judge_traces_request, judge_traces_seams
@@ -2208,12 +2263,14 @@ class TestJudgeTraces:
         4xx before the user spends on judging every case."""
         with patch(
             "app.desktop.studio_server.eval_builder_api.get_copilot_api_key",
-            side_effect=HTTPException(status_code=401, detail="API key not configured"),
+            side_effect=HTTPException(
+                status_code=401, detail="needs Kiln Pro, which is not connected"
+            ),
         ):
             resp = client.post(JUDGE_TRACES_URL, json=judge_traces_request)
 
         assert resp.status_code == 401
-        assert "API key not configured" in resp.json()["message"]
+        assert "needs Kiln Pro, which is not connected" in resp.json()["message"]
         judge_traces_seams["loader"].assert_not_called()
 
 
@@ -2288,6 +2345,26 @@ class TestJudgeTracesSingleTurn:
             assert call.args[2].startswith("question ")
             # The transcript carries the answer; it no longer IS the answer.
             assert "answer " in call.args[3]
+
+    def test_grounded_run_is_judged_with_its_guidance_and_episode(
+        self, client, judge_traces_request, judge_traces_single_turn_seams
+    ):
+        stored = judge_traces_single_turn_seams["loader"].return_value
+        resp = client.post(
+            JUDGE_TRACES_URL,
+            json={**judge_traces_request, "judge_guidance": ["facts 0", None]},
+        )
+
+        assert resp.status_code == 200
+        calls = {
+            call.args[2]: call.kwargs
+            for call in judge_traces_single_turn_seams["judge"].call_args_list
+        }
+        assert calls["question 0"]["judge_guidance"] == "facts 0"
+        assert calls["question 1"]["judge_guidance"] is None
+        assert (
+            calls["question 0"]["openenv_episode"] is stored["leaf-0"].openenv_episode
+        )
 
     def test_traceless_run_still_judges(
         self, client, judge_traces_request, judge_traces_single_turn_seams
@@ -2529,6 +2606,224 @@ class TestSingleTurnPipeline:
             # stays the REQUEST's string, which is what the saved eval reads
             # back from its own item.
             assert call.kwargs["trace"] is not None
+
+    def test_ungrounded_inputs_start_no_chosen_episode(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        client.post(SINGLE_TURN_URL, json=single_turn_request)
+        assert [
+            inv["adapter_config"].openenv_reset_kwargs
+            for inv in single_turn_seams["invocations"]
+        ] == [None, None]
+        for call in single_turn_seams["judge"].await_args_list:
+            assert call.kwargs["judge_guidance"] is None
+
+    @staticmethod
+    def _groundings() -> list[dict]:
+        return [
+            {
+                "openenv_reset": {
+                    "openenv_server_id": "srv_1",
+                    "reset_kwargs": {"fixture": f"fixture_{i}"},
+                },
+                "judge_guidance": f"## Starting point\nShop {i}.",
+            }
+            for i in range(2)
+        ]
+
+    @staticmethod
+    def _episode_seams(
+        full_on_first_start: set[str] | None = None,
+        no_state_on_first_end: set[str] | None = None,
+    ):
+        """Patch the session manager and the episode scope. Each scope records the
+        server, reset arguments and tools it was opened with, and ends on an episode
+        whose id names its fixture. A fixture in `full_on_first_start` finds the server
+        full the first time its episode starts; one in `no_state_on_first_end` ends
+        its first episode without a final state, as when the session was gone."""
+        manager = Mock()
+        manager.refresh = AsyncMock()
+        tool = Mock()
+        tool.name = "get_stock"
+        manager.list_tools = AsyncMock(return_value=[tool])
+        scopes: list[dict] = []
+        still_full = set(full_on_first_start or ())
+        still_stateless = set(no_state_on_first_end or ())
+
+        @contextlib.asynccontextmanager
+        async def fake_scope(scope_manager, server, reset_kwargs, tools):
+            fixture = reset_kwargs["fixture"]
+            scopes.append(
+                {
+                    "manager": scope_manager,
+                    "server": server,
+                    "fixture": fixture,
+                    "tools": tools,
+                }
+            )
+            if fixture in still_full:
+                still_full.discard(fixture)
+                raise OpenEnvCapacityError("The server is at capacity.")
+            scope = Mock()
+            final_state = None if fixture in still_stateless else {"fixture": fixture}
+            still_stateless.discard(fixture)
+            scope.ended = SimpleNamespace(
+                episode_id=f"episode in {fixture}", final_state=final_state
+            )
+            yield scope
+
+        patches = contextlib.ExitStack()
+        patches.enter_context(
+            patch(f"{EVAL_BUILDER_API}.shared_session_manager", return_value=manager)
+        )
+        patches.enter_context(
+            patch(f"{EVAL_BUILDER_API}.openenv_episode_scope", new=fake_scope)
+        )
+        return patches, manager, scopes
+
+    def test_grounded_inputs_run_in_their_episode_and_judge_reads_guidance(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, manager, scopes = self._episode_seams()
+        with (
+            episode_patches,
+            patch(f"{EVAL_BUILDER_API}.project_from_id") as project_mock,
+            patch(f"{EVAL_BUILDER_API}.check_grounded_servers") as check_mock,
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
+            )
+
+        assert resp.status_code == 200, resp.text
+        (check_call,) = check_mock.call_args_list
+        assert check_call.args[0] is project_mock.return_value
+        assert check_call.args[2] == ["srv_1", "srv_1"]
+        # Each case runs in an episode the pipeline opened on the grounded server,
+        # so the adapter opens no session of its own.
+        server = check_mock.return_value
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_1",
+        ]
+        for scope in scopes:
+            assert scope["manager"] is manager
+            assert scope["server"] is server
+            assert list(scope["tools"]) == ["get_stock"]
+        # The server's tools are read once for the batch.
+        manager.refresh.assert_awaited_once_with(server)
+        manager.list_tools.assert_awaited_once_with(server)
+        assert [
+            inv["adapter_config"].openenv_reset_kwargs
+            for inv in single_turn_seams["invocations"]
+        ] == [None, None]
+        runs = single_turn_seams["runs_by_input"]
+        judged = {
+            call.args[2]: call.kwargs
+            for call in single_turn_seams["judge"].await_args_list
+        }
+        for i, input_text in enumerate(single_turn_request["inputs"]):
+            assert runs[input_text].openenv_episode.episode_id == (
+                f"episode in fixture_{i}"
+            )
+            assert (
+                judged[input_text]["judge_guidance"] == f"## Starting point\nShop {i}."
+            )
+            assert judged[input_text]["openenv_episode"].episode_id == (
+                f"episode in fixture_{i}"
+            )
+
+    def test_grounded_input_retries_when_the_server_is_full(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, _, scopes = self._episode_seams(
+            full_on_first_start={"fixture_0"}
+        )
+        with (
+            episode_patches,
+            patch(f"{EVAL_BUILDER_API}.project_from_id"),
+            patch(f"{EVAL_BUILDER_API}.check_grounded_servers"),
+            patch(f"{EVAL_BUILDER_API}.RUN_RETRY_DELAY_SECONDS", 0),
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
+            )
+
+        events = _parse_sse(resp.text)
+        assert _events_of(events, "case_failed") == []
+        assert len(_events_of(events, "case_judged")) == 2
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_0",
+            "fixture_1",
+        ]
+
+    def test_grounded_input_runs_again_when_its_episode_ends_without_a_state(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        episode_patches, _, scopes = self._episode_seams(
+            no_state_on_first_end={"fixture_0"}
+        )
+        with (
+            episode_patches,
+            patch(f"{EVAL_BUILDER_API}.project_from_id"),
+            patch(f"{EVAL_BUILDER_API}.check_grounded_servers"),
+            patch(f"{EVAL_BUILDER_API}.RUN_RETRY_DELAY_SECONDS", 0),
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL,
+                json={**single_turn_request, "groundings": self._groundings()},
+            )
+
+        events = _parse_sse(resp.text)
+        assert _events_of(events, "case_failed") == []
+        assert sorted(scope["fixture"] for scope in scopes) == [
+            "fixture_0",
+            "fixture_0",
+            "fixture_1",
+        ]
+        # Every judged run carries an end state: the stateless attempt was never
+        # judged.
+        for call in single_turn_seams["judge"].await_args_list:
+            assert call.kwargs["openenv_episode"].final_state is not None
+        assert len(single_turn_seams["judge"].await_args_list) == 2
+
+    def test_grounded_input_on_another_server_is_400(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        groundings = [
+            {
+                "openenv_reset": {"openenv_server_id": "srv_other", "reset_kwargs": {}},
+                "judge_guidance": "facts",
+            }
+        ] * 2
+        with (
+            patch(f"{EVAL_BUILDER_API}.project_from_id"),
+            patch(
+                f"{EVAL_BUILDER_API}.check_grounded_servers",
+                side_effect=NoGroundingServerError("Input 0 is grounded elsewhere."),
+            ),
+        ):
+            resp = client.post(
+                SINGLE_TURN_URL, json={**single_turn_request, "groundings": groundings}
+            )
+
+        assert resp.status_code == 400
+        assert resp.json()["message"]["code"] == "openenv_server_mismatch"
+        assert single_turn_seams["invocations"] == []
+
+    def test_groundings_must_match_inputs(
+        self, client, single_turn_request, single_turn_seams
+    ):
+        grounding = {
+            "openenv_reset": {"openenv_server_id": "srv_1", "reset_kwargs": {}},
+            "judge_guidance": "facts",
+        }
+        resp = client.post(
+            SINGLE_TURN_URL, json={**single_turn_request, "groundings": [grounding]}
+        )
+        assert resp.status_code == 422
 
     def test_runs_are_saved_once_by_the_pipeline_not_the_adapter(
         self, client, single_turn_request, single_turn_seams
@@ -3205,3 +3500,268 @@ def test_remote_call_routes_skip_the_git_sync_lock(path):
     connect_multiturn_sdg_api(app)
     route = next(r for r in app.routes if isinstance(r, APIRoute) and r.path == path)
     assert getattr(route.endpoint, "_git_sync_no_write_lock", False)
+
+
+# ───────────────────── cases grounded in an OpenEnv server ─────────────────────
+
+GUIDANCE = (
+    "## Starting point\nTicket 7 is open.\n\n## Expected outcome\nTicket 7 is closed."
+)
+
+
+def _ended_episode(i: int) -> OpenEnvEpisode:
+    return OpenEnvEpisode(
+        episode_id=f"ep_{i}",
+        openenv_version="env@1",
+        reset=OpenEnvReset(openenv_server_id="srv", reset_kwargs={"fixture": "a"}),
+        final_state={"closed": [7]},
+    )
+
+
+class TestGroundedJudge:
+    def test_grounded_template_adds_guidance_and_final_state(self):
+        template = build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=True
+        )
+        assert "{{ reference_data.judge_guidance }}" in template
+        assert "openenv_episode.final_state" in template
+        assert "Grade against the specification" in template
+        assert "use the order of the agent's calls and messages" in template
+        assert "Check each figure, record or claim the agent states" in template
+        assert "find the tool result it came from" in template
+        assert "not a ruling on what the user meant" in template
+        assert "Must not happen" not in template
+        # The guidance comes before the conversation it grades.
+        assert template.index("<judge_guidance>") < template.index(
+            "<conversation_transcript>"
+        )
+
+    def test_ungrounded_template_is_unchanged(self):
+        assert build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True
+        ) == build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=False
+        )
+        assert "reference_data" not in build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True
+        )
+
+    def test_grounded_template_renders_guidance_and_state(self):
+        template = build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=True
+        )
+        trace = [
+            {"role": "user", "content": "close 7"},
+            {"role": "assistant", "content": "done"},
+        ]
+        rendered = _template_env.from_string(template).render(
+            reference_data={"judge_guidance": GUIDANCE},
+            openenv_episode=_ended_episode(0).model_dump(),
+            trace=trace,
+        )
+        assert "Ticket 7 is open." in rendered
+        assert '"closed": [\n    7\n  ]' in rendered
+
+        without_state = _template_env.from_string(template).render(
+            reference_data={"judge_guidance": GUIDANCE},
+            openenv_episode=None,
+            trace=trace,
+        )
+        assert "<final_state>" not in without_state
+
+    def test_final_state_renders_unescaped(self):
+        template = build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=True
+        )
+        episode = _ended_episode(0).model_copy(
+            update={"final_state": {"title": "<urgent> R&D for José"}}
+        )
+        rendered = _template_env.from_string(template).render(
+            reference_data={"judge_guidance": GUIDANCE},
+            openenv_episode=episode.model_dump(),
+            trace=[{"role": "user", "content": "hi"}],
+        )
+        assert '"title": "<urgent> R&D for José"' in rendered
+
+    def test_final_state_renders_without_the_pretty_json_filter(self):
+        # An older build that judges an eval saved by this one has no
+        # pretty_json filter; the template falls back to tojson rather than
+        # failing to compile.
+        from jinja2 import StrictUndefined
+        from jinja2.sandbox import SandboxedEnvironment
+
+        template = build_judge_prompt_template(
+            "Check the ticket.", multi_turn=True, grounded=True
+        )
+        env = SandboxedEnvironment(undefined=StrictUndefined)
+        env.filters["format_trace"] = _template_env.filters["format_trace"]
+        assert "pretty_json" not in env.filters
+        rendered = env.from_string(template).render(
+            reference_data={"judge_guidance": GUIDANCE},
+            openenv_episode=_ended_episode(0).model_dump(),
+            trace=[{"role": "user", "content": "hi"}],
+        )
+        assert '"closed": [\n    7\n  ]' in rendered
+
+    def test_grounded_transient_config_requires_the_guidance(
+        self, in_memory_task, judge_config
+    ):
+        config = build_transient_judge_eval_config(
+            in_memory_task, judge_config, multi_turn=True, grounded=True
+        )
+        properties = config.properties
+        assert isinstance(properties, LlmJudgeProperties)
+        assert properties.reference_keys == ["judge_guidance"]
+        ungrounded = build_transient_judge_eval_config(
+            in_memory_task, judge_config, multi_turn=True
+        ).properties
+        assert isinstance(ungrounded, LlmJudgeProperties)
+        assert ungrounded.reference_keys == []
+
+    @pytest.mark.asyncio
+    async def test_run_judge_passes_guidance_and_episode(
+        self, in_memory_task, judge_config
+    ):
+        adapter = _judge_adapter(V2EvalResult(scores={"meets_spec": 1.0}))
+        episode = _ended_episode(0)
+        task_patch, registry_patch = _patch_judge_seam(in_memory_task, adapter)
+        with task_patch, registry_patch as mock_registry:
+            await run_judge_for_trace(
+                "p1",
+                "t1",
+                "in",
+                "out",
+                judge_config,
+                trace=_real_trace(0),
+                judge_guidance=GUIDANCE,
+                openenv_episode=episode,
+            )
+
+        eval_input = adapter.evaluate.call_args.args[0]
+        assert eval_input.reference_data == {"judge_guidance": GUIDANCE}
+        assert eval_input.openenv_episode == episode
+        properties = mock_registry.call_args.args[0].properties
+        assert properties.reference_keys == ["judge_guidance"]
+
+    @pytest.mark.asyncio
+    async def test_run_judge_without_guidance_has_no_reference(
+        self, in_memory_task, judge_config
+    ):
+        adapter = _judge_adapter(V2EvalResult(scores={"meets_spec": 1.0}))
+        task_patch, registry_patch = _patch_judge_seam(in_memory_task, adapter)
+        with task_patch, registry_patch as mock_registry:
+            await run_judge_for_trace(
+                "p1", "t1", "in", "out", judge_config, trace=_real_trace(0)
+            )
+
+        assert adapter.evaluate.call_args.args[0].reference_data is None
+        assert mock_registry.call_args.args[0].properties.reference_keys == []
+
+
+def _grounded_run_cases_batch():
+    """Like _fake_run_cases_batch, but each completed case reports the episode it
+    ran in."""
+    from kiln_ai.synthetic_user.runner import (
+        BatchStartedEvent,
+        CaseCompletedEvent,
+        TurnCompletedEvent,
+    )
+
+    async def fake(*, cases, turns, **_kwargs):
+        yield BatchStartedEvent(batch_tag="tag123", num_cases=len(cases))
+        for i in range(len(cases)):
+            yield TurnCompletedEvent(
+                case_index=i,
+                turn_index=1,
+                assistant_run_id=f"run-{i}",
+                su_next_message="next",
+                cumulative_cost=0.01,
+                trace=_real_trace(i),
+            )
+            yield CaseCompletedEvent(
+                case_index=i,
+                chain_run_ids=[f"run-{i}"],
+                leaf_run_id=f"leaf-{i}",
+                total_turns=1,
+                total_cost=0.05,
+                openenv_episode=_ended_episode(i) if cases[i].openenv_reset else None,
+            )
+
+    return fake
+
+
+class TestGroundedPipeline:
+    def test_each_case_is_judged_with_its_guidance_and_episode(
+        self, client, pipeline_request, pipeline_seams
+    ):
+        grounded = {
+            **_pipeline_case(0),
+            "openenv_reset": {"openenv_server_id": "srv", "reset_kwargs": {}},
+            "judge_guidance": GUIDANCE,
+        }
+        pipeline_request["cases"] = [grounded, _pipeline_case(1)]
+        with patch(
+            "app.desktop.studio_server.eval_builder_api.run_cases_batch",
+            new=_grounded_run_cases_batch(),
+        ):
+            resp = client.post(PIPELINE_URL, json=pipeline_request)
+
+        assert resp.status_code == 200, resp.text
+        assert len(_events_of(_parse_sse(resp.text), "case_judged")) == 2
+        calls = {
+            call.kwargs["trace"][1]["content"]: call.kwargs
+            for call in pipeline_seams["judge"].call_args_list
+        }
+        assert calls["question 0"]["judge_guidance"] == GUIDANCE
+        assert calls["question 0"]["openenv_episode"] == _ended_episode(0)
+        assert calls["question 1"]["judge_guidance"] is None
+        assert calls["question 1"]["openenv_episode"] is None
+
+
+class TestGroundedJudgeTraces:
+    def test_each_leaf_is_judged_with_its_guidance_and_stored_episode(
+        self, client, judge_traces_request, judge_traces_seams
+    ):
+        leaves = judge_traces_seams["loader"].return_value
+        leaves["leaf-0"].openenv_episode = _ended_episode(0)
+        leaves["leaf-1"].openenv_episode = None
+        judge_traces_request["judge_guidance"] = [GUIDANCE, None]
+
+        resp = client.post(JUDGE_TRACES_URL, json=judge_traces_request)
+
+        assert resp.status_code == 200, resp.text
+        calls = {
+            call.kwargs["trace"][1]["content"]: call.kwargs
+            for call in judge_traces_seams["judge"].call_args_list
+        }
+        assert calls["question 0"]["judge_guidance"] == GUIDANCE
+        assert calls["question 0"]["openenv_episode"] == _ended_episode(0)
+        assert calls["question 1"]["judge_guidance"] is None
+
+    def test_guidance_list_of_the_wrong_length_is_422(
+        self, client, judge_traces_request, judge_traces_seams
+    ):
+        judge_traces_request["judge_guidance"] = [GUIDANCE]
+        resp = client.post(JUDGE_TRACES_URL, json=judge_traces_request)
+        assert resp.status_code == 422
+
+
+class TestGroundedBuildClaims:
+    def test_rubric_carries_the_guidance(
+        self, client, build_claims_input, mock_api_key, build_claims_task
+    ):
+        card = _sdk_card(["It passes because ticket 7 was closed [1]."])
+        with patch(
+            "app.desktop.studio_server.utils.eval_builder_utils.build_claim_evidence_v1_copilot_build_claim_evidence_post.asyncio_detailed",
+            new_callable=AsyncMock,
+            return_value=_sdk_response(card),
+        ) as sdk_call:
+            response = client.post(
+                BUILD_CLAIMS_URL,
+                json={**build_claims_input, "judge_guidance": GUIDANCE},
+            )
+
+        assert response.status_code == 200, response.text
+        rubric = sdk_call.call_args.kwargs["body"].eval_rubric
+        assert rubric.startswith(build_claims_input["eval_rubric"])
+        assert f"<judge_guidance>\n{GUIDANCE}\n</judge_guidance>" in rubric

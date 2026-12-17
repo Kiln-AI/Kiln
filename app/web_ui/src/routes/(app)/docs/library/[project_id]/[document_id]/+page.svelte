@@ -215,7 +215,7 @@
     ? truncate_string(document.friendly_name, 100)
     : undefined}
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/documents-and-search-rag#building-a-search-tool"
+  sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
   limit_max_width
   breadcrumbs={[
     {

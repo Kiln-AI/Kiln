@@ -3,13 +3,15 @@ name: Build Signed Windows Release
 on:
   release:
     types: [created]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
     env:
-      SENTRY_ENV_NAME: production
-      SENTRY_RELEASE_TAG: ${{ github.event.release.tag_name }}
+      SENTRY_ENV_NAME: ${{ github.event_name == 'release' && 'production' || 'staging' }}
+      SENTRY_RELEASE_TAG: ${{ github.event_name == 'release' &&
+        github.event.release.tag_name || github.sha }}
 
     steps:
       - uses: actions/checkout@v4

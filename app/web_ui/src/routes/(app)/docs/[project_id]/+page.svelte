@@ -17,7 +17,7 @@
   subtitle="Add searchable knowledge to your tasks"
   limit_max_width
   sub_subtitle="Read the Docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/documents-and-search-rag"
+  sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag"
   breadcrumbs={[
     {
       label: "Optimize",

@@ -1,6 +1,7 @@
 <script lang="ts">
   import ConnectProviders from "./connect_providers.svelte"
   import { agentInfo } from "$lib/agent"
+  import SetupActionBar from "../setup_action_bar.svelte"
 
   agentInfo.set({
     name: "Setup: Connect Providers",
@@ -36,13 +37,10 @@
   />
 </div>
 
-<div
-  class="flex-none flex flex-col place-content-center md:flex-row gap-4 pt-4"
->
-  <a
-    href="/setup/create_project"
-    class="flex-none {next_visible ? '' : 'hidden'}"
-  >
-    <button class="btn btn-primary w-full btn-wide"> Continue </button>
-  </a>
-</div>
+{#if next_visible}
+  <SetupActionBar>
+    <a href="/setup/create_project" class="flex-none">
+      <button class="btn btn-primary w-full btn-wide"> Continue </button>
+    </a>
+  </SetupActionBar>
+{/if}

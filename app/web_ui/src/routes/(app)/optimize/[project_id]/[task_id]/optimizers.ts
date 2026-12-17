@@ -76,7 +76,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.tech/docs/tools-and-mcp", "_blank")
+        window.open("https://docs.kiln.app/docs/tools-and-mcp", "_blank")
       },
     },
     {
@@ -88,7 +88,7 @@ export function get_optimizers(
         [METRIC_EASE]: 2,
       },
       on_click: () => {
-        window.open("https://docs.kiln.tech/docs/agents", "_blank")
+        window.open("https://docs.kiln.app/docs/agents", "_blank")
       },
     },
     {

@@ -14,7 +14,7 @@
   $: sub_subtitle = import_mode === "git" ? "Git Auto Sync Docs" : ""
   $: sub_subtitle_link =
     import_mode === "git"
-      ? "https://docs.kiln.tech/docs/collaboration/automatic-git-sync"
+      ? "https://docs.kiln.app/docs/collaboration/automatic-git-sync"
       : undefined
 </script>
 

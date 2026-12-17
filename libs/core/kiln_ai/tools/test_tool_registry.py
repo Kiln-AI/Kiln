@@ -1,5 +1,6 @@
+import builtins
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -907,6 +908,48 @@ class TestCodeToolRegistry:
         defn = await tool.toolcall_definition()
         assert defn["function"]["name"] == "my_tool"
         assert defn["function"]["description"] == "Does things"
+
+    def test_code_tool_validated_once_with_model_cache(
+        self, tmp_path, model_cache_enabled
+    ):
+        # Resolving a code tool for each run must not re-parse and re-compile
+        # its source: the registry loads it readonly, so the cache serves it.
+        from kiln_ai.datamodel.code_tool import CodeTool
+        from kiln_ai.tools.tool_registry import project_tool_function_name
+
+        project = Project(name="test_proj", path=tmp_path / "project")
+        project.save_to_file()
+        ct = CodeTool(
+            name="My Tool",
+            tool_function_name="my_tool",
+            tool_description="Does things",
+            parameters_schema={
+                "type": "object",
+                "properties": {"x": {"type": "string"}},
+            },
+            code="def run(x):\n    return x\n",
+            parent=project,
+        )
+        ct.save_to_file()
+        tool_id = f"kiln_tool::code::{ct.id}"
+
+        compiles: list[str] = []
+        real_compile = builtins.compile
+
+        def counting_compile(source, filename, *args, **kwargs):
+            if filename == "<code_tool>":
+                compiles.append(filename)
+            return real_compile(source, filename, *args, **kwargs)
+
+        with patch(
+            "kiln_ai.datamodel.code_tool.compile", counting_compile, create=True
+        ):
+            first = tool_from_id_and_project(tool_id, project=project)
+            second = tool_from_id_and_project(tool_id, project=project)
+            assert project_tool_function_name(tool_id, project) == "my_tool"
+
+        assert len(compiles) == 1
+        assert first._code_tool is second._code_tool
 
     def test_code_tool_missing_raises(self, tmp_path):
         project = Project(name="test_proj", path=tmp_path / "project")

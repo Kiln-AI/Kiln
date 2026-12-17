@@ -9,9 +9,16 @@
   import { goto } from "$app/navigation"
   import type { ToolsSelectorSettings } from "./tools_selector_settings"
   import {
+    AGENT_TOOL_SET_ORDER,
     build_tool_option_groups,
     selectable_tool_sets,
   } from "./tool_options"
+  import {
+    openenv_tool_name,
+    is_openenv_tool_id,
+    keeps_unlisted_openenv_tool,
+  } from "$lib/utils/openenv"
+  import { load_archived_openenv_server_ids } from "$lib/api/openenv_server_api"
 
   export let project_id: string
   export let task_id: string | null = null
@@ -22,6 +29,9 @@
   export let pending_tool_id: string | null = null
 
   let tools_store_loaded_task_id: string | null = null
+  // Null until read. Only read once a selected tool is an OpenEnv one.
+  let archived_openenv_server_ids: Set<string> | null = null
+  let archived_openenv_project_id: string | null = null
 
   let default_tools_selector_settings: ToolsSelectorSettings = {
     mandatory_tools: [],
@@ -35,6 +45,7 @@
     single_select: false,
     optional: true,
     sandbox_code_context: "none",
+    hide_openenv_tools: false,
   }
   $: tools_selector_settings = {
     ...default_tools_selector_settings,
@@ -68,12 +79,16 @@
   function selectable_tool_ids(
     available_tool_sets: ToolSetApiDescription[] | undefined,
     sandbox_code_context: SandboxCodeContext,
+    hide_openenv_tools: boolean,
   ): Set<string> {
     const ids = new Set<string>()
     for (const tool_set of selectable_tool_sets(
       available_tool_sets,
       sandbox_code_context,
     )) {
+      if (hide_openenv_tools && tool_set.type === "openenv") {
+        continue
+      }
       for (const tool of tool_set.tools) {
         ids.add(tool.id)
       }
@@ -120,6 +135,7 @@
     const selectable = selectable_tool_ids(
       $available_tools[project_id],
       tools_selector_settings.sandbox_code_context,
+      tools_selector_settings.hide_openenv_tools,
     )
     if (!selectable.has(pending_tool_id)) {
       return
@@ -132,10 +148,38 @@
     apply_pending_tool()
   }
 
+  $: if (
+    !tools_selector_settings.hide_openenv_tools &&
+    tools.some(is_openenv_tool_id)
+  ) {
+    load_archived_openenv_servers(project_id)
+  }
+
+  async function load_archived_openenv_servers(project_id: string) {
+    if (archived_openenv_project_id === project_id) {
+      return
+    }
+    archived_openenv_project_id = project_id
+    archived_openenv_server_ids = null
+    try {
+      const ids = await load_archived_openenv_server_ids(project_id)
+      if (archived_openenv_project_id === project_id) {
+        archived_openenv_server_ids = ids
+      }
+    } catch {
+      // Unknown archive state keeps every OpenEnv tool, as for an offline server.
+      if (archived_openenv_project_id === project_id) {
+        archived_openenv_server_ids = new Set()
+      }
+    }
+  }
+
   $: drop_unselectable_tools(
     $available_tools[project_id],
     tools,
     tools_selector_settings.sandbox_code_context,
+    tools_selector_settings.hide_openenv_tools,
+    archived_openenv_server_ids ?? new Set(),
   )
 
   // Update tools_store when tools changes, only after initial load so we don't
@@ -152,7 +196,8 @@
   }
 
   // Drop anything this picker may not hold: tools the server no longer offers
-  // (server offline, tool removed) and tools its sandboxed-code context forbids.
+  // (server offline or archived, tool removed), tools its sandboxed-code
+  // context forbids, and OpenEnv tools when the picker hides them.
   // This is the write-path counterpart to the dropdown's filtering — without it a
   // selection that was persisted earlier, or injected via ?tool_id=, would survive
   // in `tools` and be saved back out.
@@ -160,6 +205,8 @@
     available_tool_sets: ToolSetApiDescription[] | undefined,
     current_tools: string[],
     sandbox_code_context: SandboxCodeContext,
+    hide_openenv_tools: boolean,
+    archived_openenv_server_ids: Set<string>,
   ) {
     if (
       !available_tool_sets ||
@@ -173,23 +220,32 @@
     const selectable = selectable_tool_ids(
       available_tool_sets,
       sandbox_code_context,
+      hide_openenv_tools,
     )
 
-    const dropped = current_tools.filter((tool_id) => !selectable.has(tool_id))
+    const keep = (tool_id: string) =>
+      selectable.has(tool_id) ||
+      (!hide_openenv_tools &&
+        keeps_unlisted_openenv_tool(tool_id, archived_openenv_server_ids))
+    const dropped = current_tools.filter((tool_id) => !keep(tool_id))
 
     if (dropped.length > 0) {
       console.warn("Removing tools not selectable in this picker:", dropped)
-      tools = current_tools.filter((tool_id) => selectable.has(tool_id))
+      tools = current_tools.filter(keep)
     }
   }
 
   function get_tool_options(
     available_tool_sets: ToolSetApiDescription[] | undefined,
     sandbox_code_context: SandboxCodeContext,
+    hide_openenv_tools: boolean,
   ): OptionGroup[] {
     return build_tool_option_groups(available_tool_sets, {
       value_field: "id",
       sandbox_code_context,
+      set_order: hide_openenv_tools
+        ? AGENT_TOOL_SET_ORDER.filter((set_type) => set_type !== "openenv")
+        : AGENT_TOOL_SET_ORDER,
       option_disabled: (tool) =>
         tools_selector_settings.mandatory_tools
           ? tools_selector_settings.mandatory_tools.includes(tool.id)
@@ -224,6 +280,7 @@
     fancy_select_options: get_tool_options(
       $available_tools[project_id],
       tools_selector_settings.sandbox_code_context,
+      tools_selector_settings.hide_openenv_tools,
     ),
     empty_label:
       tools_selector_settings.empty_label ??
@@ -236,6 +293,10 @@
     empty_state_link: `/tools/${project_id}/add_tools`,
     disabled: tools_selector_settings.disabled,
     optional: tools_selector_settings.optional,
+    // drop_unselectable_tools keeps an offline OpenEnv server's tools, which
+    // have no option, so the label names them from their ids.
+    unlisted_value_label: (value: unknown) =>
+      typeof value === "string" ? openenv_tool_name(value) : null,
   }
 </script>
 

@@ -3,9 +3,9 @@
 
 ---
 
-# This guide has moved to [our docs](https://docs.kiln.tech/docs/models-and-ai-providers)
+# This guide has moved to [our docs](https://docs.kiln.app/docs/models-and-ai-providers)
 
-We suggest reading the [latest version](https://docs.kiln.tech/docs/models-and-ai-providers).
+We suggest reading the [latest version](https://docs.kiln.app/docs/models-and-ai-providers).
 
 ---
 

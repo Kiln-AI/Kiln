@@ -753,7 +753,7 @@
   title="Evals"
   subtitle="Define the behaviours to enforce or avoid for your task, and automatically measure quality."
   sub_subtitle={"Read the Docs"}
-  sub_subtitle_link="https://docs.kiln.tech/docs/evals-and-specs"
+  sub_subtitle_link="https://docs.kiln.app/docs/evals-and-specs"
   action_buttons={loading || is_empty
     ? []
     : [
@@ -804,7 +804,7 @@
             },
             {
               label: "Docs & Guide",
-              href: "https://docs.kiln.tech/docs/evals-and-specs",
+              href: "https://docs.kiln.app/docs/evals-and-specs",
               is_primary: false,
               new_tab: true,
             },

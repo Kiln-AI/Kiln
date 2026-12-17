@@ -362,7 +362,7 @@
     title="Create Eval"
     subtitle="Define a behaviour to enforce or avoid for your task, and automatically measure quality."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/evals-and-specs"
+    sub_subtitle_link="https://docs.kiln.app/docs/evals-and-specs"
     {breadcrumbs}
   >
     {#if loading || saving_spec}

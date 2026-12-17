@@ -59,7 +59,7 @@
       if (error) {
         throw error
       }
-      const res = await fetch("https://kiln.tech/api/subscribe_to_newsletter", {
+      const res = await fetch("https://kiln.app/api/subscribe_to_newsletter", {
         method: "POST",
         body: JSON.stringify({
           email,

@@ -196,7 +196,7 @@
     title="Add MCP Tool As Run Config"
     subtitle="Allow one of your existing tasks to invoke this MCP tool directly, without a wrapper agent."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/tools-and-mcp/running-tools-as-tasks"
+    sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     breadcrumbs={[
       {
         label: "Optimize",

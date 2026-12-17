@@ -1,3 +1,4 @@
+import { show_error_alert } from "$lib/stores/alert_dialog_store"
 import { client } from "$lib/api_client"
 
 /**
@@ -7,14 +8,9 @@ export async function view_logs(): Promise<void> {
   try {
     const { error } = await client.POST("/api/open_logs", {})
     if (error) {
-      const errorMessage = (error as Record<string, unknown>)?.message
-      if (typeof errorMessage === "string") {
-        throw new Error(errorMessage)
-      } else {
-        throw new Error("Unknown error")
-      }
+      throw error
     }
   } catch (e) {
-    alert("Failed to open logs: " + e)
+    show_error_alert("Failed to Open Logs", e)
   }
 }

@@ -11,7 +11,7 @@ Our OpenAPI spec drives our SDK, Scalar docs, and agent tool use (Kiln Chat call
 5. **`Query(description=...)`** on every query parameter.
 6. **`Field(description=...)`** on Pydantic model properties that aren't completely self-evident from name + type.
 7. **Class docstring** on Pydantic models used as API request/response bodies. These become the schema description in the OpenAPI spec, which agents and SDK users see when inspecting request/response types. Optional but suggested if non-obvious from name.
-8. **Agent policy** on the route decorator: set `openapi_extra` to `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")` from `kiln_server.utils.agent_checks.policy`. After adding a route or changing its path, method or policy, run `make annotations` against the running dev server and commit the generated files. See the [agent policy README](../libs/server/kiln_server/utils/agent_checks/README.md).
+8. **Agent policy and role declarations.** For role-aware routes use `openapi_extra=roles(<policy>, <groups>)` from `kiln_server.utils.agent_checks`. Keep the Assistant approval policy, choose the role groups, and declare the matching `EvalData` rule for responses carrying eval items, rows, traces or scores. Verify enforcement in the handler before an export, write or response. Generate annotations and the API reference and verify each intended role. See [the Kiln MCP developer guide](../app/mcp/README.md).
 
 **Correct HTTP methods:**
 
@@ -61,6 +61,7 @@ async def delete_project(
 - Inconsistent path naming for the same resource type
 - Wordy or filler-padded docstrings ("This endpoint allows you to...")
 - Docstrings containing code artifacts, raw `Args:` blocks, or formatting that doesn't read as clean prose in OpenAPI
+- Blocking IO in `async def` handlers, or in anything they call (`requests`, sync `httpx`, sync SDK clients like `openai.OpenAI`, `time.sleep`, large disk walks). One blocked handler stalls every other request. See "Blocking IO on the event loop" in `code_review_guidelines.md`.
 - SSE endpoints should have 1) `@no_write_lock` annotation (which allows direct streaming). SSE endpoints missing it won't stream. 2) return a CancellableStreamingResponse - needed or closing the browser won't stop the background job (unless a comment says using a StreamingResponse is desired in this case).
 - Pydantic models used in API request/response types (nested included) missing a class docstring, if the class name alone isn't obvious
 - Custom string types with validator-based constraints that don't surface in the OpenAPI schema. Use `StringConstraints` in the `Annotated` type definition so `minLength`/`maxLength` appear automatically (see `FilenameString`, `SkillNameString` for examples). Don't duplicate constraints in individual `Field()` calls.

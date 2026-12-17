@@ -71,7 +71,7 @@
     title="Clone Search Tool (RAG)"
     subtitle="This creates a new search tool, based on the configuration of the existing tool."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/documents-and-search-rag#building-a-search-tool"
+    sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
     breadcrumbs={[
       {
         label: "Optimize",

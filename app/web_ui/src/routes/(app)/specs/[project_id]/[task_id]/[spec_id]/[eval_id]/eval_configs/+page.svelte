@@ -571,7 +571,7 @@
   title="Compare Judges"
   subtitle="Find the judge that best matches human preferences"
   sub_subtitle="Read the docs"
-  sub_subtitle_link="https://docs.kiln.tech/docs/evaluations#finding-the-ideal-eval-method"
+  sub_subtitle_link="https://docs.kiln.app/docs/evaluations#finding-the-ideal-eval-method"
   breadcrumbs={spec_id === "legacy"
     ? [
         {
@@ -956,7 +956,7 @@
     <div class="font-bold text-xl mt-6">Detailed Instructions</div>
     <div>
       <a
-        href="https://docs.kiln.tech/docs/evaluations#finding-the-ideal-eval-method"
+        href="https://docs.kiln.app/docs/evaluations#finding-the-ideal-eval-method"
         target="_blank"
         class="link">Read the docs</a
       > for more information, a detailed walkthrough, and technical details about

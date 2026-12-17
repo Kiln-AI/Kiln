@@ -175,6 +175,38 @@ class TestCreateCodeTool:
             )
         assert response.status_code == 200
 
+    def test_create_rejects_allowlist_reaching_two_openenv_servers(
+        self, client, test_project, mock_project_from_id, create_request
+    ):
+        acme, beta = (
+            OpenEnvServer(name=n, parent=test_project) for n in ("Acme", "Beta")
+        )
+        acme.save_to_file()
+        beta.save_to_file()
+        nested = CodeTool(
+            name="beta_lookup",
+            tool_function_name="beta_lookup",
+            tool_description="d",
+            parameters_schema=SIMPLE_SCHEMA,
+            code=SIMPLE_CODE,
+            tool_allowlist=[build_openenv_tool_id(beta.id, "search")],
+            parent=test_project,
+        )
+        nested.save_to_file()
+
+        create_request["tool_allowlist"] = [
+            build_openenv_tool_id(acme.id, "get"),
+            f"kiln_tool::code::{nested.id}",
+        ]
+        with patch(TRUST_PATCH, return_value=True):
+            response = client.post(
+                f"/api/projects/{test_project.id}/code_tools",
+                json=create_request,
+            )
+        assert response.status_code == 400
+        assert "more than one OpenEnv server (Acme, Beta)" in response.json()["message"]
+        assert [ct.id for ct in test_project.code_tools()] == [nested.id]
+
     def test_create_validation_error(self, client, test_project, mock_project_from_id):
         with patch(TRUST_PATCH, return_value=True):
             response = client.post(
@@ -907,3 +939,28 @@ class TestCodeToolOpenEnvTools:
         assert entry["output_preview"].startswith(
             "Tool 'sql_query' is not available: OpenEnv tool"
         )
+
+
+TRUST_PAGE = "http://localhost:8757/settings/trust_code/{project_id}"
+TRUST_CHECK = "GET /api/projects/{project_id}/add_code_trust"
+
+
+@pytest.mark.parametrize(
+    "path, response_schema",
+    [
+        ("/api/projects/{project_id}/code_tools", "CodeToolCreateResponse"),
+        ("/api/projects/{project_id}/test_code_tool", "TestCodeToolResponse"),
+    ],
+)
+def test_untrusted_answers_send_the_agent_to_the_trust_page(app, path, response_schema):
+    openapi = app.openapi()
+    description = openapi["paths"][path]["post"]["description"]
+    not_trusted = openapi["components"]["schemas"][response_schema]["properties"][
+        "not_trusted"
+    ]["description"]
+    for text in (description, not_trusted):
+        flat = " ".join(text.split())
+        assert TRUST_PAGE in flat
+        assert TRUST_CHECK in flat
+        assert "no sandbox" in flat
+        assert "Add code trust" not in flat

@@ -46,7 +46,8 @@ def start_process_with_light_main(
     builds continue to work.
 
     Thread safety: the swap is process-global, but the window is
-    sub-millisecond (only spans ``p.start()``), is serialized by
+    short (only spans ``p.start()``, which pickles the child's args, so
+    tens of ms for a code tool near its 2MB cap), is serialized by
     ``_spawn_lock``, and ``__main__`` is not read by request-
     handling code, so cross-thread visibility is benign.
     """

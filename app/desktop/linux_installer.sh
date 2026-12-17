@@ -36,7 +36,7 @@ check_platform() {
     if [ "$OS" != "linux" ]; then
         print_error "This installer is only for Linux systems."
         echo "For other platforms, please download the installer from:"
-        echo "https://kiln.tech/download"
+        echo "https://kiln.app/download"
         exit 1
     fi
 }
@@ -57,7 +57,7 @@ detect_architecture() {
         *)
             print_error "Unsupported architecture: $ARCH"
             echo "Kiln is available for x64 and ARM64 Linux systems."
-            echo "Please visit https://kiln.tech/download for more options."
+            echo "Please visit https://kiln.app/download for more options."
             exit 1
             ;;
     esac

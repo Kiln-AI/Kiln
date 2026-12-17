@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import asyncio
-import tkinter as tk
-from tkinter import filedialog
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import FastAPI, HTTPException, Query
-from kiln_server.utils.agent_checks.policy import DENY_AGENT
+from kiln_server.utils.agent_checks import DENY_AGENT, NO_MCP, roles
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    import tkinter as tk
 
 
 class KilnFileResponse(BaseModel):
@@ -14,7 +17,9 @@ class KilnFileResponse(BaseModel):
 
 def connect_import_api(app: FastAPI, tk_root: tk.Tk | None = None):
     @app.get(
-        "/api/select_kiln_file", tags=["Settings & Utilities"], openapi_extra=DENY_AGENT
+        "/api/select_kiln_file",
+        tags=["Settings & Utilities"],
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def select_kiln_file(
         title: Annotated[
@@ -34,6 +39,8 @@ def connect_import_api(app: FastAPI, tk_root: tk.Tk | None = None):
 
 def _show_file_dialog(tk_root: tk.Tk, title: str) -> str | None:
     """Run the blocking tkinter operations in a separate thread"""
+    from tkinter import filedialog
+
     try:
         # In order for the dialog to appear on top we: restore app window, bring to front, hide if after the dialog is closed
         tk_root.deiconify()

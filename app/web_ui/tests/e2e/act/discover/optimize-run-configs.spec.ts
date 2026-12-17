@@ -231,11 +231,11 @@ test.describe("Optimize run configs", () => {
   ## Hints
   - Route is /optimize/{project_id}/{task_id}
   - "Read the Docs" is a sub-subtitle link
-  - href is "https://docs.kiln.tech/docs/optimizers"
+  - href is "https://docs.kiln.app/docs/optimizers"
 
   ## Assertions
   - "Read the Docs" link is visible.
-  - "Read the Docs" link has href "https://docs.kiln.tech/docs/optimizers".
+  - "Read the Docs" link has href "https://docs.kiln.app/docs/optimizers".
   */
   test("optimize overview docs link has correct href", async ({
     page,
@@ -255,7 +255,7 @@ test.describe("Optimize run configs", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/optimizers",
+      "https://docs.kiln.app/docs/optimizers",
     )
   })
 

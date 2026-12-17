@@ -2,15 +2,15 @@
 
 ---
 
-# This guide has moved to [our docs](https://docs.kiln.tech/docs/synthetic-data-generation)
+# This guide has moved to [our docs](https://docs.kiln.app/docs/synthetic-data-generation)
 
-This page may be out of date. We suggest reading the [latest version](https://docs.kiln.tech/docs/synthetic-data-generation).
+This page may be out of date. We suggest reading the [latest version](https://docs.kiln.app/docs/synthetic-data-generation).
 
 ---
 
 ## Original Content
 
-[Kiln](https://kiln.tech) can generate synthetic data for your tasks.
+[Kiln](https://kiln.app) can generate synthetic data for your tasks.
 
 ## Video Walkthrough
 

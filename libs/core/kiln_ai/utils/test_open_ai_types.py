@@ -70,7 +70,7 @@ def test_assistant_message_param_properties_match():
 def test_tool_message_param_properties_match():
     """
     Test that ChatCompletionToolMessageParamWrapper has all the same properties
-    as OpenAI's ChatCompletionToolMessageParam, plus the kiln_task_tool_data property.
+    as OpenAI's ChatCompletionToolMessageParam, plus the Kiln-only properties.
 
     This will catch any changes to the OpenAI types that we haven't updated our wrapper for.
     """
@@ -82,7 +82,12 @@ def test_tool_message_param_properties_match():
     openai_properties = set(openai_annotations.keys())
     kiln_properties = set(kiln_annotations.keys())
 
-    kiln_extra_properties = {"kiln_task_tool_data", "is_error", "error_message"}
+    kiln_extra_properties = {
+        "kiln_task_tool_data",
+        "usage",
+        "is_error",
+        "error_message",
+    }
     for prop in kiln_extra_properties:
         assert prop in kiln_properties, f"Kiln should have {prop}"
         kiln_properties.remove(prop)
@@ -424,13 +429,21 @@ class TestSerializeTrace:
     all-plain-data trace encodes to exactly the same bytes as before.
     """
 
-    def test_serializes_a_message_usage_model_that_json_dumps_cannot(self):
+    @pytest.mark.parametrize("cost_complete", [None, True, False])
+    def test_serializes_a_message_usage_model_that_json_dumps_cannot(
+        self, cost_complete
+    ):
         trace: list[KilnChatCompletionMessageParam] = [
             {"role": "user", "content": "hi"},
             {
                 "role": "assistant",
                 "content": "yo",
-                "usage": MessageUsage(input_tokens=4, output_tokens=2, cost=0.01),
+                "usage": MessageUsage(
+                    input_tokens=4,
+                    output_tokens=2,
+                    cost=0.01,
+                    cost_complete=cost_complete,
+                ),
             },
         ]
 
@@ -443,6 +456,7 @@ class TestSerializeTrace:
             "total_tokens": None,
             "cost": 0.01,
             "cached_tokens": None,
+            **({"cost_complete": cost_complete} if cost_complete is not None else {}),
         }
 
     def test_output_is_byte_identical_to_json_dumps_for_a_plain_data_trace(self):

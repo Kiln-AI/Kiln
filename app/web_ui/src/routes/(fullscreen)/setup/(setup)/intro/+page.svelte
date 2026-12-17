@@ -1,6 +1,7 @@
 <script lang="ts">
   import Tutorial from "./tutorial.svelte"
   import { agentInfo } from "$lib/agent"
+  import SetupActionBar from "../setup_action_bar.svelte"
 
   agentInfo.set({
     name: "Setup: Introduction",
@@ -24,9 +25,7 @@
   <Tutorial bind:completed />
 </div>
 
-<div
-  class="flex-none flex flex-col place-content-center md:flex-row gap-4 pt-2"
->
+<SetupActionBar>
   {#if completed}
     <a href="/setup/select_account">
       <button class="btn btn-primary w-full min-w-[130px]"> Continue </button>
@@ -34,4 +33,4 @@
   {:else}
     <a class="btn" href="/setup/select_account"> Skip Tutorial </a>
   {/if}
-</div>
+</SetupActionBar>

@@ -21,7 +21,7 @@
 
 <CopilotAuthPage
   title="Create Eval"
-  docs_link="https://docs.kiln.tech/docs/evals-and-specs"
+  docs_link="https://docs.kiln.app/docs/evals-and-specs"
   breadcrumbs={[{ label: "Evals", href: `/specs/${project_id}/${task_id}` }]}
   {success_redirect_url}
 />

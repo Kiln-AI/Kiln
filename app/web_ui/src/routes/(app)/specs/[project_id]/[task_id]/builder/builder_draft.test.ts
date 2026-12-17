@@ -9,14 +9,18 @@ import {
   draft_is_resumable,
   questions_are_current,
   reset_draft_keeping_tags,
+  restore_cached_grounded_cases,
   restore_step,
+  restore_synthetic_user_guide,
   reusable_cached_cases,
+  reusable_grounded_cases,
   reusable_minted_inputs,
   run_config_cache_key,
   should_invalidate_refined_values,
   should_prefill_suggested_name,
   EMPTY_BUILDER_DRAFT,
   type BuilderDraft,
+  type CachedGroundedCases,
   type CachedSuCases,
 } from "./builder_draft"
 import type { KilnAgentRunConfigProperties } from "$lib/types"
@@ -91,6 +95,35 @@ const full_draft: BuilderDraft = {
       },
     ],
   },
+  cached_grounded_cases: {
+    prompts_json: JSON.stringify(["Customer asks about a return window."]),
+    spec_text: "The agent must not fabricate or guess at policies.",
+    openenv_server_id: "srv_1",
+    grounding_model: "openai/gpt_5_4",
+    data_guide: "Shoppers asking about orders.",
+    cases: [
+      {
+        seed_prompt: "What's the return window on order 1042?",
+        synthetic_user_info: "<persona>impatient</persona>",
+        scenario_index: 0,
+        openenv_reset: {
+          openenv_server_id: "srv_1",
+          reset_kwargs: { fixture: "shop" },
+        },
+        judge_guidance: "## Starting point",
+      },
+    ],
+    grounding_dropped: 1,
+    drops: [
+      {
+        scenario_index: 1,
+        scenario: "Customer closes an account.",
+        drop_detail: "Accounts can't be closed on this server.",
+        drop_reason: "unsupported",
+      },
+    ],
+    drops_notice_seen: true,
+  },
   cached_minted_inputs: {
     prompts_json: JSON.stringify([
       "Customer asks about a return window.",
@@ -123,10 +156,18 @@ const full_draft: BuilderDraft = {
     model_name: "gpt_5_4",
     model_provider: "openai",
   },
+  judge_thinking_level: "high",
   // Deliberately NOT the default 5: a fixture on the default couldn't tell a
   // restored choice from the fallback.
   turns_per_case: 8,
+  grounding_model: { model_name: "gpt_5_4", model_provider: "openai" },
+  grounding_thinking_level: "high",
   target_run_config_id: "run_config_1",
+  openenv_server_lookup: {
+    tool_ids_key: JSON.stringify(["kiln_tool::openenv::srv_1::search"]),
+    openenv_server_id: "srv_1",
+  },
+  landed_plan_steer: "Fewer refund scenarios.",
 }
 
 describe("draft round-trip", () => {
@@ -382,6 +423,116 @@ describe("reusable_cached_cases — SU-case reuse", () => {
     expect(
       reusable_cached_cases(cache, ["scenario b", "scenario a"], spec),
     ).toBeNull()
+  })
+})
+
+describe("reusable_grounded_cases", () => {
+  const prompts = ["scenario a"]
+  const spec = "no fabrication"
+  const grounded: CachedGroundedCases = {
+    prompts_json: JSON.stringify(prompts),
+    spec_text: spec,
+    openenv_server_id: "srv_1",
+    grounding_model: "openai/gpt_5_4",
+    data_guide: "Shoppers asking about orders.",
+    cases: [
+      {
+        seed_prompt: "hi",
+        synthetic_user_info: "<persona>x</persona>",
+        judge_guidance: "## Starting point",
+        openenv_reset: { openenv_server_id: "srv_1", reset_kwargs: {} },
+      },
+    ],
+    grounding_dropped: 2,
+    drops: [],
+    drops_notice_seen: false,
+  }
+  const key = {
+    openenv_server_id: "srv_1",
+    grounding_model: "openai/gpt_5_4",
+    data_guide: "Shoppers asking about orders.",
+  }
+
+  it("reuses when plan, spec, server, model and guide all match", () => {
+    expect(reusable_grounded_cases(grounded, prompts, spec, key)).toBe(grounded)
+  })
+
+  it("misses with no cache or an empty case list", () => {
+    expect(reusable_grounded_cases(null, prompts, spec, key)).toBeNull()
+    expect(
+      reusable_grounded_cases({ ...grounded, cases: [] }, prompts, spec, key),
+    ).toBeNull()
+  })
+
+  it("misses when the plan or spec changed", () => {
+    expect(
+      reusable_grounded_cases(grounded, ["scenario b"], spec, key),
+    ).toBeNull()
+    expect(reusable_grounded_cases(grounded, prompts, "other", key)).toBeNull()
+  })
+
+  it("misses when the server changed", () => {
+    expect(
+      reusable_grounded_cases(grounded, prompts, spec, {
+        ...key,
+        openenv_server_id: "srv_2",
+      }),
+    ).toBeNull()
+  })
+
+  it("misses when the grounding model changed", () => {
+    expect(
+      reusable_grounded_cases(grounded, prompts, spec, {
+        ...key,
+        grounding_model: "openai/gpt_5_4_mini",
+      }),
+    ).toBeNull()
+  })
+
+  it("misses when the Data Guide changed", () => {
+    expect(
+      reusable_grounded_cases(grounded, prompts, spec, {
+        ...key,
+        data_guide: "Store staff checking stock.",
+      }),
+    ).toBeNull()
+    expect(
+      reusable_grounded_cases(grounded, prompts, spec, {
+        ...key,
+        data_guide: "",
+      }),
+    ).toBeNull()
+  })
+
+  it("grounds again from a cache saved before the Data Guide was keyed", () => {
+    const { data_guide: _guide, ...older } = grounded
+    expect(
+      reusable_grounded_cases(older, prompts, spec, { ...key, data_guide: "" }),
+    ).toBeNull()
+  })
+})
+
+describe("restore_cached_grounded_cases", () => {
+  const stored = full_draft.cached_grounded_cases as CachedGroundedCases
+
+  it("restores the drops and whether their notice was seen", () => {
+    const restored = JSON.parse(JSON.stringify(stored))
+    expect(restore_cached_grounded_cases(restored)).toEqual(stored)
+  })
+
+  it("restores an older cache with no drops and an unseen notice", () => {
+    const { drops: _drops, drops_notice_seen: _seen, ...older } = stored
+    expect(restore_cached_grounded_cases(older)).toEqual({
+      ...older,
+      drops: [],
+      drops_notice_seen: false,
+    })
+  })
+
+  it("restores nothing from a missing or malformed cache", () => {
+    expect(restore_cached_grounded_cases(null)).toBeNull()
+    expect(restore_cached_grounded_cases(undefined)).toBeNull()
+    expect(restore_cached_grounded_cases({ prompts_json: "[]" })).toBeNull()
   })
 })
 
@@ -792,6 +943,27 @@ describe("model lanes (su_driver / judge_model)", () => {
         su_driver: { model_name: "m", model_provider: "openai" },
       }),
     ).toBe(false)
+  })
+})
+
+describe("the Generation Settings guide older drafts kept", () => {
+  it("restores its text, which starts the Data Guide dialog", () => {
+    const restored = JSON.parse(
+      JSON.stringify({ ...full_draft, synthetic_user_guide: "Shoppers." }),
+    ) as BuilderDraft
+    expect(restore_synthetic_user_guide(restored.synthetic_user_guide)).toBe(
+      "Shoppers.",
+    )
+  })
+
+  it("restores no text from a draft without the key", () => {
+    const restored = JSON.parse(JSON.stringify(full_draft)) as BuilderDraft
+    expect(restore_synthetic_user_guide(restored.synthetic_user_guide)).toBe("")
+  })
+
+  it("restores no text from a stored value that isn't text", () => {
+    expect(restore_synthetic_user_guide(42)).toBe("")
+    expect(restore_synthetic_user_guide(null)).toBe("")
   })
 })
 

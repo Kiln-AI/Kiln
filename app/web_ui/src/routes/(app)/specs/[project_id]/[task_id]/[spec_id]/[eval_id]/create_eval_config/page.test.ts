@@ -345,6 +345,7 @@ async function renderBuilder(evalType: string = "code_eval") {
 async function renderBuilderRoutePage(
   evalConfigType: string,
   spec_id: string = "spec1",
+  evaluator_fields: Record<string, unknown> = {},
 ) {
   onMountCallbacks.length = 0
 
@@ -369,6 +370,7 @@ async function renderBuilderRoutePage(
       id: "eval1",
       name: "Test Eval",
       output_scores: [],
+      ...evaluator_fields,
     }),
     task: writable({
       id: "task1",
@@ -835,6 +837,31 @@ describe("builder route page ([eval_config_type])", () => {
   it("does not render sub_subtitle (Read the Docs link removed)", async () => {
     const { container } = await renderBuilderRoutePage("exact_match")
     expect(container.textContent).not.toContain("Read the Docs")
+  })
+
+  describe("judge guidance variable", () => {
+    function judge_form_flag(container: HTMLElement): string | null {
+      return (
+        container
+          .querySelector("[data-testid='llm-judge-form-stub']")
+          ?.getAttribute("data-show-judge-guidance") ?? null
+      )
+    }
+
+    it("has the LLM judge form list the guidance on an OpenEnv eval", async () => {
+      const { container } = await renderBuilderRoutePage("llm_judge", "spec1", {
+        openenv_server_id: "server1",
+      })
+      expect(judge_form_flag(container)).toBe("true")
+      expect(container.textContent).not.toContain(
+        "This eval's cases were checked against your OpenEnv server.",
+      )
+    })
+
+    it("is off on an eval without an OpenEnv server", async () => {
+      const { container } = await renderBuilderRoutePage("llm_judge")
+      expect(judge_form_flag(container)).toBe("false")
+    })
   })
 })
 

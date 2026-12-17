@@ -172,7 +172,9 @@ class GitSyncManager:
             self._write_lock.release()
 
     @asynccontextmanager
-    async def atomic_write(self, context: str):
+    async def atomic_write(
+        self, context: str, *, requires_original_head: Callable[[], bool] | None = None
+    ):
         """Context manager for atomic file writes with git sync.
 
         Acquires the write lock, ensures the repo is clean and fresh, then
@@ -202,6 +204,8 @@ class GitSyncManager:
                     await self.commit_and_push(
                         context=context,
                         pre_request_head=pre_head,
+                        requires_original_head=requires_original_head is not None
+                        and requires_original_head(),
                     )
             except Exception:
                 await self.rollback(pre_head)
@@ -290,13 +294,19 @@ class GitSyncManager:
     async def get_dirty_file_paths(self) -> list[str]:
         return await self._run_git(self._get_dirty_file_paths_sync)
 
-    async def commit_and_push(self, context: str, pre_request_head: str) -> None:
+    async def commit_and_push(
+        self,
+        context: str,
+        pre_request_head: str,
+        *,
+        requires_original_head: bool = False,
+    ) -> None:
         commit_oid = await self._run_git(self._create_commit, context)
         try:
             await self._run_git(self._push_sync)
         except Exception as first_push_error:
             logger.warning(
-                "Push failed, attempting fetch+rebase+retry: %s",
+                "Push failed, fetching before retry: %s",
                 first_push_error,
             )
             try:
@@ -307,8 +317,19 @@ class GitSyncManager:
                     f"Cannot sync with remote: {fetch_err}"
                 ) from fetch_err
 
-            rebase_ok = await self._run_git(self._rebase_onto_remote, commit_oid)
-            if not rebase_ok:
+            if requires_original_head:
+                remote_head = str(await self._get_remote_head_oid())
+                if remote_head == str(commit_oid):
+                    # The first push landed but its acknowledgement was lost.
+                    self._last_sync = time.monotonic()
+                    return
+                if remote_head != pre_request_head:
+                    self._last_sync = 0.0
+                    raise SyncConflictError(
+                        "The project changed while checking its config references. Retry against the updated project."
+                    )
+
+            elif not await self._run_git(self._rebase_onto_remote, commit_oid):
                 await self.rollback(pre_request_head)
                 raise SyncConflictError("There was a problem saving. Please try again.")
 

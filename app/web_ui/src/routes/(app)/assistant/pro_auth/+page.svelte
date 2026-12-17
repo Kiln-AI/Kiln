@@ -11,7 +11,7 @@
 
 <CopilotAuthPage
   title="Kiln Assistant"
-  docs_link="https://docs.kiln.tech"
+  docs_link="https://docs.kiln.app"
   breadcrumbs={[{ label: "Assistant", href: "/assistant" }]}
   success_redirect_url="/assistant"
 />

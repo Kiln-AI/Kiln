@@ -2,9 +2,9 @@
 
 ---
 
-# This guide has moved to [our docs](https://docs.kiln.tech/docs/collaboration)
+# This guide has moved to [our docs](https://docs.kiln.app/docs/collaboration)
 
-We suggest reading the [latest version](https://docs.kiln.tech/docs/collaboration).
+We suggest reading the [latest version](https://docs.kiln.app/docs/collaboration).
 
 ---
 

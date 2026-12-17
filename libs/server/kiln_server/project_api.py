@@ -14,9 +14,12 @@ from kiln_ai.utils.project_utils import (
     project_from_id as project_from_id_core,
 )
 
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.custom_errors import not_found_error
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     agent_policy_require_approval,
+    roles,
 )
 
 
@@ -27,10 +30,7 @@ def default_project_path():
 def project_from_id(project_id: str) -> Project:
     project = project_from_id_core(project_id)
     if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Project not found. ID: {project_id}",
-        )
+        raise not_found_error("Project", project_id, "projects")
     return project
 
 
@@ -48,9 +48,10 @@ def connect_project_api(app: FastAPI):
         "/api/projects",
         summary="Create Project",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_project(project: Project) -> Project:
+        """Create a project in the default Kiln Projects folder."""
         project_path = os.path.join(default_project_path(), project.name)
         if os.path.exists(project_path):
             raise HTTPException(
@@ -73,8 +74,11 @@ def connect_project_api(app: FastAPI):
         "/api/projects/{project_id}",
         summary="Update Project",
         tags=["Projects"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit project? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit project? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_project(
@@ -85,6 +89,7 @@ def connect_project_api(app: FastAPI):
             Dict[str, Any], Body(description="Fields to update on the project.")
         ],
     ) -> Project:
+        """Change a project's name or description."""
         original_project = project_from_id(project_id)
         updated_project = original_project.model_copy(update=project_updates)
         # Force validation using model_validate()
@@ -96,9 +101,10 @@ def connect_project_api(app: FastAPI):
         "/api/projects",
         summary="List Projects",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_projects() -> list[Project]:
+        """List the projects Kiln knows, with their IDs."""
         project_paths = Config.shared().projects
         projects = []
         for project_path in project_paths if project_paths is not None else []:
@@ -117,21 +123,25 @@ def connect_project_api(app: FastAPI):
         "/api/projects/{project_id}",
         summary="Get Project",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_project(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
     ) -> Project:
+        """Get one project."""
         return project_from_id(project_id)
 
     @app.post(
         "/api/import_project",
         summary="Import Project",
         tags=["Projects"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to import a project? Kiln projects can contain code that runs on your machine."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to import a project? Kiln projects can contain code that runs on your machine."
+            ),
+            CHAT,
         ),
     )
     async def import_project(
@@ -148,11 +158,14 @@ def connect_project_api(app: FastAPI):
         trusted: Annotated[
             bool,
             Query(
-                description="Must be true to confirm trust before importing. "
-                "Kiln projects can contain code that runs on your machine."
+                description="Must be true to import. Set it only after the user "
+                "confirms they trust the project: Kiln projects can contain code "
+                "that runs on your machine. It is the importer's confirmation; it "
+                "grants no code trust."
             ),
         ] = False,
     ) -> Project:
+        """Add an existing project to Kiln from the path of its project.kiln file."""
         if not trusted:
             raise HTTPException(
                 status_code=400,

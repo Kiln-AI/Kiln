@@ -27,7 +27,7 @@
 <CopilotAuthPage
   title="Set Up Data Guide"
   subtitle="Your Data Guide will help us generate better synthetic inputs."
-  docs_link="https://docs.kiln.tech/docs/synthetic-data-generation"
+  docs_link="https://docs.kiln.app/docs/synthetic-data-generation"
   breadcrumbs={[{ label: return_target.label, href: return_target.href }]}
   success_redirect_url={with_data_guide_caller(
     `/generate/${project_id}/${task_id}/data_guide_setup_copilot`,

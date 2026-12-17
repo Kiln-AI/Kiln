@@ -8,18 +8,23 @@
 // under a saved draft, so restore never lands past the plan screen.
 
 import type { ModelChoice } from "$lib/eval/default_judge"
-import type { KilnAgentRunConfigProperties } from "$lib/types"
+import type { KilnAgentRunConfigProperties, OpenEnvReset } from "$lib/types"
 import type { SuggestedEdit } from "../spec_utils"
+import type { GroundingDrop } from "./batch_plan_guidance"
 import type { BatchSize } from "./batch_profiles"
 
 // A generated synthetic-user case as the wire carries it: the seed message,
 // the persona blob, and the plan scenario it came from. leaf_run_id is absent
-// until the case has been driven, which is when the run exists.
+// until the case has been driven, which is when the run exists. A case
+// grounded in an OpenEnv server also carries the episode it runs in and the
+// judge guidance written from that episode's data.
 export type SyntheticUserCaseWire = {
   seed_prompt: string
   synthetic_user_info: string
   scenario_index?: number | null
   leaf_run_id?: string
+  openenv_reset?: OpenEnvReset | null
+  judge_guidance?: string | null
 }
 
 // A case the save sends: the generated case plus the run it was driven in.
@@ -51,6 +56,72 @@ export function reusable_cached_cases(
   if (cache.spec_text !== spec) return null
   if (cache.prompts_json !== JSON.stringify(approved_prompts)) return null
   return cache.cases
+}
+
+// The plan's cases after grounding in an OpenEnv server, cached apart from
+// the generated ones above. Grounding writes each case's specifics and judge
+// guidance from what it found on the server, so this set also depends on the
+// server, on the judge model the grounding agent ran on, and on the synthetic
+// user guide it read. Keeping the generated cases separately means a grounding
+// failure or a judge change re-grounds them without paying for generation
+// again.
+export type CachedGroundedCases = {
+  prompts_json: string
+  spec_text: string
+  openenv_server_id: string
+  // model_choice_key of the model the grounding agent ran on. Older drafts
+  // keyed this on the judge model, under another name, and so ground again.
+  grounding_model: string
+  // The trimmed Data Guide the grounding agent read, "" for none. Missing on
+  // older drafts, which ground again.
+  data_guide?: string
+  cases: SyntheticUserCaseWire[]
+  // How many cases grounding dropped. The drive counts them as planned-for,
+  // not failed, so the shortfall it reports is only its own.
+  grounding_dropped: number
+  // The dropped cases themselves, which the review's notice lists, and
+  // whether that notice has been closed. Both belong to this grounded set, so
+  // a new plan or a new grounding starts them over.
+  drops: GroundingDrop[]
+  drops_notice_seen: boolean
+}
+
+// A grounded set as a stored draft holds it. Drafts written before drops were
+// kept lack both keys and restore with no drops, so they show no notice.
+export function restore_cached_grounded_cases(
+  saved: Partial<CachedGroundedCases> | null | undefined,
+): CachedGroundedCases | null {
+  if (!saved || !Array.isArray(saved.cases)) return null
+  return {
+    ...(saved as CachedGroundedCases),
+    drops: Array.isArray(saved.drops) ? saved.drops : [],
+    drops_notice_seen: saved.drops_notice_seen === true,
+  }
+}
+
+export type CaseGroundingKey = {
+  openenv_server_id: string
+  grounding_model: string
+  data_guide: string
+}
+
+// The cached grounded set iff it came from EXACTLY this plan and spec and was
+// grounded in this server by this model under this Data Guide.
+export function reusable_grounded_cases(
+  cache: CachedGroundedCases | null,
+  approved_prompts: string[],
+  spec: string,
+  key: CaseGroundingKey,
+): CachedGroundedCases | null {
+  if (!cache || cache.cases.length === 0) return null
+  if (cache.spec_text !== spec) return null
+  if (cache.prompts_json !== JSON.stringify(approved_prompts)) return null
+  if (cache.openenv_server_id !== key.openenv_server_id) return null
+  if (cache.grounding_model !== key.grounding_model) return null
+  if (cache.data_guide === undefined || cache.data_guide !== key.data_guide) {
+    return null
+  }
+  return cache
 }
 
 // A run config as a cache key: object keys sorted and the tool list ordered,
@@ -186,6 +257,9 @@ export type BuilderDraft = {
   // The plan's generated synthetic users (more minutes) — reused on drive
   // while plan+spec are byte-unchanged, revalidated in reusable_cached_cases.
   cached_su_cases: CachedSuCases | null
+  // The plan's grounded cases on an OpenEnv build, revalidated in
+  // reusable_grounded_cases. Null on older drafts.
+  cached_grounded_cases: CachedGroundedCases | null
   // The single-turn arm's minted inputs — reused on a re-run while
   // plan+model are byte-unchanged, revalidated in reusable_minted_inputs.
   cached_minted_inputs: CachedMintedInputs | null
@@ -231,17 +305,48 @@ export type BuilderDraft = {
   // as "nothing chosen".
   input_gen_run_config: KilnAgentRunConfigProperties | null
   judge_model: ModelChoice | null
+  // The judge's thinking level from Generation Settings. Null runs the judge at
+  // its model's default; drafts written before this key restore that way.
+  judge_thinking_level: string | null
+  // The model the grounding agent runs on (OpenEnv builds), and its thinking
+  // level. Null on drafts written before the lane existed: the dialog then
+  // starts it on the judge model.
+  grounding_model?: ModelChoice | null
+  grounding_thinking_level?: string | null
   // The Generation Settings conversation length (multi-turn). Persisted for
   // the same reason as the lanes above: a reload should not silently put the
   // drive back on the default length. Null means no choice on record — drafts
   // written before this key restore that way — and the page falls back to its
   // default turn count.
   turns_per_case: number | null
+  // The Generation Settings box that preceded the task's Data Guide (who
+  // talks to the agent). Only older drafts have it; restore_synthetic_user_guide
+  // reads it to start the Data Guide dialog with that text.
+  synthetic_user_guide?: string
   // The run config the entry page chose for this eval. Persisted so a reload
   // keeps evaluating the same thing; drafts written before the entry page
   // asked restore this as null, which reads as "nothing chosen" and leaves
   // the task default in charge.
   target_run_config_id: string | null
+  // The OpenEnv server the target run config's tools reach (multi-turn), and
+  // the tool set it was looked up for: a run config whose tools change is
+  // looked up again. Null when no lookup is on record, including on older
+  // drafts.
+  openenv_server_lookup: OpenEnvServerLookup | null
+  // The Refine Plan steer the plan on screen was drafted under. A Refine Plan
+  // opened because cases dropped starts from it, so it has to survive a
+  // reload too.
+  landed_plan_steer: string
+}
+
+export type OpenEnvServerLookup = {
+  tool_ids_key: string
+  openenv_server_id: string | null
+}
+
+export type CachedResetArgumentsBrief = {
+  openenv_server_id: string
+  brief: string | null
 }
 
 export const EMPTY_BUILDER_DRAFT: BuilderDraft = {
@@ -256,6 +361,7 @@ export const EMPTY_BUILDER_DRAFT: BuilderDraft = {
   batch_plan: null,
   batch_plan_edited: false,
   cached_su_cases: null,
+  cached_grounded_cases: null,
   cached_minted_inputs: null,
   grounding_sample: null,
   data_guide_text: null,
@@ -269,8 +375,17 @@ export const EMPTY_BUILDER_DRAFT: BuilderDraft = {
   input_generator: null,
   input_gen_run_config: null,
   judge_model: null,
+  judge_thinking_level: null,
   turns_per_case: null,
+  grounding_model: null,
+  grounding_thinking_level: null,
   target_run_config_id: null,
+  openenv_server_lookup: null,
+  landed_plan_steer: "",
+}
+
+export function restore_synthetic_user_guide(saved: unknown): string {
+  return typeof saved === "string" ? saved : ""
 }
 
 export function builder_draft_key(project_id: string, task_id: string): string {

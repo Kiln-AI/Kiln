@@ -26,7 +26,7 @@
       Create a Fine-Tune
     </a>
     <a
-      href="https://docs.kiln.tech/docs/fine-tuning-guide"
+      href="https://docs.kiln.app/docs/fine-tuning-guide"
       class="btn"
       target="_blank"
     >

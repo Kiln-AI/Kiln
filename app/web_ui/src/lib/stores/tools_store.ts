@@ -8,6 +8,8 @@ import { writable } from "svelte/store"
 import { tool_link } from "$lib/utils/link_builder"
 import { indexedDBStore } from "./index_db_store"
 import { LLM_JUDGE_TOOL_ID } from "$lib/utils/built_in_tool_ids"
+import { openenv_tool_name } from "$lib/utils/openenv"
+import { arrays_equal } from "$lib/utils/collections"
 
 type ToolsStore = {
   selected_tool_ids_by_task_id: Record<string, string[]>
@@ -110,7 +112,9 @@ export function get_tool_names_from_ids(
     all_tools.map((tool) => [tool.id, tool_display_name(tool, duplicates)]),
   )
 
-  return tool_ids.map((id) => tool_map.get(id) || id) // Fall back to ID if name not found
+  // A tool missing from the project falls back to its id, except an offline
+  // OpenEnv's tool, whose id carries its tool name.
+  return tool_ids.map((id) => tool_map.get(id) || openenv_tool_name(id) || id)
 }
 
 // Tool names carried by more than one tool. Counted across every tool set it is
@@ -197,4 +201,22 @@ export function split_tool_and_skill_ids(ids: string[]): {
     tool_ids: ids.filter((id) => !is_skill_tool_id(id)),
     skill_ids: ids.filter((id) => is_skill_tool_id(id)),
   }
+}
+
+// Whether a saved tool list selects these tools and skills. At run time the
+// tools go to the model in their saved order and the skills follow, bundled
+// as one tool (assemble_unique_agent_tools in base_adapter.py), so only the
+// order within each group changes what the model sees. Where skills sit
+// among tools in the saved list doesn't: a config written outside the UI can
+// interleave them and still match.
+export function tool_ids_match(
+  saved_ids: string[],
+  tool_ids: string[],
+  skill_ids: string[],
+): boolean {
+  const saved = split_tool_and_skill_ids(saved_ids)
+  return (
+    arrays_equal(saved.tool_ids, tool_ids) &&
+    arrays_equal(saved.skill_ids, skill_ids)
+  )
 }

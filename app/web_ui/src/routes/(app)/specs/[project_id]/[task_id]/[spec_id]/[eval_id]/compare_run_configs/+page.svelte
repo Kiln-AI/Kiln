@@ -443,7 +443,7 @@
     title="Compare Run Configurations"
     subtitle="Find the best configuration for running your task."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/evaluations#finding-the-ideal-run-method"
+    sub_subtitle_link="https://docs.kiln.app/docs/evaluations#finding-the-ideal-run-method"
     breadcrumbs={spec_id === "legacy"
       ? [
           {

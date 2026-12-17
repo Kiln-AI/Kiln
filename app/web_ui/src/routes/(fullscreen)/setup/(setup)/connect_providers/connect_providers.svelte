@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_alert, show_error_alert } from "$lib/stores/alert_dialog_store"
   import { fade } from "svelte/transition"
   import { onMount } from "svelte"
   import type {
@@ -176,7 +177,7 @@
       ],
       api_key_fields: ["Project ID", "Project Location"],
       api_key_warning:
-        "With Vertex AI, you must deploy some models manually.\nSee our docs for details: https://docs.kiln.tech/docs/models-and-ai-providers#google-vertex-ai",
+        "With Vertex AI, you must deploy some models manually.\nSee our docs for details: https://docs.kiln.app/docs/models-and-ai-providers#google-vertex-ai",
     },
     {
       name: "Azure OpenAI",
@@ -190,7 +191,7 @@
       ],
       api_key_fields: ["API Key", "Endpoint URL"],
       api_key_warning:
-        "With Azure OpenAI, you must deploy each model manually.\nSee our docs for details: https://docs.kiln.tech/docs/models-and-ai-providers#azure-openai-api",
+        "With Azure OpenAI, you must deploy each model manually.\nSee our docs for details: https://docs.kiln.app/docs/models-and-ai-providers#azure-openai-api",
     },
     {
       name: "Hugging Face",
@@ -477,9 +478,11 @@
 
   const disconnect_provider = async (provider: Provider) => {
     if (provider.id === "ollama") {
-      alert(
-        "Ollama automatically connects to the localhost Ollama instance when it is running. It can't be manually disconnected. To change your preferred Ollama URL, turn off your Ollama instance, then return to this screen.",
-      )
+      show_alert({
+        title: "Ollama Can't Be Disconnected",
+        message:
+          "Ollama automatically connects to the localhost Ollama instance when it is running. It can't be manually disconnected. To change your preferred Ollama URL, turn off your Ollama instance, then return to this screen.",
+      })
       return
     }
     if (
@@ -517,7 +520,7 @@
       clear_available_models_cache()
     } catch (e) {
       console.error("disconnect_provider error", e)
-      alert("Failed to disconnect provider. Unknown error.")
+      show_error_alert("Failed to Disconnect Provider", e)
       return
     }
   }
@@ -975,7 +978,7 @@
       }
       clear_available_models_cache()
     } catch (e) {
-      alert("Failed to remove provider: " + e)
+      show_error_alert("Failed to Remove Provider", e)
     }
   }
 </script>

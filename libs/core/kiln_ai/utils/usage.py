@@ -25,7 +25,7 @@ fresh interpreter and asserts ``kiln_ai.datamodel`` never lands in
 any serialized reference to the old path keep working.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -87,11 +87,20 @@ class MessageUsage(BaseModel):
         description="The cost in US dollars, saved at runtime (prices can change over time).",
         ge=0,
     )
+    cost_complete: bool | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.",
+    )
     cached_tokens: int | None = Field(
         default=None,
         description="Number of tokens served from prompt cache. None if not reported.",
         ge=0,
     )
+
+    def is_empty(self) -> bool:
+        """True when no field was reported."""
+        return all(value is None for value in self.model_dump().values())
 
     def __add__(self, other: "MessageUsage") -> "MessageUsage":
         """Add two MessageUsage objects together, handling None values gracefully.
@@ -104,7 +113,17 @@ class MessageUsage(BaseModel):
         if not isinstance(other, MessageUsage):
             raise TypeError(f"Cannot add MessageUsage with {type(other).__name__}")
 
+        # A blank accumulator contributes no calls. A non-empty older record
+        # contributes usage, but cannot certify the price of its entire subtree.
+        complete = None
+        if self.cost_complete is not None or other.cost_complete is not None:
+            complete = all(
+                part.cost_complete is True
+                or all(getattr(part, key) is None for key in MessageUsage.model_fields)
+                for part in (self, other)
+            )
         return MessageUsage(
+            cost_complete=complete,
             input_tokens=_add_optional_int(self.input_tokens, other.input_tokens),
             output_tokens=_add_optional_int(self.output_tokens, other.output_tokens),
             total_tokens=_add_optional_int(self.total_tokens, other.total_tokens),
@@ -114,14 +133,18 @@ class MessageUsage(BaseModel):
 
     @staticmethod
     def from_trace(
-        trace: "list[ChatCompletionMessageParam] | None",
+        trace: "Sequence[ChatCompletionMessageParam] | None",
     ) -> "MessageUsage":
-        """Sum per-message usage across all assistant messages in a trace.
+        """Sum per-message usage across a trace: every model call and every sub-agent call.
+
+        Assistant messages carry the usage of the model call that produced
+        them. Tool messages carry usage only when the tool spent on models
+        itself (a Kiln task tool: the sub-task run's total).
 
         Returns MessageUsage() (all fields None) when trace is None/empty
-        or no assistant message has a `usage` field. Skips non-assistant
-        messages and messages where `usage` is missing or None. Always
-        returns a MessageUsage instance — never None.
+        or no message has a `usage` field. A model or task tool message
+        without usage leaves any subtotal incomplete. Always returns a MessageUsage
+        instance — never None.
 
         Accepts per-message `usage` values that are either MessageUsage
         instances (including the Usage subclass) or plain dicts (e.g.
@@ -132,18 +155,25 @@ class MessageUsage(BaseModel):
         if not trace:
             return total
 
+        missing_price = False
         for message in trace:
             if not isinstance(message, dict):
                 continue
-            if message.get("role") != "assistant":
+            if message.get("role") not in ("assistant", "tool"):
                 continue
             raw_usage = message.get("usage")
             if raw_usage is None:
+                if message.get("role") == "assistant" or message.get(
+                    "kiln_task_tool_data"
+                ):
+                    missing_price = True
                 continue
             if isinstance(raw_usage, MessageUsage):
                 total = total + raw_usage
             elif isinstance(raw_usage, dict):
                 total = total + MessageUsage.model_validate(raw_usage)
+        if missing_price and not total.is_empty():
+            total.cost_complete = False
         return total
 
 
@@ -162,6 +192,16 @@ class Usage(MessageUsage):
         description="Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.",
         ge=0,
     )
+
+    subject_elapsed_ms: float | None = Field(
+        default=None,
+        ge=0,
+        description="Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.",
+    )
+
+    def without_latency(self) -> MessageUsage:
+        """The token and cost fields of this usage, as a :class:`MessageUsage`."""
+        return MessageUsage(**self.model_dump(include=set(MessageUsage.model_fields)))
 
     def __add__(self, other: "MessageUsage | Usage") -> "Usage":
         """Add Usage to either Usage or MessageUsage.
@@ -182,11 +222,11 @@ class Usage(MessageUsage):
         other_latency = other.total_llm_latency_ms if isinstance(other, Usage) else None
 
         return Usage(
-            input_tokens=_add_optional_int(self.input_tokens, other.input_tokens),
-            output_tokens=_add_optional_int(self.output_tokens, other.output_tokens),
-            total_tokens=_add_optional_int(self.total_tokens, other.total_tokens),
-            cost=_add_optional_float(self.cost, other.cost),
-            cached_tokens=_add_optional_int(self.cached_tokens, other.cached_tokens),
+            **super().__add__(other).model_dump(),
+            subject_elapsed_ms=_add_optional_float(
+                self.subject_elapsed_ms,
+                other.subject_elapsed_ms if isinstance(other, Usage) else None,
+            ),
             total_llm_latency_ms=_add_optional_int(
                 self.total_llm_latency_ms, other_latency
             ),

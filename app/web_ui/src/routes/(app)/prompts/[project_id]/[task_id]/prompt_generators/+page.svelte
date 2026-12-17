@@ -85,7 +85,7 @@
         disabled: true,
         reason:
           "This prompt generator uses repaired examples from your dataset to help the model learn from common errors. To use it, you'll need to repair at least one response in your dataset first.",
-        docs_link: "https://docs.kiln.tech/docs/repairing-responses",
+        docs_link: "https://docs.kiln.app/docs/repairing-responses",
       }
     }
     if (template.requires_data && !has_rated) {
@@ -93,7 +93,7 @@
         disabled: true,
         reason:
           "This prompt generator uses rated examples from your dataset. To use it, you'll need to rate at least one response in your dataset first.",
-        docs_link: "https://docs.kiln.tech/docs/reviewing-and-rating",
+        docs_link: "https://docs.kiln.app/docs/reviewing-and-rating",
       }
     }
     return { disabled: false }
@@ -126,7 +126,7 @@
   <AppPage
     title="Create Prompt"
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/prompts"
+    sub_subtitle_link="https://docs.kiln.app/docs/prompts"
     breadcrumbs={[
       {
         label: "Optimize",

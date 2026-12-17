@@ -20,7 +20,7 @@
     <div slot="description">
       Build an eval dataset containing queries and correct answers from your
       document library. <a
-        href="https://docs.kiln.tech/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals"
+        href="https://docs.kiln.app/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals"
         target="_blank"
         rel="noopener noreferrer"
         class="link">Guide</a

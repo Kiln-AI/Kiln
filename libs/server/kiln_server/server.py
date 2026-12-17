@@ -1,13 +1,23 @@
 import argparse
 import os
+from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import Sequence
+from typing import AsyncIterator, Sequence
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from kiln_ai.datamodel.model_cache import (
+    apply_model_cache_setting,
+    model_cache_enabled,
+    set_model_cache_enabled,
+)
 from kiln_ai.utils.config import Config
 
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, TUNER_ALL, roles
+
+from .access.guard import role_guard
+from .access.retrieval import RetrievalCache
 from .custom_errors import connect_custom_errors
 from .document_api import connect_document_api
 from .feedback_api import connect_feedback_api
@@ -18,7 +28,6 @@ from .run_api import connect_run_api
 from .spec_api import connect_spec_api
 from .statistics_api import connect_statistics_api
 from .task_api import connect_task_api
-from .utils.agent_checks.policy import ALLOW_AGENT
 
 
 def _get_version() -> str:
@@ -136,13 +145,48 @@ tags_metadata = [
 ]
 
 
+@asynccontextmanager
+async def default_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Turns the datamodel cache on while the app runs, then restores the previous setting.
+
+    When the `disable_model_cache` setting (`KILN_DISABLE_MODEL_CACHE`) is true, it
+    disables the cache for the rest of the process instead.
+    """
+    original_model_cache_enabled = model_cache_enabled()
+    apply_model_cache_setting(disable=Config.shared().disable_model_cache)
+    try:
+        yield
+    finally:
+        set_model_cache_enabled(original_model_cache_enabled)
+
+
 def make_app(lifespan=None, extra_middleware: list[type] | None = None):
+    """Build the Kiln REST app.
+
+    Args:
+        lifespan: Replaces `default_lifespan`. A caller that passes its own should start
+            the datamodel cache in it with
+            `apply_model_cache_setting(disable=Config.shared().disable_model_cache)`
+            from `kiln_ai.datamodel.model_cache`.
+        extra_middleware: Middleware classes installed inside CORS.
+    """
+
+    @asynccontextmanager
+    async def server_lifespan(app: FastAPI):
+        app.state.retrieval_cache = RetrievalCache()
+        try:
+            async with (lifespan or default_lifespan)(app) as state:
+                yield state
+        finally:
+            del app.state.retrieval_cache
+
     app = FastAPI(
         title="Kiln AI API",
         summary="A REST API for Kiln AI.",
         description="This API is used to interact with all aspects of Kiln AI. For example, it can create and manage the data model (projects, tasks, prompts, evals, etc). It can also control the execution of the application including running tasks, evals, and more.",
         version=_get_version(),
-        lifespan=lifespan,
+        lifespan=server_lifespan,
+        dependencies=[Depends(role_guard)],
         openapi_tags=tags_metadata,
     )
 
@@ -150,7 +194,7 @@ def make_app(lifespan=None, extra_middleware: list[type] | None = None):
         "/ping",
         summary="Ping Server",
         tags=["Settings & Utilities"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     def ping():
         """Ping the server to check connectivity."""

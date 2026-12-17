@@ -236,7 +236,7 @@ test.describe("Synthetic data generation", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/synthetic-data-generation",
+      "https://docs.kiln.app/docs/synthetic-data-generation",
     )
   })
 
@@ -379,7 +379,7 @@ test.describe("Synthetic data generation", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals",
+      "https://docs.kiln.app/docs/evaluations/evaluate-rag-accuracy-q-and-a-evals",
     )
   })
 
@@ -417,7 +417,7 @@ test.describe("Synthetic data generation", () => {
     await expect(readDocsLink).toBeVisible()
     await expect(readDocsLink).toHaveAttribute(
       "href",
-      "https://docs.kiln.tech/docs/synthetic-data-generation",
+      "https://docs.kiln.app/docs/synthetic-data-generation",
     )
   })
 })

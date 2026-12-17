@@ -6,6 +6,7 @@ This repo is a monorepo containing all of the source code, in the following stru
 
 - libs/core - a python library with the core functionality of Kiln
 - libs/server - a FastAPI REST server wrapping the core library
+- app/harness-tuner - the harness tuning CLI, Kiln MCP role dispatch and tests. See its AGENTS.md.
 - app/web_ui - our svelte web app for Kiln. This is a frontend svelte project, all backend calls are in FastAPI servers.
 - app/desktop - our python desktop app, which is a pyinstaller app which runs a FastAPI server, hosts the pre-compiled web app, and launches a browser for UI. Compiles to all major platforms. This includes a studio_server folder with a Fast API server which extends libs/server, adding APIs specific to our web app.
 
@@ -20,7 +21,7 @@ This repo is a monorepo containing all of the source code, in the following stru
 
 ### Tech Stack
 
-- Backend: python (3.10+ for library, 3.13 for desktop), pytest, FastAPI, asyncio, pydantic (v2 not v1),
+- Backend: python (3.11–3.14 for library, 3.13 for desktop), pytest, FastAPI, asyncio, pydantic (v2 not v1),
 - Frontend web: typescript, svelte (v4 not v5), tailwind, DaisyUI
 
 ### Agent Tools
@@ -41,9 +42,13 @@ Agents have access to a range of tools for running tests, linting, formatting an
 | `npm run test_run` | — | Web tests (from `app/web_ui`) |
 | `npm run build` | — | Web build (from `app/web_ui`) |
 | `app/web_ui/src/lib/check_schema.sh` | `app/web_ui/src/lib/generate_schema.sh` | OpenAPI client up to date |
+| `uv run python -m app.desktop.skill_api_reference check` | `make api_docs` | Kiln skill API reference up to date (Python 3.13) |
+| `uv run python -m kiln_mcp_server.skill_checks check` | `make skill_index` | Kiln skill tree and its knowledge: paths resolve, files reachable, wording rules, generated indexes up to date |
 | `misspell` | — | Spelling check (optional if not installed) |
 
 Our end-to-end UI tests are separate and not part of `checks.sh`.
+
+To change the Kiln skill (`app/mcp/kiln_mcp_server/skill/`), including its knowledge (`references/levers/` and `references/improving_agents/`), or its backlog (`app/mcp/backlog.md`), use the `knowledge-maintenance` skill (`.agents/skills/knowledge-maintenance/SKILL.md`). A person approves a case study or a prior before it is committed, unless it is clearly public, with its link.
 
 ### Agent Prompts
 

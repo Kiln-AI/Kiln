@@ -358,7 +358,7 @@ user actually proceeds. Cancelling any of these dialogs must return the form to 
 clickable state. Applies to both the confirm-save and trust paths.
 
 ### B2 — Docs-link audit
-**Policy:** remove "Read the Docs" / `docs.kiln.tech` links in the create flow unless the link
+**Policy:** remove "Read the Docs" / `docs.kiln.app` links in the create flow unless the link
 is (1) a **real, live** URL and (2) **topically salient** to that screen.
 - The generic "Read the Docs" sub-subtitle on the select screen and per-type pages is
   **replaced** by the new per-page subtitles (§1, §2) — i.e. dropped from those pages.

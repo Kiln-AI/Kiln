@@ -96,7 +96,7 @@ def _stored_trace_key(run: TaskRun) -> TraceKey | None:
     """
     if run.eval_source is None:
         return None
-    if run.openenv_episode is not None and run.openenv_episode.final_state is None:
+    if run.openenv_episode is not None and not run.openenv_episode.has_final_state:
         return None
     run_config_id = run.output.source.run_config_id if run.output.source else None
     if not run_config_id:
@@ -115,8 +115,8 @@ class _TaskTraces:
     """The state every `TraceIndex` on one task shares."""
 
     def __init__(self) -> None:
-        # Paths, not TaskRuns: reloading re-reads the record (ModelCache validates on
-        # path + mtime), so a long eval never serves a stale trace.
+        # Paths, not TaskRuns: reloading re-reads the record (ModelCache checks the
+        # file's modified time, size and id), so a long eval never serves a stale trace.
         self.paths: Dict[TraceKey, Path] = {}
         # Held only for dict operations, never across I/O: a seed in a worker thread and
         # jobs on the event loop both write `paths`.
@@ -165,19 +165,26 @@ class TraceIndexRegistry:
 class TraceIndex:
     """The eval traces a task already has, and the gate for creating the ones it doesn't.
 
-    Seeded from disk at construction. Indexes built with the same `registry` share
+    Readers seed from disk at construction. Indexes built with the same `registry` share
     their view of the task, so a trace one generates is reused by the others. Each one
-    still seeds, so an index built while others run also finds traces synced in since.
+    reader seeds, so it also finds traces synced in since.
     """
 
-    def __init__(self, task: Task, registry: TraceIndexRegistry | None = None):
+    def __init__(
+        self,
+        task: Task,
+        registry: TraceIndexRegistry | None = None,
+        *,
+        load_existing: bool = True,
+    ):
         self._task = task
         self._shared = (
             registry._traces_for(task) if registry is not None else _TaskTraces()
         )
         self._paths = self._shared.paths
         self._locks = self._shared.locks
-        self._seed()
+        if load_existing:
+            self._seed()
 
     def _seed(self) -> None:
         # include_intermediate_runs stays False, so a trace that is the *parent* of

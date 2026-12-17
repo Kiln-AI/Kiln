@@ -19,7 +19,7 @@
     title="Add Skill"
     subtitle="Add reusable instructions for your agents, loaded into context only when needed."
     sub_subtitle="Read the Docs"
-    sub_subtitle_link="https://docs.kiln.tech/docs/skills"
+    sub_subtitle_link="https://docs.kiln.app/docs/skills"
     breadcrumbs={[
       {
         label: "Optimize",

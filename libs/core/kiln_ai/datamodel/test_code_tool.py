@@ -7,7 +7,11 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from kiln_ai.datamodel.code_tool import TOOL_CODE_FILENAME, CodeTool
+from kiln_ai.datamodel.code_tool import (
+    MAX_CODE_TOOL_BYTES,
+    TOOL_CODE_FILENAME,
+    CodeTool,
+)
 from kiln_ai.datamodel.project import Project
 
 VALID_SCHEMA = {
@@ -18,6 +22,7 @@ EMPTY_SCHEMA = {"type": "object", "properties": {}}
 
 SYNC_RUN = "def run(x):\n    return x\n"
 ASYNC_RUN = "async def run(x):\n    return x\n"
+_SIZE_PREFIX = "def run():\n    pass\n# "
 
 
 def _make_code_tool(**overrides):
@@ -63,10 +68,57 @@ class TestCodeValidation:
         with pytest.raises(ValidationError, match="syntax error"):
             _make_code_tool(code="def run(\n")
 
-    def test_code_size_cap(self):
-        big_code = "def run():\n    pass\n" + "# " + "x" * (64 * 1024)
+    @pytest.mark.parametrize(
+        ("filler", "count", "expected_bytes"),
+        [
+            # 1-byte chars, exactly at the cap.
+            ("x", MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX), MAX_CODE_TOOL_BYTES),
+            # Well above the old 64KB cap.
+            ("x", 64 * 1024 + 1, len(_SIZE_PREFIX) + 64 * 1024 + 1),
+        ],
+    )
+    def test_code_within_size_cap_accepted(self, filler, count, expected_bytes):
+        code = _SIZE_PREFIX + filler * count
+        assert len(code.encode("utf-8")) == expected_bytes
+        assert _make_code_tool(code=code).code == code
+
+    @pytest.mark.parametrize(
+        ("filler", "count", "chars_within_cap"),
+        [
+            # 1-byte chars, one byte over the cap.
+            ("x", MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX) + 1, False),
+            # 3-byte chars: under the cap in characters, over it in bytes.
+            ("\u20ac", (MAX_CODE_TOOL_BYTES - len(_SIZE_PREFIX)) // 3 + 1, True),
+        ],
+    )
+    def test_code_over_size_cap_rejected(self, filler, count, chars_within_cap):
+        code = _SIZE_PREFIX + filler * count
+        assert (len(code) <= MAX_CODE_TOOL_BYTES) == chars_within_cap
+        assert len(code.encode("utf-8")) > MAX_CODE_TOOL_BYTES
+        with pytest.raises(ValidationError, match=r"too large.*Maximum size is 2MB"):
+            _make_code_tool(code=code)
+
+    def test_size_cap_checked_before_compile(self):
+        # Oversize code with a syntax error reports the size, not the syntax.
+        code = "def run(\n# " + "x" * MAX_CODE_TOOL_BYTES
         with pytest.raises(ValidationError, match="too large"):
-            _make_code_tool(code=big_code)
+            _make_code_tool(code=code)
+
+    def test_compile_time_error_rejected(self):
+        # Parses as valid syntax but fails at compile (symbol table) time.
+        with pytest.raises(ValidationError, match="syntax error"):
+            _make_code_tool(code="def run():\n    pass\nreturn 1\n")
+
+    @pytest.mark.parametrize("error", [RecursionError, MemoryError])
+    def test_compiler_exhaustion_rejected_as_validation_error(self, error):
+        # The parser/compiler raises these on very deep or very long code; they
+        # must surface as a validation error (HTTP 400), not an internal error.
+        def exhausted(*args, **kwargs):
+            raise error()
+
+        with patch("kiln_ai.datamodel.code_tool.compile", exhausted, create=True):
+            with pytest.raises(ValidationError, match="too deeply nested"):
+                _make_code_tool(code=SYNC_RUN)
 
     def test_empty_code_rejected(self):
         with pytest.raises(ValidationError, match="module-level 'run' function"):
@@ -364,6 +416,15 @@ class TestFileStorage:
         )
 
         with pytest.raises(ValidationError, match="module-level 'run' function"):
+            CodeTool.load_from_file(ct.path)
+
+    def test_oversize_tool_py_fails_load(self, saved_project):
+        ct = _save_tool(saved_project)
+        (ct.path.parent / TOOL_CODE_FILENAME).write_text(
+            _SIZE_PREFIX + "x" * MAX_CODE_TOOL_BYTES, encoding="utf-8"
+        )
+
+        with pytest.raises(ValidationError, match="too large"):
             CodeTool.load_from_file(ct.path)
 
     def test_save_is_idempotent(self, saved_project):
