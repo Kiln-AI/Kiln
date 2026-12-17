@@ -28,8 +28,8 @@ guide](references/improving_agents/smells/general-query-tool-without-a-guide.md)
 [tool definitions crowd the
 context](references/improving_agents/smells/tool-definitions-crowd-the-context.md),
 [unnecessary
-tools](references/improving_agents/smells/unnecessary-tools.md), [tool
-search](references/improving_agents/smells/tool-search.md), [document behind
+tools](references/improving_agents/smells/unnecessary-tools.md), [a tool search that cannot find the
+tools](references/improving_agents/smells/tool-search.md), [document behind
 a lookup
 tool](references/improving_agents/smells/document-behind-a-lookup-tool.md)
 and [very long tool
@@ -61,7 +61,7 @@ most other work.
    the next, or one call for each item of a list:
    [roll-up tool](references/improving_agents/techniques/roll-up-tool.md).
 3. A general query tool (SQL, GraphQL, a general API) with no examples and
-   no guide to its schema, or tool search:
+   no guide to its schema, or a tool search that cannot find the tools:
    [guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md).
 4. Too many tools, tool definitions that crowd the context, or tools that
    overlap or are never called: first

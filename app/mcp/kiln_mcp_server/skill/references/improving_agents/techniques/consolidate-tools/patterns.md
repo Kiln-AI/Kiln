@@ -77,19 +77,20 @@ a wrong answer with no error. For the guide of a query tool, read
 and [the schema as leaf
 files](references/improving_agents/techniques/guide-skill-for-a-tool-set/schema-as-leaf-files.md).
 
-## 4. Tools from many servers, or a tool search
+## 4. Many tools from several servers: a workaround for tool search
 
-**The shape.** Many tools from several servers, or a search tool that
-finds and loads other tools at run time
-([tool search](references/improving_agents/smells/tool-search.md)).
+**The shape.** Many tools from several servers, all attached, and their
+definitions crowd the context. Tool search is the direct fix: the agent
+loads a definition only when it needs that tool. Kiln does not offer tool
+search today. This pattern is a workaround with the same effect. It is not
+better than tool search: where the product offers tool search, use it.
 
 **The new tool.** One tool, `call_tool(name, args)`, that calls any tool
 of the set by name.
 
 **The guide.** A catalogue that names each tool, with its key terms and
 one line on its job, and one leaf file for each tool with its schema. The
-agent then knows what exists, and needs no search and no load step before
-a call.
+agent reads the catalogue, then the leaf file of the tool that it needs.
 
 **In the wrapper.** Refuse a name that the catalogue does not list, and
 give the nearest names.

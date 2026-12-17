@@ -23,11 +23,12 @@ cost: high
   the task needs several of them for each step.
 - A smell of too many tools or of unnecessary tools is reported, and
   removal alone would leave a part of the work with no tool.
-- The agent finds its tools through tool search, with no list of them to
-  read. The collapsed style is one general tool that can call each
-  operation, such as a `call_api` tool, with a guide skill that names the
-  operations (step 6). A search call and a load call before each use are
-  then gone.
+- The tool definitions crowd the context, and the agent's product has no
+  tool search to load each definition only when it is needed. Kiln has no
+  tool search today. The workaround is the collapsed style: one general
+  tool that can call each operation, such as a `call_api` or `call_tool`
+  tool, with a guide skill that names the operations (step 6). Where the
+  product offers tool search, prefer it to this workaround.
 - A detection of
   [tool definitions crowd the context](references/improving_agents/smells/tool-definitions-crowd-the-context.md)
   says that the size comes from many tools, not from long text in a few.

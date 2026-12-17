@@ -69,6 +69,9 @@ most other tool changes are measured on a harness that will change.
   detail in a skill.
 - [Consolidate tools](references/improving_agents/techniques/consolidate-tools.md),
   when the number of tools is most of the size, or the tools mirror one
-  API, one call for each operation.
+  API, one call for each operation. Tool search, which loads a definition
+  only when the agent needs it, is the direct fix where the product offers
+  it. Kiln does not offer it today, so a `call_tool` tool with a guide
+  skill is the workaround.
 - [Fit the tool layer to the agent](references/improving_agents/playbooks/fit-the-tool-layer-to-the-agent.md),
   when other smells of the tools are present too.

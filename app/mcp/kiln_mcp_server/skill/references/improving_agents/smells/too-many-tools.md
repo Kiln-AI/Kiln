@@ -1,7 +1,7 @@
 ---
 title: Too many tools
 description: The run config attaches more than 40 tools, and every tool definition is in the context of every call. A code detector counts them.
-reviewed: 2026-11-25
+reviewed: 2026-12-17
 applies_to:
   - tools
 detected_by:
@@ -39,9 +39,14 @@ In how the agent runs:
   to the run config, not found through a search tool.
 - The reference is a default, not a measured optimum. Read the
   detection's source before you state how sure you are.
-- **Not this smell:** tools that load only when the agent finds them, for
-  example through tool search. Their definitions are not in each call. For
-  that design, see [tool search](references/improving_agents/smells/tool-search.md).
+- **Not this smell:** tools that load only when the agent finds them,
+  through tool search. Their definitions are not in each call. Tool search
+  is a fix for this smell where the agent's product offers it. Kiln does
+  not offer it today: the workaround is in
+  [consolidate tools](references/improving_agents/techniques/consolidate-tools.md).
+  When the search cannot find the tools, see
+  [a tool search that cannot find the
+  tools](references/improving_agents/smells/tool-search.md).
 - The count stands in for the size. When the definitions are large, the
   size is a second smell, with its own measure:
   [tool definitions crowd the

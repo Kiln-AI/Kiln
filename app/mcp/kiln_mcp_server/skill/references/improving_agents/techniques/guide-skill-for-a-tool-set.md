@@ -107,8 +107,9 @@ a first step when a cheaper change to one tool description fits.
 
 ## If it does not move the evals
 
-It depends. Keep it when it replaces tool search or long tool descriptions
-and the cost per item falls, because the guide is then a better design. When
+It depends. Keep it when it helps a tool search find the tools, or when it
+replaces long tool descriptions, and the cost per item falls, because the
+guide is then a better design. When
 the cost does not fall and no eval moves, it is not worth the extra step.
 
 ## Priors
@@ -118,8 +119,9 @@ None yet.
 ## Confidence
 
 Low to medium. It is field practice and an idea of the authors of this
-knowledge. No public study known to this document compares a guide skill
-with tool search, or with the tool descriptions alone. The reason it can
+knowledge. No public study known to this document compares a tool search
+with a guide skill to a tool search alone, or to the tool descriptions
+alone. The reason it can
 help is progressive disclosure: the agent reads a short map of the tools
 first, then only the leaf file that the work needs. No measured case is
 recorded here yet.
