@@ -35,6 +35,9 @@ from kiln_ai.datamodel.tool_id import (
 )
 from kiln_ai.sandbox.spawn import start_process_with_light_main
 from kiln_ai.tools.base_tool import ToolCallContext
+from kiln_ai.tools.code_tool_documents import DocumentAccessError, ProjectDocuments
+from kiln_ai.tools.retrieval_guard import rag_search_guard
+from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_ai.utils.usage import MessageUsage
 
 logger = logging.getLogger(__name__)
@@ -155,6 +158,18 @@ class BridgeResult:
         return describe_crash(subject, self.exit_code)
 
 
+_DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
+# Under a retrieval guard, error text could quote a held-out document, so the code
+# gets these fixed messages in its place.
+_DOCUMENTS_UNCHECKED = (
+    "kiln.documents is refused here: this run protects held-out eval data, and the "
+    "documents could not be checked against it."
+)
+_DOCUMENTS_GUARDED_FAILURE = (
+    "kiln.documents failed while this run protects held-out eval data."
+)
+
+
 class NestedToolServer:
     """Handles nested tool-call IPC for one bridged run.
 
@@ -181,6 +196,9 @@ class NestedToolServer:
         # the name the code calls it (the last segment of its id).
         self._unavailable: dict[str, str] = {}
         self._usage = MessageUsage()
+        self._documents: ProjectDocuments | None = None
+        # Concurrent first requests wait here, so the run builds one view.
+        self._documents_lock = asyncio.Lock()
 
     @property
     def usage(self) -> MessageUsage | None:
@@ -194,6 +212,10 @@ class NestedToolServer:
         responses: multiprocessing.Queue[dict[str, Any]],
     ) -> None:
         call_id = msg["call_id"]
+
+        if msg["type"] in _DOCUMENT_REQUESTS:
+            responses.put(await self._serve_document_request(msg))
+            return
 
         if msg["type"] == "list_tools":
             try:
@@ -411,6 +433,60 @@ class NestedToolServer:
             )
             self._record(tool_name, arguments, str(exc), True, start)
 
+    async def _serve_document_request(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """Answer a ``kiln.documents`` request from the run's project."""
+        reply: dict[str, Any] = {"type": "tool_result", "call_id": msg["call_id"]}
+        if self._project is None:
+            reply["error"] = {
+                "kind": "call_error",
+                "message": "kiln.documents needs a project, and this code runs outside one.",
+            }
+            return reply
+        # A retrieval guard means this run must not see held-out eval data: documents
+        # that overlap a held-out input are hidden.
+        factory = rag_search_guard.get()
+        async with self._documents_lock:
+            if self._documents is None:
+                withheld = None
+                if factory is not None:
+                    try:
+                        withheld = await factory().document_filter(self._project)
+                    except Exception:
+                        # No view is kept, so the next request asks the guard again.
+                        reply["error"] = {
+                            "kind": "call_error",
+                            "message": _DOCUMENTS_UNCHECKED,
+                        }
+                        return reply
+                self._documents = ProjectDocuments(self._project, withheld)
+            documents = self._documents
+        try:
+            if msg["type"] == "list_documents":
+                reply["ok_list"] = await to_thread_retrying_torn_read(
+                    lambda: documents.list_documents(msg.get("tags"))
+                )
+            elif msg["type"] == "read_documents":
+                ids = [str(i) for i in msg.get("document_ids") or []]
+                reply["ok_map"] = await to_thread_retrying_torn_read(
+                    lambda: documents.read_many(ids)
+                )
+            else:
+                document_id = str(msg.get("document_id"))
+                reply["ok"] = await to_thread_retrying_torn_read(
+                    lambda: documents.read(document_id)
+                )
+        except DocumentAccessError as exc:
+            reply["error"] = {"kind": "call_error", "message": str(exc)}
+        except Exception as exc:
+            logger.exception("kiln.documents request failed")
+            reply["error"] = {
+                "kind": "call_error",
+                "message": _DOCUMENTS_GUARDED_FAILURE
+                if factory is not None
+                else f"Unexpected error: {exc}",
+            }
+        return reply
+
     def _record(
         self,
         tool_name: str,
@@ -595,7 +671,7 @@ async def _pump(
                     )
                 continue
 
-            if msg["type"] in ("tool_call", "list_tools"):
+            if msg["type"] in ("tool_call", "list_tools", *_DOCUMENT_REQUESTS):
                 t = asyncio.create_task(server.serve(msg, responses))
                 pending_tasks.add(t)
                 t.add_done_callback(pending_tasks.discard)
@@ -666,6 +742,9 @@ def _poll_get(q: multiprocessing.Queue) -> dict[str, Any] | None:  # type: ignor
 def _close_queues(*queues: multiprocessing.Queue) -> None:  # type: ignore[type-arg]
     for q in queues:
         try:
+            # The child is gone, so no one reads what is still queued. Without this,
+            # join_thread waits forever on a reply larger than the pipe's buffer.
+            q.cancel_join_thread()
             q.close()
             q.join_thread()
         except Exception:

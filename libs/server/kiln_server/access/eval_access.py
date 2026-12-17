@@ -29,7 +29,12 @@ from kiln_ai.utils.open_ai_types import serialize_trace
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 
 from kiln_server.access import messages
-from kiln_server.access.retrieval import CheckedCorpus, RetrievalCache
+from kiln_server.access.retrieval import (
+    CheckedCorpus,
+    RetrievalCache,
+    withheld_input_parts,
+    withheld_inputs_fingerprint,
+)
 from kiln_server.access.roles import NO_ROLE, Role
 from kiln_server.access.withheld import ItemRef, WithheldItems
 
@@ -45,12 +50,16 @@ class SubjectAccessFactory:
     cache: RetrievalCache = field(default_factory=RetrievalCache, compare=False)
     prompts: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
     retrievals: set[tuple[Path, str, str]] = field(default_factory=set, compare=False)
+    # Projects whose documents code read through kiln.documents, with the
+    # fingerprint of the held-out inputs the documents were checked against.
+    document_reads: set[tuple[Path, str]] = field(default_factory=set, compare=False)
 
     def __call__(self) -> "EvalAccess":
         return EvalAccess(
             self.role,
             observed=self.prompts,
             retrievals=self.retrievals,
+            document_reads=self.document_reads,
             cache=self.cache,
         )
 
@@ -74,6 +83,12 @@ class SubjectAccessFactory:
                         project, config, self.role.name, self.role.withheld_item_splits
                     )[1]
                     != expected
+                ):
+                    return False
+            for project_path, expected in self.document_reads:
+                project = Project.load_from_file(project_path, readonly=True)
+                if expected != withheld_inputs_fingerprint(
+                    withheld_input_parts(project, self.role.withheld_item_splits)
                 ):
                     return False
         except Exception:
@@ -113,11 +128,13 @@ class EvalAccess:
         checked_drive: Callable[[Task, TaskRun, Role], bool] | None = None,
         observed: set[tuple[Path, str, str]] | None = None,
         retrievals: set[tuple[Path, str, str]] | None = None,
+        document_reads: set[tuple[Path, str]] | None = None,
     ):
         self._cache = cache if cache is not None else RetrievalCache()
         self._checked_drive = checked_drive
         self._observed = observed
         self._retrievals = retrievals
+        self._document_reads = document_reads
         self._role = role
         self._corpus: CheckedCorpus | None = None
         self._withheld_numbers: dict[str | None, WithheldItems] = {}
@@ -327,6 +344,27 @@ class EvalAccess:
         except Exception:
             # A validation or read error can quote protected text from the project.
             raise HTTPException(403, messages.retrieval()) from None
+
+    async def document_filter(self, project: Project) -> Callable[[str], bool] | None:
+        """A test that is True for a document text that overlaps a held-out input,
+        or None when the role withholds nothing or the project holds nothing out."""
+        splits = self._role.withheld_item_splits
+        if not splits:
+            return None
+        try:
+            inputs = await to_thread_retrying_torn_read(
+                lambda: withheld_input_parts(project, splits)
+            )
+        except Exception:
+            # A validation or read error can quote protected text from the project.
+            raise HTTPException(403, messages.documents()) from None
+        if self._document_reads is not None and project.path:
+            self._document_reads.add(
+                (project.path, withheld_inputs_fingerprint(inputs))
+            )
+        if not inputs:
+            return None
+        return CheckedCorpus({}, inputs).overlaps_input
 
     async def require_retrieved_chunks(self, results: Sequence["SearchResult"]) -> None:
         corpus = self._corpus

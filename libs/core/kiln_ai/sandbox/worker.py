@@ -3,7 +3,8 @@
 Stdlib only — no Pydantic / Kiln-model / DB / UI imports.
 
 The parent spawns this via ``multiprocessing`` (spawn context).
-Communication uses two queues (requests child->parent, responses parent->child).
+Communication uses two queues (requests child->parent, responses parent->child),
+which carry the code's ``kiln.tools`` calls and ``kiln.documents`` requests.
 """
 
 from __future__ import annotations

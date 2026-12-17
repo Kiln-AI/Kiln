@@ -6,7 +6,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -173,14 +173,10 @@ class CheckedCorpus:
         )
 
 
-def checked_retrieval_corpus(
-    project: Project,
-    config: RetrievalSources,
-    splits: Collection[str],
-    *,
-    attachments: dict[Path, FileStamp] | None = None,
-) -> CheckedCorpus | None:
-    """Return the checked extracts, or None if the project has no held-out inputs."""
+def withheld_input_parts(
+    project: Project, splits: Collection[str]
+) -> set[frozenset[Needle]]:
+    """The parts of each held-out input of every task in the project."""
     if project.path is None or not project.path.is_file():
         raise ValueError("Missing project")
     inputs: set[frozenset[Needle]] = set()
@@ -196,6 +192,30 @@ def checked_retrieval_corpus(
                 if withheld.contains(task, run):
                     if (parts := _input_parts(run)) is not None:
                         inputs.add(parts)
+    return inputs
+
+
+def withheld_inputs_fingerprint(inputs: set[frozenset[Needle]]) -> str:
+    digest = hashlib.sha256()
+    _digest_items(digest, sorted(sorted(parts) for parts in inputs))
+    return digest.hexdigest()
+
+
+def _digest_items(digest: "hashlib._Hash", items: Iterable[object]) -> None:
+    for item in items:
+        digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+        digest.update(b"\n")
+
+
+def checked_retrieval_corpus(
+    project: Project,
+    config: RetrievalSources,
+    splits: Collection[str],
+    *,
+    attachments: dict[Path, FileStamp] | None = None,
+) -> CheckedCorpus | None:
+    """Return the checked extracts, or None if the project has no held-out inputs."""
+    inputs = withheld_input_parts(project, splits)
     if not inputs:
         return None
 
@@ -226,13 +246,8 @@ def _corpus_fingerprint(corpus: CheckedCorpus | None) -> str:
     if corpus is None:
         return ""
     digest = hashlib.sha256()
-    for group in (
-        sorted(sorted(parts) for parts in corpus.withheld_inputs),
-        sorted(corpus.texts_by_document.items()),
-    ):
-        for item in group:
-            digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
-            digest.update(b"\n")
+    _digest_items(digest, sorted(sorted(parts) for parts in corpus.withheld_inputs))
+    _digest_items(digest, sorted(corpus.texts_by_document.items()))
     return digest.hexdigest()
 
 

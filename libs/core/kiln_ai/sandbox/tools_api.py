@@ -1,4 +1,4 @@
-"""Sandbox-side ``kiln.tools`` bridge for code-tool children.
+"""Sandbox-side ``kiln.tools`` and ``kiln.documents`` bridge for code-tool children.
 
 Stdlib only — no Pydantic / Kiln-model / DB / UI imports.
 
@@ -10,10 +10,11 @@ the sandbox's real IPC bridge and wires it into that surface.
 
 Provides:
 
-* ``ToolCallBridge``: thread-safe IPC bridge (child -> parent tool calls)
+* ``ToolCallBridge``: thread-safe IPC bridge (child -> parent tool calls and
+  document requests)
 * ``install_tools_modules()``: injects ``kiln``, ``kiln.tools``,
-  ``kiln.async_tools`` into ``sys.modules`` so user code can
-  ``from kiln import tools`` etc.
+  ``kiln.async_tools``, ``kiln.documents`` and ``kiln.async_documents`` into
+  ``sys.modules`` so user code can ``from kiln import tools`` etc.
 
 ``ToolNotAllowed`` / ``ToolTimeout`` / ``ToolCallError`` are re-exported here
 (they are defined in ``tools_surface``) so existing importers keep working.
@@ -27,6 +28,7 @@ from multiprocessing import Queue
 from typing import Any
 
 from kiln_ai.sandbox.tools_surface import (
+    DocumentError,
     ToolCallError,
     ToolNotAllowed,
     ToolTimeout,
@@ -112,12 +114,40 @@ class ToolCallBridge:
             message=err.get("message", "unknown error"),
         )
 
+    def list_documents(self, tags: list[str] | None) -> list[dict[str, Any]]:
+        """Ask the parent for the project's documents (``kiln.documents.list``)."""
+        msg = self._round_trip({"type": "list_documents", "tags": tags})
+        if "ok_list" in msg:
+            return msg["ok_list"]  # type: ignore[return-value]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
+    def read_document(self, document_id: str) -> str:
+        """Ask the parent for one document's text (``kiln.documents.read``)."""
+        msg = self._round_trip({"type": "read_document", "document_id": document_id})
+        if "ok" in msg:
+            return msg["ok"]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
+    def read_documents(self, document_ids: list[str]) -> dict[str, str]:
+        """Ask the parent for many documents' text (``kiln.documents.read_many``)."""
+        msg = self._round_trip({"type": "read_documents", "document_ids": document_ids})
+        if "ok_map" in msg:
+            return msg["ok_map"]  # type: ignore[return-value]
+        raise DocumentError(msg.get("error", {}).get("message", "unknown error"))
+
     def start_dispatcher(self) -> None:
         """Start the daemon thread that reads parent replies."""
         t = threading.Thread(target=self._dispatch_loop, daemon=True)
         t.start()
 
     # -- internals --
+
+    def _round_trip(self, request: dict[str, Any]) -> dict[str, Any]:
+        call_id, pending = self._allocate()
+        self._requests.put({**request, "call_id": call_id})
+        pending.event.wait()
+        assert pending.result is not None
+        return pending.result
 
     def _allocate(self) -> tuple[int, "_PendingCall"]:
         with self._lock:

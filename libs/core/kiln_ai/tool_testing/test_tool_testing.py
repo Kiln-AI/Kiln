@@ -283,3 +283,178 @@ class TestEndToEnd:
         kiln_tools.set("get_user", '{"id": 1234, "name": "Alice"}')
         with pytest.raises(ToolNotAllowed):
             sample_tool_module.run(job_ids=["a"])
+
+
+class TestDocuments:
+    def test_documents_module_installed(self) -> None:
+        from kiln import async_documents, documents
+
+        assert documents is sys.modules["kiln.documents"]
+        assert async_documents is sys.modules["kiln.async_documents"]
+        assert documents.DocumentError is tools_surface.DocumentError
+        assert async_documents.DocumentError is tools_surface.DocumentError
+
+    def test_set_document_is_listed_and_read(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags=["a"])
+        kiln_tools.set_document("d2", "second", name="Second", tags=["b"])
+
+        assert [d["id"] for d in documents.list()] == ["d1", "d2"]
+        assert [d["name"] for d in documents.list(tags="b")] == ["Second"]
+        assert documents.read("d2") == "second"
+
+    def test_missing_document_raises(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        with pytest.raises(documents.DocumentError, match="set_document"):
+            documents.read("missing")
+
+    def test_reset_clears_documents(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.reset()
+
+        assert documents.list() == []
+
+    def test_read_many_returns_texts_by_id(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.set_document("d2", "second")
+
+        assert documents.read_many(["d2", "d1"]) == {"d2": "second", "d1": "first"}
+
+    def test_read_many_is_all_or_nothing(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+
+        with pytest.raises(documents.DocumentError, match="'missing'"):
+            documents.read_many(["d1", "missing"])
+
+    def test_read_many_rejects_a_single_string(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        with pytest.raises(TypeError, match="use read"):
+            documents.read_many("d1")
+
+    def test_tags_must_be_strings(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        with pytest.raises(TypeError, match="tags must be strings"):
+            documents.list(tags=["a", 1])
+
+    def test_read_many_failures_match_the_runtime_message(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+
+        with pytest.raises(documents.DocumentError) as raised:
+            documents.read_many(["d1", "m1", "m2", "m1"])
+
+        message = raised.value.message
+        assert message.startswith("2 of 3 documents could not be read.")
+        assert message.count("'m1'") == 2  # its own message names it twice
+
+    def test_a_document_without_text_is_listed_but_not_read(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("scan", None, mime_type="application/pdf")
+
+        assert [d["id"] for d in documents.list()] == ["scan"]
+        with pytest.raises(documents.DocumentError, match="no extraction yet"):
+            documents.read("scan")
+
+    def test_one_tag_may_be_a_string(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags="invoice")
+        kiln_tools.set_document("d2", "second", tags=["receipt", "paid"])
+
+        assert documents.list()[0]["tags"] == ["invoice"]
+        assert [d["id"] for d in documents.list(tags="invoice")] == ["d1"]
+        assert [d["id"] for d in documents.list(tags=["paid", "x"])] == ["d2"]
+
+    @pytest.mark.parametrize("tags", [[""], ["has space"], [1]])
+    def test_set_document_rejects_tags_the_runtime_rejects(
+        self, kiln_tools: FakeToolBridge, tags: list
+    ) -> None:
+        with pytest.raises(ValueError, match="set_document"):
+            kiln_tools.set_document("d1", "first", tags=tags)
+
+    def test_set_document_rejects_an_id_that_is_not_a_string(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        with pytest.raises(TypeError, match="document_id must be a str"):
+            kiln_tools.set_document(3, "first")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "mime_type,kind",
+        [("text/plain", "document"), ("image/png", "image"), ("x/unknown", "document")],
+    )
+    def test_kind_follows_the_mime_type(
+        self, kiln_tools: FakeToolBridge, mime_type: str, kind: str
+    ) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", mime_type=mime_type)
+
+        assert documents.list()[0]["kind"] == kind
+
+    def test_list_returns_copies(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first", tags=["a"])
+        documents.list()[0]["tags"].append("injected")
+
+        assert documents.list()[0]["tags"] == ["a"]
+        assert documents.list(tags="injected") == []
+
+    def test_async_documents_have_names_and_help(self) -> None:
+        from kiln import async_documents, documents
+
+        for name in ("list", "read", "read_many"):
+            sync_fn, async_fn = getattr(documents, name), getattr(async_documents, name)
+            assert sync_fn.__name__ == async_fn.__name__ == name
+            assert async_fn.__doc__ and sync_fn.__doc__ in async_fn.__doc__
+
+    def test_created_at_is_timezone_aware_and_ordered(
+        self, kiln_tools: FakeToolBridge
+    ) -> None:
+        from datetime import datetime
+
+        from kiln import documents
+
+        kiln_tools.set_document("d1", "first")
+        kiln_tools.set_document("d2", "second")
+        kiln_tools.set_document("d1", "first again")
+
+        listed = documents.list()
+        stamps = [datetime.fromisoformat(d["created_at"]) for d in listed]
+        assert [d["id"] for d in listed] == ["d2", "d1"]
+        assert all(t.tzinfo is not None for t in stamps)
+        assert stamps == sorted(stamps)
+
+    def test_async_documents_share_the_fake(self, kiln_tools: FakeToolBridge) -> None:
+        from kiln import async_documents
+
+        kiln_tools.set_document("d1", "first")
+
+        async def go() -> tuple:
+            return (
+                await async_documents.list(),
+                await async_documents.read("d1"),
+                await async_documents.read_many(["d1"]),
+            )
+
+        listed, one, many = asyncio.run(go())
+        assert [d["id"] for d in listed] == ["d1"]
+        assert one == "first" and many == {"d1": "first"}
