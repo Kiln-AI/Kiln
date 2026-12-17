@@ -39,7 +39,7 @@ All of these hold:
   same meaning.
 - **The part to find needs judgment**, not a term or a pattern.
 - **Many files of the library have no extraction.** Only plain text,
-  Markdown and HTML files are read as uploaded. A PDF, a CSV, a JSON file,
+  Markdown and HTML files in UTF-8 are read as uploaded. A PDF, a CSV, a JSON file,
   an image, an audio or a video file has text only after an extraction.
 - **The library holds copies of eval items**, for example an export of
   past runs with their outputs. A scan can return that text to the agent,
