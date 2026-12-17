@@ -111,17 +111,22 @@ def run() -> str:
 from kiln import documents
 
 def run(tag: str) -> str:
-    listed = documents.list(tags=tag)                       # oldest first
-    texts = documents.read_many([d["id"] for d in listed])  # one request
+    listed = documents.list(tags=tag)                           # oldest first
+    try:
+        texts = documents.read_many([d["id"] for d in listed])  # one request
+    except documents.DocumentError as e:
+        return f"Some documents could not be read: {e.message}"
     return ", ".join(d["name"] for d in listed if "invoice" in texts[d["id"]].lower())
 ```
 
-- `documents.list(tags=None)` returns one dict per document: `id`, `name`, `description`, `tags`, `kind`, `mime_type` and `created_at`. With `tags` (one tag or a list), it keeps the documents that have at least one of them.
-- `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded. For another file, such as a PDF or an image, it returns the text of the newest extraction by an extractor config that is not archived (the newest of all if every config is archived), so extract the file first.
+`read_many` fails if one document has no text, for example a PDF that is not extracted. Catch `DocumentError`, as above, or read only the documents you need.
+
+- `documents.list(tags=None)` returns one dict per document: `id`, `name`, `description`, `tags`, `kind` (`document`, `image`, `video` or `audio`), `mime_type` and `created_at` (an ISO 8601 string with a UTC offset, not a `datetime`). With `tags` (one tag or a list), it keeps the documents that have at least one of them.
+- `documents.read(document_id)` returns the text of a text file (plain text, Markdown, HTML) as uploaded, decoded as UTF-8 with its line endings kept. For another file, such as a PDF or an image, or a text file that is not UTF-8, it returns the text of the newest extraction by an extractor config that is not archived (the newest of all if every config is archived), so extract the file first.
 - `documents.read_many(document_ids)` returns the text of each document in one request, as a dict keyed by id. It is all or nothing: if any document is missing or has no text, it raises and names each one.
-- All three raise `documents.DocumentError` with a message for the model when a document does not exist or has no text. `list` raises `TypeError` for a tag that is not a string, and `read_many` for a single string instead of a list.
+- `read` and `read_many` raise `documents.DocumentError` when a document does not exist or has no text. All three raise it when the code runs outside a project, when the project is not saved, and when the documents can't be read. Its `.message` is written for the model. `list` raises `TypeError` for a tag that is not a string, and `read_many` for a single string instead of a list.
 - Prefer `read_many` to read many documents: it is one request, where each `read` is a separate round trip to the app.
-- Runs that must not see held-out eval data hide some documents. Kiln Harness Tuner runs this way, and so do the eval jobs and agent runs it starts. A document whose name, description, tags or text contains the input of a held-out eval item is not listed, and reading it raises `DocumentError` as if its id did not exist. The other documents work as usual, as RAG search there refuses only results that contain a held-out input. If the held-out inputs can't be checked, every call raises `DocumentError`.
+- Runs that must not see held-out eval data hide some documents. Kiln Harness Tuner runs this way, and so do the eval jobs and agent runs it starts. A document whose name, description, tags and text together contain every part of the input of a held-out eval item (each value of a JSON input is a part) is not listed, and reading it raises `DocumentError` with the same message as a missing id. The other documents work as usual. This is not the same as RAG search in these runs: RAG search refuses the whole search when a document it searches or a result contains a held-out input. The document library API still lists every document, so a tuner can see which documents are hidden, but not their text. If the held-out inputs can't be checked, every call raises `DocumentError`.
 
 ## Exceptions
 
@@ -138,6 +143,8 @@ from kiln.async_tools import ToolNotAllowed, ToolTimeout, ToolCallError
 | `ToolNotAllowed` | The tool name is not in the allowlist, or an allowlisted tool can no longer be resolved (e.g. its MCP server was deleted) and so is left out of your tool map. The `.message` lists available tool names. |
 | `ToolTimeout` | A nested tool call timed out. |
 | `ToolCallError` | Everything else: the tool returned an error, arguments failed schema validation, or positional arguments were used instead of keyword arguments. The `.message` includes the expected parameter schema. Has `.tool`, `.message`, and `.raw` (the raw output string when available). |
+
+`kiln.documents` raises its own `documents.DocumentError` (also `kiln.async_documents.DocumentError`), with a `.message`. See [Reading project documents](#reading-project-documents).
 
 Use these for retry logic:
 
@@ -300,7 +307,7 @@ The fixture stubs the tools your code calls and records the calls it makes. It i
 | `kiln_tools.set_error(name, exc)` | Make a tool name raise a given `ToolNotAllowed` / `ToolTimeout` / `ToolCallError`. |
 | `kiln_tools.calls` | Ordered record of the calls made, each with `.name` and `.arguments`. |
 | `list_tools()` | `tools.list_tools()` returns the declarations you registered. |
-| `kiln_tools.set_document(id, text, name=..., tags=[...])` | Add a document that `documents.list()` lists and `documents.read(id)` and `documents.read_many(ids)` return, in `kiln.async_documents` too. Documents list in the order you add them. An unknown id raises `DocumentError`. |
+| `kiln_tools.set_document(id, text, name=..., tags=..., description=..., mime_type=..., kind=...)` | Add a document that `documents.list()` lists and `documents.read(id)` and `documents.read_many(ids)` return, in `kiln.async_documents` too. `name` defaults to the id, `tags` is one tag or a list, and `kind` defaults to the kind of `mime_type`. Give `text=None` for a document with no text (a read of it raises `DocumentError`). Documents list in the order you add them. An unknown id raises `DocumentError`. |
 
 Fidelity notes -- the shim behaves like the real runtime:
 
@@ -308,6 +315,7 @@ Fidelity notes -- the shim behaves like the real runtime:
 - Calling a tool with **positional** arguments raises `ToolCallError` (tool calls are keyword-only).
 - The exception classes are the *same* classes the runtime raises, so `except kiln.tools.ToolCallError` catches real runtime behavior.
 - `async_tools` is backed by the same registry, so `await asyncio.gather(async_tools.a(...), async_tools.b(...))` works in tests of async `run`.
+- `kiln.documents` lists, filters by tag and raises `DocumentError` as the runtime does, and `read_many` is all or nothing. The fake does not hide documents for held-out eval data, `list()` never raises, and the message for an unknown id tells you to call `set_document`.
 
 ### Caveat: one tool folder per `pytest` run
 
@@ -323,7 +331,7 @@ Code judges (code evals) follow the same pattern. Kiln stores the judge's source
   └── scorer.py          # your score() source
 ```
 
-Judges need **no shim**: `score()` receives its inputs as plain keyword arguments and depends only on the standard library plus `kiln_ai`, so you can import and call it directly.
+A judge that uses only its arguments needs **no shim**: `score()` receives its inputs as plain keyword arguments, so you can import and call it directly. A judge that calls `kiln.tools` or `kiln.documents` uses the same `kiln_tools` fixture as a code tool test. For example, `kiln_tools.set_document("doc-1", "The policy text")` adds a document that the judge can read.
 
 ### The `score()` contract
 
