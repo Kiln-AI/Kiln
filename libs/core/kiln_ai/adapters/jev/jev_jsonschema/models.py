@@ -1,4 +1,5 @@
-"""Wire models for TypeSafe AI's System One API (`POST /v1/systemone`).
+"""Wire models for the System One API: TypeSafe AI's `POST /v1/systemone`, also served
+by OpenRouter's `POST /api/v1/decisions` for every decision model it hosts.
 
 Pydantic mirrors of the API's own models, so a consumer of this module needs nothing
 else to build a request body or parse a response. Questions forbid extra fields to
@@ -94,33 +95,46 @@ class NoulAnswer(BaseModel):
 
 
 class ChoiceAnswer(BaseModel):
-    """The highest-probability label, with a probability per label."""
+    """The highest-probability label, with a probability per label.
+
+    OpenRouter returns `confidence` and `probabilities` only when the upstream provider
+    does, so both are optional."""
 
     model_config = ConfigDict(extra="ignore")
 
     type: Literal["choice"]
     choice: str
-    confidence: Probability
-    probabilities: dict[str, Probability]
+    confidence: Probability | None = None
+    probabilities: dict[str, Probability] | None = None
 
 
 class ScoreAnswer(BaseModel):
     """The probability-weighted expected level, with a probability per level.
 
-    `probabilities` and `legend` are keyed by 0-based level index as a string.
+    `probabilities` and `legend` are keyed by 0-based level index as a string. As with
+    `ChoiceAnswer`, OpenRouter makes everything but `score` optional.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     type: Literal["score"]
     score: FiniteFloat
-    confidence: Probability
-    legend: dict[str, JsonContent]
-    probabilities: dict[str, Probability]
+    confidence: Probability | None = None
+    legend: dict[str, JsonContent] | None = None
+    probabilities: dict[str, Probability] | None = None
+
+
+class RefusalAnswer(BaseModel):
+    """The model declined to answer this question. Carries no value."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: Literal["refusal"]
 
 
 JevAnswer = Annotated[
-    NoulAnswer | ChoiceAnswer | ScoreAnswer, Field(discriminator="type")
+    NoulAnswer | ChoiceAnswer | ScoreAnswer | RefusalAnswer,
+    Field(discriminator="type"),
 ]
 
 

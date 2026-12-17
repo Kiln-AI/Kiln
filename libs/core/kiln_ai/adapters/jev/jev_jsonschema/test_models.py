@@ -10,6 +10,7 @@ from .models import (
     NoulAnswer,
     NoulCriteria,
     NoulQuestion,
+    RefusalAnswer,
     ScoreAnswer,
     ScoreQuestion,
     SystemOneRequest,
@@ -304,3 +305,24 @@ def test_response_rejects_bare_nan_token_from_the_wire():
 
     with pytest.raises(ValidationError):
         SystemOneResponse.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"type": "choice", "choice": "pass"},
+        {"type": "score", "score": 1.5},
+    ],
+)
+def test_choice_and_score_answers_tolerate_missing_distribution_and_confidence(
+    raw: dict,
+):
+    """OpenRouter sends these only when the upstream provider returns them."""
+    answer = answer_adapter.validate_python(raw)
+    assert answer.probabilities is None
+    assert answer.confidence is None
+
+
+def test_refusal_answer_parses():
+    answer = answer_adapter.validate_python({"type": "refusal", "reason": "policy"})
+    assert isinstance(answer, RefusalAnswer)

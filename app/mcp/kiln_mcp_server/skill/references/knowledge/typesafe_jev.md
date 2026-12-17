@@ -5,7 +5,7 @@ description: |
 ---
 # Knowledge: TypeSafe AI (Jev)
 
-Jev answers typed questions about an input and returns a probability per possible answer. It never generates text, tools, or reasoning. In Kiln it runs as a model provider (`typesafe`) through its own adapter, so it can serve an LLM judge and any structured task whose output is a closed set. This file covers picking it, connecting it, designing for it, reading what it returns, and its documented limits.
+Jev answers typed questions about an input and returns a probability per possible answer. It never generates text, tools, or reasoning. In Kiln it runs on the `typesafe` provider, and Jev 1.13 also on `openrouter`, through its own adapter, so it can serve an LLM judge and any structured task whose output is a closed set. This file covers picking it, connecting it, designing for it, reading what it returns, and its documented limits.
 
 ## Knowledge Required
 
@@ -15,7 +15,7 @@ Jev answers typed questions about an input and returns a probability per possibl
 
 ## Check it exists before recommending it
 
-The provider ships only in Kiln builds that include it. Run the connectivity check exactly as `references/knowledge/model_work.md` specifies; if TypeSafe AI is not a connected provider, the user's build either lacks the provider or has no key, and Jev must not be recommended. Take the model's current name from the model tools, never from memory.
+The provider ships only in Kiln builds that include it. Run the connectivity check exactly as `references/knowledge/model_work.md` specifies; if neither TypeSafe AI nor OpenRouter is a connected provider that offers a Jev model, the user's build either lacks it or has no key, and Jev must not be recommended. Take the model's current name from the model tools, never from memory.
 
 ## How Kiln's shapes become Jev questions
 
@@ -139,7 +139,7 @@ Other limits the docs and measurements establish: English is the primary trainin
 
 ## Reading what it returns
 
-Each run and eval run carries two extra intermediate outputs: `jev_probabilities`, the probability of every allowed value per property, and `jev_confidence`, the model's confidence per property (null for booleans and 0-to-1 numbers). The saved score is the most probable answer; the UI does not chart the probabilities yet. Confidence is a statistic of the distribution, not a correctness score. The probabilities are the fastest way to find borderline items: a pass at 0.55 and a pass at 0.99 look the same in the score and very different in the probabilities, so sort by probability near 0.5 to pick items for human review, and read the runner-up before concluding the model is unsure rather than the options overlapping.
+Each run and eval run carries two extra intermediate outputs: `decision_probabilities`, the probability of every allowed value per property, and `decision_confidence`, the model's confidence per property (null for booleans and 0-to-1 numbers). Runs saved by older Kiln versions carry the same data as `jev_probabilities` and `jev_confidence`. The saved score is the most probable answer; the UI does not chart the probabilities yet. Confidence is a statistic of the distribution, not a correctness score. The probabilities are the fastest way to find borderline items: a pass at 0.55 and a pass at 0.99 look the same in the score and very different in the probabilities, so sort by probability near 0.5 to pick items for human review, and read the runner-up before concluding the model is unsure rather than the options overlapping.
 
 ## Documented limits, cost, and speed
 
@@ -158,14 +158,15 @@ Kiln shows no cost estimate for this provider; the run's cost field stays empty.
 
 | Message or symptom | What it means | What to do |
 |---|---|---|
-| "Jev (TypeSafe AI) can't run this task: Jev does not support tools" | Run config has tools | Remove the tools or pick another model |
-| "... does not support skills" | Run config has a skill | Remove the skill; Jev cannot make the tool call that loads it |
+| "Jev 1.13 can't run this task: decision models do not support tools" | Run config has tools | Remove the tools or pick another model |
+| "... do not support skills" | Run config has a skill | Remove the skill; Jev cannot make the tool call that loads it |
 | "... only supports tasks with a structured output schema" | Plaintext task | Add an output schema or pick another model |
-| "... the output schema has properties Jev can't answer: ..." | A property is free text, nested, unbounded, optional via anyOf, an integer range outside 2 to 10 values, or an enum over 255 values | Reshape the property per the table above, narrow the range, or split the task |
+| "... the output schema has properties a decision model can't answer: ..." | A property is free text, nested, unbounded, optional via anyOf, an integer range outside 2 to 10 values, or an enum over 255 values | Reshape the property per the table above, narrow the range, or split the task |
 | "... only supports single-turn runs" | Multi-turn or prior trace | Use another model for the conversation |
-| "Authentication with TypeSafe AI failed" | Bad or missing key | Reconnect the provider |
-| "TypeSafe AI rate limit exceeded" | 429 from the provider | The eval runner retries; wait and rerun the rest |
-| "TypeSafe AI rejected the request" with a validation detail | The API refused the body; most often the input is over the token limit | Read the detail; shorten the input or slice the trace |
+| "Authentication with TypeSafe AI failed" (or "with OpenRouter") | Bad or missing key | Reconnect the provider |
+| "TypeSafe AI rate limit exceeded" (or "OpenRouter") | 429 from the provider | The eval runner retries; wait and rerun the rest |
+| "Jev 1.13 declined to answer '...'" | The provider refused or skipped a question; no verdict is saved for it, so it never counts as a fail | Rerun; if it repeats, reword that criterion or use another judge |
+| "TypeSafe AI rejected the request" (or "OpenRouter") with a detail | The API refused the body; most often the input is over the token limit | Read the detail; shorten the input or slice the trace |
 | "No logprobs found for output" | A G-Eval judge on Jev | Turn `g_eval` off or use another judge model |
 | Judge scores look random, or P(pass) barely separates human passes from fails | A legacy judge on Jev, steps dropped | Recreate it as the current LLM judge type |
 | Pass rate tracks one keyword | Literal reading of an under-specified spec | See "Signs a Jev judge is misreading the rubric" |

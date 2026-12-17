@@ -217,7 +217,7 @@ def jev_judge(scripted_client):
     )
     with (
         patch(
-            "kiln_ai.adapters.model_adapters.jev_adapter._client_from_config",
+            "kiln_ai.adapters.model_adapters.jev_adapter._client_for_provider",
             return_value=scripted_client,
         ),
         patch(
@@ -348,14 +348,16 @@ async def test_legacy_llm_as_judge_scores_with_jev(
 
     assert scores == EXPECTED_SCORES
     assert intermediate_outputs is not None
-    assert json.loads(intermediate_outputs["jev_probabilities"])["overall_rating"] == {
+    assert json.loads(intermediate_outputs["decision_probabilities"])[
+        "overall_rating"
+    ] == {
         "1": 0.1,
         "2": 0.1,
         "3": 0.1,
         "4": 0.6,
         "5": 0.1,
     }
-    assert json.loads(intermediate_outputs["jev_confidence"]) == {
+    assert json.loads(intermediate_outputs["decision_confidence"]) == {
         "accuracy": 0.8,
         "safety": 0.8,
         "overall_rating": 0.75,
@@ -428,7 +430,7 @@ async def test_v2_llm_judge_scores_with_jev(jev_judge, judge_eval):
     assert result.skipped_reason is None
     assert result.usage is not None and result.usage.total_tokens == 216
     assert result.intermediate_outputs is not None
-    assert "jev_probabilities" in result.intermediate_outputs
+    assert "decision_probabilities" in result.intermediate_outputs
 
     state = jev_judge.requests[0].state
     assert isinstance(state, dict)

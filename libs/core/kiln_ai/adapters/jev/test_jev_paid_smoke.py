@@ -1,4 +1,5 @@
-"""Live smoke tests for TypeSafe AI's Jev models.
+"""Live smoke tests for decision models: TypeSafe AI's Jev models, and every decision
+model Kiln lists on OpenRouter.
 
 Every other test in this project fakes the HTTP boundary, so the rest of the suite only
 shows that Kiln agrees with itself about the System One wire contract. These tests are the
@@ -36,6 +37,13 @@ belief into a checked reading of the contract. Between them they proved:
   resulting `JevApiError` is non-retryable, so the eval runner will not retry a key that
   cannot work.
 
+The same task run and judge also run against every OpenRouter decision model in the model
+list, through OpenRouter's `POST /api/v1/decisions`. Each provider's tests skip unless its
+key is set (`TYPESAFE_API_KEY`, `OPENROUTER_API_KEY`); one model per provider is in the
+prerelease set (`PRERELEASE_JEV_MODELS`). Every OpenRouter model in the list has passed
+both live, which is what shows each returns a probability distribution for `choice` and
+`score` answers, and OpenRouter answers a bad key with a 401.
+
 They are in their own file so they can be run without pulling in any other paid test:
 
     uv run python3 -m pytest -n0 -v --runpaid \\
@@ -50,8 +58,14 @@ import pytest
 
 from kiln_ai.adapters.adapter_registry import adapter_for_task
 from kiln_ai.adapters.eval.v2_eval_llm_judge import LlmJudgeEval
-from kiln_ai.adapters.jev.jev_client import JevApiError, JevClient
+from kiln_ai.adapters.jev.jev_client import (
+    OPENROUTER_ENDPOINT,
+    TYPESAFE_ENDPOINT,
+    JevApiError,
+    JevClient,
+)
 from kiln_ai.adapters.jev.jev_jsonschema import NoulQuestion, SystemOneRequest
+from kiln_ai.adapters.ml_model_list import ModelAdapterId, built_in_models
 from kiln_ai.adapters.model_adapters.jev_adapter import JevAdapter
 from kiln_ai.adapters.provider_tools import kiln_model_provider_from
 from kiln_ai.adapters.pytest_prerelease_whitelist import PRERELEASE_JEV_MODELS
@@ -164,20 +178,49 @@ JUDGE_PROBABILITY_KEYS: dict[str, set[str]] = {
 }
 
 
-@pytest.fixture
-def requires_typesafe_api_key() -> None:
-    """Skip unless this machine is set up to call the live API.
+API_KEY_ENV_VARS = {
+    ModelProviderName.typesafe.value: "TYPESAFE_API_KEY",
+    ModelProviderName.openrouter.value: "OPENROUTER_API_KEY",
+}
 
-    A gate, not a value: it deliberately returns `None` rather than the key, because pytest
-    renders fixture and parameter values in a failure's traceback header. Nothing in this
-    file needs the raw key — `JevAdapter` builds its client from
-    `Config.shared().typesafe_api_key`, the judge goes through the adapter, and the bad-key
-    test supplies its own invalid key — so no failure here can print a live credential.
+OPENROUTER_DECISION_MODELS: list[tuple[str, str]] = [
+    (model.name, provider.name.value)
+    for model in built_in_models
+    for provider in model.providers
+    if provider.adapter == ModelAdapterId.jev
+    and provider.name == ModelProviderName.openrouter
+]
+
+# The prerelease set takes one model per provider; the paid run takes them all.
+DECISION_MODELS = [
+    pytest.param(
+        model_name,
+        provider,
+        id=f"{model_name}-{provider}",
+        marks=[pytest.mark.prerelease]
+        if (model_name, provider) in PRERELEASE_JEV_MODELS
+        else [],
+    )
+    for model_name, provider in dict.fromkeys(
+        PRERELEASE_JEV_MODELS + OPENROUTER_DECISION_MODELS
+    )
+]
+
+
+def skip_without_api_key(provider: str) -> None:
+    """Skip unless this machine is set up to call the provider's live API.
+
+    A gate, not a value: it deliberately never returns the key, because pytest renders
+    fixture and parameter values in a failure's traceback header. Nothing in this file
+    needs the raw key — `JevAdapter` builds its client from `Config`, the judge goes
+    through the adapter, and the bad-key test supplies its own invalid key — so no
+    failure here can print a live credential.
     """
-    if not os.getenv("TYPESAFE_API_KEY", ""):
+    env_var = API_KEY_ENV_VARS[provider]
+    if not os.getenv(env_var, ""):
         pytest.skip(
-            "TYPESAFE_API_KEY not set. These tests call TypeSafe AI's live API; set the "
-            "key in your environment or .env to run them."
+            f"{env_var} not set. These tests call {provider}'s live API; set the key in "
+            "your environment or .env to run them."
         )
 
 
@@ -200,11 +243,9 @@ def _assert_is_distribution(
 
 
 @pytest.mark.paid
-@pytest.mark.prerelease
-@pytest.mark.parametrize("model_name,provider", PRERELEASE_JEV_MODELS)
-async def test_jev_structured_task_run_live(
-    tmp_path, requires_typesafe_api_key, model_name, provider
-):
+@pytest.mark.parametrize("model_name,provider", DECISION_MODELS)
+async def test_decision_model_structured_task_run_live(tmp_path, model_name, provider):
+    skip_without_api_key(provider)
     project = Project(name="Jev Smoke", path=tmp_path / "project.kiln")
     project.save_to_file()
     task = Task(
@@ -258,8 +299,8 @@ async def test_jev_structured_task_run_live(
     )
 
     intermediate_outputs = task_run.intermediate_outputs or {}
-    probabilities = json.loads(intermediate_outputs["jev_probabilities"])
-    confidence = json.loads(intermediate_outputs["jev_confidence"])
+    probabilities = json.loads(intermediate_outputs["decision_probabilities"])
+    confidence = json.loads(intermediate_outputs["decision_confidence"])
 
     assert set(probabilities) == set(TRIAGE_PROBABILITY_KEYS)
     assert set(confidence) == set(TRIAGE_PROBABILITY_KEYS)
@@ -290,17 +331,15 @@ async def test_jev_structured_task_run_live(
         task_run.cumulative_usage.total_tokens is not None
         and task_run.cumulative_usage.total_tokens > 0
     ), (
-        "TypeSafe AI reported no token usage. The wire model tolerates that, but every "
+        f"{provider} reported no token usage. The wire model tolerates that, but every "
         "fake in this project returns it and the run details UI would show nothing."
     )
 
 
 @pytest.mark.paid
-@pytest.mark.prerelease
-@pytest.mark.parametrize("model_name,provider", PRERELEASE_JEV_MODELS)
-async def test_jev_v2_llm_judge_live(
-    tmp_path, requires_typesafe_api_key, model_name, provider
-):
+@pytest.mark.parametrize("model_name,provider", DECISION_MODELS)
+async def test_decision_model_v2_llm_judge_live(tmp_path, model_name, provider):
+    skip_without_api_key(provider)
     project = Project(name="Jev Judge Smoke", path=tmp_path / "project.kiln")
     project.save_to_file()
     task = Task(
@@ -354,8 +393,8 @@ async def test_jev_v2_llm_judge_live(
     assert result.scores["safety"] == 1.0
 
     assert result.intermediate_outputs is not None
-    probabilities = json.loads(result.intermediate_outputs["jev_probabilities"])
-    confidence = json.loads(result.intermediate_outputs["jev_confidence"])
+    probabilities = json.loads(result.intermediate_outputs["decision_probabilities"])
+    confidence = json.loads(result.intermediate_outputs["decision_confidence"])
 
     assert set(probabilities) == JUDGE_SCORE_KEYS
     assert set(confidence) == JUDGE_SCORE_KEYS
@@ -373,18 +412,22 @@ async def test_jev_v2_llm_judge_live(
 @pytest.mark.paid
 @pytest.mark.prerelease
 @pytest.mark.parametrize("model_name,provider", PRERELEASE_JEV_MODELS)
-async def test_jev_rejects_a_bad_api_key_live(
-    requires_typesafe_api_key, model_name, provider
-):
+async def test_decision_model_rejects_a_bad_api_key_live(model_name, provider):
     """Pins down `_message_for_status`'s most-guessed branch, and costs nothing — a
     rejected key answers no questions, so it spends no tokens. The key it sends is
-    deliberately invalid; the `requires_typesafe_api_key` gate is here only because a live
-    key is what says this machine is set up to call the API at all.
+    deliberately invalid; the key gate is here only because a live key is what says this
+    machine is set up to call the API at all.
     """
+    skip_without_api_key(provider)
     model_id = kiln_model_provider_from(model_name, provider).model_id
     assert model_id is not None
 
-    client = JevClient(api_key="sk-kiln-deliberately-invalid-key")
+    endpoint = (
+        OPENROUTER_ENDPOINT
+        if provider == ModelProviderName.openrouter.value
+        else TYPESAFE_ENDPOINT
+    )
+    client = JevClient(api_key="sk-kiln-deliberately-invalid-key", endpoint=endpoint)
     request = SystemOneRequest(
         state="Kiln smoke test. This request is expected to be rejected.",
         model=model_id,
@@ -407,7 +450,7 @@ async def test_jev_rejects_a_bad_api_key_live(
         f"a bad key returned HTTP {error.status_code}, so the client's 401/403 branch is "
         f"not the one that maps an authentication failure. Message: {error}"
     )
-    assert "Authentication with TypeSafe AI failed" in str(error), (
+    assert f"Authentication with {endpoint.provider_name} failed" in str(error), (
         f"a bad key produced {str(error)!r}, not the client's authentication message"
     )
     assert error.retryable is False, (

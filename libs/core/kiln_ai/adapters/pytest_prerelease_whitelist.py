@@ -30,14 +30,15 @@ PRERELEASE_CHAT_MODELS: list[tuple[str, str]] = [
     ("glm_4_7_flash", ModelProviderName.cloudflare.value),
 ]
 
-# (model_name, provider_name) — used by the Jev paid smoke tests in
-# kiln_ai/adapters/jev/test_jev_paid_smoke.py. Its own list rather than an entry in
+# (model_name, provider_name) — used by the decision-model paid smoke tests in
+# kiln_ai/adapters/jev/test_jev_paid_smoke.py, one per provider. Its own list rather than an entry in
 # PRERELEASE_CHAT_MODELS above, because that list pins the LiteLLM chat models and Jev does
 # not go through LiteLLM at all: lite_llm_core_config_for_provider and
 # get_litellm_provider_info both raise for typesafe on purpose, so an entry there would
 # fail by construction rather than tell us anything about Jev.
 PRERELEASE_JEV_MODELS: list[tuple[str, str]] = [
     ("jev_1_13", ModelProviderName.typesafe.value),
+    ("gpt_6_luna_decisions", ModelProviderName.openrouter.value),
 ]
 
 # (model_name, provider_name) — used by the embedding prerelease smoke tests

@@ -1559,6 +1559,42 @@ class TestAdapterRouting:
         assert isinstance(adapter, JevAdapter)
         assert adapter.adapter_name() == "kiln_jev_adapter"
 
+    @pytest.mark.parametrize(
+        "model_name", ["gpt_6_luna_decisions", "jev_1_13", "clef_flash"]
+    )
+    def test_built_in_openrouter_decision_model_routes_to_jev_adapter(
+        self, mock_config, basic_task, model_name
+    ):
+        """No lookups mocked: the real model list sends an OpenRouter decision model to
+        the Jev adapter, which talks to OpenRouter."""
+        adapter = adapter_for_task(
+            kiln_task=basic_task,
+            run_config_properties=KilnAgentRunConfigProperties(
+                model_name=model_name,
+                model_provider_name=ModelProviderName.openrouter,
+                prompt_id="simple_prompt_builder",
+                structured_output_mode="json_schema",
+            ),
+        )
+
+        assert isinstance(adapter, JevAdapter)
+        assert adapter.model_provider().name == ModelProviderName.openrouter
+
+    def test_built_in_openrouter_chat_model_still_routes_to_litellm(
+        self, mock_config, basic_task
+    ):
+        adapter = adapter_for_task(
+            kiln_task=basic_task,
+            run_config_properties=KilnAgentRunConfigProperties(
+                model_name="gpt_6_luna",
+                model_provider_name=ModelProviderName.openrouter,
+                prompt_id="simple_prompt_builder",
+                structured_output_mode="json_schema",
+            ),
+        )
+
+        assert isinstance(adapter, LiteLlmAdapter)
+
     def test_default_entry_routes_to_litellm_adapter(
         self, mock_config, mock_lite_llm_core_config_for_provider, basic_task
     ):

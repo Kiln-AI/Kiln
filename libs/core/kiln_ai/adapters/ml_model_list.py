@@ -60,6 +60,10 @@ class ModelFamily(str, Enum):
     radixark = "radixark"
     upstage = "upstage"
     amazon = "amazon"
+    clef = "clef"
+    microsoft_decision = "microsoft_decision"
+    perplexity = "perplexity"
+    baseten = "baseten"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -101,6 +105,7 @@ class ModelName(str, Enum):
     gpt_6_sol = "gpt_6_sol"
     gpt_6_luna_pro = "gpt_6_luna_pro"
     gpt_6_luna = "gpt_6_luna"
+    gpt_6_luna_decisions = "gpt_6_luna_decisions"
     gpt_5_6_sol = "gpt_5_6_sol"
     gpt_5_6_terra = "gpt_5_6_terra"
     gpt_5_6_luna = "gpt_5_6_luna"
@@ -206,6 +211,7 @@ class ModelName(str, Enum):
     gemini_3_1_flash_lite_preview = "gemini_3_1_flash_lite_preview"
     gemini_3_1_pro_preview = "gemini_3_1_pro_preview"
     gemini_3_pro_preview = "gemini_3_pro_preview"
+    gemini_decision_2 = "gemini_decision_2"
     gemini_4_carbon = "gemini_4_carbon"
     gemini_4_argon = "gemini_4_argon"
     gemini_4_neon = "gemini_4_neon"
@@ -388,6 +394,7 @@ class ModelName(str, Enum):
     inkling = "inkling"
     inkling_small = "inkling_small"
     jev_1_13 = "jev_1_13"
+    liquid_d1_3_ultra = "liquid_d1_3_ultra"
     lfm_2_5_24b_a2b = "lfm_2_5_24b_a2b"
     beam_1_0 = "beam_1_0"
     glimpse = "glimpse"
@@ -405,6 +412,11 @@ class ModelName(str, Enum):
     daisyrose_27b = "daisyrose_27b"
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
     amazon_ergo_1_0 = "amazon_ergo_1_0"
+    clef_2 = "clef_2"
+    clef_flash = "clef_flash"
+    microsoft_decision_1_1 = "microsoft_decision_1_1"
+    pplx_decider_v1_2 = "pplx_decider_v1_2"
+    bison_1 = "bison_1"
 
 
 class ModelParserID(str, Enum):
@@ -454,7 +466,7 @@ class KilnModelProvider(BaseModel):
         multimodal_mime_types: The mime types that the model supports for multimodal inputs (e.g. image/jpeg, video/mp4, application/pdf, etc.)
         multimodal_requires_pdf_as_image: Whether the model requires PDFs to be processed as images
         supports_vision: Whether the model supports vision inputs (e.g. images, video)
-        adapter: Which Kiln adapter runs this model. Defaults to LiteLLM; set to jev for TypeSafe's System One API.
+        adapter: Which Kiln adapter runs this model. Defaults to LiteLLM; set to jev for decision models served in the System One shape (TypeSafe AI, OpenRouter).
         tags: Labels for agents, true of this provider entry only (for example speed). Allowed tags are in PROVIDER_ENTRY_TAGS in kiln_ai.adapters.model_agent_info.
     """
 
@@ -1688,6 +1700,30 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
+            ),
+        ],
+    ),
+    # GPT-6 Luna Decisions
+    KilnModel(
+        family=ModelFamily.gpt,
+        name=ModelName.gpt_6_luna_decisions,
+        friendly_name="GPT-6 Luna Decisions",
+        editorial_notes="GPT-6 Luna served through OpenAI's Decisions API. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: GPT-6 Luna served through OpenAI's Decisions API as a decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: OpenAI's only decision model. A separate product from the GPT-6 Luna chat model, which generates text."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="openai/gpt-6-luna-decisions",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
             ),
         ],
     ),
@@ -4017,6 +4053,30 @@ built_in_models: List[KilnModel] = [
                 temp_top_p_exclusive=True,
                 available_thinking_levels=CLAUDE_ANTHROPIC_EFFORT_THINKING_LEVELS,
                 default_thinking_level="high",
+            ),
+        ],
+    ),
+    # Gemini Decision 2
+    KilnModel(
+        family=ModelFamily.gemini,
+        name=ModelName.gemini_decision_2,
+        friendly_name="Gemini Decision 2",
+        editorial_notes="Google's model for decision APIs. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: Google's decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: Google's decision line, separate from the Gemini chat models. Replaced Gemini Decision 1."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="google/gemini-decision-2",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
             ),
         ],
     ),
@@ -14047,11 +14107,45 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.jev,
         name=ModelName.jev_1_13,
         friendly_name="Jev 1.13",
-        editorial_notes="TypeSafe AI's classification model. No text generation: it answers a fixed set of typed questions about its input, returning a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        editorial_notes="TypeSafe AI's decision model. No text generation: it answers a fixed set of typed questions about its input, returning a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.typesafe,
                 model_id="jev-1.13.0",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="typesafe/jev-1.13",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+        ],
+    ),
+    # d1.3-ultra
+    KilnModel(
+        family=ModelFamily.liquid,
+        name=ModelName.liquid_d1_3_ultra,
+        friendly_name="Liquid d1.3-ultra",
+        editorial_notes="Liquid AI's most capable decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: Liquid AI's most capable decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: Liquid's decision line is d1.3 < d1.3-ultra, separate from the LFM chat models."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="liquid/d1.3-ultra",
                 adapter=ModelAdapterId.jev,
                 supports_structured_output=True,
                 supports_data_gen=False,
@@ -14527,6 +14621,127 @@ built_in_models: List[KilnModel] = [
                 supports_data_gen=True,
                 # Featherless doesn't advertise tool_use for this model
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Clef 2
+    KilnModel(
+        family=ModelFamily.clef,
+        name=ModelName.clef_2,
+        friendly_name="Clef 2",
+        editorial_notes="Cloudflare's open-weight multimodal decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: Cloudflare's open-weight multimodal decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: Cloudflare's Clef decision family is Clef Flash (9B), Clef (27B), Clef Omni (MoE) and Clef 2."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="cloudflare/clef-2",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+        ],
+    ),
+    # Clef Flash
+    KilnModel(
+        family=ModelFamily.clef,
+        name=ModelName.clef_flash,
+        friendly_name="Clef Flash",
+        editorial_notes="Cloudflare's fast 9B open-weight decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: The fast 9B member of Cloudflare's open-weight Clef decision family, a fine-tune of Qwen3.5-9B: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: The smallest Clef model, below Clef (27B) and Clef 2."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="cloudflare/clef-flash",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+        ],
+    ),
+    # Microsoft-Decision-1.1
+    KilnModel(
+        family=ModelFamily.microsoft_decision,
+        name=ModelName.microsoft_decision_1_1,
+        friendly_name="Microsoft-Decision-1.1",
+        editorial_notes="Microsoft's model built for fast decision-making. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: Microsoft's decision model built for fast decision-making: it answers typed questions about its input with calibrated probabilities instead of generating text.\n"
+            "Lineup: Replaced Microsoft-Decision-1. Separate from Microsoft's Phi chat models."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="microsoft/microsoft-decision-1.1",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+        ],
+    ),
+    # Perplexity Decider V1.2
+    KilnModel(
+        family=ModelFamily.perplexity,
+        name=ModelName.pplx_decider_v1_2,
+        friendly_name="Perplexity Decider V1.2",
+        editorial_notes="Perplexity's 27B decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: Perplexity's 27B decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: Perplexity's Decider line is Decider Flash (4B) < Decider (27B). Replaced Decider V1.1 27B.\n"
+            "Superseded by: Decider V1.3, which OpenRouter serves only as a rate-limited free variant."
+        ),
+        tags=[],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="perplexity/pplx-decider-v1.2",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
+            ),
+        ],
+    ),
+    # Bison 1
+    KilnModel(
+        family=ModelFamily.baseten,
+        name=ModelName.bison_1,
+        friendly_name="Baseten Bison 1",
+        editorial_notes="A 31B decision model from Base Labs, Baseten's research team, built on Gemma 4 31B. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
+        agent_notes=(
+            "Description: A 31B decision model from Base Labs, Baseten's research team, built on Gemma 4 31B: it answers typed questions about its input with probabilities instead of generating text.\n"
+            "Lineup: Base Labs' decision family also includes Joey 1, Elephant 1, Groundhog 1 and Mammoth 1."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="baseten/bison-1",
+                adapter=ModelAdapterId.jev,
+                supports_structured_output=True,
+                supports_data_gen=False,
+                supports_logprobs=False,
+                supports_function_calling=False,
+                structured_output_mode=StructuredOutputMode.json_schema,
             ),
         ],
     ),

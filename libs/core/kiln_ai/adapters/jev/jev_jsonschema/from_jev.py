@@ -4,6 +4,9 @@
 because that is what remembers how each schema property was mapped. Probabilities and
 confidence come back keyed by schema property, with probability keys in terms of the
 schema's own values rather than Jev's internal labels.
+
+A refused or missing answer raises `DeclinedToAnswerError` rather than decoding to a
+value, so an unanswered question is never read as a negative verdict.
 """
 
 from collections.abc import Mapping
@@ -16,10 +19,12 @@ from .models import (
     ChoiceAnswer,
     JevAnswer,
     NoulAnswer,
+    RefusalAnswer,
     ScoreAnswer,
     ScoreQuestion,
 )
 from .to_jev import (
+    DeclinedToAnswerError,
     MappedKind,
     MappedQuestion,
     MappingOptions,
@@ -28,7 +33,7 @@ from .to_jev import (
     UnexpectedAnswerError,
 )
 
-AnswerModel = NoulAnswer | ChoiceAnswer | ScoreAnswer
+AnswerModel = NoulAnswer | ChoiceAnswer | ScoreAnswer | RefusalAnswer
 
 _ANSWER_ADAPTER: TypeAdapter[AnswerModel] = TypeAdapter(JevAnswer)
 
@@ -48,10 +53,12 @@ class DecodedResult:
     """The decoded object. Validates against the schema the questions came from."""
 
     probabilities: dict[str, dict[str, float]]
-    """Property -> {output value as a string: probability}. Unrounded."""
+    """Property -> {output value as a string: probability}. Unrounded. Empty for a choice
+    or score property whose answer carried no distribution."""
 
     confidence: dict[str, float | None]
-    """Property -> Jev's confidence. None for noul kinds, which carry no confidence."""
+    """Property -> the model's confidence. None for noul kinds, which carry no
+    confidence, and for an answer that did not send one."""
 
 
 class JevResult2JsonSchema:
@@ -66,17 +73,30 @@ class JevResult2JsonSchema:
         """Decode one answer per mapped question. Extra answers are ignored.
 
         Raises:
-            UnexpectedAnswerError: an answer is missing, has the wrong type for its
-                question, or holds a value the question cannot produce.
+            DeclinedToAnswerError: listing every question that was refused or has no
+                answer.
+            UnexpectedAnswerError: an answer has the wrong type for its question, or
+                holds a value the question cannot produce.
         """
+        parsed = {
+            key: self._as_answer_model(key, answers[key])
+            for key in question_set.mappings
+            if key in answers
+        }
+        declined = [
+            key
+            for key in question_set.mappings
+            if key not in parsed or isinstance(parsed[key], RefusalAnswer)
+        ]
+        if declined:
+            raise DeclinedToAnswerError(declined)
+
         output: dict[str, Any] = {}
         probabilities: dict[str, dict[str, float]] = {}
         confidence: dict[str, float | None] = {}
 
         for key, mapping in question_set.mappings.items():
-            if key not in answers:
-                raise UnexpectedAnswerError(f"no answer for '{key}'")
-            answer = self._as_answer_model(key, answers[key])
+            answer = parsed[key]
 
             if mapping.kind in _NOUL_KINDS:
                 if not isinstance(answer, NoulAnswer):
@@ -118,7 +138,7 @@ class JevResult2JsonSchema:
     def _as_answer_model(
         self, key: str, raw: JevAnswer | Mapping[str, Any]
     ) -> AnswerModel:
-        if isinstance(raw, (NoulAnswer, ChoiceAnswer, ScoreAnswer)):
+        if isinstance(raw, (NoulAnswer, ChoiceAnswer, ScoreAnswer, RefusalAnswer)):
             return raw
         try:
             return _ANSWER_ADAPTER.validate_python(raw)
@@ -148,14 +168,15 @@ class JevResult2JsonSchema:
         outside the question's own options is a distribution over something other than
         the property, not a value to persist. A missing label is not an error, since the
         API need not send a zero."""
+        probabilities = answer.probabilities or {}
         labels = {str(value) for value in mapping.enum_values or ()}
-        for label in answer.probabilities:
+        for label in probabilities:
             if label not in labels:
                 raise UnexpectedAnswerError(
                     f"answer for '{key}' has probability key '{_echoed(label)}', which "
                     "is not one of the schema's enum values"
                 )
-        return dict(answer.probabilities)
+        return dict(probabilities)
 
     def _decode_score_probabilities(
         self, key: str, answer: ScoreAnswer, level_count: int
@@ -163,7 +184,7 @@ class JevResult2JsonSchema:
         """The answer's probabilities re-keyed by integer level, rejecting anything that
         is not a 0-based level index of this question."""
         levels: dict[int, float] = {}
-        for raw_level, probability in answer.probabilities.items():
+        for raw_level, probability in (answer.probabilities or {}).items():
             try:
                 level = int(raw_level)
             except ValueError:

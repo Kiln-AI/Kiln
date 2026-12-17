@@ -1,5 +1,6 @@
-"""Adapter for TypeSafe AI's Jev models, which answer typed questions instead of
-generating text.
+"""Adapter for decision models, which answer typed questions instead of generating text:
+TypeSafe AI's Jev models, and the decision models OpenRouter serves in the same System
+One shape.
 
 Only `adapter_name` and `_run` are implemented: input validation, input transforms,
 output parsing, output schema validation, run generation and error wrapping all come from
@@ -12,14 +13,16 @@ import time
 from typing import Any, Tuple
 
 from kiln_ai.adapters.chat.chat_formatter import format_user_message
-from kiln_ai.adapters.jev import JevClient
+from kiln_ai.adapters.jev import OPENROUTER_ENDPOINT, TYPESAFE_ENDPOINT, JevClient
 from kiln_ai.adapters.jev.jev_jsonschema import (
     ROOT_KEY,
+    DeclinedToAnswerError,
     IncompatibleSchemaError,
     JevResult2JsonSchema,
     JSONSchema2Jev,
     UnexpectedAnswerError,
 )
+from kiln_ai.adapters.ml_model_list import built_in_models
 from kiln_ai.adapters.model_adapters.base_adapter import AdapterConfig, BaseAdapter
 from kiln_ai.adapters.provider_tools import check_provider_warnings
 from kiln_ai.adapters.run_output import RunOutput
@@ -40,8 +43,6 @@ from kiln_ai.utils.open_ai_types import (
 from kiln_ai.utils.usage import MessageUsage
 
 JEV_ADAPTER_NAME = "kiln_jev_adapter"
-
-ERROR_PREFIX = "Jev (TypeSafe AI) can't run this task:"
 
 SUPPORTED_SHAPES = (
     "Supported property shapes: a string enum, an integer enum, a boolean, an integer "
@@ -91,23 +92,24 @@ class JevAdapter(BaseAdapter):
         schema = self.task.output_schema()
         if schema is None:
             raise ValueError(
-                f"{ERROR_PREFIX} Jev only supports tasks with a structured output "
-                "schema. Add an output JSON schema whose properties are enums, booleans, "
-                "bounded integers, or numbers from 0 to 1."
+                f"{self._error_prefix()} decision models only support tasks with a "
+                "structured output schema. Add an output JSON schema whose properties "
+                "are enums, booleans, bounded integers, or numbers from 0 to 1."
             )
         try:
             question_set = JSONSchema2Jev().convert(schema)
         except IncompatibleSchemaError as err:
-            raise _incompatible_schema_error(err) from err
+            raise _incompatible_schema_error(self._error_prefix(), err) from err
 
         system_prompt = self._system_prompt()
         state = build_jev_state(system_prompt, input)
 
-        client = self._client or _client_from_config()
-        model_id = self.model_provider().model_id
-        if model_id is None:
+        provider = self.model_provider()
+        client = self._client or _client_for_provider(provider.name)
+        if provider.model_id is None:
             raise ValueError(
-                f"{ERROR_PREFIX} the selected model has no TypeSafe AI model ID."
+                f"{self._error_prefix()} the selected model has no "
+                f"{client.provider_name} model ID."
             )
 
         # Seeded before the call so a failure still shows what was sent: the whole
@@ -121,15 +123,21 @@ class JevAdapter(BaseAdapter):
 
         call_started_at = time.perf_counter()
         response = await client.system_one(
-            question_set.request(state=state, model=model_id)
+            question_set.request(state=state, model=provider.model_id)
         )
         latency_ms = int((time.perf_counter() - call_started_at) * 1000)
 
         try:
             decoded = JevResult2JsonSchema().convert(question_set, response.answers)
+        except DeclinedToAnswerError as err:
+            raise RuntimeError(
+                f"{self._model_label()} declined to answer "
+                f"{_quoted_keys(err.keys)}. No result was recorded for an unanswered "
+                "question, so it is not counted as a negative answer."
+            ) from err
         except UnexpectedAnswerError as err:
             raise RuntimeError(
-                f"TypeSafe AI returned an unexpected response: {err}"
+                f"{client.provider_name} returned an unexpected response: {err}"
             ) from err
 
         message_usage = MessageUsage(
@@ -161,11 +169,11 @@ class JevAdapter(BaseAdapter):
             RunOutput(
                 output=decoded.output,
                 intermediate_outputs={
-                    "jev_probabilities": json.dumps(
+                    "decision_probabilities": json.dumps(
                         _rounded_probabilities(decoded.probabilities),
                         ensure_ascii=False,
                     ),
-                    "jev_confidence": json.dumps(
+                    "decision_confidence": json.dumps(
                         decoded.confidence, ensure_ascii=False
                     ),
                 },
@@ -178,7 +186,9 @@ class JevAdapter(BaseAdapter):
         self, prior_trace: list[ChatCompletionMessageParam] | None
     ) -> None:
         if prior_trace:
-            raise ValueError(f"{ERROR_PREFIX} Jev only supports single-turn runs.")
+            raise ValueError(
+                f"{self._error_prefix()} decision models only support single-turn runs."
+            )
 
         tools_config = as_kiln_agent_run_config(self.run_config).tools_config
         tool_ids = (tools_config.tools if tools_config is not None else None) or []
@@ -193,42 +203,69 @@ class JevAdapter(BaseAdapter):
 
         if other_tool_ids or self.base_adapter_config.unmanaged_tools:
             raise ValueError(
-                f"{ERROR_PREFIX} Jev does not support tools. Remove tools from the run "
-                "config."
+                f"{self._error_prefix()} decision models do not support tools. Remove "
+                "tools from the run config."
             )
         # Skills reach the model as a callable tool ("load it with skill(name)"), which
-        # Jev has no way to invoke, so a skill is as incompatible as any other tool.
+        # a decision model has no way to invoke, so a skill is as incompatible as any
+        # other tool.
         if skill_ids:
             raise ValueError(
-                f"{ERROR_PREFIX} Jev does not support skills, which the model loads "
-                "through a tool call. Remove the skills from the run config."
+                f"{self._error_prefix()} decision models do not support skills, which "
+                "the model loads through a tool call. Remove the skills from the run "
+                "config."
             )
+
+    def _model_label(self) -> str:
+        """The model's friendly name for messages, without resolving its provider: that
+        can fail on a missing API key, which would hide the real problem."""
+        model_name = as_kiln_agent_run_config(self.run_config).model_name
+        model = next((m for m in built_in_models if m.name == model_name), None)
+        return model.friendly_name if model is not None else model_name
+
+    def _error_prefix(self) -> str:
+        return f"{self._model_label()} can't run this task:"
 
     def _system_prompt(self) -> str:
         if self.prompt_builder is None:
             raise ValueError("JevAdapter requires a kiln_agent run config")
-        # Jev never sees JSON formatting instructions: the output shape is carried by the
-        # questions. Skills never reach here either, as a run config carrying one is
-        # rejected above.
-        # Jev has no thinking step, so chain-of-thought instructions are not sent.
+        # A decision model never sees JSON formatting instructions: the output shape is
+        # carried by the questions. Skills never reach here either, as a run config
+        # carrying one is rejected above.
+        # Decision models have no thinking step, so chain-of-thought instructions are
+        # not sent.
         return self.prompt_builder.build_prompt(include_json_instructions=False)
 
 
-def _client_from_config() -> JevClient:
+def _client_for_provider(provider_name: ModelProviderName) -> JevClient:
+    if provider_name not in (ModelProviderName.typesafe, ModelProviderName.openrouter):
+        raise ValueError(
+            f"Decision models can't run on provider '{provider_name.value}'. "
+            "Use TypeSafe AI or OpenRouter."
+        )
     # A user-registry model resolves before kiln_model_provider_from reaches the provider
     # key check, so this is the only place that check runs for such a model.
-    check_provider_warnings(ModelProviderName.typesafe)
-    return JevClient(api_key=Config.shared().typesafe_api_key)
+    check_provider_warnings(provider_name)
+    config = Config.shared()
+    if provider_name == ModelProviderName.openrouter:
+        return JevClient(
+            api_key=config.open_router_api_key, endpoint=OPENROUTER_ENDPOINT
+        )
+    return JevClient(api_key=config.typesafe_api_key, endpoint=TYPESAFE_ENDPOINT)
 
 
-def _incompatible_schema_error(err: IncompatibleSchemaError) -> ValueError:
+def _incompatible_schema_error(prefix: str, err: IncompatibleSchemaError) -> ValueError:
     if len(err.failures) == 1 and err.failures[0].key == ROOT_KEY:
-        return ValueError(f"{ERROR_PREFIX} the output {err.failures[0].reason}.")
+        return ValueError(f"{prefix} the output {err.failures[0].reason}.")
     details = "\n".join(f"- {f.key}: {f.reason}" for f in err.failures)
     return ValueError(
-        f"{ERROR_PREFIX} the output schema has properties Jev can't answer:\n"
+        f"{prefix} the output schema has properties a decision model can't answer:\n"
         f"{details}\n{SUPPORTED_SHAPES}"
     )
+
+
+def _quoted_keys(keys: tuple[str, ...]) -> str:
+    return ", ".join(f"'{key}'" for key in keys)
 
 
 def _total_tokens(input_tokens: int | None, output_tokens: int | None) -> int | None:
