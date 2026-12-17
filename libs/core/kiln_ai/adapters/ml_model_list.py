@@ -14131,15 +14131,15 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # d1.3-ultra
+    # Liquid d1.3 Ultra
     KilnModel(
         family=ModelFamily.liquid,
         name=ModelName.liquid_d1_3_ultra,
-        friendly_name="Liquid d1.3-ultra",
+        friendly_name="Liquid d1.3 Ultra",
         editorial_notes="Liquid AI's most capable decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Liquid AI's most capable decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
-            "Lineup: Liquid's decision line is d1.3 < d1.3-ultra, separate from the LFM chat models."
+            "Lineup: Liquid's decision line is d1.3 < d1.3 Ultra, separate from the LFM chat models."
         ),
         tags=["current"],
         providers=[
@@ -14672,15 +14672,15 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Microsoft-Decision-1.1
+    # Microsoft Decision 1.1
     KilnModel(
         family=ModelFamily.microsoft_decision,
         name=ModelName.microsoft_decision_1_1,
-        friendly_name="Microsoft-Decision-1.1",
+        friendly_name="Microsoft Decision 1.1",
         editorial_notes="Microsoft's model built for fast decision-making. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Microsoft's decision model built for fast decision-making: it answers typed questions about its input with calibrated probabilities instead of generating text.\n"
-            "Lineup: Replaced Microsoft-Decision-1. Separate from Microsoft's Phi chat models."
+            "Lineup: Replaced Microsoft Decision 1. Separate from Microsoft's Phi chat models."
         ),
         tags=["current"],
         providers=[

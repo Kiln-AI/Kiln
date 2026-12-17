@@ -13,6 +13,9 @@ import httpx
 from pydantic import ValidationError
 
 from kiln_ai.adapters.jev.jev_jsonschema import SystemOneRequest, SystemOneResponse
+from kiln_ai.adapters.openrouter_constants import (
+    OPENROUTER_ATTRIBUTION_HEADERS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +47,7 @@ OPENROUTER_ENDPOINT = SystemOneEndpoint(
     base_url="https://openrouter.ai/api/v1",
     path="/decisions",
     request_id_header="x-generation-id",
-    # OpenRouter's app attribution headers, matching Kiln's LiteLLM calls to OpenRouter.
-    extra_headers={
-        "HTTP-Referer": "https://kiln.tech/openrouter",
-        "X-Title": "KilnAI",
-    },
+    extra_headers=dict(OPENROUTER_ATTRIBUTION_HEADERS),
 )
 
 
@@ -91,7 +90,7 @@ class JevClient:
             JevApiError: transport failure or a non-2xx response.
             RuntimeError: a 2xx response that is not a System One response.
         """
-        name = self.provider_name
+        provider_name = self.provider_name
         body = request.to_body()
         try:
             # A client per call keeps this trivially safe under the eval runner's
@@ -104,7 +103,7 @@ class JevClient:
                 )
         except httpx.TimeoutException as err:
             raise JevApiError(
-                f"Could not connect to {name}. Check your network connection. (timed out)",
+                f"Could not connect to {provider_name}. Check your network connection. (timed out)",
                 status_code=None,
                 retryable=True,
             ) from err
@@ -113,13 +112,13 @@ class JevClient:
         # a TransportError, and is as retryable as any other connection failure.
         except httpx.RequestError as err:
             raise JevApiError(
-                f"Could not connect to {name}. Check your network connection.",
+                f"Could not connect to {provider_name}. Check your network connection.",
                 status_code=None,
                 retryable=True,
             ) from err
 
         if response.is_success:
-            return _parse_response(response, name)
+            return _parse_response(response, provider_name)
         raise _error_for_response(response, self._endpoint)
 
     def _headers(self) -> dict[str, str]:
@@ -132,12 +131,12 @@ class JevClient:
         }
 
 
-def _parse_response(response: httpx.Response, name: str) -> SystemOneResponse:
+def _parse_response(response: httpx.Response, provider_name: str) -> SystemOneResponse:
     try:
         payload: Any = response.json()
     except ValueError as err:
         raise RuntimeError(
-            f"{name} returned an unexpected response: invalid JSON"
+            f"{provider_name} returned an unexpected response: invalid JSON"
         ) from err
 
     try:
@@ -146,7 +145,7 @@ def _parse_response(response: httpx.Response, name: str) -> SystemOneResponse:
         errors = err.errors()
         detail = str(errors[0]["msg"]) if errors else str(err)
         raise RuntimeError(
-            f"{name} returned an unexpected response: {_truncated(detail)}"
+            f"{provider_name} returned an unexpected response: {_truncated(detail)}"
         ) from err
 
 
@@ -170,18 +169,21 @@ def _error_for_response(
 
 
 def _message_for_status(
-    response: httpx.Response, status: int, name: str
+    response: httpx.Response, status: int, provider_name: str
 ) -> tuple[str, bool]:
     if status in (401, 403):
-        return f"Authentication with {name} failed. Check your API key.", False
+        return f"Authentication with {provider_name} failed. Check your API key.", False
     if status == 429:
-        return f"{name} rate limit exceeded. Wait a moment and try again.", True
+        return (
+            f"{provider_name} rate limit exceeded. Wait a moment and try again.",
+            True,
+        )
     if status in (400, 422):
-        return f"{name} rejected the request: {_error_detail(response)}", False
+        return f"{provider_name} rejected the request: {_error_detail(response)}", False
     if 500 <= status < 600:
-        return f"{name} is currently unavailable. Try again in a moment.", True
+        return f"{provider_name} is currently unavailable. Try again in a moment.", True
     return (
-        f"{name} rejected the request (HTTP {status}): {_error_detail(response)}",
+        f"{provider_name} rejected the request (HTTP {status}): {_error_detail(response)}",
         False,
     )
 
