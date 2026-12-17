@@ -31,6 +31,7 @@ from kiln_ai.datamodel import Project, Task, TaskRun
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.tools.built_in_tools.math_tools import AddTool
 from kiln_ai.utils.config import Config
+from kiln_ai.utils.open_ai_types import serialize_trace
 
 RESPONSES_URL = "https://api.openai.com/v1/responses"
 CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions"
@@ -293,7 +294,9 @@ def chat_completion_reply(text: str) -> httpx.Response:
     )
 
 
-def openai_adapter(task: Task, model_name: str, **run_config: Any) -> BaseAdapter:
+def openai_adapter(
+    task: Task, model_name: str, return_on_tool_call: bool = False, **run_config: Any
+) -> BaseAdapter:
     return adapter_for_task(
         task,
         KilnAgentRunConfigProperties(
@@ -303,7 +306,9 @@ def openai_adapter(task: Task, model_name: str, **run_config: Any) -> BaseAdapte
             structured_output_mode="default",
             **run_config,
         ),
-        base_adapter_config=AdapterConfig(allow_saving=False),
+        base_adapter_config=AdapterConfig(
+            allow_saving=False, return_on_tool_call=return_on_tool_call
+        ),
     )
 
 
@@ -618,6 +623,44 @@ async def test_streamed_tool_loop_replays_reasoning_items(
     ]
     input_types = [item.get("type") for item in round_two_input]
     assert input_types.index("reasoning") < input_types.index("function_call")
+
+
+@respx.mock
+async def test_resumed_saved_trace_replays_reasoning_items(plain_task):
+    route = respx.post(RESPONSES_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=responses_body([REASONING_ITEM, ADD_CALL])),
+            httpx.Response(200, json=responses_body([FINAL_MESSAGE])),
+        ]
+    )
+
+    def adapter() -> BaseAdapter:
+        return openai_adapter(
+            plain_task,
+            ModelName.gpt_5_4_pro,
+            return_on_tool_call=True,
+            thinking_level="medium",
+        )
+
+    first = adapter()
+    with patch.object(first, "available_tools", return_value=[AddTool()]):
+        _, pending = await first.invoke_returning_run_output("what is 2+2")
+    assert pending.trace is not None
+    saved_trace = json.loads(serialize_trace(pending.trace))
+
+    resumed = adapter()
+    with patch.object(resumed, "available_tools", return_value=[AddTool()]):
+        run = await resumed.invoke(
+            {"tool_call_id": "call_add", "content": "4"}, prior_trace=saved_trace
+        )
+
+    assert run.output.output == "The answer is [4]"
+    replayed = [
+        item["encrypted_content"]
+        for item in request_body(route, 1)["input"]
+        if item.get("type") == "reasoning"
+    ]
+    assert replayed == ["ENC_RS_1"]
 
 
 @respx.mock
