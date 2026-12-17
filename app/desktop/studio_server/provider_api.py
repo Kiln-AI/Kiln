@@ -97,6 +97,9 @@ async def connect_ollama(custom_ollama_url: str | None = None) -> OllamaConnecti
             detail="Invalid Ollama URL. It must start with http:// or https://",
         )
 
+    if custom_ollama_url:
+        custom_ollama_url = custom_ollama_url.rstrip("/")
+
     base_url = custom_ollama_url or ollama_base_url()
     async with ollama_http_client() as client:
         try:
