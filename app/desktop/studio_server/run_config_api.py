@@ -1,7 +1,7 @@
 import json
 from typing import Annotated, Any, Dict
 
-from fastapi import FastAPI, HTTPException, Path, Query
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from kiln_ai.datamodel.basemodel import string_to_valid_name
 from kiln_ai.datamodel.json_schema import single_string_field_name
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance
@@ -12,10 +12,12 @@ from kiln_ai.tools.mcp_server_tool import MCPServerTool
 from kiln_ai.tools.tool_registry import is_mcp_tool_id, tool_from_id
 from kiln_ai.utils.jinja_engine import compile_template_or_raise
 from kiln_ai.utils.name_generator import generate_memorable_name
+from kiln_server.git_sync_decorators import config_reference_write
 from kiln_server.project_api import project_from_id
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.tuner_config_archive import remove_quarantined_config
+from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, DENY_AGENT, NO_MCP, roles
 from pydantic import BaseModel, Field
 
 from app.desktop.studio_server.tool_api import tool_server_from_id
@@ -213,11 +215,58 @@ def _create_mcp_run_config_properties(
     )
 
 
+class ArchiveTunerConfigRequest(BaseModel):
+    config_id: str
+    quarantine_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    eval_id: str | None = None
+    probe_sessions: frozenset[str] = frozenset()
+
+
 def connect_run_config_api(app: FastAPI):
+    @app.post(
+        "/api/projects/{project_id}/tasks/{task_id}/archive_tuner_config",
+        summary="Archive Tuner Config",
+        tags=["Run Configs"],
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
+    )
+    @config_reference_write
+    def archive_tuner_config(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        task_id: Annotated[
+            str,
+            Path(description="The unique identifier of the task within the project."),
+        ],
+        request: ArchiveTunerConfigRequest,
+        http_request: Request,
+    ) -> bool:
+        """Remove a tuner-owned probe or noise judge whose quarantine copy matches its current files."""
+        project = project_from_id(project_id)
+        task = task_from_id(project_id, task_id)
+        if not project.path or not task.path:
+            raise HTTPException(409, "The task has no saved project.")
+        try:
+            http_request.state.requires_original_head = True
+            return remove_quarantined_config(
+                project.path.parent,
+                task.path.parent,
+                project_id,
+                task_id,
+                request.config_id,
+                request.quarantine_digest,
+                request.eval_id,
+                request.probe_sessions,
+            )
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise HTTPException(
+                409, "Could not verify the tuner's config and its references."
+            ) from exc
+
     @app.post(
         "/api/validate_input_transform_template",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def validate_input_transform_template(
         request: ValidateInputTransformTemplateRequest,
@@ -233,7 +282,7 @@ def connect_run_config_api(app: FastAPI):
     @app.get(
         "/api/projects/{project_id}/tasks_compatible_with_tool",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def tasks_compatible_with_tool(
         project_id: Annotated[
@@ -281,8 +330,9 @@ def connect_run_config_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/mcp_run_config",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_mcp_run_config(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -336,8 +386,9 @@ def connect_run_config_api(app: FastAPI):
     @app.post(
         "/api/projects/{project_id}/create_task_from_tool",
         tags=["Tasks"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_task_from_tool(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")

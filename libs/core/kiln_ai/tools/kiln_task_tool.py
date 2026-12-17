@@ -20,12 +20,13 @@ class KilnTaskToolResult(ToolCallResult):
     kiln_task_tool_data: str
 
 
-def _sub_task_usage(run_usage: Usage | None) -> MessageUsage | None:
-    """Tokens and cost of a sub-task run, or None when the run reported none."""
-    if run_usage is None:
-        return None
-    usage = run_usage.without_latency()
-    return None if usage.is_empty() else usage
+def _sub_task_usage(run_usage: Usage | None) -> MessageUsage:
+    """Forward the whole subtree's known spend and price completeness."""
+    usage = run_usage.without_latency() if run_usage else MessageUsage()
+    if usage.cost_complete is None:
+        # An adapter without price coverage can return a numeric subtotal.
+        usage.cost_complete = False
+    return usage
 
 
 class KilnTaskTool(KilnToolInterface):

@@ -46,7 +46,7 @@ from kiln_ai.openenv.session_manager import (
     OpenEnvSessionManager,
     OpenEnvTransientError,
 )
-from kiln_ai.openenv.testing import free_port, serve_in_thread
+from kiln_ai.openenv.testing import serve_in_thread
 from kiln_ai.run_context import (
     EpisodeContext,
     get_episode,
@@ -201,8 +201,8 @@ class TestSetupErrors:
         assert raised.value.kind == "not_found"
         assert raised.value.message == "OpenEnv server gone wasn't found."
 
-    async def test_unreachable(self, project, task, session_manager):
-        url = f"http://127.0.0.1:{free_port()}"
+    async def test_unreachable(self, project, task, session_manager, unreachable_url):
+        url = unreachable_url
         openenv_server = _openenv_server(project, url)
         with pytest.raises(OpenEnvRunError) as raised:
             await _enter(

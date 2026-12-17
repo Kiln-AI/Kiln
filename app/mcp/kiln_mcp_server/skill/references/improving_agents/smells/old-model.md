@@ -3,6 +3,10 @@ title: Old model
 description: The baseline's model was released more than the reference time (8 months) before the run. A code detector reads the release date, and the detection gives the age, the reference and its source.
 reviewed: 2026-11-13
 applies_to: all
+detected_by:
+  - code
+detectors:
+  - old_model
 ---
 
 # Old model

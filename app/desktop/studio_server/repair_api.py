@@ -13,10 +13,14 @@ from kiln_ai.datamodel.prompt_id import PromptGenerators
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.task_output import DataSource, DataSourceType
 from kiln_ai.utils.config import Config
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.run_api import model_provider_from_string, task_and_run_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
+    EvalData,
     agent_policy_require_approval,
+    roles,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -50,9 +54,14 @@ def connect_repair_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/generate_repair",
         summary="Generate Repair",
         tags=["Runs"],
-        openapi_extra=agent_policy_require_approval("Generate a repair using LLM?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Generate a repair using LLM?"),
+            CHAT,
+            eval_data=EvalData.ITEM,
+        ),
     )
     async def run_repair(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -67,6 +76,7 @@ def connect_repair_api(app: FastAPI):
     ) -> TaskRun:
         """Invoke an AI model to generate a repaired output for a task run based on evaluator feedback. Returns the repair as a new TaskRun without persisting it."""
         task, run = task_and_run_from_id(project_id, task_id, run_id)
+        access.require_item(task, run)
         repair_task = RepairTaskRun(task)
         repair_task_input = RepairTaskRun.build_repair_task_input(
             original_task=task,
@@ -161,9 +171,10 @@ def connect_repair_api(app: FastAPI):
         "/api/projects/{project_id}/tasks/{task_id}/runs/{run_id}/save_repair",
         summary="Save Repair",
         tags=["Runs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.ITEM),
     )
     async def post_repair_run(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -177,7 +188,8 @@ def connect_repair_api(app: FastAPI):
         input: RepairRunPost,
     ) -> TaskRun:
         """Persist a repaired output for a task run. Use after reviewing the result from Generate Repair or creating a manual repair."""
-        _, run = task_and_run_from_id(project_id, task_id, run_id)
+        task, run = task_and_run_from_id(project_id, task_id, run_id)
+        access.require_item(task, run)
 
         # manually edited runs are human but the user id is not set
         source = input.repair_run.output.source

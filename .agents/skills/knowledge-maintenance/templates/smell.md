@@ -5,6 +5,9 @@ reviewed: {{REVIEWED}}
 # all, or a list of: single_turn, multi_turn, structured_output, free_text,
 # classifier, tools, no_tools
 applies_to: all
+detected_by: [agent]
+# For a code detection, include code in detected_by and list its IDs here.
+detectors: []
 ---
 
 # {{TITLE}}

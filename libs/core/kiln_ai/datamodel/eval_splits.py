@@ -26,7 +26,7 @@ from kiln_ai.datamodel.eval import (
     Eval,
     EvalInput,
     EvalInputSplit,
-    EvalRun,
+    EvalRunFields,
     EvalSplitName,
     TaskRunSplit,
 )
@@ -184,7 +184,7 @@ def item_key(item: TaskRun | EvalInput) -> ItemKey:
     )
 
 
-def eval_run_item_key(eval_run: EvalRun) -> ItemKey:
+def eval_run_item_key(eval_run: EvalRunFields) -> ItemKey:
     """The item this run scored.
 
     EvalRun validates that exactly one of dataset_id (TaskRun) or eval_input_id

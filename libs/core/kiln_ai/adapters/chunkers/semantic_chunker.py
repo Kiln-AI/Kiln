@@ -10,6 +10,7 @@ from kiln_ai.adapters.chunkers.base_chunker import (
     TextChunk,
 )
 from kiln_ai.adapters.chunkers.embedding_wrapper import KilnEmbeddingWrapper
+from kiln_ai.adapters.embedding.base_embedding_adapter import EmbeddingByteBudget
 from kiln_ai.adapters.embedding.embedding_registry import embedding_adapter_from_type
 from kiln_ai.datamodel.chunk import ChunkerConfig, ChunkerType
 from kiln_ai.datamodel.embedding import EmbeddingConfig
@@ -18,12 +19,18 @@ from kiln_ai.datamodel.embedding import EmbeddingConfig
 class SemanticChunker(BaseChunker):
     """Semantic chunker that groups semantically related sentences together."""
 
-    def __init__(self, chunker_config: ChunkerConfig):
+    def __init__(
+        self,
+        chunker_config: ChunkerConfig,
+        *,
+        byte_budget: EmbeddingByteBudget | None = None,
+    ):
         if chunker_config.chunker_type != ChunkerType.SEMANTIC:
             raise ValueError("Chunker type must be SEMANTIC")
 
         super().__init__(chunker_config)
 
+        self.byte_budget = byte_budget
         self.embed_model = self._build_embedding_model(chunker_config)
         self.properties = chunker_config.semantic_properties
 
@@ -54,6 +61,7 @@ class SemanticChunker(BaseChunker):
             raise ValueError(f"Embedding config not found for id {embedding_config_id}")
 
         embedding_adapter = embedding_adapter_from_type(embedding_config)
+        embedding_adapter.byte_budget = self.byte_budget
         return KilnEmbeddingWrapper(embedding_adapter)
 
     async def _chunk(self, text: str) -> ChunkingResult:
