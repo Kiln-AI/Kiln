@@ -73,9 +73,7 @@ test.describe("Settings - intro", () => {
 
     await expect(page.getByText("Build AI Systems in Minutes")).toBeVisible()
 
-    // Click the right/next arrow button (second button with SVG)
-    const buttons = page.locator("button").filter({ has: page.locator("svg") })
-    await buttons.nth(1).click()
+    await page.getByRole("button", { name: "Next section" }).click()
 
     await expect(page.getByText("Measure and Optimize")).toBeVisible()
 
@@ -115,10 +113,7 @@ test.describe("Settings - intro", () => {
 
     await expect(page.getByText("Build AI Systems in Minutes")).toBeVisible()
 
-    const nextButton = page
-      .locator("button")
-      .filter({ has: page.locator("svg") })
-      .nth(1)
+    const nextButton = page.getByRole("button", { name: "Next section" })
 
     for (let i = 0; i < 4; i++) {
       await nextButton.click()

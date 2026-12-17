@@ -4,8 +4,9 @@
 
 **Tags:** Jobs
 
-Get the errors a background job logged for its items. Empty when the job is
-unknown or had none.
+Get the errors a background job logged for its items. Pass the run ID to read a
+retained attempt after a server restart. Returns an empty list when the caller
+cannot read the log or the attempt has no recorded errors.
 
 ## Request
 

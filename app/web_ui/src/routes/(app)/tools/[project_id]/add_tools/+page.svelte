@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_error_alert } from "$lib/stores/alert_dialog_store"
   import { goto } from "$app/navigation"
   import AppPage from "../../../app_page.svelte"
   import { page } from "$app/stores"
@@ -179,7 +180,7 @@
       goto(`/tools/${project_id}`)
     } catch (error) {
       console.error(error)
-      alert("Error enabling demo tools.")
+      show_error_alert("Failed to Enable Demo Tools", error)
     }
   }
 </script>

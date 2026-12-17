@@ -164,7 +164,7 @@ export async function load_current_task(project_id: string | null | undefined) {
   } catch (error: unknown) {
     // Can't load this task, likely deleted. Clear the ID, which will force the user to select a new task
     if (dev) {
-      alert(
+      console.warn(
         "Removing current_task_id from UI state: " +
           createKilnError(error).getMessage(),
       )

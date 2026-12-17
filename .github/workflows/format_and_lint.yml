@@ -25,7 +25,12 @@ jobs:
           chmod +x misspell
 
       - name: Run misspell
-        run: ./misspell -error .
+        # The moderation inputs preserve the spelling of the sample forum posts.
+        run: |
+          git ls-files -z -- . \
+            ':!app/harness-tuner/examples/moderation/posts.jsonl' \
+            ':!app/harness-tuner/src/kiln_harness_tuner/demo_project/*/eval_inputs/*/eval_input.kiln' \
+            | xargs -0 ./misspell -error
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3

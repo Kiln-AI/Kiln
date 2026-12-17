@@ -3,9 +3,12 @@ import logging
 import os
 import re
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
+from kiln_ai.utils.git_sync_protocols import SaveContext
+from kiln_ai.utils.project_file_lock import project_config_transaction
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -92,6 +95,15 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
 
         await self._no_write_lock_asgi(scope, receive, send, request)
 
+    def _local_config_context(self, request: Request) -> SaveContext | None:
+        endpoint = self._resolve_endpoint(request)
+        if not getattr(endpoint, "_kiln_config_reference_write", False):
+            return None
+        match = PROJECT_ID_PATTERN.match(request.url.path)
+        if match and (path := project_path_from_id(match.group(1))):
+            return partial(project_config_transaction, Path(path))
+        return None
+
     async def _no_write_lock_asgi(
         self,
         scope: Scope,
@@ -108,6 +120,9 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
         """
         manager = self._get_manager_for_request(request)
         if manager is None:
+            local_context = self._local_config_context(request)
+            if local_context is not None:
+                request.state.local_config_save_context = local_context
             await self.app(scope, receive, send)
             return
 
@@ -139,6 +154,11 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
         manager = self._get_manager_for_request(request)
 
         if manager is None:
+            if request.method in MUTATING_METHODS:
+                local_context = self._local_config_context(request)
+                if local_context is not None:
+                    async with local_context():
+                        return await self._unmatched_dispatch(request, call_next)
             return await self._unmatched_dispatch(request, call_next)
 
         endpoint = self._resolve_endpoint(request)
@@ -178,7 +198,12 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
         self._notify_background_sync(manager)
         lock_start = time.monotonic()
         try:
-            async with manager.atomic_write(f"{request.method} {request.url.path}"):
+            async with manager.atomic_write(
+                f"{request.method} {request.url.path}",
+                requires_original_head=lambda: bool(
+                    getattr(request.state, "requires_original_head", False)
+                ),
+            ):
                 response = await call_next(request)
 
                 content_type = response.headers.get("content-type", "")

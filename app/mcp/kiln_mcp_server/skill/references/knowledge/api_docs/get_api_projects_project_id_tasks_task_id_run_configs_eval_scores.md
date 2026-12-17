@@ -15,6 +15,12 @@ Eval scores for every run config of the task, keyed by run config id. Each value
 |project_id|string|Yes|The unique identifier of the project.|
 |task_id|string|Yes|The unique identifier of the task within the project.|
 
+### Query Parameters
+
+|Name|Type|Required|Default|Description|
+|-|-|-|-|-|
+|split|string|No|test|Which dataset split to summarize. Defaults to test. Evals without this split are omitted. One of: train, val, test|
+
 ## Responses
 
 ### 200 OK

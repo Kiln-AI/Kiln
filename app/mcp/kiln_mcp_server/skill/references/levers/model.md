@@ -1,7 +1,7 @@
 ---
 title: The model and the provider
 description: The model and the provider that a run config names, chosen from what the run's model policy allows. Existing fine-tunes are candidates too.
-reviewed: 2026-11-13
+reviewed: 2026-12-02
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md
   - references/knowledge/api_docs/get_api_model_info_models.md
@@ -47,24 +47,19 @@ lever [params](references/levers/params.md). The output mode is the lever
      provider, and set the output mode of step 4.
 3. A thinking level comes from the new model's own list. A level of the
    old model can be missing on the new one.
-4. **The output mode is the new model's default**: the
-   `default_structured_output_mode` that step 1 gives for the new model and
-   provider. The parent's mode was chosen for the parent's model, and the
-   new provider can refuse it or the new model can follow it less well. The
-   model preflight makes its test call on a new model in the same way. When
-   step 1 gives no mode, or the legacy `default` or `unknown`, keep the
-   parent's mode. On a task with no output schema, the mode has no effect.
-   **On a run config that attaches a tool or a skill**, Kiln refuses the
-   modes that send the schema as a tool: `function_calling`,
-   `function_calling_weak`, and `default` outside Ollama and Docker Model
-   Runner (the lever [output_mode](references/levers/output_mode.md)). When
-   the default is one of them, use `json_schema` if you know that the new
-   model supports it, else `json_instruction_and_object`. Step 1 gives only
-   the default mode, so that knowledge comes from a quick check or an
-   earlier screen of the model. The one exception is an experiment that
-   tests the output mode on the new model: it sets the mode that it tests,
-   and its hypothesis names both changes. Code does not set the mode for
-   you: a candidate or an experiment that names no mode keeps the parent's.
+4. **Use the new model and provider's default output mode.** The parent
+   mode may be refused or work less well. Take `default_structured_output_mode`
+   from step 1. If missing, `default` or `unknown`, use the parent's mode.
+   With tools or skills, Kiln refuses schema-as-tool modes (see
+   [output mode](references/levers/output_mode.md)). Use
+   `json_instruction_and_object` in that case, or name `json_schema`
+   when a quick check or earlier screen established support. The list in
+   step 1 gives only the default. On tasks without a schema it has no effect.
+   In a direct API call, set the mode explicitly. Kiln Harness Tuner
+   applies these defaults to a changed pair when the request omits the
+   mode and tests the choice in preflight. It keeps an explicit mode,
+   including one an experiment sets to test both changes. It reports a
+   note when a swap names the parent's mode and the new default differs.
 
 Rules of the object:
 

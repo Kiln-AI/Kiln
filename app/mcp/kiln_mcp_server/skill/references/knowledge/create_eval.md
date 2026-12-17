@@ -1,15 +1,15 @@
 ---
 name: create_eval
 description: |
-  Creating an eval: what to evaluate, choosing a deterministic check or an LLM judge, creating a deterministic eval through the API, the Eval Builder for an LLM judge, and the link where the user adds the eval's data. Never the eval's data itself.
+  Creating an eval: what to evaluate, choosing a deterministic check or an LLM judge, creating a deterministic eval through the API, the Eval Builder for an LLM judge, the Reference Answer Accuracy eval with Q&A from the documents for a RAG task, and the link where the user adds the eval's data. Never the eval's data itself.
 ---
 # Create Eval
 
-How to help the user create an eval. You create a deterministic eval yourself. The Eval Builder in the app is the way to create an LLM-judge eval. The user adds every eval's data in the app.
+How to help the user create an eval. You create a deterministic eval yourself. The Eval Builder in the app is the way to create an LLM-judge eval, except a RAG task's answer-accuracy eval, which is the Reference Answer Accuracy eval ("A RAG task: the Reference Answer Accuracy eval" below). The user adds every eval's data in the app.
 
 **Never create eval data through this connection**: no eval inputs, no runs made or tagged to fill an eval's splits, no inputs or outputs you write or generate. Creating eval data needs the user's input at each step, and Kiln's synthetic data tools are built for that (`references/knowledge/synthetic_data.md`). Create the eval only, then send the user to add its data ("Adding the eval's data" below).
 
-Kiln Harness Tuner: the rules for its experimental eval building are in `references/client_guidance/harness_tuner/eval_building.md`. Other agents never read that file.
+Kiln Harness Tuner: shared roles use existing evals. Guidance for missing coverage is in `references/client_guidance/harness_tuner/eval_building.md`. Other agents never read that file.
 
 ## Knowledge Required
 
@@ -53,6 +53,7 @@ Choose from the concern, with `references/knowledge/judge_types.md`:
 
 - **A deterministic check or a code eval**, when the concern is mechanical: an exact value, a substring, a regex (pattern match), a set of values, a required tool call, a step budget, or logic in a Python `score()` function.
 - **An LLM judge**, when the concern is subjective: tone, helpfulness, completeness, factual quality. The `spec_type` values in "Eval Type Reference" below create LLM-judge evals.
+- **The Reference Answer Accuracy eval**, when the task answers from documents (RAG: a search tool over the project's document library) and the eval checks that its answers are correct. It is an LLM judge, but it does not go to the Eval Builder: see "A RAG task: the Reference Answer Accuracy eval" below.
 
 ### 2. A deterministic check or a code eval: offer to create it
 
@@ -68,6 +69,8 @@ When the user prefers the app, link the form for the check: `http://localhost:87
 
 ### 3. An LLM judge: the Eval Builder
 
+**A RAG task whose eval checks the answers is the exception.** Use the Reference Answer Accuracy eval ("A RAG task: the Reference Answer Accuracy eval" below), not the Eval Builder.
+
 The guided **Eval Builder** is the best way to make an LLM-judge eval. It asks the user clarifying questions, generates test data from their answers, has the user rate it, and aligns the judge to those ratings. It needs a **Kiln Pro** account (`references/knowledge/specs_and_evals.md`, "What is Kiln Pro?"). It takes about 5 minutes, against 30 or more by hand.
 
 1. Check Kiln Pro: `GET /api/provider/verify_kiln_copilot_api_key` returns `is_valid`.
@@ -79,6 +82,26 @@ The guided **Eval Builder** is the best way to make an LLM-judge eval. It asks t
 
 The Eval Builder saves the eval's splits as eval inputs, with its data. The forms for a template or a check, and the API, save splits of task runs, selected by a tag (`references/knowledge/train_val_test.md`, "Which items each way of making an eval saves").
 
+### A RAG task: the Reference Answer Accuracy eval
+
+Use this eval when the task answers questions from documents (`references/knowledge/rag.md`) and the eval checks that the answers are correct. Its `spec_type` is `reference_answer_accuracy`; the app shows it as "Reference Answer Accuracy (RAG)". Each item is a question and a reference answer, both written from a real document. The judge checks the task's answer against the reference answer.
+
+**Do not use the Eval Builder for this eval.** The Eval Builder plans and writes its items from the task and the user's answers to its questions. It does not read the project's documents. For a RAG task it invents facts: people, objects and events that are not in the documents. Most of its "normal" questions then have no answer in the documents, so the eval measures how often the agent refuses, not whether its answers are correct.
+
+1. **Check the documents.** The documents the agent searches are in the project's [document library](http://localhost:8757/docs/library/{project_id}), and the task has its search tool (`references/knowledge/rag.md`). The Q&A generator reads the documents from the library.
+2. **Create the eval.** Link the form: [Reference Answer Accuracy (RAG)](http://localhost:8757/specs/{project_id}/{task_id}/spec_builder?type=reference_answer_accuracy). It does not need Kiln Pro. Its fields have defaults that fit most tasks; the user can edit "Accuracy Description" to say what counts as a correct answer. Saving creates the spec and its eval. When the user asks you to create it instead, `POST /api/projects/{project_id}/tasks/{task_id}/specs` with this `spec_type` does the same (`references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_specs.md`): the form has no clarifying questions or judge alignment to lose.
+3. **Add its data.** Link the add-data page ("Adding the eval's data" below). There, **Synthetic Data** opens the Q&A generator (`http://localhost:8757/generate/{project_id}/{task_id}/qna`) with the eval's tags set. Do not build the generator's link yourself: the add-data page sets its parameters.
+4. **In the Q&A generator**, the user selects the documents (all, or only those with chosen tags), extracts them, and generates Q&A pairs: a guidance (the built-in template or their own), the number of pairs for each document, and the model. They review the pairs, delete bad ones and save. The saved items get the eval's train, val and test tags (`references/knowledge/train_val_test.md`).
+5. **The judge.** This eval has no human-ratings step and no judge alignment: the reference answer is the ground truth. Its eval page has three steps: Define Goals, Create Eval Data, and Find the Best Way to Run this Task. Before the first comparison of run configs, the user creates its judge there ("Create Judge").
+
+Tips for the Q&A generation. Give them to the user before they generate:
+
+- **Choose the documents by tag.** The number of items and the cost grow with the number of documents: each selected document gets the set number of pairs. In a large library, tag a representative subset in the document library first, then select that tag.
+- **Make the guidance match the task's real inputs.** Each generated question becomes a task input as it is. When real inputs have a format (for example a date prefix, or a fixed template) or another language, write that format and that language into the guidance, with an example. Otherwise the questions do not look like real inputs, and the scores tell less about real use.
+- **Use a generator model that is different from the task's model.** Questions and answers written by the model under test can favour that model.
+
+**The Eval Builder on a RAG task** still fits a behaviour that a judge can score without the facts of the documents: tone, format, or refusing when the documents hold no answer. Its planner does not know what the documents hold, so check that an item meant to have no answer really has none in the documents.
+
 ### Adding the eval's data
 
 The Eval Builder generates the eval's data as part of its flow. An eval that you create through the API has no data: it needs items in its train, val and test splits. Always end with the link to the page where the user adds them:
@@ -89,7 +112,7 @@ Use the eval's own `id`. The page reads the rest from the eval: which tags the d
 
 The page offers several ways to add the data, and sends each item to the eval's splits:
 
-- generate synthetic data, the recommended way (`references/knowledge/synthetic_data.md`);
+- generate synthetic data, the recommended way (`references/knowledge/synthetic_data.md`). For a Reference Answer Accuracy eval it opens the Q&A generator, which writes each question and its reference answer from the documents;
 - upload a CSV file;
 - tag existing runs in the dataset.
 
@@ -117,6 +140,7 @@ Every quality problem that the user wants fixed becomes at least one eval, so it
 |---|---|
 | A specific bug | An `issue` eval for that bug |
 | Hallucinations, made-up facts | A `hallucinations` or a `factual_correctness` eval |
+| Wrong answers from a RAG task's documents | A `reference_answer_accuracy` eval, with Q&A generated from the documents ("A RAG task: the Reference Answer Accuracy eval" above) |
 | General quality | 2–3 evals on the dimensions that matter most, for example `completeness`, `formatting`, `desired_behaviour` |
 
 ## Eval Type Reference
@@ -138,7 +162,7 @@ The underlying `spec_type` enum (kept for API compatibility) defines the kind of
 | Type | Use When |
 |------|----------|
 | `appropriate_tool_use` | Agent should use tools correctly |
-| `reference_answer_accuracy` | Output must match a reference answer (RAG only)|
+| `reference_answer_accuracy` | A RAG task's answer must match a reference answer written from its documents. Create it with its form, not the Eval Builder ("A RAG task: the Reference Answer Accuracy eval" above) |
 
 ### Accuracy
 | Type | Use When |

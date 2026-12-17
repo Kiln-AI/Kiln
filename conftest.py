@@ -1,5 +1,6 @@
 import os
 import shutil
+import socket
 import sys
 import uuid
 from pathlib import Path
@@ -11,6 +12,16 @@ from dotenv import load_dotenv
 from kiln_ai.pytest_mock_files import MockFileFactoryMimeType
 from kiln_ai.pytest_test_output import make_test_output_dir
 from kiln_ai.utils.config import Config
+
+# Harness Tuner has its own pytest root and conftest (app/harness-tuner), so this
+# suite skips it. Its release launcher (app/harness-tuner/launcher) has no tuner
+# dependencies and its tests stay here, where they also run on Windows.
+collect_ignore = [
+    str(path)
+    for path in (Path(__file__).parent / "app" / "harness-tuner").iterdir()
+    if path.name != "launcher"
+]
+
 
 if TYPE_CHECKING:
     from kiln_ai.datamodel.basemodel import KilnAttachmentModel
@@ -146,6 +157,16 @@ def large_field_restores() -> Iterator[MagicMock]:
 
     with patch.object(lazy_fields, "_restore", wraps=lazy_fields._restore) as spy:
         yield spy
+
+
+@pytest.fixture
+def unreachable_url() -> Iterator[str]:
+    """A localhost URL where nothing answers for the whole test: a connection
+    to it is refused, and no other test can serve on its port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # Bound but never listening: connects are refused, and the port stays taken.
+        sock.bind(("127.0.0.1", 0))
+        yield f"http://127.0.0.1:{sock.getsockname()[1]}"
 
 
 # mock out the settings path so we don't clobber the user's actual settings during tests

@@ -11,7 +11,7 @@ from kiln_mcp_server.skill_checks.api_reference import (
     ApiReferenceError,
     catalogue_index,
     diff_folder,
-    drop_blocked,
+    drop_not_in_chat,
     endpoint_doc_name,
     normalise,
     render,
@@ -25,12 +25,13 @@ from kiln_mcp_server.skill_files import (
     API_RULES_PATH,
 )
 
-DENY = {"x-mcp-policy": {"permission": "deny"}}
+DENY = {"x-kiln-roles": {"roles": []}}
 
 
 def operation(tag: str | None = "Projects", **extra) -> dict:
     result: dict = {
         "summary": "An operation",
+        "x-kiln-roles": {"roles": ["chat", "open"]},
         "responses": {"200": {"description": "OK"}},
     }
     if tag is not None:
@@ -58,10 +59,10 @@ def make_spec() -> dict:
     }
 
 
-def test_drop_blocked_removes_operations_and_empty_paths():
+def test_drop_not_in_chat_removes_operations_and_empty_paths():
     spec = make_spec()
     original = copy.deepcopy(spec)
-    result = drop_blocked(spec)
+    result = drop_not_in_chat(spec)
     assert set(result["paths"]) == {
         "/api/projects",
         "/api/projects/{project_id}",
@@ -75,7 +76,7 @@ def test_a_path_item_key_that_is_not_an_operation_is_kept():
     spec = make_spec()
     spec["paths"]["/api/secret"]["parameters"] = []
     spec["paths"]["/api/runs"]["parameters"] = []
-    result = drop_blocked(spec)
+    result = drop_not_in_chat(spec)
     assert "/api/secret" not in result["paths"]
     assert result["paths"]["/api/runs"]["parameters"] == []
 
@@ -85,13 +86,13 @@ def test_other_method_stops(method):
     spec = make_spec()
     spec["paths"]["/api/runs"][method] = operation("Runs")
     with pytest.raises(ApiReferenceError, match=f"{method.upper()} /api/runs"):
-        drop_blocked(spec)
+        drop_not_in_chat(spec)
 
 
 def test_a_blocked_operation_of_another_method_is_dropped():
     spec = make_spec()
     spec["paths"]["/api/runs"]["put"] = operation("Runs", **DENY)
-    assert set(drop_blocked(spec)["paths"]["/api/runs"]) == {"get"}
+    assert set(drop_not_in_chat(spec)["paths"]["/api/runs"]) == {"get"}
 
 
 def test_version_is_normalised():
@@ -255,7 +256,7 @@ def fake_generator(tmp_path: Path, extra: str = "") -> tuple[str, ...]:
 def test_newlines_are_normalised_and_skill_md_ignored(tmp_path):
     workdir = tmp_path / "work"
     workdir.mkdir()
-    spec = drop_blocked(make_spec())
+    spec = drop_not_in_chat(make_spec())
     files = run_generator(spec, workdir, command=fake_generator(tmp_path))
     assert sorted(files) == [
         "get_api_projects.md",
@@ -273,7 +274,7 @@ def test_collision_warning_stops(tmp_path):
         'sys.stderr.write("Warning: filename collision for get_/x, using get_x_2.md\\n")',
     )
     with pytest.raises(ApiReferenceError, match="get the same file name"):
-        run_generator(drop_blocked(make_spec()), tmp_path, command=command)
+        run_generator(drop_not_in_chat(make_spec()), tmp_path, command=command)
 
 
 def test_tag_collision_warning_stops(tmp_path):
@@ -282,19 +283,19 @@ def test_tag_collision_warning_stops(tmp_path):
         "sys.stderr.write(\"Warning: tag filename collision for 'A/B', using ab_api_list_2.md\\n\")",
     )
     with pytest.raises(ApiReferenceError, match="tag filename collision"):
-        run_generator(drop_blocked(make_spec()), tmp_path, command=command)
+        run_generator(drop_not_in_chat(make_spec()), tmp_path, command=command)
 
 
 def test_generator_failure_stops(tmp_path):
     command = fake_generator(tmp_path, 'sys.stderr.write("boom\\n"); sys.exit(3)')
     with pytest.raises(ApiReferenceError, match="exited with 3:\nboom"):
-        run_generator(drop_blocked(make_spec()), tmp_path, command=command)
+        run_generator(drop_not_in_chat(make_spec()), tmp_path, command=command)
 
 
 def test_endpoint_count_mismatch_stops(tmp_path):
     command = fake_generator(tmp_path, '(reference / "extra.md").write_text("x")')
     with pytest.raises(ApiReferenceError, match="5 endpoint docs for 4 operations"):
-        run_generator(drop_blocked(make_spec()), tmp_path, command=command)
+        run_generator(drop_not_in_chat(make_spec()), tmp_path, command=command)
 
 
 def test_no_output_folder_stops(tmp_path):
@@ -307,7 +308,7 @@ def test_no_output_folder_stops(tmp_path):
 def test_no_reference_folder_stops(tmp_path):
     command = fake_generator(tmp_path, "import shutil; shutil.rmtree(reference)")
     with pytest.raises(ApiReferenceError, match="no reference folder"):
-        run_generator(drop_blocked(make_spec()), tmp_path, command=command)
+        run_generator(drop_not_in_chat(make_spec()), tmp_path, command=command)
 
 
 def test_render_adds_the_index_and_drops_blocked_operations(tmp_path):

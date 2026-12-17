@@ -23,6 +23,7 @@
   import { beforeNavigate, afterNavigate } from "$app/navigation"
   import { client } from "$lib/api_client"
   import { agentInfo } from "$lib/agent"
+  import AlertDialog from "$lib/ui/alert_dialog.svelte"
 
   const pageTitle = import.meta.env.VITE_BRANCH_NAME || "Kiln"
 
@@ -186,3 +187,4 @@
   ></div>
 {/if}
 <slot />
+<AlertDialog />

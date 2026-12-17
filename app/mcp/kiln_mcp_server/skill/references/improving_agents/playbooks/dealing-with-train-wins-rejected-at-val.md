@@ -1,7 +1,7 @@
 ---
 title: Dealing with train wins rejected at validation
-description: A train win ends REJECTED AT VAL. Read the reason first - passed over, copied eval text, an eval dropped, no gain, or a gain not clear. Only "no gain" shows that the win did not carry.
-reviewed: 2026-11-13
+description: A train win ends REJECTED AT VAL. Read the reason first - passed over, copied eval text, an eval dropped, no gain, not clear, unverified, val incomplete. Only "no gain" shows a win did not carry.
+reviewed: 2026-11-27
 kind: eval
 applies_to: all
 ---
@@ -25,6 +25,13 @@ one line with no numbers:
   - **D2, no gain:** `no gain at val: no targeted eval improved.`
   - **D3, a gain not clear:** `a gain at val, not clear: a targeted eval
     improved, but not beyond doubt.`
+  - **D4, unverified:** `unverified at val: too few val items differ from
+    the baseline, so val shows no win and no loss.` Fewer than 3 val items
+    changed on the targets. Code makes no decision on so few.
+  - **E, val incomplete:** `val incomplete again: its val measurement had
+    holes at repeated gates of one run, so it was never judged on its
+    numbers.` The val runs of this rc had errors or too few results at
+    each gate. The gate has no verdict on its numbers.
   - `not promoted at val; details in the run report.` Code could not
     tell the reason.
 
@@ -79,19 +86,28 @@ The causes of D2, in the order in which they are cheapest to check:
      [spending the budget](references/improving_agents/playbooks/spending-the-budget.md) and
      [dealing with a noisy eval](references/improving_agents/playbooks/dealing-with-a-noisy-eval.md);
    - then change the surface, when the failure is mechanical or two text
-     candidates on one issue ended D2: [change the surface, not the
-     words](references/improving_agents/playbooks/change-the-surface-not-the-words.md).
-6. **D3:** the val split can be too small to confirm a real gain
-   (`references/knowledge/train_val_test.md`). Do not drop a sound idea on
-   this alone. Merge it with other wins on the same eval, so that the
-   combined effect is larger, or plan the next candidate on the idea with a
-   larger predicted effect: [dealing with a noisy
-   eval](references/improving_agents/playbooks/dealing-with-a-noisy-eval.md).
+     candidates on one issue ended D2:
+     [change the surface, not the words](references/improving_agents/playbooks/change-the-surface-not-the-words.md).
+6. **D3 and D4:** the val split can be too small to confirm a real gain (see `references/knowledge/train_val_test.md`).
+   Do not drop a sound idea on this alone. Merge it with other wins on the
+   same eval, so that the combined effect is larger, or plan the next candidate
+   on the idea with a larger predicted effect:
+   [dealing with a noisy eval](references/improving_agents/playbooks/dealing-with-a-noisy-eval.md) and
+   [an eval too small to show the effect](references/improving_agents/playbooks/an-eval-too-small-for-the-effect.md).
+7. **E:** the cause can be outside the candidate (a provider error) or in it
+   (a tool that fails on some inputs, a model with a smaller context
+   window or output limit). You cannot see the val runs. Look for a cause
+   in the candidate with train data only: read the rc's train results
+   for runs with errors or a `skipped_reason`, and
+   compare the `context_window` and `max_output_tokens` of its model with
+   the baseline's (`references/knowledge/api_docs/get_api_model_info_model_details.md`). When you find a cause, fix it in
+   a new candidate. When you find none, the win stays an eligible ingredient.
 
 ## What not to do yet
 
-- Do not read every `— REJECTED AT VAL` as overfit. B, D1 and D3 do not
-  show that a candidate fails on new items.
+- Do not read every `— REJECTED AT VAL` as overfit. B, D1, D3 and D4 do
+  not show that an experiment fails on new items. E can show it only when the
+  cause is in the candidate, for example a tool that fails on some inputs.
 - After D2 on an issue, do not plan another text candidate of the same kind for
   that issue.
 - Do not read a train win as a result until validation confirms it. A

@@ -272,7 +272,9 @@ class TestReachableOnSave:
         assert "did not answer /metadata" in r.json()["message"]
         assert project.openenv_servers() == []
 
-    def test_unreachable_url_on_create_against_a_real_manager(self, client, project):
+    def test_unreachable_url_on_create_against_a_real_manager(
+        self, client, project, unreachable_url
+    ):
         with patch.object(
             OpenEnvSessionManager,
             "check_reachable",
@@ -280,7 +282,7 @@ class TestReachableOnSave:
         ):
             r = client.post(
                 "/api/projects/p1/openenv_servers",
-                json={"name": "Down", "url": f"http://127.0.0.1:{free_port()}"},
+                json={"name": "Down", "url": unreachable_url},
             )
         assert r.status_code == 502
         assert "did not answer /metadata" in r.json()["message"]
@@ -490,10 +492,10 @@ class TestTools:
         assert r.status_code == 400
         assert "no url" in r.json()["message"]
 
-    def test_unreachable_url_is_502(self, client, session_manager):
+    def test_unreachable_url_is_502(self, client, session_manager, unreachable_url):
         r = client.post(
             "/api/projects/p1/openenv_servers",
-            json={"name": "Down", "url": f"http://127.0.0.1:{free_port()}"},
+            json={"name": "Down", "url": unreachable_url},
         )
         openenv_server_id = r.json()["id"]
         r = client.get(f"/api/projects/p1/openenv_servers/{openenv_server_id}/tools")
@@ -548,10 +550,8 @@ class TestResetSchema:
         assert r.status_code == 400
         assert "no url" in r.json()["message"]
 
-    def test_unreachable_url_is_502(self, client, session_manager):
-        r = client.get(
-            self._url(self._create(client, f"http://127.0.0.1:{free_port()}"))
-        )
+    def test_unreachable_url_is_502(self, client, session_manager, unreachable_url):
+        r = client.get(self._url(self._create(client, unreachable_url)))
         assert r.status_code == 502
         assert "/schema" in r.json()["message"]
 
@@ -608,10 +608,8 @@ class TestResetArgumentsBrief:
         assert r.status_code == 200, r.text
         assert r.json() == {"brief": None}
 
-    def test_unreachable_url_is_502(self, client, session_manager):
-        r = client.get(
-            self._url(self._create(client, f"http://127.0.0.1:{free_port()}"))
-        )
+    def test_unreachable_url_is_502(self, client, session_manager, unreachable_url):
+        r = client.get(self._url(self._create(client, unreachable_url)))
         assert r.status_code == 502
 
     def test_no_url_is_400(self, client, session_manager):
@@ -649,10 +647,10 @@ class TestVersion:
         with serve_in_thread(port=port, version="2.0.0"):
             assert client.get(url).json()["openenv_version"] == f"{ENV_NAME}@2.0.0"
 
-    def test_unreachable_url_is_502(self, client, session_manager):
+    def test_unreachable_url_is_502(self, client, session_manager, unreachable_url):
         r = client.post(
             "/api/projects/p1/openenv_servers",
-            json={"name": "Down", "url": f"http://127.0.0.1:{free_port()}"},
+            json={"name": "Down", "url": unreachable_url},
         )
         openenv_server_id = r.json()["id"]
         r = client.get(f"/api/projects/p1/openenv_servers/{openenv_server_id}/version")

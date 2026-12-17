@@ -23,7 +23,7 @@ import pytest
 from litellm.types.utils import ModelResponse
 
 from kiln_ai.adapters.errors import KilnRunError
-from kiln_ai.adapters.eval.base_eval import BaseV2EvalBridge
+from kiln_ai.adapters.eval.base_eval import BaseV2EvalBridge, TaskRunGenerator
 from kiln_ai.adapters.eval.eval_runner import DrivenRun, EvalJob, EvalRunner
 from kiln_ai.adapters.ml_model_list import KilnModelProvider
 from kiln_ai.adapters.model_adapters.litellm_adapter import LiteLlmAdapter
@@ -983,13 +983,11 @@ async def test_rejected_openenv_tool_call_goes_back_to_the_model(
 
 
 async def test_failed_openenv_resolution_is_remembered_for_the_run(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """An environment that is down or hangs costs one attempt per run, not one per
     job."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     run_config = _run_config(
         task, [build_openenv_tool_id(openenv_server.id, "append_note")]
@@ -1202,13 +1200,11 @@ async def test_missing_openenv_is_an_error_not_a_skip(
 
 
 async def test_unreachable_openenv_is_a_job_error(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """The OpenEnv server record resolves but its server does not answer: the job errors before
     any generation and nothing is persisted."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     syn_tool_id = build_openenv_tool_id(openenv_server.id, "append_note")
     run_config = _run_config(task, [syn_tool_id])
@@ -1401,13 +1397,11 @@ async def test_multi_turn_skip_creates_no_episode(
 
 
 async def test_multi_turn_skip_needs_no_openenv_server(
-    project, task, eval_, session_manager
+    project, task, eval_, session_manager, unreachable_url
 ):
     """A multi-turn item that will be skipped is skipped before its environment is resolved,
     so an environment that is down does not turn the skip into a job error."""
-    openenv_server = OpenEnvServer(
-        name="Dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-    )
+    openenv_server = OpenEnvServer(name="Dead", parent=project, url=unreachable_url)
     openenv_server.save_to_file()
     run_config = _run_config(
         task, [build_openenv_tool_id(openenv_server.id, "append_note")]
@@ -1494,14 +1488,27 @@ class NoteDrive:
         return DriveCaseResult(chain=chain, su_usage=None)
 
 
+@pytest.mark.parametrize("legacy", [True, False])
 async def test_drive_only_drives_in_the_openenv_and_judges_nothing(
-    project, task, openenv_server, syn_tool_id, run_config, eval_, session_manager
+    project,
+    task,
+    openenv_server,
+    syn_tool_id,
+    run_config,
+    eval_,
+    session_manager,
+    legacy,
+    legacy_config,
 ):
     """A drive-only run drives a multi-turn item in a fresh episode with its
     synthetic user, saves the trace with its usage and settled episode, stores no
     score, and names the trace in `driven_runs`."""
     ei = _multi_turn_input(task, openenv_server)
-    cfg = _config(eval_, ExactMatchProperties(expected_value="noted:2"))
+    cfg = (
+        legacy_config
+        if legacy
+        else _config(eval_, ExactMatchProperties(expected_value="noted:2"))
+    )
     drive = NoteDrive(syn_tool_id)
     runner = _runner([cfg], run_config, session_manager, judge=False)
     with (
@@ -1572,7 +1579,7 @@ async def test_drive_only_redrives_a_scored_item_and_a_new_judge_scores_the_driv
         eval_, ExactMatchProperties(expected_value="noted:1"), name="other"
     )
     generator = ToolCallingGenerator(task, syn_tool_id)
-    with patch.object(BaseV2EvalBridge, "run_task", new=generator), _judge_patch():
+    with patch.object(TaskRunGenerator, "run_task", new=generator), _judge_patch():
         await _drain(_runner([cfg], run_config, session_manager))
         assert len(_traces(task)) == 1
         drive_only = _runner([cfg], run_config, session_manager, judge=False)
@@ -1759,7 +1766,7 @@ def offline_run_config(task, offline_openenv_server):
     return _run_config(task, [tool_id], name="environment rc")
 
 
-def _readiness_runner(eval_, run_configs, item_ids=None, config=None):
+def _readiness_runner(eval_, run_configs, item_ids=None, config=None, judge=True):
     task = eval_.parent_task()
     return EvalRunner(
         eval_configs=[
@@ -1769,6 +1776,7 @@ def _readiness_runner(eval_, run_configs, item_ids=None, config=None):
         eval_run_type="task_run_eval",
         split=resolve_split(task, eval_, "test"),
         item_ids=item_ids,
+        judge=judge,
     )
 
 
@@ -2060,10 +2068,8 @@ def test_openenv_readiness_skips_stored_multi_turn_chains(
     _readiness_runner(_stored_eval(chat), [run_config]).validate_openenv_readiness()
 
 
-def test_openenv_readiness_ignores_a_legacy_judge(task, offline_run_config, eval_):
-    # A legacy judge never reaches the environment lane (run_job sends it to
-    # _run_legacy_job), so the check has nothing to say about it.
-    _input(task, "plain", id="ei_plain")
+@pytest.fixture
+def legacy_config(eval_):
     legacy = EvalConfig(
         name="legacy",
         config_type=EvalConfigType.g_eval,
@@ -2073,9 +2079,18 @@ def test_openenv_readiness_ignores_a_legacy_judge(task, offline_run_config, eval
         parent=eval_,
     )
     legacy.save_to_file()
+    return legacy
 
+
+def test_openenv_readiness_for_legacy_config_depends_on_judging(
+    task, offline_run_config, eval_, legacy_config
+):
+    _input(task, "plain", id="ei_plain")
+    assert "ei_plain" in _readiness_error(
+        eval_, [offline_run_config], config=legacy_config, judge=False
+    )
     _readiness_runner(
-        eval_, [offline_run_config], config=legacy
+        eval_, [offline_run_config], config=legacy_config
     ).validate_openenv_readiness()
 
 

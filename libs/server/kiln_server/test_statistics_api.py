@@ -149,6 +149,12 @@ class TestCompareProportions:
 
 
 class TestMcNemarPaired:
+    def test_large_discordant_sample(self, client):
+        a, b = _outcomes(0, 600, 700, 0)
+        out = _run(client, "mcnemar_paired", outcomes_a=a, outcomes_b=b)
+        assert out["p_exact"] == pytest.approx(0.0060, abs=0.00005)
+        assert out["significant"] is True
+
     def test_gold_anchor(self, client):
         # 2x2: n11=51, n10=13 (b), n01=6 (c), n00=34 (n=104) -> exact p=0.1671.
         a, b = _outcomes(51, 13, 6, 34)
@@ -263,7 +269,7 @@ class TestEndpointWiring:
         op = schema["paths"]["/api/statistics"]["post"]
         # Agent policy must be allow so the chat precondition lets the call through.
         assert op["x-agent-policy"]["permission"] == "allow"
-        # The request schema must expose all four operations.
+        # The request schema must expose all supported operations.
         request_schema = op["requestBody"]["content"]["application/json"]["schema"]
         ref = request_schema["$ref"].split("/")[-1]
         model = schema["components"]["schemas"][ref]
@@ -272,6 +278,7 @@ class TestEndpointWiring:
             "compare_proportions",
             "mcnemar_paired",
             "compare_paired",
+            "significance_floor",
         }
 
     def test_api_doc_filename_matches_verifier_convention(self):
@@ -281,3 +288,61 @@ class TestEndpointWiring:
         method, path = "POST", "/api/statistics"
         slug = path.lstrip("/").replace("/", "_").replace("{", "").replace("}", "")
         assert f"{method.lower()}_{slug}.md" == "post_api_statistics.md"
+
+
+def test_significance_floor_response(client):
+    assert _run(client, "significance_floor", test="mcnemar_paired", n=30, room=6) == {
+        "operation": "significance_floor",
+        "test": "mcnemar_paired",
+        "confidence": 0.95,
+        "floor": 6,
+        "fewest_wins": 6,
+        "best_case_change": 0.2,
+        "interval_wins": 6,
+        "interval_best_case": 4,
+        "interpretation": "At 95% confidence, mcnemar_paired needs at least 6 changed items, all one way, to call a difference significant; with 6 of 30 items not at the best value, 6 wins are enough in the best case.",
+    }
+
+
+@pytest.mark.parametrize("counts", [{}, {"room": 4}])
+def test_significance_floor_without_sample_size(client, counts):
+    result = _run(client, "significance_floor", test="compare_paired", **counts)
+    assert result["floor"] == 6
+    assert result["interpretation"].endswith("to call a difference significant.")
+    for key in (
+        "fewest_wins",
+        "best_case_change",
+        "interval_wins",
+        "interval_best_case",
+    ):
+        assert result[key] is None
+
+
+def test_significance_floor_with_partial_or_insufficient_room(client):
+    result = _run(client, "significance_floor", test="compare_paired", n=5)
+    assert result["best_case_change"] is None
+    assert result["fewest_wins"] is None
+    assert result["interval_wins"] is None
+    assert result["interval_best_case"] == 3
+    result = _run(client, "significance_floor", test="compare_paired", n=20, room=0)
+    assert result["fewest_wins"] is None
+    assert result["interpretation"].endswith("no outcome can be significant.")
+
+
+@pytest.mark.parametrize(
+    "params,message",
+    [
+        ({}, "'test' is required for significance_floor."),
+        (
+            {"test": "compare_paired", "n": 5, "room": 6},
+            "room must not be greater than n (got room=6, n=5).",
+        ),
+        ({"test": "compare_paired", "n": 0}, "n"),
+        ({"test": "compare_paired", "room": -1}, "room"),
+        ({"test": "mcnemar_paired", "n": 10001}, "at most 10,000 paired items"),
+    ],
+)
+def test_significance_floor_validation(client, params, message):
+    response = _post(client, operation="significance_floor", **params)
+    assert response.status_code == 422
+    assert message in response.text

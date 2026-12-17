@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { show_alert } from "$lib/stores/alert_dialog_store"
   import Intro from "$lib/ui/intro.svelte"
   import { client } from "$lib/api_client"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
@@ -112,7 +113,11 @@
   function select_eval_by_id(eval_id: string) {
     const evaluator = evals_by_id[eval_id]
     if (!evaluator) {
-      alert("This eval is not ready yet. Please configure its judge first.")
+      show_alert({
+        title: "Eval Not Ready",
+        message:
+          "This eval is not ready yet. Please configure its judge first.",
+      })
       return
     }
     // Generated cases are spread over the eval's splits, written as runs or as eval inputs
@@ -120,9 +125,11 @@
     // without: no tag to write the cases into means there is nothing to generate for.
     const generation_splits = build_synth_generation_splits(evaluator)
     if (!generation_splits) {
-      alert(
-        "We can't generate synthetic data for this eval because its test set isn't defined by a tag filter. Select an eval which uses tags to define its datasets.",
-      )
+      show_alert({
+        title: "Eval Not Supported",
+        message:
+          "We can't generate synthetic data for this eval because its test set isn't defined by a tag filter. Select an eval which uses tags to define its datasets.",
+      })
       return
     }
     const full_eval_id = evaluator.id

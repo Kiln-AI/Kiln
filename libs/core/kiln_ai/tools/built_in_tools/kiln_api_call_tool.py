@@ -54,7 +54,7 @@ class KilnApiResponse:
 
     `body_text` is the jq output when a filter ran on a 2xx response, the raw
     response text otherwise, and the summary JSON for an event stream. `body`
-    is `body_text` parsed as JSON when it parses, else `body_text` itself.
+    preserves plain text and decodes JSON responses, SSE summaries and single-value jq output.
     """
 
     status_code: int
@@ -63,6 +63,32 @@ class KilnApiResponse:
     body_text: str
     body: Any
     body_is_json: bool
+
+    @classmethod
+    def from_body_text(
+        cls,
+        status_code: int,
+        content_type: str,
+        is_sse: bool,
+        body_text: str,
+        *,
+        filtered: bool = False,
+    ) -> "KilnApiResponse":
+        media_type = content_type.partition(";")[0].strip().lower()
+        if not (
+            filtered
+            or is_sse
+            or media_type == "application/json"
+            or media_type.endswith("+json")
+        ):
+            return cls(status_code, content_type, is_sse, body_text, body_text, False)
+        try:
+            body = json.loads(body_text)
+            body_is_json = True
+        except json.JSONDecodeError:
+            body = body_text
+            body_is_json = False
+        return cls(status_code, content_type, is_sse, body_text, body, body_is_json)
 
 
 class KilnApiResponseError(ValueError):
@@ -120,10 +146,15 @@ class KilnApiCallTool(KilnTool):
     """
 
     def __init__(
-        self, api_base_url: str, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        api_base_url: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        headers: Mapping[str, str] | None = None,
     ):
         self._api_base_url = api_base_url
         self._transport = transport
+        self._headers = httpx.Headers(headers)
         super().__init__(
             tool_id=KilnBuiltInToolId.CALL_KILN_API,
             name="call_kiln_api",
@@ -197,7 +228,8 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
         # stream() lets an SSE response be detected from its content type and
         # drained. Read is per-read (idle), so it bounds silence on the channel
         # rather than total duration, for SSE and non-SSE alike.
-        headers = {"Content-Type": "application/json"}
+        headers = self._headers.copy()
+        headers["Content-Type"] = "application/json"
         timeout = httpx.Timeout(
             connect=CONNECT_TIMEOUT_SECONDS,
             read=READ_TIMEOUT_SECONDS,
@@ -254,20 +286,12 @@ For SSE endpoints (text/event-stream), the tool consumes the stream until it clo
         if jq_filter and 200 <= status_code < 300:
             body_text = _apply_jq(response_text, jq_filter, status_code)
 
-        try:
-            parsed: Any = json.loads(body_text)
-            body_is_json = True
-        except json.JSONDecodeError:
-            parsed = body_text
-            body_is_json = False
-
-        return KilnApiResponse(
-            status_code=status_code,
-            content_type=content_type,
-            is_sse=is_sse,
-            body_text=body_text,
-            body=parsed,
-            body_is_json=body_is_json,
+        return KilnApiResponse.from_body_text(
+            status_code,
+            content_type,
+            is_sse,
+            body_text,
+            filtered=bool(jq_filter) and 200 <= status_code < 300,
         )
 
     async def run(  # type: ignore[override]

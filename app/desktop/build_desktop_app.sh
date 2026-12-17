@@ -20,6 +20,9 @@ if not match:
     raise SystemExit("Could not find version in app/desktop/pyproject.toml")
 version = match.group(1)
 
+pathlib.Path("desktop/build").mkdir(exist_ok=True)
+pathlib.Path("desktop/build/harness-tuner.version").write_text(f"{version}\n")
+
 pathlib.Path("web_ui/src/lib/version").write_text(f"{version}\n")
 pathlib.Path("desktop/studio_server/_version.py").write_text(
     f'__version__ = "{version}"\n'
@@ -119,7 +122,7 @@ python desktop/fix_bundled_tokenizers.py
 # nltk at the start of every process (see the hook file). The build log warning
 # "Runtime hooks for nltk have already been defined" is expected.
 pyinstaller $(printf %s "$PLATFORM_OPTS")  \
-  --add-data "./taskbar.png:." --add-data "../../web_ui/build:./web_ui/build" \
+  --add-data "./harness-tuner.version:." --add-data "./taskbar.png:." --add-data "../../web_ui/build:./web_ui/build" \
   --noconfirm --distpath=./desktop/build/dist --workpath=./desktop/build/work \
   -n Kiln --specpath=./desktop/build --hidden-import=tiktoken_ext.openai_public --hidden-import=tiktoken_ext \
   --hidden-import=kiln_ai.adapters.eval.eval_helpers \
@@ -127,3 +130,9 @@ pyinstaller $(printf %s "$PLATFORM_OPTS")  \
   --collect-all=litellm \
   --additional-hooks-dir=./desktop/pyinstaller_hooks \
   --paths=. ./desktop/desktop.py
+
+
+# The launcher can identify a compatible one-file build without starting its GUI.
+if [ "$(uname)" = "Linux" ]; then
+  printf '\nKiln-Harness-Tuner-Version: %s\n' "$(cat desktop/build/harness-tuner.version)" >> desktop/build/dist/Kiln
+fi

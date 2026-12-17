@@ -333,6 +333,28 @@ def test_custom_string_types_have_openapi_constraints(client):
     )
 
 
+def test_eval_result_and_validation_error_schema(client):
+    schema = client.app.openapi()
+    components = schema["components"]["schemas"]
+    score = components["EvalRunWithTrace"]["properties"]["eval_run"]
+    assert score["$ref"] == "#/components/schemas/EvalRun"
+    assert "scores" in components["EvalRun"]["properties"]
+
+    base = "/api/projects/{project_id}/tasks/{task_id}"
+    for route in (
+        "/runs/{run_id}/trace_text",
+        "/run_configs/{run_config_id}/smell_check",
+        "/run_configs/{run_config_id}/eval_detectability",
+        "/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
+    ):
+        content = schema["paths"][base + route]["get"]["responses"]["422"]["content"]
+        assert content == {
+            "application/json": {
+                "schema": {"$ref": "#/components/schemas/ValidationErrorResponse"}
+            }
+        }
+
+
 def test_api_parameter_descriptions(client):
     """Every API path and query parameter must have a description."""
     schema = client.app.openapi()

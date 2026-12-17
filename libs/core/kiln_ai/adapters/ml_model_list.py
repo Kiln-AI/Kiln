@@ -76,6 +76,7 @@ class ModelName(str, Enum):
     muse_spark_open = "muse_spark_open"
     muse_spark_1_2 = "muse_spark_1_2"
     muse_spark_1_1 = "muse_spark_1_1"
+    muse_ember_1_1 = "muse_ember_1_1"
     muse_ember = "muse_ember"
     muse_glimmer_30b = "muse_glimmer_30b"
     llama_3_1_8b = "llama_3_1_8b"
@@ -88,6 +89,7 @@ class ModelName(str, Enum):
     llama_3_3_70b = "llama_3_3_70b"
     llama_4_maverick = "llama_4_maverick"
     llama_4_scout = "llama_4_scout"
+    gpt_6_3_astra = "gpt_6_3_astra"
     gpt_6_2_astra_pro = "gpt_6_2_astra_pro"
     gpt_6_2_astra = "gpt_6_2_astra"
     gpt_6_2_sol_pro = "gpt_6_2_sol_pro"
@@ -230,6 +232,7 @@ class ModelName(str, Enum):
     qwen_2p5_vl_32b = "qwen_2p5_vl_32b"
     qwen_2p5_vl_72b = "qwen_2p5_vl_72b"
     qwq_32b = "qwq_32b"
+    deepseek_4_1_flash_1214 = "deepseek_4_1_flash_1214"
     deepseek_4_1_flash_1017 = "deepseek_4_1_flash_1017"
     deepseek_4_1_flash_1017_fast = "deepseek_4_1_flash_1017_fast"
     deepseek_4_1_flash = "deepseek_4_1_flash"
@@ -266,6 +269,7 @@ class ModelName(str, Enum):
     qwen_3p5_27b = "qwen_3p5_27b"
     qwen_3p5_35b_a3b = "qwen_3p5_35b_a3b"
     qwen_4_max = "qwen_4_max"
+    qwen_4_35b_a3b = "qwen_4_35b_a3b"
     qwen_3p8_max_0902 = "qwen_3p8_max_0902"
     qwen_3p8_max = "qwen_3p8_max"
     qwen_3p8_max_prime = "qwen_3p8_max_prime"
@@ -662,7 +666,7 @@ GPT_6_OPENAI_DIRECT_THINKING_LEVELS = {
     "Extra High": "xhigh",
 }
 
-# GPT-6.1 Sol, GPT-6.2 Sol and GPT-6.2 Astra also reject `none` and `minimal`
+# GPT-6.1 Sol, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.3 Astra also reject `none` and `minimal`
 # on both endpoints. https://developers.openai.com/api/docs/models/gpt-6.1-sol
 GPT_6_1_SOL_OPENAI_THINKING_LEVELS = {
     "Low": "low",
@@ -1046,6 +1050,63 @@ QWEN_3P8_CLOUDFLARE_THINKING_LEVELS = {
 
 
 built_in_models: List[KilnModel] = [
+    # GPT 6.3 Astra
+    KilnModel(
+        family=ModelFamily.gpt,
+        name=ModelName.gpt_6_3_astra,
+        friendly_name="GPT-6.3 Astra",
+        agent_notes=(
+            "Description: OpenAI's top-tier reasoning model in the GPT-6.3 generation, for complex coding, visual design and research.\n"
+            "Lineup: OpenAI's ladder is Luna < Terra < Sol < Astra. Astra is the top tier, above GPT-6.2 Sol. Replaced GPT-6.2 Astra.\n"
+            "Behavior: At low and medium effort it often answers short tasks without reasoning, so no reasoning text or summary comes back; high effort and above reason reliably."
+        ),
+        tags=["current", "recommended"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openai,
+                model_id="gpt-6.3-astra",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=GPT_6_1_SOL_OPENAI_THINKING_LEVELS,
+                default_thinking_level="medium",
+                openai_reasoning_summary="auto",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="openai/gpt-6.3-astra",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=GPT_6_ASTRA_OPENAI_THINKING_LEVELS,
+                default_thinking_level="medium",
+                # Use OpenRouter's reasoning object so reasoning is preserved
+                # when tools are sent (the bare reasoning_effort param is
+                # silently dropped on tool calls for these models).
+                openrouter_reasoning_object=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
     # GPT 6.2 Astra Pro
     KilnModel(
         family=ModelFamily.gpt,
@@ -1091,10 +1152,11 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: OpenAI's top-tier model in the GPT-6.2 generation.\n"
             "Lineup: OpenAI's ladder is Luna < Terra < Sol < Astra. Astra is the top tier, above GPT-6.2 Sol. Replaced GPT-6 Astra.\n"
+            "Superseded by: GPT-6.3 Astra, which scores higher on the Artificial Analysis Intelligence Index.\n"
             "Same weights: GPT-6.2 Astra Pro serves the same model in OpenAI's pro reasoning mode, which spends far more reasoning per task.\n"
             "Behavior: At low and medium effort it often answers short tasks without reasoning, so no reasoning text or summary comes back; high effort and above reason reliably."
         ),
-        tags=["current", "recommended"],
+        tags=[],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openai,
@@ -2369,6 +2431,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2416,6 +2479,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-mini",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2463,6 +2527,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-nano",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2871,6 +2936,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Low": "low"},
                 default_thinking_level="low",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2893,6 +2959,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Medium": "medium"},
                 default_thinking_level="medium",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2915,6 +2982,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"High": "high"},
                 default_thinking_level="high",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -6737,18 +6805,61 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Muse Ember 1.1
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_ember_1_1,
+        friendly_name="Muse Ember 1.1",
+        editorial_notes="Meta's lightweight Muse reasoning model, successor to Muse Ember, built for high-volume coding and agent work. 1M-token context.",
+        agent_notes=(
+            "Description: A lightweight execution model from Meta in the Muse family, for high-volume coding and agent work.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember 1.1 replaced Muse Ember at the entry tier."
+        ),
+        tags=["current", "recommended", "top_value"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-ember-1.1",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="max",
+                supports_function_calling=True,
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents (html and csv excluded, as on the Muse Spark entries)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # audio (ogg excluded, as on Muse Wonder)
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Muse Ember
     KilnModel(
         family=ModelFamily.muse,
         name=ModelName.muse_ember,
         friendly_name="Muse Ember",
-        editorial_notes="Meta's smallest and most efficient Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
+        editorial_notes="The first Muse Ember release: Meta's entry-tier Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
         agent_notes=(
-            "Description: Meta's smallest and most efficient model in the Muse family.\n"
+            "Description: The first Muse Ember release, Meta's entry-tier model in the Muse family.\n"
             "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember is the entry tier.\n"
+            "Superseded by: Muse Ember 1.1, the next Ember release.\n"
             "Useful for: High-volume lightweight tasks."
         ),
-        tags=["current", "top_value", "top_fast"],
+        tags=["top_value", "top_fast"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -6898,8 +7009,8 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openrouter,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 model_id="mistralai/mistral-large",
+                deprecated=True,
                 uncensored=True,
-                suggested_for_uncensored_data_gen=True,
             ),
             KilnModelProvider(
                 name=ModelProviderName.ollama,
@@ -7617,6 +7728,94 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    KilnModel(
+        family=ModelFamily.deepseek,
+        name=ModelName.deepseek_4_1_flash_1214,
+        friendly_name="DeepSeek V4.1 Flash 1214",
+        editorial_notes="December 14, 2026 snapshot of DeepSeek V4.1 Flash. 1M context, configurable reasoning, and native image input.",
+        agent_notes=(
+            "Description: The 1214 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
+            "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="deepseek/deepseek-v4.1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                available_thinking_levels=DEEPSEEK_V4_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/deepseek-v4p1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_function_calling=False,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.cloudflare,
+                model_id="@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=DEEPSEEK_V4_1_FLASH_CLOUDFLARE_THINKING_LEVELS,
+                default_thinking_level="high",
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
+        ],
+    ),
     # DeepSeek V4.1 Flash 1017
     KilnModel(
         family=ModelFamily.deepseek,
@@ -7626,10 +7825,11 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: October 2026 snapshot of DeepSeek V4.1 Flash with updated weights.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1017 snapshot is newer than the plain V4.1 Flash.\n"
+            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot.\n"
             "Same weights: DeepSeek V4.1 Flash 1017 Fast is a faster hosted version on Together AI.\n"
             "Strengths: Strong open-weight coding-agent model."
         ),
-        tags=["current", "recommended", "top_value", "top_open"],
+        tags=["top_value", "top_open"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -7717,6 +7917,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1017.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. 1017 Fast is a throughput variant of the V4.1 Flash 1017 snapshot.\n"
+            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot.\n"
             "Same weights: DeepSeek V4.1 Flash 1017 is the standard version; DeepSeek V4.1 Flash 1017 Fast is a faster hosted version."
         ),
         tags=["top_fast"],
@@ -7850,9 +8051,8 @@ built_in_models: List[KilnModel] = [
             ),
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
-                suggested_for_evals=True,
-                suggested_for_data_gen=True,
                 model_id="deepseek-ai/DeepSeek-V4-Pro-0813",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),
@@ -8782,6 +8982,61 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # Qwen 4 35B A3B
+    # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
+    KilnModel(
+        family=ModelFamily.qwen,
+        name=ModelName.qwen_4_35b_a3b,
+        friendly_name="Qwen 4 35B A3B",
+        agent_notes=(
+            "Description: Qwen's small open-weight multimodal MoE in the Qwen4 generation, built on the same architecture as Qwen 4 Max.\n"
+            "Lineup: Qwen's open models by size: 27B dense < 35B MoE < larger MoE. Replaced Qwen 3.6 35B A3B. The closed Qwen 4 Max is a separate line.\n"
+            "Deployment: MoE with 35B total and 3B active parameters; runs on lightweight hardware."
+        ),
+        tags=["current", "top_on_device"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="qwen/qwen4-35b-a3b",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_data_gen=True,
+                supports_function_calling=True,
+                available_thinking_levels=QWEN_4_MAX_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                supports_doc_extraction=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="Qwen/Qwen4-35B-A3B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
+        ],
+    ),
     # Qwen 3.8 Max 0902
     KilnModel(
         family=ModelFamily.qwen,
@@ -9264,9 +9519,10 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Qwen's efficient open-weight MoE with 3B active parameters.\n"
             "Lineup: Qwen's open models by size: 9B < 27B < 35B MoE < larger. Replaced Qwen 3.5 35B A3B.\n"
+            "Superseded by: Qwen 4 35B A3B, the Qwen4-generation model of the same size and architecture class.\n"
             "Deployment: MoE with only 3B active parameters; runs on lightweight hardware."
         ),
-        tags=["current", "top_on_device"],
+        tags=["top_on_device"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -12737,7 +12993,7 @@ built_in_models: List[KilnModel] = [
             "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. It has its own weights, so it is not a serving variant of Hy4."
         ),
         editorial_notes="Tencent's lower-cost Hy4 variant. Text and image input, 1M context. Not recommended as an eval judge: in testing it sometimes gave ratings outside the requested scale.",
-        tags=["current"],
+        tags=["current", "top_value"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -12795,6 +13051,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="tencent/hy3",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
             ),
             KilnModelProvider(
@@ -13338,6 +13595,12 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MOV,
                 ],
             ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="stepfun-ai/Step-5",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+            ),
         ],
     ),
     # StepFun Step 5 Preview
@@ -13354,6 +13617,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="stepfun/step-5-preview",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 reasoning_capable=False,
                 supports_data_gen=True,
@@ -13821,7 +14085,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.thinking_machines,
         name=ModelName.inkling,
         friendly_name="Inkling",
-        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning. Hosted on Together AI.",
+        editorial_notes="Thinking Machines' first open-weights foundation model (Apache 2.0). A 975B-parameter MoE (41B active) with configurable reasoning.",
         agent_notes=(
             "Description: Thinking Machines' reasoning model for coding tasks.\n"
             "Lineup: Inkling has a base and small variant. This is the full-size model."
@@ -13840,6 +14104,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
                 model_id="thinkingmachines/Inkling",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),
@@ -14120,6 +14385,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.siliconflow_cn,
                 model_id="XingChenAGI/Xing4.0-29B",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_data_gen=True,
             ),

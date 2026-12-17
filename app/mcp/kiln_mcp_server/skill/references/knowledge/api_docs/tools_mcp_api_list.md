@@ -9,6 +9,7 @@ Manage tool servers and MCP connections.
 |`/api/projects/{project_id}/kiln_task_tools`|GET|Get Kiln Task Tools|List the Kiln tasks the project offers as tools, with each one's tool name and run config.|get_api_projects_project_id_kiln_task_tools.md|
 |`/api/projects/{project_id}/tool_servers/{tool_server_id}`|GET|Get Tool Server|Get one tool server and the tools it serves now. Connects to the server to list them.|get_api_projects_project_id_tool_servers_tool_server_id.md|
 |`/api/projects/{project_id}/tool_servers/{tool_server_id}`|DELETE|Delete Tool Server|Delete a tool server from the project.|delete_api_projects_project_id_tool_servers_tool_server_id.md|
+|`/api/projects/{project_id}/tool_servers/{tool_server_id}/tools`|GET|List MCP Server Tools|The tools the MCP server serves, read live by connecting to it.|get_api_projects_project_id_tool_servers_tool_server_id_tools.md|
 |`/api/projects/{project_id}/tool_servers/{tool_server_id}/config`|GET|Get Tool Server Config|Get one tool server's saved settings, without connecting to it.|get_api_projects_project_id_tool_servers_tool_server_id_config.md|
 |`/api/projects/{project_id}/connect_remote_mcp`|POST|Connect Remote Mcp|Add a remote MCP server (an HTTP URL) to the project as a tool server.|post_api_projects_project_id_connect_remote_mcp.md|
 |`/api/projects/{project_id}/edit_remote_mcp/{tool_server_id}`|PATCH|Edit Remote Mcp|Change a remote MCP tool server's name, description, URL, headers or archived flag.|patch_api_projects_project_id_edit_remote_mcp_tool_server_id.md|
