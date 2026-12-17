@@ -73,6 +73,8 @@ The assistant's levers are the spec text and its examples, the task description,
 
 ## As an eval judge
 
+A decision model is not a classic LLM, but Kiln's LLM-as-Judge evals can use one. It returns scores on the same rubric as an LLM judge, with no reasoning.
+
 - Create the judge as an **LLM as Judge** with the decision model, as `references/knowledge/judge_types.md` ("Creating judges") describes.
 - **Use the current LLM judge type, not a legacy judge.** A legacy `llm_as_judge` config sends its evaluation steps as thinking instructions, which a decision model never receives, so a legacy judge on a decision model scores with no rubric and no warning. The current judge embeds the spec and its examples in the prompt, which the model does read.
 - **Prefer pass/fail scores.** A 1-to-5 score reaches the model as the digit levels "1" to "5" plus the score instruction. TypeSafe's own docs show that shape scoring a cosmetic bug at 0.55 with confidence 0.33 where described levels scored it 0.0 with confidence 1.0, because "the model has nothing to match against". Measured in Kiln on Jev: digit levels track described levels on clear items and drift by up to a quarter of a probability point on borderline ones. Split a graded criterion into pass/fail items.
