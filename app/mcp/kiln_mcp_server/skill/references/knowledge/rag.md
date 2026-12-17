@@ -58,6 +58,10 @@ Read `references/knowledge/api_docs/documents_api_list.md` and each endpoint doc
 4. **Index** with the run above, then check the progress.
 5. **Search it** with `POST .../rag_configs/{rag_config_id}/search` on a question the user expects, before you attach it.
 
+## Evaluating a RAG task
+
+To measure whether the agent's answers from the documents are correct, use the Reference Answer Accuracy eval, filled with Q&A pairs that the app generates from the documents: `references/knowledge/create_eval.md`, "A RAG task: the Reference Answer Accuracy eval". Do not use the Eval Builder for it: it does not read the documents, and it writes questions about facts that the documents do not hold.
+
 ## UI Deep Links
 
 | Action | Link |
