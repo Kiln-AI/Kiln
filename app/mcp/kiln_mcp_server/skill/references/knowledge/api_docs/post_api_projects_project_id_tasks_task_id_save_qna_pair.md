@@ -116,6 +116,10 @@ This includes everything needed to run a task, except the input and task ID. Run
 |prompt_id|string|Yes|The prompt to use for this run config. Defaults to building a simple prompt from the task if not provided.|
 |top_p|number|No|The top-p value to use for this run config. Defaults to 1.0.|
 |temperature|number|No|The temperature to use for this run config. Defaults to 1.0.|
+|max_output_tokens|one of: integer or null|No|The most tokens the model may generate in one model call, reasoning tokens included. A run can make several model calls. If None, nothing is sent and the provider's default applies. A reply cut off at the limit can fail a structured output task.|
+|seed|one of: integer or null|No|A seed for the model's sampling, between 0 and 2147483647. Providers that take one make a best effort to repeat the same output for the same request. If None, nothing is sent. Dropped for models that do not accept it.|
+|frequency_penalty|one of: number or null|No|Between -2 and 2. A positive value lowers the chance of a token the more often it already appears in the reply. If None, nothing is sent. Dropped for models that do not accept it.|
+|presence_penalty|one of: number or null|No|Between -2 and 2. A positive value lowers the chance of any token that already appears in the reply. If None, nothing is sent. Dropped for models that do not accept it.|
 |structured_output_mode|string|Yes|Enumeration of supported structured output modes.
 
 - json_schema: request json using API capabilities for json_schema
