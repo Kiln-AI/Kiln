@@ -46,6 +46,8 @@ launcher/           the PyPI `harness-tuner` launcher: its own package, which
                     finds or installs a desktop release and runs its tuner
                     (its README.md, the PyPI page, is made from README.md
                     by sync_readme.py)
+                    It is outside the uv workspace: build it with
+                    `uv build app/harness-tuner/launcher`
 tests/              the offline suite — no live server, no model spend
   tui/              the terminal app's tests
   packaging/        the CI smoke test of the installed wheel

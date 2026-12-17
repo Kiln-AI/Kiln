@@ -42,7 +42,7 @@ In a few cases the app's own page is better than the API driven from this chat. 
 
 | Case | Why the app is better | What to do |
 |---|---|---|
-| Creating an LLM-judge eval: the Eval Builder | It asks clarifying questions, generates data, and aligns the judge with the user's ratings | `references/knowledge/create_eval.md` |
+| Creating an LLM-judge eval: the Eval Builder | It asks clarifying questions, generates data, and aligns the judge with the user's ratings | `references/knowledge/create_eval.md`. A RAG task's answer-accuracy eval uses the Reference Answer Accuracy form instead (same file) |
 | Adding data to an eval | Eval data needs the user's review at each step. Never create it here | Link the add-data page: `references/knowledge/create_eval.md`, "Adding the eval's data" |
 | Synthetic data generation | It runs in steps, with the user reviewing and correcting each one | `references/knowledge/synthetic_data.md` |
 | Making a Data Guide | The user picks real samples, uploads a dataset and rates previews in a feedback loop | `references/knowledge/data_guides.md` |

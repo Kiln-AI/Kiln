@@ -22,6 +22,9 @@ loop from your clone. It keeps its state in the same folder as an installed
 tuner, `~/.kiln_ai/harness_tuner/` (or `$KILN_HARNESS_TUNER_HOME`), and writes
 nothing in the clone. Agent procedures live in Kiln’s MCP skill. The tuner reads them from the connected desktop server.
 
+If `uv run harness-tuner` fails with `Failed to spawn`, an older checkout had the
+PyPI launcher in the same environment. Run `uv sync --reinstall-package kiln-harness-tuner`.
+
 The root `AGENTS.md` (loaded by `CLAUDE.md`) is the contributor guide for
 agent sessions in this repository.
 
@@ -57,11 +60,11 @@ or later. Both installed entry points use the third-party versions in the worksp
 
 ## Releasing the PyPI launcher
 
-The PyPI package `harness-tuner` is the launcher in `launcher/`. Its README is its PyPI page.
+The PyPI package `harness-tuner` is the launcher in `launcher/`. Its README is its PyPI page. The launcher is outside the uv workspace, so `uv run harness-tuner` runs the tuner from your clone. To try the launcher itself, run `uvx --from app/harness-tuner/launcher harness-tuner --help` from the repository root.
 
 Set the launcher’s `pyproject.toml` version and the tuner’s `src/kiln_harness_tuner/__init__.py` version to the desktop release version. Hatch reads the tuner’s wheel version from that module. Match the tuner’s exact `kiln-server` and `kiln-mcp-server` dependency pins to the versions in their respective package manifests, then run `uv lock`. The installed-wheel smoke checks that these packages install together.
 
-Build the desktop artifacts and run the bundled-launcher smoke in the desktop build workflow. Include the `<!-- kiln-bundled-harness-tuner -->` capability marker in the GitHub release notes. For a release that advertises the tuner, the release-download check verifies each supported asset’s URL, downloaded byte count, SHA-256 digest and bundled version. After the signed Kiln release assets are available on GitHub with SHA-256 digests, build the launcher from the repository root with `uv build --package harness-tuner --out-dir dist/launcher`. A PyPI maintainer publishes that wheel and source archive with `uv publish dist/launcher/*`. Verify `uvx harness-tuner --help` and a demo from a clean Apple silicon Mac, Linux x86_64, Linux ARM64 and WSL 2 before retiring the old distribution repository.
+Build the desktop artifacts and run the bundled-launcher smoke in the desktop build workflow. Include the `<!-- kiln-bundled-harness-tuner -->` capability marker in the GitHub release notes. For a release that advertises the tuner, the release-download check verifies each supported asset’s URL, downloaded byte count, SHA-256 digest and bundled version. After the signed Kiln release assets are available on GitHub with SHA-256 digests, build the launcher from the repository root with `uv build app/harness-tuner/launcher --out-dir dist/launcher`. A PyPI maintainer publishes that wheel and source archive with `uv publish dist/launcher/*`. Verify `uvx harness-tuner --help` and a demo from a clean Apple silicon Mac, Linux x86_64, Linux ARM64 and WSL 2 before retiring the old distribution repository.
 
 ## Where things are
 
