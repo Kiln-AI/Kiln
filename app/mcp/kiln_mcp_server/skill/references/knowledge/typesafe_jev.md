@@ -152,7 +152,7 @@ Each run and eval run carries two extra intermediate outputs: `decision_probabil
 | Latency | About 100 ms typical, per the vendor; Kiln's own measurement through a proxy was 0.2 to 0.4 s per call |
 | Consistency | Per-question probability standard deviation about 0.01 across repeats; top labels can still flip near 0.5 |
 
-Kiln shows no cost estimate for this provider; the run's cost field stays empty. Re-scoring a whole eval set costs cents, so re-running after a rubric edit is cheap.
+Kiln never estimates a cost for a decision model. On `openrouter` the run's cost is the price OpenRouter reports for the call; on `typesafe` the cost field stays empty when TypeSafe reports none. Re-scoring a whole eval set costs cents, so re-running after a rubric edit is cheap.
 
 ## Troubleshooting
 

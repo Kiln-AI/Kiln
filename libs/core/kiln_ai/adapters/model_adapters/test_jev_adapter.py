@@ -129,12 +129,17 @@ ERROR_PREFIX = "Jev 1.13 can't run this task:"
 
 
 def jev_response(
-    answers=None, input_tokens: int | None = 120, output_tokens: int | None = 8
+    answers=None,
+    input_tokens: int | None = 120,
+    output_tokens: int | None = 8,
+    cost: float | None = None,
 ) -> SystemOneResponse:
     return SystemOneResponse(
         model="jev-1.13.0",
         answers=answers if answers is not None else dict(ANSWERS),
-        usage=SystemOneUsage(input_tokens=input_tokens, output_tokens=output_tokens),
+        usage=SystemOneUsage(
+            input_tokens=input_tokens, output_tokens=output_tokens, cost=cost
+        ),
     )
 
 
@@ -519,6 +524,7 @@ async def test_usage_from_response(adapter):
     assert usage.output_tokens == 8
     assert usage.total_tokens == 128
     assert usage.cost is None
+    assert usage.cost_complete is False
     assert usage.total_llm_latency_ms is not None
     assert usage.total_llm_latency_ms >= 0
 
@@ -529,6 +535,50 @@ async def test_usage_without_token_counts(adapter):
 
     assert usage is not None
     assert usage.total_tokens is None
+
+
+async def test_reported_cost_recorded_on_usage_and_trace(adapter):
+    client = FakeJevClient(jev_response(cost=0.00042))
+    trace_ref: list = []
+    _, usage = await adapter(client)._run("hi", trace_ref)
+
+    assert usage is not None
+    assert usage.cost == 0.00042
+    assert usage.cost_complete is True
+    assert usage.total_tokens == 128
+    assert trace_ref[2]["usage"].cost == 0.00042
+    assert trace_ref[2]["usage"].cost_complete is True
+
+
+async def test_zero_cost_is_recorded_as_a_price(adapter):
+    client = FakeJevClient(jev_response(cost=0.0))
+    _, usage = await adapter(client)._run("hi", [])
+
+    assert usage is not None
+    assert usage.cost == 0.0
+    assert usage.cost_complete is True
+
+
+async def test_unreported_cost_recorded_as_none_on_trace(adapter):
+    trace_ref: list = []
+    await adapter()._run("hi", trace_ref)
+
+    assert trace_ref[2]["usage"].cost is None
+    assert trace_ref[2]["usage"].cost_complete is False
+
+
+async def test_reported_cost_reaches_the_saved_run(task, run_config):
+    client = FakeJevClient(jev_response(cost=0.00042))
+    adapter = JevAdapter(kiln_task=task, run_config=run_config, client=client)
+
+    task_run = await adapter.invoke("Is this spam?")
+
+    assert task_run.usage is not None
+    assert task_run.usage.cost == 0.00042
+    assert task_run.usage.cost_complete is True
+    assert task_run.cumulative_usage is not None
+    assert task_run.cumulative_usage.cost == 0.00042
+    assert task_run.cumulative_usage.cost_complete is True
 
 
 async def test_intermediate_outputs(adapter):
@@ -590,6 +640,7 @@ async def test_end_to_end_through_invoke(task, run_config):
     assert task_run.trace is not None and len(task_run.trace) == 3
     assert task_run.cumulative_usage is not None
     assert task_run.cumulative_usage.total_tokens == 128
+    assert task_run.cumulative_usage.cost is None
     assert "decision_probabilities" in (task_run.intermediate_outputs or {})
 
 

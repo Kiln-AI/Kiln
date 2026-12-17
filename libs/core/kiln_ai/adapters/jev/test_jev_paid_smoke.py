@@ -334,6 +334,13 @@ async def test_decision_model_structured_task_run_live(tmp_path, model_name, pro
         f"{provider} reported no token usage. The wire model tolerates that, but every "
         "fake in this project returns it and the run details UI would show nothing."
     )
+    # OpenRouter prices every Decisions call in `usage.cost`. TypeSafe's direct API reports
+    # no price, so its runs are not checked for one.
+    if provider == ModelProviderName.openrouter.value:
+        assert task_run.cumulative_usage.cost is not None, (
+            f"OpenRouter reported no cost for {model_name}, or Kiln dropped it"
+        )
+        assert task_run.cumulative_usage.cost_complete is True
 
 
 @pytest.mark.paid

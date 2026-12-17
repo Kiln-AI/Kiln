@@ -146,6 +146,8 @@ class JevAdapter(BaseAdapter):
             total_tokens=_total_tokens(
                 response.usage.input_tokens, response.usage.output_tokens
             ),
+            cost=response.usage.cost,
+            cost_complete=response.usage.cost is not None,
         )
         # Completing a three-message trace shaped like the LiteLLM adapter's, so
         # MessageUsage.from_trace sums it and the run details, full-trace evals and
@@ -158,12 +160,7 @@ class JevAdapter(BaseAdapter):
             )
         )
 
-        usage = Usage(
-            input_tokens=message_usage.input_tokens,
-            output_tokens=message_usage.output_tokens,
-            total_tokens=message_usage.total_tokens,
-            total_llm_latency_ms=latency_ms,
-        )
+        usage = Usage(**message_usage.model_dump(), total_llm_latency_ms=latency_ms)
 
         return (
             RunOutput(

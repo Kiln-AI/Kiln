@@ -426,6 +426,7 @@ async def test_openrouter_response_with_optional_fields_and_refusal(openrouter_c
     assert verdict.type == "choice"
     assert verdict.probabilities is None and verdict.confidence is None
     assert response.answers["is_spam"].type == "refusal"
+    assert response.usage.cost == 0.00001
 
 
 @pytest.mark.parametrize(
