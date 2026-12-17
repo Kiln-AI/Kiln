@@ -293,6 +293,53 @@ async def test_generate_and_upload_jsonl_error(
         )
 
 
+async def test_generate_and_upload_jsonl_when_stdio_none(
+    together_finetune,
+    mock_dataset,
+    mock_task,
+    mock_together_client,
+    mock_api_key,
+    tmp_path,
+    monkeypatch,
+):
+    import sys
+
+    from together.utils.files import check_file
+
+    jsonl_path = tmp_path / "train.jsonl"
+    jsonl_path.write_text(
+        '{"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}\n',
+        encoding="utf-8",
+    )
+
+    mock_formatter = MagicMock(spec=DatasetFormatter)
+    mock_formatter.dump_to_file = AsyncMock(return_value=jsonl_path)
+
+    mock_file = MagicMock()
+    mock_file.id = "file-123"
+
+    def fake_upload(file, purpose, check=True):
+        if check:
+            report = check_file(file)
+            assert report["is_check_passed"]
+        return mock_file
+
+    mock_together_client.files.upload.side_effect = fake_upload
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    with patch(
+        "kiln_ai.adapters.fine_tune.together_finetune.DatasetFormatter",
+        return_value=mock_formatter,
+    ):
+        result = await together_finetune.generate_and_upload_jsonl(
+            mock_dataset, "train", mock_task, DatasetFormat.OPENAI_CHAT_JSONL
+        )
+
+    assert result == "file-123"
+
+
 @pytest.mark.parametrize(
     "output_schema,expected_mode,expected_format,validation_file",
     [

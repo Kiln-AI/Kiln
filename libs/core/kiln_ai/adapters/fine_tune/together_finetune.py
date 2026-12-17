@@ -1,3 +1,6 @@
+import contextlib
+import os
+import sys
 from typing import Tuple
 
 from together import Together
@@ -255,11 +258,21 @@ class TogetherFinetune(BaseFinetuneAdapter):
         )
 
         try:
-            together_file = self.client.files.upload(
-                file=path,
-                purpose=FilePurpose.FineTune,
-                check=True,
-            )
+            # Together SDK's check_file/upload use tqdm, which writes to sys.stderr
+            # and fails with AttributeError when running without a console (e.g.
+            # packaged Windows desktop builds where sys.stdout/sys.stderr are None).
+            with contextlib.ExitStack() as stack:
+                if sys.stderr is None or sys.stdout is None:
+                    devnull = stack.enter_context(open(os.devnull, "w"))
+                    if sys.stderr is None:
+                        stack.enter_context(contextlib.redirect_stderr(devnull))
+                    if sys.stdout is None:
+                        stack.enter_context(contextlib.redirect_stdout(devnull))
+                together_file = self.client.files.upload(
+                    file=path,
+                    purpose=FilePurpose.FineTune,
+                    check=True,
+                )
             return together_file.id
         except Exception as e:
             raise ValueError(f"Failed to upload dataset: {e}")
