@@ -762,7 +762,7 @@ async def test_messages_name_the_selected_model_and_provider(
     client = JevClient(api_key="k", endpoint=OPENROUTER_ENDPOINT)
     luna = run_config.model_copy(
         update={
-            "model_name": "jev_1_13",
+            "model_name": "gpt_6_luna_decisions",
             "model_provider_name": ModelProviderName.openrouter,
         }
     )
@@ -782,7 +782,7 @@ async def test_messages_name_the_selected_model_and_provider(
         await JevAdapter(kiln_task=task, run_config=luna, client=client)._run(
             "hi", [], prior_trace=[{"role": "user", "content": "x"}]
         )
-    assert str(err.value).startswith("Jev 1.13 can't run this task:")
+    assert str(err.value).startswith("GPT-6 Luna Decisions can't run this task:")
 
 
 async def test_unknown_model_name_is_used_as_is_in_messages(adapter, run_config):

@@ -38,6 +38,7 @@ PRERELEASE_CHAT_MODELS: list[tuple[str, str]] = [
 # fail by construction rather than tell us anything about Jev.
 PRERELEASE_JEV_MODELS: list[tuple[str, str]] = [
     ("jev_1_13", ModelProviderName.typesafe.value),
+    ("gpt_6_luna_decisions", ModelProviderName.openrouter.value),
 ]
 
 # (model_name, provider_name) — used by the embedding prerelease smoke tests
