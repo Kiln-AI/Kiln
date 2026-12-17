@@ -84,12 +84,16 @@ RAG tool when other questions still need it.
    raise `documents.DocumentError` for the full list. On that error, read
    the documents one at a time with `read`, and skip each one that raises.
    Return the names of the skipped documents, so that the agent knows that
-   the result is partial. Before the search, change each run of whitespace
-   to one space, in the text and in the term. Text from a PDF often splits
-   a term across lines. A hyphen at a line end can split a word
-   (`suppli-` then `er`) or be part of the word (`well-` then `known`).
-   So search two forms of the text: one that keeps the hyphen, and one
-   that removes it. Count a match at one place one time only.
+   the result is partial. Text from a PDF often splits a term across
+   lines. So before a search for a literal term, prepare the text in this
+   order. A hyphen at a line end can split a word (`suppli-` then `er`) or
+   be part of the word (`well-` then `known`). First, make two forms of
+   the text: one that removes the line break after each such hyphen
+   (`well-known`), and one that removes the hyphen and the line break
+   (`supplier`). Then change each run of whitespace to one space, in the
+   two forms and in the term. Count a match at one place one time only.
+   Search for a pattern (`is_regex`) in the text as it is, so that `^`
+   and `$` still find the start and the end of a line.
 3. **Return each match, with little text.** Give the total count, the
    number of documents that match, and the name of each document that
    matches. For a pattern, give each different value that it matched,
