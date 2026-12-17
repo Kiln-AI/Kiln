@@ -27,6 +27,8 @@ not the numbers:
   Harness Tuner's pre-run detectability check;
 - `train_noise`: how much a repeat moves a score, when the run sampled it
   with Kiln Harness Tuner's run-to-run noise check (`--noise-check N`);
+- `train_repeats`: the `repeat` items of this run, each a run config
+  measured again on items it had stored rows for;
 - `lever_costs`: what each lever took to build in this run;
 - `should_wrap_up`: the code's judgment that this is the last wave.
 

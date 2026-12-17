@@ -1,15 +1,22 @@
+import asyncio
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
 from typing import AsyncGenerator, Generic, Set, Tuple, TypeVar
 
 from kiln_ai.adapters.chunkers.base_chunker import BaseChunker
 from kiln_ai.adapters.chunkers.chunker_registry import chunker_adapter_from_type
-from kiln_ai.adapters.embedding.base_embedding_adapter import BaseEmbeddingAdapter
+from kiln_ai.adapters.chunkers.helpers import clean_up_text
+from kiln_ai.adapters.embedding.base_embedding_adapter import (
+    BaseEmbeddingAdapter,
+    EmbeddingByteBudget,
+)
 from kiln_ai.adapters.embedding.embedding_registry import embedding_adapter_from_type
 from kiln_ai.adapters.extractors.base_extractor import BaseExtractor, ExtractionInput
 from kiln_ai.adapters.extractors.extractor_registry import extractor_adapter_from_type
+from kiln_ai.adapters.rag.checked_inputs import CheckedExtraction, CheckedIndexInputs
 from kiln_ai.adapters.rag.deduplication import (
     deduplicate_chunk_embeddings,
     deduplicate_chunked_documents,
@@ -61,12 +68,15 @@ class ExtractorJob:
 class ChunkerJob:
     extraction: Extraction
     chunker_config: ChunkerConfig
+    checked: CheckedExtraction | None = None
 
 
 @dataclass
 class EmbeddingJob:
     chunked_document: ChunkedDocument
     embedding_config: EmbeddingConfig
+    checked: CheckedExtraction | None = None
+    extraction: Extraction | None = None
 
 
 class RagStepRunnerProgress(BaseModel):
@@ -161,7 +171,12 @@ async def execute_chunker_job(
     chunker: BaseChunker,
     save_context: SaveContext | None = None,
 ) -> bool:
-    extraction_output_content = await job.extraction.output_content()
+    if job.checked:
+        if not job.checked.allow_chunking:
+            raise ValueError("Chunking this extraction was not in the checked plan.")
+        extraction_output_content = await job.checked.read(job.extraction)
+    else:
+        extraction_output_content = await job.extraction.output_content()
     if extraction_output_content is None:
         raise ValueError("Extraction output content is not set")
 
@@ -201,6 +216,13 @@ async def execute_embedding_job(
     # e.g. an empty document; a document whose content was intentionally excluded by the extraction prompt
     if chunks_text is None or len(chunks_text) == 0:
         return True
+
+    if job.checked:
+        if not job.checked.allow_embedding or job.extraction is None:
+            raise ValueError("Embedding this extraction was not in the checked plan.")
+        source = clean_up_text(await job.checked.read(job.extraction))
+        if any(chunk not in source for chunk in chunks_text):
+            raise ValueError("A chunk differs from its checked extraction.")
 
     chunk_embedding_result = await embedding_adapter.generate_embeddings(
         input_texts=chunks_text
@@ -339,6 +361,37 @@ class RagExtractionStepRunner(AbstractRagStepRunner):
                         )
 
 
+def _index_sources(
+    project: Project,
+    rag_config: RagConfig | None,
+    extractor_id: ID_TYPE,
+    document_ids: list[ID_TYPE] | None,
+    checked: CheckedIndexInputs | None,
+) -> Iterator[tuple[Document, Extraction, CheckedExtraction | None]]:
+    documents = project.documents(readonly=True)
+    if rag_config and rag_config.tags:
+        documents = filter_documents_by_tags(documents, rag_config.tags)
+    remaining = set(checked.documents) if checked else set()
+    for document in documents:
+        if document_ids and document.id not in document_ids:
+            continue
+        if checked and document.id not in checked.documents:
+            continue
+        for extraction in deduplicate_extractions(document.extractions(readonly=True)):
+            if extraction.extractor_config_id != extractor_id:
+                continue
+            approval = checked.documents[str(document.id)] if checked else None
+            if approval and extraction.id != approval.extraction_id:
+                raise ValueError("The checked extraction has changed.")
+            if checked:
+                if str(document.id) not in remaining:
+                    raise ValueError("The checked document ID is ambiguous.")
+                remaining.remove(str(document.id))
+            yield document, extraction, approval
+    if remaining:
+        raise ValueError("A checked document or extraction is missing.")
+
+
 class RagChunkingStepRunner(AbstractRagStepRunner):
     def __init__(
         self,
@@ -348,7 +401,11 @@ class RagChunkingStepRunner(AbstractRagStepRunner):
         concurrency: int = 10,
         rag_config: RagConfig | None = None,
         save_context: SaveContext | None = None,
+        checked: CheckedIndexInputs | None = None,
+        byte_budget: EmbeddingByteBudget | None = None,
     ):
+        self.byte_budget = byte_budget
+        self.checked = checked
         self.project = project
         self.extractor_config = extractor_config
         self.chunker_config = chunker_config
@@ -373,28 +430,22 @@ class RagChunkingStepRunner(AbstractRagStepRunner):
         target_chunker_config_id = self.chunker_config.id
 
         jobs: list[ChunkerJob] = []
-        documents = self.project.documents(readonly=True)
-        if self.rag_config and self.rag_config.tags:
-            documents = filter_documents_by_tags(documents, self.rag_config.tags)
+        for document, extraction, approval in _index_sources(
+            self.project,
+            self.rag_config,
+            target_extractor_config_id,
+            document_ids,
+            self.checked,
+        ):
+            if not self.has_chunks(extraction, target_chunker_config_id):
+                jobs.append(
+                    ChunkerJob(
+                        extraction=extraction,
+                        chunker_config=self.chunker_config,
+                        checked=approval,
+                    )
+                )
 
-        for document in documents:
-            if (
-                document_ids is not None
-                and len(document_ids) > 0
-                and document.id not in document_ids
-            ):
-                continue
-            for extraction in deduplicate_extractions(
-                document.extractions(readonly=True)
-            ):
-                if extraction.extractor_config_id == target_extractor_config_id:
-                    if not self.has_chunks(extraction, target_chunker_config_id):
-                        jobs.append(
-                            ChunkerJob(
-                                extraction=extraction,
-                                chunker_config=self.chunker_config,
-                            )
-                        )
         return jobs
 
     async def run(
@@ -407,6 +458,7 @@ class RagChunkingStepRunner(AbstractRagStepRunner):
             chunker = chunker_adapter_from_type(
                 self.chunker_config.chunker_type,
                 self.chunker_config,
+                byte_budget=self.byte_budget,
             )
             observer = GenericErrorCollector()
             save_ctx = self._save_context
@@ -450,7 +502,11 @@ class RagEmbeddingStepRunner(AbstractRagStepRunner):
         concurrency: int = 10,
         rag_config: RagConfig | None = None,
         save_context: SaveContext | None = None,
+        checked: CheckedIndexInputs | None = None,
+        byte_budget: EmbeddingByteBudget | None = None,
     ):
+        self.byte_budget = byte_budget
+        self.checked = checked
         self.project = project
         self.extractor_config = extractor_config
         self.chunker_config = chunker_config
@@ -477,37 +533,29 @@ class RagEmbeddingStepRunner(AbstractRagStepRunner):
         target_embedding_config_id = self.embedding_config.id
 
         jobs: list[EmbeddingJob] = []
-        documents = self.project.documents(readonly=True)
-        if self.rag_config and self.rag_config.tags:
-            documents = filter_documents_by_tags(documents, self.rag_config.tags)
-
-        for document in documents:
-            if (
-                document_ids is not None
-                and len(document_ids) > 0
-                and document.id not in document_ids
+        for document, extraction, approval in _index_sources(
+            self.project,
+            self.rag_config,
+            target_extractor_config_id,
+            document_ids,
+            self.checked,
+        ):
+            for chunked_document in deduplicate_chunked_documents(
+                extraction.chunked_documents(readonly=True)
             ):
-                continue
-            for extraction in deduplicate_extractions(
-                document.extractions(readonly=True)
-            ):
-                if extraction.extractor_config_id == target_extractor_config_id:
-                    for chunked_document in deduplicate_chunked_documents(
-                        extraction.chunked_documents(readonly=True)
+                if chunked_document.chunker_config_id == target_chunker_config_id:
+                    if not self.has_embeddings(
+                        chunked_document, target_embedding_config_id
                     ):
-                        if (
-                            chunked_document.chunker_config_id
-                            == target_chunker_config_id
-                        ):
-                            if not self.has_embeddings(
-                                chunked_document, target_embedding_config_id
-                            ):
-                                jobs.append(
-                                    EmbeddingJob(
-                                        chunked_document=chunked_document,
-                                        embedding_config=self.embedding_config,
-                                    )
-                                )
+                        jobs.append(
+                            EmbeddingJob(
+                                chunked_document=chunked_document,
+                                embedding_config=self.embedding_config,
+                                checked=approval,
+                                extraction=extraction,
+                            )
+                        )
+
         return jobs
 
     async def run(
@@ -520,6 +568,7 @@ class RagEmbeddingStepRunner(AbstractRagStepRunner):
             embedding_adapter = embedding_adapter_from_type(
                 self.embedding_config,
             )
+            embedding_adapter.byte_budget = self.byte_budget
 
             observer = GenericErrorCollector()
             save_ctx = self._save_context
@@ -564,7 +613,9 @@ class RagIndexingStepRunner(AbstractRagStepRunner):
         rag_config: RagConfig,
         concurrency: int = 10,
         batch_size: int = 20,
+        checked: CheckedIndexInputs | None = None,
     ):
+        self.checked = checked
         self.project = project
         self.extractor_config = extractor_config
         self.chunker_config = chunker_config
@@ -592,46 +643,35 @@ class RagIndexingStepRunner(AbstractRagStepRunner):
 
         # (document_id, chunked_document, embedding)
         jobs: list[DocumentWithChunksAndEmbeddings] = []
-        documents = self.project.documents(readonly=True)
-        if self.rag_config and self.rag_config.tags:
-            documents = filter_documents_by_tags(documents, self.rag_config.tags)
-
-        for document in documents:
-            if (
-                document_ids is not None
-                and len(document_ids) > 0
-                and document.id not in document_ids
+        for document, extraction, approval in _index_sources(
+            self.project,
+            self.rag_config,
+            target_extractor_config_id,
+            document_ids,
+            self.checked,
+        ):
+            for chunked_document in deduplicate_chunked_documents(
+                extraction.chunked_documents(readonly=True)
             ):
-                continue
-            for extraction in deduplicate_extractions(
-                document.extractions(readonly=True)
-            ):
-                if extraction.extractor_config_id == target_extractor_config_id:
-                    for chunked_document in deduplicate_chunked_documents(
-                        extraction.chunked_documents(readonly=True)
+                if chunked_document.chunker_config_id == target_chunker_config_id:
+                    for chunk_embedding in deduplicate_chunk_embeddings(
+                        chunked_document.chunk_embeddings(readonly=True)
                     ):
                         if (
-                            chunked_document.chunker_config_id
-                            == target_chunker_config_id
+                            chunk_embedding.embedding_config_id
+                            == target_embedding_config_id
                         ):
-                            for chunk_embedding in deduplicate_chunk_embeddings(
-                                chunked_document.chunk_embeddings(readonly=True)
-                            ):
-                                if (
-                                    chunk_embedding.embedding_config_id
-                                    == target_embedding_config_id
-                                ):
-                                    jobs.append(
-                                        DocumentWithChunksAndEmbeddings(
-                                            document_id=str(document.id),
-                                            chunked_document=chunked_document,
-                                            chunk_embeddings=chunk_embedding,
-                                        )
-                                    )
+                            jobs.append(
+                                DocumentWithChunksAndEmbeddings(
+                                    document_id=str(document.id),
+                                    chunked_document=chunked_document,
+                                    chunk_embeddings=chunk_embedding,
+                                )
+                            )
 
-                                    if len(jobs) >= batch_size:
-                                        yield jobs
-                                        jobs.clear()
+                            if len(jobs) >= batch_size:
+                                yield jobs
+                                jobs.clear()
 
         if len(jobs) > 0:
             yield jobs
@@ -774,6 +814,23 @@ class RagWorkflowRunner:
         self.step_runners: list[AbstractRagStepRunner] = configuration.step_runners
         self.initial_progress = self.configuration.initial_progress
         self.current_progress = self.initial_progress.model_copy()
+
+    async def verify_sources(self, checked: CheckedIndexInputs) -> None:
+        sources = await asyncio.to_thread(
+            lambda: list(
+                _index_sources(
+                    self.project,
+                    self.configuration.rag_config,
+                    self.configuration.extractor_config.id,
+                    None,
+                    checked,
+                )
+            )
+        )
+        for _, extraction, approval in sources:
+            if approval is None:
+                raise ValueError("Missing checked extraction.")
+            await approval.read(extraction)
 
     @property
     def lock_key(self) -> str:

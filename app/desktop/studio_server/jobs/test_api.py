@@ -455,12 +455,27 @@ async def test_errors_unknown_job_returns_empty_200(client):
 
 
 @pytest.mark.asyncio
-async def test_errors_specific_run_id(client):
+async def test_owner_can_read_legacy_errors_by_run_id(client):
     run_id = str(uuid.uuid4())
     error_log.append_error(run_id, {"error_message": "from a past run"})
     resp = await client.get("/api/jobs/j_missing/errors", params={"run_id": run_id})
     assert resp.status_code == 200
     assert resp.json() == [{"error_message": "from a past run"}]
+
+
+@pytest.mark.asyncio
+async def test_errors_survive_registry_restart(client, registry, monkeypatch):
+    job_id = await _create_noop(
+        client, steps=2, sleep_per_step_seconds=0.01, error_at_steps=[1]
+    )
+    job = await registry.wait(job_id)
+    monkeypatch.setattr(jobs_api, "job_registry", JobRegistry())
+    params = {"run_id": job.run_id}
+    historical = await client.get(f"/api/jobs/{job_id}/errors", params=params)
+    assert [e["error_message"] for e in historical.json()] == [
+        "intentional error at step 1"
+    ]
+    assert (await client.get("/api/jobs/other/errors", params=params)).json() == []
 
 
 # -- pause / resume / cancel -------------------------------------------------
@@ -1087,14 +1102,13 @@ async def test_run_eval_job_with_undrivable_multi_turn_items_400(
 
 
 @pytest.mark.asyncio
-async def test_run_eval_job_drive_only_with_a_v1_judge_400(
+async def test_run_eval_job_drive_only_with_a_v1_judge(
     client, registry, stub_eval_worker, split_eval
 ):
     resp = await client.post(_EVAL_RUN_PATH, json=_eval_params(judge=False))
 
-    assert resp.status_code == 400, resp.text
-    assert "not a V2 judge with an adapter" in resp.text
-    assert registry._jobs == {}
+    assert resp.status_code == 201, resp.text
+    assert registry._jobs[resp.json()["job_id"]].params["judge"] is False
 
 
 @pytest.fixture
@@ -1651,3 +1665,389 @@ async def test_run_eval_job_drive_only_creates_an_unpausable_job(
     job = registry._jobs[first.json()["job_id"]]
     assert job.params["judge"] is False
     assert job.supports_pause is False
+
+
+@pytest.mark.parametrize("role", ["tuner_build", "chat", "open"])
+async def test_role_can_start_held_out_eval_and_only_read_allowed_traces(
+    registry, split_eval, role
+):
+    from kiln_ai.adapters.eval.base_eval import TaskRunGenerator
+    from kiln_ai.datamodel.eval import TaskRunSplit
+
+    from app.desktop.desktop_server import make_app
+
+    split_eval.set_split("val", TaskRunSplit(filter_id="tag::withheld"))
+    split_eval.save_to_file()
+    item = _make_split_item(split_eval, "withheld")
+    assert item.id
+    task = split_eval.parent_task()
+
+    async def generate(self, eval_job_item, run_config_id):
+        return TaskRun(
+            parent=task,
+            input=eval_job_item.input,
+            output=TaskOutput(
+                output="private output",
+                source=DataSource(
+                    type=DataSourceType.synthetic,
+                    run_config_id=run_config_id,
+                    properties={
+                        "model_name": "test",
+                        "model_provider": "test",
+                        "adapter_name": "test",
+                    },
+                ),
+            ),
+        )
+
+    headers = {"X-Kiln-Role": role}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        with patch.object(TaskRunGenerator, "run_task", new=generate):
+            resp = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="val", judge=False),
+                headers=headers,
+            )
+            assert resp.status_code == 201, resp.text
+            waited = await api.post(
+                "/api/jobs/wait",
+                json={"ids": [resp.json()["job_id"]], "timeout": 10},
+                headers=headers,
+            )
+        if role != "open":
+            if role == "chat":
+                assert waited.status_code == 200
+                assert waited.json()[0]["result"] is None
+            else:
+                assert waited.status_code == 403
+            assert item.id not in waited.text
+            waited = await api.post(
+                "/api/jobs/wait", json={"ids": [resp.json()["job_id"]]}
+            )
+        assert waited.status_code == 200
+        [job] = waited.json()
+        assert job["status"] == "succeeded" and job["result"]["success"] == 1, job
+        [driven] = job["result"]["driven_runs"]
+        assert driven["item_id"] == item.id and "private output" not in waited.text
+        url = f"/api/projects/p_split/tasks/t_split/runs/{driven['task_run_id']}"
+        assert (await api.get(url)).json()["output"]["output"] == "private output"
+        assert (await api.get(url, headers=headers)).status_code == (
+            200 if role == "open" else 403
+        )
+        with patch.object(
+            EvalJobWorker,
+            "run",
+            return_value=EvalJobResult(total=1, success=1, error=0),
+        ):
+            judged = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="val", judge=True),
+                headers=headers,
+            )
+            assert judged.status_code == 201
+            await api.post(
+                "/api/jobs/wait",
+                json={"ids": [judged.json()["job_id"]], "timeout": 10},
+                headers=headers,
+            )
+
+
+async def test_held_out_diagnostics_are_private_on_all_job_reads(
+    registry, split_eval, monkeypatch
+):
+    from kiln_ai.datamodel.eval import TaskRunSplit
+
+    from app.desktop.desktop_server import make_app
+
+    split_eval.set_split("val", TaskRunSplit(filter_id="tag::withheld"))
+    split_eval.save_to_file()
+    held = _make_split_item(split_eval, "withheld")
+    assert held.id
+    marker = "synthetic-private-validation-message"
+
+    async def fail(self, params, ctx):
+        await ctx.report_progress(0, error=1, total=1, message=marker)
+        await ctx.report_error(marker, dataset_id=held.id)
+        raise RuntimeError(marker)
+
+    monkeypatch.setattr(EvalJobWorker, "run", fail)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        created = await api.post(
+            _EVAL_RUN_PATH, json=_eval_params(split="val", item_ids=[held.id])
+        )
+        assert created.status_code == 201, created.text
+        job_id = created.json()["job_id"]
+        path = f"/api/jobs/{job_id}"
+        full = await api.get(path + "/wait")
+        run_id = full.json()["run_id"]
+        assert (
+            marker in (await api.get(path + "/errors", params={"run_id": run_id})).text
+        )
+        assert (
+            await api.get("/api/jobs/another/errors", params={"run_id": run_id})
+        ).json() == []
+        for role in ("chat", "tuner_build"):
+            headers = {"X-Kiln-Role": role}
+            for response in (
+                await api.get("/api/jobs", headers=headers),
+                await api.get(path, headers=headers),
+                await api.get(path + "/result", headers=headers),
+                await api.get(path + "/wait", headers=headers),
+                await api.post(
+                    "/api/jobs/wait", json={"ids": [job_id]}, headers=headers
+                ),
+                await api.get(
+                    path + "/errors", params={"run_id": run_id}, headers=headers
+                ),
+            ):
+                assert response.status_code in {200, 403, 404}, response.text
+                assert marker not in response.text and held.id not in response.text
+        safe = await api.get(path, headers={"X-Kiln-Role": "chat"})
+        assert (
+            safe.json()["status"] == "failed" and safe.json()["progress"]["error"] == 1
+        )
+        headers = {"X-Kiln-Role": "chat"}
+        monkeypatch.setattr(jobs_api, "job_registry", JobRegistry())
+        params = {"run_id": run_id}
+        assert marker in (await api.get(path + "/errors", params=params)).text
+        assert (
+            await api.get(path + "/errors", params=params, headers=headers)
+        ).json() == []
+        legacy_id = str(uuid.uuid4())
+        error_log.append_error(legacy_id, {"error_message": marker})
+        assert (
+            await api.get(
+                path + "/errors", params={"run_id": legacy_id}, headers=headers
+            )
+        ).json() == []
+
+
+def test_shared_job_view_limits_background_payloads_to_eval_data(split_eval):
+    from fastapi import HTTPException
+    from kiln_server.access import ROLES
+    from kiln_server.access.eval_access import EvalAccess
+
+    from app.desktop.studio_server.jobs.api import _visible_job
+    from app.desktop.studio_server.jobs.models import JobRecord
+
+    access = EvalAccess(ROLES["tuner_build"])
+    job = JobRecord(
+        id="job",
+        type=EvalJobWorker.type_name,
+        status=BackgroundJobStatus.SUCCEEDED,
+        params=_eval_params(split="train"),
+        result={"total": 1, "success": 1, "error": 0},
+        properties={"private": "worker description"},
+        metadata={"private": "extra"},
+    )
+    seen = _visible_job(job, access)
+    assert seen.result["success"] == 1
+    assert seen.metadata == {} and seen.properties is None
+    for restricted in (
+        job.model_copy(update={"type": "other"}),
+        job.model_copy(update={"params": _eval_params(split="test")}),
+    ):
+        with pytest.raises(HTTPException) as error:
+            _visible_job(restricted, access)
+        assert error.value.status_code == 403
+
+
+async def test_shared_roles_read_a_fresh_guarded_tool_trace(registry, split_eval):
+    from kiln_ai.adapters.eval.base_eval import TaskRunGenerator
+    from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+    from kiln_ai.tools.retrieval_guard import rag_search_guard
+
+    from app.desktop.desktop_server import make_app
+
+    item = _make_split_item(split_eval, "train_set")
+    _make_split_item(split_eval, "eval_set")
+    task = split_eval.parent_task()
+    config = TaskRunConfig.from_id_and_parent_path("rc_split", task.path)
+    config.run_config_properties.tools_config = ToolsRunConfig(
+        tools=["kiln_tool::add_numbers"]
+    )
+    config.save_to_file()
+
+    async def generate(self, eval_job_item, run_config_id):
+        assert rag_search_guard.get() is not None
+        prompt_builder_from_id("simple_prompt_builder", task, for_subject=True)
+        return TaskRun(
+            parent=task,
+            input=eval_job_item.data.user_message.text
+            if isinstance(eval_job_item, EvalInput)
+            else eval_job_item.input,
+            output=TaskOutput(
+                output="42",
+                source=DataSource(
+                    type=DataSourceType.synthetic,
+                    run_config_id=run_config_id,
+                    properties={
+                        "model_name": "test",
+                        "model_provider": "test",
+                        "adapter_name": "test",
+                    },
+                ),
+            ),
+            trace=[
+                {"role": "user", "content": "Add the numbers."},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": "sum",
+                            "function": {"name": "add_numbers", "arguments": "{}"},
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "sum", "content": "42"},
+                {"role": "assistant", "content": "42"},
+            ],
+        )
+
+    from kiln_server.access.drive_attribution import (
+        PROBE_SESSION_HEADER,
+        probe_session_fingerprint,
+    )
+
+    session_token = "f" * 32
+    headers = {"X-Kiln-Role": "tuner_build", PROBE_SESSION_HEADER: session_token}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        with patch.object(TaskRunGenerator, "run_task", new=generate):
+            started = await api.post(
+                _EVAL_RUN_PATH,
+                json=_eval_params(split="train", judge=False, item_ids=[item.id]),
+                headers=headers,
+            )
+            assert started.status_code == 201, started.text
+            job_id = started.json()["job_id"]
+            waited = await api.post(
+                "/api/jobs/wait", json={"ids": [job_id], "timeout": 10}, headers=headers
+            )
+        assert waited.status_code == 200, waited.text
+        [job] = waited.json()
+        assert job["status"] == "succeeded", job
+        run_id = job["result"]["driven_runs"][0]["task_run_id"]
+        base = f"/api/projects/p_split/tasks/t_split/runs/{run_id}"
+        own_trace = (await api.get(base)).json()["eval_source"]
+        assert own_trace["drive_job_id"] == job_id
+        assert own_trace["probe_session"] == probe_session_fingerprint(session_token)
+        for role, suffix in (("tuner_build", ""), ("tuner_review", "/trace_text")):
+            read = await api.get(base + suffix, headers={"X-Kiln-Role": role})
+            assert read.status_code == 200 and "42" in read.text, read.text
+        from kiln_server.access import ROLES
+
+        recorded = TaskRun.from_id_and_parent_path(run_id, task.path)
+        assert recorded and recorded.eval_source
+        for missing_job in (None, "unknown"):
+            recorded.eval_source.drive_job_id = missing_job
+            assert not registry.verified_eval_drive(
+                task, recorded, ROLES["tuner_build"]
+            )
+        from kiln_ai.adapters.eval.v2_eval_code_eval import add_code_trust
+        from kiln_ai.datamodel.eval import CodeEvalProperties, EvalConfigType
+
+        add_code_trust(str(task.parent_project().path))
+        scorer = EvalConfig(
+            parent=split_eval,
+            name="Saved Python scorer",
+            config_type=EvalConfigType.v2,
+            properties=CodeEvalProperties(
+                code="def score(output=None, trace=None, reference_data=None, task_input=None):\n    return {'accuracy': 1.0 if output == '42' else 0.0}"
+            ),
+        )
+        scorer.save_to_file()
+        scored = await api.post(
+            _EVAL_RUN_PATH,
+            json=_eval_params(
+                split="train", judge=True, item_ids=[item.id], eval_config_id=scorer.id
+            ),
+            headers=headers,
+        )
+        assert scored.status_code == 201, scored.text
+        finished = await api.post(
+            "/api/jobs/wait",
+            json={"ids": [scored.json()["job_id"]], "timeout": 30},
+            headers=headers,
+        )
+        assert (
+            finished.status_code == 200 and finished.json()[0]["result"]["success"] == 1
+        ), finished.text
+        results_path = f"/api/projects/p_split/tasks/t_split/evals/e_split/eval_config/{scorer.id}/run_config/rc_split/results"
+        visible = await api.get(
+            results_path,
+            params={"split": "train"},
+            headers={"X-Kiln-Role": "tuner_plan"},
+        )
+        assert (
+            visible.status_code == 200
+            and visible.json()["results"][0]["output"] == "42"
+        ), visible.text
+        await registry.delete(job_id)
+        assert (await api.get(base + "/trace_text", headers=headers)).status_code == 403
+
+        partial = await api.get(
+            results_path,
+            params={"split": "train"},
+            headers={"X-Kiln-Role": "tuner_plan"},
+        )
+        assert partial.status_code == 200, partial.text
+        [row] = partial.json()["results"]
+        assert row["eval_run"]["scores"] == {"accuracy": 1}
+        assert (
+            row["input"] == item.input
+            and row["output"] is None
+            and row["task_run_trace"] is None
+        )
+        assert (
+            row["eval_run"]["output"] is None
+            and row["eval_run"]["task_run_trace"] is None
+        )
+
+        # The deterministic probe uses this same guarded job and trace path.
+        split_eval.splits = {
+            "train": EvalInputSplit(filter_id="tag::probe_train"),
+            "test": EvalInputSplit(filter_id="tag::probe_test"),
+        }
+        split_eval.current_config_id = scorer.id
+        split_eval.save_to_file()
+        probe_input = EvalInput(
+            parent=task,
+            tags=["probe_train"],
+            data=SingleTurnEvalInputData(
+                user_message=UserMessage(text="Add the numbers.")
+            ),
+        )
+        probe_input.save_to_file()
+        from types import SimpleNamespace
+
+        from kiln_harness_tuner.analysis import Analyzer
+        from kiln_harness_tuner.job_drives import probe_driver
+        from kiln_harness_tuner.kiln import KilnClient
+        from kiln_harness_tuner.probes import TrainInput, drive_set
+
+        kiln = KilnClient("http://test", client=api)
+        ctx = SimpleNamespace(
+            kiln=kiln,
+            analyzer=Analyzer(kiln, project_id="p_split", task_id="t_split"),
+            target=SimpleNamespace(project_id="p_split", task_id="t_split"),
+        )
+        selected = TrainInput(
+            id=probe_input.id,
+            structured=None,
+            plaintext=None,
+            size=0,
+            eval_id=split_eval.id,
+        )
+        with patch.object(TaskRunGenerator, "run_task", new=generate):
+            counted = await drive_set(
+                ctx, probe_driver(ctx), config.id, [selected], "tool_calls"
+            )
+        assert counted.errors == [] and counted.values == [1.0]

@@ -4,6 +4,8 @@ description: The agent calls the same tools in the same order on each run, and p
 reviewed: 2026-11-16
 applies_to:
   - tools
+detected_by:
+  - agent
 ---
 
 # Fixed call chain

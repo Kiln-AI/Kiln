@@ -28,6 +28,20 @@ def second_clone(git_repos, tmp_path: Path):
     return second_path
 
 
+async def wait_for_file(path: Path, timeout: float = 5.0) -> bool:
+    """Wait until the background sync brings `path` in, or `timeout` passes.
+
+    A fixed short sleep fails on a loaded CI runner, where one fetch and
+    fast-forward can take longer than the sleep."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not path.exists():
+        if loop.time() > deadline:
+            return False
+        await asyncio.sleep(0.02)
+    return True
+
+
 @pytest.mark.asyncio
 async def test_poll_loop_fetches_and_fast_forwards(manager, git_repos, second_clone):
     local_path, _ = git_repos
@@ -40,7 +54,7 @@ async def test_poll_loop_fetches_and_fast_forwards(manager, git_repos, second_cl
     bg = BackgroundSync(manager, poll_interval=0.05, idle_pause_after=60.0)
     await bg.start()
     try:
-        await asyncio.sleep(0.3)
+        assert await wait_for_file(local_path / "bg_file.txt")
     finally:
         await bg.stop()
 
@@ -81,9 +95,10 @@ async def test_idle_pause_and_resume(manager, git_repos, second_clone):
     assert not (local_path / "after_idle.txt").exists()
 
     bg.notify_request()
-    await asyncio.sleep(0.3)
-
-    await bg.stop()
+    try:
+        assert await wait_for_file(local_path / "after_idle.txt")
+    finally:
+        await bg.stop()
 
     new_head = await manager.get_head()
     assert new_head != old_head
@@ -177,7 +192,7 @@ async def test_fetch_failure_logs_and_retries(manager, git_repos, second_clone, 
     bg = BackgroundSync(manager, poll_interval=0.05, idle_pause_after=60.0)
     await bg.start()
     try:
-        await asyncio.sleep(0.4)
+        assert await wait_for_file(local_path / "retry_file.txt")
     finally:
         await bg.stop()
 

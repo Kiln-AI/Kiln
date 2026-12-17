@@ -181,10 +181,10 @@ class TestRemoteSessions:
             with pytest.raises(OpenEnvRejectedError, match="Unknown message type"):
                 await session_manager._request(ws, {"type": "bogus"}, "observation")
 
-    async def test_unreachable_url_is_an_error(self, session_manager, project):
-        openenv_server = OpenEnvServer(
-            name="dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-        )
+    async def test_unreachable_url_is_an_error(
+        self, session_manager, project, unreachable_url
+    ):
+        openenv_server = OpenEnvServer(name="dead", parent=project, url=unreachable_url)
         openenv_server.save_to_file()
         with pytest.raises(OpenEnvError, match="did not answer /metadata"):
             await session_manager.list_tools(openenv_server)
@@ -196,10 +196,10 @@ class TestRemoteSessions:
         await session_manager.check_reachable(unsaved)
         assert session_manager._servers == {}
 
-    async def test_check_reachable_unreachable_url(self, session_manager, project):
-        unsaved = OpenEnvServer(
-            name="dead", parent=project, url=f"http://127.0.0.1:{free_port()}"
-        )
+    async def test_check_reachable_unreachable_url(
+        self, session_manager, project, unreachable_url
+    ):
+        unsaved = OpenEnvServer(name="dead", parent=project, url=unreachable_url)
         with pytest.raises(OpenEnvError, match="did not answer /metadata"):
             await session_manager.check_reachable(unsaved)
 
@@ -910,12 +910,14 @@ class TestOpenEnvIdentity:
             after = await session_manager.openenv_version(remote_openenv_server)
             assert after == f"{ENV_NAME}@2.0.0" != before
 
-    async def test_url_change_reconnects(self, session_manager, remote_openenv_server):
+    async def test_url_change_reconnects(
+        self, session_manager, remote_openenv_server, unreachable_url
+    ):
         await session_manager.openenv_version(remote_openenv_server)
         first = session_manager._servers[remote_openenv_server.id]
         remote_openenv_server.url = remote_openenv_server.url + "/"
         assert (await session_manager._server_for(remote_openenv_server)) is first
-        remote_openenv_server.url = f"http://127.0.0.1:{free_port()}"
+        remote_openenv_server.url = unreachable_url
         with pytest.raises(OpenEnvError, match="did not answer /metadata"):
             await session_manager.openenv_version(remote_openenv_server)
 
@@ -1062,8 +1064,10 @@ class TestResetSchema:
             )
         assert schema is None
 
-    async def test_unreachable_url_is_an_error(self, session_manager, project):
-        openenv_server = self._server(project, f"http://127.0.0.1:{free_port()}")
+    async def test_unreachable_url_is_an_error(
+        self, session_manager, project, unreachable_url
+    ):
+        openenv_server = self._server(project, unreachable_url)
         with pytest.raises(OpenEnvError, match="did not answer /schema"):
             await session_manager.reset_schema(openenv_server)
 
@@ -1117,8 +1121,10 @@ class TestMetadata:
             await session_manager.metadata(self._server(project, base_url))
         assert session_manager._servers == {}
 
-    async def test_unreachable_url_is_an_error(self, session_manager, project):
-        openenv_server = self._server(project, f"http://127.0.0.1:{free_port()}")
+    async def test_unreachable_url_is_an_error(
+        self, session_manager, project, unreachable_url
+    ):
+        openenv_server = self._server(project, unreachable_url)
         with pytest.raises(OpenEnvError, match="did not answer /metadata"):
             await session_manager.metadata(openenv_server)
 

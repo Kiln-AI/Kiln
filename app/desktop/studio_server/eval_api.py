@@ -1,7 +1,9 @@
+import asyncio
 import json
 import logging
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from typing import Annotated, Any, Dict, List, Set, Tuple, Type, TypeVar
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -26,11 +28,10 @@ from kiln_ai.adapters.eval.v2_eval_code_eval import (
     has_add_code_trust,
 )
 from kiln_ai.adapters.fine_tune.finetune_run_config_id import (
-    finetune_from_finetune_run_config_id,
     finetune_run_config_id,
 )
 from kiln_ai.adapters.ml_model_list import ModelProviderName
-from kiln_ai.adapters.prompt_builders import prompt_builder_from_id
+from kiln_ai.adapters.prompt_builders import PromptAccessError, prompt_builder_from_id
 from kiln_ai.datamodel import BasePrompt, Task, TaskRun
 from kiln_ai.datamodel.basemodel import (
     ID_TYPE,
@@ -88,7 +89,9 @@ from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import RunConfigProperties, TaskRunConfig
 from kiln_ai.datamodel.task_output import normalize_rating
+from kiln_ai.datamodel.task_run import eval_item_key
 from kiln_ai.datamodel.usage import Usage
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import ToolCallLogEntry
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.name_generator import generate_memorable_name
@@ -97,18 +100,37 @@ from kiln_ai.utils.open_ai_types import (
     serialize_trace,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_server.access.drive_attribution import (
+    PROBE_SESSION_HEADER,
+    probe_session_fingerprint,
+    stamp_probe_owner,
+)
+from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
+from kiln_server.access.roles import NO_ROLE
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
-from kiln_server.custom_errors import not_found_error
-from kiln_server.git_sync_decorators import build_save_context, no_write_lock
+from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
+from kiln_server.git_sync_decorators import (
+    build_save_context,
+    config_reference_write,
+    no_write_lock,
+)
 from kiln_server.project_api import project_from_id
+from kiln_server.project_files import stage_project_record
 from kiln_server.provenance_api import validate_provenance_or_400
 from kiln_server.statistics_lib import percentile
-from kiln_server.task_api import task_from_id
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.task_api import resolve_task_run_config, task_from_id
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     DENY_AGENT,
+    NO_MCP,
+    TUNER_ALL,
+    TUNER_BUILD,
+    TUNER_TRAIN,
+    TUNER_VAL,
+    EvalData,
     agent_policy_require_approval,
-    with_mcp_deny,
+    roles,
 )
 from kiln_server.utils.spec_utils import (
     eval_pass_fail_output_score,
@@ -125,7 +147,15 @@ from pydantic import (
     field_validator,
 )
 
+from app.desktop.studio_server.api_models.eval_measurement_models import (
+    EvalDetectability,
+    PairedComparison,
+)
+from app.desktop.studio_server.api_models.eval_measurement_models import (
+    EvalRun as PublicEvalRun,
+)
 from app.desktop.studio_server.code_tool_api import ToolCallLogEntryResponse
+from app.desktop.studio_server.services import eval_measurement
 from app.desktop.studio_server.services.code_trust import not_trusted_message
 
 from .correlation_calculator import (
@@ -303,23 +333,7 @@ def task_run_config_from_id(
     project_id: str, task_id: str, run_config_id: str
 ) -> TaskRunConfig:
     task = task_from_id(project_id, task_id)
-    for run_config in task.run_configs():
-        if run_config.id == run_config_id:
-            return run_config
-
-    # special case for finetune run configs, it's inside the finetune model
-    if run_config_id.startswith("finetune_run_config::"):
-        finetune = finetune_from_finetune_run_config_id(run_config_id)
-        if finetune.run_config is not None:
-            return TaskRunConfig(
-                id=finetune_run_config_id(project_id, task_id, str(finetune.id)),
-                name=finetune.name,
-                description=finetune.description,
-                run_config_properties=finetune.run_config,
-                parent=task,  # special case, we need to reference the task model
-            )
-
-    raise not_found_error("Task run config", run_config_id, "task's run configs")
+    return resolve_task_run_config(task, project_id, task_id, run_config_id)
 
 
 async def run_eval_runner_with_status(
@@ -706,10 +720,14 @@ class EvalRunWithTrace(BaseModel):
     itself has none - so callers see one shape regardless of which it is.
     """
 
-    eval_run: EvalRun = Field(
+    eval_run: PublicEvalRun = Field(
         description="The score record itself, without its judge_trace, which can be "
         "large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace "
         "is true."
+    )
+    subject_evidence_withheld: bool = Field(
+        default=False,
+        description="Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.",
     )
     has_judge_trace: bool = Field(
         description="Whether the score record saved a non-empty judge_trace."
@@ -728,6 +746,10 @@ class EvalRunWithTrace(BaseModel):
     task_run_trace: str | None = Field(
         description="The JSON formatted trace of the task run that produced the output, "
         "if it recorded one."
+    )
+    task_run_created_at: datetime | None = Field(
+        default=None,
+        description="When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.",
     )
     task_run_usage: Usage | None = Field(
         description="The usage of the task run that produced the output. Not the "
@@ -773,6 +795,7 @@ class EvalRunWithTrace(BaseModel):
             # synthetic_user_usage. No UI renders it today; a surface that
             # reports cost should use the summary's blend, not this field.
             task_run_usage=trace.usage if trace is not None else None,
+            task_run_created_at=trace.created_at if trace is not None else None,
         )
 
 
@@ -1367,7 +1390,11 @@ class _EvalScoreTally:
 
 
 def run_config_eval_scores(
-    task: Task, run_config_ids: List[str]
+    task: Task,
+    run_config_ids: List[str],
+    split: EvalSplitName = "test",
+    *,
+    access: EvalAccess | None = None,
 ) -> Dict[str, RunConfigEvalScoresSummary]:
     """Each run config's scores on every non-archived eval of the task, keyed by run config id.
 
@@ -1375,16 +1402,8 @@ def run_config_eval_scores(
     evals and run configs holds thousands of eval runs, so a pass per run config
     multiplies that read by the number of run configs.
     """
-    # Status lives on the eval, falling back to its spec for evals created before that.
-    eval_id_to_spec: Dict[str, Spec] = {
-        spec.eval_id: spec for spec in task.specs() if spec.eval_id and spec.id
-    }
-    evals = [
-        eval
-        for eval in task.evals()
-        if eval.resolved_status(eval_id_to_spec.get(eval.id) if eval.id else None)
-        != EvalStatus.archived
-    ]
+    eval_id_to_spec = eval_measurement.specs_by_eval_id(task)
+    evals = eval_measurement.unarchived_evals(task, eval_id_to_spec)
 
     run_config_ids = list(dict.fromkeys(run_config_ids))
     # The usage reported is the evaluated task's, which lives on the scored TaskRun
@@ -1401,12 +1420,12 @@ def run_config_eval_scores(
         associated_spec = eval_id_to_spec.get(eval.id) if eval.id else None
         spec_id = associated_spec.id if associated_spec else None
 
-        # None is unreachable for an eval that loaded (Eval validates a test split);
-        # skipping keeps one corrupt file from emptying the whole table.
-        test_split = resolve_split(task, eval, "test")
-        if test_split is None:
+        resolved = resolve_split(task, eval, split)
+        if resolved is None:
             continue
-        dataset_size = len(test_split)
+        if access is not None:
+            resolved = access.visible_numbers(task, resolved)
+        dataset_size = len(resolved)
 
         eval_config = summary_eval_config(eval)
         if eval_config is None:
@@ -1426,7 +1445,7 @@ def run_config_eval_scores(
             continue
 
         # Keyed on (source, id) so an EvalInput's score can't be credited to a TaskRun.
-        split_items = test_split.item_keys()
+        split_items = resolved.item_keys()
         tallies = {
             run_config_id: _EvalScoreTally(remaining_items=set(split_items))
             for run_config_id in run_config_ids
@@ -1500,7 +1519,12 @@ def eval_item_input_text(item: TaskRun | EvalInput) -> str | None:
 
 
 def resolve_eval_run_traces(
-    task: Task, eval_runs: List[EvalRun]
+    task: Task,
+    eval_runs: List[EvalRun],
+    *,
+    access: EvalAccess | None = None,
+    config: TaskRunConfig | None = None,
+    visible_items: dict[ItemKey, TaskRun | EvalInput] | None = None,
 ) -> List[EvalRunWithTrace]:
     """Join each score record to the trace it was computed over.
 
@@ -1531,21 +1555,99 @@ def resolve_eval_run_traces(
             "without the run that produced them."
         )
 
-    resolved = [
-        EvalRunWithTrace.from_own_fields(eval_run)
-        if eval_run.scored_run_id is None
-        else EvalRunWithTrace.from_scored_run(
-            eval_run, traces.get(eval_run.scored_run_id)
+    sources: dict[ItemKey, TaskRun | EvalInput] | None = None
+    if access and access.withholds_item_data:
+        keys: set[ItemKey] = {eval_run_item_key(row) for row in eval_runs}
+        keys.update(
+            eval_item_key(trace.eval_source)
+            for trace in traces.values()
+            if trace.eval_source
         )
-        for eval_run in eval_runs
-    ]
+        sources = dict(visible_items or {})
+        sources.update(_load_result_sources(task, keys.difference(sources)))
 
-    _fill_missing_inputs_from_source_items(task, resolved)
+    resolved = []
+    for row in eval_runs:
+        trace = traces.get(row.scored_run_id) if row.scored_run_id else None
+        result = (
+            EvalRunWithTrace.from_scored_run(row, trace)
+            if row.scored_run_id
+            else EvalRunWithTrace.from_own_fields(row)
+        )
+        if access and sources is not None:
+            try:
+                if trace:
+                    if trace.eval_source:
+                        source_key = eval_item_key(trace.eval_source)
+                        source = sources.get(source_key)
+                        if (
+                            source_key != eval_run_item_key(row)
+                            or not trace.output.source
+                            or trace.output.source.run_config_id
+                            != row.task_run_config_id
+                            or source is None
+                            or (isinstance(source, TaskRun) and source.eval_source)
+                        ):
+                            raise HTTPException(
+                                403, "Cannot verify the scored trace source."
+                            )
+                        access.require_item(task, source)
+                    else:
+                        if eval_run_item_key(row) != ("task_run", trace.id):
+                            raise HTTPException(
+                                403, "Cannot verify the scored trace source."
+                            )
+                        access.require_item(task, trace)
+                    access.require_run_evidence(task, trace, config)
+                else:
+                    access.require_historical_config(task, config, [row.task_run_trace])
+            except HTTPException as error:
+                if error.status_code != 403:
+                    raise
+                # Scores belong to the selected split even when the subject's
+                # original prompt or retrieved context cannot be verified.
+                result.input = result.output = result.task_run_trace = None
+                result.has_judge_trace = False
+                result.subject_evidence_withheld = True
+                result.eval_run = result.eval_run.model_copy(
+                    update={
+                        "input": None,
+                        "output": None,
+                        "task_run_trace": None,
+                        "intermediate_outputs": None,
+                        "reference_answer": None,
+                        "skipped_detail": None,
+                        "judge_trace": None,
+                        "skipped_reason": "skipped"
+                        if row.skipped_reason is not None
+                        else None,
+                    }
+                )
+        resolved.append(result)
+
+    _fill_missing_inputs_from_source_items(task, resolved, sources)
     return resolved
 
 
+def _load_result_sources(
+    task: Task, keys: set[ItemKey]
+) -> dict[ItemKey, TaskRun | EvalInput]:
+    sources: dict[ItemKey, TaskRun | EvalInput] = {}
+    for kind, model in (("task_run", TaskRun), ("eval_input", EvalInput)):
+        ids = {
+            item_id
+            for source, item_id in keys
+            if source == kind and item_id is not None
+        }
+        for item_id, record in load_task_children_by_id(model, task, ids).items():
+            sources[(kind, item_id)] = record
+    return sources
+
+
 def _fill_missing_inputs_from_source_items(
-    task: Task, resolved: List[EvalRunWithTrace]
+    task: Task,
+    resolved: List[EvalRunWithTrace],
+    sources: dict[ItemKey, TaskRun | EvalInput] | None = None,
 ) -> None:
     """Fill in `input` for the records no trace could supply one for, in two bulk loads.
 
@@ -1556,25 +1658,12 @@ def _fill_missing_inputs_from_source_items(
     if not needs_input:
         return
 
-    dataset_ids = {
-        result.eval_run.dataset_id
-        for result in needs_input
-        if result.eval_run.dataset_id is not None
-    }
-    eval_input_ids = {
-        result.eval_run.eval_input_id
-        for result in needs_input
-        if result.eval_run.eval_input_id is not None
-    }
-    source_runs = load_task_children_by_id(TaskRun, task, dataset_ids)
-    source_inputs = load_task_children_by_id(EvalInput, task, eval_input_ids)
-
+    if sources is None:
+        sources = _load_result_sources(
+            task, {eval_run_item_key(result.eval_run) for result in needs_input}
+        )
     for result in needs_input:
-        source: TaskRun | EvalInput | None = None
-        if result.eval_run.dataset_id is not None:
-            source = source_runs.get(result.eval_run.dataset_id)
-        elif result.eval_run.eval_input_id is not None:
-            source = source_inputs.get(result.eval_run.eval_input_id)
+        source = sources.get(eval_run_item_key(result.eval_run))
         if source is not None:
             result.input = eval_item_input_text(source)
 
@@ -1610,10 +1699,13 @@ def split_size(split: ResolvedSplit | None) -> int:
     return len(split) if split is not None else 0
 
 
-def _cached_test_split(
-    task: Task, eval: Eval, cache: Dict[Tuple[ItemSource, str], ResolvedSplit]
+def _cached_split(
+    task: Task,
+    eval: Eval,
+    cache: Dict[Tuple[ItemSource, str], ResolvedSplit],
+    split: EvalSplitName = "test",
 ) -> ResolvedSplit | None:
-    """The eval's test split, reusing an equivalent resolution from `cache`.
+    """The requested eval split, reusing an equivalent resolution from `cache`.
 
     Two evals resolve to the same items exactly when their splits name the same filter
     over the same store, so that pair is the cache key. A hit is re-stamped with this
@@ -1625,18 +1717,20 @@ def _cached_test_split(
     same (source, filter_id) selects different items in a different task. Build the cache
     inside a single request, for the task that request loaded.
     """
-    split_ref = eval.splits.get("test")
+    split_ref = eval.splits.get(split)
     if split_ref is None:
         return None
     key = (split_ref.source, split_ref.filter_id)
     cached = cache.get(key)
     if cached is None:
-        resolved = resolve_split(task, eval, "test")
+        resolved = resolve_split(task, eval, split)
         if resolved is None:
             return None
         cache[key] = resolved
         return resolved
-    return cached if cached.eval_id == eval.id else replace(cached, eval_id=eval.id)
+    if cached.eval_id == eval.id and cached.name == split:
+        return cached
+    return replace(cached, eval_id=eval.id, name=split)
 
 
 def require_golden_set_or_422(eval: Eval) -> DatasetFilterId:
@@ -2063,8 +2157,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/create_evaluator",
         summary="Create Evaluator",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_evaluator(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2133,9 +2228,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs",
         summary="List Run Configs",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
-    async def get_run_configs(
+    def get_run_configs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2146,13 +2242,17 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> list[TaskRunConfig]:
         """List the task's saved run configs, and a run config for each completed
         fine-tune."""
-        return get_all_run_configs(project_id, task_id)
+        configs = get_all_run_configs(project_id, task_id)
+        if not access.protects_subject_evidence:
+            return configs
+        task = task_from_id(project_id, task_id)
+        return [access.visible_config(task, config) for config in configs]
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Get Eval",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_eval(
         project_id: Annotated[
@@ -2171,8 +2271,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Delete Eval",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
+    @config_reference_write
     async def delete_eval(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2191,10 +2292,14 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
         summary="Update Eval",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit eval? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit eval? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
+    @config_reference_write
     async def update_eval(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2246,7 +2351,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals",
         summary="List Evals",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL),
     )
     async def get_evals(
         project_id: Annotated[
@@ -2279,7 +2384,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_default_judge_types",
         summary="Get Default Judge Types",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_default_judge_types(
         project_id: Annotated[
@@ -2306,9 +2411,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
         summary="List Eval Inputs",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEMS),
     )
     async def get_eval_inputs(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2324,38 +2430,46 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = None,
     ) -> EvalInputsResponse:
         """List a task's eval input items, optionally restricted to a filter."""
-        task = task_from_id(project_id, task_id)
-        # Partial load: a project folder synced from a newer Kiln can contain an item
-        # this build can't parse. Return the readable items rather than failing the
-        # whole list, which would take the corpus away over one bad file.
-        eval_inputs, load_errors = EvalInput.all_children_of_parent_path_with_errors(
-            task.path, readonly=True
-        )
-        for load_error in load_errors:
-            # The response only carries a count, so log each failure with its path and
-            # reason - it is the only way to tell a corrupt file from a version mismatch.
-            logger.warning(
-                f"Failed to load eval input file {load_error.path}: {load_error.message}"
+
+        def read() -> EvalInputsResponse:
+            task = task_from_id(project_id, task_id)
+            # Partial load: a project folder synced from a newer Kiln can contain an item
+            # this build can't parse. Return the readable items rather than failing the
+            # whole list, which would take the corpus away over one bad file.
+            eval_inputs, load_errors = (
+                EvalInput.all_children_of_parent_path_with_errors(
+                    task.path, readonly=True
+                )
             )
-        if filter_id is not None:
-            try:
-                filter = eval_input_filter_from_id(filter_id)
-            except ValueError as e:
-                raise HTTPException(status_code=422, detail=str(e))
-            eval_inputs = [
-                eval_input for eval_input in eval_inputs if filter(eval_input)
-            ]
-        return EvalInputsResponse(
-            eval_inputs=eval_inputs, load_error_count=len(load_errors)
-        )
+            for load_error in load_errors:
+                # The response only carries a count, so log each failure with its path and
+                # reason - it is the only way to tell a corrupt file from a version mismatch.
+                logger.warning(
+                    f"Failed to load eval input file {load_error.path}: {load_error.message}"
+                )
+            if filter_id is not None:
+                try:
+                    filter = eval_input_filter_from_id(filter_id)
+                except ValueError as e:
+                    raise HTTPException(status_code=422, detail=str(e))
+                eval_inputs = [
+                    eval_input for eval_input in eval_inputs if filter(eval_input)
+                ]
+            access.require_items(task, eval_inputs)
+            return EvalInputsResponse(
+                eval_inputs=eval_inputs, load_error_count=len(load_errors)
+            )
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Get Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ITEM),
     )
     async def get_eval_input(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2368,13 +2482,24 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ],
     ) -> EvalInput:
         """Get one eval input item."""
-        return eval_input_from_id(project_id, task_id, eval_input_id)
+
+        def read() -> EvalInput:
+            task = task_from_id(project_id, task_id)
+            item = EvalInput.from_id_and_parent_path(
+                eval_input_id, task.path, readonly=True
+            )
+            if item is None:
+                raise not_found_error("Eval input", eval_input_id, "task's eval inputs")
+            access.require_item(task, item)
+            return item
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs",
         summary="Create Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_eval_input(
         project_id: Annotated[
@@ -2423,11 +2548,16 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Update Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit eval inputs? Tags decide which slice an item falls into, and reference data is the ground truth an item is scored against, so both change what an eval reports. Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit eval inputs? Tags decide which slice an item falls into, and reference data is the ground truth an item is scored against, so both change what an eval reports. Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            eval_data=EvalData.ITEM,
         ),
     )
     async def update_eval_input(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2451,6 +2581,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         impossible and silently look like a successful no-op.
         """
         eval_input = eval_input_from_id(project_id, task_id, eval_input_id)
+        access.require_item(lambda: task_from_id(project_id, task_id), eval_input)
         provided = request.model_fields_set
 
         if "tags" in provided:
@@ -2473,7 +2604,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/eval_inputs/{eval_input_id}",
         summary="Delete Eval Input",
         tags=["Eval Inputs"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def delete_eval_input(
         project_id: Annotated[
@@ -2510,7 +2641,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs",
         summary="List Eval Configs",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_configs(
         project_id: Annotated[
@@ -2530,7 +2661,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}",
         summary="Get Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN),
     )
     async def get_eval_config(
         project_id: Annotated[
@@ -2553,9 +2684,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs",
         summary="Create Run Config",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_BUILD),
     )
+    @config_reference_write
     async def create_task_run_config(
+        http_request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2583,10 +2716,20 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         run_config_properties = request.run_config_properties
         if isinstance(run_config_properties, KilnAgentRunConfigProperties):
             prompt_id = run_config_properties.prompt_id
+            if is_frozen_prompt(prompt_id) and (rag_search_guard.get() is not None):
+                try:
+                    await asyncio.to_thread(prompt_builder_from_id, prompt_id, task)
+                except PromptAccessError as error:
+                    raise HTTPException(403, str(error)) from None
             if not is_frozen_prompt(prompt_id):
                 # For dynamic prompts, we "freeze" a copy of this prompt into the task run config so we don't accidentally invalidate evals if the user changes something that impacts the prompt (example: changing data for multi-shot, or changing task for basic-prompt)
                 # We then point the task_run_config.run_properties.prompt_id to this frozen prompt
-                prompt_builder = prompt_builder_from_id(prompt_id, task)
+                try:
+                    prompt_builder = await asyncio.to_thread(
+                        prompt_builder_from_id, prompt_id, task
+                    )
+                except PromptAccessError as error:
+                    raise HTTPException(403, str(error)) from None
                 prompt_text = prompt_builder.build_base_prompt()
                 cot_instructions = prompt_builder.chain_of_thought_prompt()
                 # Reuse an existing frozen prompt with identical content instead of
@@ -2635,18 +2778,49 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 task_run_config.run_config_properties.prompt_id = (
                     reused_frozen_prompt_id
                 )
-        task_run_config.save_to_file()
+        fingerprint = None
+        if getattr(http_request.state, "role", NO_ROLE).attribute_probe_jobs:
+            fingerprint = probe_session_fingerprint(
+                http_request.headers.get(PROBE_SESSION_HEADER)
+            )
+
+        def save() -> None:
+            if not fingerprint or not task_run_config.id:
+                task_run_config.save_to_file()
+                return
+            path = task_run_config.build_path()
+            if path is None:
+                raise ValueError("A probe run config requires a saved task.")
+            with stage_project_record(path) as folder:
+                task_run_config.path = folder.path / path.name
+                task_run_config.save_to_file()
+                stamp_probe_owner(
+                    task_run_config.path,
+                    project_id,
+                    task_id,
+                    task_run_config.id,
+                    fingerprint,
+                )
+            task_run_config.path = path
+
+        await asyncio.to_thread(save)
         return task_run_config
 
     @app.patch(
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}",
         summary="Update Run Config",
         tags=["Run Configs"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit run config? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit run config? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+            TUNER_BUILD,
         ),
     )
+    @config_reference_write
     async def update_run_config(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -2681,14 +2855,19 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 update={"name": request.prompt_name}
             )
         run_config.save_to_file()
+        if access.protects_subject_evidence:
+            return await asyncio.to_thread(
+                access.visible_config, task_from_id(project_id, task_id), run_config
+            )
         return run_config
 
     @app.post(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_eval_config",
         summary="Create Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_eval_config(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2761,8 +2940,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/create_llm_judge_config",
         summary="Create LLM Judge Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def create_llm_judge_config(
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2815,7 +2995,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/default_llm_judge_prompt",
         summary="Get Default LLM Judge Prompt",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_default_llm_judge_prompt(
         project_id: Annotated[
@@ -2844,7 +3024,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/test_v2_eval",
         summary="Test V2 Eval Config",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def test_v2_eval(
         project_id: Annotated[
@@ -2891,7 +3071,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/test_v2_eval_draft",
         summary="Test V2 Eval Config Draft",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def test_v2_eval_draft(
         project_id: Annotated[
@@ -2934,10 +3114,16 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_comparison",
         summary="Run Run Config Comparison",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval("Run eval comparison?"),
+        openapi_extra=roles(
+            agent_policy_require_approval("Run eval comparison?"),
+            CHAT,
+            eval_data=EvalData.NUMBERS,
+        ),
     )
     @no_write_lock
+    @config_reference_write
     async def run_eval_config(
+        access: EvalAccessDep,
         request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
@@ -2962,6 +3148,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ] = False,
     ) -> StreamingResponse:
         """Run a specific eval config against one or more run configs and stream progress via SSE. Executes model runs and scores them."""
+        access.require_numbers("test")
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
 
         # Load the list of run configs to use. Two options:
@@ -3065,9 +3252,11 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/set_current_eval_config/{eval_config_id}",
         summary="Set Default Eval Config",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
+    @config_reference_write
     async def set_default_eval_config(
+        request: Request,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3103,6 +3292,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     status_code=400,
                     detail="Eval config not found.",
                 )
+            request.state.requires_original_head = True
             eval.current_config_id = eval_config_id
         eval.save_to_file()
 
@@ -3115,11 +3305,15 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/run_calibration",
         summary="Run Calibration",
         tags=["Evals"],
-        openapi_extra=agent_policy_require_approval(
-            "Run eval calibration? This runs LLM calls across all eval configs and uses AI credits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Run eval calibration? This runs LLM calls across all eval configs and uses AI credits."
+            ),
+            CHAT,
         ),
     )
     @no_write_lock
+    @config_reference_write
     async def run_eval_config_eval(
         request: Request,
         project_id: Annotated[
@@ -3160,9 +3354,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/results",
         summary="Get Eval Run Results",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_TRAIN, eval_data=EvalData.ROWS),
     )
-    async def get_eval_run_results(
+    def get_eval_run_results(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3187,6 +3382,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         ],
     ) -> EvalRunResult:
         """Results for one run config, scoped to one of the eval's splits."""
+        access.require_rows(split)
         task = task_from_id(project_id, task_id)
         eval = eval_from_id(project_id, task_id, eval_id)
         eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
@@ -3197,26 +3393,35 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         # an EvalRun records exactly one of dataset_id or eval_input_id, and a split
         # yields ids from one store only.
         resolved_split = resolved_split_or_422(task, eval, split)
+        visible_items: dict[ItemKey, TaskRun | EvalInput] = {
+            (resolved_split.source, item.id): item
+            for item in resolved_split.items
+            if access.item_visible(task, item)
+        }
         results = [
             run_result
             for run_result in eval_config.runs(readonly=True)
             if run_result.task_run_config_id == run_config_id
-            and eval_run_item_key(run_result) in resolved_split
+            and eval_run_item_key(run_result) in visible_items
         ]
+        rows = resolve_eval_run_traces(
+            task, results, access=access, config=run_config, visible_items=visible_items
+        )
         return EvalRunResult(
-            results=resolve_eval_run_traces(task, results),
+            results=rows,
             eval=eval,
             eval_config=eval_config,
-            run_config=run_config,
+            run_config=access.visible_config(task, run_config),
         )
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/eval_run/{eval_run_id}/judge_trace",
         summary="Get Eval Run Judge Trace",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.ITEM),
     )
     async def get_eval_run_judge_trace(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3240,6 +3445,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_run = EvalRun.from_id_and_parent_path(eval_run_id, eval_config.path)
         if eval_run is None:
             raise not_found_error("Eval run", eval_run_id, "run config's eval results")
+        access.require_item(lambda: task_from_id(project_id, task_id), eval_run)
         return eval_run.judge_trace
 
     # Overview of the eval progress
@@ -3247,7 +3453,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/progress",
         summary="Get Eval Progress",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_progress(
         project_id: Annotated[
@@ -3311,9 +3517,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/score_summary",
         summary="Get Run Config Score Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_eval_config_score_summary(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3325,30 +3532,44 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_config_id: Annotated[
             str, Path(description="The unique identifier of the eval configuration.")
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(description="Which dataset split to summarize. Defaults to test."),
+        ] = "test",
     ) -> EvalResultSummary:
-        """Get one judge's mean scores on the eval's test split, for every run config of
+        """Get one judge's mean scores on the selected split, for every run config of
         the task."""
-        task = task_from_id(project_id, task_id)
-        eval = eval_from_id(project_id, task_id, eval_id)
-        eval_config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
-        task_run_configs = get_all_run_configs(project_id, task_id)
+        access.require_numbers(split)
 
-        test_split = resolved_split_or_422(task, eval, "test")
-        if len(test_split) == 0:
-            raise HTTPException(
-                status_code=400,
-                detail="This eval's test split is empty. Add items matching the test split's filter — dataset runs, or eval inputs, depending on which backs the split.",
+        def read() -> EvalResultSummary:
+            task = task_from_id(project_id, task_id)
+            eval = eval_from_id(project_id, task_id, eval_id)
+            eval_config = eval_config_from_id(
+                project_id, task_id, eval_id, eval_config_id
             )
+            task_run_configs = get_all_run_configs(project_id, task_id)
 
-        return compute_score_summary(eval, eval_config, task_run_configs, test_split)
+            resolved = access.visible_numbers(
+                task, resolved_split_or_422(task, eval, split)
+            )
+            if len(resolved) == 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"This eval's {split} split is empty. Add items matching the {split} split's filter — dataset runs, or eval inputs, depending on which backs the split.",
+                )
+
+            return compute_score_summary(eval, eval_config, task_run_configs, resolved)
+
+        return await to_thread_retrying_torn_read(read)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/eval_results_summary",
         summary="Get Eval Results Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_eval_results_summary(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3356,87 +3577,98 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             str,
             Path(description="The unique identifier of the task within the project."),
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> EvalResultsSummaryResponse:
-        """Get the test-split scores of every eval of the task, for every run config, in
+        """Get scores on the selected split of every eval of the task, for every run config, in
         one table."""
-        task = task_from_id(project_id, task_id)
-        task_run_configs = get_all_run_configs(project_id, task_id)
+        access.require_numbers(split)
 
-        run_configs_out: Dict[ID_TYPE, EvalResultsSummaryRunConfigInfo] = {
-            rc.id: EvalResultsSummaryRunConfigInfo(name=rc.name)
-            for rc in task_run_configs
-        }
+        def read() -> EvalResultsSummaryResponse:
+            task = task_from_id(project_id, task_id)
+            task_run_configs = get_all_run_configs(project_id, task_id)
 
-        # Resolving a split walks a whole store off disk, and sibling evals routinely
-        # share a test filter, so cache it. Keyed on (source, filter_id) rather than the
-        # filter id alone: the `tag::` grammar is shared across both stores, so
-        # "tag::golden" over task.runs() and over task.eval_inputs() are different item
-        # sets behind the same string.
-        split_cache: Dict[Tuple[ItemSource, str], ResolvedSplit] = {}
-        evals_out: Dict[ID_TYPE, EvalResultsSummaryEvalInfo] = {}
-        scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
+            run_configs_out: Dict[ID_TYPE, EvalResultsSummaryRunConfigInfo] = {
+                rc.id: EvalResultsSummaryRunConfigInfo(name=rc.name)
+                for rc in task_run_configs
+            }
 
-        for eval in task.evals(readonly=True):
-            test_split = _cached_test_split(task, eval, split_cache)
-            if test_split is None:
-                # Unreachable for an eval that loaded: Eval validates that it has a test
-                # split. Skipping rather than 4xx-ing keeps one corrupt file from
-                # emptying the whole task's results table.
-                continue
+            # Resolving a split walks a whole store off disk, and sibling evals routinely
+            # share a dataset filter, so cache it. Keyed on (source, filter_id) rather than the
+            # filter id alone: the `tag::` grammar is shared across both stores, so
+            # "tag::golden" over task.runs() and over task.eval_inputs() are different item
+            # sets behind the same string.
+            split_cache: Dict[Tuple[ItemSource, str], ResolvedSplit] = {}
+            evals_out: Dict[ID_TYPE, EvalResultsSummaryEvalInfo] = {}
+            scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
 
-            evals_out[eval.id] = EvalResultsSummaryEvalInfo(
-                name=eval.name,
-                default_judge_config_id=eval.current_config_id,
-                dataset_size=len(test_split),
-                output_score_keys=[s.json_key() for s in eval.output_scores],
-            )
+            for eval in task.evals(readonly=True):
+                resolved = _cached_split(task, eval, split_cache, split)
+                if resolved is None:
+                    continue
 
-            if eval.current_config_id is None:
-                continue
-
-            default_config = None
-            for eval_config in eval.configs(readonly=True):
-                if eval_config.id == eval.current_config_id:
-                    default_config = eval_config
-                    break
-
-            if default_config is None or len(test_split) == 0:
-                continue
-
-            summary = compute_score_summary(
-                eval,
-                default_config,
-                task_run_configs,
-                test_split,
-            )
-
-            for rc_id, scores_dict in summary.results.items():
-                mean_scores = {
-                    key: s.mean_score
-                    for key, s in scores_dict.items()
-                    if s.mean_score is not None
-                }
-                percent_complete = summary.run_config_percent_complete.get(rc_id, 0.0)
-                cell = EvalResultsSummaryResultCell(
-                    mean_scores=mean_scores,
-                    percent_complete=percent_complete,
+                resolved = access.visible_numbers(task, resolved)
+                evals_out[eval.id] = EvalResultsSummaryEvalInfo(
+                    name=eval.name,
+                    default_judge_config_id=eval.current_config_id,
+                    dataset_size=len(resolved),
+                    output_score_keys=[s.json_key() for s in eval.output_scores],
                 )
-                if rc_id not in scores_out:
-                    scores_out[rc_id] = {}
-                scores_out[rc_id][eval.id] = cell
 
-        return EvalResultsSummaryResponse(
-            evals_by_id=evals_out,
-            run_configs_by_id=run_configs_out,
-            scores_by_run_config_by_eval=scores_out,
-        )
+                if eval.current_config_id is None:
+                    continue
+
+                default_config = None
+                for eval_config in eval.configs(readonly=True):
+                    if eval_config.id == eval.current_config_id:
+                        default_config = eval_config
+                        break
+
+                if default_config is None or len(resolved) == 0:
+                    continue
+
+                summary = compute_score_summary(
+                    eval,
+                    default_config,
+                    task_run_configs,
+                    resolved,
+                )
+
+                for rc_id, scores_dict in summary.results.items():
+                    mean_scores = {
+                        key: s.mean_score
+                        for key, s in scores_dict.items()
+                        if s.mean_score is not None
+                    }
+                    percent_complete = summary.run_config_percent_complete.get(
+                        rc_id, 0.0
+                    )
+                    cell = EvalResultsSummaryResultCell(
+                        mean_scores=mean_scores,
+                        percent_complete=percent_complete,
+                    )
+                    if rc_id not in scores_out:
+                        scores_out[rc_id] = {}
+                    scores_out[rc_id][eval.id] = cell
+
+            return EvalResultsSummaryResponse(
+                evals_by_id=evals_out,
+                run_configs_by_id=run_configs_out,
+                scores_by_run_config_by_eval=scores_out,
+            )
+
+        return await to_thread_retrying_torn_read(read)
 
     # Compared to above, this is comparing all eval configs to each other, not looking at a single eval config
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs_score_summary",
         summary="Get Eval Config Comparison Summary",
         tags=["Evals"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_eval_configs_score_summary(
         project_id: Annotated[
@@ -3590,12 +3822,125 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         )
 
     @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_detectability",
+        summary="Get Run Config Eval Detectability",
+        responses={422: {"model": ValidationErrorResponse}},
+        tags=["Run Configs"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.NUMBERS),
+    )
+    async def get_run_config_eval_detectability(
+        access: EvalAccessDep,
+        project_id: Annotated[str, Path(description="The project ID.")],
+        task_id: Annotated[str, Path(description="The task ID.")],
+        run_config_id: Annotated[str, Path(description="The baseline run config ID.")],
+        eval_ids: Annotated[
+            list[str] | None,
+            Query(
+                description="Repeat for each eval to include. Defaults to unarchived evals."
+            ),
+        ] = None,
+    ) -> EvalDetectability:
+        """Report what each eval score can show for this run config, from its stored train rows.
+
+        Returns measured facts and validation estimates at 95% confidence. Only the size
+        of the validation split contributes. Validation and test scores are never used.
+        The caller decides whether to proceed with an evaluation. On train, `room` counts
+        scored items that could improve. `fewest_wins` counts one-way changes needed to
+        pass the paired test, or is null if the baseline leaves too little room.
+        `interval_wins` gives the separate threshold for the interval to exclude zero.
+        Validation room is an estimate based on the train fraction.
+        """
+        access.require_numbers("train")
+
+        def read() -> EvalDetectability:
+            task = task_from_id(project_id, task_id)
+            task_run_config_from_id(project_id, task_id, run_config_id)
+            if eval_ids is None:
+                evals = eval_measurement.unarchived_evals(
+                    task, eval_measurement.specs_by_eval_id(task)
+                )
+            else:
+                evals = [
+                    eval_from_id(project_id, task_id, eval_id)
+                    for eval_id in dict.fromkeys(eval_ids)
+                ]
+            rows = []
+            cache: dict[tuple[ItemSource, str], ResolvedSplit] = {}
+            for eval, config in eval_measurement.select_evals(evals):
+                train = _cached_split(task, eval, cache, "train")
+                if train is None:
+                    continue
+                val = _cached_split(task, eval, cache, "val")
+                rows.extend(
+                    eval_measurement.eval_detectability(
+                        eval,
+                        config,
+                        run_config_id,
+                        access.visible_numbers(task, train),
+                        len(access.visible_numbers(task, val))
+                        if val is not None
+                        else None,
+                    )
+                )
+            return EvalDetectability(rows=rows)
+
+        return await to_thread_retrying_torn_read(read)
+
+    @app.get(
+        "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
+        summary="Get Paired Comparison Of Two Run Configs",
+        responses={422: {"model": ValidationErrorResponse}},
+        tags=["Evals"],
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
+    )
+    async def get_paired_comparison(
+        access: EvalAccessDep,
+        project_id: Annotated[str, Path(description="The project ID.")],
+        task_id: Annotated[str, Path(description="The task ID.")],
+        eval_id: Annotated[str, Path(description="The eval ID.")],
+        eval_config_id: Annotated[str, Path(description="The judge config ID.")],
+        run_config_id: Annotated[str, Path(description="The candidate run config ID.")],
+        baseline_run_config_id: Annotated[
+            str,
+            Query(description="The run config against which to compare the candidate."),
+        ],
+        split: Annotated[
+            EvalSplitName,
+            Query(description="The eval split containing the paired items."),
+        ],
+    ) -> PairedComparison:
+        """Compare a candidate run config with a baseline on one split of an eval, from stored results.
+
+        Returns aggregate scores and counts without item IDs or individual results.
+        Each item counts once, with repeated scores averaged before pairing. Positive
+        deltas favor the candidate. A score with no matched items has null evidence
+        counts. This read runs no jobs. Use the eval job endpoint first to score an
+        unmeasured split.
+        """
+        access.require_numbers(split)
+
+        def read() -> PairedComparison:
+            task = task_from_id(project_id, task_id)
+            eval = eval_from_id(project_id, task_id, eval_id)
+            config = eval_config_from_id(project_id, task_id, eval_id, eval_config_id)
+            task_run_config_from_id(project_id, task_id, run_config_id)
+            task_run_config_from_id(project_id, task_id, baseline_run_config_id)
+            resolved = resolved_split_or_422(task, eval, split)
+            resolved = access.visible_numbers(task, resolved)
+            return eval_measurement.paired_comparison(
+                eval, config, baseline_run_config_id, run_config_id, resolved
+            )
+
+        return await to_thread_retrying_torn_read(read)
+
+    @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores",
         summary="Get Run Config Eval Scores",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_run_config_eval_scores(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3606,14 +3951,23 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         run_config_id: Annotated[
             str, Path(description="The unique identifier of the run configuration.")
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> RunConfigEvalScoresSummary:
         """Get one run config's scores on every eval of the task."""
+        access.require_numbers(split)
 
         def read() -> RunConfigEvalScoresSummary:
             task = task_from_id(project_id, task_id)
             # Called for its 404 when the run config doesn't exist.
             task_run_config_from_id(project_id, task_id, run_config_id)
-            return run_config_eval_scores(task, [run_config_id])[run_config_id]
+            return run_config_eval_scores(task, [run_config_id], split, access=access)[
+                run_config_id
+            ]
 
         return await to_thread_retrying_torn_read(read)
 
@@ -3621,9 +3975,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/tasks/{task_id}/run_configs/eval_scores",
         summary="List Eval Scores For All Run Configs",
         tags=["Run Configs"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_VAL, eval_data=EvalData.NUMBERS),
     )
     async def get_all_run_configs_eval_scores(
+        access: EvalAccessDep,
         project_id: Annotated[
             str, Path(description="The unique identifier of the project.")
         ],
@@ -3631,8 +3986,15 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             str,
             Path(description="The unique identifier of the task within the project."),
         ],
+        split: Annotated[
+            EvalSplitName,
+            Query(
+                description="Which dataset split to summarize. Defaults to test. Evals without this split are omitted."
+            ),
+        ] = "test",
     ) -> Dict[str, RunConfigEvalScoresSummary]:
         """Eval scores for every run config of the task, keyed by run config id. Each value matches the per-run-config eval_scores endpoint."""
+        access.require_numbers(split)
 
         def read() -> Dict[str, RunConfigEvalScoresSummary]:
             task = task_from_id(project_id, task_id)
@@ -3641,7 +4003,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 for run_config in get_all_run_configs(project_id, task_id)
                 if run_config.id is not None
             ]
-            return run_config_eval_scores(task, run_config_ids)
+            return run_config_eval_scores(task, run_config_ids, split, access=access)
 
         return await to_thread_retrying_torn_read(read)
 
@@ -3649,7 +4011,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/add_code_trust",
         summary="Add code trust for a project",
         tags=["Evals"],
-        openapi_extra=with_mcp_deny(DENY_AGENT),
+        openapi_extra=roles(DENY_AGENT, NO_MCP),
     )
     async def add_code_trust_endpoint(
         project_id: Annotated[
@@ -3666,7 +4028,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         "/api/projects/{project_id}/add_code_trust",
         summary="Check code trust for a project",
         tags=["Evals"],
-        openapi_extra=DENY_AGENT,
+        openapi_extra=roles(DENY_AGENT, CHAT),
     )
     async def check_add_code_trust_endpoint(
         project_id: Annotated[

@@ -16,7 +16,7 @@ three edits and under the rules of
 ```python
 """readonly_guard — the read-only variant of a read-write tool.
 
-For a read scenario on a write-capable run config, a spurious POST is an
+For a read scenario on a write-capable rc, a spurious POST is an
 experiment-invalidating side effect. This variant forwards GET and refuses
 everything else with the name of the tool that does writes, so the model
 knows where writes go and that this tool is not it.

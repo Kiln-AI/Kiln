@@ -3,6 +3,8 @@ title: Faulty inherited skill
 description: A skill that the baseline attaches is wrong or stale, contradicts the task, or holds an example whose answer contradicts a rule. It can be changed as a new version.
 reviewed: 2026-11-13
 applies_to: all
+detected_by:
+  - agent
 ---
 
 # Faulty inherited skill

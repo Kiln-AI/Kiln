@@ -2,9 +2,14 @@ from __future__ import annotations
 
 from abc import ABCMeta, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable, Protocol, runtime_checkable
 
 from kiln_ai.datamodel import PromptGenerators, PromptId, Task, TaskRun
+from kiln_ai.tools.retrieval_guard import (
+    RagSearchGuard,
+    RagSearchGuardFactory,
+    rag_search_guard,
+)
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 
 if TYPE_CHECKING:
@@ -152,6 +157,8 @@ class SimplePromptBuilder(BasePromptBuilder):
 class MultiShotPromptBuilder(BasePromptBuilder):
     """A prompt builder that includes multiple examples in the prompt."""
 
+    example_runs: list[TaskRun] | None = None
+
     @classmethod
     def example_count(cls) -> int:
         """Get the maximum number of examples to include in the prompt.
@@ -203,7 +210,11 @@ class MultiShotPromptBuilder(BasePromptBuilder):
 
     def collect_examples(self) -> list[TaskRun]:
         valid_examples: list[TaskRun] = []
-        runs = self.task.runs(readonly=True)
+        runs = (
+            self.task.runs(readonly=True)
+            if self.example_runs is None
+            else self.example_runs
+        )
 
         # first pass, we look for repaired outputs. These are the best examples.
         for run in runs:
@@ -409,6 +420,7 @@ class TaskRunConfigPromptBuilder(BasePromptBuilder):
             )
 
         # Load the prompt from the model
+        self.frozen_prompt = run_config.prompt
         self.prompt = run_config.prompt.prompt
         self.cot_prompt = run_config.prompt.chain_of_thought_instructions
         self.id = run_config_prompt_id
@@ -462,8 +474,93 @@ class FineTunePromptBuilder(BasePromptBuilder):
         return self.fine_tune_model.thinking_instructions
 
 
-# Our UI has some names that are not the same as the class names, which also hint parameters.
-def prompt_builder_from_id(prompt_id: PromptId, task: Task) -> BasePromptBuilder:
+class PromptAccessError(ValueError):
+    """The prompt cannot be verified within the subject job's data assignment."""
+
+
+@runtime_checkable
+class SubjectPromptGuard(Protocol):
+    def constrain_prompt(
+        self, prompt_id: str, builder: BasePromptBuilder, *, for_subject: bool
+    ) -> BasePromptBuilder | None: ...
+
+
+class PreparedPrompt(BasePromptBuilder):
+    """The checked text of one subject prompt for the lifetime of an eval job."""
+
+    def __init__(self, builder: BasePromptBuilder):
+        super().__init__(builder.task)
+        self.base = builder.build_base_prompt()
+        self.cot = builder.chain_of_thought_prompt()
+        self.id = builder.prompt_id()
+
+    def build_base_prompt(self) -> str:
+        return self.base
+
+    def chain_of_thought_prompt(self) -> str | None:
+        return self.cot
+
+    def prompt_id(self) -> str | None:
+        return self.id
+
+
+class PreparedSubjectPrompts:
+    def __init__(
+        self, factory: RagSearchGuardFactory, task: Task, prompt_ids: Iterable[str]
+    ):
+        self.factory = factory
+        self.task = task
+        self.prompts: dict[str, PreparedPrompt | PromptAccessError] = {}
+        for prompt_id in set(prompt_ids):
+            try:
+                builder = prompt_builder_from_id(prompt_id, task, for_subject=True)
+                self.prompts[prompt_id] = (
+                    builder
+                    if isinstance(builder, PreparedPrompt)
+                    else PreparedPrompt(builder)
+                )
+            except PromptAccessError as exc:
+                self.prompts[prompt_id] = PromptAccessError(str(exc))
+
+    def __call__(self) -> RagSearchGuard:
+        return self.factory()
+
+    def lookup(self, task: Task, prompt_id: str) -> PreparedPrompt | None:
+        if task is not self.task and (not task.path or task.path != self.task.path):
+            return None
+        prompt = self.prompts.get(prompt_id)
+        if isinstance(prompt, PromptAccessError):
+            raise PromptAccessError(str(prompt))
+        return prompt
+
+
+def prompt_builder_from_id(
+    prompt_id: PromptId, task: Task, *, for_subject: bool = False
+) -> BasePromptBuilder:
+    """Resolve a task prompt under the subject job's data assignment, when present."""
+    factory = rag_search_guard.get()
+    if factory is None:
+        return _prompt_builder_from_id(prompt_id, task)
+    if for_subject and isinstance(factory, PreparedSubjectPrompts):
+        if prepared := factory.lookup(task, prompt_id):
+            return prepared
+    try:
+        builder = _prompt_builder_from_id(prompt_id, task)
+        guard = factory()
+        if isinstance(guard, SubjectPromptGuard):
+            return (
+                guard.constrain_prompt(prompt_id, builder, for_subject=for_subject)
+                or builder
+            )
+        return builder
+    except PromptAccessError:
+        raise
+    except Exception:
+        # A failed stored-record load can quote protected project data.
+        raise PromptAccessError("Cannot verify the prompt for this job.") from None
+
+
+def _prompt_builder_from_id(prompt_id: PromptId, task: Task) -> BasePromptBuilder:
     """Convert a name used in the UI to the corresponding prompt builder class.
 
     Args:

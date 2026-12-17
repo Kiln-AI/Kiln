@@ -58,6 +58,10 @@ Read `references/knowledge/api_docs/documents_api_list.md` and each endpoint doc
 4. **Index** with the run above, then check the progress.
 5. **Search it** with `POST .../rag_configs/{rag_config_id}/search` on a question the user expects, before you attach it.
 
+## Evaluating a RAG task
+
+To measure whether the agent's answers from the documents are correct, use the Reference Answer Accuracy eval, filled with Q&A pairs that the app generates from the documents: `references/knowledge/create_eval.md`, "A RAG task: the Reference Answer Accuracy eval". Do not use the Eval Builder for it: it does not read the documents, and it writes questions about facts that the documents do not hold.
+
 ## UI Deep Links
 
 | Action | Link |
@@ -77,4 +81,4 @@ Read `references/knowledge/api_docs/documents_api_list.md` and each endpoint doc
 
 ## See also
 
-When and why, in the knowledge: `references/improving_agents/playbooks/answers-not-grounded.md`, `references/improving_agents/techniques/attach-the-knowledge-source.md`, `references/improving_agents/techniques/answer-only-from-the-source.md`, `references/improving_agents/techniques/document-into-a-skill.md`, `references/improving_agents/smells/document-behind-a-lookup-tool.md`.
+When and why, in the knowledge: `references/levers/rag.md`, `references/improving_agents/techniques/rag-or-a-skill-for-a-knowledge-source.md`, `references/improving_agents/techniques/test-that-rag-helps-first.md`, `references/improving_agents/techniques/add-a-reranker.md`, `references/improving_agents/techniques/size-the-retrieved-context-in-tokens.md`, `references/improving_agents/techniques/tune-the-search-type-and-the-chunker.md`, `references/improving_agents/playbooks/answers-not-grounded.md`, `references/improving_agents/techniques/attach-the-knowledge-source.md`, `references/improving_agents/techniques/answer-only-from-the-source.md`, `references/improving_agents/techniques/document-into-a-skill.md`, `references/improving_agents/smells/document-behind-a-lookup-tool.md`.

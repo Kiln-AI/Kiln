@@ -285,14 +285,12 @@ def test_main_entrypoint_unannotated(tmp_path: Path, unannotated_spec: dict) -> 
         assert exc_info.value.code == 2
 
 
-def test_the_mcp_policy_key_does_not_change_the_annotations(
+def test_the_roles_key_does_not_change_the_annotations(
     tmp_path: Path, annotated_spec: dict
 ) -> None:
     plain_path = tmp_path / "plain.json"
     plain_path.write_text(json.dumps(annotated_spec))
-    annotated_spec["paths"]["/api/health"]["get"]["x-mcp-policy"] = {
-        "permission": "deny"
-    }
+    annotated_spec["paths"]["/api/health"]["get"]["x-kiln-roles"] = {"roles": []}
     tagged_path = tmp_path / "tagged.json"
     tagged_path.write_text(json.dumps(annotated_spec))
 

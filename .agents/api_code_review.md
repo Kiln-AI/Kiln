@@ -11,7 +11,7 @@ Our OpenAPI spec drives our SDK, Scalar docs, and agent tool use (Kiln Chat call
 5. **`Query(description=...)`** on every query parameter.
 6. **`Field(description=...)`** on Pydantic model properties that aren't completely self-evident from name + type.
 7. **Class docstring** on Pydantic models used as API request/response bodies. These become the schema description in the OpenAPI spec, which agents and SDK users see when inspecting request/response types. Optional but suggested if non-obvious from name.
-8. **Agent policy** on the route decorator: set `openapi_extra` to `ALLOW_AGENT`, `DENY_AGENT` or `agent_policy_require_approval("why")` from `kiln_server.utils.agent_checks.policy`. After adding a route or changing its path, method or policy, run `make annotations` against the running dev server and commit the generated files. See the [agent policy README](../libs/server/kiln_server/utils/agent_checks/README.md).
+8. **Agent policy and role declarations.** For role-aware routes use `openapi_extra=roles(<policy>, <groups>)` from `kiln_server.utils.agent_checks`. Keep the Assistant approval policy, choose the role groups, and declare the matching `EvalData` rule for responses carrying eval items, rows, traces or scores. Verify enforcement in the handler before an export, write or response. Generate annotations and the API reference and verify each intended role. See [the Kiln MCP developer guide](../app/mcp/README.md).
 
 **Correct HTTP methods:**
 

@@ -1,7 +1,7 @@
 ---
 title: Model settings
 description: The model's settings on a run config - thinking level, temperature and top-p - changed on a clone of the parent, as a params experiment or in a screening.
-reviewed: 2026-11-16
+reviewed: 2026-12-02
 api_docs:
   - references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs.md
   - references/knowledge/api_docs/get_api_model_info_model_details.md
@@ -67,7 +67,10 @@ Rules of the object:
   says that the model does not take a temperature.
 - The output mode is not part of this lever. It has its own lever,
   [output_mode](references/levers/output_mode.md).
-- Kiln has no setting for `max_tokens`, a seed, `top_k` or penalties.
+- Check the run-config schema served by your Kiln version. If it includes
+  `max_output_tokens`, `seed`, `frequency_penalty` or `presence_penalty`,
+  Kiln Harness Tuner keeps the parent values and refuses changes to them.
+  There is no `top_k` setting.
 
 ## See also
 

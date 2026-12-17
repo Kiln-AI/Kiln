@@ -18,8 +18,17 @@ from kiln_ai.memory import (
 )
 from pydantic import BaseModel, Field
 
+from kiln_server.access.eval_access import EvalAccessDep
 from kiln_server.project_api import project_from_id
-from kiln_server.utils.agent_checks.policy import ALLOW_AGENT
+from kiln_server.utils.agent_checks import (
+    ALLOW_AGENT,
+    CHAT,
+    TUNER_ALL,
+    TUNER_BUILD,
+    TUNER_PLAN,
+    EvalData,
+    roles,
+)
 
 _PROJECT_ID_DESC = "The unique identifier of the project."
 _MEMORY_ID_DESC = "The unique identifier of the memory."
@@ -83,15 +92,19 @@ def connect_memory_api(app: FastAPI):
         "/api/projects/{project_id}/memories",
         summary="Save Memory",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(
+            ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN, eval_data=EvalData.MEMORY
+        ),
     )
     async def save_memory(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         body: SaveMemoryRequest,
     ) -> Memory:
         """Save a memory: a note for agents working on the project.
 
         It has an overview, a scope, and optional content and tags."""
+        access.require_writable_tags(body.tags)
         return await asyncio.to_thread(
             lambda: _store(project_id).save_memory(
                 overview=body.overview,
@@ -105,9 +118,10 @@ def connect_memory_api(app: FastAPI):
         "/api/projects/{project_id}/memories",
         summary="List Memories",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL, eval_data=EvalData.MEMORY),
     )
     async def list_memories(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         scope: Annotated[
             str | None,
@@ -132,6 +146,7 @@ def connect_memory_api(app: FastAPI):
     ) -> MemoryListResult:
         """List memory summaries newest-first. content_length 0 means the overview
         is the whole memory. Truncation fields nudge how to narrow the results."""
+        access.require_visible_tags(tags)
         try:
             return await asyncio.to_thread(
                 lambda: _store(project_id).list_memories(
@@ -140,6 +155,7 @@ def connect_memory_api(app: FastAPI):
                     content_match=content_match,
                     limit=limit,
                     offset=offset,
+                    exclude_tags=access.hidden_memory_tags(),
                 )
             )
         except (InvalidContentMatchError, ContentMatchTooExpensiveError) as e:
@@ -149,10 +165,11 @@ def connect_memory_api(app: FastAPI):
         "/api/projects/{project_id}/memories/summary",
         summary="Memory Summary",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL, eval_data=EvalData.MEMORY),
         response_model_exclude_none=True,
     )
     async def memory_summary(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         scope: Annotated[
             str | None,
@@ -162,34 +179,45 @@ def connect_memory_api(app: FastAPI):
         """Cheap per-scope orientation (counts, newest timestamp, tag cardinalities)
         with no record content. Call before targeted list queries."""
         return await asyncio.to_thread(
-            lambda: _store(project_id).memory_summary(scope=scope)
+            lambda: _store(project_id).memory_summary(
+                scope=scope, exclude_tags=access.hidden_memory_tags()
+            )
         )
 
     @app.get(
         "/api/projects/{project_id}/memories/by_ids",
         summary="Get Memories",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, TUNER_ALL, eval_data=EvalData.MEMORY),
     )
     async def get_memories(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         ids: Annotated[list[str], Query(description="The memory ids to fetch.")],
     ) -> list[Memory]:
         """Fetch full memory records by id. Unknown ids are omitted from the result."""
-        return await asyncio.to_thread(lambda: _store(project_id).get_memories(ids))
+        return await asyncio.to_thread(
+            lambda: _store(project_id).get_memories(
+                ids, exclude_tags=access.hidden_memory_tags()
+            )
+        )
 
     @app.patch(
         "/api/projects/{project_id}/memories/{memory_id}",
         summary="Update Memory",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(
+            ALLOW_AGENT, CHAT, TUNER_BUILD, TUNER_PLAN, eval_data=EvalData.MEMORY
+        ),
     )
     async def update_memory(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         memory_id: Annotated[str, Path(description=_MEMORY_ID_DESC)],
         body: UpdateMemoryRequest,
     ) -> Memory:
         """Correct a memory's overview, content, tags or scope."""
+        access.require_writable_tags(body.tags)
         # Only forward fields the caller actually provided, so omitted fields are
         # left untouched while an explicit null clears content.
         updates: dict[str, Any] = {
@@ -199,7 +227,14 @@ def connect_memory_api(app: FastAPI):
         }
         try:
             return await asyncio.to_thread(
-                lambda: _store(project_id).update_memory(memory_id, **updates)
+                lambda: _store(project_id).update_memory(
+                    memory_id,
+                    exclude_tags=access.hidden_memory_tags(),
+                    before_update=lambda record: access.require_writable_tags(
+                        record.tags, memory_id
+                    ),
+                    **updates,
+                )
             )
         except MemoryNotFoundError as e:
             raise HTTPException(status_code=404, detail=str(e))
@@ -208,15 +243,20 @@ def connect_memory_api(app: FastAPI):
         "/api/projects/{project_id}/memories/{memory_id}",
         summary="Delete Memory",
         tags=["Memory"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT, eval_data=EvalData.MEMORY),
     )
     async def delete_memory(
+        access: EvalAccessDep,
         project_id: Annotated[str, Path(description=_PROJECT_ID_DESC)],
         memory_id: Annotated[str, Path(description=_MEMORY_ID_DESC)],
     ) -> None:
         """Hard-delete a memory. For junk, wrong, or obsolete memories; use update
         instead if the memory should be corrected rather than removed."""
         try:
-            await asyncio.to_thread(lambda: _store(project_id).delete_memory(memory_id))
+            await asyncio.to_thread(
+                lambda: _store(project_id).delete_memory(
+                    memory_id, exclude_tags=access.hidden_memory_tags()
+                )
+            )
         except MemoryNotFoundError as e:
             raise HTTPException(status_code=404, detail=str(e))

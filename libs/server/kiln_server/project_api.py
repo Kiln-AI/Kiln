@@ -15,9 +15,11 @@ from kiln_ai.utils.project_utils import (
 )
 
 from kiln_server.custom_errors import not_found_error
-from kiln_server.utils.agent_checks.policy import (
+from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
+    CHAT,
     agent_policy_require_approval,
+    roles,
 )
 
 
@@ -46,7 +48,7 @@ def connect_project_api(app: FastAPI):
         "/api/projects",
         summary="Create Project",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def create_project(project: Project) -> Project:
         """Create a project in the default Kiln Projects folder."""
@@ -72,8 +74,11 @@ def connect_project_api(app: FastAPI):
         "/api/projects/{project_id}",
         summary="Update Project",
         tags=["Projects"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to edit project? Ensure you backup your project before allowing agentic edits."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit project? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
         ),
     )
     async def update_project(
@@ -96,7 +101,7 @@ def connect_project_api(app: FastAPI):
         "/api/projects",
         summary="List Projects",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_projects() -> list[Project]:
         """List the projects Kiln knows, with their IDs."""
@@ -118,7 +123,7 @@ def connect_project_api(app: FastAPI):
         "/api/projects/{project_id}",
         summary="Get Project",
         tags=["Projects"],
-        openapi_extra=ALLOW_AGENT,
+        openapi_extra=roles(ALLOW_AGENT, CHAT),
     )
     async def get_project(
         project_id: Annotated[
@@ -132,8 +137,11 @@ def connect_project_api(app: FastAPI):
         "/api/import_project",
         summary="Import Project",
         tags=["Projects"],
-        openapi_extra=agent_policy_require_approval(
-            "Allow agent to import a project? Kiln projects can contain code that runs on your machine."
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to import a project? Kiln projects can contain code that runs on your machine."
+            ),
+            CHAT,
         ),
     )
     async def import_project(
