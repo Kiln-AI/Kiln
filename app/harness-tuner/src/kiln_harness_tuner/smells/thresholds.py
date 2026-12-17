@@ -53,6 +53,12 @@ MANY_SKILLS_SOURCE = (
     " Claude Code starts to drop skill descriptions (both read 2026-11-25)"
 )
 
+TOOL_DEFINITIONS_CHARS = smell_checks.TOOL_DEFINITIONS_CHARS
+# A house default, set by the project owner on 2026-12-08, not a measured
+# optimum: 20,000 tokens of tool definitions before the first turn, and
+# 40,000 tokens as the critical level, at 4 characters a token.
+TOOL_DEFINITIONS_CHARS_SOURCE = smell_checks.TOOL_DEFINITIONS_CHARS_SOURCE
+
 OLD_MODEL_MONTHS = smell_checks.OLD_MODEL_MONTHS
 # A house default, set by the project owner on 2026-11-13. No published
 # value. A model line usually has a newer release within this time.

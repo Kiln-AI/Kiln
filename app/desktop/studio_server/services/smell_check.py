@@ -232,7 +232,10 @@ def _read_tools(
         CodeTool, CODE_TOOL_ID_PREFIX, attached, project_path
     ):
         tools[tool_id] = ToolText(
-            tool_id, code.tool_function_name, code.tool_description
+            tool_id,
+            code.tool_function_name,
+            code.tool_description,
+            code.parameters_schema,
         )
     for tool_id, rag, _ in project_records_by_id(
         RagConfig, RAG_TOOL_ID_PREFIX, attached, project_path
@@ -336,7 +339,10 @@ async def _listing(ref: ServerToolRef) -> Listing | None:
             return None
         return {
             build_openenv_tool_id(ref.server.id, t.name): ToolText(
-                build_openenv_tool_id(ref.server.id, t.name), t.name, t.description
+                build_openenv_tool_id(ref.server.id, t.name),
+                t.name,
+                t.description,
+                t.input_schema,
             )
             for t in tools
         }
@@ -344,7 +350,10 @@ async def _listing(ref: ServerToolRef) -> Listing | None:
         listed = await read_mcp_tools(ref.server, MCP_LIST_TOOLS_TIMEOUT_S)
     except MCP_LISTING_ERRORS:
         return None
-    return {t.tool_id: ToolText(t.tool_id, t.name, t.description) for t in listed}
+    return {
+        t.tool_id: ToolText(t.tool_id, t.name, t.description, t.input_schema)
+        for t in listed
+    }
 
 
 async def _server_listings(
@@ -373,8 +382,14 @@ async def check_config(
         if isinstance(tool, ToolText):
             definitions.append(tool)
         else:
+            function = (await tool.toolcall_definition())["function"]
             definitions.append(
-                ToolText(tool_id, await tool.name(), await tool.description())
+                ToolText(
+                    tool_id,
+                    function["name"],
+                    function["description"],
+                    function["parameters"],
+                )
             )
 
     model = None
