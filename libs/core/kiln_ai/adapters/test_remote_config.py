@@ -18,6 +18,7 @@ from kiln_ai.adapters.ml_embedding_model_list import (
     built_in_embedding_models,
 )
 from kiln_ai.adapters.ml_model_list import (
+    MODEL_TYPE_LLM,
     KilnModel,
     KilnModelProvider,
     ModelFamily,
@@ -441,6 +442,28 @@ def test_deserialize_config_does_not_validate_tags_or_notes(mock_model):
     assert model.agent_notes == long_note
     assert len(model.providers) == len(mock_model.providers)
     assert model.providers[0].tags == ["Not A Tag!"]
+
+
+def test_unrecognised_model_type_survives_round_trip(tmp_path, mock_model):
+    # A newer remote config may add a model type this client doesn't know; the model must still load.
+    future_model = mock_model.model_copy(update={"model_type": "embedding_v9"})
+    path = tmp_path / "models.json"
+    serialize_config([future_model], [], [], [], path)
+
+    remote_config = deserialize_config_at_path(path)
+
+    assert [m.model_dump() for m in remote_config.model_list] == [
+        future_model.model_dump()
+    ]
+
+
+def test_deserialize_config_without_model_type_is_llm(mock_model):
+    model_dict = mock_model.model_dump(mode="json")
+    del model_dict["model_type"]
+
+    remote_config = deserialize_config_data({"model_list": [model_dict]})
+
+    assert remote_config.model_list[0].model_type == MODEL_TYPE_LLM
 
 
 def test_deserialize_config_without_agent_fields_uses_defaults(mock_model):

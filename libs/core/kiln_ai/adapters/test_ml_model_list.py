@@ -3,6 +3,8 @@ from collections import Counter
 import pytest
 
 from kiln_ai.adapters.ml_model_list import (
+    MODEL_TYPE_DECISION,
+    MODEL_TYPE_LLM,
     KilnModel,
     KilnModelProvider,
     ModelAdapterId,
@@ -761,9 +763,41 @@ def _decision_model_providers() -> list[tuple[str, KilnModelProvider]]:
     return [
         (model.name, provider)
         for model in built_in_models
+        if model.model_type == MODEL_TYPE_DECISION
         for provider in model.providers
-        if provider.adapter == ModelAdapterId.jev
     ]
+
+
+@pytest.mark.parametrize("model", built_in_models, ids=lambda m: m.name)
+def test_built_in_model_type_is_known(model: KilnModel):
+    assert model.model_type in {MODEL_TYPE_LLM, MODEL_TYPE_DECISION}
+
+
+@pytest.mark.parametrize("model", built_in_models, ids=lambda m: m.name)
+def test_model_type_is_decision_exactly_when_run_by_jev(model: KilnModel):
+    adapters = {provider.adapter for provider in model.providers}
+    if model.model_type == MODEL_TYPE_DECISION:
+        assert adapters == {ModelAdapterId.jev}
+    else:
+        assert ModelAdapterId.jev not in adapters
+
+
+def test_model_type_defaults_to_llm():
+    model = KilnModel(family="gpt", name="m", friendly_name="M", providers=[])
+    assert model.model_type == MODEL_TYPE_LLM
+
+
+def test_model_type_accepts_unrecognised_value():
+    model = KilnModel.model_validate(
+        {
+            "family": "gpt",
+            "name": "m",
+            "friendly_name": "M",
+            "providers": [],
+            "model_type": "embedding_v9",
+        }
+    )
+    assert model.model_type == "embedding_v9"
 
 
 def test_jev_entry_declares_no_logprobs():

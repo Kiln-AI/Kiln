@@ -574,6 +574,10 @@ class KilnModelProvider(BaseModel):
         return self
 
 
+MODEL_TYPE_LLM = "llm"
+MODEL_TYPE_DECISION = "decision"
+
+
 class KilnModel(BaseModel):
     """
     Configuration for a specific AI model.
@@ -587,12 +591,14 @@ class KilnModel(BaseModel):
         editorial_notes: Short text for people, shown in the Kiln UI.
         agent_notes: Notes for an agent that chooses or configures the model, such as the Harness Tuner optimizer or the Kiln assistant: strengths, weaknesses and quirks compared with models at the same price. The rules are in kiln_ai.adapters.model_agent_info.
         tags: Labels for agents, true of the model on every provider. Allowed tags are in MODEL_TAGS in kiln_ai.adapters.model_agent_info.
+        model_type: What kind of model this is. Known values are MODEL_TYPE_LLM ("llm", the default: a model that generates text) and MODEL_TYPE_DECISION ("decision": a model that answers typed questions about its input with probabilities and never generates text, run through the Jev adapter). A newer remote config can add types, so consumers must not treat an unrecognised value as "llm".
     """
 
     family: str
     name: str
     friendly_name: str
     providers: List[KilnModelProvider]
+    model_type: str = MODEL_TYPE_LLM
 
     # Editorial
     featured_rank: int | None = None
@@ -1708,6 +1714,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.gpt,
         name=ModelName.gpt_6_luna_decisions,
         friendly_name="GPT-6 Luna Decisions",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="GPT-6 Luna served through OpenAI's Decisions API. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: GPT-6 Luna served through OpenAI's Decisions API as a decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -4061,6 +4068,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.gemini,
         name=ModelName.gemini_decision_2,
         friendly_name="Gemini Decision 2",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Google's model for decision APIs. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Google's decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -14107,6 +14115,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.jev,
         name=ModelName.jev_1_13,
         friendly_name="Jev 1.13",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="TypeSafe AI's decision model. No text generation: it answers a fixed set of typed questions about its input, returning a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         providers=[
             KilnModelProvider(
@@ -14136,6 +14145,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.liquid,
         name=ModelName.liquid_d1_3_ultra,
         friendly_name="Liquid d1.3 Ultra",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Liquid AI's most capable decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Liquid AI's most capable decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -14629,6 +14639,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.clef,
         name=ModelName.clef_2,
         friendly_name="Clef 2",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Cloudflare's open-weight multimodal decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Cloudflare's open-weight multimodal decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -14653,6 +14664,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.clef,
         name=ModelName.clef_flash,
         friendly_name="Clef Flash",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Cloudflare's fast 9B open-weight decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: The fast 9B member of Cloudflare's open-weight Clef decision family, a fine-tune of Qwen3.5-9B: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -14677,6 +14689,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.microsoft_decision,
         name=ModelName.microsoft_decision_1_1,
         friendly_name="Microsoft Decision 1.1",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Microsoft's model built for fast decision-making. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Microsoft's decision model built for fast decision-making: it answers typed questions about its input with calibrated probabilities instead of generating text.\n"
@@ -14701,6 +14714,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.perplexity,
         name=ModelName.pplx_decider_v1_2,
         friendly_name="Perplexity Decider V1.2",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="Perplexity's 27B decision model. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: Perplexity's 27B decision model: it answers typed questions about its input with probabilities instead of generating text.\n"
@@ -14726,6 +14740,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.baseten,
         name=ModelName.bison_1,
         friendly_name="Baseten Bison 1",
+        model_type=MODEL_TYPE_DECISION,
         editorial_notes="A 31B decision model from Base Labs, Baseten's research team, built on Gemma 4 31B. A decision model: no text generation, it answers typed questions about its input with a probability distribution for each. Only runs tasks whose output schema is enums, booleans, bounded integers, or numbers from 0 to 1.",
         agent_notes=(
             "Description: A 31B decision model from Base Labs, Baseten's research team, built on Gemma 4 31B: it answers typed questions about its input with probabilities instead of generating text.\n"

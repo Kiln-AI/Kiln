@@ -16,6 +16,7 @@
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
   import { goto } from "$app/navigation"
   import { fetchPricingData, getModelPrice } from "./price"
+  import { is_decision_model } from "./model_type"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $ui_state.current_project_id
@@ -59,6 +60,8 @@
     supports_doc_extraction:
       "Supports document extraction, used for RAG (Retrieval-Augmented Generation).",
     supports_vision: "Supports vision inputs (image, video).",
+    decision:
+      "Decision model: a classifier. Fast and cheap, with no reasoning and no text output.",
   }
 
   interface Provider {
@@ -89,6 +92,7 @@
     providers: Provider[]
     featured_rank?: number | null
     editorial_notes?: string | null
+    model_type?: string | null
   }
 
   interface ConfigData {
@@ -124,6 +128,7 @@
     { value: "vision", label: "Vision" },
     { value: "reasoning_capable", label: "Reasoning" },
     { value: "suggested_for_evals", label: "Suggested for Evals" },
+    { value: "decision", label: "Decision" },
   ]
 
   // Sort options
@@ -241,6 +246,8 @@
       let matchesCapability = true
       if (selectedCapability === "featured") {
         matchesCapability = model.featured_rank != null
+      } else if (selectedCapability === "decision") {
+        matchesCapability = is_decision_model(model)
       } else if (selectedCapability) {
         matchesCapability = model.providers.some((p) => {
           switch (selectedCapability) {
@@ -344,10 +351,19 @@
   $: hasActiveFilters =
     searchQuery || selectedProvider || selectedCapability || sortBy
 
-  function getCapabilityBadges(providers: Provider[]) {
+  function getCapabilityBadges(model: Model) {
+    const providers = model.providers
     // some badges are more important than others, so we display them first
     const leading_badges = []
     const trailing_badges = []
+
+    if (is_decision_model(model)) {
+      leading_badges.push({
+        text: "Decision",
+        color: "bg-cyan-100 text-cyan-800",
+        tooltip: CAPABILITY_TOOLTIP_MESSAGES.decision,
+      })
+    }
 
     if (providers.some((p) => !!p.provider_finetune_id)) {
       leading_badges.push({
@@ -922,7 +938,7 @@
                 <!-- Capability Badges -->
                 <div class="p-6 pt-4">
                   <div class="flex flex-wrap gap-2 mb-4">
-                    {#each getCapabilityBadges(model.providers) as badge}
+                    {#each getCapabilityBadges(model) as badge}
                       <span
                         class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium tooltip tooltip-top before:z-50 before:whitespace-normal {badge.color}"
                         data-tip={badge.tooltip}
