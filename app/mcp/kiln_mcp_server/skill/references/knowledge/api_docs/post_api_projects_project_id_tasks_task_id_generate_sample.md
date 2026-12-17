@@ -224,6 +224,7 @@ from different points in time, so the field doesn't apply.
 |cost|one of: number or null|No|The cost in US dollars, saved at runtime (prices can change over time).|
 |cost_complete|one of: boolean or null|No|Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.|
 |cached_tokens|one of: integer or null|No|Number of tokens served from prompt cache. None if not reported.|
+|cache_write_tokens|one of: integer or null|No|Number of input tokens written to the prompt cache, which providers bill above the normal input price. None if not reported.|
 |total_llm_latency_ms|one of: integer or null|No|Total time spent waiting on LLM API calls in milliseconds. Sum of per-call latencies, excludes tool execution time.|
 |subject_elapsed_ms|one of: number or null|No|Elapsed subject execution time including tools, excluding judging and time waiting for a job slot.|
 
@@ -249,6 +250,7 @@ waiting on LLM calls.
 |cost|one of: number or null|No|The cost in US dollars, saved at runtime (prices can change over time).|
 |cost_complete|one of: boolean or null|No|Whether every model call included in this usage reported a price. Absent on older records. Cost retains the known subtotal when pricing is incomplete.|
 |cached_tokens|one of: integer or null|No|Number of tokens served from prompt cache. None if not reported.|
+|cache_write_tokens|one of: integer or null|No|Number of input tokens written to the prompt cache, which providers bill above the normal input price. None if not reported.|
 
 ### EvalItemSource
 
