@@ -2430,6 +2430,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2477,6 +2478,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-mini",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2524,6 +2526,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="gpt-5-nano",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 available_thinking_levels=GPT_5_OPENAI_THINKING_LEVELS,
                 default_thinking_level="medium",
@@ -2932,6 +2935,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Low": "low"},
                 default_thinking_level="low",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2954,6 +2958,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"Medium": "medium"},
                 default_thinking_level="medium",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -2976,6 +2981,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openai,
                 model_id="o3",
+                deprecated=True,
                 available_thinking_levels={"High": "high"},
                 default_thinking_level="high",
                 structured_output_mode=StructuredOutputMode.json_schema,
