@@ -6,7 +6,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -197,10 +197,14 @@ def withheld_input_parts(
 
 def withheld_inputs_fingerprint(inputs: set[frozenset[Needle]]) -> str:
     digest = hashlib.sha256()
-    for parts in sorted(sorted(parts) for parts in inputs):
-        digest.update(json.dumps(parts, ensure_ascii=False).encode("utf-8"))
-        digest.update(b"\n")
+    _digest_items(digest, sorted(sorted(parts) for parts in inputs))
     return digest.hexdigest()
+
+
+def _digest_items(digest: "hashlib._Hash", items: Iterable[object]) -> None:
+    for item in items:
+        digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+        digest.update(b"\n")
 
 
 def checked_retrieval_corpus(
@@ -242,13 +246,8 @@ def _corpus_fingerprint(corpus: CheckedCorpus | None) -> str:
     if corpus is None:
         return ""
     digest = hashlib.sha256()
-    for group in (
-        sorted(sorted(parts) for parts in corpus.withheld_inputs),
-        sorted(corpus.texts_by_document.items()),
-    ):
-        for item in group:
-            digest.update(json.dumps(item, ensure_ascii=False).encode("utf-8"))
-            digest.update(b"\n")
+    _digest_items(digest, sorted(sorted(parts) for parts in corpus.withheld_inputs))
+    _digest_items(digest, sorted(corpus.texts_by_document.items()))
     return digest.hexdigest()
 
 

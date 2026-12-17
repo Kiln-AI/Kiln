@@ -65,6 +65,21 @@ class DocumentError(Exception):
         super().__init__(message)
 
 
+_MAX_READ_FAILURES_SHOWN = 5
+
+
+def read_failure_message(problems: list[str], total: int) -> str:
+    """The message of a ``read_many`` that failed: the one failure as it is, or a
+    count of the failures followed by the first few, out of *total* distinct ids."""
+    if len(problems) == 1:
+        return problems[0]
+    shown = " ".join(problems[:_MAX_READ_FAILURES_SHOWN])
+    more = len(problems) - _MAX_READ_FAILURES_SHOWN
+    return f"{len(problems)} of {total} documents could not be read. {shown}" + (
+        f" (and {more} more)" if more > 0 else ""
+    )
+
+
 # ---------------------------------------------------------------------------
 # Bridge protocol
 # ---------------------------------------------------------------------------
@@ -77,8 +92,7 @@ class ToolBridge(Protocol):
     user passed to the proxy and returns the tool's raw output string (or raises
     one of the typed exceptions). ``list_tools`` returns the tool declarations.
     ``list_documents``, ``read_document`` and ``read_documents`` back
-    ``kiln.documents`` and raise
-    :class:`DocumentError` on failure.
+    ``kiln.documents`` and raise :class:`DocumentError` on failure.
     """
 
     def call(self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> str: ...
@@ -169,6 +183,23 @@ def _build_documents_modules(
 
     async def async_read_many(document_ids: list[str]) -> dict[str, str]:
         return await asyncio.to_thread(read_many, document_ids)
+
+    # Each awaitable shows the name and help of the function it mirrors.
+    for awaitable, mirrored in (
+        (async_list, list_documents),
+        (async_read, read),
+        (async_read_many, read_many),
+    ):
+        awaitable.__doc__ = f"Awaitable form of ``kiln.documents``: {mirrored.__doc__}"
+    for fn, name in (
+        (list_documents, "list"),
+        (read, "read"),
+        (read_many, "read_many"),
+        (async_list, "list"),
+        (async_read, "read"),
+        (async_read_many, "read_many"),
+    ):
+        fn.__name__ = fn.__qualname__ = name
 
     documents_mod = types.ModuleType("kiln.documents")
     async_documents_mod = types.ModuleType("kiln.async_documents")

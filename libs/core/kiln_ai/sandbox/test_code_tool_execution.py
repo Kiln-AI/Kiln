@@ -6,7 +6,10 @@ mock tool doubles. Shaped after the existing ``test_sandbox_worker.py`` suite.
 
 import asyncio
 import json
+import multiprocessing
 import textwrap
+import threading
+import time
 from unittest.mock import patch
 
 import pytest
@@ -29,9 +32,12 @@ from kiln_ai.tools.code_tool import (
 )
 from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import (
+    _DOCUMENTS_GUARDED_FAILURE,
+    _DOCUMENTS_UNCHECKED,
     CODE_SANDBOX_MAX_CONCURRENCY,
     BridgeResult,
     NestedToolServer,
+    _close_queues,
     _depth,
     run_bridged_child,
 )
@@ -1401,6 +1407,7 @@ def run(urls: list[str], max_retries: int = 3) -> str:
 EXAMPLE_ASYNC_FAN_OUT = """\
 import json
 import asyncio
+import multiprocessing
 from kiln import async_tools
 
 async def run(user_ids: list[str]) -> str:
@@ -2031,9 +2038,53 @@ class TestKilnDocuments:
             server, self._Guard(result=RuntimeError("quoted secret")), [msg]
         )
 
-        assert "secret" not in json.dumps(reply)
-        assert reply["error"]["kind"] == "call_error"
-        assert "could not be checked" in reply["error"]["message"]
+        assert reply["error"] == {"kind": "call_error", "message": _DOCUMENTS_UNCHECKED}
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_keeps_no_unguarded_view(self, tmp_path):
+        project = _make_project(tmp_path)
+        held = self._add_text_document(project, tmp_path, "held_out", "secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard(result=RuntimeError("cannot read the eval data"))
+
+        replies = await self._serve_guarded(
+            server,
+            guard,
+            [
+                {"type": "list_documents", "tags": None},
+                {"type": "read_document", "document_id": held.id},
+            ],
+        )
+
+        for reply in replies:
+            assert reply["error"]["message"] == _DOCUMENTS_UNCHECKED
+        assert guard.calls == 2
+
+    @pytest.mark.asyncio
+    async def test_concurrent_first_requests_ask_the_guard_once(self, tmp_path):
+        project = _make_project(tmp_path)
+        doc = self._add_text_document(project, tmp_path, "doc", "public", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard()
+        token = rag_search_guard.set(lambda: guard)  # type: ignore[arg-type,return-value]
+        try:
+            replies = await asyncio.gather(
+                *(
+                    self._serve(
+                        server, {"type": "read_document", "document_id": doc.id}
+                    )
+                    for _ in range(5)
+                )
+            )
+        finally:
+            rag_search_guard.reset(token)
+
+        assert [r["ok"] for r in replies] == ["public"] * 5
+        assert guard.calls == 1
 
     @pytest.mark.asyncio
     async def test_unexpected_error_under_the_guard_quotes_nothing(self, tmp_path):
@@ -2051,8 +2102,52 @@ class TestKilnDocuments:
                 [{"type": "read_document", "document_id": "d1"}],
             )
 
-        assert "secret" not in json.dumps(reply)
-        assert reply["error"]["kind"] == "call_error"
+        assert reply["error"] == {
+            "kind": "call_error",
+            "message": _DOCUMENTS_GUARDED_FAILURE,
+        }
+
+    @pytest.mark.asyncio
+    async def test_read_many_failure_raises_document_error_in_the_child(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                ids = [d["id"] for d in documents.list()]
+                try:
+                    documents.read_many([*ids, "missing-1", "missing-2"])
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "doc", "text", [])
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert result.output.startswith("caught: 2 of 3 documents could not be read.")
+        assert "'missing-1'" in result.output and "'missing-2'" in result.output
+
+    @pytest.mark.asyncio
+    async def test_list_failure_raises_document_error_in_the_child(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                try:
+                    documents.list()
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        tool._project = Project(name="unsaved")
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert result.output == (
+            "caught: The project has not been saved, so it has no documents."
+        )
 
     @pytest.mark.asyncio
     async def test_unexpected_error_still_gets_a_reply(self, tmp_path):
@@ -2150,3 +2245,16 @@ class TestKilnDocuments:
 
         assert result.result_msg is not None, result
         assert result.result_msg.get("ok") == {"accuracy": 1.0}, result.result_msg
+
+
+def test_closing_queues_does_not_wait_for_an_unread_reply():
+    """A child that exits without reading a large reply must not block teardown."""
+    q = multiprocessing.get_context("spawn").Queue()
+    q.put("x" * 2_000_000)  # far larger than a pipe's buffer
+    time.sleep(0.2)  # the queue's feeder thread is now blocked on the full pipe
+
+    closer = threading.Thread(target=_close_queues, args=(q,), daemon=True)
+    closer.start()
+    closer.join(10)
+
+    assert not closer.is_alive()

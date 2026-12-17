@@ -1,3 +1,4 @@
+import shutil
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -31,6 +32,7 @@ def _add_document(
     content: bytes,
     mime_type: str = "text/plain",
     tags: list[str] | None = None,
+    created_at: datetime | None = None,
 ) -> Document:
     source = tmp_path / f"{name}.upload"
     source.write_bytes(content)
@@ -47,6 +49,8 @@ def _add_document(
         kind=Kind.DOCUMENT,
         tags=tags or [],
     )
+    if created_at is not None:
+        document.created_at = created_at
     document.save_to_file()
     return document
 
@@ -93,8 +97,18 @@ def _add_extraction(
 
 class TestListDocuments:
     def test_lists_every_document_oldest_first(self, project, tmp_path):
-        first = _add_document(project, tmp_path, "first", b"a", tags=["day_1"])
-        second = _add_document(project, tmp_path, "second", b"b", tags=["day_2"])
+        now = datetime.now()
+        first = _add_document(
+            project, tmp_path, "first", b"a", tags=["day_1"], created_at=now
+        )
+        second = _add_document(
+            project,
+            tmp_path,
+            "second",
+            b"b",
+            tags=["day_2"],
+            created_at=now + timedelta(seconds=1),
+        )
 
         listed = ProjectDocuments(project).list_documents(None)
 
@@ -132,8 +146,16 @@ class TestListDocuments:
     def test_tags_keep_documents_with_any_of_them(
         self, project, tmp_path, tags, expected
     ):
-        _add_document(project, tmp_path, "first", b"a", tags=["day_1"])
-        _add_document(project, tmp_path, "second", b"b", tags=["day_2"])
+        now = datetime.now()
+        _add_document(project, tmp_path, "first", b"a", tags=["day_1"], created_at=now)
+        _add_document(
+            project,
+            tmp_path,
+            "second",
+            b"b",
+            tags=["day_2"],
+            created_at=now + timedelta(seconds=1),
+        )
 
         listed = ProjectDocuments(project).list_documents(tags)
 
@@ -154,13 +176,27 @@ class TestRead:
 
         assert ProjectDocuments(project).read(str(document.id)) == content
 
+    @pytest.mark.windows_ci
+    def test_line_endings_are_kept_and_a_byte_order_mark_removed(
+        self, project, tmp_path
+    ):
+        document = _add_document(
+            project, tmp_path, "crlf", b"\xef\xbb\xbfline 1\r\nline 2\r\n"
+        )
+
+        assert (
+            ProjectDocuments(project).read(str(document.id)) == "line 1\r\nline 2\r\n"
+        )
+
     def test_other_files_are_read_from_the_newest_extraction(self, project, tmp_path):
         document = _add_document(
             project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
         )
         now = datetime.now()
-        _add_extraction(document, tmp_path, "old text", now - timedelta(hours=1))
+        # Saved in neither date order, so "first saved" and "last saved" both fail.
+        _add_extraction(document, tmp_path, "middle text", now - timedelta(hours=1))
         _add_extraction(document, tmp_path, "new text", now)
+        _add_extraction(document, tmp_path, "old text", now - timedelta(hours=2))
 
         assert ProjectDocuments(project).read(str(document.id)) == "new text"
 
@@ -173,10 +209,13 @@ class TestRead:
             project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
         )
         now = datetime.now()
+        _add_extraction(document, tmp_path, "archived text", now, archived)
         _add_extraction(
             document, tmp_path, "active text", now - timedelta(hours=1), active
         )
-        _add_extraction(document, tmp_path, "archived text", now, archived)
+        _add_extraction(
+            document, tmp_path, "old active text", now - timedelta(hours=2), active
+        )
 
         assert ProjectDocuments(project).read(str(document.id)) == "active text"
 
@@ -205,11 +244,47 @@ class TestRead:
         with pytest.raises(DocumentAccessError, match="has not been saved"):
             ProjectDocuments(Project(name="unsaved")).read("any")
 
-    def test_unreadable_file_is_an_error(self, project, tmp_path):
+    def test_text_that_is_not_utf8_and_not_extracted_is_an_error(
+        self, project, tmp_path
+    ):
         document = _add_document(project, tmp_path, "binary", b"\xff\xfe\xfa")
 
-        with pytest.raises(DocumentAccessError, match="Could not read document"):
+        with pytest.raises(DocumentAccessError, match="is not UTF-8 text"):
             ProjectDocuments(project).read(str(document.id))
+
+    def test_text_that_is_not_utf8_is_read_from_its_extraction(self, project, tmp_path):
+        document = _add_document(
+            project, tmp_path, "utf16", "Olá".encode("utf-16"), "text/plain"
+        )
+        _add_extraction(document, tmp_path, "Olá", datetime.now())
+
+        assert ProjectDocuments(project).read(str(document.id)) == "Olá"
+
+    def test_extraction_that_is_not_utf8_is_an_error(self, project, tmp_path):
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        extraction = _add_extraction(document, tmp_path, "x", datetime.now())
+        assert extraction.path is not None
+        extraction.output.resolve_path(extraction.path.parent).write_bytes(b"\xff\xfe")
+
+        with pytest.raises(DocumentAccessError, match="extraction is not UTF-8"):
+            ProjectDocuments(project).read(str(document.id))
+
+    @pytest.mark.parametrize("mime_type", ["text/plain", "application/pdf"])
+    def test_a_document_deleted_during_the_run_reads_as_missing(
+        self, project, tmp_path, mime_type
+    ):
+        document = _add_document(project, tmp_path, "gone", b"text", mime_type)
+        _add_extraction(document, tmp_path, "text", datetime.now())
+        documents = ProjectDocuments(project)
+        assert [d["id"] for d in documents.list_documents(None)] == [document.id]
+
+        assert document.path is not None
+        shutil.rmtree(document.path.parent)
+
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(document.id))
 
 
 class TestReadMany:
@@ -316,14 +391,126 @@ class TestWithheld:
 
         assert ProjectDocuments(project, self._secret).list_documents(None) == []
 
-    def test_a_file_without_text_is_checked_by_its_metadata(self, project, tmp_path):
+    def test_a_file_without_text_and_clean_metadata_is_listed(self, project, tmp_path):
         document = _add_document(
             project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
         )
+        documents = ProjectDocuments(project, self._secret)
 
-        listed = ProjectDocuments(project, self._secret).list_documents(None)
+        assert [d["id"] for d in documents.list_documents(None)] == [document.id]
+        with pytest.raises(DocumentAccessError, match="no extraction yet"):
+            documents.read(str(document.id))
 
-        assert [d["id"] for d in listed] == [document.id]
+    @pytest.mark.parametrize("field", ["name", "description", "tag"])
+    def test_a_file_without_text_is_hidden_by_its_metadata(
+        self, project, tmp_path, field
+    ):
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        if field == "name":
+            document.name = "secret_report"
+        elif field == "description":
+            document.description = "about the secret"
+        else:
+            document.tags = ["secret"]
+        document.save_to_file()
+        documents = ProjectDocuments(project, self._secret)
+
+        assert documents.list_documents(None) == []
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(document.id))
+
+    def test_flagged_extraction_text_hides_the_document(self, project, tmp_path):
+        active = _add_extractor_config(project, "active", archived=False)
+        archived = _add_extractor_config(project, "archived", archived=True)
+        hidden = _add_document(
+            project, tmp_path, "hidden", b"%PDF-1.4", "application/pdf"
+        )
+        kept = _add_document(project, tmp_path, "kept", b"%PDF-1.4", "application/pdf")
+        now = datetime.now()
+        _add_extraction(hidden, tmp_path, "the secret plan", now, active)
+        # Only the extraction that read() returns is checked.
+        _add_extraction(kept, tmp_path, "public plan", now - timedelta(hours=1), active)
+        _add_extraction(kept, tmp_path, "an old secret", now, archived)
+        documents = ProjectDocuments(project, self._secret)
+
+        assert [d["id"] for d in documents.list_documents(None)] == [kept.id]
+        assert documents.read(str(kept.id)) == "public plan"
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(hidden.id))
+
+    def test_an_extraction_added_during_the_run_is_checked(self, project, tmp_path):
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        documents = ProjectDocuments(project, self._secret)
+        assert [d["id"] for d in documents.list_documents(None)] == [document.id]
+        with pytest.raises(DocumentAccessError, match="no extraction yet"):
+            documents.read(str(document.id))
+
+        _add_extraction(document, tmp_path, "the secret plan", datetime.now())
+
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(document.id))
+        assert documents.list_documents(None) == []
+
+    def test_a_newer_extraction_during_the_run_is_checked(self, project, tmp_path):
+        document = _add_document(
+            project, tmp_path, "report", b"%PDF-1.4", "application/pdf"
+        )
+        now = datetime.now()
+        _add_extraction(document, tmp_path, "public plan", now - timedelta(hours=1))
+        documents = ProjectDocuments(project, self._secret)
+        assert [d["id"] for d in documents.list_documents(None)] == [document.id]
+        assert documents.read(str(document.id)) == "public plan"
+
+        _add_extraction(document, tmp_path, "the secret plan", now)
+
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read_many([str(document.id)])
+        assert documents.list_documents(None) == []
+
+    @pytest.mark.parametrize(
+        "markup",
+        [
+            "<li>Tom &amp; Jerry episode list</li>",
+            "<p><b>Tom</b> &amp; Jerry episode list</p>",
+            "<p>Tom &#38; Jerry episode list</p>",
+        ],
+    )
+    def test_html_is_checked_as_a_reader_sees_it(self, project, tmp_path, markup):
+        document = _add_document(
+            project, tmp_path, "page", markup.encode("utf-8"), "text/html"
+        )
+        documents = ProjectDocuments(project, lambda t: "Tom & Jerry episode" in t)
+
+        assert documents.list_documents(None) == []
+        with pytest.raises(DocumentAccessError, match=r"^No document with id"):
+            documents.read(str(document.id))
+
+    def test_markup_inside_a_word_is_removed_for_the_check(self, project, tmp_path):
+        _add_document(
+            project, tmp_path, "page", "<p>Caf<i>é</i> menu</p>".encode(), "text/html"
+        )
+
+        documents = ProjectDocuments(project, lambda t: "Café menu" in t)
+
+        assert documents.list_documents(None) == []
+
+    def test_a_list_checks_each_unchanged_document_once(self, project, tmp_path):
+        _add_document(project, tmp_path, "doc", b"public notes")
+        checked: list[str] = []
+
+        def withheld(text: str) -> bool:
+            checked.append(text)
+            return False
+
+        documents = ProjectDocuments(project, withheld)
+        documents.list_documents(None)
+        documents.list_documents(None)
+
+        assert len(checked) == 1
 
     def test_without_a_filter_nothing_is_hidden(self, project, tmp_path):
         document = _add_document(project, tmp_path, "doc", b"secret")

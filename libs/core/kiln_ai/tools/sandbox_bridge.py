@@ -163,8 +163,7 @@ _DOCUMENT_REQUESTS = ("list_documents", "read_document", "read_documents")
 # gets these fixed messages in its place.
 _DOCUMENTS_UNCHECKED = (
     "kiln.documents is refused here: this run protects held-out eval data, and the "
-    "documents could not be checked against it. Search the documents with the "
-    "project's RAG tool instead."
+    "documents could not be checked against it."
 )
 _DOCUMENTS_GUARDED_FAILURE = (
     "kiln.documents failed while this run protects held-out eval data."
@@ -198,6 +197,8 @@ class NestedToolServer:
         self._unavailable: dict[str, str] = {}
         self._usage = MessageUsage()
         self._documents: ProjectDocuments | None = None
+        # Concurrent first requests wait here, so the run builds one view.
+        self._documents_lock = asyncio.Lock()
 
     @property
     def usage(self) -> MessageUsage | None:
@@ -442,21 +443,23 @@ class NestedToolServer:
             }
             return reply
         # A retrieval guard means this run must not see held-out eval data: documents
-        # that overlap a held-out input are hidden, as RAG search refuses such chunks.
+        # that overlap a held-out input are hidden.
         factory = rag_search_guard.get()
-        if self._documents is None:
-            withheld = None
-            if factory is not None:
-                try:
-                    withheld = await factory().document_filter(self._project)
-                except Exception:
-                    reply["error"] = {
-                        "kind": "call_error",
-                        "message": _DOCUMENTS_UNCHECKED,
-                    }
-                    return reply
-            self._documents = ProjectDocuments(self._project, withheld)
-        documents = self._documents
+        async with self._documents_lock:
+            if self._documents is None:
+                withheld = None
+                if factory is not None:
+                    try:
+                        withheld = await factory().document_filter(self._project)
+                    except Exception:
+                        # No view is kept, so the next request asks the guard again.
+                        reply["error"] = {
+                            "kind": "call_error",
+                            "message": _DOCUMENTS_UNCHECKED,
+                        }
+                        return reply
+                self._documents = ProjectDocuments(self._project, withheld)
+            documents = self._documents
         try:
             if msg["type"] == "list_documents":
                 reply["ok_list"] = await to_thread_retrying_torn_read(
@@ -739,6 +742,9 @@ def _poll_get(q: multiprocessing.Queue) -> dict[str, Any] | None:  # type: ignor
 def _close_queues(*queues: multiprocessing.Queue) -> None:  # type: ignore[type-arg]
     for q in queues:
         try:
+            # The child is gone, so no one reads what is still queued. Without this,
+            # join_thread waits forever on a reply larger than the pipe's buffer.
+            q.cancel_join_thread()
             q.close()
             q.join_thread()
         except Exception:

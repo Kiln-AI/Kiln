@@ -1,13 +1,15 @@
 """The retrieval guard's check for ``kiln.documents`` (code tools and code evals)."""
 
 import pytest
+from fastapi import HTTPException
 from kiln_ai.datamodel import Project, Task, TaskOutput, TaskRun
 from kiln_ai.datamodel.basemodel import KilnAttachmentModel
 from kiln_ai.datamodel.eval import Eval, EvalOutputScore, TaskRunSplit
 from kiln_ai.datamodel.extraction import Document, FileInfo, Kind
 from kiln_ai.tools.retrieval_guard import rag_search_guard
-from kiln_ai.tools.sandbox_bridge import NestedToolServer
+from kiln_ai.tools.sandbox_bridge import _DOCUMENTS_UNCHECKED, NestedToolServer
 
+from kiln_server.access import messages
 from kiln_server.access.eval_access import SubjectAccessFactory
 from kiln_server.access.roles import ROLES
 
@@ -122,3 +124,44 @@ async def test_code_sees_only_documents_without_held_out_inputs(project, tmp_pat
     assert [d["id"] for d in listed["ok_list"]] == [kept.id]
     assert read_held["error"]["message"].startswith(f"No document with id '{held.id}'")
     assert "lawn seed cheap" not in str(replies).lower()
+
+
+@pytest.mark.asyncio
+async def test_filter_refuses_when_held_out_inputs_cannot_be_read(project):
+    assert project.path is not None
+    project.path.unlink()
+    factory = SubjectAccessFactory(ROLES["tuner_build"])
+
+    with pytest.raises(HTTPException) as raised:
+        await factory().document_filter(project)
+
+    assert raised.value.status_code == 403
+    assert raised.value.detail == messages.documents()
+    assert not factory.document_reads
+
+
+@pytest.mark.asyncio
+async def test_code_is_refused_when_held_out_inputs_cannot_be_read(project, tmp_path):
+    _add_document(project, tmp_path, "doc", "Lawn seed is sold here.")
+    assert project.path is not None
+    project.path.unlink()
+    server = NestedToolServer(allowlist=[], project=project, task=None, context=None)
+    replies: list[dict] = []
+
+    class _Responses:
+        def put(self, reply: dict) -> None:
+            replies.append(reply)
+
+    token = rag_search_guard.set(SubjectAccessFactory(ROLES["tuner_build"]))
+    try:
+        await server.serve(
+            {"call_id": 1, "type": "list_documents", "tags": None},
+            _Responses(),  # type: ignore[arg-type]
+        )
+    finally:
+        rag_search_guard.reset(token)
+
+    assert replies[0]["error"] == {
+        "kind": "call_error",
+        "message": _DOCUMENTS_UNCHECKED,
+    }
