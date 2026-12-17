@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -268,6 +269,30 @@ async def test_generate_and_upload_jsonl_success(
 
         # Check the result is the file ID
         assert result == "file-123"
+
+
+@pytest.mark.windows_ci
+async def test_generate_and_upload_jsonl_without_stderr(
+    finetune, mock_api_key, mock_dataset, mock_task, tmp_path
+):
+    adapter = TogetherFinetune(datamodel=finetune)
+    mock_dataset.parent = mock_task
+    path = tmp_path / "train.jsonl"
+    path.write_text('{"text": "Training example"}\n', encoding="utf-8")
+
+    with (
+        patch.object(DatasetFormatter, "dump_to_file", return_value=path),
+        patch("together.resources.files.UploadManager.upload") as upload,
+        patch.object(sys, "stderr", None),
+    ):
+        upload.return_value.id = "file-123"
+        result = await adapter.generate_and_upload_jsonl(
+            mock_dataset, "train", mock_task, DatasetFormat.OPENAI_CHAT_JSONL
+        )
+        assert sys.stderr is None
+
+    assert result == "file-123"
+    upload.assert_called_once()
 
 
 async def test_generate_and_upload_jsonl_error(
