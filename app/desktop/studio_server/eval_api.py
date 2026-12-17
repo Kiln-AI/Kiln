@@ -229,7 +229,10 @@ def eval_config_from_id(
     )
     if config is None:
         raise not_found_error("Eval config", eval_config_id, "eval's configs")
-    return config.mutable_copy()
+    copy = config.mutable_copy()
+    # This request's own eval, so callers that reach the parent don't load it again.
+    copy._attach_parent(eval)
+    return copy
 
 
 def eval_input_from_id(project_id: str, task_id: str, eval_input_id: str) -> EvalInput:
@@ -3283,13 +3286,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         if eval_config_id == "None":
             eval.current_config_id = None
         else:
-            eval_config = next(
-                (
-                    eval_config
-                    for eval_config in eval.configs(readonly=True)
-                    if eval_config.id == eval_config_id
-                ),
-                None,
+            eval_config = EvalConfig.from_id_and_parent_path(
+                eval_config_id, eval.path, readonly=True
             )
             if eval_config is None:
                 raise HTTPException(
@@ -3496,13 +3494,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             build_score_key_to_task_requirement_id(task),
         )
 
-        current_eval_method = next(
-            (
-                eval_config
-                for eval_config in eval.configs(readonly=True)
-                if eval_config.id == eval.current_config_id
-            ),
-            None,
+        current_eval_method = (
+            EvalConfig.from_id_and_parent_path(
+                eval.current_config_id, eval.path, readonly=True
+            )
+            if eval.current_config_id is not None
+            else None
         )
 
         return EvalProgress(

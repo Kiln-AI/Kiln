@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
+from kiln_ai.datamodel.code_file_storage import read_code_from_sibling_file
 from kiln_ai.datamodel.code_tool import TOOL_CODE_FILENAME, CodeTool
 from kiln_ai.datamodel.code_validation import MAX_CODE_SOURCE_BYTES
 from kiln_ai.datamodel.project import Project
@@ -432,6 +433,36 @@ class TestFileStorage:
         assert CodeTool.load_from_file(ct.path, readonly=True) is first
 
         (ct.path.parent / TOOL_CODE_FILENAME).write_text(ASYNC_RUN, encoding="utf-8")
+
+        reloaded = CodeTool.load_from_file(ct.path, readonly=True)
+        assert reloaded is not first
+        assert reloaded.code == ASYNC_RUN
+
+    def test_tool_py_changed_during_load_reloads(
+        self, saved_project, model_cache_enabled
+    ):
+        # The cache records tool.py's identity before the load reads it, so an
+        # edit that lands during the load leaves the cached record stale, not
+        # wrongly fresh with the old code.
+        ct = _save_tool(saved_project, code=SYNC_RUN)
+        tool_py = ct.path.parent / TOOL_CODE_FILENAME
+        rewrites: list[str] = []
+
+        def read_then_rewrite(data, ctx, **kwargs):
+            result = read_code_from_sibling_file(data, ctx, **kwargs)
+            if ctx.get("loading_from_file") and not rewrites:
+                assert len(ASYNC_RUN) != len(SYNC_RUN)
+                tool_py.write_text(ASYNC_RUN, encoding="utf-8")
+                rewrites.append(ASYNC_RUN)
+            return result
+
+        with patch(
+            "kiln_ai.datamodel.code_tool.read_code_from_sibling_file",
+            read_then_rewrite,
+        ):
+            first = CodeTool.load_from_file(ct.path, readonly=True)
+        assert rewrites == [ASYNC_RUN]
+        assert first.code == SYNC_RUN
 
         reloaded = CodeTool.load_from_file(ct.path, readonly=True)
         assert reloaded is not first

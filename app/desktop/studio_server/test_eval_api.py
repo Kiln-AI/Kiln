@@ -1,5 +1,4 @@
 import asyncio
-import builtins
 import json
 import logging
 from dataclasses import dataclass
@@ -1586,7 +1585,12 @@ async def test_eval_config_from_id(
 
 
 def test_eval_config_from_id_compiles_code_judges_once(
-    mock_task_from_id, mock_task, mock_eval, mock_eval_config, model_cache_enabled
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    model_cache_enabled,
+    count_code_compiles,
 ):
     # Each lookup must not parse and compile the code judge again: the readonly
     # lookup serves it from the model cache.
@@ -1603,25 +1607,26 @@ def test_eval_config_from_id_compiles_code_judges_once(
     judge.save_to_file()
     assert judge.id is not None
 
-    compiles: list[str] = []
-    real_compile = builtins.compile
-
-    def counting_compile(source, filename, *args, **kwargs):
-        if filename == "<code_eval>":
-            compiles.append(filename)
-        return real_compile(source, filename, *args, **kwargs)
-
-    with patch(
-        "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
-    ):
+    with count_code_compiles("<code_eval>") as compiles:
         first = eval_config_from_id("project1", "task1", "eval1", judge.id)
         assert len(compiles) == 1
         second = eval_config_from_id("project1", "task1", "eval1", judge.id)
         assert len(compiles) == 1
 
-    second.name = "Renamed"
-    assert first.name == "Code Judge"
-    parent = second.parent_eval()
+        # Each lookup returns its own copy: edits to one, nested ones included,
+        # reach neither the other copies nor the cached record.
+        assert isinstance(second.properties, CodeEvalProperties)
+        second.name = "Renamed"
+        second.properties.reference_keys.append("edited")
+        third = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+
+    for unedited in (first, third):
+        assert unedited.name == "Code Judge"
+        assert isinstance(unedited.properties, CodeEvalProperties)
+        assert unedited.properties.reference_keys == []
+    # The copy comes with the eval the lookup loaded, so it isn't loaded again.
+    parent = second.cached_parent()
     assert parent is not None and parent.id == "eval1"
 
 
@@ -4584,6 +4589,38 @@ async def test_get_eval_progress(client, mock_task_from_id, mock_task, mock_eval
         mock_count_human_evals.assert_called_once_with(
             [run1, run2, run3], mock_eval, {"score1": "req_id"}
         )
+
+
+@pytest.mark.parametrize(
+    ("current_config_id", "expected_method_id"),
+    [("eval_config1", "eval_config1"), ("deleted_config", None)],
+)
+def test_get_eval_progress_current_eval_method(
+    client,
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    current_config_id,
+    expected_method_id,
+):
+    mock_task_from_id.return_value = mock_task
+    mock_eval.current_config_id = current_config_id
+    with (
+        patch(
+            "app.desktop.studio_server.eval_api.eval_from_id", return_value=mock_eval
+        ),
+        patch_resolve_split(test=stub_split({"run1"})),
+    ):
+        response = client.get("/api/projects/project1/tasks/task1/evals/eval1/progress")
+
+    assert response.status_code == 200
+    method = response.json()["current_eval_method"]
+    if expected_method_id is None:
+        assert method is None
+    else:
+        assert method["id"] == expected_method_id
+        assert method["name"] == mock_eval_config.name
 
 
 PROGRESS_PATH = "/api/projects/project1/tasks/task1/evals/eval1/progress"

@@ -28,6 +28,7 @@ from pydantic import (
 from pydantic_core import ErrorDetails
 from typing_extensions import Annotated, Self
 
+from kiln_ai.datamodel.code_file_storage import SIBLING_READS_CONTEXT_KEY
 from kiln_ai.datamodel.lazy_fields import (
     LazyFieldsMixin,
     declares_large_field,
@@ -35,10 +36,10 @@ from kiln_ai.datamodel.lazy_fields import (
     reload_path_for_editable_copy,
 )
 from kiln_ai.datamodel.model_cache import (
+    Dependency,
     FileIdentity,
     LoadClaim,
     ModelCache,
-    dependency_identities,
 )
 from kiln_ai.utils.config import Config
 from kiln_ai.utils.formatting import snake_case
@@ -448,13 +449,6 @@ class KilnBaseModel(BaseModel):
         return cls.type_name() + ".kiln"
 
     @classmethod
-    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
-        """Files beside the record at `path` that loading it reads, such as a code
-        tool's source. The model cache treats a change to any of them as a change to
-        the record."""
-        return ()
-
-    @classmethod
     def load_from_folder(cls: Type[T], folderPath: Path) -> T:
         """Load a model instance from a folder using the default filename.
 
@@ -525,19 +519,26 @@ class KilnBaseModel(BaseModel):
         readonly: bool,
         parent: "KilnBaseModel | None",
     ) -> T:
-        # Before the sibling files are read during validation (see dependency_identities).
-        dependencies = dependency_identities(cls.sibling_file_paths(path))
+        cache = ModelCache.shared()
+        # Cache, but only if readonly. Mutable models should not be cached.
+        will_cache = readonly and cache.enabled
+        # Filled with the files beside `path` that validation reads (see
+        # code_file_storage), which the cache watches along with `path`.
+        sibling_reads: list[Dependency] = []
         with open(path, "r", encoding="utf-8") as file:
             # From the open descriptor, so the identity describes the bytes read below.
             identity = FileIdentity.from_stat(os.fstat(file.fileno()))
             parsed_json = json.loads(file.read())
-        m = cls.from_file_data(parsed_json, path, parent)
+        m = cls.from_file_data(
+            parsed_json,
+            path,
+            parent,
+            sibling_reads=sibling_reads if will_cache else None,
+        )
 
         if readonly:
             m.mark_as_readonly()
-            cache = ModelCache.shared()
-            # Cache, but only if readonly. Mutable models should not be cached.
-            if cache.enabled:
+            if will_cache:
                 detached = None
                 if isinstance(m, LazyFieldsMixin):
                     detached = detach_large_values(
@@ -549,7 +550,7 @@ class KilnBaseModel(BaseModel):
                             raw, path, parent
                         ),
                     )
-                cache.set_model(path, m, identity, detached, dependencies)
+                cache.set_model(path, m, identity, detached, tuple(sibling_reads))
 
         return m
 
@@ -559,9 +560,17 @@ class KilnBaseModel(BaseModel):
         parsed_json: Any,
         path: Path,
         parent: "KilnBaseModel | None" = None,
+        *,
+        sibling_reads: list[Dependency] | None = None,
     ) -> T:
-        """Load already-read JSON with the type, version and context of a saved record."""
-        m = cls._validate_file_data(parsed_json, path, parent)
+        """Load already-read JSON with the type, version and context of a saved record.
+
+        `sibling_reads`, when given, collects each file beside `path` that validation
+        reads (such as a code judge's `scorer.py`), with its identity before the read.
+        """
+        m = cls._validate_file_data(
+            parsed_json, path, parent, sibling_reads=sibling_reads
+        )
         if not isinstance(m, cls):
             raise ValueError(f"Loaded model is not of type {cls.__name__}")
         if m.v > m.max_schema_version():
@@ -585,11 +594,14 @@ class KilnBaseModel(BaseModel):
         raw: Any,
         path: Path,
         parent: "KilnBaseModel | None",
+        *,
+        sibling_reads: list[Dependency] | None = None,
     ) -> Self:
         """Validate a file's parsed JSON into a model, running each validator once.
 
         Validators see `path`, `parent` and the loading context. A `parent`
-        instance is attached as-is, not copied or re-validated.
+        instance is attached as-is, not copied or re-validated. `sibling_reads` is
+        as in `from_file_data`.
         """
         data = raw
         # JSON that isn't an object goes to pydantic unchanged and fails validation.
@@ -599,10 +611,10 @@ class KilnBaseModel(BaseModel):
             data = {**raw, "path": path}
             if parent is not None:
                 data["parent"] = parent
-        m = cls.model_validate(
-            data,
-            context={"loading_from_file": True, "source_dir": path.parent},
-        )
+        context: dict[str, Any] = {"loading_from_file": True, "source_dir": path.parent}
+        if sibling_reads is not None:
+            context[SIBLING_READS_CONTEXT_KEY] = sibling_reads
+        m = cls.model_validate(data, context=context)
         m._loaded_from_file = True
         return m
 

@@ -6,13 +6,17 @@ model-level, end-to-end behavior is covered in test_code_tool.py and
 test_eval_model.py.
 """
 
+from pathlib import Path
+
 import pytest
 
 from kiln_ai.datamodel.code_file_storage import (
+    SIBLING_READS_CONTEXT_KEY,
     _require_bare_filename,
     read_code_from_sibling_file,
     write_code_to_sibling_file,
 )
+from kiln_ai.datamodel.model_cache import FileIdentity
 
 pytestmark = pytest.mark.windows_ci
 
@@ -105,6 +109,53 @@ class TestReadCodeFromSiblingFile:
         assert "code" not in data  # caller's dict untouched
         assert result is not data
         assert result["code"] == CODE
+
+    def test_records_identity_taken_before_the_read(self, tmp_path, monkeypatch):
+        # The model cache watches the recorded identity. Taken before the read, an
+        # edit during the read leaves the cached record stale, not wrongly fresh.
+        code_path = tmp_path / FILENAME
+        code_path.write_bytes(CODE.encode("utf-8"))
+        before_read = FileIdentity.from_path(code_path)
+        real_read_bytes = Path.read_bytes
+
+        def read_then_rewrite(self: Path) -> bytes:
+            content = real_read_bytes(self)
+            self.write_bytes(CODE.encode("utf-8") + b"# edited\n")
+            return content
+
+        monkeypatch.setattr(Path, "read_bytes", read_then_rewrite)
+        reads: list = []
+        result = _load(
+            {"name": "My Tool"},
+            {
+                "loading_from_file": True,
+                "source_dir": tmp_path,
+                SIBLING_READS_CONTEXT_KEY: reads,
+            },
+        )
+
+        assert result["code"] == CODE
+        assert reads == [(code_path, before_read)]
+        assert FileIdentity.from_path(code_path) != before_read
+
+    def test_records_nothing_without_the_context_key(self, tmp_path):
+        (tmp_path / FILENAME).write_bytes(CODE.encode("utf-8"))
+        ctx = {"loading_from_file": True, "source_dir": tmp_path}
+        _load({"name": "My Tool"}, ctx)
+        assert SIBLING_READS_CONTEXT_KEY not in ctx
+
+    def test_records_nothing_when_code_is_inline(self, tmp_path):
+        (tmp_path / FILENAME).write_bytes(CODE.encode("utf-8"))
+        reads: list = []
+        _load(
+            {"name": "My Tool", "code": CODE},
+            {
+                "loading_from_file": True,
+                "source_dir": tmp_path,
+                SIBLING_READS_CONTEXT_KEY: reads,
+            },
+        )
+        assert reads == []
 
 
 class TestWriteCodeToSiblingFile:

@@ -1,4 +1,3 @@
-import builtins
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -241,9 +240,6 @@ class TestToolRegistry:
 
     def test_tool_from_id_rag_tool_success(self):
         """Test that tool_from_id works with RAG tool IDs."""
-        # Create mock RAG config
-        from unittest.mock import patch
-
         with (
             patch("kiln_ai.tools.tool_registry.RagConfig") as mock_rag_config_class,
             patch("kiln_ai.tools.rag_tools.RagTool") as mock_rag_tool_class,
@@ -303,8 +299,6 @@ class TestToolRegistry:
 
     def test_tool_from_id_rag_config_not_found(self):
         """Test that RAG tool ID with missing RAG config raises ValueError."""
-        from unittest.mock import patch
-
         with patch("kiln_ai.tools.tool_registry.RagConfig") as mock_rag_config_class:
             # Setup mock to return None (config not found)
             mock_rag_config_class.from_id_and_parent_path.return_value = None
@@ -910,7 +904,7 @@ class TestCodeToolRegistry:
         assert defn["function"]["description"] == "Does things"
 
     def test_code_tool_validated_once_with_model_cache(
-        self, tmp_path, model_cache_enabled
+        self, tmp_path, model_cache_enabled, count_code_compiles
     ):
         # Resolving a code tool for each run must not re-parse and re-compile
         # its source: the registry loads it readonly, so the cache serves it.
@@ -933,17 +927,7 @@ class TestCodeToolRegistry:
         ct.save_to_file()
         tool_id = f"kiln_tool::code::{ct.id}"
 
-        compiles: list[str] = []
-        real_compile = builtins.compile
-
-        def counting_compile(source, filename, *args, **kwargs):
-            if filename == "<code_tool>":
-                compiles.append(filename)
-            return real_compile(source, filename, *args, **kwargs)
-
-        with patch(
-            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
-        ):
+        with count_code_compiles("<code_tool>") as compiles:
             first = tool_from_id_and_project(tool_id, project=project)
             second = tool_from_id_and_project(tool_id, project=project)
             assert project_tool_function_name(tool_id, project) == "my_tool"

@@ -1,4 +1,3 @@
-import builtins
 import json
 import warnings
 from pathlib import Path
@@ -8,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from kiln_ai.datamodel.basemodel import KilnParentModel, ReadOnlyMutationError
+from kiln_ai.datamodel.code_file_storage import read_code_from_sibling_file
 from kiln_ai.datamodel.code_validation import MAX_CODE_SOURCE_BYTES
 from kiln_ai.datamodel.datamodel_enums import EvalStatus, Priority
 from kiln_ai.datamodel.eval import (
@@ -3712,6 +3712,11 @@ class TestCodeEvalPropertiesValidation:
         with pytest.raises(ValidationError, match=r"too large.*Maximum size is 2MB"):
             CodeEvalProperties(code=code)
 
+    def test_unencodable_code_rejected(self):
+        # A lone surrogate (such as "\ud800" in a JSON body) has no UTF-8 form.
+        with pytest.raises(ValidationError, match="can't be encoded as UTF-8"):
+            CodeEvalProperties(code=self.VALID_CODE + "# \ud800\n")
+
     def test_size_cap_checked_before_compile(self):
         # Oversize code with a syntax error reports the size, not the syntax.
         code = "def score(\n# " + "x" * MAX_CODE_SOURCE_BYTES
@@ -3734,20 +3739,10 @@ class TestCodeEvalPropertiesValidation:
             with pytest.raises(ValidationError, match="too deeply nested"):
                 CodeEvalProperties(code=self.VALID_CODE)
 
-    def test_code_compiled_once_per_eval_config(self):
-        # EvalConfig re-runs the validators of a CodeEvalProperties it is given;
-        # a large scorer must still compile only once.
-        compiles: list[str] = []
-        real_compile = builtins.compile
-
-        def counting_compile(source, filename, *args, **kwargs):
-            if filename == "<code_eval>":
-                compiles.append(filename)
-            return real_compile(source, filename, *args, **kwargs)
-
-        with patch(
-            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
-        ):
+    def test_code_compiled_once_per_eval_config(self, count_code_compiles):
+        # An EvalConfig given an already-built CodeEvalProperties must not compile
+        # its code again: a large scorer takes seconds to compile.
+        with count_code_compiles("<code_eval>") as compiles:
             props = CodeEvalProperties(code=self.VALID_CODE)
             EvalConfig(name="c", config_type=EvalConfigType.v2, properties=props)
             assert len(compiles) == 1
@@ -3758,11 +3753,26 @@ class TestCodeEvalPropertiesValidation:
             )
             assert len(compiles) == 2
 
-    def test_changed_code_is_validated_again(self):
+    def test_assigned_invalid_code_rejected(self):
         props = CodeEvalProperties(code=self.VALID_CODE)
-        props.code = "def helper():\n    pass\n"
         with pytest.raises(ValidationError, match="module-level 'score' function"):
-            EvalConfig(name="c", config_type=EvalConfigType.v2, properties=props)
+            props.code = "def helper():\n    pass\n"
+        assert props.code == self.VALID_CODE
+
+    def test_assigned_valid_code_compiled_once(self, count_code_compiles):
+        props = CodeEvalProperties(code=self.VALID_CODE)
+        new_code = self.VALID_CODE + "# edited\n"
+        with count_code_compiles("<code_eval>") as compiles:
+            props.code = new_code
+            assert len(compiles) == 1
+            configs = [
+                EvalConfig(name="c", config_type=EvalConfigType.v2, properties=props)
+                for _ in range(2)
+            ]
+            assert len(compiles) == 1
+        for config in configs:
+            assert isinstance(config.properties, CodeEvalProperties)
+            assert config.properties.code == new_code
 
     def test_nested_score_function_rejected(self):
         code = "def wrapper():\n    def score(output, trace, reference_data, task_input):\n        return {}\n"
@@ -5704,22 +5714,67 @@ class TestCodeEvalFileStorage:
         assert isinstance(editable.properties, CodeEvalProperties)
         assert editable.properties.code == ASYNC_SCORE
 
-    def test_load_compiles_code_once(self, tmp_path):
+    @pytest.mark.parametrize("readonly", [False, True])
+    def test_load_compiles_code_once(self, tmp_path, count_code_compiles, readonly):
         config = _saved_code_eval_config(tmp_path)
-        compiles: list[str] = []
-        real_compile = builtins.compile
+        with count_code_compiles("<code_eval>") as compiles:
+            loaded = EvalConfig.load_from_file(config.path, readonly=readonly)
+            assert len(compiles) == 1
+            # A new EvalConfig built from the loaded properties compiles nothing.
+            EvalConfig(
+                name="copy", config_type=EvalConfigType.v2, properties=loaded.properties
+            )
+            assert len(compiles) == 1
 
-        def counting_compile(source, filename, *args, **kwargs):
-            if filename == "<code_eval>":
-                compiles.append(filename)
-            return real_compile(source, filename, *args, **kwargs)
+    def test_scorer_py_changed_during_load_reloads(self, tmp_path, model_cache_enabled):
+        # The cache records scorer.py's identity before the load reads it, so an
+        # edit that lands during the load leaves the cached record stale, not
+        # wrongly fresh with the old code.
+        config = _saved_code_eval_config(tmp_path, code=VALID_SCORE)
+        scorer_py = config.path.parent / SCORER_CODE_FILENAME
+        rewrites: list[str] = []
+
+        def read_then_rewrite(data, ctx, **kwargs):
+            result = read_code_from_sibling_file(data, ctx, **kwargs)
+            if ctx.get("loading_from_file") and not rewrites:
+                assert len(ASYNC_SCORE) != len(VALID_SCORE)
+                scorer_py.write_text(ASYNC_SCORE, encoding="utf-8")
+                rewrites.append(ASYNC_SCORE)
+            return result
 
         with patch(
-            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
+            "kiln_ai.datamodel.eval.read_code_from_sibling_file", read_then_rewrite
         ):
-            EvalConfig.load_from_file(config.path)
+            first = EvalConfig.load_from_file(config.path, readonly=True)
+        assert rewrites == [ASYNC_SCORE]
+        assert isinstance(first.properties, CodeEvalProperties)
+        assert first.properties.code == VALID_SCORE
 
-        assert len(compiles) == 1
+        reloaded = EvalConfig.load_from_file(config.path, readonly=True)
+        assert reloaded is not first
+        assert isinstance(reloaded.properties, CodeEvalProperties)
+        assert reloaded.properties.code == ASYNC_SCORE
+
+    def test_cached_non_code_config_ignores_scorer_py(
+        self, tmp_path, model_cache_enabled
+    ):
+        # Only the files a load reads are watched: a scorer.py beside a config
+        # that has no code doesn't make its cached record stale.
+        config = EvalConfig(
+            name="Exact Match Config",
+            parent=_saved_eval(_saved_task(tmp_path)),
+            config_type=EvalConfigType.v2,
+            properties=ExactMatchProperties(expected_value="hello"),
+        )
+        config.save_to_file()
+        assert config.path is not None
+        first = EvalConfig.load_from_file(config.path, readonly=True)
+
+        (config.path.parent / SCORER_CODE_FILENAME).write_text(
+            VALID_SCORE, encoding="utf-8"
+        )
+
+        assert EvalConfig.load_from_file(config.path, readonly=True) is first
 
     def test_save_is_idempotent(self, tmp_path):
         config = _saved_code_eval_config(tmp_path, code=VALID_SCORE)

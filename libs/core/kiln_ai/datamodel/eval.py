@@ -1,7 +1,6 @@
 import json
 import math
 from enum import Enum
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Union
 
 from pydantic import (
@@ -11,7 +10,6 @@ from pydantic import (
     Field,
     GetJsonSchemaHandler,
     JsonValue,
-    PrivateAttr,
     SerializationInfo,
     SerializerFunctionWrapHandler,
     TypeAdapter,
@@ -275,6 +273,11 @@ class StepCountCheckProperties(BaseModel):
 
 
 class CodeEvalProperties(BaseModel):
+    # Assigning `code` validates it there and then. The check is a field validator,
+    # not a model validator: pydantic re-runs model validators when an EvalConfig
+    # takes an already-built instance, and compiling a large scorer costs seconds.
+    model_config = ConfigDict(validate_assignment=True)
+
     type: Literal[V2EvalType.code_eval] = V2EvalType.code_eval
     code: str
     reference_keys: list[str] = []
@@ -283,10 +286,6 @@ class CodeEvalProperties(BaseModel):
         default_factory=list,
         description="Explicit per-tool allowlist of tools the scorer code may call.",
     )
-    # The code string validate_code last accepted. Pydantic re-runs this model's
-    # validators when an EvalConfig takes an already-built instance, and compiling
-    # a large scorer twice per load costs seconds.
-    _validated_code: str | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def validate_allowlist(self) -> Self:
@@ -398,19 +397,17 @@ class CodeEvalProperties(BaseModel):
 
         return handler(strip_serialization(core_schema))
 
-    @model_validator(mode="after")
-    def validate_code(self) -> Self:
-        if self._validated_code is self.code:
-            return self
-        tree = parse_user_code(self.code, "<code_eval>")
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, code: str) -> str:
+        tree = parse_user_code(code, "<code_eval>")
         # Both sync and async score functions are accepted here.
         # Async coroutines are transparently awaited in sandbox_worker.execute_scorer_bridged.
         if not defines_module_level_function(tree, "score"):
             raise ValueError(
                 "Code must define a module-level 'score' function (def score(...))."
             )
-        self._validated_code = self.code
-        return self
+        return code
 
 
 V2EvalConfigProperties = Annotated[
@@ -1282,11 +1279,6 @@ class EvalConfig(KilnParentedModel, KilnParentModel, parent_of={"runs": EvalRun}
         description="Properties to be used to execute the eval config. Legacy configs use a dict; V2 configs use typed properties.",
     )
     provenance: KilnArtifactProvenance | None = provenance_field()
-
-    @classmethod
-    def sibling_file_paths(cls, path: Path) -> tuple[Path, ...]:
-        # Only code judges have a scorer.py; for other configs it stays missing.
-        return (path.parent / SCORER_CODE_FILENAME,)
 
     @model_validator(mode="before")
     @classmethod

@@ -23,7 +23,6 @@ from kiln_ai.datamodel.model_cache import (
     _cache_key,
     apply_model_cache_setting,
     default_cache_budget_bytes,
-    dependency_identities,
     model_cache_enabled,
     physical_memory_bytes,
     set_model_cache_enabled,
@@ -336,7 +335,7 @@ def test_changed_dependency_invalidates(model_cache, test_path, change):
         test_path,
         model,
         identity_of(test_path),
-        dependencies=dependency_identities([sibling]),
+        dependencies=((sibling, FileIdentity.from_path(sibling)),),
     )
     assert model_cache.get_model(test_path, KilnModelTest, readonly=True) is model
 
@@ -358,7 +357,7 @@ def test_dependency_size_counts_against_budget(model_cache, test_path):
         test_path,
         readonly_model(),
         identity_of(test_path),
-        dependencies=dependency_identities([sibling]),
+        dependencies=((sibling, FileIdentity.from_path(sibling)),),
     )
 
     expected = int((identity_of(test_path).size + 50_000) * MEMORY_FACTOR)

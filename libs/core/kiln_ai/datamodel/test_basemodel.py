@@ -619,11 +619,11 @@ def parse_spy(monkeypatch) -> ParseSpy:
     spy = ParseSpy()
     validate = KilnBaseModel.__dict__["_validate_file_data"].__func__
 
-    def counting_validate(cls, raw, path, parent):
+    def counting_validate(cls, raw, path, parent, **kwargs):
         spy.parses += 1
         if spy.parses == 1:
             spy.during_first_parse()
-        return validate(cls, raw, path, parent)
+        return validate(cls, raw, path, parent, **kwargs)
 
     monkeypatch.setattr(
         KilnBaseModel, "_validate_file_data", classmethod(counting_validate)
