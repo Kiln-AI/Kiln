@@ -1479,6 +1479,39 @@ async def test_available_mcp_tools_success(
 
 
 @pytest.mark.asyncio
+async def test_available_mcp_tools_reads_all_pages():
+    """Test available_mcp_tools follows nextCursor across tools/list pages"""
+    server = ExternalToolServer(
+        name="paged_server",
+        type=ToolServerType.remote_mcp,
+        properties={
+            "server_url": "https://example.com/mcp",
+            "headers": {},
+            "is_archived": False,
+        },
+    )
+    mock_session = AsyncMock()
+    mock_session.list_tools.side_effect = [
+        ListToolsResult(
+            tools=[Tool(name="first", inputSchema={})], nextCursor="page-2"
+        ),
+        ListToolsResult(tools=[Tool(name="second", inputSchema={})]),
+    ]
+
+    @asynccontextmanager
+    async def mock_client(tool_server):
+        yield mock_session
+
+    with patch(
+        "app.desktop.studio_server.tool_api.MCPSessionManager.shared"
+    ) as mock_shared:
+        mock_shared.return_value.mcp_client = mock_client
+        result = await available_mcp_tools(server)
+
+    assert [tool.name for tool in result] == ["first", "second"]
+
+
+@pytest.mark.asyncio
 async def test_available_mcp_tools_connection_error():
     """Test available_mcp_tools throws exception on connection errors"""
 
