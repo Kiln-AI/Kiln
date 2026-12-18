@@ -1,4 +1,5 @@
-"""Wire models for TypeSafe AI's System One API (`POST /v1/systemone`).
+"""Wire models for the System One API: TypeSafe AI's `POST /v1/systemone`, also served
+by OpenRouter's `POST /api/v1/decisions` for every decision model it hosts.
 
 Pydantic mirrors of the API's own models, so a consumer of this module needs nothing
 else to build a request body or parse a response. Questions forbid extra fields to
@@ -6,9 +7,10 @@ catch typos at construction time; everything the API sends back ignores unknown
 fields so a server-side addition does not break parsing.
 """
 
+import math
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 JsonContent = str | dict[str, Any] | list[Any]
 """Anything the API accepts where free-form content is allowed: a string, an object, or a list."""
@@ -30,6 +32,21 @@ persisted in a run's intermediate outputs."""
 
 TokenCount = Annotated[int, Field(ge=0)]
 """A token count from the wire. A negative count would make `total_tokens` wrong."""
+
+
+def _price_or_none(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return float(value)
+
+
+ReportedCost = Annotated[float | None, BeforeValidator(_price_or_none)]
+"""The call's price in US dollars (OpenRouter reports it in credits, which are dollars).
+
+Anything but a finite nonnegative number reads as unreported rather than failing the
+parse: a malformed price must not throw away answers that are otherwise valid."""
 
 MAX_CHOICE_OPTIONS = 255
 MIN_SCORE_LEVELS = 2
@@ -94,33 +111,46 @@ class NoulAnswer(BaseModel):
 
 
 class ChoiceAnswer(BaseModel):
-    """The highest-probability label, with a probability per label."""
+    """The highest-probability label, with a probability per label.
+
+    OpenRouter returns `confidence` and `probabilities` only when the upstream provider
+    does, so both are optional."""
 
     model_config = ConfigDict(extra="ignore")
 
     type: Literal["choice"]
     choice: str
-    confidence: Probability
-    probabilities: dict[str, Probability]
+    confidence: Probability | None = None
+    probabilities: dict[str, Probability] | None = None
 
 
 class ScoreAnswer(BaseModel):
     """The probability-weighted expected level, with a probability per level.
 
-    `probabilities` and `legend` are keyed by 0-based level index as a string.
+    `probabilities` and `legend` are keyed by 0-based level index as a string. As with
+    `ChoiceAnswer`, OpenRouter makes everything but `score` optional.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     type: Literal["score"]
     score: FiniteFloat
-    confidence: Probability
-    legend: dict[str, JsonContent]
-    probabilities: dict[str, Probability]
+    confidence: Probability | None = None
+    legend: dict[str, JsonContent] | None = None
+    probabilities: dict[str, Probability] | None = None
+
+
+class RefusalAnswer(BaseModel):
+    """The model declined to answer this question. Carries no value."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: Literal["refusal"]
 
 
 JevAnswer = Annotated[
-    NoulAnswer | ChoiceAnswer | ScoreAnswer, Field(discriminator="type")
+    NoulAnswer | ChoiceAnswer | ScoreAnswer | RefusalAnswer,
+    Field(discriminator="type"),
 ]
 
 
@@ -142,6 +172,7 @@ class SystemOneUsage(BaseModel):
 
     input_tokens: TokenCount | None = None
     output_tokens: TokenCount | None = None
+    cost: ReportedCost = None
 
 
 class SystemOneResponse(BaseModel):

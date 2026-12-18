@@ -76,7 +76,7 @@ On a role-aware connection, default access withholds validation and test items, 
 
 ### Other
 
-- `references/knowledge/typesafe_jev.md` — TypeSafe AI (Jev), a classification-only AI provider for judges and closed-set tasks.
+- `references/knowledge/decision_models.md` — decision models (TypeSafe AI's Jev, and decision models on OpenRouter): classification-only models for judges and closed-set tasks.
 
 ## Chat client guidance
 

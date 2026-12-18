@@ -60,7 +60,19 @@ class IncompatibleSchemaError(ValueError):
 
 
 class UnexpectedAnswerError(RuntimeError):
-    """An answer is missing, has the wrong type for its question, or an out-of-range value."""
+    """An answer has the wrong type for its question, or an out-of-range value."""
+
+
+class DeclinedToAnswerError(RuntimeError):
+    """The model refused, or sent no answer for, at least one question.
+
+    Not a negative answer: there is no value to decode, so a caller must not record one.
+    """
+
+    def __init__(self, keys: Sequence[str]) -> None:
+        self.keys: tuple[str, ...] = tuple(keys)
+        quoted = ", ".join(f"'{key}'" for key in self.keys)
+        super().__init__(f"the model declined to answer {quoted}")
 
 
 class _Unsupported(Exception):
