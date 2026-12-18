@@ -6950,13 +6950,12 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Mistral 5 Flash
     KilnModel(
         family=ModelFamily.mistral,
         name=ModelName.mistral_5_flash,
         friendly_name="Mistral 5 Flash",
         agent_notes=(
-            "Description: Mistral's larger open-weight multimodal reasoning model in the Mistral 5 generation, for reasoning, coding and agentic work.\n"
+            "Description: Mistral's larger reasoning model in the Mistral 5 generation, for reasoning, coding and agentic work.\n"
             "Lineup: Mistral 5 uses Nano < Flash. Flash is the larger model, above Mistral 5 Nano. A new line beside the Ministral, Small, Medium and Large ladder.\n"
             "Deployment: MoE with 422B total and 24B active parameters."
         ),
@@ -6977,11 +6976,9 @@ built_in_models: List[KilnModel] = [
                 supports_vision=True,
                 multimodal_capable=True,
                 multimodal_mime_types=[
-                    # documents
                     KilnMimeType.PDF,
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
-                    # images
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
@@ -6989,13 +6986,12 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Mistral 5 Nano
     KilnModel(
         family=ModelFamily.mistral,
         name=ModelName.mistral_5_nano,
         friendly_name="Mistral 5 Nano",
         agent_notes=(
-            "Description: Mistral's compact open-weight multimodal reasoning model in the Mistral 5 generation, for latency-sensitive reasoning, coding and agentic work.\n"
+            "Description: Mistral's compact reasoning model in the Mistral 5 generation, for latency-sensitive reasoning, coding and agentic work.\n"
             "Lineup: Mistral 5 uses Nano < Flash. Nano is the smaller model, below Mistral 5 Flash. A new line beside the Ministral, Small, Medium and Large ladder.\n"
             "Deployment: MoE with 95B total and 7B active parameters; runs on a single GPU."
         ),
@@ -7016,11 +7012,9 @@ built_in_models: List[KilnModel] = [
                 supports_vision=True,
                 multimodal_capable=True,
                 multimodal_mime_types=[
-                    # documents
                     KilnMimeType.PDF,
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
-                    # images
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
@@ -7829,7 +7823,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: The 1214 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017.\n"
-            "Same weights: DeepSeek V4.1 Flash 1214 Fast is a faster hosted version on Together AI."
+            "Same weights: DeepSeek V4.1 Flash 1214 Fast is a faster hosted version."
         ),
         tags=["current"],
         providers=[
@@ -7910,7 +7904,6 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # DeepSeek V4.1 Flash 1214 Fast — Together AI's faster serving of the 1214 snapshot
     KilnModel(
         family=ModelFamily.deepseek,
         name=ModelName.deepseek_4_1_flash_1214_fast,
