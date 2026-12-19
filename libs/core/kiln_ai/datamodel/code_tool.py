@@ -1,6 +1,5 @@
 """CodeTool data model — a user-authored Python function stored as a project artifact."""
 
-import ast
 import keyword
 import re
 from typing import Any
@@ -21,6 +20,10 @@ from kiln_ai.datamodel.code_file_storage import (
     read_code_from_sibling_file,
     write_code_to_sibling_file,
 )
+from kiln_ai.datamodel.code_validation import (
+    defines_module_level_function,
+    parse_user_code,
+)
 from kiln_ai.datamodel.json_schema import validate_schema_dict
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance, provenance_field
 from kiln_ai.datamodel.tool_id import (
@@ -34,11 +37,6 @@ _FUNCTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # Fixed name of the sibling file that holds a code tool's Python source, stored
 # beside its code_tool.kiln. Fixed so authored tests can `from tool import run`.
 TOOL_CODE_FILENAME = "tool.py"
-
-# Max UTF-8 size of a code tool's source. Validation parses and compiles the
-# source on each uncached load, and the sandbox child compiles it on each call,
-# at roughly 0.3-0.6s per MB, so keep this bounded.
-MAX_CODE_TOOL_BYTES = 2 * 1024 * 1024
 
 
 class CodeTool(KilnParentedModel):
@@ -162,38 +160,11 @@ class CodeTool(KilnParentedModel):
 
     @model_validator(mode="after")
     def validate_code(self) -> Self:
-        code_bytes = self.code.encode("utf-8")
-        if len(code_bytes) > MAX_CODE_TOOL_BYTES:
-            raise ValueError(
-                f"Code is too large ({len(code_bytes)} bytes). Maximum size is "
-                f"{MAX_CODE_TOOL_BYTES // (1024 * 1024)}MB."
-            )
-
-        # Compile the string, not the AST: on Python 3.11, compiling a tree hits
-        # the recursion limit on far shallower code (e.g. long elif chains).
-        try:
-            compile(self.code, "<code_tool>", "exec")
-            tree = ast.parse(self.code, "<code_tool>")
-        except SyntaxError as e:
-            raise ValueError(f"Code has a syntax error: {e}") from e
-        except (RecursionError, MemoryError) as e:
-            # Deeply nested or very long expressions exhaust the parser or the
-            # compiler. Report them as invalid code, not as an internal error.
-            raise ValueError(
-                "Code is too deeply nested or too complex to compile. "
-                "Split long expressions or deeply nested blocks."
-            ) from e
-
-        has_run_fn = any(
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == "run"
-            for node in ast.iter_child_nodes(tree)
-        )
-        if not has_run_fn:
+        tree = parse_user_code(self.code, "<code_tool>")
+        if not defines_module_level_function(tree, "run"):
             raise ValueError(
                 "Code must define a module-level 'run' function (def run(...) or async def run(...))."
             )
-
         return self
 
     @model_validator(mode="after")

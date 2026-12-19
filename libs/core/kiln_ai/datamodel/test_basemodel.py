@@ -527,7 +527,7 @@ def test_load_from_file_stores_identity(test_base_file, model_cache_enabled):
     model = KilnBaseModel.load_from_file(test_base_file, readonly=True)
 
     model_cache_enabled.set_model.assert_called_once_with(
-        test_base_file, model, FileIdentity.from_path(test_base_file), None
+        test_base_file, model, FileIdentity.from_path(test_base_file), None, ()
     )
 
 
@@ -619,11 +619,11 @@ def parse_spy(monkeypatch) -> ParseSpy:
     spy = ParseSpy()
     validate = KilnBaseModel.__dict__["_validate_file_data"].__func__
 
-    def counting_validate(cls, raw, path, parent):
+    def counting_validate(cls, raw, path, parent, **kwargs):
         spy.parses += 1
         if spy.parses == 1:
             spy.during_first_parse()
-        return validate(cls, raw, path, parent)
+        return validate(cls, raw, path, parent, **kwargs)
 
     monkeypatch.setattr(
         KilnBaseModel, "_validate_file_data", classmethod(counting_validate)
@@ -947,6 +947,62 @@ def test_from_id_and_parent_path_with_cache(
     assert found_child.id == child.id
     get_model_id.assert_called_once_with(child.path, DefaultParentedModel)
     parse_child.assert_not_called()
+
+
+def _replace_after_id_check(cache, path, replacement_json):
+    """Make the cache's id check for `path` succeed, then swap the file's contents, as
+    a sync can between the check and the load."""
+    real_get_model_id = cache.get_model_id
+
+    def get_model_id(child_path, model_type):
+        child_id = real_get_model_id(child_path, model_type)
+        if child_path == path:
+            path.write_text(replacement_json)
+        return child_id
+
+    cache.get_model_id = get_model_id
+
+
+@pytest.mark.parametrize("readonly", [True, False])
+def test_from_id_and_parent_path_rejects_record_replaced_after_id_check(
+    test_base_parented_file, model_cache_enabled, readonly
+):
+    parent = BaseParentExample.load_from_file(test_base_parented_file)
+    child = DefaultParentedModel(parent=parent, name="Child")
+    child.save_to_file()
+    assert child.id is not None and child.path is not None
+    DefaultParentedModel.load_from_file(child.path, readonly=True)
+    replacement = child.model_copy(update={"id": "replacement-id", "name": "Other"})
+    _replace_after_id_check(
+        model_cache_enabled, child.path, replacement.model_dump_json()
+    )
+
+    found = DefaultParentedModel.from_id_and_parent_path(
+        child.id, test_base_parented_file, readonly=readonly
+    )
+
+    assert found is None
+
+
+@pytest.mark.parametrize("readonly", [True, False])
+def test_from_ids_and_parent_path_keys_by_loaded_id(
+    test_base_parented_file, model_cache_enabled, readonly
+):
+    parent = BaseParentExample.load_from_file(test_base_parented_file)
+    child = DefaultParentedModel(parent=parent, name="Child")
+    child.save_to_file()
+    assert child.id is not None and child.path is not None
+    DefaultParentedModel.load_from_file(child.path, readonly=True)
+    replacement = child.model_copy(update={"id": "replacement-id", "name": "Other"})
+    _replace_after_id_check(
+        model_cache_enabled, child.path, replacement.model_dump_json()
+    )
+
+    found = DefaultParentedModel.from_ids_and_parent_path(
+        {child.id}, test_base_parented_file, readonly=readonly
+    )
+
+    assert found == {}
 
 
 def test_from_id_and_parent_path_without_parent():

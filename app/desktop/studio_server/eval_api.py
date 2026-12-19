@@ -70,6 +70,7 @@ from kiln_ai.datamodel.eval import (
     SplitRef,
     TaskRunSplit,
     V2EvalConfigProperties,
+    V2EvalType,
     reference_data_keys,
     validate_scores_against_output_scores,
 )
@@ -222,11 +223,17 @@ def eval_config_from_id(
     project_id: str, task_id: str, eval_id: str, eval_config_id: str
 ) -> EvalConfig:
     eval = eval_from_id(project_id, task_id, eval_id)
-    for config in eval.configs():
-        if config.id == eval_config_id:
-            return config
-
-    raise not_found_error("Eval config", eval_config_id, "eval's configs")
+    # A readonly lookup puts each config it reads in the model cache, so later
+    # lookups don't parse and compile every code judge of the eval again.
+    config = EvalConfig.from_id_and_parent_path(
+        eval_config_id, eval.path, readonly=True
+    )
+    if config is None:
+        raise not_found_error("Eval config", eval_config_id, "eval's configs")
+    copy = config.mutable_copy()
+    # This request's own eval, so callers that reach the parent don't load it again.
+    copy._attach_parent(eval)
+    return copy
 
 
 def eval_input_from_id(project_id: str, task_id: str, eval_input_id: str) -> EvalInput:
@@ -1839,7 +1846,8 @@ def comparable_eval_configs_or_422(eval: Eval) -> List[EvalConfig]:
 
     An eval with no judges at all is left to `EvalRunner`, which already names that case.
     """
-    eval_configs = eval.configs()
+    # Readonly so the judges come from the model cache, then editable copies for the runner.
+    eval_configs = [config.mutable_copy() for config in eval.configs(readonly=True)]
     comparable = [
         eval_config
         for eval_config in eval_configs
@@ -2655,7 +2663,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
     ) -> list[EvalConfig]:
         """List an eval's judges (eval configs)."""
         eval = eval_from_id(project_id, task_id, eval_id)
-        return eval.configs()
+        return eval.configs(readonly=True)
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}",
@@ -2887,6 +2895,27 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     detail="model_name and provider are required for LLM-based eval types.",
                 )
 
+        # Saving a code eval admits its code as trusted-forever, so it requires code
+        # trust for this session. Checked before building the config, which compiles
+        # the code.
+        def require_add_code_trust() -> None:
+            project = project_from_id(project_id)
+            if not has_add_code_trust(str(project.path)):
+                raise HTTPException(
+                    status_code=403,
+                    detail=not_trusted_message(
+                        "Project not trusted to add code evals.",
+                        project_id,
+                        app_origin,
+                    ),
+                )
+
+        if (
+            request.type == EvalConfigType.v2
+            and request.properties.get("type") == V2EvalType.code_eval.value
+        ):
+            require_add_code_trust()
+
         eval = eval_from_id(project_id, task_id, eval_id)
         require_dataset_run_test_split_or_400(eval, request.type)
         name = request.name or generate_memorable_name()
@@ -2912,20 +2941,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 detail=str(e),
             )
 
-        # Trust-conferral gate: saving a code eval admits new code as
-        # trusted-forever, so it requires code trust for this session.
-        # (Defense-in-depth: the frontend pre-checks trust before calling.)
+        # Also covers properties that parse as a code eval without naming the type.
         if isinstance(eval_config.properties, CodeEvalProperties):
-            project = project_from_id(project_id)
-            if not has_add_code_trust(str(project.path)):
-                raise HTTPException(
-                    status_code=403,
-                    detail=not_trusted_message(
-                        "Project not trusted to add code evals.",
-                        project_id,
-                        app_origin,
-                    ),
-                )
+            require_add_code_trust()
 
         validate_provenance_or_400(
             eval_config.provenance,
@@ -3279,13 +3297,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         if eval_config_id == "None":
             eval.current_config_id = None
         else:
-            eval_config = next(
-                (
-                    eval_config
-                    for eval_config in eval.configs()
-                    if eval_config.id == eval_config_id
-                ),
-                None,
+            eval_config = EvalConfig.from_id_and_parent_path(
+                eval_config_id, eval.path, readonly=True
             )
             if eval_config is None:
                 raise HTTPException(
@@ -3492,13 +3505,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             build_score_key_to_task_requirement_id(task),
         )
 
-        current_eval_method = next(
-            (
-                eval_config
-                for eval_config in eval.configs()
-                if eval_config.id == eval.current_config_id
-            ),
-            None,
+        current_eval_method = (
+            EvalConfig.from_id_and_parent_path(
+                eval.current_config_id, eval.path, readonly=True
+            )
+            if eval.current_config_id is not None
+            else None
         )
 
         return EvalProgress(
