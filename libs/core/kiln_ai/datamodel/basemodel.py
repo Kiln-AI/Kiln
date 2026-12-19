@@ -992,7 +992,6 @@ class KilnParentedModel(KilnBaseModel, metaclass=ABCMeta):
         for child_path in cls.iterate_children_paths_of_parent_path(parent_path):
             child_id = ModelCache.shared().get_model_id(child_path, cls)
             if child_id in ids or child_id is None:
-                # As in from_id_and_parent_path, key by the loaded record's id.
                 child = cls.load_from_file(child_path, readonly=readonly)
                 if child.id in ids:
                     children[child.id] = child

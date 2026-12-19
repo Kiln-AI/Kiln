@@ -2895,10 +2895,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     detail="model_name and provider are required for LLM-based eval types.",
                 )
 
-        # Trust-conferral gate: saving a code eval admits new code as
-        # trusted-forever, so it requires code trust for this session.
-        # (Defense-in-depth: the frontend pre-checks trust before calling.)
-        # Checked before building the config, which compiles the code.
+        # Saving a code eval admits its code as trusted-forever, so it requires code
+        # trust for this session. Checked before building the config, which compiles
+        # the code.
         def require_add_code_trust() -> None:
             project = project_from_id(project_id)
             if not has_add_code_trust(str(project.path)):

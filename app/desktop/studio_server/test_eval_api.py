@@ -1182,7 +1182,6 @@ async def test_create_eval_config_code_eval_untrusted_403(
         "trust, at http://kiln.lan:9000/settings/trust_code/project1 in the Kiln "
         "app. Confirm with GET /api/projects/project1/add_code_trust, then retry."
     )
-    # Refused before the submitted code is compiled, and nothing persisted.
     assert compiles == []
     assert len(mock_v2_eval.configs()) == 0
 
@@ -1615,8 +1614,6 @@ def test_eval_config_from_id_compiles_code_judges_once(
         second = eval_config_from_id("project1", "task1", "eval1", judge.id)
         assert len(compiles) == 1
 
-        # Each lookup returns its own copy: edits to one, nested ones included,
-        # reach neither the other copies nor the cached record.
         assert isinstance(second.properties, CodeEvalProperties)
         second.name = "Renamed"
         second.properties.reference_keys.append("edited")
