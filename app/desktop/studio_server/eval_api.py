@@ -70,6 +70,7 @@ from kiln_ai.datamodel.eval import (
     SplitRef,
     TaskRunSplit,
     V2EvalConfigProperties,
+    V2EvalType,
     reference_data_keys,
     validate_scores_against_output_scores,
 )
@@ -2894,6 +2895,28 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     detail="model_name and provider are required for LLM-based eval types.",
                 )
 
+        # Trust-conferral gate: saving a code eval admits new code as
+        # trusted-forever, so it requires code trust for this session.
+        # (Defense-in-depth: the frontend pre-checks trust before calling.)
+        # Checked before building the config, which compiles the code.
+        def require_add_code_trust() -> None:
+            project = project_from_id(project_id)
+            if not has_add_code_trust(str(project.path)):
+                raise HTTPException(
+                    status_code=403,
+                    detail=not_trusted_message(
+                        "Project not trusted to add code evals.",
+                        project_id,
+                        app_origin,
+                    ),
+                )
+
+        if (
+            request.type == EvalConfigType.v2
+            and request.properties.get("type") == V2EvalType.code_eval.value
+        ):
+            require_add_code_trust()
+
         eval = eval_from_id(project_id, task_id, eval_id)
         require_dataset_run_test_split_or_400(eval, request.type)
         name = request.name or generate_memorable_name()
@@ -2919,20 +2942,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 detail=str(e),
             )
 
-        # Trust-conferral gate: saving a code eval admits new code as
-        # trusted-forever, so it requires code trust for this session.
-        # (Defense-in-depth: the frontend pre-checks trust before calling.)
+        # Also covers properties that parse as a code eval without naming the type.
         if isinstance(eval_config.properties, CodeEvalProperties):
-            project = project_from_id(project_id)
-            if not has_add_code_trust(str(project.path)):
-                raise HTTPException(
-                    status_code=403,
-                    detail=not_trusted_message(
-                        "Project not trusted to add code evals.",
-                        project_id,
-                        app_origin,
-                    ),
-                )
+            require_add_code_trust()
 
         validate_provenance_or_400(
             eval_config.provenance,

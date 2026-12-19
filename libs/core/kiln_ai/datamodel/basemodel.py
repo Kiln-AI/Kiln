@@ -961,9 +961,9 @@ class KilnParentedModel(KilnBaseModel, metaclass=ABCMeta):
         # Note: we're using the in-file ID. We could make this faster using the path-ID if this becomes perf bottleneck, but it's better to have 1 source of truth.
         for child_path in cls.iterate_children_paths_of_parent_path(parent_path):
             child_id = ModelCache.shared().get_model_id(child_path, cls)
-            if child_id == id:
-                return cls.load_from_file(child_path, readonly=readonly)
-            if child_id is None:
+            if child_id == id or child_id is None:
+                # Check the id of the record loaded, not the cached one: the file can
+                # be replaced between the two reads.
                 child = cls.load_from_file(child_path, readonly=readonly)
                 if child.id == id:
                     return child
@@ -991,9 +991,8 @@ class KilnParentedModel(KilnBaseModel, metaclass=ABCMeta):
         # Note: we're using the in-file ID. We could make this faster using the path-ID if this becomes perf bottleneck, but it's better to have 1 source of truth.
         for child_path in cls.iterate_children_paths_of_parent_path(parent_path):
             child_id = ModelCache.shared().get_model_id(child_path, cls)
-            if child_id in ids:
-                children[child_id] = cls.load_from_file(child_path, readonly=readonly)
-            if child_id is None:
+            if child_id in ids or child_id is None:
+                # As in from_id_and_parent_path, key by the loaded record's id.
                 child = cls.load_from_file(child_path, readonly=readonly)
                 if child.id in ids:
                     children[child.id] = child

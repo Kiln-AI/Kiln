@@ -1151,7 +1151,7 @@ CODE_EVAL_PROPERTIES = {
 
 @pytest.mark.asyncio
 async def test_create_eval_config_code_eval_untrusted_403(
-    client, mock_task_from_id, mock_v2_eval, mock_task
+    client, mock_task_from_id, mock_v2_eval, mock_task, count_code_compiles
 ):
     mock_task_from_id.return_value = mock_task
 
@@ -1162,6 +1162,7 @@ async def test_create_eval_config_code_eval_untrusted_403(
             "app.desktop.studio_server.eval_api.has_add_code_trust",
             return_value=False,
         ),
+        count_code_compiles("<code_eval>") as compiles,
     ):
         mock_eval_from_id.return_value = mock_v2_eval
         mock_proj.return_value = Mock()
@@ -1181,7 +1182,8 @@ async def test_create_eval_config_code_eval_untrusted_403(
         "trust, at http://kiln.lan:9000/settings/trust_code/project1 in the Kiln "
         "app. Confirm with GET /api/projects/project1/add_code_trust, then retry."
     )
-    # Nothing should have been persisted.
+    # Refused before the submitted code is compiled, and nothing persisted.
+    assert compiles == []
     assert len(mock_v2_eval.configs()) == 0
 
 
