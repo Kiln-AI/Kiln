@@ -78,6 +78,7 @@ class ModelName(str, Enum):
     muse_spark_1_1 = "muse_spark_1_1"
     muse_ember_1_1 = "muse_ember_1_1"
     muse_ember = "muse_ember"
+    muse_glimmer_1_5 = "muse_glimmer_1_5"
     muse_glimmer_30b = "muse_glimmer_30b"
     llama_3_1_8b = "llama_3_1_8b"
     llama_3_1_70b = "llama_3_1_70b"
@@ -211,6 +212,7 @@ class ModelName(str, Enum):
     gemini_4_carbon = "gemini_4_carbon"
     gemini_4_argon = "gemini_4_argon"
     gemini_4_neon = "gemini_4_neon"
+    gemini_helium = "gemini_helium"
     gemini_4_hydrogen = "gemini_4_hydrogen"
     gemini_3_8_flash = "gemini_3_8_flash"
     gemini_3_7_flash = "gemini_3_7_flash"
@@ -4424,13 +4426,53 @@ built_in_models: List[KilnModel] = [
     ),
     KilnModel(
         family=ModelFamily.gemini,
+        name=ModelName.gemini_helium,
+        friendly_name="Gemini Helium",
+        agent_notes=(
+            "Description: Google's high-volume Gemini model for fast everyday coding and agentic work, released as the successor to Gemini 4 Hydrogen.\n"
+            "Lineup: Google's Gemini element tiers are Hydrogen and Helium for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning. Replaced Gemini 4 Hydrogen at the same price level; Google dropped the generation number from the name."
+        ),
+        tags=["current", "top_fast"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.gemini_api,
+                model_id="gemini-helium",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                available_thinking_levels=GEMINI_3_FLASH_THINKING_LEVELS,
+                default_thinking_level="medium",
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.CSV,
+                    KilnMimeType.TXT,
+                    KilnMimeType.HTML,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    KilnMimeType.OGG,
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                # while the model is capable of reasoning, it doesn't always return it in the response
+                # reasoning_capable=True,
+                gemini_reasoning_enabled=True,
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.gemini,
         name=ModelName.gemini_4_hydrogen,
         friendly_name="Gemini 4 Hydrogen",
         agent_notes=(
             "Description: Google's Gemini 4 model for rapid execution in everyday coding and agentic workflows, adapted from Gemini 4 Carbon.\n"
-            "Lineup: Google's Gemini 4 tiers are Hydrogen for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning."
+            "Lineup: Google's Gemini 4 tiers are Hydrogen for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning.\n"
+            "Superseded by: Gemini Helium, which scores higher on the Artificial Analysis index at the same price."
         ),
-        tags=["current", "recommended", "top_fast"],
+        tags=["top_fast"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -6897,6 +6939,47 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_glimmer_1_5,
+        friendly_name="Muse Glimmer 1.5",
+        agent_notes=(
+            "Description: Meta's 30B Glimmer model in the Muse family, built for local coding and multi-step agent workflows.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Replaced Muse Glimmer 30B at the Glimmer tier.\n"
+            "Deployment: Dense 30B; runs on a single consumer GPU."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-glimmer-1.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_SPARK_OPEN_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_function_calling=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="meta-models/Muse-Glimmer-1.5-30B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+            ),
+        ],
+    ),
     # Muse Glimmer 30B — dense 30B model distilled from Muse Spark
     KilnModel(
         family=ModelFamily.muse,
@@ -6905,9 +6988,10 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Meta's 30B open-weight model in the Muse family.\n"
             "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Glimmer is the small open tier.\n"
+            "Superseded by: Muse Glimmer 1.5, the next Glimmer release, which scores far higher on the Artificial Analysis index.\n"
             "Deployment: Dense 30B, suitable for self-hosted work."
         ),
-        tags=["current", "top_on_device"],
+        tags=["top_on_device"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
