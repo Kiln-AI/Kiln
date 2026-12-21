@@ -4430,7 +4430,7 @@ built_in_models: List[KilnModel] = [
         friendly_name="Gemini Helium",
         agent_notes=(
             "Description: Google's high-volume Gemini model for fast everyday coding and agentic work, released as the successor to Gemini 4 Hydrogen.\n"
-            "Lineup: Google's Gemini element tiers are Hydrogen and Helium for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning. Replaced Gemini 4 Hydrogen at the same price level; Google dropped the generation number from the name."
+            "Lineup: Google's Gemini element tiers are Hydrogen and Helium for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning. Replaced Gemini 4 Hydrogen; Google dropped the generation number from the name."
         ),
         tags=["current", "top_fast"],
         providers=[
@@ -4441,7 +4441,7 @@ built_in_models: List[KilnModel] = [
                 supports_doc_extraction=True,
                 multimodal_capable=True,
                 supports_vision=True,
-                available_thinking_levels=GEMINI_3_FLASH_THINKING_LEVELS,
+                available_thinking_levels=GEMINI_4_HYDROGEN_GEMINI_API_THINKING_LEVELS,
                 default_thinking_level="medium",
                 multimodal_mime_types=[
                     KilnMimeType.PDF,
@@ -4470,7 +4470,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Google's Gemini 4 model for rapid execution in everyday coding and agentic workflows, adapted from Gemini 4 Carbon.\n"
             "Lineup: Google's Gemini 4 tiers are Hydrogen for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning.\n"
-            "Superseded by: Gemini Helium, which scores higher on the Artificial Analysis index at the same price."
+            "Superseded by: Gemini Helium, which scores higher on the Artificial Analysis index."
         ),
         tags=["top_fast"],
         providers=[
@@ -6853,92 +6853,6 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Muse Ember 1.1
-    KilnModel(
-        family=ModelFamily.muse,
-        name=ModelName.muse_ember_1_1,
-        friendly_name="Muse Ember 1.1",
-        editorial_notes="Meta's lightweight Muse reasoning model, successor to Muse Ember, built for high-volume coding and agent work. 1M-token context.",
-        agent_notes=(
-            "Description: A lightweight execution model from Meta in the Muse family, for high-volume coding and agent work.\n"
-            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember 1.1 replaced Muse Ember at the entry tier."
-        ),
-        tags=["current", "recommended", "top_value"],
-        providers=[
-            KilnModelProvider(
-                name=ModelProviderName.openrouter,
-                model_id="meta/muse-ember-1.1",
-                structured_output_mode=StructuredOutputMode.json_schema,
-                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
-                default_thinking_level="max",
-                supports_function_calling=True,
-                supports_data_gen=True,
-                supports_doc_extraction=True,
-                supports_vision=True,
-                multimodal_capable=True,
-                multimodal_mime_types=[
-                    # documents (html and csv excluded, as on the Muse Spark entries)
-                    KilnMimeType.PDF,
-                    KilnMimeType.TXT,
-                    KilnMimeType.MD,
-                    # images
-                    KilnMimeType.JPG,
-                    KilnMimeType.PNG,
-                    # audio (ogg excluded, as on Muse Wonder)
-                    KilnMimeType.MP3,
-                    KilnMimeType.WAV,
-                    # video
-                    KilnMimeType.MP4,
-                    KilnMimeType.MOV,
-                ],
-                multimodal_requires_pdf_as_image=True,
-            ),
-        ],
-    ),
-    # Muse Ember
-    KilnModel(
-        family=ModelFamily.muse,
-        name=ModelName.muse_ember,
-        friendly_name="Muse Ember",
-        editorial_notes="The first Muse Ember release: Meta's entry-tier Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
-        agent_notes=(
-            "Description: The first Muse Ember release, Meta's entry-tier model in the Muse family.\n"
-            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember is the entry tier.\n"
-            "Superseded by: Muse Ember 1.1, the next Ember release.\n"
-            "Useful for: High-volume lightweight tasks."
-        ),
-        tags=["top_value", "top_fast"],
-        providers=[
-            KilnModelProvider(
-                name=ModelProviderName.openrouter,
-                model_id="meta/muse-ember",
-                structured_output_mode=StructuredOutputMode.json_schema,
-                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
-                default_thinking_level="max",
-                supports_function_calling=True,
-                supports_data_gen=True,
-                supports_doc_extraction=True,
-                supports_vision=True,
-                multimodal_capable=True,
-                multimodal_mime_types=[
-                    # documents (html and csv excluded, as on the Muse Spark entries)
-                    KilnMimeType.PDF,
-                    KilnMimeType.TXT,
-                    KilnMimeType.MD,
-                    # images
-                    KilnMimeType.JPG,
-                    KilnMimeType.PNG,
-                    # audio (ogg excluded, as on Muse Wonder)
-                    KilnMimeType.MP3,
-                    KilnMimeType.WAV,
-                    # video
-                    KilnMimeType.MP4,
-                    KilnMimeType.MOV,
-                ],
-                multimodal_requires_pdf_as_image=True,
-            ),
-        ],
-    ),
     KilnModel(
         family=ModelFamily.muse,
         name=ModelName.muse_glimmer_1_5,
@@ -7022,6 +6936,92 @@ built_in_models: List[KilnModel] = [
                 model_id="meta-models/Muse-Glimmer-30B",
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Muse Ember 1.1
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_ember_1_1,
+        friendly_name="Muse Ember 1.1",
+        editorial_notes="Meta's lightweight Muse reasoning model, successor to Muse Ember, built for high-volume coding and agent work. 1M-token context.",
+        agent_notes=(
+            "Description: A lightweight execution model from Meta in the Muse family, for high-volume coding and agent work.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember 1.1 replaced Muse Ember at the entry tier."
+        ),
+        tags=["current", "recommended", "top_value"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-ember-1.1",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="max",
+                supports_function_calling=True,
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents (html and csv excluded, as on the Muse Spark entries)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # audio (ogg excluded, as on Muse Wonder)
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
+    # Muse Ember
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_ember,
+        friendly_name="Muse Ember",
+        editorial_notes="The first Muse Ember release: Meta's entry-tier Muse reasoning model, built for high-volume agent work such as tool calls and routing. 1M-token context.",
+        agent_notes=(
+            "Description: The first Muse Ember release, Meta's entry-tier model in the Muse family.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Ember is the entry tier.\n"
+            "Superseded by: Muse Ember 1.1, the next Ember release.\n"
+            "Useful for: High-volume lightweight tasks."
+        ),
+        tags=["top_value", "top_fast"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-ember",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="max",
+                supports_function_calling=True,
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents (html and csv excluded, as on the Muse Spark entries)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    # audio (ogg excluded, as on Muse Wonder)
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    # video
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
