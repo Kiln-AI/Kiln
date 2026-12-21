@@ -26,6 +26,7 @@ Git sync operates at the **HTTP middleware layer**. No changes to `KilnBaseModel
 
 - **Online**: A background poller keeps the local repo within seconds of the remote. It pauses after 5 minutes of inactivity and resumes on the next API request.
 - **Fast, small commits**: Every API call that mutates your project immediately commits and pushes the changes.
+- **Change detection**: `RepoStatusTracker` finds the same dirty files as `git status`, but its scans do not block the app. The check before a write (and the dev-mode check) uses a folder watcher to look again at only the changed paths. After a write, a scan of every file decides what to commit.
 - **Conflict avoidance**: Conflicts are exceedingly rare -- the combination of staying within 15 seconds of remote and the Kiln data model being primarily append-only (with unique ID-based file paths) means two users almost never touch the same file.
 - **Conflict resolution**: Conflicts are detected during API calls and resolved immediately. The API call fails, changes are rolled back atomically, and the repo is brought up to date with the remote. Retrying the API call will now succeed since the client is up to date.
 - **No data loss**: Changes are always committed, or in rare conflict cases, stashed. No data is ever deleted.

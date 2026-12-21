@@ -21,6 +21,7 @@ from app.desktop.git_sync.errors import (
     SyncConflictError,
     WriteLockTimeoutError,
 )
+from app.desktop.git_sync.repo_status_tracker import DirtyFiles, RepoStatusTracker
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ class GitSyncManager:
         self._write_lock = threading.Lock()
         self._repo: pygit2.Repository | None = None
         self._last_sync: float = 0.0
+        self._status_tracker = RepoStatusTracker()
 
     @property
     def repo_path(self) -> Path:
@@ -200,12 +202,14 @@ class GitSyncManager:
             pre_head = await self.get_head()
             try:
                 yield
-                if await self.has_dirty_files():
+                dirty = await self.scan_dirty_files()
+                if dirty:
                     await self.commit_and_push(
                         context=context,
                         pre_request_head=pre_head,
                         requires_original_head=requires_original_head is not None
                         and requires_original_head(),
+                        dirty=dirty,
                     )
             except Exception:
                 await self.rollback(pre_head)
@@ -289,7 +293,13 @@ class GitSyncManager:
         return await self._run_git(self._get_head_oid_hex)
 
     async def has_dirty_files(self) -> bool:
+        """Fast check backed by a folder watcher. Can miss a change the OS watcher
+        dropped, so never use it to decide there is nothing to commit."""
         return await self._run_git(self._has_dirty_files_sync)
+
+    async def scan_dirty_files(self) -> DirtyFiles:
+        """Check every file. Use this result to decide what to commit."""
+        return await self._run_git(self._scan_dirty_files_sync)
 
     async def get_dirty_file_paths(self) -> list[str]:
         return await self._run_git(self._get_dirty_file_paths_sync)
@@ -300,8 +310,9 @@ class GitSyncManager:
         pre_request_head: str,
         *,
         requires_original_head: bool = False,
+        dirty: DirtyFiles | None = None,
     ) -> None:
-        commit_oid = await self._run_git(self._create_commit, context)
+        commit_oid = await self._run_git(self._create_commit, context, dirty)
         try:
             await self._run_git(self._push_sync)
         except Exception as first_push_error:
@@ -350,7 +361,7 @@ class GitSyncManager:
                 logger.warning("state_cleanup failed during rollback", exc_info=True)
 
         try:
-            if await self.has_dirty_files():
+            if await self.scan_dirty_files():
                 await self._run_git(self._stash_all, "[Kiln] Rollback stash")
         except Exception:
             logger.warning(
@@ -379,8 +390,12 @@ class GitSyncManager:
         await self._run_git(self._fast_forward_sync)
         self._last_sync = time.monotonic()
 
+    def stop_status_tracker(self) -> None:
+        self._status_tracker.close()
+
     async def close(self) -> None:
         self._git_executor.shutdown(wait=True)
+        self._status_tracker.close()
         if self._repo is not None:
             self._repo.free()
             self._repo = None
@@ -406,27 +421,13 @@ class GitSyncManager:
         return str(repo.head.target)
 
     def _has_dirty_files_sync(self) -> bool:
-        repo = self._get_repo()
-        status = repo.status()
-        for flags in status.values():
-            if flags == pygit2.enums.FileStatus.IGNORED:
-                continue
-            if flags == pygit2.enums.FileStatus.CURRENT:
-                continue
-            return True
-        return False
+        return bool(self._status_tracker.dirty_files(self._get_repo()))
 
     def _get_dirty_file_paths_sync(self) -> list[str]:
-        repo = self._get_repo()
-        status = repo.status()
-        paths: list[str] = []
-        for path, flags in status.items():
-            if flags == pygit2.enums.FileStatus.IGNORED:
-                continue
-            if flags == pygit2.enums.FileStatus.CURRENT:
-                continue
-            paths.append(path)
-        return paths
+        return sorted(self._status_tracker.dirty_files(self._get_repo()))
+
+    def _scan_dirty_files_sync(self) -> DirtyFiles:
+        return self._status_tracker.full_scan(self._get_repo())
 
     def _get_repo_state(self) -> pygit2.enums.RepositoryState:
         repo = self._get_repo()
@@ -454,25 +455,22 @@ class GitSyncManager:
         oid = pygit2.Oid(hex=hex_str)
         self._hard_reset(oid)
 
-    def _create_commit(self, context: str) -> pygit2.Oid:
+    def _create_commit(
+        self, context: str, dirty: DirtyFiles | None = None
+    ) -> pygit2.Oid:
+        """Commit `dirty` (a full scan result), or the result of a new full scan."""
         repo = self._get_repo()
 
-        status = repo.status()
-        file_count = sum(
-            1
-            for flags in status.values()
-            if flags != pygit2.enums.FileStatus.IGNORED
-            and flags != pygit2.enums.FileStatus.CURRENT
-        )
+        if dirty is None:
+            dirty = self._status_tracker.full_scan(repo)
+        file_count = len(dirty)
         if file_count == 0:
             raise CorruptRepoError(
                 "_create_commit called with no dirty files -- this is a bug"
             )
 
-        index = repo.index
-        index.add_all()
-        index.write()
-        tree = index.write_tree()
+        self._status_tracker.stage(repo, dirty)
+        tree = repo.index.write_tree()
 
         message = generate_commit_message(file_count, context)
         sig = pygit2.Signature(get_committer_name(), get_committer_email())

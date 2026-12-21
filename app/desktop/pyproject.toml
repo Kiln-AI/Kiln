@@ -24,6 +24,8 @@ dependencies = [
     # so it must be at least as new as Python's OpenSSL or `import ssl` fails at launch.
     # pygit2 1.21.0 ships OpenSSL 3.5.9.
     "pygit2>=1.21.0,<2",
+    # Folder events for the git-sync status tracker (RepoStatusTracker).
+    "watchfiles>=1.1.0",
     "sentry-sdk>=2.0.0",
     # Trusts the OS certificate store (corporate and proxy root CAs). It patches
     # `ssl` process-wide, so it belongs to the app only, never to libs/core or libs/server.

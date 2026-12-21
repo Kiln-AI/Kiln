@@ -1,5 +1,5 @@
 import threading
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -118,3 +118,24 @@ async def test_unregister_idempotent(git_repos):
 @pytest.mark.asyncio
 async def test_unregister_unknown_path_is_noop(tmp_path):
     await GitSyncRegistry.unregister(tmp_path / "nonexistent")
+
+
+@pytest.mark.asyncio
+async def test_unregister_stops_status_tracker(git_repos):
+    local_path, _ = git_repos
+    manager = GitSyncRegistry.get_or_create(local_path, auth_mode="system_keys")
+
+    with patch.object(manager, "stop_status_tracker") as stop:
+        await GitSyncRegistry.unregister(local_path)
+
+    stop.assert_called_once()
+
+
+def test_reset_stops_status_trackers(git_repos):
+    local_path, _ = git_repos
+    manager = GitSyncRegistry.get_or_create(local_path, auth_mode="system_keys")
+
+    with patch.object(manager, "stop_status_tracker") as stop:
+        GitSyncRegistry.reset()
+
+    stop.assert_called_once()

@@ -15,6 +15,7 @@ def manager(git_repos):
     mgr = GitSyncManager(repo_path=local_path, auth_mode="system_keys")
     yield mgr
     mgr._git_executor.shutdown(wait=True)
+    mgr.stop_status_tracker()
     if mgr._repo is not None:
         mgr._repo.free()
         mgr._repo = None
