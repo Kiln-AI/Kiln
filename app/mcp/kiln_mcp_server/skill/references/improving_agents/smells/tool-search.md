@@ -1,16 +1,21 @@
 ---
-title: Tool search
-description: The tools are listed nowhere the model can read, so the agent must guess that a tool exists and guess the raw search terms that find it.
-reviewed: 2026-11-13
+title: A tool search that cannot find the tools
+description: The agent loads its tools through a tool search, and nothing it reads names them, so it guesses that a tool exists and guesses the search terms.
+reviewed: 2026-12-17
 applies_to:
   - tools
 detected_by:
   - agent
 ---
 
-# Tool search
+# A tool search that cannot find the tools
 
 ## What it is
+
+Tool search is a good design for a large tool set: the agent loads the
+definition of a tool only when it needs that tool, so the definitions do
+not fill the context. This smell is not tool search itself. It is a tool
+search that the agent cannot use well.
 
 The agent does not see its tools. It sees a search tool, and it must find
 each other tool through it. Nothing that the model can read lists the
@@ -62,8 +67,3 @@ tool.
 - [Guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md),
   when the model opens skills: a skill that names the tools by progressive
   disclosure, so that the agent knows what exists before it searches.
-- [Consolidate tools](references/improving_agents/techniques/consolidate-tools.md), to consider, in
-  the collapsed style: one general tool that can call each operation, such
-  as a `call_api` tool, with a guide skill that names the operations. A
-  `search_tools` call and an `add_tool` call before each use are extra
-  steps, and this style removes them.

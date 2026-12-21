@@ -326,7 +326,7 @@ knowledge = knowledge_of(SimpleNamespace())
 assert knowledge and knowledge.root == default_root()
 assert agreed_stance(knowledge, "remove-or-scope-tools", "remove-or-scope-tools", "tool_config").keep
 assert not agreed_stance(knowledge, "remove-or-scope-tools", "remove-or-scope-tools", "rag").keep
-assert len(DETECTORS) == 12
+assert len(DETECTORS) == 13
 row = compare_score(ScoreSpec("correct", "pass_fail", "higher_is_better"), [0] * 6, [1] * 6)
 assert row.significant and row.p_value == 0.03125
 """

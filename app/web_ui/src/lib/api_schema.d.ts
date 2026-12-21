@@ -3171,7 +3171,7 @@ export interface paths {
         };
         /**
          * Check Run Config For Smells
-         * @description Check a run configuration for seven configuration-based smells.
+         * @description Check a run configuration for eight configuration-based smells.
          *
          *     Reports measured facts with the threshold and its source. Missing inputs
          *     can leave a check silent. Reads configuration, tool definitions, skill text
