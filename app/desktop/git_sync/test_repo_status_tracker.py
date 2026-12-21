@@ -15,6 +15,7 @@ pytestmark = pytest.mark.windows_ci
 
 # Generous: CI runners can be slow to deliver the first events.
 FLUSH_TIMEOUT = 10.0
+START_TIMEOUT = 20.0
 
 SIG = pygit2.Signature("Test", "test@example.com")
 
@@ -53,9 +54,17 @@ def repo(tmp_path: Path) -> pygit2.Repository:
     return repo
 
 
+def _real_tracker(candidate_limit: int = 500) -> RepoStatusTracker:
+    return RepoStatusTracker(
+        flush_timeout=FLUSH_TIMEOUT,
+        watcher_start_timeout=START_TIMEOUT,
+        candidate_limit=candidate_limit,
+    )
+
+
 @pytest.fixture
 def tracker():
-    tracker = RepoStatusTracker(flush_timeout=FLUSH_TIMEOUT)
+    tracker = _real_tracker()
     yield tracker
     tracker.close()
 
@@ -311,9 +320,7 @@ def test_fast_path_matches_git_status(watched, tracker, make_state):
 
 @pytest.mark.parametrize("candidate_limit", [500, 5000])
 def test_fast_path_after_burst_of_writes(repo, candidate_limit):
-    tracker = RepoStatusTracker(
-        flush_timeout=FLUSH_TIMEOUT, candidate_limit=candidate_limit
-    )
+    tracker = _real_tracker(candidate_limit=candidate_limit)
     try:
         tracker.dirty_files(repo)
         for i in range(1000):
@@ -330,6 +337,15 @@ def test_fast_path_after_burst_of_writes(repo, candidate_limit):
         assert tracker.watcher_running == (fast == expected)
     finally:
         tracker.close()
+
+
+def test_fast_path_after_gitignore_edit(repo, tracker):
+    write(repo, "debug.log", "log")
+    assert tracker.dirty_files(repo) == {}
+
+    write(repo, ".gitignore", "ignored_dir/\n")
+
+    _assert_fast_path_matches(tracker, repo)
 
 
 def test_fast_path_after_revert_to_committed_content(watched, tracker):
@@ -385,7 +401,7 @@ def test_fast_path_with_no_changes_skips_scan(watched, tracker):
 
 
 def test_fast_path_over_candidate_limit_runs_full_scan(repo):
-    tracker = RepoStatusTracker(flush_timeout=FLUSH_TIMEOUT, candidate_limit=1)
+    tracker = _real_tracker(candidate_limit=1)
     try:
         tracker.dirty_files(repo)
         write(repo, "one.txt")

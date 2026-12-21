@@ -74,6 +74,7 @@ class RepoStatusTracker:
         *,
         candidate_limit: int = 500,
         flush_timeout: float = 2.0,
+        watcher_start_timeout: float = 5.0,
         watcher_retry_delay: float = 60.0,
         watcher_retry_max_delay: float = 3600.0,
         clock: Callable[[], float] = time.monotonic,
@@ -81,6 +82,7 @@ class RepoStatusTracker:
     ):
         self._candidate_limit = candidate_limit
         self._flush_timeout = flush_timeout
+        self._watcher_start_timeout = watcher_start_timeout
         self._watcher_retry_delay = watcher_retry_delay
         self._watcher_retry_max_delay = watcher_retry_max_delay
         self._clock = clock
@@ -161,11 +163,11 @@ class RepoStatusTracker:
                 self._baseline = None
 
     def close(self) -> None:
-        """Stop the watcher without waiting, so it is safe on the event loop."""
+        """Stop the watcher. Waits at most about a second for a running flush."""
         self._closed = True
         watcher = self._watcher
         if watcher is not None:
-            watcher.stop(wait=False)
+            watcher.stop()
 
     def _check_candidates(
         self, repo: pygit2.Repository, events: set[str]
@@ -175,6 +177,12 @@ class RepoStatusTracker:
         if baseline is None or baseline.index != before.index:
             return self._scan_and_reseed(repo)
         candidates = self._candidates | events
+        # These files change the status of other paths, which have no events.
+        if any(
+            path.rpartition("/")[2] in (".gitignore", ".gitattributes")
+            for path in events
+        ):
+            return self._scan_and_reseed(repo)
         if baseline.head != before.head:
             moved = self._paths_changed_between(repo, baseline.head, before.head)
             if moved is None:
@@ -277,6 +285,7 @@ class RepoStatusTracker:
             cookie_dir=git_dir / COOKIE_DIR_NAME,
             ignored_dirs=[git_dir],
             flush_timeout=self._flush_timeout,
+            start_timeout=self._watcher_start_timeout,
         )
 
     def _drop_watcher(self) -> None:
