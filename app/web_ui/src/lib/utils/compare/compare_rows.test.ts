@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest"
+import {
+  change,
+  comparison_row,
+  MEDIUM_ONLY,
+  NOT_RUN,
+  NOT_SIGNIFICANT,
+  run_cell,
+} from "./__tests__/comparison_fixtures"
+import {
+  change_at,
+  count_evals,
+  group_by_section,
+  section_of,
+  SECTIONS,
+  sort_rows,
+  summary_counts,
+  tag_counts,
+  visible_rows,
+  type Confidence,
+} from "./compare_rows"
+
+const CONFIDENCES: Confidence[] = ["high", "medium", "all"]
+
+const ran = { base: run_cell(0.5), a: run_cell(0.5), b: run_cell(0.5) }
+
+const improved_on_a = comparison_row("improved_on_a", {
+  cells: ran,
+  changes: { a: change("better"), b: change("same") },
+})
+const worse_on_b_at_medium = comparison_row("worse_on_b_at_medium", {
+  cells: ran,
+  changes: {
+    a: change("same"),
+    b: change("worse", { significant: MEDIUM_ONLY }),
+  },
+})
+const better_on_a_worse_on_b = comparison_row("better_on_a_worse_on_b", {
+  cells: ran,
+  changes: {
+    a: change("better"),
+    b: change("worse", { significant: MEDIUM_ONLY }),
+  },
+})
+const chance_on_both = comparison_row("chance_on_both", {
+  cells: ran,
+  changes: {
+    a: change("better", { significant: NOT_SIGNIFICANT }),
+    b: change("worse", { significant: NOT_SIGNIFICANT }),
+  },
+})
+const run_on_a_only = comparison_row("run_on_a_only", {
+  cells: { ...ran, b: NOT_RUN },
+  changes: { a: change("same") },
+})
+const not_run = comparison_row("not_run", {
+  cells: { base: run_cell(0.5), a: NOT_RUN, b: NOT_RUN },
+})
+const all_rows = [
+  improved_on_a,
+  worse_on_b_at_medium,
+  better_on_a_worse_on_b,
+  chance_on_both,
+  run_on_a_only,
+  not_run,
+]
+
+describe("change_at", () => {
+  it.each([
+    ["high", "none"],
+    ["medium", "worse"],
+    ["all", "worse"],
+  ] as const)("at %s, a medium-only change is %s", (confidence, expected) => {
+    expect(change_at(worse_on_b_at_medium, "b", confidence)).toBe(expected)
+  })
+
+  it("counts any difference at All, but not an equal score", () => {
+    expect(change_at(chance_on_both, "a", "all")).toBe("better")
+    expect(change_at(chance_on_both, "a", "medium")).toBe("none")
+    expect(change_at(improved_on_a, "b", "all")).toBe("none")
+  })
+
+  it("is none when the run config has no change", () => {
+    expect(change_at(not_run, "a", "all")).toBe("none")
+  })
+})
+
+describe("section_of", () => {
+  it.each([
+    [improved_on_a, "improved", "improved", "improved"],
+    [worse_on_b_at_medium, "no_change", "regressed", "regressed"],
+    [better_on_a_worse_on_b, "improved", "mixed", "mixed"],
+    [chance_on_both, "no_change", "no_change", "mixed"],
+    [run_on_a_only, "no_change", "no_change", "no_change"],
+    [not_run, "not_run", "not_run", "not_run"],
+  ])("puts $eval_id in %s, %s, %s", (row, high, medium, all) => {
+    expect(CONFIDENCES.map((c) => section_of(row, ["a", "b"], c))).toEqual([
+      high,
+      medium,
+      all,
+    ])
+  })
+
+  it("only looks at the candidates it's given", () => {
+    expect(section_of(better_on_a_worse_on_b, ["a"], "medium")).toBe("improved")
+    expect(section_of(better_on_a_worse_on_b, ["b"], "medium")).toBe(
+      "regressed",
+    )
+    expect(section_of(run_on_a_only, ["b"], "medium")).toBe("not_run")
+  })
+
+  it("is no change when the candidate ran and the baseline didn't", () => {
+    const row = comparison_row("e", {
+      cells: { base: NOT_RUN, a: run_cell(1) },
+    })
+    expect(section_of(row, ["a"], "all")).toBe("no_change")
+  })
+
+  it("counts an incomplete run as not run", () => {
+    const row = comparison_row("e", {
+      cells: { base: run_cell(1), a: run_cell(1, { percent_complete: 0.5 }) },
+    })
+    expect(section_of(row, ["a"], "medium")).toBe("not_run")
+  })
+})
+
+describe("group_by_section", () => {
+  it("puts every row in one section, in the order given", () => {
+    const groups = group_by_section(all_rows, ["a", "b"], "medium")
+    expect(groups.no_change).toEqual([chance_on_both, run_on_a_only])
+    expect(SECTIONS.flatMap((s) => groups[s])).toHaveLength(all_rows.length)
+  })
+})
+
+describe("summary_counts", () => {
+  it("counts each candidate's own result, and Mixed on both", () => {
+    const counts = summary_counts(all_rows, ["a", "b"], "medium")
+    expect(counts.a).toEqual({
+      improved: 1,
+      mixed: 1,
+      regressed: 0,
+      not_run: 1,
+      no_change: 3,
+      mixed_better: 1,
+      mixed_worse: 0,
+    })
+    expect(counts.b).toEqual({
+      improved: 0,
+      mixed: 1,
+      regressed: 1,
+      not_run: 2,
+      no_change: 2,
+      mixed_better: 0,
+      mixed_worse: 1,
+    })
+  })
+
+  it.each(CONFIDENCES)("adds up to the rows at %s", (confidence) => {
+    const counts = summary_counts(all_rows, ["a", "b"], confidence)
+    for (const id of ["a", "b"]) {
+      const total = SECTIONS.reduce((sum, s) => sum + counts[id][s], 0)
+      expect(total).toBe(all_rows.length)
+    }
+  })
+})
+
+describe("sort_rows", () => {
+  it("sorts by priority, then the largest change, then name", () => {
+    const row = (
+      eval_id: string,
+      priority: number,
+      sizes: { a?: number; b?: number } = {},
+    ) =>
+      comparison_row(eval_id, {
+        priority,
+        changes: Object.fromEntries(
+          Object.entries(sizes).map(([id, size]) => [
+            id,
+            change("worse", { size }),
+          ]),
+        ),
+      })
+    const rows = [
+      row("p1 small", 1, { a: 0.1, b: 0.2 }),
+      row("p1 b none", 1),
+      row("p1 large on b", 1, { a: 0, b: 0.9 }),
+      row("p1 a none", 1),
+      row("p0", 0),
+    ]
+    const names = (candidate_ids: string[]) =>
+      sort_rows(rows, candidate_ids).map((r) => r.eval_name)
+
+    expect(names(["a", "b"])).toEqual([
+      "p0",
+      "p1 large on b",
+      "p1 small",
+      "p1 a none",
+      "p1 b none",
+    ])
+    expect(names(["a"])[1]).toBe("p1 small")
+    expect(rows[0].eval_name).toBe("p1 small")
+  })
+})
+
+describe("tags and hidden evals", () => {
+  const rows = [
+    comparison_row("e1", { tags: ["core", "tone"], score_key: "warmth" }),
+    comparison_row("e1", { tags: ["core", "tone"], score_key: "grammar" }),
+    comparison_row("e2", { tags: ["core"] }),
+    comparison_row("e3", { tags: ["billing"] }),
+    comparison_row("e4"),
+  ]
+
+  it("keeps the rows that have the tag and aren't hidden", () => {
+    const ids = (hidden_eval_ids: string[], view_tag: string | null) =>
+      visible_rows(rows, { hidden_eval_ids, view_tag }).map((r) => r.eval_id)
+
+    expect(ids([], null)).toHaveLength(5)
+    expect(ids([], "core")).toEqual(["e1", "e1", "e2"])
+    expect(ids(["e1"], "core")).toEqual(["e2"])
+    expect(ids(["e1"], null)).toEqual(["e2", "e3", "e4"])
+  })
+
+  it("counts evals, not scores", () => {
+    expect(count_evals(rows)).toBe(4)
+    expect(tag_counts(rows, [])).toEqual([
+      { tag: "core", n_evals: 2 },
+      { tag: "billing", n_evals: 1 },
+      { tag: "tone", n_evals: 1 },
+    ])
+  })
+
+  it("keeps a tag whose evals are all hidden, so its view can stay open", () => {
+    expect(tag_counts(rows, ["e3"])).toContainEqual({
+      tag: "billing",
+      n_evals: 0,
+    })
+  })
+})

@@ -99,6 +99,8 @@ Colors used in the comps. Each starts from a Kiln theme color:
 | Band | `#33B79D` (success) | `#E74D31` (error) | `#9CA3AF` |
 | Dot and arrow | `#0B6B58` | `#A93018` | `#4B5563` |
 
+"Eval Incomplete" and the excluded-cases icon are dark amber, `#855C10`, which is readable on white and on both tints. They're never red, so they can't be mistaken for a score that got worse.
+
 Add these as named theme tokens instead of repeating hex values.
 
 A tinted cell is a real button that covers the whole cell, with a visible focus ring. Its label reads like "Follows refund policy, v13: significantly better. Show the cases that changed."

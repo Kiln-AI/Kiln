@@ -159,3 +159,64 @@ describe("FloatingMenu component rendering", () => {
     expect(container.querySelector("ul")).toBeNull()
   })
 })
+
+describe("FloatingMenu notes, current item and dividers", () => {
+  async function open_menu(items: FloatingMenuItem[], props = {}) {
+    const { container } = renderMenu(items, props)
+    await fireEvent.click(
+      container.querySelector(".relative.inline-block > div") as HTMLElement,
+    )
+    return container.querySelector("ul") as HTMLElement
+  }
+
+  it("shows none of them by default", async () => {
+    const list = await open_menu([{ label: "Edit", onclick: () => {} }])
+    const button = list.querySelector("button") as HTMLElement
+    expect(list.querySelectorAll("li")).toHaveLength(1)
+    expect(button.textContent?.trim()).toBe("Edit")
+    expect(button.classList).not.toContain("active")
+    expect(button.hasAttribute("aria-current")).toBe(false)
+    expect(list.className).not.toContain("overflow-y-auto")
+  })
+
+  it("shows a note, marks the current item and draws a divider", async () => {
+    const list = await open_menu([
+      { label: "All", active: true, onclick: () => {} },
+      {
+        label: "core",
+        note: "13 evals",
+        divider_before: true,
+        onclick: () => {},
+      },
+    ])
+    const [all, core] = Array.from(list.querySelectorAll("button"))
+    expect(all.classList).toContain("active")
+    expect(all.getAttribute("aria-current")).toBe("true")
+    expect(core.hasAttribute("aria-current")).toBe(false)
+    expect(core.textContent?.replace(/\s+/g, " ").trim()).toBe("core 13 evals")
+
+    const entries = Array.from(list.querySelectorAll("li"))
+    expect(entries).toHaveLength(3)
+    expect(entries[1].getAttribute("aria-hidden")).toBe("true")
+    expect(entries[1].childElementCount).toBe(0)
+  })
+
+  it("darkens the note of the current item, for contrast on its background", async () => {
+    const list = await open_menu([
+      { label: "core", note: "13 evals", active: true, onclick: () => {} },
+      { label: "tone", note: "7 evals", onclick: () => {} },
+    ])
+    expect(
+      Array.from(list.querySelectorAll("button span span")).map(
+        (note) => note.className,
+      ),
+    ).toEqual(["text-gray-600", "text-gray-500"])
+  })
+
+  it("scrolls a long list with scrollable", async () => {
+    const list = await open_menu([{ label: "Edit", onclick: () => {} }], {
+      scrollable: true,
+    })
+    expect(list.className).toContain("overflow-y-auto")
+  })
+})

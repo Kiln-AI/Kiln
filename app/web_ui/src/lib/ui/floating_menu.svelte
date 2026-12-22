@@ -8,6 +8,8 @@
   export let placement: Placement = "bottom-end"
   export let width: string = "w-52"
   export let hover: boolean = false
+  // Scrolls a list that could be taller than the window.
+  export let scrollable: boolean = false
 
   let isOpen = false
   let wrapperElement: HTMLElement
@@ -102,8 +104,16 @@
     </div>
     {#if isOpen}
       <Float {placement} strategy="fixed">
-        <ul class="menu bg-base-100 rounded-box p-2 shadow z-[1] {width}">
+        <ul
+          class="menu bg-base-100 rounded-box p-2 shadow z-[1] {width} {scrollable
+            ? 'max-h-[60vh] flex-nowrap overflow-y-auto'
+            : ''}"
+        >
           {#each visibleItems as item}
+            {#if item.divider_before}
+              <!-- DaisyUI draws an empty menu item as a divider. -->
+              <li aria-hidden="true"></li>
+            {/if}
             {#if item.header}
               <li class="menu-title">
                 <span>{item.label}</span>
@@ -138,9 +148,22 @@
                 {:else}
                   <button
                     type="button"
+                    class={item.active ? "active" : ""}
+                    aria-current={item.active ? "true" : undefined}
                     on:click={(e) => handleItemClick(e, item)}
                   >
-                    {item.label}
+                    {#if item.note}
+                      <span>
+                        {item.label}
+                        <span
+                          class={item.active
+                            ? "text-gray-600"
+                            : "text-gray-500"}>{item.note}</span
+                        >
+                      </span>
+                    {:else}
+                      {item.label}
+                    {/if}
                   </button>
                 {/if}
               </li>

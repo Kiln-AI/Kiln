@@ -4,6 +4,7 @@
     createKilnError,
     server_message,
   } from "$lib/utils/error_handlers"
+  import RunEvalButton, { type EvalRunState } from "./run_eval_button.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
   import Warning from "$lib/ui/warning.svelte"
   import { base_url } from "$lib/api_client"
@@ -18,12 +19,10 @@
   export let btn_size: "normal" | "mid" | "small" | "xs" = "mid"
   export let btn_primary: boolean = true
   export let btn_class: string = ""
+  // Without its button, the control is opened with `open()`.
+  export let show_button: boolean = true
   export let on_run_complete: () => void = () => {}
-  export let eval_state:
-    | "not_started"
-    | "running"
-    | "complete"
-    | "complete_with_errors" = "not_started"
+  export let eval_state: EvalRunState = "not_started"
 
   export let eval_type: "eval_config" | "run_config"
   export let project_id: string
@@ -195,45 +194,25 @@
     return buttons
   }
 
-  function run_button_style_class() {
-    if (btn_size === "small") {
-      return "btn-sm rounded-full"
-    } else if (btn_size === "mid") {
-      return "btn-mid"
-    } else if (btn_size === "xs") {
-      return "btn-xs rounded-full"
+  /** Asks to start the run, or shows how the last one is going. */
+  export function open() {
+    if (eval_state === "not_started") {
+      run_dialog?.show()
+    } else {
+      running_progress_dialog?.show()
     }
-    return ""
   }
 </script>
 
-{#if eval_state === "not_started"}
-  <button
-    class="btn {run_button_style_class()} {btn_primary
-      ? 'btn-primary'
-      : 'btn-outline'} whitespace-nowrap {btn_class}"
-    on:click={() => {
-      run_dialog?.show()
-    }}>Run {run_all ? "All Evals" : "Eval"}</button
-  >
-{:else}
-  <button
-    class="btn {run_button_style_class()} whitespace-nowrap {btn_class}"
-    on:click={() => {
-      running_progress_dialog?.show()
-    }}
-  >
-    {#if eval_state === "running"}
-      <div class="loading loading-spinner loading-xs"></div>
-      Running...
-    {:else if eval_state === "complete"}
-      Eval Complete
-    {:else if eval_state === "complete_with_errors"}
-      Eval Errors
-    {:else}
-      Eval Status
-    {/if}
-  </button>
+{#if show_button}
+  <RunEvalButton
+    {eval_state}
+    label={run_all ? "Run All Evals" : "Run Eval"}
+    {btn_size}
+    {btn_primary}
+    {btn_class}
+    on:click={open}
+  />
 {/if}
 
 <Dialog

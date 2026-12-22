@@ -427,8 +427,8 @@ describe("add-eval-data entry points", () => {
       path: "routes/(app)/specs/[project_id]/[task_id]/[spec_id]/[eval_id]/+page.svelte",
       helper: "eval_add_data_link(",
     },
-    "compare page": {
-      path: "routes/(app)/specs/[project_id]/[task_id]/compare/+page.svelte",
+    "compare page row": {
+      path: "lib/components/compare/compare_row.svelte",
       helper: "eval_add_data_link(",
     },
   }

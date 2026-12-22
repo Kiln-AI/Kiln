@@ -286,3 +286,50 @@ describe("run_eval — a stream that does run", () => {
     )
   })
 })
+
+describe("run_eval launch button", () => {
+  const open_dialog_title = (container: HTMLElement) =>
+    container.querySelector("dialog[open] h3")?.textContent?.trim()
+
+  it("is an outline button named after what it runs by default", () => {
+    const launch_button = (props: Record<string, unknown>) =>
+      render_run_eval(props).container.querySelector("button") as HTMLElement
+
+    const all = launch_button({ btn_primary: false })
+    expect(all.textContent).toBe("Run All Evals")
+    expect(all.classList).toContain("btn-outline")
+    cleanup()
+    expect(launch_button({ run_all: false }).textContent).toBe("Run Eval")
+  })
+
+  it("can be left out, and the run opened from elsewhere", async () => {
+    const { container, component } = render_run_eval({ show_button: false })
+    expect(container.querySelector("button:not(dialog button)")).toBeNull()
+    expect(open_dialog_title(container)).toBeUndefined()
+
+    component.open()
+    expect(open_dialog_title(container)).toBe("Run Eval")
+  })
+
+  it("shows the progress of a run that has started when opened", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        streaming_response([
+          'data: {"progress":3,"total":4,"errors":1}\n\n',
+          "data: complete\n\n",
+        ]),
+      ),
+    )
+    const { container, component } = render_run_eval()
+    await start_run(container)
+    container
+      .querySelectorAll("dialog")
+      .forEach((dialog) => dialog.removeAttribute("open"))
+
+    component.open()
+    const open_dialogs = container.querySelectorAll("dialog[open]")
+    expect(open_dialogs).toHaveLength(1)
+    expect(open_dialogs[0].textContent).toContain("Eval Complete with Errors")
+  })
+})

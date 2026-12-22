@@ -23,6 +23,12 @@
   // empty_label as before.
   export let unlisted_value_label: ((value: unknown) => string | null) | null =
     null
+  // Opens the list as soon as the control appears, for a control the user just
+  // added in order to pick something.
+  export let open_on_mount: boolean = false
+  // Added to the select's own classes, for its place in a layout: "select-sm" in
+  // a toolbar, "rounded-r-none" next to a button it's joined to.
+  export let select_class: string = ""
 
   // Add this variable to track scrollability
   let isMenuScrollable = false
@@ -36,6 +42,7 @@
   let cleanupAutoUpdate: (() => void) | null = null
   let mounted = false
   let naturalDropdownHeight: number | null = null
+  let open_timeout: ReturnType<typeof setTimeout> | undefined
   const id = Math.random().toString(36).substring(2, 15)
 
   // Search functionality variables
@@ -62,9 +69,18 @@
       // Allow the caller to initialize the selected values
       selected_values = selected
     }
+    if (open_on_mount && !disabled) {
+      // Waits for the click that added this control to finish. It would
+      // otherwise count as a click outside the list, and close it.
+      open_timeout = setTimeout(() => {
+        listVisible = true
+        selectedElement?.focus()
+      }, 0)
+    }
   })
 
   onDestroy(() => {
+    clearTimeout(open_timeout)
     stopScroll()
     if (cleanupAutoUpdate) {
       cleanupAutoUpdate()
@@ -566,7 +582,7 @@
     aria-label={aria_label}
     tabindex={disabled ? -1 : 0}
     role="listbox"
-    class="select select-bordered w-full flex items-center {!listVisible
+    class="select select-bordered {select_class} w-full flex items-center {!listVisible
       ? 'focus:ring-2 focus:ring-offset-2 focus:ring-base-300'
       : ''} {disabled ? 'opacity-50 cursor-not-allowed' : ''} {error_outline
       ? 'border-error'

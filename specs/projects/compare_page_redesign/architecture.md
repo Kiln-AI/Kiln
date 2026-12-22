@@ -186,11 +186,16 @@ In `app/web_ui/src/lib`:
 | `utils/compare/compare_rows.ts` | Pure: change at a confidence, filing, sorting, summary counts, chart rows |
 | `utils/compare/compare_url.ts` | Pure: read and write page state in the URL |
 | `utils/compare/score_format.ts` | Pure: score text, bar positions |
+| `utils/compare/config_slots.ts` | Pure: add, remove and pick the header's run config slots |
+| `utils/compare/eval_scores.ts` | Pure: usage rows, scatter and radar values, and plain rows, from `eval_scores` |
 | `utils/compare/radar_geometry.ts` | Pure: point positions |
 | `stores/run_config_comparison.ts` | Loads endpoint 1. Ignores stale responses. |
+| `stores/run_config_eval_scores.ts` | Loads `eval_scores` for every run config of the task |
 | `components/compare/compare_header.svelte` | Selectors, confidence, view, hidden evals |
 | `components/compare/compare_table.svelte` | Head, summary, sections, usage and cost |
+| `components/compare/compare_row.svelte` | One row: the eval, its priority and its cells |
 | `components/compare/compare_cell.svelte` | Every cell state. Contains `score_range_bar.svelte`. |
+| `components/compare/compare_runs.svelte` | The runs started from cells. See "Running from a cell". |
 | `components/compare/compare_chart_card.svelte` | Picks radar, slope or empty |
 | `components/compare/slope_chart.svelte` | Slope chart, as SVG |
 | `components/compare/changed_cases_dialog.svelte` | List, set dropdown, empty and running states |
@@ -221,10 +226,18 @@ chart_rows(rows, candidate_ids, confidence): ComparisonRow[]
 
 ### Loading
 
-- Endpoint 1 reloads when the selected configs or the baseline change, and after a run. Keep the old table on screen, dimmed, while it loads.
+- Endpoint 1 reloads when the selected configs or the baseline change, and after a run. Keep the old table on screen, dimmed, while it loads. Its head is dimmed too, with a spinner, because it still names the old run configs.
 - Keep the existing `eval_scores` batch request, for usage and the scatter chart. The two load on their own: if the comparison fails, usage still shows.
 - If the comparison fails, show the scores from `eval_scores` in one plain block with an error and Retry. Show a pass/fail/critical score as "–" there, because its mean isn't a pass rate.
 - After a run from a cell, reload both.
+
+### Running from a cell
+
+`compare_runs.svelte` sits outside the table and holds one `RunEval` for each eval and run config. It's mounted on the first click of a Run button, and stays mounted while the page is open. A cell has only `RunEvalButton` and the run's state.
+
+- A row is destroyed when its section closes, or when a confidence change moves it. A `RunEval` inside the cell would lose its progress and errors.
+- The rows of an eval with several scores all show the same run.
+- `RunEval` has two dialogs. One in every cell that hasn't run makes changing confidence slow on a large table.
 
 ### Radar with gaps
 

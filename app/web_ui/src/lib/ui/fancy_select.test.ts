@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll } from "vitest"
-import { render } from "@testing-library/svelte"
+import { cleanup, render, screen } from "@testing-library/svelte"
 import type { OptionGroup } from "./fancy_select_types"
 
+// The list only opens on a mounted control.
+vi.mock("svelte", async (importOriginal) =>
+  (await import("$lib/test_support/browser_svelte")).browser_svelte(
+    importOriginal,
+  ),
+)
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }))
 
 const FancySelect = (await import("./fancy_select.svelte")).default
@@ -83,5 +89,38 @@ describe("FancySelect selected label", () => {
         unlisted_value_label: name_unlisted,
       }),
     ).toBe("None")
+  })
+})
+
+describe("FancySelect open_on_mount and select_class", () => {
+  function render_select(props: Record<string, unknown>) {
+    cleanup()
+    render(FancySelect, { props: { options, selected: null, ...props } })
+    return screen.getByRole("listbox")
+  }
+
+  it("starts closed, with no added classes, by default", async () => {
+    const select = render_select({})
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(screen.queryAllByRole("option")).toHaveLength(0)
+    expect(select.className).toMatch(/^select select-bordered +w-full/)
+  })
+
+  it("opens and takes focus with open_on_mount", async () => {
+    const select = render_select({ open_on_mount: true })
+    expect(await screen.findAllByRole("option")).toHaveLength(2)
+    expect(document.activeElement).toBe(select)
+  })
+
+  it("stays closed with open_on_mount when it's disabled", async () => {
+    render_select({ open_on_mount: true, disabled: true })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(screen.queryAllByRole("option")).toHaveLength(0)
+  })
+
+  it("adds select_class to its classes", () => {
+    const select = render_select({ select_class: "select-sm" })
+    expect(select.classList).toContain("select-sm")
+    expect(select.classList).toContain("select-bordered")
   })
 })

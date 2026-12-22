@@ -16,14 +16,7 @@
   import ChartNoData from "./chart_no_data.svelte"
   import { escape_html, formatLatency } from "$lib/utils/formatters"
   import { CHART_PALETTE } from "$lib/utils/chart_palette"
-
-  // Type for comparison features (same as parent page)
-  type ComparisonFeature = {
-    category: string
-    items: { label: string; key: string }[]
-    has_default_eval_config: boolean | undefined
-    eval_id: string
-  }
+  import type { ComparisonFeature } from "$lib/utils/compare/eval_scores"
 
   // Props
   export let comparisonFeatures: ComparisonFeature[]
