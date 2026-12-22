@@ -3389,7 +3389,6 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Opus 5.6
     KilnModel(
         family=ModelFamily.claude,
         name=ModelName.claude_opus_5_6,
@@ -3456,7 +3455,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Anthropic's Opus-tier model in the 5.5 generation, for complex coding and agentic work.\n"
             "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.\n"
-            "Superseded by: Claude Opus 5.6, which is stronger at the same price.\n"
+            "Superseded by: Claude Opus 5.6, which is stronger, above all in vision and agentic coding.\n"
             "Strengths: Strong at long-running autonomous coding, large-scale refactoring, and complex systems engineering."
         ),
         tags=["top_writing"],
@@ -3792,7 +3791,6 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Sonnet 5.6
     KilnModel(
         family=ModelFamily.claude,
         name=ModelName.claude_sonnet_5_6,
@@ -3859,7 +3857,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Anthropic's balanced model combining speed and intelligence.\n"
             "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.\n"
-            "Superseded by: Claude Sonnet 5.6, which is stronger at the same per-token price.\n"
+            "Superseded by: Claude Sonnet 5.6, which is stronger and more dependable on high-volume work.\n"
             "Strengths: Strong at coding, data analysis, and agentic tool use with fast response times."
         ),
         tags=["top_writing"],
@@ -14884,13 +14882,12 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # SubQ Savant 1.5
     KilnModel(
         family=ModelFamily.subquadratic,
         name=ModelName.subq_savant_1_5,
         friendly_name="SubQ Savant 1.5",
         agent_notes=(
-            "Description: Subquadratic's long-context reasoning model, which reads up to 4M tokens in one request, for tracing dependencies across codebases, answering questions over large document collections and multi-step tool use.\n"
+            "Description: Subquadratic's long-context reasoning model, for tracing dependencies across codebases, answering questions over large document collections and multi-step tool use.\n"
             "Lineup: Replaced SubQ Savant 1.4, which Kiln does not list. Subquadratic's SubQ Snap models are decision models, a separate line."
         ),
         tags=["current", "top_value"],
@@ -14899,6 +14896,9 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.openrouter,
                 model_id="subquadratic/subq-savant-1.5",
                 structured_output_mode=StructuredOutputMode.json_schema,
+                # LiteLLM rewrites reasoning_effort="max" to "xhigh" for OpenRouter,
+                # so the effort goes in the reasoning object.
+                openrouter_reasoning_object=True,
                 available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="high",
                 supports_data_gen=True,
