@@ -1,17 +1,36 @@
-"""Run configs side by side on every eval of a task, from stored results."""
+"""Run configs side by side on a task's evals, and the cases behind a change, from stored results."""
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Literal, get_args
 
-from kiln_ai.datamodel.eval import Eval, EvalConfig, EvalRun
-from kiln_ai.datamodel.eval_splits import ItemKey, ItemSource, ResolvedSplit
+from kiln_ai.datamodel.basemodel import KilnBaseModel
+from kiln_ai.datamodel.eval import (
+    Eval,
+    EvalConfig,
+    EvalInput,
+    EvalRun,
+    EvalSplitName,
+)
+from kiln_ai.datamodel.eval_splits import (
+    ItemKey,
+    ItemSource,
+    ResolvedSplit,
+    eval_run_item_key,
+    item_key,
+    resolve_split,
+)
+from kiln_ai.datamodel.lazy_fields import preview_text
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import Task
+from kiln_ai.datamodel.task_run import TaskRun
 from kiln_server.access.eval_access import EvalAccess
 from kiln_server.eval_measure import (
     ItemScores,
     ScoreChange,
     ScoreSpec,
+    case_direction,
     paired_values,
     score_change,
     score_level,
@@ -19,8 +38,11 @@ from kiln_server.eval_measure import (
     score_values,
     stored_rows,
 )
+from kiln_server.trace_text import first_user_message
 
 from app.desktop.studio_server.api_models.compare_models import (
+    ChangedCase,
+    ChangedCaseCounts,
     ComparisonCell,
     ComparisonRow,
     RunConfigComparison,
@@ -32,6 +54,12 @@ from app.desktop.studio_server.services.eval_measurement import (
     summary_eval_config,
     unarchived_evals,
 )
+from app.desktop.studio_server.services.eval_run_traces import (
+    eval_item_input_text,
+    resolve_eval_run_traces,
+)
+
+PREVIEW_LENGTH = 500
 
 
 @dataclass(frozen=True)
@@ -84,8 +112,6 @@ def _eval_rows(
     run_config_ids: Sequence[str],
     baseline_run_config_id: str | None,
 ) -> list[ComparisonRow]:
-    if eval.id is None:
-        raise ValueError("Stored evals must have IDs.")
     judge = summary_eval_config(eval)
     results = _stored_results(eval, judge, split, run_config_ids)
     priority = eval.resolved_priority(spec)
@@ -94,14 +120,14 @@ def _eval_rows(
         score = score_spec(output_score)
         rows.append(
             ComparisonRow(
-                eval_id=eval.id,
+                eval_id=_saved_id(eval),
                 eval_name=eval.name,
                 spec_id=spec.id if spec else None,
                 eval_config_id=judge.id if judge else None,
                 score_key=score.key,
                 score_name=output_score.resolved_display_name(),
-                score_type=score.type,
-                direction=score.direction,
+                score_type=output_score.type,
+                direction=output_score.direction,
                 priority=priority,
                 tags=spec.tags if spec else [],
                 dataset_size=len(split),
@@ -167,3 +193,192 @@ def _changes(
         if change is not None:
             changes[run_config_id] = change
     return changes
+
+
+@dataclass(frozen=True)
+class RunConfigPair:
+    """A candidate and its baseline, on one output score of an eval, from one judge."""
+
+    task: Task
+    eval: Eval
+    judge: EvalConfig
+    score: ScoreSpec
+    baseline_id: str
+    candidate_id: str
+
+
+@dataclass(frozen=True)
+class _CaseChange:
+    item: TaskRun | EvalInput
+    baseline_score: float
+    candidate_score: float
+    direction: Literal["better", "worse"]
+    baseline_run: EvalRun
+    candidate_run: EvalRun
+
+
+def changed_case_counts(
+    pair: RunConfigPair, access: EvalAccess
+) -> list[ChangedCaseCounts]:
+    """How many cases changed in each of the eval's sets: train, val, then test."""
+    runs = pair.judge.runs(readonly=True)
+    return [
+        _split_counts(pair, split_name, runs, access)
+        for split_name in get_args(EvalSplitName)
+    ]
+
+
+def _split_counts(
+    pair: RunConfigPair,
+    split_name: EvalSplitName,
+    runs: Sequence[EvalRun],
+    access: EvalAccess,
+) -> ChangedCaseCounts:
+    cases: set[ItemKey] = set()
+    baseline: dict[ItemKey, ItemScores] = {}
+    candidate: dict[ItemKey, ItemScores] = {}
+    split = resolve_split(pair.task, pair.eval, split_name)
+    if split is not None:
+        split = access.visible_numbers(pair.task, split)
+        cases = split.item_keys()
+        baseline = stored_rows(runs, pair.baseline_id, split)
+        candidate = stored_rows(runs, pair.candidate_id, split)
+    paired = paired_values(baseline, candidate, pair.score.key)
+    change = score_change(pair.score, *paired)
+    return ChangedCaseCounts(
+        split=split_name,
+        dataset_size=len(cases),
+        n_baseline=len(score_values(baseline, pair.score.key)),
+        n_candidate=len(score_values(candidate, pair.score.key)),
+        n_baseline_to_run=len(cases - _cases_run(runs, pair.baseline_id)),
+        n_candidate_to_run=len(cases - _cases_run(runs, pair.candidate_id)),
+        n_paired=len(paired[0]),
+        n_better=change.n_better if change else 0,
+        n_worse=change.n_worse if change else 0,
+        baseline=score_level(pair.score, paired[0]),
+        candidate=score_level(pair.score, paired[1]),
+    )
+
+
+def _cases_run(runs: Iterable[EvalRun], run_config_id: str) -> set[ItemKey]:
+    """The cases that EvalRunner leaves out: any stored run counts, also a skipped one."""
+    return {
+        eval_run_item_key(run)
+        for run in runs
+        if run.task_run_config_id == run_config_id
+    }
+
+
+def changed_cases(
+    pair: RunConfigPair, split: ResolvedSplit, access: EvalAccess
+) -> list[ChangedCase]:
+    """The cases of one set that changed, better ones first, then biggest difference first."""
+    changes = _case_changes(pair, split, access)
+    reasonings = [_judge_reasoning(change.candidate_run) for change in changes]
+    inputs = [eval_item_input_text(change.item) for change in changes]
+    shows_outputs = not any(reasonings)
+    traced_runs = [
+        change.candidate_run
+        for change, input in zip(changes, inputs, strict=True)
+        if shows_outputs or input is None
+    ]
+    traces = {
+        trace.eval_run.id: trace
+        for trace in resolve_eval_run_traces(pair.task, traced_runs, access=access)
+    }
+
+    cases = []
+    for change, input, reasoning in zip(changes, inputs, reasonings, strict=True):
+        trace = traces.get(change.candidate_run.id)
+        if input is None and trace is not None:
+            input = first_user_message(trace.task_run_trace)
+        snippet = trace.output if shows_outputs and trace is not None else reasoning
+        snippet_source = "output" if shows_outputs else "judge_reasoning"
+        source, _ = item_key(change.item)
+        cases.append(
+            ChangedCase(
+                item_source=source,
+                item_id=_saved_id(change.item),
+                input=preview_text(input, PREVIEW_LENGTH),
+                baseline_score=change.baseline_score,
+                candidate_score=change.candidate_score,
+                direction=change.direction,
+                snippet=preview_text(snippet, PREVIEW_LENGTH),
+                snippet_source=snippet_source if snippet is not None else None,
+                baseline_eval_run_id=_saved_id(change.baseline_run),
+                candidate_eval_run_id=_saved_id(change.candidate_run),
+            )
+        )
+    return cases
+
+
+def _case_changes(
+    pair: RunConfigPair, split: ResolvedSplit, access: EvalAccess
+) -> list[_CaseChange]:
+    split = replace(
+        split,
+        items=[item for item in split.items if access.item_visible(pair.task, item)],
+    )
+    key = pair.score.key
+    runs = [
+        run
+        for run in pair.judge.runs(readonly=True)
+        if run.skipped_reason is None and key in run.scores
+    ]
+    baseline = stored_rows(runs, pair.baseline_id, split)
+    candidate = stored_rows(runs, pair.candidate_id, split)
+    runs_by_case: dict[tuple[str | None, ItemKey], list[EvalRun]] = defaultdict(list)
+    for run in runs:
+        runs_by_case[run.task_run_config_id, eval_run_item_key(run)].append(run)
+
+    changes = []
+    for item in split.items:
+        case = item_key(item)
+        before, after = _score(baseline, case, key), _score(candidate, case, key)
+        if before is None or after is None:
+            continue
+        direction = case_direction(pair.score, before, after)
+        if direction == "same":
+            continue
+        # The average of repeated runs can differ from its latest run. Show a run that
+        # moved the same way, so the case doesn't contradict its place in the list.
+        baseline_run = _latest(
+            run
+            for run in runs_by_case[pair.baseline_id, case]
+            if case_direction(pair.score, run.scores[key], after) == direction
+        )
+        candidate_run = _latest(
+            run
+            for run in runs_by_case[pair.candidate_id, case]
+            if case_direction(pair.score, before, run.scores[key]) == direction
+        )
+        changes.append(
+            _CaseChange(item, before, after, direction, baseline_run, candidate_run)
+        )
+    return sorted(
+        changes,
+        key=lambda change: (
+            change.direction == "worse",
+            -abs(change.candidate_score - change.baseline_score),
+        ),
+    )
+
+
+def _score(rows: Mapping[ItemKey, ItemScores], case: ItemKey, key: str) -> float | None:
+    row = rows.get(case)
+    return row.scores.get(key) if row else None
+
+
+def _latest(runs: Iterable[EvalRun]) -> EvalRun:
+    return max(runs, key=lambda run: run.created_at)
+
+
+def _judge_reasoning(run: EvalRun) -> str | None:
+    outputs = run.intermediate_outputs or {}
+    return outputs.get("reasoning") or outputs.get("chain_of_thought") or None
+
+
+def _saved_id(record: KilnBaseModel) -> str:
+    if record.id is None:
+        raise ValueError("Saved records must have IDs.")
+    return record.id

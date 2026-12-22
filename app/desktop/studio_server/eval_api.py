@@ -3,8 +3,7 @@ import json
 import logging
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
-from typing import Annotated, Any, Dict, List, Set, Tuple, Type, TypeVar
+from typing import Annotated, Any, Dict, List, Set, Tuple
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
@@ -36,7 +35,6 @@ from kiln_ai.datamodel import BasePrompt, Task, TaskRun
 from kiln_ai.datamodel.basemodel import (
     ID_TYPE,
     FilenameStringShort,
-    KilnParentedModel,
 )
 from kiln_ai.datamodel.datamodel_enums import (
     EvalStatus,
@@ -65,7 +63,6 @@ from kiln_ai.datamodel.eval import (
     EvalTemplateId,
     LlmJudgeRunConfig,
     MultiTurnSyntheticEvalInputData,
-    SingleTurnEvalInputData,
     SkippedReason,
     SplitRef,
     TaskRunSplit,
@@ -89,7 +86,6 @@ from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import RunConfigProperties, TaskRunConfig
 from kiln_ai.datamodel.task_output import normalize_rating
-from kiln_ai.datamodel.task_run import eval_item_key
 from kiln_ai.datamodel.usage import Usage
 from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import ToolCallLogEntry
@@ -97,7 +93,6 @@ from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from kiln_ai.utils.name_generator import generate_memorable_name
 from kiln_ai.utils.open_ai_types import (
     ChatCompletionMessageParam,
-    serialize_trace,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.access.drive_attribution import (
@@ -151,12 +146,14 @@ from app.desktop.studio_server.api_models.eval_measurement_models import (
     EvalDetectability,
     PairedComparison,
 )
-from app.desktop.studio_server.api_models.eval_measurement_models import (
-    EvalRun as PublicEvalRun,
-)
+from app.desktop.studio_server.api_models.eval_run_models import EvalRunWithTrace
 from app.desktop.studio_server.code_tool_api import ToolCallLogEntryResponse
 from app.desktop.studio_server.services import eval_measurement
 from app.desktop.studio_server.services.code_trust import not_trusted_message
+from app.desktop.studio_server.services.eval_run_traces import (
+    load_task_children_by_id,
+    resolve_eval_run_traces,
+)
 
 from .correlation_calculator import (
     CorrelationCalculator,
@@ -702,103 +699,6 @@ class MeanUsage(BaseModel):
     )
 
 
-def _split_judge_trace(eval_run: EvalRun) -> dict[str, Any]:
-    """`eval_run` with its judge_trace dropped, and whether it had a non-empty one."""
-    return {
-        "eval_run": eval_run.model_copy(update={"judge_trace": None}),
-        "has_judge_trace": eval_run.judge_trace_length > 0,
-    }
-
-
-class EvalRunWithTrace(BaseModel):
-    """An eval's scores for one item, plus the trace those scores were computed over.
-
-    Where the trace lives depends on the record: on a TaskRun named by `scored_run_id`,
-    inline on the EvalRun for records written before the trace/score split, or nowhere at
-    all for a run that was skipped before anything was generated. This resolves whichever
-    applies - falling back to the dataset item for the input whenever the record
-    itself has none - so callers see one shape regardless of which it is.
-    """
-
-    eval_run: PublicEvalRun = Field(
-        description="The score record itself, without its judge_trace, which can be "
-        "large. Fetch it from the eval run's judge_trace endpoint when has_judge_trace "
-        "is true."
-    )
-    subject_evidence_withheld: bool = Field(
-        default=False,
-        description="Whether subject evidence was withheld from this response. The scores and skip status reflect the stored outcome.",
-    )
-    has_judge_trace: bool = Field(
-        description="Whether the score record saved a non-empty judge_trace."
-    )
-    input: str | None = Field(
-        description="The input the task was run on. From the scored TaskRun, from the "
-        "EvalRun itself for legacy records, or from the dataset item whenever neither "
-        "of those has it (pre-generation skips, and pointer records whose trace is "
-        "missing)."
-    )
-    output: str | None = Field(
-        description="What the task produced. Always the original output, never a "
-        "repaired one: a repair can happen after scoring, so it is not what was scored. "
-        "None when nothing was generated, or when the scored TaskRun is missing."
-    )
-    task_run_trace: str | None = Field(
-        description="The JSON formatted trace of the task run that produced the output, "
-        "if it recorded one."
-    )
-    task_run_created_at: datetime | None = Field(
-        default=None,
-        description="When the scored TaskRun was generated. A new judgment can reuse an older TaskRun.",
-    )
-    task_run_usage: Usage | None = Field(
-        description="The usage of the task run that produced the output. Not the "
-        "judge's own usage, which is on the EvalRun as eval_usage."
-    )
-
-    @classmethod
-    def from_own_fields(cls, eval_run: EvalRun) -> "EvalRunWithTrace":
-        """A record with no `scored_run_id`, which has only its own fields to offer.
-
-        Two kinds land here: legacy inline records, which carry a full copy of the trace,
-        and pre-generation skips, which carry none of it - nothing was generated, so
-        there is nothing to point at and nothing to copy. The latter get their input from
-        the dataset item afterwards.
-        """
-        return cls(
-            **_split_judge_trace(eval_run),
-            input=eval_run.input,
-            output=eval_run.output,
-            task_run_trace=eval_run.task_run_trace,
-            task_run_usage=eval_run.task_run_usage,
-        )
-
-    @classmethod
-    def from_scored_run(
-        cls, eval_run: EvalRun, trace: TaskRun | None
-    ) -> "EvalRunWithTrace":
-        """A record that points at its trace, with `trace` None if it no longer exists.
-
-        A dangling pointer degrades to nulls rather than raising: the score still renders
-        and still aggregates, only the drill-through is unavailable.
-        """
-        return cls(
-            **_split_judge_trace(eval_run),
-            input=trace.input if trace is not None else None,
-            # Never repaired_output: a repair can happen after scoring, so it is not
-            # what the score was computed over.
-            output=trace.output.output if trace is not None else None,
-            task_run_trace=serialize_trace(trace.trace)
-            if trace is not None and trace.trace
-            else None,
-            # Raw per-record usage, not the summary's blended figure: it omits
-            # synthetic_user_usage. No UI renders it today; a surface that
-            # reports cost should use the summary's blend, not this field.
-            task_run_usage=trace.usage if trace is not None else None,
-            task_run_created_at=trace.created_at if trace is not None else None,
-        )
-
-
 class EvalRunResult(BaseModel):
     """Results of an eval run including the eval and run config."""
 
@@ -1161,27 +1061,6 @@ def runs_in_filter(
     return [run for run in task.runs(readonly=readonly) if filter(run)]
 
 
-TaskChildT = TypeVar("TaskChildT", bound=KilnParentedModel)
-
-
-def load_task_children_by_id(
-    model_type: Type[TaskChildT], task: Task, ids: Set[str]
-) -> Dict[str, TaskChildT]:
-    """Bulk-load a task's children by id, without scanning the directory for nothing.
-
-    The empty guard is not just a micro-optimization: `from_ids_and_parent_path` reads
-    every child whose id isn't already cached in order to check it, so calling it with no
-    ids to find would read the whole directory off disk. Every bulk load in this module
-    goes through here so that guard can't be forgotten at one of them.
-
-    Always readonly: every caller in this module only reads the loaded children, and
-    readonly cache hits skip a deep copy per model - traces make those copies large.
-    """
-    if not ids:
-        return {}
-    return model_type.from_ids_and_parent_path(ids, task.path, readonly=True)
-
-
 def default_judge_types(task: Task) -> dict[str, str]:
     """Map of eval ID to its default judge's type discriminator. See get_eval_default_judge_types."""
     result: dict[str, str] = {}
@@ -1452,172 +1331,6 @@ def run_config_eval_scores(
         )
         for run_config_id in run_config_ids
     }
-
-
-def eval_item_input_text(item: TaskRun | EvalInput) -> str | None:
-    """What a dataset item's input reads as, for display.
-
-    Only used as the last resort when no trace can supply the input, so it answers
-    "what was this item asking for" rather than "what exactly was sent to the model" —
-    the adapter may reserialize a structured input on the way through.
-    """
-    if isinstance(item, TaskRun):
-        return item.input
-    if isinstance(item.data, SingleTurnEvalInputData):
-        return item.data.user_message.text
-    if isinstance(item.data, MultiTurnSyntheticEvalInputData):
-        return item.data.first_message.text if item.data.first_message else None
-    return None
-
-
-def resolve_eval_run_traces(
-    task: Task,
-    eval_runs: List[EvalRun],
-    *,
-    access: EvalAccess | None = None,
-    config: TaskRunConfig | None = None,
-    visible_items: dict[ItemKey, TaskRun | EvalInput] | None = None,
-) -> List[EvalRunWithTrace]:
-    """Join each score record to the trace it was computed over.
-
-    Pointer records name a TaskRun; legacy records carry the trace inline. A dangling
-    `scored_run_id` degrades to nulls rather than raising - the score still renders and
-    still aggregates, only the drill-through is unavailable.
-
-    `input` gets one extra fallback the other three fields don't: the dataset item the
-    score was recorded against. A run skipped before anything was generated has neither
-    an inline input nor a trace to join to, so without this it would render blank
-    forever. The source item is a true statement of what was asked either way, while
-    nothing but the trace can say what the model produced.
-    """
-    scored_run_ids = {
-        eval_run.scored_run_id
-        for eval_run in eval_runs
-        if eval_run.scored_run_id is not None
-    }
-    traces = load_task_children_by_id(TaskRun, task, scored_run_ids)
-    if len(traces) < len(scored_run_ids):
-        # Delete protection means a trace shouldn't go missing while its score exists, so
-        # this is either data lost out-of-band or a project imported with
-        # `package-project --exclude-task-runs` (architecture 4.1). Counted rather than
-        # logged per record: one line says the same thing without a flood.
-        logger.warning(
-            f"{len(scored_run_ids) - len(traces)} of {len(scored_run_ids)} eval traces "
-            f"referenced by task {task.id} are missing. Their scores still render, "
-            "without the run that produced them."
-        )
-
-    sources: dict[ItemKey, TaskRun | EvalInput] | None = None
-    if access and access.withholds_item_data:
-        keys: set[ItemKey] = {eval_run_item_key(row) for row in eval_runs}
-        keys.update(
-            eval_item_key(trace.eval_source)
-            for trace in traces.values()
-            if trace.eval_source
-        )
-        sources = dict(visible_items or {})
-        sources.update(_load_result_sources(task, keys.difference(sources)))
-
-    resolved = []
-    for row in eval_runs:
-        trace = traces.get(row.scored_run_id) if row.scored_run_id else None
-        result = (
-            EvalRunWithTrace.from_scored_run(row, trace)
-            if row.scored_run_id
-            else EvalRunWithTrace.from_own_fields(row)
-        )
-        if access and sources is not None:
-            try:
-                if trace:
-                    if trace.eval_source:
-                        source_key = eval_item_key(trace.eval_source)
-                        source = sources.get(source_key)
-                        if (
-                            source_key != eval_run_item_key(row)
-                            or not trace.output.source
-                            or trace.output.source.run_config_id
-                            != row.task_run_config_id
-                            or source is None
-                            or (isinstance(source, TaskRun) and source.eval_source)
-                        ):
-                            raise HTTPException(
-                                403, "Cannot verify the scored trace source."
-                            )
-                        access.require_item(task, source)
-                    else:
-                        if eval_run_item_key(row) != ("task_run", trace.id):
-                            raise HTTPException(
-                                403, "Cannot verify the scored trace source."
-                            )
-                        access.require_item(task, trace)
-                    access.require_run_evidence(task, trace, config)
-                else:
-                    access.require_historical_config(task, config, [row.task_run_trace])
-            except HTTPException as error:
-                if error.status_code != 403:
-                    raise
-                # Scores belong to the selected split even when the subject's
-                # original prompt or retrieved context cannot be verified.
-                result.input = result.output = result.task_run_trace = None
-                result.has_judge_trace = False
-                result.subject_evidence_withheld = True
-                result.eval_run = result.eval_run.model_copy(
-                    update={
-                        "input": None,
-                        "output": None,
-                        "task_run_trace": None,
-                        "intermediate_outputs": None,
-                        "reference_answer": None,
-                        "skipped_detail": None,
-                        "judge_trace": None,
-                        "skipped_reason": "skipped"
-                        if row.skipped_reason is not None
-                        else None,
-                    }
-                )
-        resolved.append(result)
-
-    _fill_missing_inputs_from_source_items(task, resolved, sources)
-    return resolved
-
-
-def _load_result_sources(
-    task: Task, keys: set[ItemKey]
-) -> dict[ItemKey, TaskRun | EvalInput]:
-    sources: dict[ItemKey, TaskRun | EvalInput] = {}
-    for kind, model in (("task_run", TaskRun), ("eval_input", EvalInput)):
-        ids = {
-            item_id
-            for source, item_id in keys
-            if source == kind and item_id is not None
-        }
-        for item_id, record in load_task_children_by_id(model, task, ids).items():
-            sources[(kind, item_id)] = record
-    return sources
-
-
-def _fill_missing_inputs_from_source_items(
-    task: Task,
-    resolved: List[EvalRunWithTrace],
-    sources: dict[ItemKey, TaskRun | EvalInput] | None = None,
-) -> None:
-    """Fill in `input` for the records no trace could supply one for, in two bulk loads.
-
-    Bulk rather than per record: each lookup scans the task's `runs/` directory, which
-    holds every eval trace alongside the dataset corpus.
-    """
-    needs_input = [result for result in resolved if result.input is None]
-    if not needs_input:
-        return
-
-    if sources is None:
-        sources = _load_result_sources(
-            task, {eval_run_item_key(result.eval_run) for result in needs_input}
-        )
-    for result in needs_input:
-        source = sources.get(eval_run_item_key(result.eval_run))
-        if source is not None:
-            result.input = eval_item_input_text(source)
 
 
 def resolved_split_or_422(

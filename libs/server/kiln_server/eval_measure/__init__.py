@@ -4,6 +4,7 @@ from .change import (
     ConfidenceLevel,
     ScoreChange,
     ScoreLevel,
+    case_direction,
     score_change,
     score_level,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "ScoreSpec",
     "TrainFacts",
     "ValFacts",
+    "case_direction",
     "comparable_scores",
     "compare_rows",
     "compare_score",

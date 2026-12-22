@@ -3186,6 +3186,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/changed_cases/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count Changed Eval Cases
+         * @description Count the cases that changed between two run configs in each of the eval's sets.
+         *
+         *     Always lists train, val and test, in that order. Has no case content.
+         */
+        get: operations["get_changed_case_counts_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__changed_cases_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/changed_cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Changed Eval Cases
+         * @description List the cases of one set that got better or worse between two run configs.
+         *
+         *     Better cases are first, then the biggest difference in score. Only covers cases
+         *     that both run configs have a score for.
+         */
+        get: operations["get_changed_cases_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__changed_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/eval_run/{eval_run_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get One Eval Run With Trace
+         * @description Get one eval run's scores, with the input, output and trace they were computed over.
+         */
+        get: operations["get_eval_run_result_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__eval_run__eval_run_id__result_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check": {
         parameters: {
             query?: never;
@@ -6215,6 +6280,111 @@ export interface components {
             imported_conversation_count?: number | null;
         };
         /**
+         * ChangedCase
+         * @description A case whose score got better or worse from the baseline to the candidate.
+         */
+        ChangedCase: {
+            /**
+             * Item Source
+             * @description Which store the case is from.
+             * @enum {string}
+             */
+            item_source: "task_run" | "eval_input";
+            /** Item Id */
+            item_id: string;
+            /**
+             * Input
+             * @description The case's input, or the first user message of the candidate's conversation when the case has none. Cut to 500 characters.
+             */
+            input: string | null;
+            /**
+             * Baseline Score
+             * @description The average over repeated runs.
+             */
+            baseline_score: number;
+            /**
+             * Candidate Score
+             * @description The average over repeated runs.
+             */
+            candidate_score: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "better" | "worse";
+            /**
+             * Snippet
+             * @description What to show about the candidate's run: the judge's reasoning, or the output when no case in the list has reasoning. Cut to 500 characters.
+             */
+            snippet: string | null;
+            /**
+             * Snippet Source
+             * @description What the snippet is. Null without a snippet.
+             */
+            snippet_source: ("judge_reasoning" | "output") | null;
+            /**
+             * Baseline Eval Run Id
+             * @description The baseline's latest eval run that agrees with direction.
+             */
+            baseline_eval_run_id: string;
+            /**
+             * Candidate Eval Run Id
+             * @description The candidate's latest eval run that agrees with direction.
+             */
+            candidate_eval_run_id: string;
+        };
+        /**
+         * ChangedCaseCounts
+         * @description How many cases of one of an eval's sets changed between two run configs.
+         *
+         *     Covers one output score. A case with repeated runs counts once, by its average.
+         */
+        ChangedCaseCounts: {
+            /**
+             * Split
+             * @enum {string}
+             */
+            split: "train" | "val" | "test";
+            /**
+             * Dataset Size
+             * @description Number of cases in the set. 0 when the eval has no such set.
+             */
+            dataset_size: number;
+            /**
+             * N Baseline
+             * @description Number of cases the baseline has a score for. A skipped case has none.
+             */
+            n_baseline: number;
+            /**
+             * N Candidate
+             * @description Number of cases the candidate has a score for. A skipped case has none.
+             */
+            n_candidate: number;
+            /**
+             * N Baseline To Run
+             * @description Number of cases with no stored eval run for the baseline, which running the eval would add. A skipped case has one.
+             */
+            n_baseline_to_run: number;
+            /**
+             * N Candidate To Run
+             * @description Number of cases with no stored eval run for the candidate, which running the eval would add. A skipped case has one.
+             */
+            n_candidate_to_run: number;
+            /**
+             * N Paired
+             * @description Number of cases both have a score for.
+             */
+            n_paired: number;
+            /** N Better */
+            n_better: number;
+            /** N Worse */
+            n_worse: number;
+            /** @description The baseline's score over the paired cases. Null without any. */
+            baseline: components["schemas"]["ScoreLevel"] | null;
+            /** @description The candidate's score over the paired cases. Null without any. */
+            candidate: components["schemas"]["ScoreLevel"] | null;
+        };
+        /**
          * ChatCompletionAssistantMessageParamWrapper
          * @description Almost exact copy of ChatCompletionAssistantMessageParam, but two changes.
          *
@@ -6861,7 +7031,7 @@ export interface components {
             level: components["schemas"]["ScoreLevel"] | null;
             /**
              * Percent Complete
-             * @description Share of the eval's test cases that were run, from 0 to 1. Skipped cases count as run.
+             * @description Share of the eval's test cases that are complete, from 0 to 1. A case is complete when it was skipped, or has every output score of the eval.
              */
             percent_complete: number;
             /**
@@ -6899,13 +7069,9 @@ export interface components {
              * @description The score's name to show in the UI.
              */
             score_name: string;
-            /** Score Type */
-            score_type: string;
-            /**
-             * Direction
-             * @description Which way the score improves.
-             */
-            direction: string;
+            score_type: components["schemas"]["TaskOutputRatingType"];
+            /** @description Which way the score improves. */
+            direction: components["schemas"]["ScoreDirection"];
             /**
              * Priority
              * @description The eval's priority. 0 is the highest.
@@ -23369,6 +23535,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_changed_case_counts_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__changed_cases_counts_get: {
+        parameters: {
+            query: {
+                /** @description The run config to compare the candidate with. */
+                baseline_run_config_id: string;
+                /** @description The key of the eval's output score to compare. An informational score can't be compared. */
+                score_key: string;
+            };
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The unique identifier of the eval. */
+                eval_id: string;
+                /** @description The unique identifier of the eval configuration. */
+                eval_config_id: string;
+                /** @description The unique identifier of the candidate run configuration. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedCaseCounts"][];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_changed_cases_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__run_config__run_config_id__changed_cases_get: {
+        parameters: {
+            query: {
+                /** @description The run config to compare the candidate with. */
+                baseline_run_config_id: string;
+                /** @description The key of the eval's output score to compare. An informational score can't be compared. */
+                score_key: string;
+                /** @description The eval's set to list cases from. */
+                split: "train" | "val" | "test";
+            };
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The unique identifier of the eval. */
+                eval_id: string;
+                /** @description The unique identifier of the eval configuration. */
+                eval_config_id: string;
+                /** @description The unique identifier of the candidate run configuration. */
+                run_config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedCase"][];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+        };
+    };
+    get_eval_run_result_api_projects__project_id__tasks__task_id__evals__eval_id__eval_config__eval_config_id__eval_run__eval_run_id__result_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+                /** @description The unique identifier of the eval. */
+                eval_id: string;
+                /** @description The unique identifier of the eval configuration. */
+                eval_config_id: string;
+                /** @description The unique identifier of the eval run. */
+                eval_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalRunWithTrace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

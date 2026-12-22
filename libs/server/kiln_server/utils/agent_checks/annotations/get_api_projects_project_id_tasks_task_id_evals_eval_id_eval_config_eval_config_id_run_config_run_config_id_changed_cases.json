@@ -1,0 +1,8 @@
+{
+  "method": "get",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/changed_cases",
+  "agent_policy": {
+    "permission": "deny",
+    "requires_approval": false
+  }
+}

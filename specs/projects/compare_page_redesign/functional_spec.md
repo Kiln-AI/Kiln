@@ -233,6 +233,8 @@ Every score on the page is a test-set score, but the modal steers people to trai
 
 **Run, but nothing changed.** "No cases changed on the "train" set."
 
+**Run, but nothing to compare.** Title: The "train" set has no cases to compare. Under it: "All 12 cases were run, but none was scored for both v12 and v13." The Show Val and Show Test buttons appear as they do when a set hasn't been run. There's no Run button.
+
 #### The test-set warning
 
 Test cases are only shown after a warning dialog. It replaces the "Are you sure you want to peek?" dialog on the eval results page, with shorter copy:

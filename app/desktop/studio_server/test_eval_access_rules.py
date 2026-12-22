@@ -202,6 +202,12 @@ def test_role_reads_match_raw_or_refuse_before_content(corpus, role):
         False,
         run_config_ids=config.id,
     )
+    changed_cases = f"{judge}/run_config/{config.id}/changed_cases"
+    comparison = {"baseline_run_config_id": config.id, "score_key": "accuracy"}
+    check(f"{changed_cases}/counts", not role.name, False, **comparison)
+    for split, (_, _, score) in keys.items():
+        check(changed_cases, not role.name, False, split=split, **comparison)
+        check(f"{judge}/eval_run/{score.id}/result", not role.name, False)
     check(f"{judge}/score_summary", numbers, "test" in role.withheld_number_splits)
     check(f"{base}/eval_inputs", train, bool(role.withheld_item_splits))
     check(
@@ -739,7 +745,9 @@ def test_train_trace_bulk_visibility_uses_actual_source_key(corpus):
 
     from kiln_server.access.eval_access import EvalAccess
 
-    from app.desktop.studio_server.eval_api import resolve_eval_run_traces
+    from app.desktop.studio_server.services.eval_run_traces import (
+        resolve_eval_run_traces,
+    )
 
     _, _, keys, _, config, held_run, _ = corpus
     item, good_trace, score = keys["train"]

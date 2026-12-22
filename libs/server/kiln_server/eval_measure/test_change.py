@@ -5,6 +5,7 @@ from kiln_server.eval_measure import (
     ScoreChange,
     ScoreLevel,
     ScoreSpec,
+    case_direction,
     score_change,
     score_level,
 )
@@ -176,3 +177,23 @@ def test_level_with_one_case_or_none():
     assert score_level(FIVE_STAR, [4.0]) == ScoreLevel(4.0, None, None, 1)
     assert score_level(FIVE_STAR, []) is None
     assert score_level(PASS_FAIL, []) is None
+
+
+@pytest.mark.parametrize(
+    "spec,baseline,candidate,direction",
+    [
+        (PASS_FAIL, 0, 1, "better"),
+        (PASS_FAIL, 1, 0, "worse"),
+        # Averages of repeated runs: only crossing the pass threshold is a change.
+        (PASS_FAIL, 0.5, 1, "same"),
+        (PASS_FAIL, 1 / 3, 0.5, "better"),
+        (CRITICAL, -1, 0, "same"),
+        (FIVE_STAR, 3, 3.5, "better"),
+        (FIVE_STAR, 4, 3, "worse"),
+        (FIVE_STAR, 0.1 + 0.2, 0.3, "same"),
+        (ScoreSpec("s", "five_star", "lower_is_better"), 4, 3, "better"),
+        (ScoreSpec("s", "five_star", "informational"), 1, 5, "same"),
+    ],
+)
+def test_case_direction(spec, baseline, candidate, direction):
+    assert case_direction(spec, baseline, candidate) == direction

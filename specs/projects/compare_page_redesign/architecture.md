@@ -104,8 +104,8 @@ class ComparisonRow(BaseModel):
     eval_config_id: str | None      # the judge; null when no default judge is set
     score_key: str
     score_name: str                 # display name
-    score_type: str
-    direction: str
+    score_type: TaskOutputRatingType
+    direction: ScoreDirection
     priority: int                   # eval.resolved_priority(spec)
     tags: list[str]                 # spec.tags, or []
     dataset_size: int
@@ -130,9 +130,11 @@ class RunConfigComparison(BaseModel):
 class ChangedCaseCounts(BaseModel):
     split: EvalSplitName
     dataset_size: int               # 0 when the eval has no such set
-    n_baseline: int                 # cases with a result
+    n_baseline: int                 # cases with a score; a skipped case has none
     n_candidate: int
-    n_paired: int                   # 0 means "not run"
+    n_baseline_to_run: int          # cases with no stored eval run; a skipped case has one
+    n_candidate_to_run: int
+    n_paired: int                   # 0 means "not run", or nothing to compare when both to_run counts are 0
     n_better: int
     n_worse: int
     baseline: ScoreLevel | None     # over the paired cases
@@ -258,6 +260,7 @@ Opening it loads endpoint 2. The chosen set then decides what's next:
 | Test, and the warning not yet accepted | Open `PeekDialog`. Don't call endpoint 3. |
 | `dataset_size` is 0 | "This eval has no … cases" |
 | A run is active for this set | Running state |
+| `n_paired`, `n_baseline_to_run` and `n_candidate_to_run` are all 0 | "The … set has no cases to compare", with no Run button |
 | `n_paired` is 0 | Not-run state |
 | No changed cases | "No cases changed" |
 | Otherwise | Load endpoint 3 |
@@ -267,7 +270,7 @@ Opening it loads endpoint 2. The chosen set then decides what's next:
 - The case dialog loads endpoint 4 for both sides. Previous and Next cancel any load still running.
 - Show the trace with `ChatTrace`, or the input and output with `Output` when there's no trace.
 
-**Running a set.** After the confirmation, call `POST /api/jobs/evals/run` once for each config where `n_baseline` or `n_candidate` is under `dataset_size`. Then follow both jobs in `jobs_store`.
+**Running a set.** After the confirmation, call `POST /api/jobs/evals/run` once for each config whose `n_baseline_to_run` or `n_candidate_to_run` is above 0. Then follow both jobs in `jobs_store`.
 
 - Find running jobs by matching `params` (eval, judge, run config, split), not by remembering ids. Then closing and reopening, or a run started by an agent, shows the same progress.
 - Progress is the sum of both jobs' success and error counts over their totals.

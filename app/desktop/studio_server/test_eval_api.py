@@ -70,22 +70,20 @@ from kiln_ai.tools.base_tool import ToolCallResult
 from kiln_ai.tools.sandbox_bridge import BridgeResult
 from kiln_server.custom_errors import connect_custom_errors
 
+from app.desktop.studio_server.api_models.eval_run_models import _split_judge_trace
 from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
     UpdateRunConfigRequest,
-    _split_judge_trace,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
     connect_evals_api,
     count_human_evals,
     eval_config_from_id,
     eval_input_references,
-    eval_item_input_text,
     eval_run_task_usage,
     get_all_run_configs,
     judge_requires_reference_data,
-    resolve_eval_run_traces,
     resolved_split_or_422,
     reusable_frozen_prompt_id,
     run_config_eval_scores,
@@ -98,6 +96,10 @@ from app.desktop.studio_server.eval_api import (
 from app.desktop.studio_server.services.eval_measurement import (
     cached_split,
     summary_eval_config,
+)
+from app.desktop.studio_server.services.eval_run_traces import (
+    eval_item_input_text,
+    resolve_eval_run_traces,
 )
 
 
@@ -2803,14 +2805,14 @@ class TestResolveEvalRunTraces:
         ]
 
         with caplog.at_level(
-            logging.WARNING, logger="app.desktop.studio_server.eval_api"
+            logging.WARNING, logger="app.desktop.studio_server.services.eval_run_traces"
         ):
             resolve_eval_run_traces(mock_task, dangling)
 
         warnings = [
             record
             for record in caplog.records
-            if record.name == "app.desktop.studio_server.eval_api"
+            if record.name == "app.desktop.studio_server.services.eval_run_traces"
         ]
         assert len(warnings) == 1
         assert "2 of 2 eval traces" in warnings[0].message

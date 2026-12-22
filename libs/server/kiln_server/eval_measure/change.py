@@ -107,6 +107,20 @@ def score_change(
     )
 
 
+def case_direction(
+    spec: ScoreSpec, baseline: float, candidate: float
+) -> ChangeDirection:
+    """How one case moved, by the same comparison score_change counts cases with.
+
+    An informational score has no better or worse, so it is always "same".
+    """
+    _require_supported(spec)
+    if spec.direction == ScoreDirection.informational.value:
+        return "same"
+    (improvement,) = _improvements(spec, [baseline], [candidate])
+    return _direction(improvement)
+
+
 def score_level(spec: ScoreSpec, values: Sequence[float]) -> ScoreLevel | None:
     """Summarize one run config's scores, one value per case. None without any."""
     _require_supported(spec)
