@@ -94,7 +94,7 @@ function usage_values(
   { key, format }: UsageMetric,
   metric_name: string,
   run_config_ids: string[],
-  { scores, errors, loading }: EvalScoresState,
+  { scores, errors }: EvalScoresState,
 ): Record<string, RadarValue> {
   const by_id = run_config_ids.map(
     (id) => [id, usage_value(scores[id], key)] as const,
@@ -103,7 +103,7 @@ function usage_values(
   return Object.fromEntries(
     by_id.map(([id, value]): [string, RadarValue] => {
       if (value === null) {
-        const text = loading[id] ? "Loading…" : errors[id] ? "Error" : "–"
+        const text = errors[id] ? "Error" : "–"
         return [id, { share: null, text }]
       }
       const score = efficiency_score(value, all)

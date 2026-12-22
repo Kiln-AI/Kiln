@@ -160,7 +160,7 @@ describe("FloatingMenu component rendering", () => {
   })
 })
 
-describe("FloatingMenu notes, current item and dividers", () => {
+describe("FloatingMenu dividers and scrolling", () => {
   async function open_menu(items: FloatingMenuItem[], props = {}) {
     const { container } = renderMenu(items, props)
     await fireEvent.click(
@@ -169,63 +169,21 @@ describe("FloatingMenu notes, current item and dividers", () => {
     return container.querySelector("ul") as HTMLElement
   }
 
-  it("shows none of them by default", async () => {
+  it("has neither by default", async () => {
     const list = await open_menu([{ label: "Edit", onclick: () => {} }])
-    const button = list.querySelector("button") as HTMLElement
     expect(list.querySelectorAll("li")).toHaveLength(1)
-    expect(button.textContent?.trim()).toBe("Edit")
-    expect(button.classList).not.toContain("active")
-    expect(button.hasAttribute("aria-current")).toBe(false)
     expect(list.className).not.toContain("overflow-y-auto")
   })
 
-  it("shows a note, marks the current item and draws a divider", async () => {
+  it("draws a divider before an item", async () => {
     const list = await open_menu([
-      { label: "All", active: true, onclick: () => {} },
-      {
-        label: "core",
-        note: "13 evals",
-        divider_before: true,
-        onclick: () => {},
-      },
+      { label: "Edit", onclick: () => {} },
+      { label: "Delete", divider_before: true, onclick: () => {} },
     ])
-    const [all, core] = Array.from(list.querySelectorAll("button"))
-    expect(all.classList).toContain("active")
-    expect(all.getAttribute("aria-current")).toBe("true")
-    expect(core.hasAttribute("aria-current")).toBe(false)
-    expect(core.textContent?.replace(/\s+/g, " ").trim()).toBe("core 13 evals")
-
     const entries = Array.from(list.querySelectorAll("li"))
     expect(entries).toHaveLength(3)
     expect(entries[1].getAttribute("aria-hidden")).toBe("true")
     expect(entries[1].childElementCount).toBe(0)
-  })
-
-  it("lines the notes up at the end of their rows only when asked", async () => {
-    const items = [{ label: "Train", note: "7 changed", onclick: () => {} }]
-    for (const align_notes of [false, true]) {
-      const { container, unmount } = renderMenu(items, { align_notes })
-      await fireEvent.click(
-        container.querySelector(".relative.inline-block > div") as HTMLElement,
-      )
-      const row = container.querySelector("li button > span") as HTMLElement
-      expect(row.classList.contains("justify-between")).toBe(align_notes)
-      unmount()
-    }
-  })
-
-  it("makes the current item bold, and darkens its note for contrast", async () => {
-    const list = await open_menu([
-      { label: "core", note: "13 evals", active: true, onclick: () => {} },
-      { label: "tone", note: "7 evals", onclick: () => {} },
-    ])
-    const items = Array.from(list.querySelectorAll("button"))
-    expect(items.map((item) => item.classList.contains("font-medium"))).toEqual(
-      [true, false],
-    )
-    expect(
-      items.map((item) => item.querySelector("span span")?.className),
-    ).toEqual(["font-normal text-gray-600", "text-gray-500"])
   })
 
   it("scrolls a long list with scrollable", async () => {

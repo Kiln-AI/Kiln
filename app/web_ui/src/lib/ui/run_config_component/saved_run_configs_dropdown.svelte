@@ -54,8 +54,9 @@
   // Run configs already picked in a sibling dropdown. They stay in the list,
   // marked "in use", and can't be picked.
   export let in_use_run_config_ids: string[] = []
-  // The next four are passed to FormElement.
+  // The next five are passed to FormElement.
   export let light_label: boolean = false
+  export let hide_label: boolean = false
   export let empty_label: string = "Select an option"
   export let open_on_mount: boolean = false
   export let select_class: string = ""
@@ -446,6 +447,7 @@
     bind:fancy_select_options={options}
     {inline_action}
     {light_label}
+    {hide_label}
     {empty_label}
     {open_on_mount}
     {select_class}

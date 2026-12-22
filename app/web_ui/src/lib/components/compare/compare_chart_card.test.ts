@@ -5,6 +5,7 @@ import type { ComparisonRow, TaskRunConfig } from "$lib/types"
 import {
   change,
   comparison_row,
+  NOT_RUN,
   NOT_SIGNIFICANT,
   run_cell,
 } from "$lib/utils/compare/__tests__/comparison_fixtures"
@@ -51,11 +52,14 @@ const better = row("Better", change("better"))
 const better_p0 = row("Better P0", change("better"), { priority: 0 })
 const chance = row("Chance", change("better", { significant: NOT_SIGNIFICANT }))
 const same = row("Same", change("same"))
+const not_run = comparison_row("Not run", {
+  cells: { base: run_cell(0.5), a: NOT_RUN, b: NOT_RUN },
+})
 
 function render_card(props: Record<string, unknown> = {}) {
   return render(CompareChartCard, {
     props: {
-      rows: [worse, better, better_p0, chance, same],
+      rows: [worse, better, better_p0, chance, same, not_run],
       baseline_id: "base",
       candidate_ids: ["a", "b"],
       confidence: "medium",
@@ -64,7 +68,6 @@ function render_card(props: Record<string, unknown> = {}) {
       model_info: null,
       prompts: null,
       eval_scores: { scores: {}, errors: {}, loading: {} },
-      reloading: false,
       ...props,
     },
   })
@@ -92,72 +95,64 @@ describe("CompareChartCard", () => {
     })
   })
 
-  it("follows a tag view's order, which has no sections", () => {
-    render_card({ view_tag: "core" })
-    expect(radar().axes).toBe("Better P0,Worse,Better,Cost Efficiency,Speed")
+  it("shows every score that a candidate has when nothing is filtered", () => {
+    render_card({ confidence: "all" })
+    expect(radar().axes).toBe(
+      "Better P0,Better,Chance,Worse,Same,Cost Efficiency,Speed",
+    )
+    expect(screen.queryByText(/did not change/)).toBeNull()
+  })
+
+  it("is a radar from one changed score up", () => {
+    render_card({ rows: [better, same] })
+    expect(radar().axes).toBe("Better,Cost Efficiency,Speed")
   })
 
   it.each([
-    { name: "two", rows: [better, worse, same] },
-    { name: "one", rows: [better, same] },
-  ])("uses a slope chart when $name changed", ({ rows }) => {
-    render_card({ rows })
-    expect(screen.getByText("Slope Chart")).toBeTruthy()
-    expect(screen.queryByTestId("radar-stub")).toBeNull()
+    { view_tag: null, control: "Evals: All" },
+    { view_tag: "core", control: "Filter Unmeasurable: Off" },
+  ])("points to $control when nothing changed", ({ view_tag, control }) => {
+    render_card({ rows: [chance, same, not_run], view_tag })
+    expect(screen.getByText("No measurable change.")).toBeTruthy()
     expect(
-      screen.getAllByRole("group", { name: "v12 compared with v13" }),
-    ).toHaveLength(2)
-  })
-
-  it.each([
-    {
-      confidence: "high",
-      rows: [chance, same],
-      title: "No measurable change at High confidence.",
-      message: "Select All to see less significant changes.",
-    },
-    {
-      confidence: "medium",
-      rows: [chance, same],
-      title: "No measurable change at Medium confidence.",
-      message: "Select All to see less significant changes.",
-    },
-    { confidence: "all", rows: [same], title: "No change.", message: null },
-  ])("says so when nothing changed at $confidence", (state) => {
-    const { confidence, rows, title, message } = state
-    render_card({ confidence, rows })
-    expect(screen.getByText(title)).toBeTruthy()
-    expect(screen.queryByText(/^Select All/)?.textContent ?? null).toBe(message)
+      screen.getByText(
+        `Select "${control}" to see scores without a statistically significant change.`,
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByTestId("radar-stub")).toBeNull()
     expect(screen.queryAllByRole("listitem")).toHaveLength(0)
   })
 
+  it.each(["medium", "all"])(
+    "has nothing to compare when no candidate ran, at %s",
+    (confidence) => {
+      render_card({ rows: [not_run], confidence })
+      expect(screen.getByText("No scores to compare.")).toBeTruthy()
+      expect(screen.queryByText(/^Select/)).toBeNull()
+      expect(screen.queryByTestId("radar-stub")).toBeNull()
+    },
+  )
+
   it.each([
-    {
-      confidence: "medium",
-      rows: [better, worse, chance, same],
-      expected: "2 did not change in a statistically significant manner",
-    },
-    {
-      confidence: "all",
-      rows: [better, worse, chance, same],
-      expected: "1 did not change",
-    },
-    { confidence: "medium", rows: [better, worse], expected: null },
-  ])("counts what did not change: $expected", (state) => {
-    const { confidence, rows, expected } = state
-    render_card({ confidence, rows })
-    const line = screen.queryByText(/did not change/)
-    expect(line?.textContent?.trim() ?? null).toBe(expected)
+    { view_tag: null, title: "All evals are hidden." },
+    { view_tag: "core", title: "All evals with this tag are hidden." },
+  ])("says so when $title", ({ view_tag, title }) => {
+    render_card({ rows: [], view_tag })
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(screen.getByText(/^Select "Hidden Evals"/)).toBeTruthy()
+    expect(screen.queryByText("No scores to compare.")).toBeNull()
   })
 
   it.each([
-    { panels: "in one row", width: 1000, expected: "items-center" },
-    { panels: "in two rows", width: 600, expected: "items-start" },
-  ])("aligns the legend with panels $panels", ({ width, expected }) => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width)
-    render_card({ rows: [better, worse] })
-    const legend = screen.getByRole("list").parentElement
-    expect(legend?.parentElement?.className).toContain(expected)
+    {
+      rows: [better, worse, chance, same, not_run],
+      expected: "2 did not change in a statistically significant manner",
+    },
+    { rows: [better, worse, not_run], expected: null },
+  ])("counts what did not change: $expected", ({ rows, expected }) => {
+    render_card({ rows })
+    const line = screen.queryByText(/did not change/)
+    expect(line?.textContent?.trim() ?? null).toBe(expected)
   })
 
   it("hides one of two run configs with the same name, and shows it again", async () => {

@@ -4,9 +4,11 @@ import type {
   Eval,
   EvalOutputScore,
   RunConfigEvalScoresSummary,
+  Spec,
 } from "$lib/types"
 import { formatLatency, score_display_name } from "$lib/utils/formatters"
 import { string_to_json_key } from "$lib/utils/json_schema_editor/json_schema_templates"
+import type { Change } from "./compare_rows"
 
 /** Each run config's scores on every eval, by run config id. */
 export type EvalScores = Record<string, RunConfigEvalScoresSummary>
@@ -20,7 +22,7 @@ export type ComparisonFeature = {
 }
 
 type MeanUsage = NonNullable<RunConfigEvalScoresSummary["mean_usage"]>
-type UsageKey = Extract<
+export type UsageKey = Extract<
   keyof MeanUsage,
   | "mean_input_tokens"
   | "mean_output_tokens"
@@ -66,19 +68,40 @@ export function usage_value(
   return summary?.mean_usage?.[key] ?? null
 }
 
+const EVEN = "even"
+const NO_PERCENTAGE = "N/A"
+
 /** The change from `base`, such as "+7.7%". Null when either is missing. */
 export function percent_difference(
   base: number | null,
   compare: number | null,
 ): string | null {
   if (base === null || compare === null) return null
-  if (base === 0) return compare === 0 ? "even" : "N/A"
+  if (base === 0) return compare === 0 ? EVEN : NO_PERCENTAGE
 
   const percent = ((compare - base) / base) * 100
   const size = Math.abs(percent)
-  if (size < 0.01) return "even"
+  if (size < 0.01) return EVEN
   const digits = size < 1 ? 2 : size < 10 ? 1 : 0
   return `${percent >= 0 ? "+" : ""}${percent.toFixed(digits)}%`
+}
+
+/**
+ * A usage metric's change from the baseline, where less is better. Null when
+ * there's no percentage to show.
+ */
+export function usage_change(
+  baseline: RunConfigEvalScoresSummary | undefined,
+  candidate: RunConfigEvalScoresSummary | undefined,
+  key: UsageKey,
+): { text: string; change: Change } | null {
+  const base = usage_value(baseline, key)
+  const compare = usage_value(candidate, key)
+  if (base === null || compare === null) return null
+  const text = percent_difference(base, compare)
+  if (text === null || text === NO_PERCENTAGE) return null
+  if (text === EVEN) return { text, change: "none" }
+  return { text, change: compare < base ? "better" : "worse" }
 }
 
 function label_from_score_key(score_key: string): string {
@@ -196,6 +219,7 @@ export function rows_from_eval_scores(
   run_config_ids: string[],
   scores: EvalScores,
   evals: Eval[],
+  specs: Spec[],
 ): ComparisonRow[] {
   const loaded_ids = run_config_ids.filter((id) => scores[id])
   // Every run config lists the same evals, so the first one names the rows.
@@ -219,7 +243,7 @@ export function rows_from_eval_scores(
         score_type: score.type,
         direction: score.direction,
         priority: evaluator.priority ?? 1,
-        tags: [],
+        tags: specs.find((spec) => spec.id === result.spec_id)?.tags ?? [],
         dataset_size: result.dataset_size,
         cells: Object.fromEntries(
           loaded_ids.map((id) => [

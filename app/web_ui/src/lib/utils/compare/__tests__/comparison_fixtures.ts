@@ -113,6 +113,21 @@ export function eval_scores_summary(
   }
 }
 
+export function usage_summary(
+  mean_cost: number | null,
+  mean_total_llm_latency_ms: number | null,
+): RunConfigEvalScoresSummary {
+  const summary = eval_scores_summary([], 1)
+  return {
+    ...summary,
+    mean_usage: {
+      ...summary.mean_usage!,
+      mean_cost,
+      mean_total_llm_latency_ms,
+    },
+  }
+}
+
 export function demo_eval(
   id: string,
   output_scores: Eval["output_scores"],

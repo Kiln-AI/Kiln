@@ -1,28 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { EvalScoresState } from "$lib/stores/run_config_eval_scores"
-import type { RunConfigEvalScoresSummary } from "$lib/types"
 import {
   comparison_row,
-  eval_scores_summary,
   NOT_RUN,
   run_cell,
+  usage_summary,
 } from "./__tests__/comparison_fixtures"
 import { efficiency_score, radar_axes } from "./radar_axes"
-
-function usage(
-  mean_cost: number | null,
-  mean_total_llm_latency_ms: number | null,
-): RunConfigEvalScoresSummary {
-  const summary = eval_scores_summary([], 1)
-  return {
-    ...summary,
-    mean_usage: {
-      ...summary.mean_usage!,
-      mean_cost,
-      mean_total_llm_latency_ms,
-    },
-  }
-}
 
 const NO_SCORES: EvalScoresState = { scores: {}, errors: {}, loading: {} }
 
@@ -84,9 +68,9 @@ describe("radar_axes", () => {
     const [cost, speed] = radar_axes([], {}, ["a", "b", "c"], {
       ...NO_SCORES,
       scores: {
-        a: usage(0.01, 900),
-        b: usage(0.05, 3000),
-        c: usage(null, null),
+        a: usage_summary(0.01, 900),
+        b: usage_summary(0.05, 3000),
+        c: usage_summary(null, null),
       },
     })
     expect(cost.values).toEqual({
@@ -98,18 +82,13 @@ describe("radar_axes", () => {
     expect(speed.values.c).toEqual({ share: null, text: "–" })
   })
 
-  it("says when costs and latencies are loading, or failed to load", () => {
-    const axes = radar_axes([], {}, ["loading", "retrying", "failed"], {
-      scores: {},
-      errors: { retrying: "Server error", failed: "Server error" },
-      loading: { loading: true, retrying: true, failed: false },
+  it("says when costs and latencies failed to load", () => {
+    const axes = radar_axes([], {}, ["failed"], {
+      ...NO_SCORES,
+      errors: { failed: "Server error" },
     })
     for (const { values } of axes) {
-      expect(values).toEqual({
-        loading: { share: null, text: "Loading…" },
-        retrying: { share: null, text: "Loading…" },
-        failed: { share: null, text: "Error" },
-      })
+      expect(values).toEqual({ failed: { share: null, text: "Error" } })
     }
   })
 })

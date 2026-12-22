@@ -6,15 +6,15 @@ status: complete
 
 How to build `functional_spec.md` and `ui_design.md`. Line-level facts were read from the Kiln code in December 2026, so check them before relying on them.
 
-This fits in one document. No separate component designs.
+The chart at the bottom of the page has its own design, for Phase 8: `components/compare_metrics_chart.md`. Everything else is here.
 
 ## Overview
 
-The server does everything statistical and sends raw facts per row. The browser filters, files, counts and draws. So changing confidence, view or hidden evals needs no request.
+The server does everything statistical and sends raw facts per row. The browser filters, files, counts and draws. So changing the filter or hidden evals needs no request.
 
 | Need | Today | Change |
 |---|---|---|
-| Which rows changed, at each confidence | `paired_comparison`: one eval, one candidate, fixed 95% | **New** batch endpoint |
+| Which rows changed, at each significance level | `paired_comparison`: one eval, one candidate, fixed 95% | **New** batch endpoint |
 | Score, likely range, priority, tags, score type | Partly in `eval_scores` | In the new endpoint |
 | Changed cases for a row | `results`: every row with full traces, one config | **New** endpoint |
 | Counts per set for the dropdown | None | **New** endpoint |
@@ -183,35 +183,35 @@ In `app/web_ui/src/lib`:
 
 | File | Responsibility |
 |---|---|
-| `utils/compare/compare_rows.ts` | Pure: change at a confidence, filing, sorting, summary counts, chart rows |
+| `utils/compare/compare_rows.ts` | Pure: change at a confidence, filing, sorting, counts of each result, chart rows |
+| `utils/compare/evals_filter.ts` | Pure: what the header's two filter selects show, and what a pick changes. Has the one significance level that the page offers. |
+| `utils/compare/summary_rows.ts` | Pure: the summary's rows, with each number's color and arrow |
 | `utils/compare/compare_url.ts` | Pure: read and write page state in the URL |
 | `utils/compare/score_format.ts` | Pure: score text, bar positions |
 | `utils/compare/config_slots.ts` | Pure: add, remove and pick the header's run config slots |
 | `utils/compare/eval_scores.ts` | Pure: usage rows, scatter values, and plain rows, from `eval_scores` |
-| `utils/compare/chart_series.ts` | Pure: each run config's name, details and color, for both charts |
+| `utils/compare/chart_series.ts` | Pure: each run config's name, details and color |
 | `utils/compare/radar_axes.ts` | Pure: the radar's axes and each run config's place on them |
 | `utils/compare/radar_geometry.ts` | Pure: positions of the points, lines and labels |
 | `utils/compare/radar_option.ts` | Pure: the echarts option, from the axes and series |
-| `utils/compare/slope_lines.ts` | Pure: both ends of each line, and its change |
-| `utils/compare/spread_boxes.ts` | Pure: moves labels apart. Both charts use it. |
+| `utils/compare/spread_boxes.ts` | Pure: moves the radar's labels apart |
 | `utils/compare/changed_cases.ts` | Pure: what a set holds, what to show for it, the drill-down's sentences, and the two groups of cases |
 | `utils/compare/case_set_run.ts` | Pure: finds a set's jobs, and adds up their progress and errors |
 | `utils/eval_run_trace.ts` | Pure: a run's conversation, or that it's missing. Moved out of the `run_result` page. |
 | `api/changed_cases_api.ts` | Endpoints 2, 3 and 4 |
-| `stores/run_config_comparison.ts` | Loads endpoint 1. Ignores stale responses. |
+| `stores/run_config_comparison.ts` | Loads endpoint 1, and keeps the last result while the next one loads. Ignores stale responses. |
 | `stores/run_config_eval_scores.ts` | Loads `eval_scores` for every run config of the task |
 | `stores/latest_loader.ts` | Holds the latest request's data and error. A new request cancels the last one. |
 | `stores/case_set_runs.ts` | Starts a set's jobs, and says when they have all ended |
 | `stores/jobs_store.ts` | Has `project_jobs`, the jobs of the page's project. See "Running a set". |
-| `components/compare/compare_header.svelte` | Selectors, confidence, view, hidden evals |
+| `components/compare/compare_header.svelte` | Selectors, filter, hidden evals |
+| `components/compare/eval_data_loader.svelte` | The loading indicator, and the fading of what's under it |
 | `components/compare/compare_table.svelte` | Head, summary, sections, usage and cost |
 | `components/compare/compare_row.svelte` | One row: the eval, its priority and its cells |
 | `components/compare/compare_cell.svelte` | Every cell state. Contains `score_range_bar.svelte`. |
 | `components/compare/compare_runs.svelte` | The runs started from cells. See "Running from a cell". |
-| `components/compare/compare_chart_card.svelte` | Picks radar, slope or empty |
-| `components/compare/chart_legend.svelte` | The legend of both charts |
-| `components/compare/slope_chart.svelte` | Slope chart, as SVG |
-| `components/compare/picker_menu.svelte` | The button and menu of the View and Set dropdowns |
+| `components/compare/compare_chart_card.svelte` | The radar and its legend, or an empty state |
+| `components/compare/chart_legend.svelte` | The radar's legend |
 | `components/compare/changed_cases_dialog.svelte` | List, set dropdown, and what shows when there are no cases to list |
 | `components/compare/changed_cases_table.svelte` | One group of cases |
 | `components/compare/case_set_notice.svelte` | The box with a title and buttons. `case_set_progress.svelte` puts a run's progress in it. |
@@ -232,29 +232,36 @@ change_at(row, candidate_id, confidence): Change
 section_of(row, candidate_ids, confidence): Section
 visible_rows(rows, { hidden_eval_ids, view_tag }): ComparisonRow[]
 sort_rows(rows, candidate_ids): ComparisonRow[]
-summary_counts(rows, candidate_ids, confidence): Record<string, SummaryCounts>
-chart_rows(rows, candidate_ids, confidence): ComparisonRow[]
+count_results(rows, candidate_id, confidence): Record<CandidateResult, number>
+chart_rows(groups, confidence): ComparisonRow[]   // groups: the rows of each section
 ```
 
 - These are the only place the filing rules exist. The table, summary and chart all call them.
 - `all` uses `direction`. The others use `significant[level]` with `direction`.
+- The UI only sets `medium` (`OFFERED_LEVEL`) or `all`. `high` stays supported here and on the server. `compare_url.ts` never returns it, so a link can't set it.
+- A tag goes through `visible_rows` and nothing else. Whatever takes rows shows a tag's rows like any others.
+- `CompareHeader` gets the tag and the level as two plain props, and asks for changes with one `filter` event. Passed as one object, Svelte would reset a select to its old choice on each pick.
 - "Ran" is `percent_complete === 1`.
-- Tag counts for the View menu come from `rows`, so they always match what's on the page.
+- Tag counts for the Evals filter come from `rows`, so they always match what's on the page.
 
 ### Loading
 
-- Endpoint 1 reloads when the selected configs or the baseline change, and after a run. Keep the old table on screen, dimmed, while it loads. Its head is dimmed too, with a spinner, because it still names the old run configs.
-- Keep the existing `eval_scores` batch request, for usage and the scatter chart. The two load on their own: if the comparison fails, usage still shows.
-- If the comparison fails, show the scores from `eval_scores` in one plain block with an error and Retry. Show a pass/fail/critical score as "–" there, because its mean isn't a pass rate.
+- The page reads its state from the URL when it's created, so the header has its final layout while the task and the run configs load. It's `inert` until then.
+- Endpoint 1 loads when the selected configs or the baseline change. The store keeps the last result, with the run configs it's for, and the page shows that one until the next is in.
+- When a candidate is removed, the last result already has the rest. The store narrows it, with no request. If a request that still has the removed one fails, the store ignores the failure, or asks again without that run config when it has nothing to show.
+- After a run the store requests the same selection again, without counting as loading.
+- Keep the existing `eval_scores` batch request, for usage and the scatter chart. The two run at the same time, and the page is loading until both are in. If the comparison fails, usage still shows.
+- What's under the loading indicator is `inert`. The indicator is outside it, because screen readers skip what's inert.
+- If the comparison fails, show the scores from `eval_scores` in one plain block with an error and Retry. Show a pass/fail/critical score as "–" there, because its mean isn't a pass rate. The eval tags are missing from `eval_scores`, so the page loads the specs then, and only then. If those fail too, a picked tag falls back to Changed.
 - After a run from a cell, reload both.
 
 ### Running from a cell
 
 `compare_runs.svelte` sits outside the table and holds one `RunEval` for each eval and run config. It's mounted on the first click of a Run button, and stays mounted while the page is open. A cell has only `RunEvalButton` and the run's state.
 
-- A row is destroyed when its section closes, or when a confidence change moves it. A `RunEval` inside the cell would lose its progress and errors.
+- A row is destroyed when its section closes, or when the filter moves it. A `RunEval` inside the cell would lose its progress and errors.
 - The rows of an eval with several scores all show the same run.
-- `RunEval` has two dialogs. One in every cell that hasn't run makes changing confidence slow on a large table.
+- `RunEval` has two dialogs. One in every cell that hasn't run makes changing the filter slow on a large table.
 - When the progress dialog closes, focus goes to the button of the cell it was opened from, if it's still there. The browser can't do that itself, because the button is replaced when the run starts.
 
 ### Radar with gaps
@@ -278,19 +285,15 @@ A prototype against echarts 6.1 matched echarts' own points, drew the gaps, and 
 - Escape names in tooltips with `escape_html`. Today only the labels are escaped.
 - `CHART_PALETTE` has 9 colors and the page allows 10 run configs. The tenth repeats the first color, so its line is dashed.
 
-**Axis labels.** Another `custom` series draws them. echarts prints the names of a radar's axes over each other when there are many, and All confidence often gives more than 30. Up to 16 axes, labels wrap to 3 lines. Above that they take one line each, spread down both sides with a line to their axis. The circle takes the room that's left. The chart is as high as the circle and the labels need at its width.
+**Axis labels.** Another `custom` series draws them. echarts prints the names of a radar's axes over each other when there are many, and with no significance test there are often more than 30. Up to 16 axes, labels wrap to 3 lines. Above that they take one line each, spread down both sides with a line to their axis. The circle takes the room that's left. The chart is as high as the circle and the labels need at its width.
 
-**Tooltip.** It lists all of a run config's values, with the axis under the pointer first. A missing value says what the table says: "Not run", "Eval Incomplete", "Error", or "–". Cost Efficiency and Speed say "Loading…" until their values arrive. It's on the side of the circle away from the pointer, or on the pointer's side when only that one has room. Its columns get narrower to fit in half the window, so one side has room unless the window is small. It can cover the legend, but not leave the window.
+**Tooltip.** It lists all of a run config's values, with the axis under the pointer first. A missing value says what the table says: "Not run", "Eval Incomplete", "Error", or "–". It's on the side of the circle away from the pointer, or on the pointer's side when only that one has room. Its columns get narrower to fit in half the window, so one side has room unless the window is small. It can cover the legend, but not leave the window.
 
 ### Legend
 
-HTML, not echarts, because the slope chart has the same legend. Each run config is a toggle button. Pointing at one fades the others on the radar. The "N did not change" line is under it.
+HTML, not echarts. Each run config is a toggle button, with its model and prompt under its name. Pointing at one fades the others on the radar. The "N did not change" line is under it.
 
 It's beside the chart when the card has about 540px left for the chart, and under it otherwise. This follows the card's width, not the window's, because the sidebar and the Assistant panel take their space from the page. It's a wrapping flex row, with no measuring.
-
-### Slope chart
-
-SVG lines and HTML labels in Svelte, no echarts. It's at most two lines per panel. Push labels apart when they'd overlap, keeping their order. From three candidates on, the panels are smaller, so more fit in a row. Panels that don't fit go on a new row. A chart narrower than 360px leaves out the axis numbers, because every point has its score.
 
 ### Drill-down
 
@@ -346,7 +349,7 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 
 - Endpoint 1 reads about what `eval_scores` reads now. Check it on a project with 100 evals and 10 configs, and compare the two.
 - The current rating test's bootstrap took 0.06 seconds per 120-case comparison when measured. Across a full page that could reach most of a minute. The exact version avoids it.
-- Changing confidence only recomputes in the browser.
+- Changing the filter only recomputes in the browser.
 
 ## Testing
 
@@ -363,13 +366,19 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 - Role checks for all four routes.
 
 **Web units** (vitest)
-- `section_of`: every section, with one and two candidates, at each confidence.
-- `summary_counts`: every column adds up to the visible rows.
-- `compare_url`: old links, unknown values, round trip.
+- `section_of`: every section, with one and two candidates, at each level.
+- `chart_rows`: only changed rows at a level, and every row that a candidate ran at `all`.
+- `evals_filter`: each choice in the Evals select, from each state.
+- `count_results`: each candidate's counts add up to the visible rows.
+- `summary_rows`: which rows are left out, a 0 next to more, and less cost pointing down in green.
+- `compare_url`: old links, unknown values, a level the page doesn't offer, round trip.
 - `score_format`: 99.6% shows 99%, a true 100% shows 100%.
 - `radar_geometry`: a missing value gives no point, and labels never overlap or leave the chart.
 
 **Web components**
+- Page: one loading indicator on the first load and for another selection, none for a removed candidate or after a run. A tag narrows the chart, summary and sections, and both selects show what was picked.
+- Chart card: a radar from one changed row up, and the text of each empty state.
+- Focus: hiding an eval moves it to the next row's hide button, and a Retry to Retry or the first section.
 - Cell: every state, and only changed cells are buttons.
 - Changed-cases dialog: each row of the table above. Endpoint 3 isn't called for Test before Look Anyways. Cancel restores the earlier set.
 - Running: progress is found again after closing, one job fails, one is refused.
@@ -378,5 +387,5 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 
 ## Open Questions
 
-1. **Five-star test.** This uses an exact test instead of Kiln's current one, for the reason in `functional_spec.md`. It needs the same sign-off as the pass/fail test.
+1. **Five-star test.** This uses an exact test instead of Kiln's current one, for the reason in `functional_spec.md`. Settled with the statistics review, 2026-12-22.
 2. **Fix it for agents too?** Existing callers keep the rating test with the flaw above. Fixing it would change tuning results, so it's left out of this project.

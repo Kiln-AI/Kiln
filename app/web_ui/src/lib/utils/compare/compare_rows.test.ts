@@ -12,12 +12,12 @@ import {
   change_text,
   chart_rows,
   count_evals,
+  count_results,
   group_by_section,
   scores_per_eval,
   section_of,
   SECTIONS,
   sort_rows,
-  summary_counts,
   tag_counts,
   visible_rows,
   type Confidence,
@@ -135,34 +135,26 @@ describe("group_by_section", () => {
   })
 })
 
-describe("summary_counts", () => {
-  it("counts each candidate's own result, and Mixed on both", () => {
-    const counts = summary_counts(all_rows, ["a", "b"], "medium")
-    expect(counts.a).toEqual({
-      improved: 1,
-      mixed: 1,
+describe("count_results", () => {
+  it("counts a candidate's own results, also in a mixed row", () => {
+    expect(count_results(all_rows, "a", "medium")).toEqual({
+      improved: 2,
       regressed: 0,
       not_run: 1,
       no_change: 3,
-      mixed_better: 1,
-      mixed_worse: 0,
     })
-    expect(counts.b).toEqual({
+    expect(count_results(all_rows, "b", "medium")).toEqual({
       improved: 0,
-      mixed: 1,
-      regressed: 1,
+      regressed: 2,
       not_run: 2,
       no_change: 2,
-      mixed_better: 0,
-      mixed_worse: 1,
     })
   })
 
   it.each(CONFIDENCES)("adds up to the rows at %s", (confidence) => {
-    const counts = summary_counts(all_rows, ["a", "b"], confidence)
     for (const id of ["a", "b"]) {
-      const total = SECTIONS.reduce((sum, s) => sum + counts[id][s], 0)
-      expect(total).toBe(all_rows.length)
+      const counts = Object.values(count_results(all_rows, id, confidence))
+      expect(counts.reduce((sum, n) => sum + n)).toBe(all_rows.length)
     }
   })
 })
@@ -242,42 +234,28 @@ describe("tags and hidden evals", () => {
 })
 
 describe("chart_rows", () => {
-  const ids = (confidence: Confidence, rows = all_rows) =>
-    chart_rows(rows, ["a", "b"], confidence).map((row) => row.eval_id)
+  const ids = (confidence: Confidence) =>
+    chart_rows(
+      group_by_section(all_rows, ["a", "b"], confidence),
+      confidence,
+    ).map((row) => row.eval_id)
 
-  it.each<{ confidence: Confidence; expected: string[] }>([
-    {
-      confidence: "high",
-      expected: ["improved_on_a", "better_on_a_worse_on_b"],
-    },
-    {
-      confidence: "medium",
-      expected: [
-        "improved_on_a",
-        "worse_on_b_at_medium",
-        "better_on_a_worse_on_b",
-      ],
-    },
-    {
-      confidence: "all",
-      expected: [
-        "improved_on_a",
-        "worse_on_b_at_medium",
-        "better_on_a_worse_on_b",
-        "chance_on_both",
-      ],
-    },
-  ])(
-    "keeps the rows that changed at $confidence",
-    ({ confidence, expected }) => {
-      expect(ids(confidence)).toEqual(expected)
-    },
-  )
-
-  it("keeps the order it's given", () => {
-    expect(ids("high", [...all_rows].reverse())).toEqual([
-      "better_on_a_worse_on_b",
+  it("only has the rows that changed at a level, by section", () => {
+    expect(ids("high")).toEqual(["improved_on_a", "better_on_a_worse_on_b"])
+    expect(ids("medium")).toEqual([
       "improved_on_a",
+      "better_on_a_worse_on_b",
+      "worse_on_b_at_medium",
+    ])
+  })
+
+  it("has every row that a candidate ran at All, also with no change", () => {
+    expect(ids("all")).toEqual([
+      "improved_on_a",
+      "better_on_a_worse_on_b",
+      "chance_on_both",
+      "worse_on_b_at_medium",
+      "run_on_a_only",
     ])
   })
 })

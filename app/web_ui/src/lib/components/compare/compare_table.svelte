@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte"
+  import { createEventDispatcher, tick } from "svelte"
   import type {
     ComparisonRow,
     Eval,
@@ -8,25 +8,25 @@
     TaskRunConfig,
   } from "$lib/types"
   import {
-    count_evals,
     group_by_section,
     scores_per_eval,
     SECTIONS,
     sort_rows,
-    summary_counts,
+    type Change,
     type Confidence,
     type Section,
-    type SummaryCounts,
   } from "$lib/utils/compare/compare_rows"
   import {
     percent_difference,
     USAGE_METRICS,
     usage_value,
+    type UsageKey,
   } from "$lib/utils/compare/eval_scores"
+  import { summary_rows } from "$lib/utils/compare/summary_rows"
   import type { EvalScoresState } from "$lib/stores/run_config_eval_scores"
   import type { KilnError } from "$lib/utils/error_handlers"
-  import { plural } from "$lib/utils/plural"
   import Warning from "$lib/ui/warning.svelte"
+  import ChangeArrow from "./change_arrow.svelte"
   import CompareColumnHead from "./compare_column_head.svelte"
   import CompareRow from "./compare_row.svelte"
   import CompareRuns, { type RunStates } from "./compare_runs.svelte"
@@ -40,20 +40,19 @@
   export let evals: Eval[]
   export let baseline_id: string | null
   export let candidate_ids: string[]
-  /** The rows to show. Null until the first ones load. */
-  export let rows: ComparisonRow[] | null
+  export let rows: ComparisonRow[]
   /** Whether `rows` say what changed. Without it they're shown in one block. */
   export let has_changes: boolean
   export let confidence: Confidence
-  export let view_tag: string | null
-  /** Newer rows are on their way. */
-  export let reloading: boolean
   /** Why there are no changes to show, when the comparison failed. */
   export let error: KilnError | null
   export let eval_scores: EvalScoresState
   export let on_run_complete: (run_config_id: string) => void
 
-  const dispatch = createEventDispatcher<{ retry: void }>()
+  const dispatch = createEventDispatcher<{
+    retry: void
+    hide_eval: { eval_id: string }
+  }>()
 
   const section_titles: Record<Section, string> = {
     improved: "Improved",
@@ -63,14 +62,31 @@
     no_change: "No measurable change",
   }
 
+  // Its own order: the scatter chart starts on the last of USAGE_METRICS.
+  const usage_order: UsageKey[] = [
+    "mean_cost",
+    "mean_total_llm_latency_ms",
+    "mean_input_tokens",
+    "mean_output_tokens",
+    "mean_total_tokens",
+  ]
+  const usage_metrics = [...USAGE_METRICS].sort(
+    (a, b) => usage_order.indexOf(a.key) - usage_order.indexOf(b.key),
+  )
+
+  const change_class: Record<Change, string> = {
+    better: "font-medium text-compare-better-dark",
+    worse: "font-medium text-compare-worse-dark",
+    none: "",
+  }
+
   // The Eval column stays in view when the table scrolls sideways.
   const label_class =
     "sticky left-0 z-10 border-b border-gray-100 bg-gray-50 pl-6 font-normal"
 
   let open_summary = true
-  let open_usage = true
-  let open_blocks: Record<Block["id"], boolean> = {
-    view: true,
+  let open_usage = false
+  let open_sections: Record<Section, boolean> = {
     improved: true,
     mixed: true,
     regressed: true,
@@ -94,6 +110,38 @@
     ;[...(cell?.querySelectorAll("button") ?? [])].pop()?.focus()
   }
 
+  const focus_first_section_head = (options?: FocusOptions) =>
+    table?.querySelector<HTMLElement>("button[aria-expanded]")?.focus(options)
+
+  /** The button used goes away, so focus moves to the next row's. */
+  async function hide_eval(eval_id: string) {
+    const buttons = [
+      ...(table?.querySelectorAll<HTMLElement>("[data-hide-eval]") ?? []),
+    ]
+    // Safari doesn't focus a button that's clicked, so there's none to move.
+    const index = buttons.findIndex((b) => b === document.activeElement)
+    const next = [
+      ...buttons.slice(index + 1),
+      ...buttons.slice(0, index).reverse(),
+    ].find((b) => b.dataset.hideEval !== eval_id)
+    dispatch("hide_eval", { eval_id })
+    if (index === -1) return
+    await tick()
+    if (next) next.focus()
+    else focus_first_section_head()
+  }
+
+  let retry_button: HTMLButtonElement | null = null
+
+  /** Call it when a retry ends. Loading took the focus from the button. */
+  export async function focus_after_retry() {
+    await tick()
+    if (document.activeElement !== document.body) return
+    if (retry_button) retry_button.focus()
+    // A chart appears above the table. Scrolling to the focus would skip it.
+    else focus_first_section_head({ preventScroll: true })
+  }
+
   let scrolled_sideways = false
 
   $: run_config_ids = baseline_id
@@ -103,37 +151,34 @@
   $: run_config_names = Object.fromEntries(
     columns.map((config) => [config.id, config.name]),
   )
-  $: n_columns = run_config_ids.length + 2
+  $: n_columns = run_config_ids.length + 1
 
-  $: sorted_rows = sort_rows(rows ?? [], candidate_ids)
+  $: sorted_rows = sort_rows(rows, candidate_ids)
   $: has_rows = sorted_rows.length > 0
   $: hint = missing_side_hint(baseline_id, candidate_ids)
-  $: show_sections = has_changes && view_tag === null
-  $: blocks = show_sections
+  $: blocks = has_changes
     ? section_blocks(sorted_rows, candidate_ids, confidence)
-    : [
-        {
-          id: "view" as const,
-          title: tag_title(view_tag, sorted_rows),
-          rows: sorted_rows,
-        },
-      ]
-  $: open_view(view_tag)
-  $: counts = summary_counts(sorted_rows, candidate_ids, confidence)
-  $: summary_sections = SECTIONS.filter(
-    (section) => section !== "mixed" || candidate_ids.length > 1,
+    : [{ section: null, rows: sorted_rows }]
+  $: summary = summary_rows(
+    sorted_rows,
+    baseline_id,
+    candidate_ids,
+    confidence,
+    eval_scores.scores,
   )
-  $: n_scores_by_eval = scores_per_eval(rows ?? [])
+  $: n_scores_by_eval = scores_per_eval(rows)
 
-  // The label columns and one per run config, as shares of the table's width.
-  const EVAL_SHARE = 1.35
-  const PRIORITY_SHARE = 0.4
+  const MIN_EVAL_WIDTH_PX = 310
   // Fits a score, its bar and its arrow. Below it the table scrolls sideways.
   const MIN_CONFIG_WIDTH_PX = 230
-  $: total_share = EVAL_SHARE + PRIORITY_SHARE + run_config_ids.length
-  function column_width(share: number, total_share: number): string {
-    return `width: ${(share / total_share) * 100}%`
-  }
+  let table_width = 0
+  // The Eval column gets 36% of the table next to two run configs, and less
+  // next to more. On a smaller screen the table's classes give it 80% of this.
+  $: eval_width_px = Math.max(
+    MIN_EVAL_WIDTH_PX,
+    (table_width * 1.35) / (1.75 + run_config_ids.length),
+  )
+  $: min_configs_width_px = MIN_CONFIG_WIDTH_PX * run_config_ids.length
 
   function run_configs_by_id(
     run_configs: TaskRunConfig[],
@@ -154,10 +199,8 @@
   }
 
   type Block = {
-    /** "view" is the one block of a view with no sections. */
-    id: Section | "view"
-    /** Null for a block with no head, which is always open. */
-    title: string | null
+    /** Null for the one block of a table that can't tell what changed. */
+    section: Section | null
     rows: ComparisonRow[]
   }
 
@@ -167,36 +210,10 @@
     confidence: Confidence,
   ): Block[] {
     const groups = group_by_section(rows, candidate_ids, confidence)
-    return SECTIONS.filter((section) => groups[section].length > 0).map(
-      (section) => ({
-        id: section,
-        title: `${groups[section].length} ${section_titles[section]}`,
-        rows: groups[section],
-      }),
-    )
-  }
-
-  /** A tag's rows start open, whatever was closed on the last one. */
-  function open_view(_: string | null) {
-    open_blocks.view = true
-  }
-
-  function tag_title(
-    view_tag: string | null,
-    rows: ComparisonRow[],
-  ): string | null {
-    if (view_tag === null) return null
-    const n_scores = plural(rows.length, "score")
-    return `${view_tag} · ${n_scores} from ${plural(count_evals(rows), "eval")}`
-  }
-
-  function mixed_breakdown(counts: SummaryCounts): string {
-    return [
-      counts.mixed_better > 0 ? `${counts.mixed_better} better` : "",
-      counts.mixed_worse > 0 ? `${counts.mixed_worse} worse` : "",
-    ]
-      .filter(Boolean)
-      .join(", ")
+    return SECTIONS.map((section) => ({
+      section,
+      rows: groups[section],
+    })).filter(({ rows }) => rows.length > 0)
   }
 </script>
 
@@ -232,45 +249,28 @@
 {:else}
   <div
     class="overflow-x-auto rounded-lg border"
+    bind:clientWidth={table_width}
     on:scroll={(event) =>
       (scrolled_sideways = event.currentTarget.scrollLeft > 0)}
   >
     <!-- Once scrolled, a line marks where columns pass under the Eval column. -->
     <table
       bind:this={table}
-      class="table table-fixed border-separate border-spacing-0 {scrolled_sideways
+      class="table table-fixed border-separate border-spacing-0 [--eval-width:calc(var(--full-eval-width)*0.8)] 2xl:[--eval-width:var(--full-eval-width)] {scrolled_sideways
         ? '[&_th.sticky]:shadow-[1px_0_0_theme(colors.gray.300)]'
         : ''}"
-      style="min-width: {MIN_CONFIG_WIDTH_PX * total_share}px"
-      aria-busy={reloading}
+      style="--visible-width: {table_width}px; --full-eval-width: {eval_width_px}px; min-width: calc(var(--eval-width) + {min_configs_width_px}px)"
     >
       <colgroup>
-        <col style={column_width(EVAL_SHARE, total_share)} />
-        <col style={column_width(PRIORITY_SHARE, total_share)} />
-        {#each run_config_ids as id (id)}
-          <col style={column_width(1, total_share)} />
-        {/each}
+        <col style="width: var(--eval-width)" />
       </colgroup>
-      <thead class={reloading ? "opacity-50" : ""}>
+      <thead>
         <tr>
           <th
             scope="col"
             class="sticky left-0 z-20 border-b bg-gray-50 pl-6 text-sm font-medium text-base-content"
           >
             Eval
-            {#if reloading && rows !== null}
-              <span
-                class="loading loading-spinner loading-xs ml-1 align-middle"
-                role="status"
-                aria-label="Loading"
-              ></span>
-            {/if}
-          </th>
-          <th
-            scope="col"
-            class="border-b bg-gray-50 text-center text-sm font-medium text-base-content"
-          >
-            Priority
           </th>
           {#each columns as run_config (run_config.id)}
             <CompareColumnHead
@@ -295,9 +295,9 @@
                     warning_message={`Could not compare these run configurations, so changes aren't shown. ${error.getMessage()}`}
                   />
                   <button
+                    bind:this={retry_button}
                     type="button"
                     class="btn btn-sm"
-                    disabled={reloading}
                     on:click={() => dispatch("retry")}
                   >
                     Retry
@@ -315,41 +315,42 @@
         </tbody>
       {/if}
 
-      {#if rows === null}
-        <tbody>
-          <tr>
-            <td colspan={n_columns} class="border-b py-16 text-center">
-              <div class="loading loading-spinner loading-lg"></div>
-              <div class="mt-2 text-gray-500">Loading evaluation scores...</div>
-            </td>
-          </tr>
-        </tbody>
-      {:else if has_rows}
-        {#if show_sections}
-          <tbody class={reloading ? "opacity-50" : ""}>
-            <CompareSectionHead columns={n_columns} bind:open={open_summary}>
-              Summary · Compared with {run_config_names[baseline_id ?? ""]}
+      {#if has_rows}
+        {#if has_changes}
+          <tbody>
+            <CompareSectionHead
+              columns={n_columns}
+              subtitle="Compared to {run_config_names[baseline_id ?? '']}"
+              bind:open={open_summary}
+            >
+              Summary
             </CompareSectionHead>
             {#if open_summary}
-              {#each summary_sections as section (section)}
+              {#each summary as row (row.title)}
                 <tr>
-                  <th scope="row" class="{label_class} py-2">
-                    {section_titles[section]}
-                  </th>
-                  <td class="border-b border-gray-100 bg-gray-50"></td>
+                  <th scope="row" class="{label_class} py-2">{row.title}</th>
                   <td
                     class="border-b border-gray-100 py-2 text-center text-gray-500"
                   >
                     –
                   </td>
-                  {#each candidate_ids as id (id)}
-                    <td class="border-b border-gray-100 py-2 text-center">
-                      <span class="font-medium">{counts[id][section]}</span>
-                      {#if section === "mixed" && mixed_breakdown(counts[id])}
-                        <span class="text-gray-500">
-                          · {mixed_breakdown(counts[id])}
+                  {#each row.cells as { text, change, arrow, is_empty }, i (candidate_ids[i])}
+                    <td class="border-b border-gray-100 py-2">
+                      <div class="flex items-center justify-center gap-2">
+                        {#if change !== "none"}
+                          <ChangeArrow {change} direction={arrow} />
+                        {/if}
+                        <span
+                          class={is_empty
+                            ? "text-gray-500"
+                            : change_class[change]}
+                        >
+                          {text}
+                          {#if row.is_neutral_title && change !== "none"}
+                            <span class="sr-only">{change}</span>
+                          {/if}
                         </span>
-                      {/if}
+                      </div>
                     </td>
                   {/each}
                 </tr>
@@ -358,17 +359,18 @@
           </tbody>
         {/if}
 
-        {#each blocks as block (block.id)}
-          <tbody class={reloading ? "opacity-50" : ""}>
-            {#if block.title !== null}
+        {#each blocks as block (block.section)}
+          <tbody>
+            {#if block.section !== null}
               <CompareSectionHead
                 columns={n_columns}
-                bind:open={open_blocks[block.id]}
+                bind:open={open_sections[block.section]}
               >
-                {block.title}
+                {block.rows.length}
+                {section_titles[block.section]}
               </CompareSectionHead>
             {/if}
-            {#if block.title === null || open_blocks[block.id]}
+            {#if block.section === null || open_sections[block.section]}
               {#each block.rows as row (`${row.eval_id}::${row.score_key}`)}
                 <CompareRow
                   {project_id}
@@ -386,7 +388,7 @@
                     compare_runs?.open(event.detail.run)
                   }}
                   on:show_cases
-                  on:hide_eval
+                  on:hide_eval={(event) => hide_eval(event.detail.eval_id)}
                   on:rename_score
                 />
               {/each}
@@ -395,15 +397,14 @@
         {/each}
       {/if}
 
-      <tbody class={reloading ? "opacity-50" : ""}>
+      <tbody>
         <CompareSectionHead columns={n_columns} bind:open={open_usage}>
-          Average Usage &amp; Cost
+          Cost, Latency &amp; Token Usage
         </CompareSectionHead>
         {#if open_usage}
-          {#each USAGE_METRICS as metric (metric.key)}
+          {#each usage_metrics as metric (metric.key)}
             <tr>
-              <th scope="row" class="{label_class} py-3">{metric.label}</th>
-              <td class="border-b border-gray-100 bg-gray-50"></td>
+              <th scope="row" class="{label_class} py-3">Avg {metric.label}</th>
               {#each run_config_ids as id (id)}
                 {@const value = usage_value(eval_scores.scores[id], metric.key)}
                 {@const difference =
@@ -424,8 +425,6 @@
                         {difference}
                       </div>
                     {/if}
-                  {:else if eval_scores.loading[id]}
-                    <div class="loading loading-spinner loading-sm"></div>
                   {:else if eval_scores.errors[id]}
                     <span class="text-error">Error</span>
                   {:else}

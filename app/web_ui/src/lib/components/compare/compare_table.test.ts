@@ -6,6 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/svelte"
+import { tick } from "svelte"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComparisonRow, Eval, TaskRunConfig } from "$lib/types"
 import {
@@ -15,7 +16,9 @@ import {
   eval_scores_summary,
   MEDIUM_ONLY,
   NOT_RUN,
+  NOT_SIGNIFICANT,
   run_cell,
+  usage_summary,
 } from "$lib/utils/compare/__tests__/comparison_fixtures"
 import { KilnError } from "$lib/utils/error_handlers"
 
@@ -87,8 +90,6 @@ function render_table(props: Record<string, unknown> = {}) {
       rows,
       has_changes: true,
       confidence: "medium",
-      view_tag: null,
-      reloading: false,
       error: null,
       eval_scores: { scores: {}, errors: {}, loading: {} },
       on_run_complete: () => {},
@@ -107,9 +108,9 @@ const heads = () =>
 const head = (name: RegExp) => screen.getByRole("button", { name })
 const row_named = (name: string | RegExp) =>
   screen.getByRole("rowheader", { name }).closest("tr") as HTMLElement
-/** A row's cells after its name and priority. */
+/** A row's cells after its name. */
 const value_cells = (name: string | RegExp) =>
-  Array.from(row_named(name).querySelectorAll("td")).slice(1)
+  Array.from(row_named(name).querySelectorAll("td"))
 const values = (name: string | RegExp) => value_cells(name).map(text)
 const case_buttons = () =>
   screen.getAllByRole("button", { name: /Show the cases that changed/ })
@@ -123,12 +124,12 @@ describe("sections", () => {
   it("shows the summary, the sections with rows, and usage", () => {
     render_table()
     expect(heads()).toEqual([
-      "Summary · Compared with v12",
+      "Summary Compared to v12",
       "1 Improved",
       "1 Mixed",
       "1 Not run (closed)",
       "1 No measurable change (closed)",
-      "Average Usage & Cost",
+      "Cost, Latency & Token Usage (closed)",
     ])
   })
 
@@ -138,41 +139,110 @@ describe("sections", () => {
     await fireEvent.click(head(/1 improved/i))
     await component.$set({ confidence: "high" })
     expect(heads()).toEqual([
-      "Summary · Compared with v12",
+      "Summary Compared to v12",
       "2 Improved (closed)",
       "1 Not run (closed)",
       "1 No measurable change",
-      "Average Usage & Cost",
+      "Cost, Latency & Token Usage (closed)",
     ])
   })
 
-  it("counts each candidate in the summary, and splits Mixed", () => {
+  it("keeps small changes with the unchanged rows, unless nothing is filtered", async () => {
+    const chance = comparison_row("Chance", {
+      cells: rows[0].cells,
+      changes: { a: change("better", { significant: NOT_SIGNIFICANT }) },
+    })
+    const { component } = render_table({ rows: [chance, rows[2]] })
+    expect(heads()[1]).toBe("2 No measurable change (closed)")
+    await component.$set({ confidence: "all" })
+    expect(heads().slice(1, 3)).toEqual([
+      "1 Improved",
+      "1 No measurable change (closed)",
+    ])
+  })
+
+  it("has no summary or sections when it can't tell what changed", () => {
+    render_table({ has_changes: false })
+    expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
+    expect(row_named(/^Refunds/)).toBeTruthy()
+    expect(row_named(/^Gift cards/)).toBeTruthy()
+  })
+})
+
+describe("the summary", () => {
+  /** Each cell's arrow: its color, and "up" or "down". */
+  const arrows = (name: string) =>
+    value_cells(name).map((cell) => {
+      const arrow = cell.querySelector("svg")
+      if (!arrow) return null
+      const color = /compare-(better|worse)/.exec(arrow.classList.value)?.[1]
+      const is_up = arrow.innerHTML.includes("M6 0l6 10H0z")
+      return `${color} ${is_up ? "up" : "down"}`
+    })
+  const row_titles = () =>
+    screen
+      .getAllByRole("rowheader")
+      .map(text)
+      .filter((title) => / Evals$|^Avg /.test(title))
+
+  it("counts each candidate's own results, also in a mixed row", () => {
     render_table()
-    expect(values("Improved")).toEqual(["–", "1", "0"])
-    expect(values("Mixed")).toEqual(["–", "1 · 1 worse", "1 · 1 better"])
-    expect(values("Regressed")).toEqual(["–", "0", "0"])
-    expect(values("Not run")).toEqual(["–", "1", "1"])
-    expect(values("No measurable change")).toEqual(["–", "1", "2"])
+    expect(values("Improved Evals")).toEqual(["–", "1", "1"])
+    expect(values("Regressed Evals")).toEqual(["–", "1", "0"])
+    expect(values("Not Run Evals")).toEqual(["–", "1", "1"])
+    expect(values("No Measurable Change Evals")).toEqual(["–", "1", "2"])
   })
 
-  it("has no Mixed row in the summary with one candidate", () => {
-    render_table({ candidate_ids: ["a"] })
-    expect(screen.queryByRole("rowheader", { name: "Mixed" })).toBeNull()
+  it("has an arrow only for a candidate with changes, and mutes a 0", () => {
+    render_table()
+    expect(arrows("Improved Evals")).toEqual([null, "better up", "better up"])
+    expect(arrows("Regressed Evals")).toEqual([null, "worse down", null])
+    expect(arrows("No Measurable Change Evals")).toEqual([null, null, null])
+    expect(
+      within(row_named("Regressed Evals")).getByText("0").className,
+    ).toContain("text-gray-500")
   })
 
-  it("shows one block for a tag, open again for each new tag", async () => {
-    const core = rows.filter((row) => row.tags.includes("core"))
-    const { component } = render_table({ rows: core, view_tag: "core" })
-    expect(heads()).toEqual([
-      "core · 3 scores from 2 evals",
-      "Average Usage & Cost",
+  it("leaves out the rows that are 0 for every candidate", () => {
+    render_table({ rows: rows.slice(0, 1) })
+    expect(row_titles()).toEqual([
+      "Improved Evals",
+      "No Measurable Change Evals",
     ])
-    await fireEvent.click(head(/^core/))
-    expect(screen.queryByText("Refunds")).toBeNull()
+  })
 
-    await component.$set({ view_tag: "other", rows: core.slice(0, 1) })
-    expect(heads()[0]).toBe("other · 1 score from 1 eval")
-    expect(screen.getByText("Refunds")).toBeTruthy()
+  it("compares cost and latency, where down is better", () => {
+    render_table({
+      eval_scores: {
+        scores: {
+          base: usage_summary(0.01, 1000),
+          a: usage_summary(0.005, 1200),
+          b: usage_summary(null, 1000),
+        },
+        errors: {},
+        loading: {},
+      },
+    })
+    expect(values("Avg Cost")).toEqual(["–", "-50% better", "–"])
+    expect(arrows("Avg Cost")).toEqual([null, "better down", null])
+    expect(values("Avg Latency")).toEqual(["–", "+20% worse", "even"])
+    expect(arrows("Avg Latency")).toEqual([null, "worse up", null])
+  })
+
+  it("names the baseline as it's written, with all of it on hover", async () => {
+    const name = "v12 with the long refund policy"
+    render_table({
+      run_configs: [{ ...run_configs[0], name }, ...run_configs.slice(1)],
+    })
+    const subtitle = screen.getByTitle(`Compared to ${name}`)
+    expect(text(subtitle)).toBe(`Compared to ${name}`)
+    expect(subtitle.closest(".uppercase")).toBeNull()
+    expect(screen.getByText("Summary").classList).toContain("uppercase")
+
+    await fireEvent.click(head(/^Summary/))
+    expect(
+      screen.queryByRole("rowheader", { name: "Improved Evals" }),
+    ).toBeNull()
   })
 })
 
@@ -180,11 +250,23 @@ describe("rows", () => {
   it("names the score only when the eval has several", () => {
     render_table()
     expect(text(row_named(/^Refunds/).querySelector("th"))).toBe(
-      "Refunds 8 cases",
+      "Refunds P1 · 8 cases",
     )
     expect(text(row_named(/^Tone/).querySelector("th"))).toBe(
-      "Tone: Warmth 10 cases",
+      "Tone: Warmth P1 · 10 cases",
     )
+  })
+
+  it("has the priority under the name, not in a column", () => {
+    render_table({
+      has_changes: false,
+      rows: [comparison_row("Tone", { priority: 0, dataset_size: 1 })],
+    })
+    expect(text(row_named(/^Tone/).querySelector("th"))).toBe(
+      "Tone P0 · 1 case",
+    )
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4)
+    expect(screen.queryByText("Priority")).toBeNull()
   })
 
   it("tints significant changes", () => {
@@ -270,6 +352,63 @@ describe("rows", () => {
       score_key: "warmth",
     })
   })
+
+  describe("when an eval is hidden", () => {
+    // Refunds is in Improved, and both scores of Tone are in Mixed and below.
+    async function hide(eval_id: string, shown: ComparisonRow[]) {
+      const { component } = render_table({ rows: shown })
+      component.$on("hide_eval", () =>
+        component.$set({ rows: shown.filter((r) => r.eval_id !== eval_id) }),
+      )
+      const button = screen.getAllByRole("button", {
+        name: `Hide ${eval_id}`,
+      })[0]
+      button.focus()
+      await fireEvent.click(button)
+      await tick()
+    }
+    const focused = () =>
+      document.activeElement?.getAttribute("aria-label") ??
+      text(document.activeElement)
+
+    it.each([
+      { hidden: "Refunds", expected: "Hide Tone" },
+      { hidden: "Tone", expected: "Hide Refunds" },
+    ])("moves focus to $expected", async ({ hidden, expected }) => {
+      await hide(hidden, rows)
+      expect(focused()).toBe(expected)
+    })
+
+    it("skips the eval's other scores", async () => {
+      const { component } = render_table({ has_changes: false })
+      component.$on("hide_eval", () =>
+        component.$set({ rows: rows.filter((r) => r.eval_id !== "Tone") }),
+      )
+      const [warmth, grammar] = screen.getAllByRole("button", {
+        name: "Hide Tone",
+      })
+      expect(grammar).toBeTruthy()
+      warmth.focus()
+      await fireEvent.click(warmth)
+      await tick()
+      expect(focused()).toBe("Hide Gift cards")
+    })
+
+    it("moves focus to the first section when it was the last one", async () => {
+      await hide("Refunds", rows.slice(0, 1))
+      expect(focused()).toBe("Cost, Latency & Token Usage")
+    })
+
+    it("leaves focus alone when the button didn't have it", async () => {
+      const { component } = render_table()
+      component.$on("hide_eval", () => component.$set({ rows: rows.slice(1) }))
+      await fireEvent.click(
+        screen.getByRole("button", { name: "Hide Refunds" }),
+      )
+      await tick()
+      expect(document.activeElement).toBe(document.body)
+    })
+  })
 })
 
 describe("evals without a result", () => {
@@ -285,7 +424,7 @@ describe("evals without a result", () => {
       ],
       ...props,
     })
-    return within(row_named(/^Eval \d/))
+    return within(row_named(/^Eval P1/))
   }
   const button = (name: string) => screen.getByRole("button", { name })
 
@@ -364,7 +503,7 @@ describe("evals without a result", () => {
 
 describe("without a comparison", () => {
   it("asks for run configs when none are selected", () => {
-    render_table({ baseline_id: null, candidate_ids: [], rows: null })
+    render_table({ baseline_id: null, candidate_ids: [], rows: [] })
     expect(
       screen.getByText("Select run configurations to compare"),
     ).toBeTruthy()
@@ -377,7 +516,7 @@ describe("without a comparison", () => {
   ])("hints at the missing side", (baseline_id, candidate_ids, hint) => {
     render_table({ baseline_id, candidate_ids, has_changes: false })
     expect(screen.getByText(hint)).toBeTruthy()
-    expect(heads()).toEqual(["Average Usage & Cost"])
+    expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
     expect(screen.getByText("Refunds")).toBeTruthy()
   })
 
@@ -389,9 +528,24 @@ describe("without a comparison", () => {
     const on_retry = vi.fn()
     component.$on("retry", on_retry)
     expect(screen.getByText(/Could not compare.*Broken file/)).toBeTruthy()
-    expect(heads()).toEqual(["Average Usage & Cost"])
+    expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
     await fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     expect(on_retry).toHaveBeenCalledOnce()
+  })
+
+  it("doesn't scroll when a Retry moves focus to the first section", async () => {
+    const { component } = render_table()
+    const focus = vi.spyOn(head(/^Summary/), "focus")
+    await component.focus_after_retry()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it("leaves focus alone after a Retry when it's somewhere else", async () => {
+    const { component } = render_table()
+    const improved = head(/1 improved/i)
+    improved.focus()
+    await component.focus_after_retry()
+    expect(document.activeElement).toBe(improved)
   })
 
   it("says so when a run config's scores didn't load", () => {
@@ -399,25 +553,12 @@ describe("without a comparison", () => {
       has_changes: false,
       rows: [comparison_row("Eval", { cells: { base: run_cell(0.5) } })],
     })
-    expect(values(/^Eval \d/).slice(1)).toEqual(["Error", "Error"])
-  })
-
-  it("waits for the first rows, then dims old ones during a reload", async () => {
-    const { component } = render_table({ rows: null, reloading: true })
-    expect(screen.getByText("Loading evaluation scores...")).toBeTruthy()
-    await component.$set({ rows })
-    expect(screen.queryByText("Loading evaluation scores...")).toBeNull()
-    expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true")
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
-    expect(screen.getAllByRole("rowgroup")[0].className).toContain("opacity-50")
-    expect(row_named(/^Refunds/).closest("tbody")?.className).toContain(
-      "opacity-50",
-    )
+    expect(values(/^Eval P1/).slice(1)).toEqual(["Error", "Error"])
   })
 })
 
 describe("usage", () => {
-  it("shows the change from the baseline without a tint", () => {
+  it("shows the change from the baseline without a tint", async () => {
     render_table({
       eval_scores: {
         scores: {
@@ -428,14 +569,29 @@ describe("usage", () => {
         loading: {},
       },
     })
-    expect(values("Total Tokens")).toEqual(["1,000.0", "1,100.0 +10%", "Error"])
-    expect(values("Cost (USD)")).toEqual(["–", "–", "Error"])
-    expect(row_named("Total Tokens").innerHTML).not.toContain("compare-")
+    expect(screen.queryByRole("rowheader", { name: /Tokens/ })).toBeNull()
+
+    await fireEvent.click(head(/^Cost, Latency/))
+    const titles = screen.getAllByRole("rowheader").map(text)
+    expect(titles.slice(-5)).toEqual([
+      "Avg Cost (USD)",
+      "Avg Latency",
+      "Avg Input Tokens",
+      "Avg Output Tokens",
+      "Avg Total Tokens",
+    ])
+    expect(values("Avg Total Tokens")).toEqual([
+      "1,000.0",
+      "1,100.0 +10%",
+      "Error",
+    ])
+    expect(values("Avg Cost (USD)")).toEqual(["–", "–", "Error"])
+    expect(row_named("Avg Total Tokens").innerHTML).not.toContain("compare-")
   })
 
   it("is there for a task with no evals", () => {
     render_table({ rows: [] })
-    expect(heads()).toEqual(["Average Usage & Cost"])
+    expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
   })
 })
 
@@ -443,12 +599,12 @@ it("tells run configs with the same name apart", () => {
   render_table({
     run_configs: run_configs.map((config) => ({ ...config, name: "Same" })),
   })
-  expect(screen.getAllByRole("columnheader").slice(2).map(text)).toEqual([
+  expect(screen.getAllByRole("columnheader").slice(1).map(text)).toEqual([
     expect.stringMatching(/^Same \(baseline\)/),
     expect.stringMatching(/^Same (?!\(baseline\))/),
     expect.stringMatching(/^Same (?!\(baseline\))/),
   ])
-  expect(values("Improved")).toEqual(["–", "1", "0"])
+  expect(values("Improved Evals")).toEqual(["–", "1", "1"])
 })
 
 describe("runs", () => {

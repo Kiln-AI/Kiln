@@ -14,4 +14,6 @@ Details are in `functional_spec.md`, `ui_design.md` and `architecture.md`. The c
 - [x] Phase 4: Page and table. Page logic, URL state, loading, header controls, summary, sections, cells, usage and cost.
 - [x] Phase 5: Charts. Radar with gaps, slope chart, and the empty chart state.
 - [x] Phase 6: Drill-down. Changed-cases dialog, case dialog, test-set warning (shared with the eval results page), and running a set.
-- [ ] **Phase 7: Backlog.** Decide each open backlog item with the user, then close or dismiss them all.
+- [ ] **Phase 7: Faster eval scores (backlog B1).** Load the task's cases once per request, then pick out each eval's cases in memory. Closes the backlog: B1 is its only item, and it is decided.
+- [ ] **Phase 8: Compare Metrics chart.** The scatter chart becomes a Pareto front chart, with average eval scores by tag. See `components/compare_metrics_chart.md`.
+- [ ] **Phase 9: Playwright tests.** End-to-end tests for the Compare page and its Compare Metrics chart, the changed-cases list and case view, and the test-set warning on both pages.

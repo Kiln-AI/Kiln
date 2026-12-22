@@ -89,7 +89,7 @@ export function radar_option(
 
 /**
  * echarts draws the names of a radar's axes over each other when there are many,
- * as there are at All confidence.
+ * as there are when any difference counts as a change.
  */
 function label_series(
   axes: RadarAxis[],

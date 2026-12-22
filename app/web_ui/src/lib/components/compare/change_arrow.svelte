@@ -2,9 +2,13 @@
   import type { Change } from "$lib/utils/compare/compare_rows"
 
   export let change: Exclude<Change, "none">
+  /** For a plain number such as a cost, where down can be better. */
+  export let direction: "up" | "down" | null = null
+
+  // For a score, up is better, even when a lower score is the better one.
+  $: is_up = direction ? direction === "up" : change === "better"
 </script>
 
-<!-- Up is better, even for a score where lower is better. -->
 <svg
   viewBox="0 0 12 10"
   fill="currentColor"
@@ -13,5 +17,5 @@
     ? 'text-compare-better-dark'
     : 'text-compare-worse-dark'}"
 >
-  <path d={change === "better" ? "M6 0l6 10H0z" : "M6 10L0 0h12z"} />
+  <path d={is_up ? "M6 0l6 10H0z" : "M6 10L0 0h12z"} />
 </svg>

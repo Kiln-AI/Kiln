@@ -9,6 +9,7 @@
   import { eval_add_data_link } from "$lib/utils/eval_add_data"
   import { eval_split } from "$lib/utils/eval_splits"
   import { formatPriority } from "$lib/utils/formatters"
+  import { plural } from "$lib/utils/plural"
   import CompareCell from "./compare_cell.svelte"
   import {
     run_key,
@@ -66,8 +67,7 @@
           {/if}
         </div>
         <div class="mt-0.5 text-xs text-gray-500">
-          {row.dataset_size}
-          {row.dataset_size === 1 ? "case" : "cases"}
+          {formatPriority(row.priority)} · {plural(row.dataset_size, "case")}
         </div>
       </div>
       <button
@@ -87,6 +87,7 @@
         type="button"
         class="{icon_button_class} flex-none"
         aria-label={`Hide ${row.eval_name}`}
+        data-hide-eval={row.eval_id}
         title="Hide this eval"
         on:click={() => dispatch("hide_eval", { eval_id: row.eval_id })}
       >
@@ -94,9 +95,6 @@
       </button>
     </div>
   </th>
-  <td class="border-b border-gray-100 bg-gray-50 text-center text-gray-500">
-    {formatPriority(row.priority)}
-  </td>
 
   {#if row.dataset_size === 0 || !row.eval_config_id}
     <td colspan={run_config_ids.length} class="border-b border-gray-100 py-2">

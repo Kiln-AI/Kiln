@@ -1,16 +1,13 @@
-import type { Confidence } from "./compare_rows"
 import { USAGE_FEATURE_ID } from "./eval_scores"
+import { OFFERED_LEVEL, type EvalsFilter } from "./evals_filter"
 
 export const MIN_COLUMNS = 2
 export const MAX_COLUMNS = 10
 
-export type CompareUrlState = {
+export type CompareUrlState = EvalsFilter & {
   /** One per column, the baseline first. Null is an empty column. */
   run_config_ids: (string | null)[]
   hidden_eval_ids: string[]
-  confidence: Confidence
-  /** Null is the Changes view. */
-  view_tag: string | null
 }
 
 function split_list(value: string | null): string[] {
@@ -33,7 +30,6 @@ function read_column_count(params: URLSearchParams, n_ids: number): number {
 export function read_compare_url(params: URLSearchParams): CompareUrlState {
   const ids = split_list(params.get("models")).map((id) => id || null)
   const columns = read_column_count(params, ids.length)
-  const confidence = params.get("confidence")
   return {
     run_config_ids: without_repeats(
       Array.from({ length: columns }, (_, i) => ids[i] ?? null),
@@ -42,8 +38,8 @@ export function read_compare_url(params: URLSearchParams): CompareUrlState {
     hidden_eval_ids: [
       ...new Set(split_list(params.get("hidden_evals"))),
     ].filter((id) => id !== "" && id !== USAGE_FEATURE_ID),
-    confidence:
-      confidence === "high" || confidence === "all" ? confidence : "medium",
+    // Older links can have a level that the page doesn't offer.
+    confidence: params.get("confidence") === "all" ? "all" : OFFERED_LEVEL,
     view_tag: params.get("view_tag") || null,
   }
 }
@@ -65,11 +61,7 @@ export function write_compare_url(
   written.set("columns", String(state.run_config_ids.length))
   written.set("models", state.run_config_ids.map((id) => id ?? "").join(","))
   set_or_delete(written, "hidden_evals", state.hidden_eval_ids.join(","))
-  set_or_delete(
-    written,
-    "confidence",
-    state.confidence === "medium" ? "" : state.confidence,
-  )
+  set_or_delete(written, "confidence", state.confidence === "all" ? "all" : "")
   set_or_delete(written, "view_tag", state.view_tag ?? "")
   return written
 }

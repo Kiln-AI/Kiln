@@ -27,7 +27,6 @@
   export let run_configs: TaskRunConfig[]
   export let model_info: ProviderModels | null
   export let prompts: PromptResponse | null = null
-  export let loading: boolean = false
 
   // Axis selection state
   let selectedXAxis: string | null = null
@@ -350,7 +349,7 @@
           Compare all run configurations by any two metrics.
         </div>
       </div>
-      {#if !loading && axisOptions.length > 1}
+      {#if axisOptions.length > 1}
         <div class="flex flex-row gap-2 items-center">
           <label
             for="x-axis-select"
@@ -384,14 +383,7 @@
 
     <!-- Chart Container -->
     <div class="flex-1 min-w-0">
-      {#if loading}
-        <div
-          class="flex items-center justify-center h-[400px] text-gray-500 gap-2"
-        >
-          <div class="loading loading-spinner loading-md"></div>
-          <span>Loading chart data...</span>
-        </div>
-      {:else if axisOptions.length <= 1 || !hasDataPoints}
+      {#if axisOptions.length <= 1 || !hasDataPoints}
         <ChartNoData />
       {:else}
         <div use:initChart class="w-full h-[400px] xl:h-[600px] m-4"></div>

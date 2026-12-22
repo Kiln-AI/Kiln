@@ -12,6 +12,8 @@ Before building, load the `kiln-ui` skill. It requires a component plan, and its
 
 Top to bottom, full width, no side bar: page title (unchanged), header card, chart card, table, scatter chart (unchanged, not drawn).
 
+Some comps are older than this text: they have a label over each candidate, High / Medium / All buttons for Confidence, a View dropdown, a Priority column, and a summary with no arrows, cost or latency. The text wins.
+
 **One candidate**
 
 ![Main comp, two configs](comps/01_main_two_configs.webp)
@@ -24,8 +26,9 @@ Things the comps show that you should not copy: the breadcrumb text (keep today'
 
 ## Header Card
 
-- **Left**: run config selectors. A small label sits above each one: "Baseline", "Candidate 1", "Candidate 2". "compared with" sits between the baseline and the first candidate.
-- **Right**, after a divider: Confidence, View under it, Hidden Evals under that. This side doesn't move when the left side wraps.
+- **Left**, in two columns. The first has the baseline selector, with a small "Baseline" label above it, and then "compared with" in `text-xs`. The second has the candidates and + Config, and wraps within itself, so a candidate never sits under the baseline.
+- Candidates have no visible label. Screen readers get "Candidate 1". The first row of candidates lines up with the baseline's selector, and the next rows follow at the normal gap.
+- **Right**, after a divider: a small "Filter" title in the style of "Baseline", then Evals, Filter Unmeasurable while a tag is picked, and Hidden Evals, under each other. This side doesn't move when the left side wraps.
 - Selectors use the existing saved run configs dropdown.
 
 ![Dropdown open](comps/03_header_dropdown_open.webp)
@@ -35,14 +38,15 @@ Things the comps show that you should not copy: the breadcrumb text (keep today'
 ![Add and remove](comps/04_header_add_remove.webp)
 ![Wrapping](comps/05_header_wrap.webp)
 
-Confidence is three joined buttons with the choice filled in. It must not look like a run config selector.
+Both selects are a `FancySelect`, like the run config selectors, so the header has one style of dropdown. Closed, they read "Evals: Changed", "Evals: All" or "Evals: core", and "Filter Unmeasurable: On" or "Filter Unmeasurable: Off". The column is just wide enough for the longest of those. The Evals list has the groups "Measurable Change" and "Eval Tags". Each option has its explanation under it, or its number of evals beside it.
 
-![Confidence](comps/06_header_confidence.webp)
-![Medium and All on the same rows](comps/07_confidence_medium_vs_all.webp)
+The second select makes the header one row higher when a tag is picked. No space is reserved for it: the header would have an empty row the rest of the time, and what's under it changes with a tag anyway.
 
-View is a dropdown: "Changes (default)", a divider, then "Eval tags" with the number of evals for each.
+An `InfoTooltip` sits next to the title, and opens above it, so it doesn't cover the selects.
 
-![View dropdown](comps/08_view_dropdown.webp)
+## Loading
+
+A large spinner with "Loading Eval Data" under it, in the middle of the space under the header. On the first load it's on white. Later it's over the old results, which are at 50% opacity, with a soft white glow behind it to keep it readable. It stays in the window when the page scrolls. Both fade in after 200ms.
 
 ## Chart Card
 
@@ -54,28 +58,23 @@ One candidate switched off, and one eval hidden:
 
 ![Legend toggle](comps/10_radar_legend_toggle_hidden_eval.webp)
 
-**Slope chart.** The card title changes to "Slope Chart". Lines are green or red when that change is significant, and grey when it isn't. End points use the series color. Labels are spread apart so close scores don't overlap. The comps show a 0 to 100% axis. When a five-star score is present, each line uses its score's own range and the axis numbers are left out.
+With one changed score the radar is a triangle, and with two a diamond: Cost Efficiency and Speed are the other two axes.
 
-![Two scores](comps/11_slope_two_scores.webp)
-![One score](comps/12_slope_one_score.webp)
-![Two candidates](comps/13_slope_two_candidates.webp)
-
-**Empty state.** Uses the existing empty-chart layout.
+**Empty state.** Uses the existing empty-chart layout. The comp has older texts.
 
 ![Empty state](comps/14_chart_empty.webp)
 
 ## Table
 
-- **Columns**: Eval, Priority, baseline, one per candidate. The table scrolls sideways when the columns don't fit, and the Eval column stays in view.
+- **Columns**: Eval, baseline, one per candidate. The table scrolls sideways when the columns don't fit, and the Eval column stays in view.
+- **Widths**: from 1536px (`2xl`), the Eval column gets 36% of the table next to two run configs, less next to more, and at least 310px. In a smaller window it's 80% of that. Run config columns share the rest equally, and are at least 230px.
 - **Column heads**: run config name ("(baseline)" after the first), model, prompt link, and input transform when there is one.
-- **Label columns** (Eval and Priority) are grey. Config columns are white.
-- **Eval cell**: the name, with the score name in bold after it if the eval has several. Under it, "120 cases". ✕ hides the eval.
+- The Eval column is grey. Config columns are white.
+- **Eval cell**: the name, with the score name in bold after it if the eval has several. Under it, the priority and the size: "P1 · 120 cases". ✕ hides the eval.
 - **Section heads**: a chevron, then the count and name, such as "8 IMPROVED". They look like today's section heads.
-- **Summary head**: "SUMMARY · COMPARED WITH V12".
+- **Summary head**: "SUMMARY", in the style of the other section heads. Under it, "Compared to v12" as a subtitle, like the one in the Eval cell, with the name as it was written. A long name is cut to one line, with all of it on hover.
 
-**Tag view.** One block titled "CORE · 14 SCORES FROM 13 EVALS", then Average Usage & Cost.
-
-![Tag view](comps/09_tag_view.webp)
+- **Summary rows**: an arrow, then the number, centered in the cell together. A number with no arrow is centered by itself. Both the arrow and its number are green or red, in the arrow colors under "Cells". The number is `font-medium`. Counts with no arrow are in the normal text color, and a 0 is grey. No tint, since these cells don't open anything.
 
 ## Cells
 
@@ -89,7 +88,7 @@ On one line: score, range bar, arrow. The space for the arrow is kept when there
 | Range | Thicker band, the likely range of the score |
 | Dot | The score. Hollow for the baseline, filled for candidates. |
 | Tint | The whole table cell, edge to edge |
-| Arrow | Solid triangle, up for better, down for worse. "Better" is always up, even for a lower-is-better score. |
+| Arrow | Solid triangle, up for better, down for worse. "Better" is always up, even for a lower-is-better score. Only the summary's cost and latency differ: there the arrow follows the number, so better is down. |
 
 Colors used in the comps. Each starts from a Kiln theme color:
 
@@ -119,7 +118,7 @@ Both use the shared `Dialog`. The native dialog element stacks, and the results 
 - The whole row is clickable, with a chevron at the end.
 - A long list scrolls inside the dialog. The title, the result, the Set row and ✕ stay in view.
 
-The dropdown shows what each set holds. All three use the normal text color, and the chosen one is bold:
+The dropdown is a `FancySelect`. Closed, it reads "Set: Train". Its list shows what each set holds:
 
 ![Set dropdown](comps/17_drill_down_set_menu.webp)
 
@@ -151,8 +150,14 @@ Running, and the test set once accepted:
 
 ## Narrow Screens
 
-The comps weren't drawn for narrow screens. The header's right side moves under the left. The chart legend moves under the chart when the card has no room for both, which can also be in a wide window with the Assistant panel open. On a phone, the slope chart leaves out its axis numbers. The table scrolls sideways.
+The comps weren't drawn for narrow screens. The header's right side moves under the left, with its two selects next to each other when they fit. When the baseline and one candidate don't fit side by side, the candidates move under the baseline. The chart legend moves under the chart when the card has no room for both, which can also be in a wide window with the Assistant panel open. The table scrolls sideways.
 
 ## Options Considered
 
-Kept for the reasoning, not to build: `comps/explored/cell_options.webp` (M was chosen) and `comps/explored/summary_*.webp` (rows were chosen). "M2" in the first image is the name of an earlier sketch.
+Kept for the reasoning, not to build:
+
+- `comps/explored/cell_options.webp` (M was chosen) and `comps/explored/summary_*.webp` (rows were chosen). "M2" in the first image is the name of an earlier sketch.
+- `comps/06_header_confidence.webp` and `comps/07_confidence_medium_vs_all.webp`: Confidence as High / Medium / All buttons. The Filter section replaced it. The All side of the second one still shows how cells look with no significance test.
+- `comps/08_view_dropdown.webp`: the Evals list before it had All.
+- `comps/09_tag_view.webp`: a tag's rows in one block, with no summary or sections.
+- `comps/11_slope_two_scores.webp`, `comps/12_slope_one_score.webp` and `comps/13_slope_two_candidates.webp`: a slope chart for one or two scores. The radar covers those too.

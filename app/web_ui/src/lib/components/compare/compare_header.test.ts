@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/svelte"
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
 import { tick } from "svelte"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { get_task_composite_id, model_info } from "$lib/stores"
@@ -13,6 +7,7 @@ import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
 import type { ProviderModels, Task, TaskRunConfig } from "$lib/types"
 import { MAX_COLUMNS } from "$lib/utils/compare/compare_url"
 import { slots_from_ids } from "$lib/utils/compare/config_slots"
+import type { EvalsFilter } from "$lib/utils/compare/evals_filter"
 
 // The run config lists only open on a mounted control.
 vi.mock("svelte", async (importOriginal) =>
@@ -66,8 +61,8 @@ function render_header(
       project_id: "p",
       task,
       slots: slots_from_ids(run_config_ids),
-      confidence: "medium",
       view_tag: null,
+      confidence: "medium",
       tags: [],
       hidden_evals: [],
       ...props,
@@ -78,7 +73,7 @@ function render_header(
 const selector = (name: string) => screen.getByRole("listbox", { name })
 const picked = () =>
   screen
-    .getAllByRole("listbox")
+    .getAllByRole("listbox", { name: /^(Baseline|Candidate)/ })
     .map((s) => s.textContent?.replace(/\s+/g, " ").trim())
 const option = (name: string) =>
   screen.getAllByRole("option").find((o) => o.textContent?.includes(name))!
@@ -93,9 +88,11 @@ beforeEach(() => {
 })
 
 describe("run config selectors", () => {
-  it("names the baseline and numbers the candidates", async () => {
+  it("names the baseline, and the candidates only for screen readers", async () => {
     render_header(["a", "b", null])
     await tick()
+    expect(screen.getByText("Baseline")).toBeTruthy()
+    expect(screen.queryByText(/^Candidate/)).toBeNull()
     expect(selector("Baseline").textContent).toContain("Config a")
     expect(selector("Candidate 1").textContent).toContain("Config b")
     expect(selector("Candidate 2").textContent).toContain("Select run config")
@@ -153,6 +150,19 @@ describe("run config selectors", () => {
     expect(document.activeElement).toBe(button("+ Config"))
   })
 
+  it("shows its layout, but can't be used, until the task loads", async () => {
+    const component = render_header(["a", "b"], { task: null })
+    const card = selector("Candidate 1").closest<HTMLElement>(".border.p-5")
+    expect(card?.contains(selector("Evals"))).toBe(true)
+    expect(card?.inert).toBe(true)
+    expect(picked()).toEqual(["", ""])
+
+    component.$set({ task })
+    await tick()
+    expect(card?.inert).toBe(false)
+    expect(picked()).toEqual(["Config a", "Config b"])
+  })
+
   it("greys the text of an empty selector", async () => {
     render_header(["a", null])
     await tick()
@@ -172,63 +182,123 @@ describe("run config selectors", () => {
   })
 })
 
-describe("confidence", () => {
-  it("marks the level in use and changes it", async () => {
-    render_header(["a", "b"])
-    const group = within(screen.getByRole("group", { name: "Confidence" }))
-    const pressed = () =>
-      group
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.textContent?.trim())
-
-    expect(pressed()).toEqual(["Medium"])
-    await fireEvent.click(group.getByRole("button", { name: "All" }))
-    expect(pressed()).toEqual(["All"])
-  })
-})
-
-describe("view menu", () => {
+describe("the filter", () => {
+  const changed: EvalsFilter = { view_tag: null, confidence: "medium" }
+  const all: EvalsFilter = { view_tag: null, confidence: "all" }
+  const core: EvalsFilter = { view_tag: "core", confidence: "medium" }
+  const all_core: EvalsFilter = { view_tag: "core", confidence: "all" }
   const tags = [
     { tag: "core", n_evals: 13 },
     { tag: "tone", n_evals: 1 },
   ]
+  const text = (element: Element | undefined) =>
+    element?.textContent?.replace(/\s+/g, " ").trim()
+  /** What each of the filter's selects says. */
+  const selects = () =>
+    screen
+      .getAllByRole("listbox", { name: /^(Evals|Filter Unmeasurable)$/ })
+      .map(text)
 
-  it("lists the eval tags with their counts and picks one", async () => {
-    const component = render_header(["a", "b"], { tags })
-    const on_view = vi.fn()
-    component.$on("view", (e) => on_view(e.detail))
+  function render_filter(filter: EvalsFilter) {
+    const component = render_header(["a", "b"], { tags, ...filter })
+    const on_filter = vi.fn()
+    component.$on("filter", (e) => on_filter(e.detail))
+    return { component, on_filter }
+  }
+  async function pick(select: string, name: string) {
+    await fireEvent.click(selector(select))
+    await fireEvent.mouseDown(option(name))
+  }
 
-    await fireEvent.click(button(/^View Changes/))
-    expect(button("Changes (default)").getAttribute("aria-current")).toBe(
-      "true",
-    )
-    expect(button(/^tone · 1 eval$/)).toBeTruthy()
-    await fireEvent.click(button(/^core · 13 evals$/))
-    expect(on_view).toHaveBeenCalledWith({ tag: "core" })
-  })
-
-  it("moves focus back to its button after a choice", async () => {
-    render_header(["a", "b"], { tags })
-    await fireEvent.click(button(/^View Changes/))
-    await fireEvent.click(button(/^core/))
-    expect(document.activeElement).toBe(button(/^View /))
-  })
-
-  it("shows the tag in use and goes back to Changes", async () => {
-    const component = render_header(["a", "b"], { tags, view_tag: "core" })
-    const on_view = vi.fn()
-    component.$on("view", (e) => on_view(e.detail))
-
-    await fireEvent.click(button(/^View Tag: core/))
-    await fireEvent.click(button("Changes (default)"))
-    expect(on_view).toHaveBeenCalledWith({ tag: null })
-  })
-
-  it("only has Changes on a task with no eval tags", async () => {
+  it("explains what it hides in two paragraphs", () => {
     render_header(["a", "b"])
-    await fireEvent.click(button(/^View Changes/))
-    expect(screen.queryByText("Eval tags")).toBeNull()
+    const paragraphs = [
+      ...screen.getByRole("tooltip", { hidden: true }).querySelectorAll("p"),
+    ].map(text)
+    expect(paragraphs.filter(Boolean)).toEqual([
+      "We suggest filtering to only evals with statistically significant changes.",
+      "Uses the mid-p McNemar test for pass/fail scores and the mid-p signed-rank test for five-star scores. A change is significant when p < 0.1.",
+    ])
+  })
+
+  it.each([
+    { filter: changed, expected: ["Evals: Changed"] },
+    { filter: all, expected: ["Evals: All"] },
+    {
+      filter: core,
+      expected: ["Evals: core", "Filter Unmeasurable: On"],
+    },
+    {
+      filter: all_core,
+      expected: ["Evals: core", "Filter Unmeasurable: Off"],
+    },
+  ])("shows $expected", ({ filter, expected }) => {
+    render_filter(filter)
+    expect(selects()).toEqual(expected)
+  })
+
+  it("names the tag of a link while the tags load", () => {
+    render_header(["a", "b"], core)
+    expect(selects()).toEqual(["Evals: core", "Filter Unmeasurable: On"])
+  })
+
+  it("lists Changed, All and the eval tags with their counts", async () => {
+    render_filter(changed)
+    await fireEvent.click(selector("Evals"))
+    expect(screen.getByText("Measurable Change")).toBeTruthy()
+    expect(screen.getByText("Eval Tags")).toBeTruthy()
+    expect(screen.getAllByRole("option").map(text)).toEqual([
+      "Changed Filter to evals showing statistically significant changes",
+      "All Shows all evals, even if changes are not statistically significant",
+      "core 13 evals",
+      "tone 1 eval",
+    ])
+  })
+
+  it("has no tags to pick on a task with no eval tags", async () => {
+    render_header(["a", "b"])
+    await fireEvent.click(selector("Evals"))
+    expect(screen.queryByText("Eval Tags")).toBeNull()
+    expect(screen.getAllByRole("option")).toHaveLength(2)
+  })
+
+  it.each([
+    { from: changed, option: "Shows all evals", expected: all },
+    { from: all_core, option: "Changed", expected: changed },
+    { from: all, option: "core", expected: core },
+    {
+      from: all_core,
+      option: "tone",
+      expected: { view_tag: "tone", confidence: "all" },
+    },
+  ])("asks for $expected", async ({ from, option, expected }) => {
+    const { on_filter } = render_filter(from)
+    await pick("Evals", option)
+    expect(on_filter).toHaveBeenCalledOnce()
+    expect(on_filter).toHaveBeenCalledWith(expected)
+  })
+
+  it("turns the filter of a tag off and on", async () => {
+    const { component, on_filter } = render_filter(core)
+    await fireEvent.click(selector("Filter Unmeasurable"))
+    expect(screen.getAllByRole("option").map(text)).toEqual([
+      "On Filter to only evals with statistically significant changes",
+      "Off No filter for statistical significance",
+    ])
+    await fireEvent.mouseDown(option("Off"))
+    expect(on_filter).toHaveBeenLastCalledWith(all_core)
+
+    await component.$set(all_core)
+    await pick("Filter Unmeasurable", "Filter to only evals")
+    expect(on_filter).toHaveBeenLastCalledWith(core)
+    expect(on_filter).toHaveBeenCalledTimes(2)
+  })
+
+  it("follows a filter that's changed from outside", async () => {
+    const { component, on_filter } = render_filter(all_core)
+    await component.$set(changed)
+    expect(selects()).toEqual(["Evals: Changed"])
+    expect(on_filter).not.toHaveBeenCalled()
   })
 })
 

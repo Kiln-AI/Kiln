@@ -108,6 +108,7 @@ const BATCH_SCORES =
 const ONE_CONFIG_SCORES =
   "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/eval_scores"
 const EVALS = "/api/projects/{project_id}/tasks/{task_id}/evals"
+const SPECS = "/api/projects/{project_id}/tasks/{task_id}/specs"
 
 const evals = ["tone", "refunds"].map((id) =>
   demo_eval(id, [
@@ -132,7 +133,10 @@ const rows: ComparisonRow[] = [
 const scores = Object.fromEntries(
   ["rc_1", "rc_2", "rc_3"].map((id) => [
     id,
-    eval_scores_summary([eval_result("tone"), eval_result("refunds")], 100),
+    eval_scores_summary(
+      [eval_result("tone", { spec_id: "spec_tone" }), eval_result("refunds")],
+      100,
+    ),
   ]),
 )
 
@@ -148,16 +152,60 @@ async function open_page(query = "") {
     ...value,
     url: new URL(`http://localhost/specs/proj1/task1/compare?${query}`),
   }))
-  render(Page)
-  await screen.findByRole("listbox", { name: "Baseline" })
+  const page_view = render(Page)
+  await waitFor(() => expect(is_inert(baseline())).toBe(false))
+  return page_view
+}
+const baseline = () => screen.getByRole("listbox", { name: "Baseline" })
+/** Whether an element, or something around it, takes no clicks and no focus. */
+function is_inert(element: HTMLElement | null): boolean {
+  return element !== null && (element.inert || is_inert(element.parentElement))
+}
+const text_of = (element: Element) =>
+  element.textContent?.replace(/\s+/g, " ").trim()
+const is_loading = () => screen.queryByText("Loading Eval Data") !== null
+const loaded = () => waitFor(() => expect(is_loading()).toBe(false))
+async function pick(selector: string, run_config: string) {
+  await fireEvent.click(screen.getByRole("listbox", { name: selector }))
+  const options = await screen.findAllByRole("option")
+  await fireEvent.mouseDown(
+    options.find((o) => o.textContent?.includes(run_config))!,
+  )
+}
+/** Holds back the responses for `path`, until the function returned is called. */
+function hold(path: string) {
+  const respond_now = respond[path]
+  let release: () => void = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  respond[path] = () => released.then(respond_now)
+  return () => {
+    respond[path] = respond_now
+    release()
+  }
+}
+/** One eval, which hasn't run on rc_2. */
+function rows_with_not_run() {
+  respond[COMPARISON] = () => ({
+    data: {
+      rows: [
+        { ...rows[0], cells: { rc_1: rows[0].cells.rc_1, rc_2: NOT_RUN } },
+      ],
+    },
+  })
 }
 const url_state = () => Object.fromEntries(get(page).url.searchParams)
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
 const find_row = (eval_name: string) =>
   screen.findByRole("rowheader", { name: new RegExp(eval_name) })
+const select_text = (name: string) =>
+  text_of(screen.getByRole("listbox", { name }))
+const section_heads = () =>
+  [...screen.getByRole("table").querySelectorAll("button[aria-expanded]")].map(
+    text_of,
+  )
+const radar_axes = () => screen.getByTestId("radar-stub").dataset.axes
 /** The title of the chart above the table, if there is one. */
-const chart_title = () =>
-  screen.queryByText(/^(Radar|Slope) Chart$/)?.textContent ?? null
+const chart_title = () => screen.queryByText("Radar Chart")?.textContent ?? null
 
 beforeEach(() => {
   cleanup()
@@ -192,6 +240,7 @@ beforeEach(() => {
     [COMPARISON]: () => ({ data: { baseline_run_config_id: "rc_1", rows } }),
     [BATCH_SCORES]: () => ({ data: scores }),
     [EVALS]: () => ({ data: { evals } }),
+    [SPECS]: () => ({ data: [{ id: "spec_tone", tags: ["core"] }] }),
   }
   mock_get.mockImplementation(async (path: string) => respond[path]?.())
   // jsdom has no ResizeObserver, which places the open list.
@@ -246,31 +295,65 @@ describe("Compare +page.svelte", () => {
 
   it("restores everything from the URL", async () => {
     await open_page(
-      "columns=2&models=rc_1,rc_2&hidden_evals=refunds&confidence=high&view_tag=core",
+      "columns=2&models=rc_1,rc_2&hidden_evals=refunds&confidence=all&view_tag=core",
     )
     expect(await find_row("Eval tone")).toBeTruthy()
     expect(screen.queryByText("Eval refunds")).toBeNull()
-    expect(button("High").getAttribute("aria-pressed")).toBe("true")
-    expect(button(/^View Tag: core/)).toBeTruthy()
+    expect(select_text("Evals")).toBe("Evals: core")
+    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: Off")
     expect(button("Hidden Evals (1)")).toBeTruthy()
-    const chart = screen.getByRole("group", {
-      name: "Config rc_1 compared with Config rc_2",
-    })
-    expect(within(chart).getByText("Eval tone")).toBeTruthy()
+    expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
   })
 
-  it("falls back to Changes for a tag no eval has", async () => {
+  it("falls back to Changed for a tag no eval has", async () => {
     await open_page("columns=2&models=rc_1,rc_2&view_tag=gone")
     await find_row("Eval tone")
-    expect(button(/^View Changes/)).toBeTruthy()
-    expect(button(/^1 improved$/i)).toBeTruthy()
+    expect(select_text("Evals")).toBe("Evals: Changed")
+    expect(await find_row("Eval refunds")).toBeTruthy()
+  })
+
+  it("shows the default for a level that the page doesn't offer", async () => {
+    await open_page("columns=2&models=rc_1,rc_2&confidence=high")
+    await find_row("Eval tone")
+    expect(select_text("Evals")).toBe("Evals: Changed")
+    expect(url_state()).not.toHaveProperty("confidence")
+  })
+
+  it("narrows the chart, the summary and the sections to a tag's evals", async () => {
+    const tie = {
+      ...rows[0],
+      eval_id: "tie",
+      eval_name: "Eval tie",
+      changes: { rc_2: change("same") },
+    }
+    respond[COMPARISON] = () => ({ data: { rows: [...rows, tie] } })
+    await open_page("columns=2&models=rc_1,rc_2")
+    await find_row("Eval refunds")
+    await pick("Evals", "core")
+    expect(select_text("Evals")).toBe("Evals: core")
+    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: On")
+    expect(url_state()).toMatchObject({ view_tag: "core" })
+    expect(url_state()).not.toHaveProperty("confidence")
+    expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
+    expect(section_heads()).toEqual([
+      "Summary Compared to Config rc_1",
+      "1 Improved",
+      "1 No measurable change",
+      "Cost, Latency & Token Usage",
+    ])
+
+    await pick("Filter Unmeasurable", "Off")
+    expect(select_text("Filter Unmeasurable")).toBe("Filter Unmeasurable: Off")
+    expect(url_state()).toMatchObject({ view_tag: "core", confidence: "all" })
+    expect(radar_axes()).toBe("Eval tone,Eval tie,Cost Efficiency,Speed")
+    expect(section_heads()).toHaveLength(4)
   })
 
   it("keeps the URL up to date, and doesn't reload for a filter", async () => {
     await open_page("columns=2&models=rc_1,rc_2")
     await find_row("Eval tone")
     await fireEvent.click(button("Hide Eval refunds"))
-    await fireEvent.click(button("All"))
+    await pick("Evals", "Shows all evals")
     expect(url_state()).toMatchObject({
       hidden_evals: "refunds",
       confidence: "all",
@@ -313,7 +396,7 @@ describe("Compare +page.svelte", () => {
     expect(within(row).getAllByText("50%")).toHaveLength(2)
     expect(screen.queryByRole("button", { name: /improved/i })).toBeNull()
     expect(chart_title()).toBeNull()
-    expect(screen.getByRole("rowheader", { name: "Total Tokens" })).toBeTruthy()
+    expect(button("Cost, Latency & Token Usage")).toBeTruthy()
 
     respond[COMPARISON] = () => ({ data: { rows } })
     await fireEvent.click(button("Retry"))
@@ -323,14 +406,81 @@ describe("Compare +page.svelte", () => {
     expect(screen.queryByText(/Broken file/)).toBeNull()
   })
 
+  it("keeps to a tag when the comparison fails", async () => {
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    const release = hold(SPECS)
+    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
+    await waitFor(() => expect(requested(SPECS)).toHaveLength(1))
+    expect(is_loading()).toBe(true)
+    expect(select_text("Evals")).toBe("Evals: core")
+
+    release()
+    await find_row("Eval tone")
+    expect(select_text("Evals")).toBe("Evals: core")
+    expect(screen.queryByText("Eval refunds")).toBeNull()
+  })
+
+  it("falls back to Changed when it can't tell which evals have the tag", async () => {
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    respond[SPECS] = () => ({ error: { message: "No specs" } })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
+    await find_row("Eval refunds")
+    expect(select_text("Evals")).toBe("Evals: Changed")
+    expect(await find_row("Eval tone")).toBeTruthy()
+  })
+
+  it("doesn't load the specs when the comparison loads", async () => {
+    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
+    await find_row("Eval tone")
+    expect(requested(SPECS)).toHaveLength(0)
+  })
+
+  it("moves focus to the first section after a Retry that worked", async () => {
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    await open_page("columns=2&models=rc_1,rc_2")
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    respond[COMPARISON] = () => ({ data: { rows } })
+    retry.focus()
+    await fireEvent.click(retry)
+    await screen.findByRole("button", { name: /1 improved/i })
+    await waitFor(() => expect(document.activeElement).toBe(button(/^Summary/)))
+  })
+
+  it("loads the evals and specs again on Retry when they failed too", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const { [EVALS]: evals_loaded, [SPECS]: specs_loaded } = respond
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    respond[EVALS] = () => ({ error: { message: "No evals" } })
+    respond[SPECS] = () => ({ error: { message: "No specs" } })
+    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    expect(select_text("Evals")).toBe("Evals: Changed")
+
+    respond[EVALS] = evals_loaded
+    respond[SPECS] = specs_loaded
+    await fireEvent.click(retry)
+    await find_row("Eval tone")
+    expect(select_text("Evals")).toBe("Evals: core")
+    expect(screen.queryByText("Eval refunds")).toBeNull()
+  })
+
+  it("moves focus back to Retry when it failed again", async () => {
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    await open_page("columns=2&models=rc_1,rc_2")
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    const release = hold(COMPARISON)
+    retry.focus()
+    await fireEvent.click(retry)
+    expect(is_inert(retry)).toBe(true)
+    // jsdom doesn't take the focus from what's inert.
+    retry.blur()
+    release()
+    await waitFor(() => expect(document.activeElement).toBe(retry))
+  })
+
   it("reloads the comparison and one run config's scores after a run", async () => {
-    respond[COMPARISON] = () => ({
-      data: {
-        rows: [
-          { ...rows[0], cells: { rc_1: rows[0].cells.rc_1, rc_2: NOT_RUN } },
-        ],
-      },
-    })
+    rows_with_not_run()
     respond[ONE_CONFIG_SCORES] = () => ({ data: scores.rc_2 })
     await open_page("columns=2&models=rc_1,rc_2")
     await fireEvent.click(await screen.findByRole("button", { name: "Run" }))
@@ -373,20 +523,117 @@ describe("Compare +page.svelte", () => {
     })
   })
 
-  it("drops the old error when another run config is picked", async () => {
+  describe("loading", () => {
+    it("shows the header from the start, and nothing else but one indicator", async () => {
+      let load: () => void = () => {}
+      mock_load_task.mockReturnValue(
+        new Promise((resolve) => (load = () => resolve({ id: "task1" }))),
+      )
+      const release = hold(BATCH_SCORES)
+      page.update((value) => ({
+        ...value,
+        url: new URL("http://localhost/compare?columns=3&models=rc_1,rc_2,"),
+      }))
+      const { container } = render(Page)
+      const expect_only_the_loader = () => {
+        expect(is_loading()).toBe(true)
+        expect(container.querySelectorAll(".loading")).toHaveLength(1)
+        expect(screen.queryByRole("table")).toBeNull()
+        expect(screen.queryByTestId("scatter-stub")).toBeNull()
+      }
+      expect(screen.getByRole("listbox", { name: "Candidate 2" })).toBeTruthy()
+      expect(is_inert(baseline())).toBe(true)
+      expect_only_the_loader()
+
+      load()
+      await waitFor(() => expect(requested(COMPARISON)).toHaveLength(1))
+      expect(is_inert(baseline())).toBe(false)
+      expect_only_the_loader()
+
+      release()
+      await loaded()
+      expect(is_inert(screen.getByRole("table"))).toBe(false)
+      expect(screen.getByRole("rowheader", { name: /Eval tone/ })).toBeTruthy()
+    })
+
+    it("covers the old results, which can't be used, while a candidate loads", async () => {
+      const { container } = await open_page("columns=3&models=rc_1,rc_2,")
+      await loaded()
+      const release = hold(COMPARISON)
+      await pick("Candidate 2", "Config rc_3")
+      await waitFor(() => expect(is_loading()).toBe(true))
+      const old_table = screen.getByRole("table")
+      expect(is_inert(old_table)).toBe(true)
+      expect(old_table.closest(".opacity-50")).toBeTruthy()
+      expect(container.querySelectorAll(".loading")).toHaveLength(1)
+
+      release()
+      await loaded()
+      expect(is_inert(screen.getByRole("table"))).toBe(false)
+      expect(screen.getByRole("table").closest(".opacity-50")).toBeNull()
+      expect(screen.getByRole("columnheader", { name: /rc_3/ })).toBeTruthy()
+    })
+
+    it("covers the page for another baseline too", async () => {
+      await open_page("columns=2&models=rc_1,rc_2")
+      await loaded()
+      const release = hold(COMPARISON)
+      await pick("Baseline", "Config rc_3")
+      await waitFor(() => expect(is_loading()).toBe(true))
+      release()
+      await loaded()
+      expect(last_comparison().baseline_run_config_id).toBe("rc_3")
+    })
+
+    it("needs none to remove a candidate or to add an empty one", async () => {
+      await open_page("columns=3&models=rc_1,rc_2,rc_3")
+      await loaded()
+      hold(COMPARISON)
+      await fireEvent.click(button("Remove Candidate 1"))
+      await waitFor(() =>
+        expect(screen.queryByRole("columnheader", { name: /rc_2/ })).toBeNull(),
+      )
+      await fireEvent.click(button("+ Config"))
+      expect(is_loading()).toBe(false)
+      expect(requested(COMPARISON)).toHaveLength(1)
+    })
+
+    it("doesn't cover the page while a run's new scores load", async () => {
+      rows_with_not_run()
+      respond[ONE_CONFIG_SCORES] = () => ({ data: scores.rc_2 })
+      await open_page("columns=2&models=rc_1,rc_2")
+      await loaded()
+      const release = hold(COMPARISON)
+      await fireEvent.click(screen.getByRole("button", { name: "Run" }))
+      await waitFor(() => expect(requested(COMPARISON)).toHaveLength(2))
+      expect(is_loading()).toBe(false)
+      expect(is_inert(screen.getByRole("table"))).toBe(false)
+      release()
+    })
+
+    it("covers the plain scores during a Retry", async () => {
+      respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+      await open_page("columns=2&models=rc_1,rc_2")
+      await screen.findByText(/Broken file/)
+      respond[COMPARISON] = () => ({ data: { rows } })
+      const release = hold(COMPARISON)
+      await fireEvent.click(button("Retry"))
+      expect(is_loading()).toBe(true)
+      expect(screen.getByText(/Broken file/)).toBeTruthy()
+      release()
+      await loaded()
+      expect(screen.queryByText(/Broken file/)).toBeNull()
+    })
+  })
+
+  it("shows the new comparison when another run config is picked after an error", async () => {
     respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
     await open_page("columns=2&models=rc_1,rc_2")
     await screen.findByText(/Broken file/)
-
-    respond[COMPARISON] = () => new Promise(() => {})
-    await fireEvent.click(screen.getByRole("listbox", { name: "Candidate 1" }))
-    await fireEvent.mouseDown(
-      screen
-        .getAllByRole("option")
-        .find((o) => o.textContent?.includes("Config rc_3"))!,
-    )
-    expect(await screen.findByText("Loading evaluation scores...")).toBeTruthy()
-    expect(screen.queryByText(/Broken file/)).toBeNull()
+    respond[COMPARISON] = () => ({ data: { rows } })
+    await pick("Candidate 1", "Config rc_3")
+    await waitFor(() => expect(screen.queryByText(/Broken file/)).toBeNull())
+    expect(screen.getByRole("columnheader", { name: /rc_3/ })).toBeTruthy()
   })
 
   it("compares without the evals list", async () => {
@@ -416,17 +663,9 @@ describe("Compare +page.svelte", () => {
     ).toBeTruthy()
 
     await fireEvent.click(button("Hide Eval refunds"))
-    expect(chart_title()).toBe("Slope Chart")
-    const chart = () =>
-      screen.getByRole("group", {
-        name: "Config rc_1 compared with Config rc_2",
-      })
-    expect(within(chart()).queryByText("Eval refunds")).toBeNull()
-    expect(within(chart()).getByText("Eval billing")).toBeTruthy()
-
+    expect(radar_axes()).toBe("Eval billing,Eval tone,Cost Efficiency,Speed")
     await fireEvent.click(button("Hide Eval billing"))
-    expect(within(chart()).queryByText("Eval billing")).toBeNull()
-    expect(within(chart()).getByText("Eval tone")).toBeTruthy()
+    expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
   })
 
   describe("the cases behind a changed cell", () => {
@@ -435,7 +674,6 @@ describe("Compare +page.svelte", () => {
     const CASES = COUNTS.replace("/counts", "")
     const changed_cell = (eval_name: string, run_config: string) =>
       button(new RegExp(`^${eval_name}, ${run_config}: .*Show the cases`))
-    const set_button = () => button(/^Set /)
 
     beforeEach(() => {
       HTMLDialogElement.prototype.showModal = function () {
@@ -457,8 +695,7 @@ describe("Compare +page.svelte", () => {
         query: { baseline_run_config_id: "rc_1", split: "train" },
       })
 
-      await fireEvent.click(set_button())
-      await fireEvent.click(button(/^Val /))
+      await pick("Set", "Val")
       await waitFor(() => expect(requested(CASES)).toHaveLength(2))
       await fireEvent.click(changed_cell("Eval refunds", "Config rc_2"))
       await waitFor(() => expect(requested(CASES)).toHaveLength(3))
@@ -473,7 +710,9 @@ describe("Compare +page.svelte", () => {
     respond[COMPARISON] = () => ({ data: { rows: [] } })
     await open_page("columns=2&models=rc_1,rc_2")
     expect(
-      await screen.findByRole("rowheader", { name: "Total Tokens" }),
+      await screen.findByRole("button", {
+        name: "Cost, Latency & Token Usage",
+      }),
     ).toBeTruthy()
     expect(chart_title()).toBeNull()
   })

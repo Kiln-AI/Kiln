@@ -15,7 +15,8 @@
     TaskRunConfig,
   } from "$lib/types"
   import Dialog from "$lib/ui/dialog.svelte"
-  import type { FloatingMenuItem } from "$lib/ui/floating_menu_types"
+  import FancySelect from "$lib/ui/fancy_select.svelte"
+  import type { OptionGroup } from "$lib/ui/fancy_select_types"
   import Warning from "$lib/ui/warning.svelte"
   import {
     case_set_key,
@@ -47,7 +48,6 @@
   import ChangeArrow from "./change_arrow.svelte"
   import ChangedCasesTable from "./changed_cases_table.svelte"
   import LoadError from "./load_error.svelte"
-  import PickerMenu from "./picker_menu.svelte"
 
   export let project_id: string
   export let task_id: string
@@ -66,7 +66,7 @@
   let peek_dialog: PeekDialog | null = null
   let run_dialog: Dialog | null = null
   let case_dialog: CaseDialog | null = null
-  let set_picker: PickerMenu | null = null
+  let set_picker: FancySelect | null = null
 
   const all_counts = create_latest_loader<ChangedCaseCounts[]>()
   const cases = create_latest_loader<ChangedCase[]>()
@@ -220,12 +220,15 @@
       : []
   $: listed_cases = groups.flatMap((group) => group.cases)
 
-  $: set_items = CASE_SETS.map((name) => ({
-    label: CASE_SET_LABELS[name],
-    note: note_of(name, $all_counts.data, $runs, shown?.pair),
-    active: name === split,
-    onclick: () => choose_set(name),
-  })) satisfies FloatingMenuItem[]
+  $: set_options = [
+    {
+      options: CASE_SETS.map((name) => ({
+        label: CASE_SET_LABELS[name],
+        value: name,
+        badge: note_of(name, $all_counts.data, $runs, shown?.pair),
+      })),
+    },
+  ] satisfies OptionGroup[]
 
   function note_of(
     name: EvalSplitName,
@@ -247,10 +250,15 @@
       : []
   })
 
+  let picked_split = split
+  $: picked_split = split
+
   function choose_set(name: EvalSplitName) {
     // The button that was clicked goes away with the old set.
     set_picker?.focus()
     if (name === "test" && !test_set_accepted) {
+      // The dropdown already says Test, which has to be accepted first.
+      picked_split = split
       peek_dialog?.show()
     } else {
       split = name
@@ -321,15 +329,21 @@
   {#if shown}
     <div class="flex min-h-0 flex-col gap-6">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <PickerMenu
-          bind:this={set_picker}
-          label="Set"
-          value={CASE_SET_LABELS[split]}
-          items={set_items}
-          menu_width="w-60"
-          placement="bottom-start"
-          align_notes={true}
-        />
+        <div
+          class="w-32"
+          on:change={() => {
+            if (picked_split !== split) choose_set(picked_split)
+          }}
+        >
+          <FancySelect
+            bind:this={set_picker}
+            aria_label="Set"
+            selected_prefix="Set:"
+            options={set_options}
+            bind:selected={picked_split}
+            select_class="select-sm"
+          />
+        </div>
         {#if set_counts && split !== "test" && (view === "changed" || view === "no_changes")}
           <div class="text-sm">
             {score_text(

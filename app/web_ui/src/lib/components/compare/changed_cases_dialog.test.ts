@@ -37,6 +37,12 @@ const { mock_get, mock_post, stores } = vi.hoisted(() => ({
 const jobs = writable<Map<string, JobRecord>>(new Map())
 stores.jobs = jobs
 
+// The Set list only opens on a mounted control.
+vi.mock("svelte", async (importOriginal) =>
+  (await import("$lib/test_support/browser_svelte")).browser_svelte(
+    importOriginal,
+  ),
+)
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }))
 vi.mock("$lib/api_client", () => ({
   client: { GET: mock_get, POST: mock_post },
@@ -117,19 +123,27 @@ async function press(name: string | RegExp) {
 const has_button = (name: string | RegExp) =>
   within(list_dialog()).queryByRole("button", { name }) !== null
 // `hidden` skips the check that it's visible, which is slow and runs often.
-const set_button = () =>
-  within(list_dialog()).getByRole("button", { name: /^Set /, hidden: true })
+const set_select = () =>
+  within(list_dialog()).getByRole("listbox", { name: "Set", hidden: true })
+const set_options = () =>
+  within(list_dialog()).queryAllByRole("option", { hidden: true })
+async function open_sets() {
+  await fireEvent.click(set_select())
+  await settle()
+}
 async function set_notes() {
-  await fireEvent.click(set_button())
-  const notes = within(list_dialog())
-    .getAllByRole("listitem")
-    .map((item) => text(item))
-  await fireEvent.click(set_button())
+  await open_sets()
+  const notes = set_options().map((option) => text(option))
+  await fireEvent.click(set_select())
   return notes
 }
 async function choose_set(label: string) {
-  await fireEvent.click(set_button())
-  await press(new RegExp(`^${label} `))
+  await open_sets()
+  const option = set_options().find((option) => text(option).startsWith(label))
+  await fireEvent.mouseDown(option as HTMLElement)
+  // The list closes and gives focus back in two steps.
+  await settle()
+  await settle()
 }
 
 const list_jobs = async (...records: JobRecord[]) => {
@@ -290,14 +304,14 @@ describe("the sets", () => {
     expect(title()).toBe("Are you sure you want to view the test set?")
     expect(text(top_dialog())).toContain("We suggest viewing the train set")
     await press("Cancel")
-    expect(text(set_button())).toBe("Set Train")
+    expect(text(set_select())).toBe("Set: Train")
     expect(requested_sets()).toEqual(["train"])
 
     await choose_set("Test")
     // As ✕, Escape and a click outside do.
     ;(top_dialog() as HTMLDialogElement).close()
     await settle()
-    expect(text(set_button())).toBe("Set Train")
+    expect(text(set_select())).toBe("Set: Train")
     expect(requested_sets()).toEqual(["train"])
   })
 
@@ -305,7 +319,7 @@ describe("the sets", () => {
     await open()
     await choose_set("Test")
     await press("Look Anyways")
-    expect(text(set_button())).toBe("Set Test")
+    expect(text(set_select())).toBe("Set: Test")
     expect(requested_sets()).toEqual(["train", "test"])
     // The subtitle already has the result on the test set.
     expect(text(list_dialog())).not.toContain("v12 passed")
@@ -313,7 +327,7 @@ describe("the sets", () => {
     await choose_set("Val")
     await choose_set("Test")
     expect(title()).toBe("Tone")
-    expect(text(set_button())).toBe("Set Test")
+    expect(text(set_select())).toBe("Set: Test")
   })
 
   it.each([
@@ -351,7 +365,7 @@ describe("the sets", () => {
       expect(requested_sets()).toEqual([])
 
       await press("Show Val Cases - 4")
-      expect(text(set_button())).toBe("Set Val")
+      expect(text(set_select())).toBe("Set: Val")
       expect(requested_sets()).toEqual(["val"])
     },
   )
@@ -359,25 +373,38 @@ describe("the sets", () => {
   it("keeps focus on the dropdown after a choice", async () => {
     await open()
     await choose_set("Val")
-    expect(document.activeElement).toBe(set_button())
+    expect(document.activeElement).toBe(set_select())
+  })
+
+  it("leaves focus in the list's search field, whose change isn't a choice", async () => {
+    await open()
+    set_select().focus()
+    await fireEvent.keyDown(set_select(), { key: "v" })
+    await settle()
+    const search = within(list_dialog()).getByPlaceholderText("Search...")
+    expect(document.activeElement).toBe(search)
+    await fireEvent.change(search)
+    expect(document.activeElement).toBe(search)
+    expect(requested_sets()).toEqual(["train"])
   })
 
   it("moves focus to the dropdown when a button shows another set", async () => {
     counts.train = case_counts("train", NEITHER_RAN)
     await open()
     await press("Show Val Cases - 4")
-    expect(text(set_button())).toBe("Set Val")
-    expect(document.activeElement).toBe(set_button())
+    expect(text(set_select())).toBe("Set: Val")
+    expect(document.activeElement).toBe(set_select())
   })
 
-  it("gives focus back to the dropdown when Escape closes its menu", async () => {
+  it("closes only the list on Escape", async () => {
     await open()
-    await fireEvent.click(set_button())
-    const item = within(list_dialog()).getByRole("button", { name: /^Val / })
-    item.focus()
-    await fireEvent.keyDown(item, { key: "Escape" })
-    expect(item.isConnected).toBe(false)
-    expect(document.activeElement).toBe(set_button())
+    await open_sets()
+    // False when the default action, closing the dialog, was prevented.
+    const press_escape = () =>
+      fireEvent.keyDown(set_select(), { key: "Escape" })
+    expect(await press_escape()).toBe(false)
+    expect(set_options()).toEqual([])
+    expect(await press_escape()).toBe(true)
   })
 
   it("asks before it shows test cases from a button too", async () => {
@@ -604,7 +631,7 @@ describe("running a set", () => {
   it("moves focus to the dropdown when a run starts", async () => {
     await open()
     await start_run()
-    expect(document.activeElement).toBe(set_button())
+    expect(document.activeElement).toBe(set_select())
   })
 
   it("resumes a paused run, and keeps its error to that set", async () => {

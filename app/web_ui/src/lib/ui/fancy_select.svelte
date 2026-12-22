@@ -29,6 +29,13 @@
   // Added to the select's own classes, for its place in a layout: "select-sm" in
   // a toolbar, "rounded-r-none" next to a button it's joined to.
   export let select_class: string = ""
+  // Grey text before the selected option, such as "Set:", for a control with no
+  // label of its own.
+  export let selected_prefix: string | null = null
+
+  export function focus() {
+    selectedElement?.focus()
+  }
 
   // Add this variable to track scrollability
   let isMenuScrollable = false
@@ -172,13 +179,25 @@
   function getVisibleBounds(element: HTMLElement): {
     top: number
     bottom: number
+    left: number
+    right: number
   } {
     const dialog = element.closest(".modal-box")
     if (dialog) {
       const rect = dialog.getBoundingClientRect()
-      return { top: rect.top, bottom: rect.top + dialog.clientHeight }
+      return {
+        top: rect.top,
+        bottom: rect.top + dialog.clientHeight,
+        left: rect.left,
+        right: rect.left + dialog.clientWidth,
+      }
     }
-    return { top: 0, bottom: window.innerHeight }
+    return {
+      top: 0,
+      bottom: window.innerHeight,
+      left: 0,
+      right: window.innerWidth,
+    }
   }
 
   function setupFloatingPosition() {
@@ -201,8 +220,11 @@
               const bounds = getVisibleBounds(selectedElement)
               const viewportHeight = bounds.bottom - bounds.top
               const referenceRect = rects.reference
-              const referenceBottom =
-                selectedElement.getBoundingClientRect().bottom
+              const {
+                left: referenceLeft,
+                right: referenceRight,
+                bottom: referenceBottom,
+              } = selectedElement.getBoundingClientRect()
               const toFloatingY = y - (referenceBottom + 2)
               const padding = 10
               const floatingEl = elements.floating
@@ -225,6 +247,17 @@
                 desiredWidth,
                 window.innerWidth - 2 * padding,
               )
+
+              // A list wider than the select starts where the select does, or
+              // ends there when only that side has room.
+              const fitsToTheRight =
+                referenceLeft + maxWidth <= bounds.right - padding
+              const fitsToTheLeft =
+                referenceRight - maxWidth >= bounds.left + padding
+              const finalX =
+                !fitsToTheRight && fitsToTheLeft
+                  ? x + referenceWidth - maxWidth
+                  : x
 
               let finalHeight
               let finalY = y
@@ -256,7 +289,7 @@
               // Also set max-height directly on the dropdown element for immediate effect
               floatingEl.style.maxHeight = `${finalHeight}px`
 
-              return { x, y: finalY }
+              return { x: finalX, y: finalY }
             },
           },
         ],
@@ -543,8 +576,11 @@
       return
     }
     if (event.key === "Escape") {
-      event.preventDefault()
-      listVisible = false
+      // With the list closed, Escape is for the dialog around the control.
+      if (listVisible) {
+        event.preventDefault()
+        listVisible = false
+      }
       return
     }
     if (event.key === "ArrowDown") {
@@ -610,6 +646,9 @@
     on:keydown={containerKeyDown}
   >
     <span class="truncate">
+      {#if selected_prefix}
+        <span class="text-gray-500">{selected_prefix}</span>
+      {/if}
       {selectedLabel(
         selected,
         selected_values,

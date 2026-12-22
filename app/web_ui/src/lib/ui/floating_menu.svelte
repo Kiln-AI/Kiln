@@ -10,8 +10,6 @@
   export let hover: boolean = false
   // Scrolls a list that could be taller than the window.
   export let scrollable: boolean = false
-  // Puts every item's note at the end of its row, instead of after its label.
-  export let align_notes: boolean = false
 
   let isOpen = false
   let wrapperElement: HTMLElement
@@ -162,28 +160,9 @@
                 {:else}
                   <button
                     type="button"
-                    class="{item.active
-                      ? 'active font-medium'
-                      : ''} {align_notes ? 'flex' : ''}"
-                    aria-current={item.active ? "true" : undefined}
                     on:click={(e) => handleItemClick(e, item)}
                   >
-                    {#if item.note}
-                      <span
-                        class={align_notes
-                          ? "flex flex-1 justify-between gap-4"
-                          : ""}
-                      >
-                        {item.label}
-                        <span
-                          class={item.active
-                            ? "font-normal text-gray-600"
-                            : "text-gray-500"}>{item.note}</span
-                        >
-                      </span>
-                    {:else}
-                      {item.label}
-                    {/if}
+                    {item.label}
                   </button>
                 {/if}
               </li>

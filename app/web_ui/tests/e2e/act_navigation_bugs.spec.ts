@@ -163,8 +163,8 @@ test.fixme(
 ## Goals
 Regression guard for KIL-516 (compare view variant): while on the specs compare
 page, navigating to the same route with a different query string (?columns=N)
-must re-read the URL params. Today restore_state() runs only in onMount, so
-a client-side same-route navigation with a new ?columns= keeps the previous
+must re-read the URL params. Today they're read once, when the page is created,
+so a client-side same-route navigation with a new ?columns= keeps the previous
 column count.
 
 ## Fixtures
@@ -172,10 +172,9 @@ column count.
 - seededProjectWithTask
 
 ## Hints
-- /specs/:pid/:tid/compare reads ?columns (2..10) once in onMount via
-  restore_state(). The header has one run config selector per column, the
-  baseline's included.
-- The "+ Config" button only appears after loading finishes; wait on it.
+- /specs/:pid/:tid/compare reads ?columns (2..10) once, when it's created. The
+  header has one run config selector per column, the baseline's included.
+- The header shows from the start, but can't be used until the task loads.
 - Use <a> click (not page.goto) so SvelteKit stays in-app.
 
 ## Assertions

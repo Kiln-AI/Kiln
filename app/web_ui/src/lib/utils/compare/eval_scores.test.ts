@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
+import type { Spec } from "$lib/types"
 import {
   demo_eval,
   eval_result,
   eval_scores_summary,
+  usage_summary,
 } from "./__tests__/comparison_fixtures"
 import {
   comparison_features,
@@ -10,6 +12,7 @@ import {
   filter_features,
   percent_difference,
   rows_from_eval_scores,
+  usage_change,
   USAGE_METRICS,
   usage_value,
   with_score_name,
@@ -59,6 +62,30 @@ describe("usage", () => {
     expect(usage_value(scores.a, "mean_cost")).toBeNull()
     expect(usage_value(scores.b, "mean_total_tokens")).toBeNull()
     expect(usage_value(undefined, "mean_total_tokens")).toBeNull()
+  })
+})
+
+describe("usage_change", () => {
+  it.each([
+    [2, 1, { text: "-50%", change: "better" }],
+    [2, 3, { text: "+50%", change: "worse" }],
+    [2, 2.0001, { text: "even", change: "none" }],
+    [0, 0, { text: "even", change: "none" }],
+    [0, 1, null],
+    [null, 1, null],
+    [1, null, null],
+  ])("from %s to %s is %o", (base, compare, expected) => {
+    expect(
+      usage_change(
+        usage_summary(base, null),
+        usage_summary(compare, null),
+        "mean_cost",
+      ),
+    ).toEqual(expected)
+  })
+
+  it("is null for a run config whose scores didn't load", () => {
+    expect(usage_change(usage_summary(1, 1), undefined, "mean_cost")).toBeNull()
   })
 })
 
@@ -139,7 +166,7 @@ describe("rows_from_eval_scores", () => {
   ]
 
   it("has a row per score, with no changes and no ranges", () => {
-    const rows = rows_from_eval_scores(["a", "b"], scores, evals)
+    const rows = rows_from_eval_scores(["a", "b"], scores, evals, [])
     expect(rows.map((r) => [r.eval_id, r.score_key])).toEqual([
       ["e1", "overall"],
       ["e1", "safe"],
@@ -164,6 +191,22 @@ describe("rows_from_eval_scores", () => {
     })
   })
 
+  it("has the tags of each eval's spec", () => {
+    const with_spec = {
+      a: eval_scores_summary([
+        eval_result("e1", { spec_id: "spec1" }),
+        eval_result("e2"),
+      ]),
+    }
+    const specs = [{ id: "spec1", tags: ["core", "tone"] }] as Spec[]
+    const rows = rows_from_eval_scores(["a"], with_spec, evals, specs)
+    expect(rows.map((r) => [r.eval_id, r.tags])).toEqual([
+      ["e1", ["core", "tone"]],
+      ["e1", ["core", "tone"]],
+      ["e2", []],
+    ])
+  })
+
   it("has no value for a critical score, whose mean isn't a pass rate", () => {
     const with_critical = {
       a: eval_scores_summary([
@@ -177,7 +220,7 @@ describe("rows_from_eval_scores", () => {
         }),
       ]),
     }
-    const [, safe] = rows_from_eval_scores(["a"], with_critical, evals)
+    const [, safe] = rows_from_eval_scores(["a"], with_critical, evals, [])
     expect(safe.cells.a).toEqual({
       level: null,
       percent_complete: 1,
@@ -186,8 +229,8 @@ describe("rows_from_eval_scores", () => {
   })
 
   it("has no cell for a run config whose scores didn't load", () => {
-    const [row] = rows_from_eval_scores(["not_loaded", "a"], scores, evals)
+    const [row] = rows_from_eval_scores(["not_loaded", "a"], scores, evals, [])
     expect(Object.keys(row.cells)).toEqual(["a"])
-    expect(rows_from_eval_scores(["not_loaded"], scores, evals)).toEqual([])
+    expect(rows_from_eval_scores(["not_loaded"], scores, evals, [])).toEqual([])
   })
 })

@@ -8,7 +8,7 @@ import {
 const read = (query: string) => read_compare_url(new URLSearchParams(query))
 
 describe("read_compare_url", () => {
-  it("starts with two empty columns, Medium and the Changes view", () => {
+  it("starts with two empty columns and only significant changes", () => {
     expect(read("")).toEqual({
       run_config_ids: [null, null],
       hidden_eval_ids: [],
@@ -42,8 +42,8 @@ describe("read_compare_url", () => {
   })
 
   it.each([
-    ["high", "high"],
     ["all", "all"],
+    ["high", "medium"],
     ["medium", "medium"],
     ["certain", "medium"],
   ])("reads confidence %s as %s", (value, expected) => {
@@ -56,7 +56,7 @@ describe("write_compare_url", () => {
     const state: CompareUrlState = {
       run_config_ids: ["a", null, "c"],
       hidden_eval_ids: ["e1", "e2"],
-      confidence: "high",
+      confidence: "all",
       view_tag: "order & refunds",
     }
     const written = write_compare_url(new URLSearchParams(), state).toString()
@@ -65,7 +65,7 @@ describe("write_compare_url", () => {
 
   it("leaves out defaults and keeps other parameters", () => {
     const params = new URLSearchParams(
-      "from=optimize&confidence=high&view_tag=core&hidden_evals=e1",
+      "from=optimize&confidence=all&view_tag=core&hidden_evals=e1",
     )
     const written = write_compare_url(params, {
       run_config_ids: ["a", null],
@@ -78,6 +78,6 @@ describe("write_compare_url", () => {
       columns: "2",
       models: "a,",
     })
-    expect(params.get("confidence")).toBe("high")
+    expect(params.get("confidence")).toBe("all")
   })
 })

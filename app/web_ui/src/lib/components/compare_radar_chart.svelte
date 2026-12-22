@@ -86,5 +86,5 @@
   class="w-full"
   style="height: {size.height}px"
   role="img"
-  aria-label="Radar chart of the scores that changed. The table has the same scores."
+  aria-label="Radar chart of the scores. The table has the same scores."
 ></div>

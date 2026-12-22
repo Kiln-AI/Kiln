@@ -16,21 +16,22 @@ The decisions made during design exploration and two rounds of comp review. `fun
 
 | # | Decision | Why, and what was rejected |
 |---|---|---|
-| D6 | `[Baseline] compared with [Candidate 1] [Candidate 2] [+ Config]`, wrapping to more lines. | The baseline is named and explicit. Today it's just the first column. |
-| D7 | Confidence is a segmented control, right-aligned: High / Medium / All. Default Medium. | An earlier version used a dropdown, which looked like another run config. |
-| D8 | There is no "Low". "All" gives any change an arrow and color. | "All" is the honest name for "don't filter". |
-| D9 | Confidence is a view filter saved in the URL, not a project setting. | A shared link must show what the sender saw. |
-| D10 | View sits under Confidence. "Changes" by default, or one eval tag. | A tag gives one plain block: nothing hidden, no sections. |
+| D6 | `[Baseline] compared with [Candidate 1] [Candidate 2] [+ Config]`. The candidates wrap within their own column, and have no visible labels. | The baseline is named and explicit. Today it's just the first column. A candidate that wrapped to under the baseline read as a second baseline. |
+| D7 | The header's right side is a "Filter" section of the same selects as the run configs: Evals, and Filter Unmeasurable under it while a tag is picked. | Every choice is a state that makes sense. Rejected: a separate High / Medium / All control. It allowed "Confidence: All" with "Evals: Changed", and put two styles of selector next to each other. |
+| D8 | One significance level, with no name in the UI. "All" turns the test off, and gives any change an arrow and color. | Nobody can switch levels until a result looks significant. "All" is the honest name for "don't filter". The server and the page's code still support more levels. Rejected: High and Medium. |
+| D9 | The filter is a view setting saved in the URL, not a project setting. | A shared link must show what the sender saw. |
+| D10 | Evals is "Changed" by default. The other choices are "All" and the eval tags. A tag only narrows which evals are in the view, and keeps the summary and sections. | People ask the same question of a tag: what got better, and what got worse? Rejected: one plain block for a tag, and "View: Changes", which didn't say what it does. |
+| D40 | One loading indicator for the whole page under the header, over the faded old results when there are any. | An indicator per section filled the page with spinners, and fading alone didn't look like loading. |
 
 ## Chart
 
 | # | Decision | Why, and what was rejected |
 |---|---|---|
 | D11 | The radar chart stays, and moves above the table. | It's how people tell the story. Rejected as replacements: forest plot, dumbbell, small multiples. |
-| D12 | Eval axes are only the scores where any candidate changed significantly. | With 40+ evals a radar is unreadable, and mostly noise. |
+| D12 | Eval axes are only the scores where any candidate changed significantly. With no significance test, they're every score that a candidate has, ties included. | With 40+ evals a radar is unreadable, and mostly noise. Someone who turns the filter off asks to see all of them. |
 | D13 | With 2+ candidates, a point on such an axis is drawn even if that candidate's own change isn't significant. | You'll see an occasional "82 vs 80". The table is the precise view. |
 | D14 | Cost Efficiency and Speed are always axes, and never count as eval axes. | As today. |
-| D15 | One or two eval axes: slope chart. None: empty state. | A radar needs at least three eval axes to have a useful shape. |
+| D15 | One eval axis or more: radar chart. None: empty state. | Cost Efficiency and Speed make it three axes, which is enough for a shape. Rejected: a slope chart for one or two scores. It was a second chart to learn, and left out cost and speed. |
 | D16 | A score that wasn't run is a gap in the line. | Today it's drawn at the center, which reads as 0%. |
 | D17 | Series colors, legend position, stable axes and per-axis scaling stay as today. | Not functional changes. |
 | D18 | Error ranges on the radar are out of scope. | Hard to read with several series. |
@@ -43,10 +44,12 @@ The decisions made during design exploration and two rounds of comp review. `fun
 | D20 | Section order: Improved, Mixed, Regressed, Not Run, No Measurable Change. The first three are open. Not Run and No Measurable Change are closed. | The answer first. |
 | D21 | Mixed exists only with 2+ candidates: the same score improved on one and regressed on another. | |
 | D22 | A row appears once. The earliest section that fits wins. | |
-| D23 | Sort by priority, then by size of change. Priority is a grey column. | Priority drives the reading order without needing sections of its own. |
+| D23 | Sort by priority, then by size of change. Priority is in the line under the eval's name. | Priority drives the reading order without needing sections or a column of its own. |
 | D24 | One row per score. No overall score for an eval with several scores. | As today. Most evals have one score, and those rows show only the eval name. |
-| D25 | The summary is a block at the top of the table with a row per status, and counts under each candidate. No icons. | The icons weren't used anywhere else, so they indexed nothing. See `comps/explored/summary_*`. |
-| D26 | Every count is a count of rows (scores), not evals. | Each score is filed on its own. |
+| D25 | The summary is a block at the top of the table with a row per result, and counts under each candidate. Changed numbers have the table's arrow and its green or red. No Mixed row, and no row that's 0 for everyone. | It must say who won at a glance, and plain numbers didn't. One candidate's result can't be mixed. Rejected: icons of its own, which weren't used anywhere else, so they indexed nothing. See `comps/explored/summary_*`. |
+| D26 | Every count is a count of rows (scores), not evals. | Each score is filed on its own. The summary's titles still say "Evals", to set them apart from cost and latency. |
+| D41 | The summary has the change in average cost and latency. The arrow follows the number: green down for less, red up for more. | They decide between two candidates as often as scores do. A green up arrow next to "-64%" would contradict itself. |
+| D42 | Cost, Latency & Token Usage is closed at load. | The summary has the part most people need. The section has the values and the tokens. |
 
 ## Cells
 
@@ -72,7 +75,7 @@ The decisions made during design exploration and two rounds of comp review. `fun
 
 | # | Decision | Why, and what was rejected |
 |---|---|---|
-| D35 | One paired test for every eval size: mid-p McNemar for pass/fail, exact mid-p signed-rank for five-star. High is 95%, Medium is 90%. *To be confirmed by the statistics owner.* | See "Why this test" in `functional_spec.md`. Rejected: exact McNemar (never significant at 95% with 5 cases), Fisher (weak on large evals), and a different test per size (a visible jump at the cutoff). |
+| D35 | One paired test for every eval size: mid-p McNemar for pass/fail, exact mid-p signed-rank for five-star. The page uses one level, 90%. The code also supports 95%. *Reviewed by the statistics owner, 2026-12-22.* | See "Why this test" in `functional_spec.md`. Rejected: exact McNemar (never significant at 95% with 5 cases), Fisher (weak on large evals), and a different test per size (a visible jump at the cutoff). |
 | D36 | Score targets and an Under Target section are left out. | The data doesn't exist yet. |
 | D37 | Eval tags are read from the eval's spec, as elsewhere in the app. | This is a UI project. No data model change. |
 
@@ -83,7 +86,4 @@ These were the designer's calls. They were in the reviewed comps and nobody obje
 - The bar scale is 0 to 100%. A shorter scale would cut off low scores.
 - A score not run on any candidate goes to Not Run, even if the baseline ran it.
 - An incomplete eval is filed as if it wasn't run.
-- Hiding an eval hides all its scores. Hidden Evals sits under View, and only shows when something is hidden.
-- With 2+ candidates, the slope chart is one small chart per candidate, each from the baseline.
-- The tag view has no summary block. Its chart follows the same rule, over the tagged evals only.
-- At All, the line under the legend reads "N did not change", since nothing is being tested.
+- Hiding an eval hides all its scores. Hidden Evals sits under the filters, and only shows when something is hidden.

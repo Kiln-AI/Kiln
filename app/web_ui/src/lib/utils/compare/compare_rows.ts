@@ -18,12 +18,8 @@ export const SECTIONS: readonly Section[] = [
   "no_change",
 ]
 
-export type SummaryCounts = Record<Section, number> & {
-  /** Rows in Mixed that got better on this candidate. */
-  mixed_better: number
-  /** Rows in Mixed that got worse on this candidate. */
-  mixed_worse: number
-}
+/** A row's result on one candidate, which can't be mixed. */
+export type CandidateResult = Exclude<Section, "mixed">
 
 export type TagCount = { tag: string; n_evals: number }
 
@@ -62,19 +58,29 @@ export function change_text(change: Change, confidence: Confidence): string {
   return confidence === "all" ? change : `significantly ${change}`
 }
 
+function result_of(
+  row: ComparisonRow,
+  candidate_id: string,
+  confidence: Confidence,
+): CandidateResult {
+  const change = change_at(row, candidate_id, confidence)
+  if (change === "better") return "improved"
+  if (change === "worse") return "regressed"
+  return has_run(row, candidate_id) ? "no_change" : "not_run"
+}
+
 export function section_of(
   row: ComparisonRow,
   candidate_ids: string[],
   confidence: Confidence,
 ): Section {
-  const changes = candidate_ids.map((id) => change_at(row, id, confidence))
-  const better = changes.includes("better")
-  const worse = changes.includes("worse")
-  if (better && worse) return "mixed"
-  if (better) return "improved"
-  if (worse) return "regressed"
-  if (!candidate_ids.some((id) => has_run(row, id))) return "not_run"
-  return "no_change"
+  const results = candidate_ids.map((id) => result_of(row, id, confidence))
+  const improved = results.includes("improved")
+  const regressed = results.includes("regressed")
+  if (improved && regressed) return "mixed"
+  if (improved) return "improved"
+  if (regressed) return "regressed"
+  return results.includes("no_change") ? "no_change" : "not_run"
 }
 
 /** The rows of each section, in the order they're given. */
@@ -96,17 +102,19 @@ export function group_by_section(
   return groups
 }
 
-const CHANGED_SECTIONS: readonly Section[] = ["improved", "mixed", "regressed"]
-
-/** The rows the chart shows: any candidate changed. Keeps the order of `rows`. */
+/**
+ * The rows the chart shows, in the table's order. With no test, no row is
+ * filtered out, and only the ones that no candidate ran have nothing to draw.
+ */
 export function chart_rows(
-  rows: ComparisonRow[],
-  candidate_ids: string[],
+  groups: Record<Section, ComparisonRow[]>,
   confidence: Confidence,
 ): ComparisonRow[] {
-  return rows.filter((row) =>
-    CHANGED_SECTIONS.includes(section_of(row, candidate_ids, confidence)),
-  )
+  return SECTIONS.filter(
+    (section) =>
+      section !== "not_run" &&
+      (section !== "no_change" || confidence === "all"),
+  ).flatMap((section) => groups[section])
 }
 
 export function visible_rows(
@@ -138,38 +146,15 @@ export function sort_rows(
   )
 }
 
-/** Each candidate's count in each section. Every candidate's add up to `rows`. */
-export function summary_counts(
+/** How many rows have each result on a candidate. Adds up to `rows`. */
+export function count_results(
   rows: ComparisonRow[],
-  candidate_ids: string[],
+  candidate_id: string,
   confidence: Confidence,
-): Record<string, SummaryCounts> {
-  const counts: Record<string, SummaryCounts> = {}
-  for (const id of candidate_ids) {
-    counts[id] = {
-      improved: 0,
-      mixed: 0,
-      regressed: 0,
-      not_run: 0,
-      no_change: 0,
-      mixed_better: 0,
-      mixed_worse: 0,
-    }
-  }
+): Record<CandidateResult, number> {
+  const counts = { improved: 0, regressed: 0, not_run: 0, no_change: 0 }
   for (const row of rows) {
-    const is_mixed = section_of(row, candidate_ids, confidence) === "mixed"
-    for (const id of candidate_ids) {
-      const change = change_at(row, id, confidence)
-      if (is_mixed) {
-        counts[id].mixed += 1
-        if (change === "better") counts[id].mixed_better += 1
-        if (change === "worse") counts[id].mixed_worse += 1
-      } else {
-        // On its own, a candidate can only have improved, regressed, not run or
-        // not changed.
-        counts[id][section_of(row, [id], confidence)] += 1
-      }
-    }
+    counts[result_of(row, candidate_id, confidence)] += 1
   }
   return counts
 }

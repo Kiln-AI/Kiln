@@ -4,14 +4,14 @@ status: complete
 
 # Functional Spec: Compare Page Redesign
 
-Behavior of the redesigned Compare Run Configurations page. Layout and visuals are in `ui_design.md`. Reasons are in `design_decisions.md` (D1 to D39). One item still needs a sign-off: see "Open Questions".
+Behavior of the redesigned Compare Run Configurations page. Layout and visuals are in `ui_design.md`. Reasons are in `design_decisions.md` (D1 to D42).
 
 ## Terms
 
 - **Baseline**: the one run config that everything is compared with.
 - **Candidate**: a run config compared with the baseline. One or more.
 - **Row**: one output score of one eval. Most evals have one score, so most evals are one row.
-- **Changed**: a candidate's score differs from the baseline's by enough to pass the test at the chosen confidence. It's "up" (better) or "down" (worse), following the score's direction.
+- **Changed**: a candidate's score differs from the baseline's by enough to pass the significance test. When the filter turns the test off, any difference is a change. It's "up" (better) or "down" (worse), following the score's direction.
 - **Ran**: the eval has a complete result for that run config. An incomplete eval hasn't "ran".
 
 ## Scope
@@ -38,24 +38,35 @@ Out of scope:
 - A run config already in the comparison is shown as "in use" in the other lists and can't be picked twice.
 - "New Run Configuration" stays in the list and fills the slot it was opened from.
 
-### Confidence
+### Filter
 
-- High, Medium (default), All.
-- High requires 95% confidence, Medium 90%.
-- All applies no test. Any difference counts as a change, and only an identical score doesn't.
-- Changing it updates the chart, sections, counts and cells without a page reload.
+The right side of the header, titled "Filter". It has one select, **Evals**, and a second one while a tag is picked. Changing either updates the chart, summary, sections and cells without a request.
 
-### View
+**Evals**, in two groups:
 
-- **Changes** (default): summary and sections.
-- **An eval tag**: one block of every row whose eval has that tag. No sections, no summary, nothing collapsed. Cells look the same. The list shows each tag with its number of evals.
-- An eval's tags are the tags of its spec. An eval with no spec has none, and shows only in Changes.
-- With no tags on any eval, the View list holds only Changes.
+- Measurable Change
+  - **Changed** (default): "Filter to evals showing statistically significant changes". Only changes that pass the test count.
+  - **All**: "Shows all evals, even if changes are not statistically significant". There's no test. Any difference counts as a change, and only an identical score doesn't.
+- Eval Tags: each tag, with its number of evals. A task with no tags doesn't have this group.
+
+**Filter Unmeasurable** shows only while a tag is picked, because Changed and All each say which of the two applies:
+
+- **On** (default): "Filter to only evals with statistically significant changes". The page is as in Changed.
+- **Off**: "No filter for statistical significance". The page is as in All.
+
+What a tag does:
+
+- It only narrows which evals are in the view. The chart, summary and sections are the same as without one, over the evals that have the tag.
+- Picking a tag from Changed or All starts with Filter Unmeasurable on. Going from one tag to another keeps the setting.
+- An eval's tags are the tags of its spec. An eval with no spec has none, and shows only in Changed and All.
+
+There's one significance level, 90%. The UI doesn't name it, and never says "confidence". An info icon next to the title says: "We suggest filtering to only evals with statistically significant changes." Then: "Uses the mid-p McNemar test for pass/fail scores and the mid-p signed-rank test for five-star scores. A change is significant when p < 0.1."
 
 ### Hidden evals
 
 - ✕ on a row hides that eval, with all its scores, from the chart, the table and every count.
 - A Hidden Evals button appears when something is hidden, with the same show-one and show-all menu as today.
+- Keyboard focus moves to the next row's ✕, or to the previous one after the last row.
 
 ### URL
 
@@ -67,11 +78,21 @@ All page state is in the URL, so a link shows what the sender saw.
 | `columns` | As today | Number of slots |
 | `hidden_evals` | As today | Comma-separated eval ids |
 | `from` | As today | Breadcrumb source |
-| `confidence` | New | `high` or `all`. Left out for Medium. |
-| `view_tag` | New | The eval tag. Left out for Changes. |
+| `confidence` | New | `all` when there's no significance test. Left out otherwise. |
+| `view_tag` | New | The eval tag. Left out for Changed and All. |
 
 - Existing links keep working, and their first column becomes the baseline.
-- An unknown `confidence` value falls back to Medium. A tag that no eval has falls back to Changes.
+- Every link opens on a state that the filter can show. Any other `confidence` value, including the `high` of earlier links, falls back to the significance test. A tag that no eval has falls back to Changed, or to All with `confidence=all`.
+
+## Loading
+
+One loading indicator, "Loading Eval Data", stands for the whole area under the header. The chart, the table, its cells and the scatter chart have none of their own.
+
+- **First load**: the header shows from the start, and can be used once the task has loaded. Nothing else shows until all of it is ready.
+- **Another baseline or candidate**: the old results stay, faded, with the indicator over them. They can't be used until the new ones are in. The indicator stays in view while the page scrolls. Retry does the same.
+- **No indicator** when nothing new is needed: removing a candidate, adding an empty slot, or a filter.
+- **After a run** the new scores replace the old ones in place, with no indicator.
+- A load that ends within a moment shows no indicator, so the page doesn't flicker.
 
 ## What Counts as a Change
 
@@ -88,7 +109,7 @@ The same test has to work on a 5-case eval and a 120-case one, because the UI ha
 
 Fewest one-way flips (all better or all worse) needed to count as a change, at any eval size:
 
-| | Medium (90%) | High (95%) |
+| | 90%, as on the page | 95% |
 |---|---|---|
 | Exact McNemar (today) | 5 | 6 |
 | **Mid-p McNemar** | **4** | **5** |
@@ -104,13 +125,13 @@ How often each test calls a change at 90%, by calculation:
 | 8 cases, nothing changed (false alarm) | 2% or less | **6% or less** | 3% or less |
 | 60 cases, nothing changed (false alarm) | 7% or less | **10% or less** | 8% or less |
 
-So on small evals it's about as good as Fisher, and on large ones it's far better. The cost is false alarms on large evals, close to the 10% that Medium allows. With many large evals, expect a few. High halves that.
+So on small evals it's about as good as Fisher, and on large ones it's far better. The cost is false alarms on large evals, close to the 10% that this level allows. With many large evals, expect a few. A 95% level would halve that, and miss more real changes.
 
 ### Five-star scores
 
 Kiln's current rating test uses a normal approximation, and switches to a bootstrap when fewer than 5 cases changed. The two halves don't agree. On 8 cases, 4 ratings going up is significant at 95%, but 5 going up isn't. The bootstrap also calls a change from as few as 3.
 
-The page uses the exact signed-rank distribution with the same mid-p correction as pass/fail when 25 or fewer cases changed. Above that it uses a normal approximation of the same mid-p value, corrected for ties. One-way changes then need the same counts as pass/fail: 4 at Medium, 5 at High. If the ranks and the average point in different directions, the row doesn't count as a change at High or Medium.
+The page uses the exact signed-rank distribution with the same mid-p correction as pass/fail when 25 or fewer cases changed. Above that it uses a normal approximation of the same mid-p value, corrected for ties. One-way changes then need the same counts as pass/fail: 4 at 90%, 5 at 95%. If the ranks and the average point in different directions, the row doesn't pass the test.
 
 ### Existing callers
 
@@ -132,37 +153,53 @@ A row that a candidate ran but the baseline didn't goes to No Measurable Change.
 
 ### Sorting
 
-Within a section: priority (P0 first), then size of change (the largest difference from the baseline across candidates, largest first), then eval name. The tag view sorts the same way. Differences are compared as a share of the score's range, so pass rates and star ratings sort together.
+Within a section: priority (P0 first), then size of change (the largest difference from the baseline across candidates, largest first), then eval name. Differences are compared as a share of the score's range, so pass rates and star ratings sort together.
 
 ### Open and closed
 
 | Section | At load |
 |---|---|
-| Summary, Improved, Mixed, Regressed, Average Usage & Cost | Open |
+| Summary, Improved, Mixed, Regressed | Open |
 | Not Run, No Measurable Change | Closed |
+| Cost, Latency & Token Usage | Closed |
 
 - Empty sections aren't shown. Mixed never shows with one candidate.
-- Open and closed state isn't saved in the URL. It's kept while the page is open, including when confidence changes.
+- Open and closed state isn't saved in the URL. It's kept while the page is open, including when the filter changes.
 
 ## Summary
 
-One row per status, with a count under each candidate. The baseline column shows "–".
+How each candidate did against the baseline. The baseline column shows "–". The rows, in order:
 
-- Counts are per candidate: the row's change on **that** candidate, not on any.
-- A row in the Mixed section counts as Mixed for every candidate, with a breakdown such as "2 better, 1 worse". Among those rows, a candidate with no change adds to the Mixed total but to neither side.
-- Other rows are counted by the first of these that fits: improved, regressed, not run, no measurable change.
-- So each column adds up to the total number of visible rows. A section title can differ from a candidate's count, because a row is in Improved when any candidate improved.
-- The Mixed row is hidden with one candidate.
+| Row | Under each candidate |
+|---|---|
+| Improved Evals | A count, with a green up arrow |
+| Regressed Evals | A count, with a red down arrow |
+| Not Run Evals | A count |
+| No Measurable Change Evals | A count |
+| Avg Cost | The percent difference, such as "-64%". A green down arrow for less, a red up arrow for more. |
+| Avg Latency | The same as cost |
+
+- Counts are per candidate: the row's result on **that** candidate, not on any. So each column adds up to the number of visible rows, and the Improved and Regressed counts match the tinted cells under them.
+- There's no Mixed row. One candidate's result can't be mixed, so a row in the Mixed section counts as what it is for each candidate.
+- A section title can differ from a candidate's count, because a row is in Improved when any candidate improved.
+- A row that's 0 for every candidate is hidden. Next to a candidate with more, a 0 stays, in grey and with no arrow.
+- With a tag, the counts cover the tag's evals. Avg Cost and Avg Latency still cover all evals, because the server has no usage per eval.
+- Avg Cost and Avg Latency show the percentages of Cost, Latency & Token Usage, not the values. No difference is "even", with no arrow. A missing value is "–". The row is hidden when no candidate has a percentage.
 
 ## Chart
 
-- **Eval axes**: every row where any candidate changed. Rows are filtered by hidden evals and by View.
-- **Three or more eval axes**: radar chart, plus Cost Efficiency and Speed as axes, as today.
-- **One or two**: slope chart. Baseline left, candidate right, one line per row, one panel per candidate. Cost Efficiency and Speed aren't drawn.
-- **None**: an empty state. At High or Medium: "No measurable change at Medium confidence." and "Select All to see less significant changes." At All: "No change." and no second line.
-- A row that didn't run on a config is a gap in that series, never zero.
+A radar chart. Each eval axis is one row. Cost Efficiency and Speed are always axes too, as today.
+
+- **Eval axes in Changed, or with a tag and Filter Unmeasurable on**: every row where any candidate changed.
+- **Eval axes in All, or with a tag and Filter Unmeasurable off**: every row that any candidate ran, also when nothing changed. Rows in Not Run aren't on it.
+- Rows are also filtered by the tag and by hidden evals.
+- One eval axis is enough for a chart. With none, there's an empty state, because cost and speed alone don't say which is better:
+  - Some rows ran, but none changed: "No measurable change." Then the control that shows them: "Select "Evals: All" to see scores without a statistically significant change." With a tag, it says "Filter Unmeasurable: Off".
+  - No candidate ran any of the rows: "No scores to compare." and "No candidate has a complete result for the evals shown."
+  - Every eval is hidden: "All evals are hidden.", or "All evals with this tag are hidden." Then: "Select "Hidden Evals" to show them again."
+- A row that didn't run on a config is a gap in that series, never zero. So is a missing cost or latency.
 - Toggling a legend item hides or shows that series. Axes and scales don't move.
-- Under the legend: "N did not change in a statistically significant manner", or "N did not change" at All. N counts visible rows in No Measurable Change. The line is hidden when N is 0.
+- Under the legend: "N did not change in a statistically significant manner". N counts visible rows in No Measurable Change. The line is hidden when N is 0. With no test it's never shown, because those rows are on the chart.
 
 ## Cells
 
@@ -172,7 +209,7 @@ One row per status, with a count under each candidate. The baseline column shows
 | Changed | The same, tinted green or red, with an arrow. Clickable. |
 | Not run | "Not run" and a Run button |
 | Incomplete | "Eval Incomplete" and a Run Eval button, as today |
-| Loading, error | As today |
+| Error | As today |
 
 ### Score format
 
@@ -183,14 +220,14 @@ One row per status, with a count under each candidate. The baseline column shows
 | Five star | Mean, "4.2" | 1 to 5 |
 
 - Percentages are whole numbers. A score that would round up to 100% but is below it shows 99%.
-- The range bar shows the likely range of the score itself, at 95%, whatever the Confidence setting. It isn't the range of the change.
+- The range bar shows the likely range of the score itself, at 95%, whatever the filter. It isn't the range of the change.
 
 ### Kept from today
 
 - The excluded-cases warning, when some cases were skipped.
 - "Select a default judge", "Add Eval Data" and "created by the eval builder" messages, in place of the Run button where they apply.
 - Renaming a score from its row.
-- Average Usage & Cost at the end of the table: input, output and total tokens, cost and latency, with the percent difference in grey. These are never tinted, since no test is run on them.
+- Usage at the end of the table, now titled "Cost, Latency & Token Usage" and closed at load. Its rows are Avg Cost (USD), Avg Latency, Avg Input Tokens, Avg Output Tokens and Avg Total Tokens, with the values and the percent difference in grey. These are never tinted, since no test is run on them.
 
 ## Drill-down
 
@@ -291,19 +328,19 @@ Same run flow as today. When it finishes, the scores and comparisons for that ru
 | No run config selected | Today's "Select run configurations to compare" message. No chart. |
 | Baseline only | The table shows the baseline's scores in one plain block. No summary, sections or chart. A hint asks for a candidate. |
 | Candidates only | Same plain block. A hint asks for a baseline. |
-| No evals on the task | Average Usage & Cost only, as today |
+| No evals on the task | Cost, Latency & Token Usage only |
 | Eval with no default judge | Filed under Not Run, with today's message |
-| All evals hidden | The Hidden Evals button is the way back. The chart shows its empty state. |
+| All evals hidden | The Hidden Evals button is the way back. The chart says that they're hidden. |
 | Archived evals | Left out, as today |
-| Comparison request fails | Scores still show, with no tint. An error with Retry replaces the summary and sections. Never show "no measurable change" when the test didn't run. |
+| Comparison request fails | Scores still show, with no tint. An error with Retry replaces the summary and sections. Never show "no measurable change" when the test didn't run. A picked tag still filters the rows. |
 | Two run configs with the same name | Kept apart by id everywhere, including chart series |
 
 ## Constraints
 
-- With 100 evals and 10 run configs, changing confidence feels instant. It must not send one request per eval.
+- With 100 evals and 10 run configs, changing the filter feels instant. It must not send one request per eval.
 - The statistics run on the server, in Kiln's shared statistics code. The browser never computes significance.
-- Color is never the only signal. Changed cells also have an arrow, and screen readers get "significantly better" or "significantly worse".
+- Color is never the only signal. Changed cells also have an arrow, and screen readers get "significantly better" or "significantly worse", or only "better" or "worse" when there's no test. In the summary, they get "better" or "worse" after a cost or latency, where a down arrow is good.
 
 ## Open Questions
 
-1. **The tests and thresholds** need a sign-off from the statistics owner: mid-p McNemar for pass/fail, mid-p signed-rank for five-star (exact up to 25 changed cases, a tie-corrected normal approximation above), High = 95%, Medium = 90%. The design doesn't depend on the answer. A different test or threshold is a server-side change.
+None. The statistics owner's review is done (2026-12-22). It led to one change: the page offers a single significance level, 90% (p < 0.10), so nobody can switch levels until a result looks significant. The tests stay as described in "What Counts as a Change".

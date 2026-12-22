@@ -19,9 +19,9 @@ Today's page is a table and a radar chart of bare averages, with a percent diffe
 
 The same page, in the same place, with today's look, reorganized around one rule: **only a statistically significant change is called a change, whatever the size of the eval.**
 
-- **Header:** pick a baseline and one or more candidates. Set how sure a change must be (Confidence). Choose which rows to show (View).
-- **Chart:** the radar chart moves to the top. Its eval axes are only the scores that changed. A slope chart or an empty state takes over when there are too few.
-- **Table:** a summary of counts, then sections: Improved, Mixed, Regressed, Not Run, No Measurable Change. Sorted by priority.
+- **Header:** pick a baseline and one or more candidates. Filter to the evals that changed, show all of them, or pick one tag.
+- **Chart:** the radar chart moves to the top. Its eval axes are only the scores that changed. Cost Efficiency and Speed are always on it. An empty state takes over when no score changed.
+- **Table:** a summary for each candidate, then sections: Improved, Mixed, Regressed, Not Run, No Measurable Change. Sorted by priority.
 - **Cells:** a percentage, a range bar, and a green or red tint with an arrow only on a significant change.
 - **Drill-down:** click a green or red cell to see the cases that flipped, then open a case to read both runs side by side.
 
@@ -30,7 +30,7 @@ The same page, in the same place, with today's look, reorganized around one rule
 - **The radar chart is Kiln's storytelling device.** Toggling series in the legend, one at a time, tells a story of improvement. It stays. The table is the precise view.
 - **No "big eval" and "small eval" concept in the UI.** One visual style. What matters is whether the change is significant.
 - **Don't show percentages that mislead.** Percentages are fine. Color and arrows are earned.
-- **In the table, green and red mean one thing:** this score is significantly better or worse, and you can open it to see why.
+- **In the table, a green or red tint means one thing:** this score is significantly better or worse, and you can open it to see why. The summary has no tint. Its arrows count those scores, and show whether cost and latency went down or up.
 - **Keep today's design wherever a change isn't functional.** The comps are wireframes, not pixel-perfect mocks.
 
 ## Who it's for
