@@ -196,6 +196,12 @@ def test_role_reads_match_raw_or_refuse_before_content(corpus, role):
             split=split,
             baseline_run_config_id=config.id,
         )
+    check(
+        f"{base}/run_configs/comparison",
+        not role.name,
+        False,
+        run_config_ids=config.id,
+    )
     check(f"{judge}/score_summary", numbers, "test" in role.withheld_number_splits)
     check(f"{base}/eval_inputs", train, bool(role.withheld_item_splits))
     check(

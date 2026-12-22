@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Dict, List, Set, Tuple, Type, TypeVar
 
@@ -1200,23 +1200,6 @@ def default_judge_types(task: Task) -> dict[str, str]:
     return result
 
 
-def summary_eval_config(eval: Eval) -> EvalConfig | None:
-    """The eval config a summary reports on: the only one, or the one explicitly chosen.
-
-    None when an eval has several judges and hasn't named a default - there is no
-    non-arbitrary way to pick, and the caller reports that state rather than guessing.
-    """
-    eval_configs = eval.configs(readonly=True)
-    if len(eval_configs) == 1:
-        return eval_configs[0]
-    if eval.current_config_id:
-        return next(
-            (config for config in eval_configs if config.id == eval.current_config_id),
-            None,
-        )
-    return None
-
-
 def scored_trace_usage_for_run_configs(
     task: Task, evals: List[Eval], run_config_ids: Set[str]
 ) -> Dict[str, Usage | None]:
@@ -1234,7 +1217,7 @@ def scored_trace_usage_for_run_configs(
     """
     scored_run_ids: Set[str] = set()
     for eval in evals:
-        eval_config = summary_eval_config(eval)
+        eval_config = eval_measurement.summary_eval_config(eval)
         if eval_config is None:
             continue
         for eval_run in eval_config.runs(readonly=True):
@@ -1354,39 +1337,26 @@ class _UsageTotals:
         )
 
 
-@dataclass
-class _EvalScoreTally:
-    """One run config's scores on one eval config, over the eval's test split."""
-
-    remaining_items: Set[ItemKey]
-    score_values: Dict[str, list[float]] = field(
-        default_factory=lambda: defaultdict(list)
+def _eval_config_result(
+    tally: eval_measurement.EvalScoreTally,
+    eval: Eval,
+    eval_config_id: ID_TYPE,
+    dataset_size: int,
+) -> EvalConfigResult:
+    results: Dict[str, ScoreSummary | None] = {}
+    for output_score in eval.output_scores:
+        score_key = output_score.json_key()
+        values = tally.score_values.get(score_key, [])
+        if len(values) > 0 or tally.n_excluded > 0:
+            results[score_key] = score_summary_from_values(values, tally.n_excluded)
+        else:
+            results[score_key] = None
+    return EvalConfigResult(
+        eval_config_id=eval_config_id,
+        results=results,
+        percent_complete=tally.percent_complete(dataset_size),
+        n_excluded=tally.n_excluded,
     )
-    n_excluded: int = 0
-    n_partial: int = 0
-
-    def result(
-        self, eval: Eval, eval_config_id: ID_TYPE, dataset_size: int
-    ) -> EvalConfigResult:
-        results: Dict[str, ScoreSummary | None] = {}
-        for output_score in eval.output_scores:
-            score_key = output_score.json_key()
-            values = self.score_values.get(score_key, [])
-            if len(values) > 0 or self.n_excluded > 0:
-                results[score_key] = score_summary_from_values(values, self.n_excluded)
-            else:
-                results[score_key] = None
-
-        incomplete_count = self.n_partial + len(self.remaining_items)
-        percent_complete = (
-            1 - incomplete_count / dataset_size if dataset_size > 0 else 0.0
-        )
-        return EvalConfigResult(
-            eval_config_id=eval_config_id,
-            results=results,
-            percent_complete=percent_complete,
-            n_excluded=self.n_excluded,
-        )
 
 
 def run_config_eval_scores(
@@ -1427,7 +1397,7 @@ def run_config_eval_scores(
             resolved = access.visible_numbers(task, resolved)
         dataset_size = len(resolved)
 
-        eval_config = summary_eval_config(eval)
+        eval_config = eval_measurement.summary_eval_config(eval)
         if eval_config is None:
             # Still reported, so the UI can say the eval needs a default judge.
             for run_config_id in run_config_ids:
@@ -1444,10 +1414,10 @@ def run_config_eval_scores(
                 )
             continue
 
-        # Keyed on (source, id) so an EvalInput's score can't be credited to a TaskRun.
-        split_items = resolved.item_keys()
         tallies = {
-            run_config_id: _EvalScoreTally(remaining_items=set(split_items))
+            run_config_id: eval_measurement.EvalScoreTally(
+                remaining_items=resolved.item_keys()
+            )
             for run_config_id in run_config_ids
         }
 
@@ -1455,30 +1425,10 @@ def run_config_eval_scores(
             if eval_run.task_run_config_id not in tallies:
                 continue
             run_config_id = eval_run.task_run_config_id
-            tally = tallies[run_config_id]
-
-            item_key = eval_run_item_key(eval_run)
-            if item_key not in tally.remaining_items:
-                continue
-            tally.remaining_items.remove(item_key)
-
-            if eval_run.skipped_reason is not None:
-                tally.n_excluded += 1
-                continue
-
-            usage_totals[run_config_id].add(
-                eval_run_task_usage(eval_run, usage_by_scored_run_id)
-            )
-
-            incomplete = False
-            for output_score in eval.output_scores:
-                score_key = output_score.json_key()
-                if score_key in eval_run.scores:
-                    tally.score_values[score_key].append(eval_run.scores[score_key])
-                else:
-                    incomplete = True
-            if incomplete:
-                tally.n_partial += 1
+            if tallies[run_config_id].add(eval, eval_run):
+                usage_totals[run_config_id].add(
+                    eval_run_task_usage(eval_run, usage_by_scored_run_id)
+                )
 
         for run_config_id, tally in tallies.items():
             eval_results[run_config_id].append(
@@ -1489,7 +1439,9 @@ def run_config_eval_scores(
                     missing_default_eval_config=False,
                     spec_id=spec_id,
                     score_display_names=score_display_names(eval),
-                    eval_config_result=tally.result(eval, eval_config.id, dataset_size),
+                    eval_config_result=_eval_config_result(
+                        tally, eval, eval_config.id, dataset_size
+                    ),
                 )
             )
 
@@ -1697,40 +1649,6 @@ def split_size(split: ResolvedSplit | None) -> int:
     because the absence check is `is None`.
     """
     return len(split) if split is not None else 0
-
-
-def _cached_split(
-    task: Task,
-    eval: Eval,
-    cache: Dict[Tuple[ItemSource, str], ResolvedSplit],
-    split: EvalSplitName = "test",
-) -> ResolvedSplit | None:
-    """The requested eval split, reusing an equivalent resolution from `cache`.
-
-    Two evals resolve to the same items exactly when their splits name the same filter
-    over the same store, so that pair is the cache key. A hit is re-stamped with this
-    eval's id: ResolvedSplit carries the eval it was resolved from so a consumer can
-    check a split belongs to the eval it is working on, and a cached value handed on
-    unchanged would name whichever eval reached the filter first.
-
-    `task` is deliberately NOT part of the key, so a cache must not outlive one task: the
-    same (source, filter_id) selects different items in a different task. Build the cache
-    inside a single request, for the task that request loaded.
-    """
-    split_ref = eval.splits.get(split)
-    if split_ref is None:
-        return None
-    key = (split_ref.source, split_ref.filter_id)
-    cached = cache.get(key)
-    if cached is None:
-        resolved = resolve_split(task, eval, split)
-        if resolved is None:
-            return None
-        cache[key] = resolved
-        return resolved
-    if cached.eval_id == eval.id and cached.name == split:
-        return cached
-    return replace(cached, eval_id=eval.id, name=split)
 
 
 def require_golden_set_or_422(eval: Eval) -> DatasetFilterId:
@@ -3607,7 +3525,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
 
             for eval in task.evals(readonly=True):
-                resolved = _cached_split(task, eval, split_cache, split)
+                resolved = eval_measurement.cached_split(task, eval, split_cache, split)
                 if resolved is None:
                     continue
 
@@ -3867,10 +3785,10 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             rows = []
             cache: dict[tuple[ItemSource, str], ResolvedSplit] = {}
             for eval, config in eval_measurement.select_evals(evals):
-                train = _cached_split(task, eval, cache, "train")
+                train = eval_measurement.cached_split(task, eval, cache, "train")
                 if train is None:
                     continue
-                val = _cached_split(task, eval, cache, "val")
+                val = eval_measurement.cached_split(task, eval, cache, "val")
                 rows.extend(
                     eval_measurement.eval_detectability(
                         eval,

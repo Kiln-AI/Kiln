@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from kiln_ai.datamodel.eval_splits import ItemKey
 
 from kiln_server.eval_measure.detectability import score_room
-from kiln_server.eval_measure.rows import ItemScores
+from kiln_server.eval_measure.rows import ItemScores, paired_values
 from kiln_server.eval_measure.scores import (
     BINARY_SCORE_TYPES,
     RATING_SCORE_TYPES,
@@ -115,17 +115,7 @@ def compare_rows(
     candidate: Mapping[ItemKey, ItemScores],
     confidence: float = 0.95,
 ) -> list[ScoreComparison]:
-    paired_items: list[ItemKey] = sorted(item for item in baseline if item in candidate)
-    rows = []
-    for spec in specs:
-        values_a, values_b = [], []
-        for item in paired_items:
-            a, b = (
-                baseline[item].scores.get(spec.key),
-                candidate[item].scores.get(spec.key),
-            )
-            if a is not None and b is not None:
-                values_a.append(a)
-                values_b.append(b)
-        rows.append(compare_score(spec, values_a, values_b, confidence))
-    return rows
+    return [
+        compare_score(spec, *paired_values(baseline, candidate, spec.key), confidence)
+        for spec in specs
+    ]

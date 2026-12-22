@@ -3162,6 +3162,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/run_configs/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Run Configs
+         * @description Compare run configs on every unarchived eval, from stored test set results.
+         *
+         *     Has one row per output score. Each row has every run config's score with its
+         *     likely range, and says whether each candidate changed from the baseline at each
+         *     confidence level. This read runs no evals.
+         */
+        get: operations["get_run_config_comparison_api_projects__project_id__tasks__task_id__run_configs_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/run_configs/{run_config_id}/smell_check": {
         parameters: {
             query?: never;
@@ -6827,6 +6851,90 @@ export interface components {
              * @enum {string}
              */
             type: "cohere_compatible";
+        };
+        /**
+         * ComparisonCell
+         * @description One run config's result on one output score of an eval.
+         */
+        ComparisonCell: {
+            /** @description The score and its likely range. Null when the run config has no scores. */
+            level: components["schemas"]["ScoreLevel"] | null;
+            /**
+             * Percent Complete
+             * @description Share of the eval's test cases that were run, from 0 to 1. Skipped cases count as run.
+             */
+            percent_complete: number;
+            /**
+             * N Excluded
+             * @description Number of test cases skipped, which have no score.
+             */
+            n_excluded: number;
+        };
+        /**
+         * ComparisonRow
+         * @description One output score of one eval, for every run config compared.
+         */
+        ComparisonRow: {
+            /** Eval Id */
+            eval_id: string;
+            /** Eval Name */
+            eval_name: string;
+            /**
+             * Spec Id
+             * @description The eval's spec, if it has one.
+             */
+            spec_id: string | null;
+            /**
+             * Eval Config Id
+             * @description The judge the scores come from. Null when the eval has none, or has several and no default.
+             */
+            eval_config_id: string | null;
+            /**
+             * Score Key
+             * @description The score's key in stored eval runs.
+             */
+            score_key: string;
+            /**
+             * Score Name
+             * @description The score's name to show in the UI.
+             */
+            score_name: string;
+            /** Score Type */
+            score_type: string;
+            /**
+             * Direction
+             * @description Which way the score improves.
+             */
+            direction: string;
+            /**
+             * Priority
+             * @description The eval's priority. 0 is the highest.
+             */
+            priority: number;
+            /**
+             * Tags
+             * @description The tags of the eval's spec. Empty without a spec.
+             */
+            tags: string[];
+            /**
+             * Dataset Size
+             * @description Number of cases in the eval's test set.
+             */
+            dataset_size: number;
+            /**
+             * Cells
+             * @description A result for every run config in the request, keyed by its ID.
+             */
+            cells: {
+                [key: string]: components["schemas"]["ComparisonCell"];
+            };
+            /**
+             * Changes
+             * @description Each candidate's change from the baseline, keyed by run config ID. Leaves out a candidate when either side is incomplete or the two have no scored case in common, and all of them for an informational score.
+             */
+            changes: {
+                [key: string]: components["schemas"]["ScoreChange"];
+            };
         };
         /** CompletenessProperties */
         CompletenessProperties: {
@@ -13775,6 +13883,16 @@ export interface components {
             has_children: boolean;
         };
         /**
+         * RunConfigComparison
+         * @description Run configs side by side on every eval of a task, and what changed from the baseline.
+         */
+        RunConfigComparison: {
+            /** Baseline Run Config Id */
+            baseline_run_config_id: string | null;
+            /** Rows */
+            rows: components["schemas"]["ComparisonRow"][];
+        };
+        /**
          * RunConfigEvalResult
          * @description Eval results for a specific run config.
          */
@@ -14143,6 +14261,33 @@ export interface components {
              */
             untagged?: number | null;
         };
+        /**
+         * ScoreChange
+         * @description A candidate's change from the baseline, over the cases both have a score for.
+         *
+         *     direction covers any difference in the paired average, however small. significant
+         *     says at which confidence levels the difference passes the paired test. size is the
+         *     difference as a share of the score's range, without a sign.
+         */
+        ScoreChange: {
+            /** N Paired */
+            n_paired: number;
+            /** N Better */
+            n_better: number;
+            /** N Worse */
+            n_worse: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "better" | "worse" | "same";
+            /** Significant */
+            significant: {
+                [key: string]: boolean;
+            };
+            /** Size */
+            size: number;
+        };
         /** ScoreComparison */
         ScoreComparison: {
             /** Score Key */
@@ -14192,6 +14337,23 @@ export interface components {
          * @enum {string}
          */
         ScoreDirection: "higher_is_better" | "lower_is_better" | "informational";
+        /**
+         * ScoreLevel
+         * @description One run config's score: a pass rate from 0 to 1, or a mean rating.
+         *
+         *     low and high are the likely range of the score at 95%. They are None for a rating
+         *     with one case, which has no spread to estimate a range from.
+         */
+        ScoreLevel: {
+            /** Value */
+            value: number;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+            /** N */
+            n: number;
+        };
         /**
          * ScoreSummary
          * @description Summary of scores for an eval run.
@@ -23168,6 +23330,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_config_comparison_api_projects__project_id__tasks__task_id__run_configs_comparison_get: {
+        parameters: {
+            query: {
+                /** @description The run configs to compare. Repeat for each one. */
+                run_config_ids: string[];
+                /** @description The run config that the others are compared with. Must be one of run_config_ids. Without it, the response has scores and no changes. */
+                baseline_run_config_id?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunConfigComparison"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };

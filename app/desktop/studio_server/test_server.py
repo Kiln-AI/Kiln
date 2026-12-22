@@ -345,6 +345,7 @@ def test_eval_result_and_validation_error_schema(client):
         "/runs/{run_id}/trace_text",
         "/run_configs/{run_config_id}/smell_check",
         "/run_configs/{run_config_id}/eval_detectability",
+        "/run_configs/comparison",
         "/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/paired_comparison",
     ):
         content = schema["paths"][base + route]["get"]["responses"]["422"]["content"]

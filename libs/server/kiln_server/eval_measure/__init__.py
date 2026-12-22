@@ -9,13 +9,20 @@ from .change import (
 )
 from .comparison import ScoreComparison, compare_rows, compare_score
 from .detectability import TrainFacts, ValFacts, score_room, train_facts, val_facts
-from .rows import ItemScores, fold_replicates, score_values, stored_rows
+from .rows import (
+    ItemScores,
+    fold_replicates,
+    paired_values,
+    score_values,
+    stored_rows,
+)
 from .scores import (
     BINARY_SCORE_TYPES,
     RATING_SCORE_TYPES,
     ScoreSpec,
     comparable_scores,
     paired_test,
+    score_spec,
 )
 from .splits import run_in_splits, run_split_filters
 
@@ -37,11 +44,13 @@ __all__ = [
     "compare_score",
     "fold_replicates",
     "paired_test",
+    "paired_values",
     "run_in_splits",
     "run_split_filters",
     "score_change",
     "score_level",
     "score_room",
+    "score_spec",
     "score_values",
     "stored_rows",
     "train_facts",

@@ -60,6 +60,7 @@ EXPECTED_NO_MCP: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/provider/openai_compatible"),
         ("DELETE", "/api/provider/openai_compatible"),
         ("POST", "/api/projects/{project_id}/add_code_trust"),
+        ("GET", "/api/projects/{project_id}/tasks/{task_id}/run_configs/comparison"),
     }
 )
 
@@ -178,6 +179,7 @@ EXPECTED_MARKS = {
         "GET",
         TASK + "/evals/{eval_id}/eval_config/{eval_config_id}/score_summary",
     ): "numbers",
+    ("GET", TASK + "/run_configs/comparison"): "numbers",
     ("GET", TASK + "/run_configs/eval_scores"): "numbers",
     ("GET", TASK + "/run_configs/{run_config_id}/eval_detectability"): "numbers",
     ("GET", TASK + "/run_configs/{run_config_id}/eval_scores"): "numbers",

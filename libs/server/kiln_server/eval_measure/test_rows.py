@@ -4,11 +4,12 @@ from kiln_ai.datamodel.eval import (
     SingleTurnEvalInputData,
     UserMessage,
 )
-from kiln_ai.datamodel.eval_splits import ResolvedSplit
+from kiln_ai.datamodel.eval_splits import ItemKey, ResolvedSplit
 
 from kiln_server.eval_measure import (
     ItemScores,
     fold_replicates,
+    paired_values,
     score_values,
     stored_rows,
 )
@@ -52,3 +53,17 @@ def test_stored_rows_filters_on_source_config_and_skip():
         "baseline",
         split,
     ) == {("eval_input", "shared"): ItemScores({"score": 0.5}, 2)}
+
+
+def test_paired_values_keeps_items_scored_on_both_sides():
+    def rows(**scores: float | None) -> dict[ItemKey, ItemScores]:
+        return {
+            ("eval_input", item): ItemScores({"a": score}, 1)
+            for item, score in scores.items()
+        }
+
+    baseline = rows(third=3.0, first=1.0, second=2.0, unscored=None, only_baseline=9.0)
+    candidate = rows(first=4.0, second=None, third=5.0, unscored=1.0, only_candidate=9)
+
+    assert paired_values(baseline, candidate, "a") == ([1.0, 3.0], [4.0, 5.0])
+    assert paired_values(baseline, candidate, "other") == ([], [])

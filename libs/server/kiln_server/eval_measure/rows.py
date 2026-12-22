@@ -56,3 +56,19 @@ def score_values(rows: Mapping[K, ItemScores], key: str) -> list[float]:
     return [
         value for row in rows.values() if (value := row.scores.get(key)) is not None
     ]
+
+
+def paired_values(
+    baseline: Mapping[ItemKey, ItemScores],
+    candidate: Mapping[ItemKey, ItemScores],
+    key: str,
+) -> tuple[list[float], list[float]]:
+    """Both sides' scores on the items that each has one for, in item order."""
+    paired_items: list[ItemKey] = sorted(item for item in baseline if item in candidate)
+    values_a, values_b = [], []
+    for item in paired_items:
+        a, b = baseline[item].scores.get(key), candidate[item].scores.get(key)
+        if a is not None and b is not None:
+            values_a.append(a)
+            values_b.append(b)
+    return values_a, values_b

@@ -1,8 +1,9 @@
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import ClassVar, Dict, Iterable, List, Tuple
+from typing import Callable, ClassVar, Dict, Iterable, Iterator, List, Tuple
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -73,7 +74,6 @@ from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
     UpdateRunConfigRequest,
-    _cached_split,
     _split_judge_trace,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
@@ -93,8 +93,11 @@ from app.desktop.studio_server.eval_api import (
     scored_trace_usage,
     scored_trace_usage_for_run_configs,
     split_size,
-    summary_eval_config,
     task_run_config_from_id,
+)
+from app.desktop.studio_server.services.eval_measurement import (
+    cached_split,
+    summary_eval_config,
 )
 
 
@@ -120,12 +123,22 @@ def stub_split(
     )
 
 
+@contextmanager
+def _patched_resolve_split(resolve: Callable) -> Iterator[Mock]:
+    """Patch resolve_split in both modules that the eval endpoints call it from."""
+    mock = Mock(side_effect=resolve)
+    with (
+        patch("app.desktop.studio_server.eval_api.resolve_split", mock),
+        patch(
+            "app.desktop.studio_server.services.eval_measurement.resolve_split", mock
+        ),
+    ):
+        yield mock
+
+
 def patch_resolve_split(**by_split_name: ResolvedSplit | None):
-    """Patch eval_api's resolve_split to answer per split name, None for anything else."""
-    return patch(
-        "app.desktop.studio_server.eval_api.resolve_split",
-        side_effect=lambda task, eval, split: by_split_name.get(split),
-    )
+    """Patch resolve_split to answer per split name, None for anything else."""
+    return _patched_resolve_split(lambda task, eval, split: by_split_name.get(split))
 
 
 def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
@@ -147,9 +160,7 @@ def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
             eval_id=eval.id,
         )
 
-    return patch(
-        "app.desktop.studio_server.eval_api.resolve_split", side_effect=resolve
-    )
+    return _patched_resolve_split(resolve)
 
 
 class _CollectingResponses:
@@ -6798,7 +6809,7 @@ class TestEvalResultsSummaryRealEvals:
     Every other case in this block builds its evals with `_build_mock_eval` *and* patches
     `resolve_split`, so both halves of "eval -> its test split -> its items" are stubbed
     and only the aggregation arithmetic is real. That leaves the read the endpoint is
-    built on untested: `_cached_split` asks for `eval.splits["test"]`, which on a
+    built on untested: `cached_split` asks for `eval.splits["test"]`, which on a
     pre-existing project is populated only because `Eval.migrate_legacy_split_fields` ran
     at load. Hand-setting `.splits` on a `Mock` manufactures that postcondition, so if the
     migration stopped running — or ran after `validate_splits` — this endpoint would
@@ -6951,12 +6962,12 @@ class TestCachedTestSplit:
         with patch_resolve_split_by_ref(
             {("task_run", "tag::shared"): {"ds1"}}
         ) as mock_resolve:
-            first = _cached_split(
+            first = cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_split(
+            second = cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6971,12 +6982,12 @@ class TestCachedTestSplit:
         name whichever eval reached the filter first, quietly breaking that check."""
         cache = {}
         with patch_resolve_split_by_ref({("task_run", "tag::shared"): {"ds1"}}):
-            _cached_split(
+            cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_split(
+            second = cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
@@ -6992,12 +7003,12 @@ class TestCachedTestSplit:
                 ("eval_input", "tag::shared"): {"ei1"},
             }
         ) as mock_resolve:
-            task_run_backed = _cached_split(
+            task_run_backed = cached_split(
                 Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            input_backed = _cached_split(
+            input_backed = cached_split(
                 Mock(spec=Task),
                 self._eval("eval2", EvalInputSplit(filter_id="tag::shared")),
                 cache,
@@ -7009,7 +7020,7 @@ class TestCachedTestSplit:
 
     def test_none_when_the_eval_has_no_test_split(self):
         with patch_resolve_split_by_ref({}) as mock_resolve:
-            assert _cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
+            assert cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
 
         mock_resolve.assert_not_called()
 
