@@ -10,6 +10,7 @@
   import {
     count_evals,
     group_by_section,
+    scores_per_eval,
     SECTIONS,
     sort_rows,
     summary_counts,
@@ -106,7 +107,7 @@
   $: summary_sections = SECTIONS.filter(
     (section) => section !== "mixed" || candidate_ids.length > 1,
   )
-  $: scores_per_eval = count_by_eval(rows ?? [])
+  $: n_scores_by_eval = scores_per_eval(rows ?? [])
 
   // The label columns and one per run config, as shares of the table's width.
   const EVAL_SHARE = 1.35
@@ -123,14 +124,6 @@
     ids: string[],
   ): TaskRunConfig[] {
     return ids.flatMap((id) => run_configs.find((c) => c.id === id) ?? [])
-  }
-
-  function count_by_eval(rows: ComparisonRow[]): Record<string, number> {
-    const counts: Record<string, number> = {}
-    for (const row of rows) {
-      counts[row.eval_id] = (counts[row.eval_id] ?? 0) + 1
-    }
-    return counts
   }
 
   function missing_side_hint(
@@ -372,7 +365,7 @@
                   {baseline_id}
                   {confidence}
                   evaluator={evals.find((e) => e.id === row.eval_id) ?? null}
-                  show_score_name={scores_per_eval[row.eval_id] > 1}
+                  show_score_name={n_scores_by_eval[row.eval_id] > 1}
                   {run_states}
                   on:run={(event) => compare_runs?.open(event.detail)}
                   on:hide_eval

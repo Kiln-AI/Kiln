@@ -9,8 +9,11 @@ import {
 } from "./__tests__/comparison_fixtures"
 import {
   change_at,
+  change_text,
+  chart_rows,
   count_evals,
   group_by_section,
+  scores_per_eval,
   section_of,
   SECTIONS,
   sort_rows,
@@ -235,5 +238,71 @@ describe("tags and hidden evals", () => {
       tag: "billing",
       n_evals: 0,
     })
+  })
+})
+
+describe("chart_rows", () => {
+  const ids = (confidence: Confidence, rows = all_rows) =>
+    chart_rows(rows, ["a", "b"], confidence).map((row) => row.eval_id)
+
+  it.each<{ confidence: Confidence; expected: string[] }>([
+    {
+      confidence: "high",
+      expected: ["improved_on_a", "better_on_a_worse_on_b"],
+    },
+    {
+      confidence: "medium",
+      expected: [
+        "improved_on_a",
+        "worse_on_b_at_medium",
+        "better_on_a_worse_on_b",
+      ],
+    },
+    {
+      confidence: "all",
+      expected: [
+        "improved_on_a",
+        "worse_on_b_at_medium",
+        "better_on_a_worse_on_b",
+        "chance_on_both",
+      ],
+    },
+  ])(
+    "keeps the rows that changed at $confidence",
+    ({ confidence, expected }) => {
+      expect(ids(confidence)).toEqual(expected)
+    },
+  )
+
+  it("keeps the order it's given", () => {
+    expect(ids("high", [...all_rows].reverse())).toEqual([
+      "better_on_a_worse_on_b",
+      "improved_on_a",
+    ])
+  })
+})
+
+describe("change_text", () => {
+  it.each([
+    {
+      change: "better",
+      confidence: "medium",
+      expected: "significantly better",
+    },
+    { change: "worse", confidence: "high", expected: "significantly worse" },
+    { change: "worse", confidence: "all", expected: "worse" },
+    { change: "none", confidence: "medium", expected: "" },
+  ] as const)(
+    "says $expected for $change at $confidence",
+    ({ change, confidence, expected }) => {
+      expect(change_text(change, confidence)).toBe(expected)
+    },
+  )
+})
+
+describe("scores_per_eval", () => {
+  it("counts the rows of each eval", () => {
+    const rows = ["tone", "refunds", "tone"].map((id) => comparison_row(id))
+    expect(scores_per_eval(rows)).toEqual({ tone: 2, refunds: 1 })
   })
 })

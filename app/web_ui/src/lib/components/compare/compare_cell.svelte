@@ -7,10 +7,13 @@
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
   import {
     change_at,
+    change_text,
+    missing_score_text,
     type Change,
     type Confidence,
   } from "$lib/utils/compare/compare_rows"
   import { format_score } from "$lib/utils/compare/score_format"
+  import ChangeArrow from "./change_arrow.svelte"
   import ScoreRangeBar from "./score_range_bar.svelte"
 
   export let row: ComparisonRow
@@ -35,21 +38,17 @@
 
   $: n_excluded = cell?.n_excluded ?? 0
   $: n_cases = n_excluded + (level?.n ?? 0)
-
-  function change_text(change: Change, confidence: Confidence): string {
-    if (change === "none") return ""
-    return confidence === "all" ? change : `significantly ${change}`
-  }
 </script>
 
 <td class="border-b border-gray-100 {tint_class[change]}">
   {#if !cell}
-    <!-- This run config's scores didn't load. -->
-    <div class="text-center text-error">Error</div>
+    <div class="text-center text-error">{missing_score_text(cell)}</div>
   {:else if percent_complete === 1}
     <div class="relative mx-auto flex w-fit items-center gap-3">
       <span class="w-11 font-medium tabular-nums">
-        {level ? format_score(row.score_type, level.value) : "–"}
+        {level
+          ? format_score(row.score_type, level.value)
+          : missing_score_text(cell)}
       </span>
       {#if level}
         {#if level.low !== null && level.high !== null}
@@ -72,16 +71,7 @@
       <!-- Always takes its space, so the bars line up down a column. -->
       <span class="w-3">
         {#if change !== "none"}
-          <svg
-            viewBox="0 0 12 10"
-            fill="currentColor"
-            aria-hidden="true"
-            class={change === "better"
-              ? "text-compare-better-dark"
-              : "text-compare-worse-dark"}
-          >
-            <path d={change === "better" ? "M6 0l6 10H0z" : "M6 10L0 0h12z"} />
-          </svg>
+          <ChangeArrow {change} />
           <span class="sr-only">{change_text(change, confidence)}</span>
         {/if}
       </span>
@@ -102,7 +92,7 @@
     >
       {#if percent_complete > 0}
         <div class="flex items-center font-medium text-compare-caution">
-          Eval Incomplete
+          {missing_score_text(cell)}
           {#if n_excluded > 0}
             <InfoTooltip
               position="top"
@@ -111,7 +101,7 @@
           {/if}
         </div>
       {:else}
-        <div class="text-gray-500">Not run</div>
+        <div class="text-gray-500">{missing_score_text(cell)}</div>
       {/if}
       <RunEvalButton
         eval_state={run_state}

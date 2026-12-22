@@ -6,7 +6,7 @@
   import { agentInfo } from "$lib/agent"
   import { client } from "$lib/api_client"
   import CompareChart from "$lib/components/compare_chart.svelte"
-  import CompareRadarChart from "$lib/components/compare_radar_chart.svelte"
+  import CompareChartCard from "$lib/components/compare/compare_chart_card.svelte"
   import CompareHeader from "$lib/components/compare/compare_header.svelte"
   import CompareTable from "$lib/components/compare/compare_table.svelte"
   import ScoreDisplayNameDialog from "$lib/components/score_display_name_dialog.svelte"
@@ -228,7 +228,11 @@
     return loaded ? rows_from_eval_scores(run_config_ids, scores, evals) : null
   }
 
-  $: can_compare = shown.baseline_id !== null && shown.candidate_ids.length > 0
+  // Without a comparison, or a side of it, the page can't tell what changed.
+  $: has_changes =
+    $comparison.comparison !== null &&
+    shown.baseline_id !== null &&
+    shown.candidate_ids.length > 0
 
   $: hidden_evals = hidden_eval_ids.map((eval_id) => ({
     eval_id,
@@ -238,14 +242,9 @@
       "Unknown eval",
   }))
 
-  // A new function when the scores change, which is what makes the charts redraw.
+  // A new function when the scores change, which is what makes the chart redraw.
   $: get_value = (run_config_id: string | null, key: string) =>
     feature_value($eval_scores.scores, run_config_id, key)
-  $: visible_eval_ids = new Set((rows ?? []).map((row) => row.eval_id))
-  $: radar_features = filter_features(
-    comparison_features(shown_ids, $eval_scores.scores),
-    (eval_id) => visible_eval_ids.has(eval_id),
-  )
   $: scatter_loading = run_configs.some(
     ({ id }) => id && !$eval_scores.scores[id] && !$eval_scores.errors[id],
   )
@@ -346,6 +345,21 @@
         on:show_all_evals={() => (hidden_eval_ids = [])}
       />
 
+      {#if has_changes && shown.baseline_id && rows && all_rows?.length}
+        <CompareChartCard
+          {rows}
+          baseline_id={shown.baseline_id}
+          candidate_ids={shown.candidate_ids}
+          {confidence}
+          {view_tag}
+          {run_configs}
+          model_info={$model_info}
+          {prompts}
+          eval_scores={$eval_scores}
+          reloading={$comparison.loading}
+        />
+      {/if}
+
       <CompareTable
         {project_id}
         {task_id}
@@ -356,7 +370,7 @@
         baseline_id={shown.baseline_id}
         candidate_ids={shown.candidate_ids}
         {rows}
-        has_changes={can_compare && $comparison.comparison !== null}
+        {has_changes}
         {confidence}
         {view_tag}
         reloading={$comparison.loading}
@@ -372,19 +386,6 @@
             event.detail.score_key,
           )}
       />
-
-      {#if can_compare && rows !== null}
-        <div class="pt-10">
-          <CompareRadarChart
-            comparisonFeatures={radar_features}
-            getModelValueRaw={get_value}
-            {run_configs}
-            model_info={$model_info}
-            selectedRunConfigIds={shown_ids}
-            {prompts}
-          />
-        </div>
-      {/if}
 
       <div class="pt-10">
         <CompareChart

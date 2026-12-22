@@ -148,7 +148,7 @@ Running, and the test set once accepted:
 
 ## Narrow Screens
 
-The comps weren't drawn for narrow screens. The header's right side moves under the left. The chart legend moves under the chart. The table scrolls sideways.
+The comps weren't drawn for narrow screens. The header's right side moves under the left. The chart legend moves under the chart when the card has no room for both, which can also be in a wide window with the Assistant panel open. On a phone, the slope chart leaves out its axis numbers. The table scrolls sideways.
 
 ## Options Considered
 

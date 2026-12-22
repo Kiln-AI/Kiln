@@ -1,4 +1,4 @@
-import type { ComparisonRow } from "$lib/types"
+import type { ComparisonCell, ComparisonRow } from "$lib/types"
 
 export type Confidence = "high" | "medium" | "all"
 export type Change = "better" | "worse" | "none"
@@ -48,6 +48,20 @@ export function has_run(row: ComparisonRow, run_config_id: string): boolean {
   return row.cells[run_config_id]?.percent_complete === 1
 }
 
+/** What the page says where a run config has no complete score. */
+export function missing_score_text(cell: ComparisonCell | undefined): string {
+  // This run config's scores didn't load.
+  if (!cell) return "Error"
+  if (cell.percent_complete === 1) return "–"
+  return cell.percent_complete > 0 ? "Eval Incomplete" : "Not run"
+}
+
+/** A change in words. "significantly" is for changes that passed a test. */
+export function change_text(change: Change, confidence: Confidence): string {
+  if (change === "none") return ""
+  return confidence === "all" ? change : `significantly ${change}`
+}
+
 export function section_of(
   row: ComparisonRow,
   candidate_ids: string[],
@@ -80,6 +94,19 @@ export function group_by_section(
     groups[section_of(row, candidate_ids, confidence)].push(row)
   }
   return groups
+}
+
+const CHANGED_SECTIONS: readonly Section[] = ["improved", "mixed", "regressed"]
+
+/** The rows the chart shows: any candidate changed. Keeps the order of `rows`. */
+export function chart_rows(
+  rows: ComparisonRow[],
+  candidate_ids: string[],
+  confidence: Confidence,
+): ComparisonRow[] {
+  return rows.filter((row) =>
+    CHANGED_SECTIONS.includes(section_of(row, candidate_ids, confidence)),
+  )
 }
 
 export function visible_rows(
@@ -145,6 +172,32 @@ export function summary_counts(
     }
   }
   return counts
+}
+
+/** The number of rows each eval has, by eval id. */
+export function scores_per_eval(rows: ComparisonRow[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    counts[row.eval_id] = (counts[row.eval_id] ?? 0) + 1
+  }
+  return counts
+}
+
+/** A row's name on a chart, in full when `suffix` is added to `name`. */
+export type RowLabel = {
+  name: string
+  /** The score's name, when its eval has several. Otherwise empty. */
+  suffix: string
+}
+
+export function row_label(
+  row: ComparisonRow,
+  n_scores_by_eval: Record<string, number>,
+): RowLabel {
+  return {
+    name: row.eval_name,
+    suffix: n_scores_by_eval[row.eval_id] > 1 ? `: ${row.score_name}` : "",
+  }
 }
 
 export function count_evals(rows: ComparisonRow[]): number {

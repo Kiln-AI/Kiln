@@ -71,8 +71,9 @@ vi.mock("$lib/stores/run_configs_store", async (importOriginal) => ({
   },
 }))
 vi.mock("$lib/components/compare_radar_chart.svelte", async () => ({
-  default: (await import("$lib/components/compare/__tests__/chart_stub.svelte"))
-    .default,
+  default: (
+    await import("$lib/components/compare/__tests__/radar_chart_stub.svelte")
+  ).default,
 }))
 vi.mock("$lib/components/compare_chart.svelte", async () => ({
   default: (await import("$lib/components/compare/__tests__/chart_stub.svelte"))
@@ -148,6 +149,11 @@ async function open_page(query = "") {
 }
 const url_state = () => Object.fromEntries(get(page).url.searchParams)
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
+const find_row = (eval_name: string) =>
+  screen.findByRole("rowheader", { name: new RegExp(eval_name) })
+/** The title of the chart above the table, if there is one. */
+const chart_title = () =>
+  screen.queryByText(/^(Radar|Slope) Chart$/)?.textContent ?? null
 
 beforeEach(() => {
   cleanup()
@@ -218,13 +224,14 @@ describe("Compare +page.svelte", () => {
     })
     expect(mock_goto.mock.calls[0][1]).toMatchObject({ replaceState: true })
     expect(await screen.findByText(/Select a candidate/)).toBeTruthy()
-    expect(screen.queryByTestId("radar-stub")).toBeNull()
+    expect(chart_title()).toBeNull()
   })
 
   it("doesn't put the default in when the URL names a candidate only", async () => {
     await open_page("columns=2&models=,rc_2")
     expect(url_state().models).toBe(",rc_2")
     expect(await screen.findByText(/Select a baseline/)).toBeTruthy()
+    expect(chart_title()).toBeNull()
   })
 
   it("empties a column whose run config doesn't exist", async () => {
@@ -237,27 +244,27 @@ describe("Compare +page.svelte", () => {
     await open_page(
       "columns=2&models=rc_1,rc_2&hidden_evals=refunds&confidence=high&view_tag=core",
     )
-    expect(await screen.findByText("Eval tone")).toBeTruthy()
+    expect(await find_row("Eval tone")).toBeTruthy()
     expect(screen.queryByText("Eval refunds")).toBeNull()
     expect(button("High").getAttribute("aria-pressed")).toBe("true")
     expect(button(/^View Tag: core/)).toBeTruthy()
     expect(button("Hidden Evals (1)")).toBeTruthy()
-    expect(screen.getByTestId("radar-stub").dataset).toMatchObject({
-      runConfigs: "rc_1,rc_2",
-      evals: "tone,kiln_cost_section",
+    const chart = screen.getByRole("group", {
+      name: "Config rc_1 compared with Config rc_2",
     })
+    expect(within(chart).getByText("Eval tone")).toBeTruthy()
   })
 
   it("falls back to Changes for a tag no eval has", async () => {
     await open_page("columns=2&models=rc_1,rc_2&view_tag=gone")
-    await screen.findByText("Eval tone")
+    await find_row("Eval tone")
     expect(button(/^View Changes/)).toBeTruthy()
     expect(button(/^1 improved$/i)).toBeTruthy()
   })
 
   it("keeps the URL up to date, and doesn't reload for a filter", async () => {
     await open_page("columns=2&models=rc_1,rc_2")
-    await screen.findByText("Eval tone")
+    await find_row("Eval tone")
     await fireEvent.click(button("Hide Eval refunds"))
     await fireEvent.click(button("All"))
     expect(url_state()).toMatchObject({
@@ -269,12 +276,12 @@ describe("Compare +page.svelte", () => {
     await fireEvent.click(button("Hidden Evals (1)"))
     await fireEvent.click(button("Eval refunds"))
     expect(url_state()).not.toHaveProperty("hidden_evals")
-    expect(screen.getByText("Eval refunds")).toBeTruthy()
+    expect(await find_row("Eval refunds")).toBeTruthy()
   })
 
   it("compares again when a candidate is picked, not when one is added", async () => {
     await open_page("columns=2&models=rc_1,rc_2")
-    await screen.findByText("Eval tone")
+    await find_row("Eval tone")
     await fireEvent.click(button("+ Config"))
     expect(url_state().models).toBe("rc_1,rc_2,")
     expect(requested(COMPARISON)).toHaveLength(1)
@@ -298,9 +305,10 @@ describe("Compare +page.svelte", () => {
     respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
     await open_page("columns=2&models=rc_1,rc_2")
     expect(await screen.findByText(/Broken file/)).toBeTruthy()
-    const row = (await screen.findByText("Eval tone")).closest("tr")!
+    const row = (await find_row("Eval tone")).closest("tr")!
     expect(within(row).getAllByText("50%")).toHaveLength(2)
     expect(screen.queryByRole("button", { name: /improved/i })).toBeNull()
+    expect(chart_title()).toBeNull()
     expect(screen.getByRole("rowheader", { name: "Total Tokens" })).toBeTruthy()
 
     respond[COMPARISON] = () => ({ data: { rows } })
@@ -381,7 +389,49 @@ describe("Compare +page.svelte", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     respond[EVALS] = () => ({ error: { message: "No evals" } })
     await open_page("columns=2&models=rc_1,rc_2")
-    expect(await screen.findByText("Eval tone")).toBeTruthy()
+    expect(await find_row("Eval tone")).toBeTruthy()
+  })
+
+  it("charts the rows the table shows, above the table", async () => {
+    const billing = {
+      ...rows[0],
+      eval_id: "billing",
+      eval_name: "Eval billing",
+    }
+    respond[COMPARISON] = () => ({ data: { rows: [...rows, billing] } })
+    await open_page("columns=2&models=rc_1,rc_2")
+    await find_row("Eval tone")
+    const radar = screen.getByTestId("radar-stub")
+    expect(radar.dataset).toMatchObject({
+      axes: "Eval billing,Eval tone,Eval refunds,Cost Efficiency,Speed",
+      series: "rc_1,rc_2",
+    })
+    expect(
+      radar.compareDocumentPosition(screen.getByRole("table")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    await fireEvent.click(button("Hide Eval refunds"))
+    expect(chart_title()).toBe("Slope Chart")
+    const chart = () =>
+      screen.getByRole("group", {
+        name: "Config rc_1 compared with Config rc_2",
+      })
+    expect(within(chart()).queryByText("Eval refunds")).toBeNull()
+    expect(within(chart()).getByText("Eval billing")).toBeTruthy()
+
+    await fireEvent.click(button("Hide Eval billing"))
+    expect(within(chart()).queryByText("Eval billing")).toBeNull()
+    expect(within(chart()).getByText("Eval tone")).toBeTruthy()
+  })
+
+  it("has no chart when the task has no evals", async () => {
+    respond[COMPARISON] = () => ({ data: { rows: [] } })
+    await open_page("columns=2&models=rc_1,rc_2")
+    expect(
+      await screen.findByRole("rowheader", { name: "Total Tokens" }),
+    ).toBeTruthy()
+    expect(chart_title()).toBeNull()
   })
 
   it("gives the scatter chart every run config's evals but the hidden ones", async () => {

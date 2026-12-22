@@ -187,8 +187,13 @@ In `app/web_ui/src/lib`:
 | `utils/compare/compare_url.ts` | Pure: read and write page state in the URL |
 | `utils/compare/score_format.ts` | Pure: score text, bar positions |
 | `utils/compare/config_slots.ts` | Pure: add, remove and pick the header's run config slots |
-| `utils/compare/eval_scores.ts` | Pure: usage rows, scatter and radar values, and plain rows, from `eval_scores` |
-| `utils/compare/radar_geometry.ts` | Pure: point positions |
+| `utils/compare/eval_scores.ts` | Pure: usage rows, scatter values, and plain rows, from `eval_scores` |
+| `utils/compare/chart_series.ts` | Pure: each run config's name, details and color, for both charts |
+| `utils/compare/radar_axes.ts` | Pure: the radar's axes and each run config's place on them |
+| `utils/compare/radar_geometry.ts` | Pure: positions of the points, lines and labels |
+| `utils/compare/radar_option.ts` | Pure: the echarts option, from the axes and series |
+| `utils/compare/slope_lines.ts` | Pure: both ends of each line, and its change |
+| `utils/compare/spread_boxes.ts` | Pure: moves labels apart. Both charts use it. |
 | `stores/run_config_comparison.ts` | Loads endpoint 1. Ignores stale responses. |
 | `stores/run_config_eval_scores.ts` | Loads `eval_scores` for every run config of the task |
 | `components/compare/compare_header.svelte` | Selectors, confidence, view, hidden evals |
@@ -197,6 +202,7 @@ In `app/web_ui/src/lib`:
 | `components/compare/compare_cell.svelte` | Every cell state. Contains `score_range_bar.svelte`. |
 | `components/compare/compare_runs.svelte` | The runs started from cells. See "Running from a cell". |
 | `components/compare/compare_chart_card.svelte` | Picks radar, slope or empty |
+| `components/compare/chart_legend.svelte` | The legend of both charts |
 | `components/compare/slope_chart.svelte` | Slope chart, as SVG |
 | `components/compare/changed_cases_dialog.svelte` | List, set dropdown, empty and running states |
 | `components/compare/case_dialog.svelte` | One case, two sides |
@@ -243,26 +249,36 @@ chart_rows(rows, candidate_ids, confidence): ComparisonRow[]
 
 echarts draws a missing radar value at the center, and has no option to change that. That's why "not run" looks like 0% today. Passing null doesn't help.
 
-Keep the echarts `radar` component for the grid and axis labels. Draw each run config as a `custom` series with `coordinateSystem: "none"`, whose `renderItem` returns line segments between neighboring axes that both have a value, plus a circle for each value.
+Keep the echarts `radar` component for the grid. Draw each run config as a `custom` series with `coordinateSystem: "none"`, whose `renderItem` returns line segments between neighboring axes that both have a value, plus a circle for each value.
 
-For axis `i` of `n`, with center `(0.32w, 0.5h)` and radius `R = 0.85 * min(w, h) / 2`:
+For axis `i` of `n`, with the circle's center `(cx, cy)` and radius `R`:
 
 ```
 angle = π/2 + 2πi/n
-x = 0.32w + R * value/max * cos(angle)
-y = 0.5h  - R * value/max * sin(angle)
+x = cx + R * value/max * cos(angle)
+y = cy - R * value/max * sin(angle)
 ```
 
 A prototype against echarts 6.1 matched echarts' own points, drew the gaps, and kept legend toggling working.
 
-- Use the run config id as the series name, and a legend `formatter` for the display name. Two configs with the same name then stay apart.
+- Use the run config id as the series name. Two configs with the same name then stay apart.
 - Work out each axis maximum from all selected configs, not only the visible ones, so toggling doesn't move the axes.
 - Escape names in tooltips with `escape_html`. Today only the labels are escaped.
-- Under the legend, the "N did not change" line is HTML, not part of the chart.
+- `CHART_PALETTE` has 9 colors and the page allows 10 run configs. The tenth repeats the first color, so its line is dashed.
+
+**Axis labels.** Another `custom` series draws them. echarts prints the names of a radar's axes over each other when there are many, and All confidence often gives more than 30. Up to 16 axes, labels wrap to 3 lines. Above that they take one line each, spread down both sides with a line to their axis. The circle takes the room that's left. The chart is as high as the circle and the labels need at its width.
+
+**Tooltip.** It lists all of a run config's values, with the axis under the pointer first. A missing value says what the table says: "Not run", "Eval Incomplete", "Error", or "–". Cost Efficiency and Speed say "Loading…" until their values arrive. It's on the side of the circle away from the pointer, or on the pointer's side when only that one has room. Its columns get narrower to fit in half the window, so one side has room unless the window is small. It can cover the legend, but not leave the window.
+
+### Legend
+
+HTML, not echarts, because the slope chart has the same legend. Each run config is a toggle button. Pointing at one fades the others on the radar. The "N did not change" line is under it.
+
+It's beside the chart when the card has about 540px left for the chart, and under it otherwise. This follows the card's width, not the window's, because the sidebar and the Assistant panel take their space from the page. It's a wrapping flex row, with no measuring.
 
 ### Slope chart
 
-Plain SVG in Svelte, no echarts. It's at most two lines per panel. Push labels apart when they'd overlap, keeping their order.
+SVG lines and HTML labels in Svelte, no echarts. It's at most two lines per panel. Push labels apart when they'd overlap, keeping their order. From three candidates on, the panels are smaller, so more fit in a row. Panels that don't fit go on a new row. A chart narrower than 360px leaves out the axis numbers, because every point has its score.
 
 ### Drill-down
 
@@ -331,7 +347,7 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 - `summary_counts`: every column adds up to the visible rows.
 - `compare_url`: old links, unknown values, round trip.
 - `score_format`: 99.6% shows 99%, a true 100% shows 100%.
-- `radar_geometry`: a missing value gives no point.
+- `radar_geometry`: a missing value gives no point, and labels never overlap or leave the chart.
 
 **Web components**
 - Cell: every state, and only changed cells are buttons.
