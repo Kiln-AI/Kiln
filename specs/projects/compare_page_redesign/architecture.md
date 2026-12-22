@@ -34,12 +34,12 @@ def mcnemar_midp_p(b: int, c: int) -> float:
     """2 * (P(X < m) + 0.5 * P(X = m)), X ~ Binomial(b + c, 0.5), m = min(b, c)."""
 
 def signed_rank_midp_p(diffs: Sequence[float]) -> float:
-    """Wilcoxon signed-rank on non-zero diffs. Exact with mid-p up to 25 of them, else wilcoxon_signed_rank_p."""
+    """Wilcoxon signed-rank on non-zero diffs. Exact with mid-p up to 25 of them, else a tie-corrected normal approximation of the mid-p value."""
 ```
 
 - Both return 1.0 when nothing differs.
 - `mcnemar_midp_p` sums integers and divides once, like `mcnemar_exact_p`, to avoid float overflow.
-- `signed_rank_midp_p` uses average ranks for ties. Double the ranks so they're integers, then build the distribution of the rank sum by dynamic programming over the actual ranks. That's exact with ties, and fast.
+- `signed_rank_midp_p` uses average ranks for ties. Double the ranks so they're integers. Up to 25 differences, build the distribution of the rank sum by dynamic programming over the actual ranks. That's exact with ties, and fast.
 - Treat differences below `SCORE_EPSILON` as zero.
 
 Leave `mcnemar_exact_p`, `wilcoxon_signed_rank_p`, `compare_score` and `significance_floor` alone. Agents and detectability estimates depend on them agreeing with each other.
@@ -72,7 +72,7 @@ def score_level(spec: ScoreSpec, values: Sequence[float]) -> ScoreLevel | None
 ```
 
 - This is the only place that names a test or a threshold. Changing either is an edit here.
-- **Direction** comes from the paired cases, not from the two displayed scores. `significant` is always false when direction is "same".
+- **Direction** comes from the paired cases, not from the two displayed scores. `significant` is always false when direction is "same". For ratings it is also false when the rank sum and the mean point in different directions, so a row is never called worse on the strength of its rises.
 - **Pass** means a value of at least 0.5, as `compare_score` does. `pass_fail_critical` is stored as -1, 0 or 1, so its mean is **not** a pass rate. Never show `ScoreSummary.mean_score` as a percentage.
 - **Range**: Wilson at 95% for pass/fail. For ratings, mean ± 1.96 standard errors, clamped to 1 to 5, and `None` with one case.
 - **Repeated runs** of a case are averaged first, with the existing `stored_rows`.
@@ -300,7 +300,7 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 
 **Statistics** (`libs/server`)
 - `mcnemar_midp_p`: 0 and 4 flips = 0.0625, 0 and 5 = 0.03125, equal flips = 1.0, large counts don't overflow.
-- `signed_rank_midp_p`: the same values for 4 and 5 equal one-way changes. Ties, and a check against listing every sign pattern for small inputs. More one-way changes never give a larger p, including across the 25 boundary.
+- `signed_rank_midp_p`: the same values for 4 and 5 equal one-way changes. Ties, and a check against listing every sign pattern for small inputs. Above 25, close to the exact values, and to `mcnemar_midp_p` when every change is the same size. More one-way changes never lose significance, including across the 25 boundary, and never give a larger p on either side of it.
 - `score_level`: `pass_fail_critical` gives a pass rate, not a mean.
 - `compare_score` results don't change.
 

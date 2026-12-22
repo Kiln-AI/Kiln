@@ -80,7 +80,7 @@ All page state is in the URL, so a link shows what the sender saw.
 - **Informational** scores have no better or worse. They're never tinted, never count as changed, and are filed under No Measurable Change (or Not Run).
 - A row can only be tested when both the baseline and the candidate ran it. If the baseline didn't run it, nothing on that row is tinted.
 - **Pass/fail and pass/fail/critical**: mid-p McNemar, two-sided. It looks only at the cases that flipped, and asks how lopsided the flips are.
-- **Five star**: the Wilcoxon signed-rank test Kiln uses for ratings, with a better small-sample version. See "Five-star scores" below.
+- **Five star**: the Wilcoxon signed-rank test, with the same mid-p correction as pass/fail. See "Five-star scores" below.
 
 ### Why this test
 
@@ -110,7 +110,7 @@ So on small evals it's about as good as Fisher, and on large ones it's far bette
 
 Kiln's current rating test uses a normal approximation, and switches to a bootstrap when fewer than 5 cases changed. The two halves don't agree. On 8 cases, 4 ratings going up is significant at 95%, but 5 going up isn't. The bootstrap also calls a change from as few as 3.
 
-The page uses the exact signed-rank distribution with the same mid-p correction as pass/fail when 25 or fewer cases changed, and the approximation above that. One-way changes then need the same counts as pass/fail: 4 at Medium, 5 at High.
+The page uses the exact signed-rank distribution with the same mid-p correction as pass/fail when 25 or fewer cases changed. Above that it uses a normal approximation of the same mid-p value, corrected for ties. One-way changes then need the same counts as pass/fail: 4 at Medium, 5 at High. If the ranks and the average point in different directions, the row doesn't count as a change at High or Medium.
 
 ### Existing callers
 
@@ -290,4 +290,4 @@ Same run flow as today. When it finishes, the scores and comparisons for that ru
 
 ## Open Questions
 
-1. **The tests and thresholds** need a sign-off from the statistics owner: mid-p McNemar for pass/fail, exact mid-p signed-rank for five-star, High = 95%, Medium = 90%. The design doesn't depend on the answer. A different test or threshold is a server-side change.
+1. **The tests and thresholds** need a sign-off from the statistics owner: mid-p McNemar for pass/fail, mid-p signed-rank for five-star (exact up to 25 changed cases, a tie-corrected normal approximation above), High = 95%, Medium = 90%. The design doesn't depend on the answer. A different test or threshold is a server-side change.

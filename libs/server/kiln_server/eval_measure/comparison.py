@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from kiln_ai.datamodel.eval_splits import ItemKey
 
-from kiln_server.eval_measure.detectability import SCORE_EPSILON, score_room
+from kiln_server.eval_measure.detectability import score_room
 from kiln_server.eval_measure.rows import ItemScores
 from kiln_server.eval_measure.scores import (
     BINARY_SCORE_TYPES,
@@ -11,6 +11,7 @@ from kiln_server.eval_measure.scores import (
     ScoreSpec,
 )
 from kiln_server.statistics_lib import (
+    SCORE_EPSILON,
     mcnemar_exact_p,
     paired_bootstrap_diff_ci,
     paired_proportion_diff_ci,
