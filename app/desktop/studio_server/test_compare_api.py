@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import get_args
 from unittest.mock import patch
 
 import httpx
@@ -24,6 +25,7 @@ from kiln_ai.datamodel.eval import (
     TaskRunSplit,
     UserMessage,
 )
+from kiln_ai.datamodel.eval_splits import resolve_split
 from kiln_ai.datamodel.spec import Spec, SpecStatus
 from kiln_ai.datamodel.spec_properties import DesiredBehaviourProperties, SpecType
 from kiln_ai.datamodel.task import TaskRunConfig
@@ -139,6 +141,19 @@ class SavedTask:
             case.save_to_file()
             cases.append(case)
         return cases
+
+    def add_dataset_runs(self, tag: str, n_runs: int) -> list[TaskRun]:
+        runs = []
+        for i in range(n_runs):
+            run = TaskRun(
+                parent=self.task,
+                input=f"{i}",
+                output=TaskOutput(output="output"),
+                tags=[tag],
+            )
+            run.save_to_file()
+            runs.append(run)
+        return runs
 
     def add_spec(self, eval: Eval, **spec_fields) -> Spec:
         spec = Spec(
@@ -475,6 +490,82 @@ def test_reads_eval_runs_once_per_eval(client, saved):
     ) as runs:
         compare(client, "base", "new", "other")
     assert runs.call_count == 2
+
+
+def add_scored_eval(
+    saved: SavedTask, name: str, split_type: type[EvalInputSplit] | type[TaskRunSplit]
+) -> None:
+    """Save an eval that has three scored cases in each of its sets."""
+    eval = Eval(
+        id=name,
+        name=name,
+        parent=saved.task,
+        output_scores=[ACCURACY],
+        splits={
+            split: split_type(filter_id=f"tag::{name}_{split}")
+            for split in get_args(EvalSplitName)
+        },
+        current_config_id=f"{name}_judge",
+    )
+    eval.save_to_file()
+    judge = add_judge(eval, f"{name}_judge")
+    for split in get_args(EvalSplitName):
+        tag = f"{name}_{split}"
+        if split_type is EvalInputSplit:
+            case_ids = [{"eval_input_id": case.id} for case in saved.add_cases(tag, 3)]
+        else:
+            case_ids = [
+                {"dataset_id": case.id} for case in saved.add_dataset_runs(tag, 3)
+            ]
+        for i, case_id in enumerate(case_ids):
+            for run_config_id, passed in (("base", i == 0), ("new", True)):
+                EvalRun(
+                    parent=judge,
+                    task_run_config_id=run_config_id,
+                    input="input",
+                    output="output",
+                    scores={"accuracy": float(passed)},
+                    **case_id,
+                ).save_to_file()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "run_configs/eval_scores",
+        "run_configs/comparison?run_config_ids=base&run_config_ids=new&baseline_run_config_id=base",
+        "eval_results_summary",
+        "run_configs/base/eval_detectability",
+    ],
+)
+def test_a_request_for_every_eval_reads_each_item_store_once(
+    client, saved, monkeypatch, path
+):
+    evals = {
+        "Refunds": EvalInputSplit,
+        "Tone": EvalInputSplit,
+        "Dates": TaskRunSplit,
+        "Length": TaskRunSplit,
+    }
+    for name, split_type in evals.items():
+        add_scored_eval(saved, name, split_type)
+
+    with (
+        patch.object(Task, "runs", autospec=True, side_effect=Task.runs) as runs,
+        patch.object(
+            Task, "eval_inputs", autospec=True, side_effect=Task.eval_inputs
+        ) as eval_inputs,
+    ):
+        response = client.get(f"{TASK_URL}/{path}")
+    assert response.status_code == 200, response.text
+    assert all(name in response.text for name in evals)
+    assert (runs.call_count, eval_inputs.call_count) == (1, 1)
+
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.eval_measurement.resolve_split",
+        lambda task, eval, split, items: resolve_split(task, eval, split),
+    )
+    assert response.json() == client.get(f"{TASK_URL}/{path}").json()
 
 
 def test_the_response_has_no_case_content(client, saved):

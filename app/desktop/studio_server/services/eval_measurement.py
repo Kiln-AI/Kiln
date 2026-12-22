@@ -8,6 +8,7 @@ from kiln_ai.datamodel.eval_splits import (
     ItemKey,
     ItemSource,
     ResolvedSplit,
+    TaskItems,
     eval_run_item_key,
     resolve_split,
 )
@@ -72,34 +73,38 @@ def summary_eval_config(eval: Eval) -> EvalConfig | None:
     return None
 
 
+class SplitCache:
+    """The items and resolved splits of one task, for the length of one request."""
+
+    def __init__(self, task: Task) -> None:
+        self.task = task
+        self.items = TaskItems(task)
+        self.splits: dict[tuple[ItemSource, str], ResolvedSplit] = {}
+
+
 def cached_split(
-    task: Task,
-    eval: Eval,
-    cache: dict[tuple[ItemSource, str], ResolvedSplit],
-    split: EvalSplitName = "test",
+    eval: Eval, cache: SplitCache, split: EvalSplitName = "test"
 ) -> ResolvedSplit | None:
-    """The requested eval split, reusing an equivalent resolution from `cache`.
+    """The requested eval split, reusing the items and resolutions in `cache`.
+
+    `eval` must belong to the cache's task.
 
     Two evals resolve to the same items exactly when their splits name the same filter
     over the same store, so that pair is the cache key. A hit is re-stamped with this
     eval's id: ResolvedSplit carries the eval it was resolved from so a consumer can
     check a split belongs to the eval it is working on, and a cached value handed on
     unchanged would name whichever eval reached the filter first.
-
-    `task` is deliberately NOT part of the key, so a cache must not outlive one task: the
-    same (source, filter_id) selects different items in a different task. Build the cache
-    inside a single request, for the task that request loaded.
     """
     split_ref = eval.splits.get(split)
     if split_ref is None:
         return None
     key = (split_ref.source, split_ref.filter_id)
-    cached = cache.get(key)
+    cached = cache.splits.get(key)
     if cached is None:
-        resolved = resolve_split(task, eval, split)
+        resolved = resolve_split(cache.task, eval, split, cache.items)
         if resolved is None:
             return None
-        cache[key] = resolved
+        cache.splits[key] = resolved
         return resolved
     if cached.eval_id == eval.id and cached.name == split:
         return cached

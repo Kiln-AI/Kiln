@@ -15,7 +15,6 @@ from kiln_ai.datamodel.eval import (
 )
 from kiln_ai.datamodel.eval_splits import (
     ItemKey,
-    ItemSource,
     ResolvedSplit,
     eval_run_item_key,
     item_key,
@@ -49,6 +48,7 @@ from app.desktop.studio_server.api_models.compare_models import (
 )
 from app.desktop.studio_server.services.eval_measurement import (
     EvalScoreTally,
+    SplitCache,
     cached_split,
     specs_by_eval_id,
     summary_eval_config,
@@ -87,10 +87,10 @@ def compare_run_configs(
     a baseline, no row has changes.
     """
     specs = specs_by_eval_id(task)
-    split_cache: dict[tuple[ItemSource, str], ResolvedSplit] = {}
+    split_cache = SplitCache(task)
     rows: list[ComparisonRow] = []
     for eval in unarchived_evals(task, specs):
-        split = cached_split(task, eval, split_cache, "test")
+        split = cached_split(eval, split_cache, "test")
         if split is None:
             continue
         rows.extend(

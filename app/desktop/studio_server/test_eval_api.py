@@ -94,6 +94,7 @@ from app.desktop.studio_server.eval_api import (
     task_run_config_from_id,
 )
 from app.desktop.studio_server.services.eval_measurement import (
+    SplitCache,
     cached_split,
     summary_eval_config,
 )
@@ -140,7 +141,9 @@ def _patched_resolve_split(resolve: Callable) -> Iterator[Mock]:
 
 def patch_resolve_split(**by_split_name: ResolvedSplit | None):
     """Patch resolve_split to answer per split name, None for anything else."""
-    return _patched_resolve_split(lambda task, eval, split: by_split_name.get(split))
+    return _patched_resolve_split(
+        lambda task, eval, split, items=None: by_split_name.get(split)
+    )
 
 
 def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
@@ -151,7 +154,7 @@ def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
     exists for.
     """
 
-    def resolve(task, eval, split_name):
+    def resolve(task, eval, split_name, items=None):
         ref = eval.splits.get(split_name)
         if ref is None:
             return None
@@ -6960,17 +6963,15 @@ class TestCachedTestSplit:
         )
 
     def test_reuses_a_resolution_for_the_same_source_and_filter(self):
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref(
             {("task_run", "tag::shared"): {"ds1"}}
         ) as mock_resolve:
             first = cached_split(
-                Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
             second = cached_split(
-                Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -6982,15 +6983,13 @@ class TestCachedTestSplit:
         """ResolvedSplit carries the eval it came from so a consumer can check a split
         belongs to the eval it is working on. A cached value handed on unchanged would
         name whichever eval reached the filter first, quietly breaking that check."""
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref({("task_run", "tag::shared"): {"ds1"}}):
             cached_split(
-                Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
             second = cached_split(
-                Mock(spec=Task),
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -6998,7 +6997,7 @@ class TestCachedTestSplit:
         assert second.eval_id == "eval2"
 
     def test_the_same_filter_over_a_different_store_is_a_different_entry(self):
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref(
             {
                 ("task_run", "tag::shared"): {"ds1"},
@@ -7006,12 +7005,10 @@ class TestCachedTestSplit:
             }
         ) as mock_resolve:
             task_run_backed = cached_split(
-                Mock(spec=Task),
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
             input_backed = cached_split(
-                Mock(spec=Task),
                 self._eval("eval2", EvalInputSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -7022,7 +7019,8 @@ class TestCachedTestSplit:
 
     def test_none_when_the_eval_has_no_test_split(self):
         with patch_resolve_split_by_ref({}) as mock_resolve:
-            assert cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
+            cache = SplitCache(Mock(spec=Task))
+            assert cached_split(self._eval("e", None), cache) is None
 
         mock_resolve.assert_not_called()
 

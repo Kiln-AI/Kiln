@@ -72,7 +72,6 @@ from kiln_ai.datamodel.eval import (
 )
 from kiln_ai.datamodel.eval_splits import (
     ItemKey,
-    ItemSource,
     ResolvedSplit,
     eval_run_item_key,
     resolve_split,
@@ -1265,11 +1264,12 @@ def run_config_eval_scores(
         run_config_id: [] for run_config_id in run_config_ids
     }
 
+    split_cache = eval_measurement.SplitCache(task)
     for eval in evals:
         associated_spec = eval_id_to_spec.get(eval.id) if eval.id else None
         spec_id = associated_spec.id if associated_spec else None
 
-        resolved = resolve_split(task, eval, split)
+        resolved = eval_measurement.cached_split(eval, split_cache, split)
         if resolved is None:
             continue
         if access is not None:
@@ -3228,17 +3228,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                 for rc in task_run_configs
             }
 
-            # Resolving a split walks a whole store off disk, and sibling evals routinely
-            # share a dataset filter, so cache it. Keyed on (source, filter_id) rather than the
-            # filter id alone: the `tag::` grammar is shared across both stores, so
-            # "tag::golden" over task.runs() and over task.eval_inputs() are different item
-            # sets behind the same string.
-            split_cache: Dict[Tuple[ItemSource, str], ResolvedSplit] = {}
+            split_cache = eval_measurement.SplitCache(task)
             evals_out: Dict[ID_TYPE, EvalResultsSummaryEvalInfo] = {}
             scores_out: Dict[ID_TYPE, Dict[ID_TYPE, EvalResultsSummaryResultCell]] = {}
 
             for eval in task.evals(readonly=True):
-                resolved = eval_measurement.cached_split(task, eval, split_cache, split)
+                resolved = eval_measurement.cached_split(eval, split_cache, split)
                 if resolved is None:
                     continue
 
@@ -3496,12 +3491,12 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
                     for eval_id in dict.fromkeys(eval_ids)
                 ]
             rows = []
-            cache: dict[tuple[ItemSource, str], ResolvedSplit] = {}
+            split_cache = eval_measurement.SplitCache(task)
             for eval, config in eval_measurement.select_evals(evals):
-                train = eval_measurement.cached_split(task, eval, cache, "train")
+                train = eval_measurement.cached_split(eval, split_cache, "train")
                 if train is None:
                     continue
-                val = eval_measurement.cached_split(task, eval, cache, "val")
+                val = eval_measurement.cached_split(eval, split_cache, "val")
                 rows.extend(
                     eval_measurement.eval_detectability(
                         eval,

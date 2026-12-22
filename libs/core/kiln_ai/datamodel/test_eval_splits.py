@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from kiln_ai.datamodel import (
@@ -20,6 +22,7 @@ from kiln_ai.datamodel.eval import (
 )
 from kiln_ai.datamodel.eval_splits import (
     ResolvedSplit,
+    TaskItems,
     eval_run_item_key,
     item_key,
     resolve_split,
@@ -157,6 +160,77 @@ def test_legacy_eval_resolves_its_test_split(task, data_source):
 
     assert resolved is not None
     assert [item.id for item in resolved.items] == [wanted.id]
+
+
+def test_shared_items_resolve_to_the_same_splits(task, data_source):
+    make_task_run(task, data_source, ["a"])
+    make_task_run(task, data_source, ["b"])
+    make_eval_input(task, ["a"])
+    make_eval_input(task, ["a", "b"])
+    first = make_eval(
+        task,
+        splits={
+            "test": TaskRunSplit(filter_id="tag::a"),
+            "train": EvalInputSplit(filter_id="tag::a"),
+        },
+    )
+    second = make_eval(
+        task,
+        splits={
+            "test": EvalInputSplit(filter_id="tag::b"),
+            "train": TaskRunSplit(filter_id="tag::nothing"),
+            "val": TaskRunSplit(filter_id="all"),
+        },
+    )
+    items = TaskItems(task)
+
+    for eval, sizes in (
+        (first, {"test": 1, "train": 2, "val": None}),
+        (second, {"test": 1, "train": 0, "val": 2}),
+    ):
+        for split, size in sizes.items():
+            shared = resolve_split(task, eval, split, items)
+            assert shared == resolve_split(task, eval, split)
+            assert (None if shared is None else len(shared)) == size
+
+
+def test_shared_items_read_a_store_once_and_only_when_a_split_uses_it(
+    task, data_source
+):
+    make_task_run(task, data_source, ["a"])
+    make_eval_input(task, ["a"])
+    evals = [
+        make_eval(
+            task,
+            splits={
+                "test": TaskRunSplit(filter_id=filter_id),
+                "train": EvalInputSplit(filter_id=filter_id),
+            },
+        )
+        for filter_id in ("tag::a", "tag::b", "all")
+    ]
+    items = TaskItems(task)
+
+    with (
+        patch.object(Task, "runs", autospec=True, side_effect=Task.runs) as runs,
+        patch.object(
+            Task, "eval_inputs", autospec=True, side_effect=Task.eval_inputs
+        ) as eval_inputs,
+    ):
+        for eval in evals:
+            resolve_split(task, eval, "val", items)
+        assert (runs.call_count, eval_inputs.call_count) == (0, 0)
+
+        for eval in evals:
+            resolve_split(task, eval, "test", items)
+        assert (runs.call_count, eval_inputs.call_count) == (1, 0)
+
+        for eval in evals:
+            resolve_split(task, eval, "train", items)
+        assert (runs.call_count, eval_inputs.call_count) == (1, 1)
+
+    runs.assert_called_once_with(task, readonly=True)
+    eval_inputs.assert_called_once_with(task, readonly=True)
 
 
 def test_eval_run_item_key_for_both_shapes():
