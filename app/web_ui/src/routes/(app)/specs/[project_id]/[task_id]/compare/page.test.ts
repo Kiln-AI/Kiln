@@ -11,6 +11,10 @@ import {
 import { get, writable } from "svelte/store"
 import type { ComparisonRow, Task, TaskRunConfig } from "$lib/types"
 import {
+  case_counts,
+  changed_case,
+} from "$lib/utils/compare/__tests__/changed_cases_fixtures"
+import {
   change,
   comparison_row,
   demo_eval,
@@ -423,6 +427,46 @@ describe("Compare +page.svelte", () => {
     await fireEvent.click(button("Hide Eval billing"))
     expect(within(chart()).queryByText("Eval billing")).toBeNull()
     expect(within(chart()).getByText("Eval tone")).toBeTruthy()
+  })
+
+  describe("the cases behind a changed cell", () => {
+    const COUNTS =
+      "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_config/{eval_config_id}/run_config/{run_config_id}/changed_cases/counts"
+    const CASES = COUNTS.replace("/counts", "")
+    const changed_cell = (eval_name: string, run_config: string) =>
+      button(new RegExp(`^${eval_name}, ${run_config}: .*Show the cases`))
+    const set_button = () => button(/^Set /)
+
+    beforeEach(() => {
+      HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute("open", "")
+      }
+      respond[COUNTS] = () => ({
+        data: [case_counts("train"), case_counts("val"), case_counts("test")],
+      })
+      respond[CASES] = () => ({ data: [changed_case("1")] })
+    })
+
+    it("compares the run config clicked with the baseline, and remembers the set", async () => {
+      await open_page("columns=3&models=rc_1,rc_2,rc_3")
+      await find_row("tone")
+      await fireEvent.click(changed_cell("Eval tone", "Config rc_3"))
+      expect(await screen.findByText("Input 1")).toBeTruthy()
+      expect(requested(CASES)[0][1].params).toMatchObject({
+        path: { eval_id: "tone", run_config_id: "rc_3" },
+        query: { baseline_run_config_id: "rc_1", split: "train" },
+      })
+
+      await fireEvent.click(set_button())
+      await fireEvent.click(button(/^Val /))
+      await waitFor(() => expect(requested(CASES)).toHaveLength(2))
+      await fireEvent.click(changed_cell("Eval refunds", "Config rc_2"))
+      await waitFor(() => expect(requested(CASES)).toHaveLength(3))
+      expect(requested(CASES)[2][1].params).toMatchObject({
+        path: { eval_id: "refunds", run_config_id: "rc_2" },
+        query: { split: "val" },
+      })
+    })
   })
 
   it("has no chart when the task has no evals", async () => {

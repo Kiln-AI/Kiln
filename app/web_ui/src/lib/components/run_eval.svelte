@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createEventDispatcher } from "svelte"
   import {
     KilnError,
     createKilnError,
@@ -31,6 +32,10 @@
   export let current_eval_config_id: string | null = null
   export let run_all: boolean = false
   export let run_config_ids: string[] = []
+
+  /** `close` is when the dialog that shows the run closes. */
+  const dispatch = createEventDispatcher<{ close: void }>()
+
   let run_url: string = ""
   $: {
     if (eval_type === "run_config") {
@@ -69,6 +74,13 @@
   let refused = false
 
   function run_eval(): boolean {
+    // A closed dialog's buttons can still have focus, so this can be asked for
+    // again while the run is going. A second run could cost money.
+    if (eval_state === "running") {
+      show_progress()
+      return true
+    }
+
     if (eval_type === "run_config" && !current_eval_config_id) {
       eval_run_error = new KilnError(
         "Select all options needed to run the eval.",
@@ -76,7 +88,7 @@
       )
       eval_state = "complete_with_errors"
       // True to close the run dialog, and then show the error in the progress dialog
-      running_progress_dialog?.show()
+      show_progress()
       return true
     }
 
@@ -91,7 +103,7 @@
       )
       eval_state = "complete_with_errors"
       // True to close the run dialog, and then show the error in the progress dialog
-      running_progress_dialog?.show()
+      show_progress()
       return true
     }
 
@@ -158,8 +170,15 @@
     })
 
     // Switch over to the progress dialog, closing the run dialog
-    running_progress_dialog?.show()
+    show_progress()
     return true
+  }
+
+  // Closes the run dialog first. Otherwise the browser gives focus back to its
+  // hidden Run Eval button when the progress dialog closes.
+  function show_progress() {
+    run_dialog?.close()
+    running_progress_dialog?.show()
   }
 
   // Returns false so the dialog isn't closed
@@ -218,6 +237,7 @@
 <Dialog
   bind:this={running_progress_dialog}
   title=""
+  on:close={() => dispatch("close")}
   action_buttons={run_dialog_buttons(eval_state, refused)}
 >
   <div

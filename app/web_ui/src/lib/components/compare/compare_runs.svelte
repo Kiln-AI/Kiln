@@ -17,13 +17,16 @@
 </script>
 
 <script lang="ts">
-  import { tick } from "svelte"
+  import { createEventDispatcher, tick } from "svelte"
   import RunEval from "$lib/components/run_eval.svelte"
 
   export let project_id: string
   export let task_id: string
   export let on_run_complete: (run_config_id: string) => void
   export let states: RunStates = {}
+
+  /** `close` is when the dialog that shows a run closes. */
+  const dispatch = createEventDispatcher<{ close: void }>()
 
   let runs: Record<string, CompareRun> = {}
   let controls: Record<string, RunEval | null> = {}
@@ -50,5 +53,6 @@
     run_config_ids={[run.run_config_id]}
     current_eval_config_id={run.eval_config_id}
     on_run_complete={() => on_run_complete(run.run_config_id)}
+    on:close={() => dispatch("close")}
   />
 {/each}

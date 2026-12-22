@@ -1453,3 +1453,19 @@ describe("ChatTrace component — usage info row", () => {
     expect(text).toContain("Latency")
   })
 })
+
+describe("ChatTrace bubble width", () => {
+  it("is wider only in a narrow column", () => {
+    const trace = [userMsg("Hi"), assistantMsg("Hello")] as TraceType
+    const widths = (narrow: boolean) => {
+      const { container, unmount } = render(ChatTrace, {
+        props: { trace, project_id: "p", narrow },
+      })
+      const found = container.innerHTML.match(/w-\[\d+%\]/g)
+      unmount()
+      return new Set(found)
+    }
+    expect(widths(false)).toEqual(new Set(["w-[70%]"]))
+    expect(widths(true)).toEqual(new Set(["w-[92%]"]))
+  })
+})

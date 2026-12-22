@@ -23,7 +23,16 @@
   /** How a run started from this cell is going. */
   export let run_state: EvalRunState
 
-  const dispatch = createEventDispatcher<{ run: void }>()
+  /** Names the cell in the table, to find it again after a run. */
+  export let cell_id: string
+  /** The row and the run config, for the button of a changed cell. */
+  export let row_title: string
+  export let run_config_name: string
+
+  const dispatch = createEventDispatcher<{
+    run: void
+    show_cases: { change: Exclude<Change, "none"> }
+  }>()
 
   const tint_class: Record<Change, string> = {
     better: "bg-compare-better-tint",
@@ -40,7 +49,10 @@
   $: n_cases = n_excluded + (level?.n ?? 0)
 </script>
 
-<td class="border-b border-gray-100 {tint_class[change]}">
+<td
+  class="relative border-b border-gray-100 {tint_class[change]}"
+  data-cell={cell_id}
+>
   {#if !cell}
     <div class="text-center text-error">{missing_score_text(cell)}</div>
   {:else if percent_complete === 1}
@@ -72,11 +84,11 @@
       <span class="w-3">
         {#if change !== "none"}
           <ChangeArrow {change} />
-          <span class="sr-only">{change_text(change, confidence)}</span>
         {/if}
       </span>
       {#if n_excluded > 0}
-        <span class="absolute left-full text-compare-caution">
+        <!-- Above the button that covers a changed cell. -->
+        <span class="absolute left-full z-[1] text-compare-caution">
           <InfoTooltip
             position="top"
             tooltip_text={`${n_excluded} of ${n_cases} cases were skipped and are not reflected in this score.`}
@@ -84,6 +96,14 @@
         </span>
       {/if}
     </div>
+    {#if change !== "none"}
+      <button
+        type="button"
+        class="absolute inset-0 h-full w-full transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-base-content"
+        aria-label={`${row_title}, ${run_config_name}: ${change_text(change, confidence)}. Show the cases that changed.`}
+        on:click={() => dispatch("show_cases", { change })}
+      ></button>
+    {/if}
   {:else}
     <div
       class="flex items-center justify-center gap-2 {percent_complete > 0

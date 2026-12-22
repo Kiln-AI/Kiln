@@ -44,3 +44,35 @@ describe("Dialog width", () => {
     expect(forced?.className).toContain("max-w-7xl")
   })
 })
+
+describe("Dialog scroll_content", () => {
+  it("scrolls the whole dialog unless asked", () => {
+    expect(modal_box_class()).not.toContain("overflow-hidden")
+  })
+
+  it("leaves scrolling to the content, so the rest stays in view", () => {
+    const { container } = render(Dialog, {
+      props: { title: "Trace", scroll_content: true },
+    })
+    expect(container.querySelector(".modal-box")?.className).toContain(
+      "flex flex-col overflow-hidden",
+    )
+  })
+})
+
+describe("Dialog truncate_title", () => {
+  const heading = (truncate_title: boolean) =>
+    render(Dialog, {
+      props: { title: "A long title", truncate_title },
+    }).container.querySelector("h3")
+
+  it("wraps the title unless asked", () => {
+    expect(heading(false)?.className).not.toContain("truncate")
+    expect(heading(false)?.hasAttribute("title")).toBe(false)
+  })
+
+  it("cuts the title to one line, with all of it on hover", () => {
+    expect(heading(true)?.className).toContain("truncate")
+    expect(heading(true)?.title).toBe("A long title")
+  })
+})

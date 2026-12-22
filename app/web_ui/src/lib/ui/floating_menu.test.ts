@@ -201,16 +201,31 @@ describe("FloatingMenu notes, current item and dividers", () => {
     expect(entries[1].childElementCount).toBe(0)
   })
 
-  it("darkens the note of the current item, for contrast on its background", async () => {
+  it("lines the notes up at the end of their rows only when asked", async () => {
+    const items = [{ label: "Train", note: "7 changed", onclick: () => {} }]
+    for (const align_notes of [false, true]) {
+      const { container, unmount } = renderMenu(items, { align_notes })
+      await fireEvent.click(
+        container.querySelector(".relative.inline-block > div") as HTMLElement,
+      )
+      const row = container.querySelector("li button > span") as HTMLElement
+      expect(row.classList.contains("justify-between")).toBe(align_notes)
+      unmount()
+    }
+  })
+
+  it("makes the current item bold, and darkens its note for contrast", async () => {
     const list = await open_menu([
       { label: "core", note: "13 evals", active: true, onclick: () => {} },
       { label: "tone", note: "7 evals", onclick: () => {} },
     ])
+    const items = Array.from(list.querySelectorAll("button"))
+    expect(items.map((item) => item.classList.contains("font-medium"))).toEqual(
+      [true, false],
+    )
     expect(
-      Array.from(list.querySelectorAll("button span span")).map(
-        (note) => note.className,
-      ),
-    ).toEqual(["text-gray-600", "text-gray-500"])
+      items.map((item) => item.querySelector("span span")?.className),
+    ).toEqual(["font-normal text-gray-600", "text-gray-500"])
   })
 
   it("scrolls a long list with scrollable", async () => {
@@ -218,5 +233,28 @@ describe("FloatingMenu notes, current item and dividers", () => {
       scrollable: true,
     })
     expect(list.className).toContain("overflow-y-auto")
+  })
+})
+
+describe("FloatingMenu in a dialog", () => {
+  it("takes Escape while it's open, wherever focus is, and leaves it alone when closed", async () => {
+    const { container } = renderMenu([{ label: "Edit", onclick: () => {} }])
+    const trigger = container.querySelector(
+      ".relative.inline-block > div",
+    ) as HTMLElement
+    const on_keydown = vi.fn()
+    document.body.addEventListener("keydown", on_keydown)
+    // False when the default action, closing the dialog, was prevented.
+    const press_escape = () =>
+      fireEvent.keyDown(document.body, { key: "Escape" })
+
+    await fireEvent.click(trigger)
+    expect(await press_escape()).toBe(false)
+    expect(container.querySelector("ul")).toBeNull()
+    expect(on_keydown).not.toHaveBeenCalled()
+
+    expect(await press_escape()).toBe(true)
+    expect(on_keydown).toHaveBeenCalledOnce()
+    document.body.removeEventListener("keydown", on_keydown)
   })
 })

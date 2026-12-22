@@ -25,6 +25,7 @@
   } from "$lib/utils/compare/eval_scores"
   import type { EvalScoresState } from "$lib/stores/run_config_eval_scores"
   import type { KilnError } from "$lib/utils/error_handlers"
+  import { plural } from "$lib/utils/plural"
   import Warning from "$lib/ui/warning.svelte"
   import CompareColumnHead from "./compare_column_head.svelte"
   import CompareRow from "./compare_row.svelte"
@@ -77,8 +78,21 @@
     no_change: false,
   }
 
+  let table: HTMLTableElement | null = null
   let compare_runs: CompareRuns | null = null
   let run_states: RunStates = {}
+
+  /** The cell whose Run button was used last. */
+  let run_cell_id: string | null = null
+
+  // The browser can't do this itself: a cell's button is replaced when its run
+  // starts, and the dialogs aren't in the table.
+  function focus_run_cell() {
+    const cells = table?.querySelectorAll<HTMLElement>("td[data-cell]") ?? []
+    const cell = [...cells].find((td) => td.dataset.cell === run_cell_id)
+    // The cell's last button. One of its tooltip would come first.
+    ;[...(cell?.querySelectorAll("button") ?? [])].pop()?.focus()
+  }
 
   let scrolled_sideways = false
 
@@ -86,7 +100,9 @@
     ? [baseline_id, ...candidate_ids]
     : candidate_ids
   $: columns = run_configs_by_id(run_configs, run_config_ids)
-  $: baseline_name = columns.find((config) => config.id === baseline_id)?.name
+  $: run_config_names = Object.fromEntries(
+    columns.map((config) => [config.id, config.name]),
+  )
   $: n_columns = run_config_ids.length + 2
 
   $: sorted_rows = sort_rows(rows ?? [], candidate_ids)
@@ -182,10 +198,6 @@
       .filter(Boolean)
       .join(", ")
   }
-
-  function plural(n: number, noun: string): string {
-    return `${n} ${noun}${n === 1 ? "" : "s"}`
-  }
 </script>
 
 {#if run_config_ids.length === 0}
@@ -225,6 +237,7 @@
   >
     <!-- Once scrolled, a line marks where columns pass under the Eval column. -->
     <table
+      bind:this={table}
       class="table table-fixed border-separate border-spacing-0 {scrolled_sideways
         ? '[&_th.sticky]:shadow-[1px_0_0_theme(colors.gray.300)]'
         : ''}"
@@ -315,7 +328,7 @@
         {#if show_sections}
           <tbody class={reloading ? "opacity-50" : ""}>
             <CompareSectionHead columns={n_columns} bind:open={open_summary}>
-              Summary · Compared with {baseline_name}
+              Summary · Compared with {run_config_names[baseline_id ?? ""]}
             </CompareSectionHead>
             {#if open_summary}
               {#each summary_sections as section (section)}
@@ -362,12 +375,17 @@
                   {task_id}
                   {row}
                   {run_config_ids}
+                  {run_config_names}
                   {baseline_id}
                   {confidence}
                   evaluator={evals.find((e) => e.id === row.eval_id) ?? null}
                   show_score_name={n_scores_by_eval[row.eval_id] > 1}
                   {run_states}
-                  on:run={(event) => compare_runs?.open(event.detail)}
+                  on:run={(event) => {
+                    run_cell_id = event.detail.cell_id
+                    compare_runs?.open(event.detail.run)
+                  }}
+                  on:show_cases
                   on:hide_eval
                   on:rename_score
                 />
@@ -429,4 +447,5 @@
   {project_id}
   {task_id}
   {on_run_complete}
+  on:close={focus_run_cell}
 />

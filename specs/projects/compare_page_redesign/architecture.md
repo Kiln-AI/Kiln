@@ -194,8 +194,15 @@ In `app/web_ui/src/lib`:
 | `utils/compare/radar_option.ts` | Pure: the echarts option, from the axes and series |
 | `utils/compare/slope_lines.ts` | Pure: both ends of each line, and its change |
 | `utils/compare/spread_boxes.ts` | Pure: moves labels apart. Both charts use it. |
+| `utils/compare/changed_cases.ts` | Pure: what a set holds, what to show for it, the drill-down's sentences, and the two groups of cases |
+| `utils/compare/case_set_run.ts` | Pure: finds a set's jobs, and adds up their progress and errors |
+| `utils/eval_run_trace.ts` | Pure: a run's conversation, or that it's missing. Moved out of the `run_result` page. |
+| `api/changed_cases_api.ts` | Endpoints 2, 3 and 4 |
 | `stores/run_config_comparison.ts` | Loads endpoint 1. Ignores stale responses. |
 | `stores/run_config_eval_scores.ts` | Loads `eval_scores` for every run config of the task |
+| `stores/latest_loader.ts` | Holds the latest request's data and error. A new request cancels the last one. |
+| `stores/case_set_runs.ts` | Starts a set's jobs, and says when they have all ended |
+| `stores/jobs_store.ts` | Has `project_jobs`, the jobs of the page's project. See "Running a set". |
 | `components/compare/compare_header.svelte` | Selectors, confidence, view, hidden evals |
 | `components/compare/compare_table.svelte` | Head, summary, sections, usage and cost |
 | `components/compare/compare_row.svelte` | One row: the eval, its priority and its cells |
@@ -204,8 +211,12 @@ In `app/web_ui/src/lib`:
 | `components/compare/compare_chart_card.svelte` | Picks radar, slope or empty |
 | `components/compare/chart_legend.svelte` | The legend of both charts |
 | `components/compare/slope_chart.svelte` | Slope chart, as SVG |
-| `components/compare/changed_cases_dialog.svelte` | List, set dropdown, empty and running states |
-| `components/compare/case_dialog.svelte` | One case, two sides |
+| `components/compare/picker_menu.svelte` | The button and menu of the View and Set dropdowns |
+| `components/compare/changed_cases_dialog.svelte` | List, set dropdown, and what shows when there are no cases to list |
+| `components/compare/changed_cases_table.svelte` | One group of cases |
+| `components/compare/case_set_notice.svelte` | The box with a title and buttons. `case_set_progress.svelte` puts a run's progress in it. |
+| `components/compare/load_error.svelte` | What couldn't be loaded, the reason, and Retry |
+| `components/compare/case_dialog.svelte` | One case. `case_side.svelte` is one of its two sides. |
 | `components/peek_dialog.svelte` | The test-set warning, moved out of the `run_result` page, with the new copy |
 
 `compare/+page.svelte` keeps loading, state and layout. `compare_radar_chart.svelte` is only used here, so change it in place.
@@ -244,6 +255,7 @@ chart_rows(rows, candidate_ids, confidence): ComparisonRow[]
 - A row is destroyed when its section closes, or when a confidence change moves it. A `RunEval` inside the cell would lose its progress and errors.
 - The rows of an eval with several scores all show the same run.
 - `RunEval` has two dialogs. One in every cell that hasn't run makes changing confidence slow on a large table.
+- When the progress dialog closes, focus goes to the button of the cell it was opened from, if it's still there. The browser can't do that itself, because the button is replaced when the run starts.
 
 ### Radar with gaps
 
@@ -295,17 +307,25 @@ Opening it loads endpoint 2. The chosen set then decides what's next:
 | Otherwise | Load endpoint 3 |
 
 - The remembered set and the accepted warning are plain variables in the page. They aren't stored or put in the URL.
-- `PeekDialog` takes `on_accept`, `on_cancel` and `suggest_train`, which shows the "view the train set instead" line. On `run_result`, Cancel leaves the page as Go Back does today, and `suggest_train` is off. Here Cancel returns to the earlier set.
+- `PeekDialog` takes `on_accept`, `on_cancel` and `suggest_train`, which shows the "view the train set instead" line. `on_cancel` runs for every way out but Look Anyways. On `run_result` it leaves the page, as Go Back does today, and `suggest_train` is off. Here it returns to the earlier set.
+- `run_result` renders no row until `on_accept`. A linked row dialog waits for it too.
 - The case dialog loads endpoint 4 for both sides. Previous and Next cancel any load still running.
 - Show the trace with `ChatTrace`, or the input and output with `Output` when there's no trace.
 
-**Running a set.** After the confirmation, call `POST /api/jobs/evals/run` once for each config whose `n_baseline_to_run` or `n_candidate_to_run` is above 0. Then follow both jobs in `jobs_store`.
+**Running a set.** After the confirmation, call `POST /api/jobs/evals/run` once for each config whose `n_baseline_to_run` or `n_candidate_to_run` is above 0. Then follow both jobs in `project_jobs(project_id)`.
+
+- The page's project comes from its URL, and can differ from the app's current project, which is all that `jobs_store` follows. `project_jobs` opens a stream for the page's project with the same code, and closes it with the page. When both are the same project it shares the stream of `jobs_store`.
+- A started job counts as running until it's in the job list. If the server says that it doesn't exist, as after a restart, it stops counting.
 
 - Find running jobs by matching `params` (eval, judge, run config, split), not by remembering ids. Then closing and reopening, or a run started by an agent, shows the same progress.
-- Progress is the sum of both jobs' success and error counts over their totals.
+- Progress is the sum of both jobs' success and error counts over their totals. A job counts its whole set, so cases that ran before are done from the start.
+- One of the two can end long before the other. It stays in the sum while the other runs. Jobs of an earlier run don't count.
+- The page keeps watching after the dialog closes, so its scores reload when a test set ends.
 - When both have ended, reload endpoint 2, then the list. If the set was Test, also reload the page's comparison and `eval_scores`.
 - If one job is refused with a 4xx, show its message and keep following the other.
-- A paused job shows "Paused" with a Resume button.
+- Afterwards, show how many cases failed, with Run Again, only while some are left to run.
+- A job whose every case failed has no error of its own. If the set has no results, take the reason from the first entry of `GET /api/jobs/{id}/errors`.
+- A paused job shows "The … set is paused" with a Resume button.
 - The confirmation is today's Run Eval dialog, without "Don't close this page", since these runs continue in the background.
 
 ### Theme
@@ -353,7 +373,8 @@ Add the tint, band and dark colors from `ui_design.md` to `tailwind.config.js` a
 - Cell: every state, and only changed cells are buttons.
 - Changed-cases dialog: each row of the table above. Endpoint 3 isn't called for Test before Look Anyways. Cancel restores the earlier set.
 - Running: progress is found again after closing, one job fails, one is refused.
-- The `run_result` page's peek tests pass after the move. Only their copy and button names change.
+- Running with another project current: progress still shows, and the page reloads when the run ends.
+- The `run_result` page has no test case in the DOM before Look Anyways, and every other way out goes back.
 
 ## Open Questions
 

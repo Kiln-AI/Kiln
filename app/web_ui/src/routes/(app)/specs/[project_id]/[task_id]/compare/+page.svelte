@@ -6,6 +6,7 @@
   import { agentInfo } from "$lib/agent"
   import { client } from "$lib/api_client"
   import CompareChart from "$lib/components/compare_chart.svelte"
+  import ChangedCasesDialog from "$lib/components/compare/changed_cases_dialog.svelte"
   import CompareChartCard from "$lib/components/compare/compare_chart_card.svelte"
   import CompareHeader from "$lib/components/compare/compare_header.svelte"
   import CompareTable from "$lib/components/compare/compare_table.svelte"
@@ -57,6 +58,7 @@
     rows_from_eval_scores,
   } from "$lib/utils/compare/eval_scores"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
+  import type { EvalSplitName } from "$lib/utils/eval_splits"
   import { experiment_lineage_link } from "$lib/utils/link_builder"
 
   $: project_id = $page.params.project_id!
@@ -189,9 +191,9 @@
     eval_scores.load(run_configs.flatMap((config) => config.id ?? []))
   }
 
-  function on_run_complete(run_config_id: string) {
+  function reload_scores(run_config_ids: string[]) {
     comparison.reload()
-    eval_scores.reload(run_config_id)
+    run_config_ids.forEach((id) => eval_scores.reload(id))
   }
 
   function retry_comparison() {
@@ -275,6 +277,11 @@
     ]
     return parts.join(" ") || "No run configs are selected."
   }
+
+  let changed_cases_dialog: ChangedCasesDialog | null = null
+  // Kept until the page is reloaded, for every result that's opened.
+  let case_set: EvalSplitName = "train"
+  let test_set_accepted = false
 
   let score_display_name_dialog: ScoreDisplayNameDialog | null = null
 
@@ -376,7 +383,10 @@
         reloading={$comparison.loading}
         error={$comparison.error}
         eval_scores={$eval_scores}
-        {on_run_complete}
+        on_run_complete={(run_config_id) => reload_scores([run_config_id])}
+        on:show_cases={(event) =>
+          shown.baseline_id &&
+          changed_cases_dialog?.show(event.detail, shown.baseline_id)}
         on:retry={retry_comparison}
         on:hide_eval={(event) =>
           (hidden_eval_ids = [...hidden_eval_ids, event.detail.eval_id])}
@@ -400,6 +410,16 @@
     </div>
   {/if}
 </AppPage>
+
+<ChangedCasesDialog
+  bind:this={changed_cases_dialog}
+  {project_id}
+  {task_id}
+  {run_configs}
+  bind:split={case_set}
+  bind:test_set_accepted
+  on_test_set_run={reload_scores}
+/>
 
 <ScoreDisplayNameDialog
   bind:this={score_display_name_dialog}

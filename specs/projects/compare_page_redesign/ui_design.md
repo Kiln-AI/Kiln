@@ -115,10 +115,11 @@ Both use the shared `Dialog`. The native dialog element stacks, and the results 
 
 - Width `wide`.
 - The arrow has its own narrow column between the two results, with no heading. Both results use the same text weight.
+- The judge's reasoning is the widest column, so most of it fits in its two lines. The case comes next. The candidate's column is only as wide as its results need, and wider when its name is long.
 - The whole row is clickable, with a chevron at the end.
-- A long list scrolls inside the dialog.
+- A long list scrolls inside the dialog. The title, the result, the Set row and ✕ stay in view.
 
-The dropdown shows what each set holds. All three use the normal text color:
+The dropdown shows what each set holds. All three use the normal text color, and the chosen one is bold:
 
 ![Set dropdown](comps/17_drill_down_set_menu.webp)
 
@@ -143,7 +144,9 @@ Running, and the test set once accepted:
 - Width `extra_wide`, so the list behind is mostly covered. ✕ or Escape goes back to the list.
 - Two equal columns. The conversation is the existing `ChatTrace` component, once per side.
 - The two "Conversation" headings line up, even when one side's reasoning is longer.
-- The dialog scrolls as one, so both sides move together. The side heads (config name and result) stay in view.
+- The case scrolls between the title and the Previous and Next buttons, which stay in view. Both sides scroll together, under their heads (config name and result).
+- The dialog has one height for every case, so Previous and Next don't move: 960px, or what the window allows. A short case leaves room under it.
+- When a side can't be loaded, the error is at the top of its column.
 - Below about 900px the columns stack, baseline first.
 
 ## Narrow Screens

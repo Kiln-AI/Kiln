@@ -10,13 +10,18 @@
   export let subtitle: string | null = null
   export let sub_subtitle: string | null = null
   export let sub_subtitle_link: string | null = null
-  export let blur_background: boolean = false
   // Dialog width. "extra_wide" is for content that reads as a full page in
   // miniature (a whole conversation), where 3xl forces constant wrapping.
   // Dialogs rendered INSIDE another dialog's content are display:none while
   // closed (app.css .modal-box rule) — closed nested overlays otherwise
   // inflate the outer box's scroll area via its permanent transform.
   export let width: "normal" | "wide" | "extra_wide" = "normal"
+  // Keeps the title and the buttons in view while long content scrolls. The
+  // content does the scrolling itself: one of its elements needs
+  // `overflow-y-auto`, and any around that one need `flex min-h-0 flex-col`.
+  export let scroll_content: boolean = false
+  // Cuts a title that's too long for one line, and shows all of it on hover.
+  export let truncate_title: boolean = false
   const id: string = "dialog-" + Math.random().toString(36)
   type ActionButton = {
     label: string
@@ -99,7 +104,7 @@
       ? 'w-11/12 max-w-7xl'
       : width === 'wide'
         ? 'w-11/12 max-w-3xl'
-        : ''}"
+        : ''} {scroll_content ? 'flex flex-col overflow-hidden' : ''}"
   >
     <!-- Hidden div to force the compiler to find these classes -->
     <div class="hidden w-11/12 max-w-3xl max-w-7xl"></div>
@@ -107,9 +112,14 @@
       <div
         class="grow flex flex-col {center_content
           ? 'items-center'
-          : 'items-start'}"
+          : 'items-start'} {truncate_title ? 'min-w-0' : ''}"
       >
-        <h3 class="text-lg font-medium">
+        <h3
+          class="text-lg font-medium {truncate_title
+            ? 'max-w-full truncate'
+            : ''}"
+          title={truncate_title ? title : undefined}
+        >
           {title}
         </h3>
         {#if $$slots.subtitle}
@@ -163,7 +173,7 @@
       </div>
     </div>
 
-    <div class="mt-4">
+    <div class="mt-4 {scroll_content ? 'flex min-h-0 flex-col' : ''}">
       {#if action_running}
         <div class="flex flex-col items-center justify-center min-h-[100px]">
           <div class="loading loading-spinner loading-lg"></div>
@@ -215,10 +225,7 @@
       {/if}
     </div>
   </div>
-  <form
-    method="dialog"
-    class="modal-backdrop {blur_background ? 'backdrop-blur-sm' : ''}"
-  >
+  <form method="dialog" class="modal-backdrop">
     <button>close</button>
   </form>
 </dialog>

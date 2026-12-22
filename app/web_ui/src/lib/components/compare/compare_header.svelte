@@ -12,6 +12,7 @@
     type ConfigSlot,
   } from "$lib/utils/compare/config_slots"
   import CompareConfigSelect from "./compare_config_select.svelte"
+  import PickerMenu from "./picker_menu.svelte"
 
   export let project_id: string
   export let task: Task
@@ -145,30 +146,13 @@
         {/each}
       </div>
     </div>
-    <FloatingMenu items={view_items} width="w-60" scrollable={true}>
-      <button
-        slot="trigger"
-        type="button"
-        class="btn btn-sm w-48 flex-nowrap justify-start"
-      >
-        <span class="font-normal leading-normal text-gray-500">View</span>
-        <span class="min-w-0 flex-1 truncate text-left leading-normal">
-          {view_tag === null ? "Changes" : `Tag: ${view_tag}`}
-        </span>
-        <svg
-          class="h-3 w-3 flex-none"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M2 4l4 4 4-4" />
-        </svg>
-      </button>
-    </FloatingMenu>
+    <PickerMenu
+      label="View"
+      value={view_tag === null ? "Changes" : `Tag: ${view_tag}`}
+      items={view_items}
+      trigger_width="w-48"
+      menu_width="w-60"
+    />
     {#if hidden_evals.length > 0}
       <FloatingMenu items={hidden_eval_items} width="w-72" scrollable={true}>
         <button slot="trigger" type="button" class="btn btn-sm w-48">

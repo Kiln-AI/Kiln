@@ -208,6 +208,13 @@ describe("view menu", () => {
     expect(on_view).toHaveBeenCalledWith({ tag: "core" })
   })
 
+  it("moves focus back to its button after a choice", async () => {
+    render_header(["a", "b"], { tags })
+    await fireEvent.click(button(/^View Changes/))
+    await fireEvent.click(button(/^core/))
+    expect(document.activeElement).toBe(button(/^View /))
+  })
+
   it("shows the tag in use and goes back to Changes", async () => {
     const component = render_header(["a", "b"], { tags, view_tag: "core" })
     const on_view = vi.fn()

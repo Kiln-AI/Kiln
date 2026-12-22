@@ -108,8 +108,11 @@ const head = (name: RegExp) => screen.getByRole("button", { name })
 const row_named = (name: string | RegExp) =>
   screen.getByRole("rowheader", { name }).closest("tr") as HTMLElement
 /** A row's cells after its name and priority. */
-const values = (name: string | RegExp) =>
-  Array.from(row_named(name).querySelectorAll("td")).slice(1).map(text)
+const value_cells = (name: string | RegExp) =>
+  Array.from(row_named(name).querySelectorAll("td")).slice(1)
+const values = (name: string | RegExp) => value_cells(name).map(text)
+const case_buttons = () =>
+  screen.getAllByRole("button", { name: /Show the cases that changed/ })
 
 beforeEach(() => {
   cleanup()
@@ -184,17 +187,15 @@ describe("rows", () => {
     )
   })
 
-  it("tints significant changes and says which way they went", () => {
+  it("tints significant changes", () => {
     render_table()
-    const cells = Array.from(row_named(/^Tone/).querySelectorAll("td")).slice(1)
+    const cells = value_cells(/^Tone/)
     expect(cells.map((cell) => cell.className.match(/bg-\S+/)?.[0])).toEqual([
       undefined,
       "bg-compare-worse-tint",
       "bg-compare-better-tint",
     ])
-    expect(text(cells[1])).toBe(
-      "50% Likely range 40% to 60% significantly worse",
-    )
+    expect(text(cells[1])).toBe("50% Likely range 40% to 60%")
     expect(within(cells[0]).getByTestId("score-dot").className).toContain(
       "border-2",
     )
@@ -203,10 +204,33 @@ describe("rows", () => {
     )
   })
 
+  it("makes only the changed cells buttons, and says which way they went", () => {
+    render_table()
+    expect(case_buttons().map((button) => button.ariaLabel)).toEqual([
+      "Refunds, v13: significantly better. Show the cases that changed.",
+      "Tone: Warmth, v13: significantly worse. Show the cases that changed.",
+      "Tone: Warmth, v13-mini: significantly better. Show the cases that changed.",
+    ])
+  })
+
   it("doesn't call a change significant at All", () => {
     render_table({ confidence: "all" })
-    expect(values(/^Refunds/)[1]).toMatch(/ better$/)
-    expect(values(/^Refunds/)[1]).not.toContain("significantly")
+    expect(case_buttons()[0].ariaLabel).toBe(
+      "Refunds, v13: better. Show the cases that changed.",
+    )
+  })
+
+  it("asks for the cases of a changed cell", async () => {
+    const { component } = render_table()
+    const on_show_cases = vi.fn()
+    component.$on("show_cases", (e) => on_show_cases(e.detail))
+    await fireEvent.click(case_buttons()[1])
+    expect(on_show_cases).toHaveBeenCalledWith({
+      row: rows[1],
+      title: "Tone: Warmth",
+      candidate_id: "a",
+      change: "worse",
+    })
   })
 
   it("draws no range when there is none", () => {
@@ -225,7 +249,7 @@ describe("rows", () => {
         }),
       ],
     })
-    expect(values(/^Stars/)[1]).toBe("4.2 significantly better")
+    expect(values(/^Stars/)[1]).toBe("4.2")
     expect(screen.queryByTestId("score-range")).toBeNull()
   })
 
@@ -474,12 +498,17 @@ describe("runs", () => {
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
   const trigger = (score: RegExp) =>
-    within(row_named(score)).getAllByRole("button").at(-1) as HTMLElement
+    within(value_cells(score)[1]).getByRole("button")
   const shown_dialog = () => text(document.querySelector("dialog[open]"))
   function close_dialogs() {
     document
       .querySelectorAll("dialog")
       .forEach((dialog) => dialog.removeAttribute("open"))
+  }
+  async function close_shown_dialog() {
+    const dialog = document.querySelector("dialog[open]") as HTMLElement
+    dialog.removeAttribute("open")
+    await fireEvent(dialog, new Event("close"))
   }
 
   /** Starts Tone on v13 and gets it to 3 of 10 cases, with its dialog closed. */
@@ -517,6 +546,25 @@ describe("runs", () => {
       close_dialogs()
     }
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it("gives focus back to the cell when its dialog closes", async () => {
+    await start_run()
+    await fireEvent.click(trigger(/Grammar/))
+    await settle()
+    expect(document.activeElement).toBe(document.querySelector("dialog[open]"))
+    await close_shown_dialog()
+    expect(document.activeElement).toBe(trigger(/Grammar/))
+  })
+
+  it("leaves focus alone when the cell is gone", async () => {
+    await start_run()
+    await fireEvent.click(trigger(/Warmth/))
+    await settle()
+    await fireEvent.click(head(/improved/i))
+    const focused = document.activeElement
+    await close_shown_dialog()
+    expect(document.activeElement).toBe(focused)
   })
 
   it("goes on while its section is closed", async () => {

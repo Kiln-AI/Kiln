@@ -4,6 +4,7 @@
   import type { ComparisonRow, Eval } from "$lib/types"
   import CloseIcon from "$lib/ui/icons/close_icon.svelte"
   import EditIcon from "$lib/ui/icons/edit_icon.svelte"
+  import type { ChangedResult } from "$lib/utils/compare/changed_cases"
   import type { Confidence } from "$lib/utils/compare/compare_rows"
   import { eval_add_data_link } from "$lib/utils/eval_add_data"
   import { eval_split } from "$lib/utils/eval_splits"
@@ -19,6 +20,7 @@
   export let task_id: string
   export let row: ComparisonRow
   export let run_config_ids: string[]
+  export let run_config_names: Record<string, string>
   export let baseline_id: string | null
   export let confidence: Confidence
   export let evaluator: Eval | null
@@ -30,8 +32,13 @@
   const dispatch = createEventDispatcher<{
     hide_eval: { eval_id: string }
     rename_score: { eval_id: string; score_key: string }
-    run: CompareRun
+    run: { run: CompareRun; cell_id: string }
+    show_cases: ChangedResult
   }>()
+
+  $: title = show_score_name
+    ? `${row.eval_name}: ${row.score_name}`
+    : row.eval_name
 
   const icon_button_class =
     "flex h-6 w-6 items-center justify-center rounded-full text-gray-500 transition hover:bg-base-300/50 hover:text-base-content"
@@ -118,17 +125,31 @@
     </td>
   {:else}
     {#each run_config_ids as id (id)}
+      {@const cell_id = `${row.eval_id}::${row.score_key}::${id}`}
       <CompareCell
         {row}
         run_config_id={id}
         is_baseline={id === baseline_id}
         {confidence}
         run_state={run_states[run_key(row.eval_id, id)] ?? "not_started"}
+        {cell_id}
+        row_title={title}
+        run_config_name={run_config_names[id] ?? id}
         on:run={() =>
           dispatch("run", {
-            eval_id: row.eval_id,
-            run_config_id: id,
-            eval_config_id: row.eval_config_id,
+            run: {
+              eval_id: row.eval_id,
+              run_config_id: id,
+              eval_config_id: row.eval_config_id,
+            },
+            cell_id,
+          })}
+        on:show_cases={(event) =>
+          dispatch("show_cases", {
+            row,
+            title,
+            candidate_id: id,
+            change: event.detail.change,
           })}
       />
     {/each}

@@ -287,6 +287,31 @@ describe("run_eval — a stream that does run", () => {
   })
 })
 
+describe("run_eval — while a run is going", () => {
+  it("shows its progress instead of running the eval again", async () => {
+    const fetch_mock = vi.fn(() => new Promise<Response>(() => {}))
+    vi.stubGlobal("fetch", fetch_mock)
+    const { container, component } = render_run_eval()
+    const on_close = vi.fn()
+    component.$on("close", on_close)
+    await start_run(container)
+    const progress = container.querySelector("dialog[open]") as HTMLElement
+
+    progress.removeAttribute("open")
+    await fireEvent(progress, new Event("close"))
+    expect(on_close).toHaveBeenCalledOnce()
+
+    // Where a closed progress dialog could leave focus, for Enter to press.
+    const confirm = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Run Eval",
+    )
+    await fireEvent.click(confirm as HTMLElement)
+    expect(fetch_mock).toHaveBeenCalledOnce()
+    expect(container.querySelectorAll("dialog[open]")).toHaveLength(1)
+    expect(progress.hasAttribute("open")).toBe(true)
+  })
+})
+
 describe("run_eval launch button", () => {
   const open_dialog_title = (container: HTMLElement) =>
     container.querySelector("dialog[open] h3")?.textContent?.trim()

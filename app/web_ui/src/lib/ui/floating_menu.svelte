@@ -2,7 +2,7 @@
   import Float from "$lib/ui/float.svelte"
   import type { Placement } from "@floating-ui/dom"
   import type { FloatingMenuItem } from "./floating_menu_types"
-  import { onDestroy, onMount } from "svelte"
+  import { onDestroy } from "svelte"
 
   export let items: FloatingMenuItem[]
   export let placement: Placement = "bottom-end"
@@ -10,11 +10,13 @@
   export let hover: boolean = false
   // Scrolls a list that could be taller than the window.
   export let scrollable: boolean = false
+  // Puts every item's note at the end of its row, instead of after its label.
+  export let align_notes: boolean = false
 
   let isOpen = false
   let wrapperElement: HTMLElement
+  let triggerElement: HTMLElement
   let leaveTimeout: ReturnType<typeof setTimeout> | null = null
-  let mounted = false
 
   $: visibleItems = items.filter((item) => !item.hidden)
   $: hasVisibleItems = visibleItems.length > 0
@@ -25,6 +27,19 @@
 
   function close() {
     isOpen = false
+  }
+
+  // Closes the menu alone. Unhandled, Escape closes the dialog around it.
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      // The item with focus goes away with the menu.
+      if (wrapperElement?.contains(document.activeElement)) {
+        triggerElement?.querySelector<HTMLElement>("button, a")?.focus()
+      }
+      close()
+    }
   }
 
   function handleItemClick(event: MouseEvent, item: FloatingMenuItem) {
@@ -52,7 +67,7 @@
     }, 100)
   }
 
-  function getClickToCloseElement(): Document | Element {
+  function getCloseElement(): Document | Element {
     const topModal = [...document.querySelectorAll("dialog[open]")].pop()
     return topModal ? topModal : document
   }
@@ -67,23 +82,21 @@
     }
   }
 
-  let targetCloseElement: Document | Element | null = null
-  $: if (mounted) {
-    targetCloseElement?.removeEventListener("click", handleCloseElementClick)
-    if (isOpen) {
-      targetCloseElement = getClickToCloseElement()
-      targetCloseElement.addEventListener("click", handleCloseElementClick)
-    } else {
-      targetCloseElement = null
+  // For the open list. Escape is taken from the whole document, since focus
+  // can be outside the menu, and even outside the dialog around it.
+  function closeFromOutside(_: HTMLElement) {
+    const closeElement = getCloseElement()
+    closeElement.addEventListener("click", handleCloseElementClick)
+    document.addEventListener("keydown", handleKeydown, true)
+    return {
+      destroy() {
+        closeElement.removeEventListener("click", handleCloseElementClick)
+        document.removeEventListener("keydown", handleKeydown, true)
+      },
     }
   }
 
-  onMount(() => {
-    mounted = true
-  })
-
   onDestroy(() => {
-    targetCloseElement?.removeEventListener("click", handleCloseElementClick)
     if (leaveTimeout) {
       clearTimeout(leaveTimeout)
     }
@@ -99,12 +112,13 @@
     on:mouseleave={handleMouseLeave}
   >
     <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <div on:click|stopPropagation={toggle}>
+    <div bind:this={triggerElement} on:click|stopPropagation={toggle}>
       <slot name="trigger" />
     </div>
     {#if isOpen}
       <Float {placement} strategy="fixed">
         <ul
+          use:closeFromOutside
           class="menu bg-base-100 rounded-box p-2 shadow z-[1] {width} {scrollable
             ? 'max-h-[60vh] flex-nowrap overflow-y-auto'
             : ''}"
@@ -148,16 +162,22 @@
                 {:else}
                   <button
                     type="button"
-                    class={item.active ? "active" : ""}
+                    class="{item.active
+                      ? 'active font-medium'
+                      : ''} {align_notes ? 'flex' : ''}"
                     aria-current={item.active ? "true" : undefined}
                     on:click={(e) => handleItemClick(e, item)}
                   >
                     {#if item.note}
-                      <span>
+                      <span
+                        class={align_notes
+                          ? "flex flex-1 justify-between gap-4"
+                          : ""}
+                      >
                         {item.label}
                         <span
                           class={item.active
-                            ? "text-gray-600"
+                            ? "font-normal text-gray-600"
                             : "text-gray-500"}>{item.note}</span
                         >
                       </span>

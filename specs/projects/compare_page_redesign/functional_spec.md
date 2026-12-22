@@ -216,9 +216,9 @@ Clicking a changed cell opens a list for that row and candidate, against the bas
 Every score on the page is a test-set score, but the modal steers people to train cases. So its counts can differ from the cell's, and can even point the other way. That's accepted.
 
 - The Set dropdown is always shown, with Train, Val and Test. Train is the default.
-- Each set shows what it holds: "7 changed", "No changes" or "Not run". Every set can be picked and none looks disabled, because picking one that hasn't been run is how you get to its Run button.
+- Each set shows what it holds: "7 changed", "No changes", "Not run", "Nothing to compare" or "No cases", or "Running" or "Paused" while it has a run. Every set can be picked and none looks disabled, because picking one that hasn't been run is how you get to its Run button.
 - Once someone picks a set, later drill-downs open on it until the page is reloaded.
-- A set has "been run" when both configs have a result on at least one of the same cases.
+- A set has "been run" when both configs have a score on at least one of the same cases, or when every case ran on both. In the second case there can be nothing to compare, because each case was skipped on one or both.
 
 **The chosen set hasn't been run.** An empty state under the dropdown, with up to three buttons stacked:
 
@@ -227,11 +227,21 @@ Every score on the page is a test-set score, but the modal steers people to trai
 - **Show Val Cases - 4** and **Show Test Cases - 7**: one button for each other set with changed cases. N is the number of changed cases. No button when N is 0.
 - **Run Train Cases**: runs the chosen set for whichever of the two configs isn't complete on it. It opens today's Run Eval confirmation first, with its credits warning.
 
-**Running.** The empty state shows progress, "9 of 24 cases done. You can close this and come back." All three buttons disappear once the run is confirmed; the Set dropdown still switches sets. When the run ends, the list loads by itself. If cases failed, the error count shows with a Run Again button.
+**Running.** The empty state shows progress, "9 of 24 cases done. You can close this and come back." All three buttons disappear once the run is confirmed; the Set dropdown still switches sets. When the run ends, the list loads by itself. If cases failed, "3 cases failed to run." shows above the list with a Run Again button.
 
-**The eval has no such set, or it's empty.** The title is: This eval has no "train" cases. There's no Run button.
+**Paused.** The same box, titled: The "train" set is paused. Its one button is Resume.
 
-**Run, but nothing changed.** "No cases changed on the "train" set."
+**The run left no results.** The box for a set that hasn't been run, with these differences:
+
+- Title: The "train" set could not be run.
+- Under it, one reason in red: why the run stopped, or else the error of the first case that failed. If there is neither: "All 12 cases failed on v12 and v13."
+- The run button is **Run Again**.
+
+**The run didn't start.** If the server refuses a run, the set still "has not been run", and the button is still Run Train Cases. The reason shows above the buttons: "Could not run v12 and v13." and the server's message. It goes away for a config that has run on the set since, even if some cases failed.
+
+**The eval has no such set, or it's empty.** The title is: This eval has no "train" cases. The Show Val and Show Test buttons appear as they do when a set hasn't been run. There's no Run button.
+
+**Run, but nothing changed.** Title: No cases changed on the "train" set. Under it: "12 cases had the same result on both." The Show Val and Show Test buttons appear here too.
 
 **Run, but nothing to compare.** Title: The "train" set has no cases to compare. Under it: "All 12 cases were run, but none was scored for both v12 and v13." The Show Val and Show Test buttons appear as they do when a set hasn't been run. There's no Run button.
 
@@ -244,12 +254,16 @@ Test cases are only shown after a warning dialog. It replaces the "Are you sure 
 - Second line: We suggest viewing the train set instead.
 - Buttons: Cancel, then Look Anyways in red.
 
-The eval results page uses the same dialog without the second line, since it has no set to switch to. There, Cancel goes back a page, as Go Back does today.
+The eval results page uses the same dialog without the second line, since it has no set to switch to. There:
+
+- No test case or score is on the page until Look Anyways. The run config and the judge are.
+- **Cancel**, ✕, Escape and a click outside go back a page, as Go Back does today. If there's no page to go back to, the table says "The test cases are hidden", with a Show Test Cases button that opens the warning again.
+- A link to one case's conversation or reasoning opens it after Look Anyways.
 
 On Compare, it opens however you get to them: from the dropdown, from Show Test Cases, or from a remembered choice.
 
 - **Look Anyways** shows the cases. It isn't asked again until the page is reloaded.
-- **Cancel**, ✕ and Escape return to the set you were on.
+- **Cancel**, ✕, Escape and a click outside return to the set you were on.
 - Nothing from the test cases is loaded or drawn before Look Anyways. The number of changed cases is fine to show.
 - There's no second warning on the list itself.
 
@@ -257,14 +271,14 @@ On Compare, it opens however you get to them: from the dropdown, from Show Test 
 
 Clicking a case opens it with the baseline on the left and the candidate on the right.
 
-- **Title**: the case's input. Under it: the eval name, the set and "Case 1 of 7".
+- **Title**: the case's input, cut to one line, with all of it on hover. Under it: the eval name, the set and "Case 1 of 7".
 - **Each side**: the result, the judge's full reasoning, then the full conversation with its tool calls, as Kiln shows traces today.
 - A side with no judge reasoning leaves that block out. A run with no saved conversation shows its input and output. If the run was deleted, that side says "Trace unavailable", with today's wording.
-- **Previous and Next** step through the list in the order shown, across both groups. They're disabled at the ends.
+- **Previous and Next** step through the list in the order shown, across both groups. They're disabled at the ends. They stay in the same place from case to case, and in view while the case scrolls. So do the title, "Case 1 of 7" and ✕.
 
 ### Loading and errors
 
-Each dialog loads when opened, with a spinner. Conversations load only for the case being viewed. An error shows inside the dialog, and the page stays usable.
+Each dialog loads when opened, with a spinner. Conversations load only for the case being viewed. An error shows inside the dialog, with a Retry button, and the page stays usable. It says what couldn't be loaded first, "Could not load the cases." or "Could not load this conversation.", then the server's message.
 
 ## Running an eval from a cell
 
