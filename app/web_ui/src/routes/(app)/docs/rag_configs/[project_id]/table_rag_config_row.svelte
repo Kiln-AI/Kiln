@@ -148,10 +148,13 @@
               rag_config.reranker_config ?? null,
             )}
           </div>
-          <div class="text-xs text-gray-500 flex flex-row flex-wrap gap-2 w-80">
+          <div class="text-xs text-gray-500 flex flex-row flex-wrap gap-2">
             {#each rag_config.tags || [] as tag}
-              <div class="badge bg-gray-200 text-gray-500 text-xs">
-                {tag}
+              <div
+                class="badge bg-gray-200 text-gray-500 text-xs max-w-full"
+                title={tag}
+              >
+                <span class="truncate">{tag}</span>
               </div>
             {/each}
           </div>

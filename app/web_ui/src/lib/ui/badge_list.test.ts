@@ -59,6 +59,35 @@ describe("BadgeList", () => {
     expect(container.textContent).not.toContain("more")
   })
 
+  it("truncates inline badges and keeps the full name on hover", () => {
+    const name = "Owner all days to 2040-04-22"
+    const { getByText } = render(BadgeList, {
+      props: { items: [name, "beta"], links: ["/t/a", null] },
+    })
+    for (const item of [name, "beta"]) {
+      const text = getByText(item)
+      expect(text.classList.contains("truncate")).toBe(true)
+      expect(text.closest(".badge")?.getAttribute("title")).toBe(item)
+    }
+  })
+
+  it("shows full names, wrapped, in the modal", async () => {
+    const { container, getByText } = render(BadgeList, {
+      props: {
+        items: ["alpha", "beta"],
+        links: ["/t/a", null],
+        collapse: true,
+      },
+    })
+    await fireEvent.click(getByText("+1 more"))
+    const badges = container.querySelectorAll("dialog .badge")
+    expect(badges.length).toBe(2)
+    for (const badge of badges) {
+      expect(badge.classList.contains("badge-wrap")).toBe(true)
+      expect(badge.querySelector(".truncate")).toBeNull()
+    }
+  })
+
   it("opens a titled modal with the full list when '+N more' is clicked", async () => {
     const { container, getByText } = render(BadgeList, {
       props: {

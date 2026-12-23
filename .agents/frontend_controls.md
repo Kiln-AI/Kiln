@@ -43,3 +43,8 @@ The prompt/doc `card_style.md` has an example of our card styling
 ### DaisyUI Controls
 
 DaisyUI also has many controls, all of which meet our style guide. Feel free to use any of them, unless there's already a better app specific control for the task (like there are for forms and collapse). Examples include btn, loading, progress, etc.
+
+A `badge` has a fixed height, so text that wraps spills out of it. When a badge shows a name, tag or other text of unknown length:
+
+- In a table cell or other tight space, keep it on one line: `max-w-full` (or a fixed width like `max-w-56` in an auto-layout table, where `max-w-full` has no effect), the text in `<span class="truncate">`, and the full text in `title`.
+- Where the full text must be readable, add `badge-wrap` (from `app.css`) so the badge grows.

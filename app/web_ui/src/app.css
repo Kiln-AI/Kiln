@@ -47,6 +47,14 @@ a {
   @apply px-6;
 }
 
+/* A badge that grows to fit long text. daisyUI badges have a fixed height, so
+   wrapped text spills out of the pill. "anywhere" rather than "break-word":
+   only it lets a flex item shrink below its longest word. */
+.badge-wrap {
+  @apply h-auto max-w-full text-left;
+  overflow-wrap: anywhere;
+}
+
 /* Hide the arrows for number inputs */
 /* Chrome, Safari, Edge, Opera */
 input::-webkit-outer-spin-button,

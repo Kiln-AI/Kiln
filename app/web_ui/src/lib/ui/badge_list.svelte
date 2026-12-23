@@ -24,18 +24,21 @@
       {#if link}
         <a
           href={link}
-          class="badge badge-outline hover:bg-base-200"
+          class="badge badge-outline max-w-56 hover:bg-base-200"
+          title={name}
           on:click|stopPropagation
         >
-          {name}
+          <span class="truncate">{name}</span>
         </a>
       {:else}
-        <span class="badge badge-outline">{name}</span>
+        <span class="badge badge-outline max-w-56" title={name}>
+          <span class="truncate">{name}</span>
+        </span>
       {/if}
     {/each}
     {#if should_collapse}
       <button
-        class="badge badge-outline hover:bg-base-200"
+        class="badge badge-outline whitespace-nowrap hover:bg-base-200"
         on:click|stopPropagation={() => dialog?.show()}
       >
         +{all_items.length - 1} more
@@ -61,13 +64,13 @@
             {#if link}
               <a
                 href={link}
-                class="badge badge-outline hover:bg-base-200"
+                class="badge badge-outline badge-wrap hover:bg-base-200"
                 on:click|stopPropagation
               >
                 {name}
               </a>
             {:else}
-              <span class="badge badge-outline">{name}</span>
+              <span class="badge badge-outline badge-wrap">{name}</span>
             {/if}
           {/each}
         </div>
