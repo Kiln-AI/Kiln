@@ -270,7 +270,7 @@
             </th>
             {#if candidate_ids.length > 0}
               <th
-                scope="colgroup"
+                scope="col"
                 colspan={candidate_ids.length}
                 class={group_head_class}
               >

@@ -13,7 +13,14 @@
 
   let hovered_id: string | null = null
   let focused_id: string | null = null
+  // An item that's removed gets no `mouseleave` or `blur`.
+  $: if (!has_item(series, hovered_id)) hovered_id = null
+  $: if (!has_item(series, focused_id)) focused_id = null
   $: dispatch("highlight", { run_config_id: hovered_id ?? focused_id })
+
+  function has_item(series: ChartSeries[], id: string | null) {
+    return series.some(({ run_config_id }) => run_config_id === id)
+  }
 
   // A click focuses a button too, which would keep it highlighted after the
   // pointer has left.

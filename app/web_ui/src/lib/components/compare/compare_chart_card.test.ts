@@ -207,6 +207,16 @@ describe("CompareChartCard", () => {
     expect(radar().highlighted).toBe("")
   })
 
+  it("lets go of a run config that was removed under the pointer", async () => {
+    const { component } = render_card()
+    await fireEvent.mouseEnter(legend_button(2))
+    await component.$set({ candidate_ids: ["a"] })
+    expect(radar().highlighted).toBe("")
+    focus(legend_button(1), "keyboard")
+    await tick()
+    expect(radar().highlighted).toBe("a")
+  })
+
   it("shows a hidden run config that was removed and picked again", async () => {
     const { component } = render_card()
     await fireEvent.click(legend_button(2))

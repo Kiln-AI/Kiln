@@ -65,12 +65,18 @@ export function create_case_set_runs(
   }
 
   function apply(next: CaseSetRunsState) {
+    const listed = new Set(state.jobs.map((job) => job.id))
+    const new_jobs = next.jobs.filter((job) => !listed.has(job.id))
     state = next
     const finished: CaseSet[] = []
     for (const [key, entry] of watched) {
       const was_running = entry.running
       entry.running = is_running(entry.set)
-      if (was_running && !entry.running) {
+      // A job whose request failed can have ended before it's first listed.
+      const launch = state.launches[key]
+      const has_new_job =
+        !!launch && jobs_since(entry.set, new_jobs, launch).length > 0
+      if (!entry.running && (was_running || has_new_job)) {
         finished.push(entry.set)
         forget_jobs(key)
       }

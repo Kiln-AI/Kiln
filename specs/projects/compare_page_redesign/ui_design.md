@@ -68,7 +68,7 @@ With one changed score the radar is a triangle, and with two a diamond: Cost Eff
 
 - **Columns**: Eval, baseline, one per candidate. The table scrolls sideways when the columns don't fit, and the Eval column stays in view.
 - **Widths**: from 1536px (`2xl`), the Eval column gets 36% of the table next to two run configs, less next to more, and at least 310px. In a smaller window it's 80% of that. Run config columns share the rest equally, and are at least 230px.
-- **Column groups**: a row above the column heads, with "Baseline" over the first config and "Compared to Baseline" across all candidates. Each has a line under it. The texts don't name the baseline, because names can be long. "Compared to Baseline" stays in view when the table scrolls sideways. A side that isn't selected has no group.
+- **Column groups**: a row above the column heads, with "Baseline" over the first config and "Compared to Baseline" across all candidates. Each has a line under it. The texts don't name the baseline, because names can be long. "Compared to Baseline" stays in view when the table scrolls sideways. Without a candidate there's only "Baseline". Without a baseline there's no such row.
 - **Column heads**: run config name, model, prompt link, and input transform when there is one.
 - The Eval column and the baseline's column are grey, with a line between the baseline and the candidates. The candidates' columns are white.
 - **Eval cell**: the name, with the score name in bold after it if the eval has several. Under it, the priority and the size: "P1 · 120 cases". ✕ hides the eval.

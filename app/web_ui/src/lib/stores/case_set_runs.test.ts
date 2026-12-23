@@ -226,6 +226,24 @@ it.each([
   },
 )
 
+it("reports a job once that ended before it was listed, after its request failed", async () => {
+  mock_post.mockRejectedValue(new TypeError("Failed to fetch"))
+  const { runs, on_finished } = create()
+  const before = eval_job("before", { status: "succeeded" })
+  await runs.start(set, ["base"])
+  list_jobs(before)
+  expect(on_finished).not.toHaveBeenCalled()
+
+  const accepted = eval_job("job_base", {
+    status: "succeeded",
+    created_at: new Date(Date.now() + 1000).toISOString(),
+  })
+  list_jobs(before, accepted)
+  list_jobs(before, accepted)
+  expect(on_finished).toHaveBeenCalledOnce()
+  expect(on_finished).toHaveBeenCalledWith(set)
+})
+
 describe("a page whose project isn't the current one", () => {
   beforeEach(() => ui_state.set({ current_project_id: "other" }))
 
