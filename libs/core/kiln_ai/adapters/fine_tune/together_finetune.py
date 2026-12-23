@@ -1,3 +1,6 @@
+import sys
+from contextlib import nullcontext, redirect_stderr
+from io import StringIO
 from typing import Tuple
 
 from together import Together
@@ -255,11 +258,14 @@ class TogetherFinetune(BaseFinetuneAdapter):
         )
 
         try:
-            together_file = self.client.files.upload(
-                file=path,
-                purpose=FilePurpose.FineTune,
-                check=True,
-            )
+            # Together's validation and upload progress bars require stderr, which
+            # can be None in the windowed Windows app.
+            with redirect_stderr(StringIO()) if sys.stderr is None else nullcontext():
+                together_file = self.client.files.upload(
+                    file=path,
+                    purpose=FilePurpose.FineTune,
+                    check=True,
+                )
             return together_file.id
         except Exception as e:
             raise ValueError(f"Failed to upload dataset: {e}")
