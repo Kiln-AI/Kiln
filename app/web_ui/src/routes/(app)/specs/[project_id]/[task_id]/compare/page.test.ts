@@ -340,7 +340,7 @@ describe("Compare +page.svelte", () => {
     expect(url_state()).not.toHaveProperty("confidence")
     expect(radar_axes()).toBe("Eval tone,Cost Efficiency,Speed")
     expect(section_heads()).toEqual([
-      "Summary Compared to Config rc_1",
+      "Summary",
       "1 Improved",
       "1 No measurable change",
       "Cost, Latency & Token Usage",

@@ -14,6 +14,7 @@
   } from "$lib/utils/compare/compare_rows"
   import { format_score } from "$lib/utils/compare/score_format"
   import ChangeArrow from "./change_arrow.svelte"
+  import { baseline_column_class } from "./compare_column_head.svelte"
   import ScoreRangeBar from "./score_range_bar.svelte"
 
   export let row: ComparisonRow
@@ -50,7 +51,9 @@
 </script>
 
 <td
-  class="relative border-b border-gray-100 {tint_class[change]}"
+  class="relative border-b border-gray-100 {is_baseline
+    ? baseline_column_class
+    : tint_class[change]}"
   data-cell={cell_id}
 >
   {#if !cell}

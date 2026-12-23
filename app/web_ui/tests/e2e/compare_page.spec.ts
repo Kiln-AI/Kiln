@@ -70,10 +70,13 @@ test("Compare sorts the scores into what improved, regressed and didn't change",
   ])
 
   await expect(
-    page.getByRole("columnheader", { name: "Original agent (baseline)" }),
+    page.getByRole("columnheader", { name: "Original agent" }),
   ).toBeVisible()
   await expect(
     page.getByRole("columnheader", { name: "Fast agent" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "Compared to Baseline" }),
   ).toBeVisible()
 
   await expect(summaryCell(page, "Improved Evals")).toHaveText("1")

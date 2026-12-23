@@ -1,3 +1,9 @@
+<script context="module" lang="ts">
+  /** Sets the baseline's column apart from the run configs compared to it. */
+  export const baseline_column_class =
+    "border-r border-r-gray-300 bg-gray-50 last:border-r-0"
+</script>
+
 <script lang="ts">
   import {
     isKilnAgentRunConfig,
@@ -37,11 +43,12 @@
 
 <th
   scope="col"
-  class="whitespace-normal border-b bg-gray-50 text-center text-xs font-normal text-gray-500"
+  class="whitespace-normal border-b bg-gray-50 text-center text-xs font-normal text-gray-500 {is_baseline
+    ? baseline_column_class
+    : ''}"
 >
-  <div class="mb-1 break-words text-sm">
-    <span class="font-medium text-base-content">{run_config.name}</span>
-    {#if is_baseline}(baseline){/if}
+  <div class="mb-1 break-words text-sm font-medium text-base-content">
+    {run_config.name}
   </div>
   <div>{model_name}</div>
   {#if prompt_name}

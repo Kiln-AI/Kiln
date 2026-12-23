@@ -26,7 +26,9 @@
   import type { KilnError } from "$lib/utils/error_handlers"
   import Warning from "$lib/ui/warning.svelte"
   import ChangeArrow from "./change_arrow.svelte"
-  import CompareColumnHead from "./compare_column_head.svelte"
+  import CompareColumnHead, {
+    baseline_column_class,
+  } from "./compare_column_head.svelte"
   import CompareRow from "./compare_row.svelte"
   import CompareRuns, { type RunStates } from "./compare_runs.svelte"
   import CompareSectionHead from "./compare_section_head.svelte"
@@ -70,6 +72,10 @@
   // The Eval column stays in view when the table scrolls sideways.
   const label_class =
     "sticky left-0 z-10 border-b border-gray-100 bg-gray-50 pl-6 font-normal"
+  const eval_head_class =
+    "sticky left-0 z-20 border-b bg-gray-50 pl-6 text-sm font-medium text-base-content"
+  const group_head_class =
+    "bg-gray-50 px-3 pb-0 pt-4 text-xs font-medium text-gray-500"
 
   let open_summary = true
   let open_usage = false
@@ -246,19 +252,44 @@
       class="table table-fixed border-separate border-spacing-0 [--eval-width:calc(var(--full-eval-width)*0.8)] 2xl:[--eval-width:var(--full-eval-width)] {scrolled_sideways
         ? '[&_th.sticky]:shadow-[1px_0_0_theme(colors.gray.300)]'
         : ''}"
-      style="--visible-width: {table_width}px; --full-eval-width: {eval_width_px}px; min-width: calc(var(--eval-width) + {min_configs_width_px}px)"
+      style="--full-eval-width: {eval_width_px}px; min-width: calc(var(--eval-width) + {min_configs_width_px}px)"
     >
       <colgroup>
         <col style="width: var(--eval-width)" />
       </colgroup>
       <thead>
+        {#if baseline_id}
+          <tr>
+            <th scope="col" rowspan="2" class="{eval_head_class} align-bottom">
+              Eval
+            </th>
+            <th scope="col" class="{group_head_class} {baseline_column_class}">
+              <div class="border-b border-gray-300 pb-2 text-center">
+                Baseline
+              </div>
+            </th>
+            {#if candidate_ids.length > 0}
+              <th
+                scope="colgroup"
+                colspan={candidate_ids.length}
+                class={group_head_class}
+              >
+                <div class="flex justify-center border-b border-gray-300 pb-2">
+                  <!-- Stays in view when the table scrolls sideways. -->
+                  <span
+                    class="sticky left-[calc(var(--eval-width)+1.5rem)] right-6"
+                  >
+                    Compared to Baseline
+                  </span>
+                </div>
+              </th>
+            {/if}
+          </tr>
+        {/if}
         <tr>
-          <th
-            scope="col"
-            class="sticky left-0 z-20 border-b bg-gray-50 pl-6 text-sm font-medium text-base-content"
-          >
-            Eval
-          </th>
+          {#if !baseline_id}
+            <th scope="col" class={eval_head_class}>Eval</th>
+          {/if}
           {#each columns as run_config (run_config.id)}
             <CompareColumnHead
               {project_id}
@@ -305,11 +336,7 @@
       {#if has_rows}
         {#if has_changes}
           <tbody>
-            <CompareSectionHead
-              columns={n_columns}
-              subtitle="Compared to {run_config_names[baseline_id ?? '']}"
-              bind:open={open_summary}
-            >
+            <CompareSectionHead columns={n_columns} bind:open={open_summary}>
               Summary
             </CompareSectionHead>
             {#if open_summary}
@@ -317,7 +344,7 @@
                 <tr>
                   <th scope="row" class="{label_class} py-2">{row.title}</th>
                   <td
-                    class="border-b border-gray-100 py-2 text-center text-gray-500"
+                    class="border-b border-gray-100 py-2 text-center text-gray-500 {baseline_column_class}"
                   >
                     –
                   </td>
@@ -406,7 +433,12 @@
                         value,
                       )
                     : null}
-                <td class="border-b border-gray-100 py-3 text-center">
+                <td
+                  class="border-b border-gray-100 py-3 text-center {id ===
+                  baseline_id
+                    ? baseline_column_class
+                    : ''}"
+                >
                   {#if value !== null}
                     <div class="tabular-nums">{metric.format(value)}</div>
                     {#if difference !== null}

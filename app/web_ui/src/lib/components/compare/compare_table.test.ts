@@ -124,7 +124,7 @@ describe("sections", () => {
   it("shows the summary, the sections with rows, and usage", () => {
     render_table()
     expect(heads()).toEqual([
-      "Summary Compared to v12",
+      "Summary",
       "1 Improved",
       "1 Mixed",
       "1 Not run (closed)",
@@ -139,7 +139,7 @@ describe("sections", () => {
     await fireEvent.click(head(/1 improved/i))
     await component.$set({ confidence: "high" })
     expect(heads()).toEqual([
-      "Summary Compared to v12",
+      "Summary",
       "2 Improved (closed)",
       "1 Not run (closed)",
       "1 No measurable change",
@@ -166,6 +166,31 @@ describe("sections", () => {
     expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
     expect(row_named(/^Refunds/)).toBeTruthy()
     expect(row_named(/^Gift cards/)).toBeTruthy()
+  })
+})
+
+describe("the head", () => {
+  /** Each row of the head: its cells, and how many columns each spans. */
+  const head_rows = () =>
+    Array.from(document.querySelectorAll("thead tr")).map((row) =>
+      Array.from(row.querySelectorAll("th")).map(
+        (th) => `${text(th).split(" Model ID")[0]} x${th.colSpan}`,
+      ),
+    )
+
+  it("groups the candidates as what's compared to the baseline", () => {
+    render_table()
+    expect(head_rows()).toEqual([
+      ["Eval x1", "Baseline x1", "Compared to Baseline x2"],
+      ["v12 x1", "v13 x1", "v13-mini x1"],
+    ])
+  })
+
+  it("has no group for a side that isn't selected", async () => {
+    const { component } = render_table({ candidate_ids: [] })
+    expect(head_rows()).toEqual([["Eval x1", "Baseline x1"], ["v12 x1"]])
+    await component.$set({ baseline_id: null, candidate_ids: ["a", "b"] })
+    expect(head_rows()).toEqual([["Eval x1", "v13 x1", "v13-mini x1"]])
   })
 })
 
@@ -229,16 +254,8 @@ describe("the summary", () => {
     expect(arrows("Avg Latency")).toEqual([null, "worse up", null])
   })
 
-  it("names the baseline as it's written, with all of it on hover", async () => {
-    const name = "v12 with the long refund policy"
-    render_table({
-      run_configs: [{ ...run_configs[0], name }, ...run_configs.slice(1)],
-    })
-    const subtitle = screen.getByTitle(`Compared to ${name}`)
-    expect(text(subtitle)).toBe(`Compared to ${name}`)
-    expect(subtitle.closest(".uppercase")).toBeNull()
-    expect(screen.getByText("Summary").classList).toContain("uppercase")
-
+  it("closes", async () => {
+    render_table()
     await fireEvent.click(head(/^Summary/))
     expect(
       screen.queryByRole("rowheader", { name: "Improved Evals" }),
@@ -265,7 +282,7 @@ describe("rows", () => {
     expect(text(row_named(/^Tone/).querySelector("th"))).toBe(
       "Tone P0 · 1 case",
     )
-    expect(screen.getAllByRole("columnheader")).toHaveLength(4)
+    expect(row_named(/^Tone/).children).toHaveLength(4)
     expect(screen.queryByText("Priority")).toBeNull()
   })
 
@@ -273,7 +290,7 @@ describe("rows", () => {
     render_table()
     const cells = value_cells(/^Tone/)
     expect(cells.map((cell) => cell.className.match(/bg-\S+/)?.[0])).toEqual([
-      undefined,
+      "bg-gray-50",
       "bg-compare-worse-tint",
       "bg-compare-better-tint",
     ])
@@ -599,11 +616,7 @@ it("tells run configs with the same name apart", () => {
   render_table({
     run_configs: run_configs.map((config) => ({ ...config, name: "Same" })),
   })
-  expect(screen.getAllByRole("columnheader").slice(1).map(text)).toEqual([
-    expect.stringMatching(/^Same \(baseline\)/),
-    expect.stringMatching(/^Same (?!\(baseline\))/),
-    expect.stringMatching(/^Same (?!\(baseline\))/),
-  ])
+  expect(screen.getAllByRole("columnheader", { name: /^Same/ })).toHaveLength(3)
   expect(values("Improved Evals")).toEqual(["–", "1", "1"])
 })
 
