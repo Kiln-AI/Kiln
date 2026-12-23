@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterEach } from "vitest"
-import { render, fireEvent, cleanup } from "@testing-library/svelte"
+import { render, fireEvent, cleanup, waitFor } from "@testing-library/svelte"
 import BadgeList from "./badge_list.svelte"
 
 // jsdom does not implement HTMLDialogElement.showModal/close. The "+N more"
@@ -86,6 +86,17 @@ describe("BadgeList", () => {
       expect(badge.classList.contains("badge-wrap")).toBe(true)
       expect(badge.querySelector(".truncate")).toBeNull()
     }
+  })
+
+  it("mounts the modal only once it is opened", async () => {
+    const { container, getByText } = render(BadgeList, {
+      props: { items: ["alpha", "beta"], collapse: true },
+    })
+    expect(container.querySelector("dialog")).toBeNull()
+    await fireEvent.click(getByText("+1 more"))
+    await waitFor(() =>
+      expect(container.querySelector("dialog")?.open).toBe(true),
+    )
   })
 
   it("opens a titled modal with the full list when '+N more' is clicked", async () => {

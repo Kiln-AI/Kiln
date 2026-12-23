@@ -47,6 +47,11 @@ a {
   @apply px-6;
 }
 
+/* The grey pill for a value: a tag, tool or skill name. */
+.badge-value {
+  @apply h-auto px-3 py-0.5 bg-gray-200 text-gray-500;
+}
+
 /* A badge that grows to fit long text. daisyUI badges have a fixed height, so
    wrapped text spills out of the pill. "anywhere" rather than "break-word":
    only it lets a flex item shrink below its longest word. */
