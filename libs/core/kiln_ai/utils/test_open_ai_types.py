@@ -456,6 +456,7 @@ class TestSerializeTrace:
             "total_tokens": None,
             "cost": 0.01,
             "cached_tokens": None,
+            "cache_write_tokens": None,
             **({"cost_complete": cost_complete} if cost_complete is not None else {}),
         }
 

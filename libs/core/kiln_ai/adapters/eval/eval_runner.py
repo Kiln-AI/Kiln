@@ -1729,6 +1729,7 @@ def _conversation_usage(chain: list[TaskRun]) -> Usage | None:
         total_tokens=totals.total_tokens,
         cost=totals.cost,
         cached_tokens=totals.cached_tokens,
+        cache_write_tokens=totals.cache_write_tokens,
         subject_elapsed_ms=sum(elapsed) if len(elapsed) == len(chain) else None,
         total_llm_latency_ms=sum(latencies) if latencies else None,
     )
