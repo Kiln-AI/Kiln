@@ -870,12 +870,6 @@ DEEPSEEK_V4_OPENROUTER_THINKING_LEVELS = {
     "High": "high",
 }
 
-MISTRAL_5_OPENROUTER_THINKING_LEVELS = {
-    "Low": "low",
-    "High": "high",
-    "Max": "max",
-}
-
 DEEPSEEK_V4_PRO_OPENROUTER_THINKING_LEVELS = {
     "Off/None": "none",
     "High": "high",
@@ -7163,7 +7157,7 @@ built_in_models: List[KilnModel] = [
                 model_id="mistralai/mistral-5-flash",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
-                available_thinking_levels=MISTRAL_5_OPENROUTER_THINKING_LEVELS,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="high",
                 openrouter_reasoning_object=True,
                 supports_doc_extraction=True,
@@ -7199,7 +7193,7 @@ built_in_models: List[KilnModel] = [
                 model_id="mistralai/mistral-5-nano",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
-                available_thinking_levels=MISTRAL_5_OPENROUTER_THINKING_LEVELS,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
                 default_thinking_level="high",
                 openrouter_reasoning_object=True,
                 supports_doc_extraction=True,
