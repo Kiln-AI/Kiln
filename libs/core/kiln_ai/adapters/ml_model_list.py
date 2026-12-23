@@ -60,6 +60,7 @@ class ModelFamily(str, Enum):
     radixark = "radixark"
     upstage = "upstage"
     amazon = "amazon"
+    subquadratic = "subquadratic"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -184,11 +185,13 @@ class ModelName(str, Enum):
     claude_3_7_sonnet = "claude_3_7_sonnet"
     claude_3_7_sonnet_thinking = "claude_3_7_sonnet_thinking"
     claude_sonnet_4 = "claude_sonnet_4"
+    claude_sonnet_5_6 = "claude_sonnet_5_6"
     claude_sonnet_5_5 = "claude_sonnet_5_5"
     claude_sonnet_5 = "claude_sonnet_5"
     claude_sonnet_4_6 = "claude_sonnet_4_6"
     claude_sonnet_4_5 = "claude_sonnet_4_5"
     claude_opus_4 = "claude_opus_4"
+    claude_opus_5_6 = "claude_opus_5_6"
     claude_opus_5_5 = "claude_opus_5_5"
     claude_opus_5 = "claude_opus_5"
     claude_opus_4_1 = "claude_opus_4_1"
@@ -410,6 +413,7 @@ class ModelName(str, Enum):
     daisyrose_27b = "daisyrose_27b"
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
     amazon_ergo_1_0 = "amazon_ergo_1_0"
+    subq_savant_1_5 = "subq_savant_1_5"
 
 
 class ModelParserID(str, Enum):
@@ -3396,25 +3400,24 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Opus 5.5
     KilnModel(
         family=ModelFamily.claude,
-        name=ModelName.claude_opus_5_5,
-        friendly_name="Claude Opus 5.5",
+        name=ModelName.claude_opus_5_6,
+        friendly_name="Claude Opus 5.6",
         featured_rank=3,
-        editorial_notes="Anthropic's best Claude model. Built for long-running agentic coding and knowledge work.",
+        editorial_notes="Anthropic's Opus model in the 5.6 generation. Built for demanding reasoning, coding and long-horizon agentic work, with large gains in vision over Opus 5.5.",
         agent_notes=(
-            "Description: Anthropic's recommended model for complex coding and agentic work.\n"
-            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.\n"
-            "Strengths: Strong at long-running autonomous coding, large-scale refactoring, and complex systems engineering."
+            "Description: Anthropic's Opus-tier model in the 5.6 generation, for demanding reasoning, coding and long-horizon agentic work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.5; below Claude Fable 5.2.\n"
+            "Behavior: Very verbose at the highest effort: Artificial Analysis counted about 199k output tokens per Intelligence Index task at Max, so cost per task is high."
         ),
-        tags=["current", "recommended", "top_writing"],
+        tags=["current", "recommended"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
-                model_id="anthropic/claude-opus-5.5",
+                model_id="anthropic/claude-opus-5.6",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 openrouter_reasoning_object=True,
                 available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
@@ -3435,6 +3438,60 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.anthropic,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
+                model_id="claude-opus-5-6",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                temp_top_p_exclusive=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                anthropic_summarized_thinking=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
+    # Claude Opus 5.5
+    KilnModel(
+        family=ModelFamily.claude,
+        name=ModelName.claude_opus_5_5,
+        friendly_name="Claude Opus 5.5",
+        editorial_notes="Anthropic's Opus model in the 5.5 generation. Built for long-running agentic coding and knowledge work.",
+        agent_notes=(
+            "Description: Anthropic's Opus-tier model in the 5.5 generation, for complex coding and agentic work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.\n"
+            "Superseded by: Claude Opus 5.6, which is stronger, above all in vision and agentic coding.\n"
+            "Strengths: Strong at long-running autonomous coding, large-scale refactoring, and complex systems engineering."
+        ),
+        tags=["top_writing"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="anthropic/claude-opus-5.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                openrouter_reasoning_object=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.anthropic,
                 model_id="claude-opus-5-5",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 temp_top_p_exclusive=True,
@@ -3745,26 +3802,24 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Sonnet 5.5
     KilnModel(
         family=ModelFamily.claude,
-        name=ModelName.claude_sonnet_5_5,
-        friendly_name="Claude 5.5 Sonnet",
+        name=ModelName.claude_sonnet_5_6,
+        friendly_name="Claude 5.6 Sonnet",
         featured_rank=10,
-        editorial_notes="Anthropic's fast Claude model for everyday coding, agents, and knowledge work. Strong quality at a mid-tier price.",
+        editorial_notes="Anthropic's Sonnet model in the 5.6 generation, for everyday coding, agents and high-volume knowledge work. A large step up from Sonnet 5.5 at the same per-token price.",
         agent_notes=(
-            "Description: Anthropic's balanced model combining speed and intelligence.\n"
-            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.\n"
-            "Strengths: Strong at coding, data analysis, and agentic tool use with fast response times."
+            "Description: Anthropic's Sonnet-tier model in the 5.6 generation, for high-volume coding, agentic and everyday knowledge work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.5; a step down from Claude Opus 5.6.\n"
+            "Behavior: Very verbose at the highest effort: Artificial Analysis counted about 221k output tokens per Intelligence Index task at Max, so cost per task is high."
         ),
-        tags=["current", "recommended", "top_writing"],
+        tags=["current"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
-                suggested_for_synthetic_user=True,
-                model_id="anthropic/claude-sonnet-5.5",
+                model_id="anthropic/claude-sonnet-5.6",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 openrouter_reasoning_object=True,
                 available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
@@ -3785,6 +3840,61 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.anthropic,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
+                model_id="claude-sonnet-5-6",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                temp_top_p_exclusive=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                anthropic_summarized_thinking=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
+    # Claude Sonnet 5.5
+    KilnModel(
+        family=ModelFamily.claude,
+        name=ModelName.claude_sonnet_5_5,
+        friendly_name="Claude 5.5 Sonnet",
+        editorial_notes="Anthropic's fast Claude model for everyday coding, agents, and knowledge work. Strong quality at a mid-tier price.",
+        agent_notes=(
+            "Description: Anthropic's balanced model combining speed and intelligence.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.\n"
+            "Superseded by: Claude Sonnet 5.6, which is stronger and more dependable on high-volume work.\n"
+            "Strengths: Strong at coding, data analysis, and agentic tool use with fast response times."
+        ),
+        tags=["top_writing"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                suggested_for_synthetic_user=True,
+                model_id="anthropic/claude-sonnet-5.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                openrouter_reasoning_object=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.anthropic,
                 suggested_for_synthetic_user=True,
                 model_id="claude-sonnet-5-5",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -12178,6 +12288,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-5-turbo",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 reasoning_capable=True,
             ),
@@ -12386,6 +12497,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-4.5v",
+                deprecated=True,
                 supports_structured_output=False,
                 reasoning_capable=True,
                 supports_data_gen=False,
@@ -12438,6 +12550,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-4.5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 reasoning_capable=True,
             ),
@@ -13249,6 +13362,25 @@ built_in_models: List[KilnModel] = [
                     # video
                     KilnMimeType.MP4,
                     KilnMimeType.MOV,
+                ],
+            ),
+            # Fireworks lists image input and tools for M4 but publishes no effort
+            # levels, so this entry has no thinking levels.
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/minimax-m4",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
                 ],
             ),
         ],
@@ -14449,6 +14581,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
                 model_id="reflection/Beam-1.0-501B-A23B",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
             ),
@@ -14872,6 +15005,40 @@ built_in_models: List[KilnModel] = [
                 supports_data_gen=True,
                 # Featherless doesn't advertise tool_use for this model
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.subquadratic,
+        name=ModelName.subq_savant_1_5,
+        friendly_name="SubQ Savant 1.5",
+        agent_notes=(
+            "Description: Subquadratic's long-context reasoning model, for tracing dependencies across codebases, answering questions over large document collections and multi-step tool use.\n"
+            "Lineup: Replaced SubQ Savant 1.4, which Kiln does not list. Subquadratic's SubQ Snap models are decision models, a separate line."
+        ),
+        tags=["current", "top_value"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="subquadratic/subq-savant-1.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                # LiteLLM rewrites reasoning_effort="max" to "xhigh" for OpenRouter,
+                # so the effort goes in the reasoning object.
+                openrouter_reasoning_object=True,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
             ),
         ],
     ),
