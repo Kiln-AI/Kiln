@@ -24,13 +24,16 @@ from kiln_ai.datamodel.run_config import (
     ToolsRunConfig,
 )
 from kiln_ai.datamodel.task import TaskRunConfig
+from kiln_ai.datamodel.tool_id import KilnBuiltInToolId
 from kiln_ai.openenv.session_manager import (
     OpenEnvError,
     OpenEnvSessionManager,
     _ServerInfo,
 )
 from kiln_ai.tools.mcp_session_manager import KilnMCPError
+from kiln_ai.tools.tool_registry import tool_from_id
 from kiln_server.custom_errors import connect_custom_errors
+from kiln_server.smell_checks import ToolText, definition_chars
 
 from app.desktop.studio_server.services.mcp_tools import MCPToolResponse
 from app.desktop.studio_server.services.model_info.catalog_schema import CatalogModel
@@ -165,6 +168,7 @@ def test_collects_configuration_inputs_and_leaves_project_unchanged(
         "long_tool_description",
         "long_skill_description",
         "many_tools",
+        "tool_definitions_size",
         "old_model",
         "many_skills",
         "small_skill",
@@ -605,6 +609,80 @@ def test_mcp_tools_are_read_through_one_live_listing_per_server(
     server, timeout_s = listing.await_args.args
     assert server.id == "remote"
     assert timeout_s == MCP_LIST_TOOLS_TIMEOUT_S
+
+
+def test_code_and_built_in_tool_schemas_count_toward_the_size_of_the_definitions(
+    client, project_task, agent_run_config_properties
+):
+    project, task = project_task
+    schema = {"type": "object", "properties": {"q": {"description": "e" * 80_000}}}
+    CodeTool(
+        id="search",
+        name="Search",
+        tool_function_name="search",
+        tool_description="Find.",
+        parameters_schema=schema,
+        code="def run(q):\n    return q",
+        parent=project,
+    ).save_to_file()
+    built_in = KilnBuiltInToolId.ADD_NUMBERS.value
+    props = agent_run_config_properties(
+        ToolsRunConfig(tools=["kiln_tool::code::search", built_in])
+    )
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    function = asyncio.run(tool_from_id(built_in, task).toolcall_definition())[
+        "function"
+    ]
+    expected = definition_chars(
+        ToolText("kiln_tool::code::search", "search", "Find.", schema)
+    ) + definition_chars(
+        ToolText(
+            built_in, function["name"], function["description"], function["parameters"]
+        )
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["unread_tools"] == []
+    (detection,) = [
+        d for d in result["detections"] if d["detector"] == "tool_definitions_size"
+    ]
+    assert detection["value"] == expected
+    assert detection["fact"].startswith("The definitions of 2 tools have")
+
+
+def test_mcp_tool_schemas_count_toward_the_size_of_the_definitions(
+    client, project_task, agent_run_config_properties, monkeypatch
+):
+    project, task = project_task
+    save_mcp_server(project)
+    tool_id = "mcp::remote::remote::search"
+    props = agent_run_config_properties(ToolsRunConfig(tools=[tool_id]))
+    TaskRunConfig(
+        id="rc", name="rc", run_config_properties=props, parent=task
+    ).save_to_file()
+    schema = {"type": "object", "properties": {"q": {"description": "e" * 80_000}}}
+    listing = AsyncMock(
+        return_value=[
+            MCPToolResponse(
+                tool_id=tool_id, name="search", description="Find.", input_schema=schema
+            )
+        ]
+    )
+    monkeypatch.setattr(
+        "app.desktop.studio_server.services.smell_check.read_mcp_tools", listing
+    )
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    (detection,) = [
+        d
+        for d in response.json()["detections"]
+        if d["detector"] == "tool_definitions_size"
+    ]
+    assert detection["value"] > 80_000
+    assert "The largest: `search`." in detection["fact"]
 
 
 @pytest.mark.parametrize(

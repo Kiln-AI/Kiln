@@ -43,7 +43,9 @@ In how the agent runs:
   first paragraph.
 - **Not this smell:** a long parameter schema with a short description.
   The parameters describe the input. Read them as part of the tool, not as
-  its description.
+  its description. When the schemas or the many tools make the size, see
+  [tool definitions crowd the
+  context](references/improving_agents/smells/tool-definitions-crowd-the-context.md).
 
 ## What it blocks
 
@@ -59,5 +61,9 @@ product that cuts a long description, the rule can also fall after the cut.
 - [Guide skill for a tool set](references/improving_agents/techniques/guide-skill-for-a-tool-set.md),
   when the description holds a manual for the tool, which can move into a
   skill that the agent reads when it needs it.
+- [Thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+  when the parameter schemas are large too, or the size of all the tool
+  definitions is the issue: wrappers with short definitions, and the
+  detail in a guide skill.
 - [Fit the tool layer to the agent](references/improving_agents/playbooks/fit-the-tool-layer-to-the-agent.md),
   when other smells of the tools are present too.

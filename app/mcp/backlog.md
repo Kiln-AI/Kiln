@@ -838,3 +838,14 @@ Add an `include_judge_trace` flag to the eval results endpoint.
 
 In `judge_types.md`: check that a judge returns its reasoning, since one without cannot be checked.
 To change a judge, run both on val, list and read every changed verdict, then switch the default.
+
+### One registry and one collector for code-detected smells
+
+- Kind: code
+- Where: kiln
+- Depends on: None
+- Source: owner, 2026-12-16
+
+Checks are shared, but three registries and two input collectors (route, tuner) are kept by hand.
+A new smell touches about 11 files, and the route reads no schema for RAG or Kiln task tools.
+One registry, one Kiln collector, the tuner calls the route; trace detectors behind it too.

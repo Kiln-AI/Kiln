@@ -38,7 +38,7 @@ def connect_smell_check_api(app: FastAPI, *, model_info: ModelInfoService) -> No
             str, Path(description="The run configuration to inspect.")
         ],
     ) -> SmellCheckResponse:
-        """Check a run configuration for seven configuration-based smells.
+        """Check a run configuration for eight configuration-based smells.
 
         Reports measured facts with the threshold and its source. Missing inputs
         can leave a check silent. Reads configuration, tool definitions, skill text

@@ -14,6 +14,7 @@ from kiln_harness_tuner.smells.detectors import (
     repeated_call,
     run_near_limit,
     small_skill,
+    tool_definitions_size,
     unused_skill,
     unused_tool,
 )
@@ -24,6 +25,7 @@ DETECTORS: tuple[Detector, ...] = (
     long_tool_description.DETECTOR,
     long_skill_description.DETECTOR,
     many_tools.DETECTOR,
+    tool_definitions_size.DETECTOR,
     many_skills.DETECTOR,
     old_model.DETECTOR,
     small_skill.DETECTOR,
