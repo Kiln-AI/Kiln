@@ -1,10 +1,12 @@
+import builtins
 import os
 import shutil
 import socket
 import sys
 import uuid
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -132,6 +134,32 @@ def model_cache_enabled() -> Iterator["ModelCache"]:
     ModelCache._shared_instance = cache
     yield cache
     ModelCache._shared_instance = previous
+
+
+@pytest.fixture
+def count_code_compiles() -> Callable[[str], AbstractContextManager[list[str]]]:
+    """Counts compiles of user code (code tools, code judges) by the shared validator.
+
+    `with count_code_compiles("<code_eval>") as compiles:` records one entry per
+    compile of a source with that filename while the block runs.
+    """
+
+    @contextmanager
+    def counting(filename: str) -> Iterator[list[str]]:
+        compiles: list[str] = []
+        real_compile = builtins.compile
+
+        def counting_compile(source: Any, name: Any, *args: Any, **kwargs: Any) -> Any:
+            if name == filename:
+                compiles.append(name)
+            return real_compile(source, name, *args, **kwargs)
+
+        with patch(
+            "kiln_ai.datamodel.code_validation.compile", counting_compile, create=True
+        ):
+            yield compiles
+
+    return counting
 
 
 @pytest.fixture

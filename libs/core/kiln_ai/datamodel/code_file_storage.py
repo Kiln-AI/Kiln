@@ -10,11 +10,18 @@ This module is that single, shared mechanism, called from each model's thin
 before-validator / wrap-serializer. It is also the ONE audited place for path
 containment: each caller passes a fixed, bare filename (a module constant), and
 the file is only ever `<folder-from-context>/<filename>` — no traversal, no
-absolute paths, and never an import/exec of the file. stdlib-only.
+absolute paths, and never an import/exec of the file.
 """
 
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
+
+from kiln_ai.datamodel.model_cache import FileIdentity
+
+SIBLING_READS_CONTEXT_KEY = "sibling_reads"
+"""Load-context key of a list that collects `(path, FileIdentity | None)` for each
+sibling file the load reads. The loader sets it when the record will be cached, and
+the model cache treats a change to any of those files as a change to the record."""
 
 
 def _require_bare_filename(filename: str) -> None:
@@ -54,7 +61,9 @@ def read_code_from_sibling_file(
     being loaded from disk (`ctx["loading_from_file"]`), `data` is a dict, and it
     does not already carry a `code` key, read `<source_dir>/<filename>` into a
     copy of `data` as `data["code"]` so the model's existing code validators run
-    against the loaded string unchanged.
+    against the loaded string unchanged. When `ctx` carries a
+    `SIBLING_READS_CONTEXT_KEY` list, the file's path and identity are added to
+    it before the read.
 
     Copy-on-write: the caller's `data` dict is never mutated.
 
@@ -82,6 +91,11 @@ def read_code_from_sibling_file(
                 f"Cannot load {model_label}: source_dir missing from load context"
             )
         code_path = Path(src) / filename
+        sibling_reads = ctx.get(SIBLING_READS_CONTEXT_KEY)
+        if sibling_reads is not None:
+            # Before the read, so a change during it makes the cached record stale
+            # rather than wrongly fresh.
+            sibling_reads.append((code_path, FileIdentity.from_path(code_path)))
         try:
             # Binary read + explicit decode: Path.read_text would collapse CRLF/CR
             # to LF, and the file's exact bytes must round-trip.

@@ -322,6 +322,48 @@ def test_get_model_id_returns_cached_id(model_cache, test_path):
     assert model_cache.get_model_id(test_path, KilnModelTest) is None
 
 
+@pytest.mark.parametrize(
+    "change",
+    ["edit", "delete", "create"],
+)
+def test_changed_dependency_invalidates(model_cache, test_path, change):
+    sibling = test_path.parent / "source.py"
+    if change != "create":
+        sibling.write_text("x = 1\n")
+    model = readonly_model()
+    model_cache.set_model(
+        test_path,
+        model,
+        identity_of(test_path),
+        dependencies=((sibling, FileIdentity.from_path(sibling)),),
+    )
+    assert model_cache.get_model(test_path, KilnModelTest, readonly=True) is model
+
+    if change == "edit":
+        sibling.write_text("x = 2  # longer\n")
+    elif change == "delete":
+        sibling.unlink()
+    else:
+        sibling.write_text("x = 1\n")
+
+    assert model_cache.get_model(test_path, KilnModelTest, readonly=True) is None
+    assert model_cache.get_model_id(test_path, KilnModelTest) is None
+
+
+def test_dependency_size_counts_against_budget(model_cache, test_path):
+    sibling = test_path.parent / "source.py"
+    sibling.write_text("x" * 50_000)
+    model_cache.set_model(
+        test_path,
+        readonly_model(),
+        identity_of(test_path),
+        dependencies=((sibling, FileIdentity.from_path(sibling)),),
+    )
+
+    expected = int((identity_of(test_path).size + 50_000) * MEMORY_FACTOR)
+    assert model_cache.stats().total_bytes == expected
+
+
 def test_changed_mtime_invalidates(model_cache, test_path):
     original = identity_of(test_path)
     cache_with_model(model_cache, test_path)

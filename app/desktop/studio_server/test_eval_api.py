@@ -34,6 +34,7 @@ from kiln_ai.datamodel.datamodel_enums import (
     StructuredOutputMode,
 )
 from kiln_ai.datamodel.eval import (
+    CodeEvalProperties,
     ContainsProperties,
     Eval,
     EvalConfig,
@@ -1150,7 +1151,7 @@ CODE_EVAL_PROPERTIES = {
 
 @pytest.mark.asyncio
 async def test_create_eval_config_code_eval_untrusted_403(
-    client, mock_task_from_id, mock_v2_eval, mock_task
+    client, mock_task_from_id, mock_v2_eval, mock_task, count_code_compiles
 ):
     mock_task_from_id.return_value = mock_task
 
@@ -1161,6 +1162,7 @@ async def test_create_eval_config_code_eval_untrusted_403(
             "app.desktop.studio_server.eval_api.has_add_code_trust",
             return_value=False,
         ),
+        count_code_compiles("<code_eval>") as compiles,
     ):
         mock_eval_from_id.return_value = mock_v2_eval
         mock_proj.return_value = Mock()
@@ -1180,7 +1182,7 @@ async def test_create_eval_config_code_eval_untrusted_403(
         "trust, at http://kiln.lan:9000/settings/trust_code/project1 in the Kiln "
         "app. Confirm with GET /api/projects/project1/add_code_trust, then retry."
     )
-    # Nothing should have been persisted.
+    assert compiles == []
     assert len(mock_v2_eval.configs()) == 0
 
 
@@ -1581,6 +1583,50 @@ async def test_eval_config_from_id(
 
     with pytest.raises(HTTPException, match=r"Eval config not found. ID: non_existent"):
         eval_config_from_id("project1", "task1", "eval1", "non_existent")
+
+
+def test_eval_config_from_id_compiles_code_judges_once(
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    model_cache_enabled,
+    count_code_compiles,
+):
+    # Each lookup must not parse and compile the code judge again: the readonly
+    # lookup serves it from the model cache.
+    mock_task_from_id.return_value = mock_task
+    judge = EvalConfig(
+        name="Code Judge",
+        config_type=EvalConfigType.v2,
+        properties=CodeEvalProperties(
+            code="def score(output, trace, reference_data, task_input):\n"
+            "    return {'score1': 5}\n"
+        ),
+        parent=mock_eval,
+    )
+    judge.save_to_file()
+    assert judge.id is not None
+
+    with count_code_compiles("<code_eval>") as compiles:
+        first = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+        second = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+
+        assert isinstance(second.properties, CodeEvalProperties)
+        second.name = "Renamed"
+        second.properties.reference_keys.append("edited")
+        third = eval_config_from_id("project1", "task1", "eval1", judge.id)
+        assert len(compiles) == 1
+
+    for unedited in (first, third):
+        assert unedited.name == "Code Judge"
+        assert isinstance(unedited.properties, CodeEvalProperties)
+        assert unedited.properties.reference_keys == []
+    # The copy comes with the eval the lookup loaded, so it isn't loaded again.
+    parent = second.cached_parent()
+    assert parent is not None and parent.id == "eval1"
 
 
 @pytest.mark.asyncio
@@ -4542,6 +4588,38 @@ async def test_get_eval_progress(client, mock_task_from_id, mock_task, mock_eval
         mock_count_human_evals.assert_called_once_with(
             [run1, run2, run3], mock_eval, {"score1": "req_id"}
         )
+
+
+@pytest.mark.parametrize(
+    ("current_config_id", "expected_method_id"),
+    [("eval_config1", "eval_config1"), ("deleted_config", None)],
+)
+def test_get_eval_progress_current_eval_method(
+    client,
+    mock_task_from_id,
+    mock_task,
+    mock_eval,
+    mock_eval_config,
+    current_config_id,
+    expected_method_id,
+):
+    mock_task_from_id.return_value = mock_task
+    mock_eval.current_config_id = current_config_id
+    with (
+        patch(
+            "app.desktop.studio_server.eval_api.eval_from_id", return_value=mock_eval
+        ),
+        patch_resolve_split(test=stub_split({"run1"})),
+    ):
+        response = client.get("/api/projects/project1/tasks/task1/evals/eval1/progress")
+
+    assert response.status_code == 200
+    method = response.json()["current_eval_method"]
+    if expected_method_id is None:
+        assert method is None
+    else:
+        assert method["id"] == expected_method_id
+        assert method["name"] == mock_eval_config.name
 
 
 PROGRESS_PATH = "/api/projects/project1/tasks/task1/evals/eval1/progress"
