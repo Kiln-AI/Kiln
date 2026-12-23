@@ -113,7 +113,7 @@ describe("PropertyList collapse_badges", () => {
     await fireEvent.click(getByText("+1 more"))
     // Modal pills use the same badge markup as the inline list: semantic
     // anchors for links pointing at the tool's page.
-    const pills = container.querySelectorAll("dialog a.badge.badge-outline")
+    const pills = container.querySelectorAll("dialog a.badge.badge-value")
     expect(pills.length).toBe(2)
     expect(pills[1].textContent?.trim()).toBe("beta")
     expect(pills[1].getAttribute("href")).toBe("/tools/b")
@@ -216,7 +216,7 @@ describe("PropertyList open_links_in_new_tab", () => {
       true,
     )
     await fireEvent.click(getByText("+1 more"))
-    const pills = container.querySelectorAll("dialog a.badge.badge-outline")
+    const pills = container.querySelectorAll("dialog a.badge.badge-value")
     expect(pills.length).toBe(2)
     pills.forEach((pill) => {
       expect(pill.getAttribute("target")).toBe("_blank")

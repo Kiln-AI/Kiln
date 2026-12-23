@@ -77,17 +77,17 @@
                     href={link}
                     target={link_target}
                     rel={link_rel}
-                    class="badge badge-outline badge-wrap hover:bg-base-200"
+                    class="badge badge-value badge-wrap hover:bg-gray-300"
                   >
                     {value}
                   </a>
                 {:else}
-                  <span class="badge badge-outline badge-wrap">{value}</span>
+                  <span class="badge badge-value badge-wrap">{value}</span>
                 {/if}
               {/each}
               {#if collapse}
                 <button
-                  class="badge badge-outline badge-wrap hover:bg-base-200"
+                  class="badge badge-value badge-wrap hover:bg-gray-300"
                   on:click={() => open_badges_modal(property)}
                 >
                   +{property.value.length - 1} more
@@ -118,7 +118,7 @@
           {/if}
         {:else if property.badge}
           <button
-            class="badge badge-outline badge-wrap"
+            class="badge badge-value badge-wrap"
             on:click={() => {
               if (property.link) {
                 goto(property.link)
@@ -175,12 +175,12 @@
           href={link}
           target={link_target}
           rel={link_rel}
-          class="badge badge-outline badge-wrap hover:bg-base-200"
+          class="badge badge-value badge-wrap hover:bg-gray-300"
         >
           {value}
         </a>
       {:else}
-        <span class="badge badge-outline badge-wrap">{value}</span>
+        <span class="badge badge-value badge-wrap">{value}</span>
       {/if}
     {/each}
   </div>
