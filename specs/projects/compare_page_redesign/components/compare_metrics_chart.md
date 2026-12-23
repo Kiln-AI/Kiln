@@ -64,7 +64,7 @@ Avg cost: accept for now.
 On the default rule, and on keeping the picked run configs' colors:
 
 ```
-"> 2" sould be ">= 2". Otherside good.
+"> 2" should be ">= 2". Otherside good.
 
 Keeping color is P3. Only if we already do that today.
 ```
@@ -85,7 +85,7 @@ The owner's fourth request, the same day, after a look at the built chart:
 ```
 
 ```
-And simplfy the axises
+And simplify the axises
 
 * "(lower is better)" and "(higher is better)" gone
 * Arrows next to titles gone
