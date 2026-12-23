@@ -325,6 +325,10 @@ def test_a_critical_score_is_a_pass_rate(client, saved):
     (row,) = compare(client)
     assert row["cells"]["base"]["level"]["value"] == 0.5
 
+    scores = client.get(f"{TASK_URL}/run_configs/eval_scores").json()
+    (result,) = scores["base"]["eval_results"]
+    assert result["eval_config_result"]["results"]["accuracy"]["pass_rate"] == 0.5
+
 
 def test_an_informational_score_has_levels_and_no_change(client, saved):
     length = QUALITY.model_copy(update={"direction": ScoreDirection.informational})

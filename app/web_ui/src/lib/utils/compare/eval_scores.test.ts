@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Spec } from "$lib/types"
+import type { Eval, Spec } from "$lib/types"
 import {
   demo_eval,
   eval_result,
@@ -7,9 +7,6 @@ import {
   usage_summary,
 } from "./__tests__/comparison_fixtures"
 import {
-  comparison_features,
-  feature_value,
-  filter_features,
   percent_difference,
   rows_from_eval_scores,
   usage_change,
@@ -86,44 +83,6 @@ describe("usage_change", () => {
 
   it("is null for a run config whose scores didn't load", () => {
     expect(usage_change(usage_summary(1, 1), undefined, "mean_cost")).toBeNull()
-  })
-})
-
-describe("chart features", () => {
-  it("lists each eval once with the scores of any run config, then usage", () => {
-    const features = comparison_features(["a", "b", "not_loaded"], scores)
-    expect(features.map((f) => f.eval_id)).toEqual([
-      "e1",
-      "e2",
-      "kiln_cost_section",
-    ])
-    expect(features[0]).toEqual({
-      category: "Eval e1",
-      eval_id: "e1",
-      has_default_eval_config: true,
-      items: [{ key: "e1::overall", label: "Is polite" }],
-    })
-    expect(features[1].items).toEqual([
-      { key: "e2::overall", label: "Overall" },
-    ])
-    expect(features[2].items).toHaveLength(USAGE_METRICS.length)
-  })
-
-  it("filters evals and always keeps usage", () => {
-    const features = comparison_features(["a"], scores)
-    expect(
-      filter_features(features, () => false).map((f) => f.eval_id),
-    ).toEqual(["kiln_cost_section"])
-  })
-
-  it("finds the value of a feature", () => {
-    expect(feature_value(scores, "a", "e1::overall")).toBe(0.5)
-    expect(feature_value(scores, "a", "cost::mean_total_tokens")).toBe(9412)
-    expect(feature_value(scores, "a", "cost::unknown")).toBeNull()
-    expect(feature_value(scores, "a", "e2::overall")).toBeNull()
-    expect(feature_value(scores, "a", "e1")).toBeNull()
-    expect(feature_value(scores, "missing", "e1::overall")).toBeNull()
-    expect(feature_value(scores, null, "e1::overall")).toBeNull()
   })
 })
 
@@ -207,13 +166,20 @@ describe("rows_from_eval_scores", () => {
     ])
   })
 
-  it("has no value for a critical score, whose mean isn't a pass rate", () => {
+  it("has the pass rate of a critical score, not its mean", () => {
     const with_critical = {
       a: eval_scores_summary([
         eval_result("e1", {
           eval_config_result: {
             eval_config_id: "judge_e1",
-            results: { safe: { mean_score: -0.2, n_used: 10, n_excluded: 2 } },
+            results: {
+              safe: {
+                mean_score: -0.2,
+                pass_rate: 0.4,
+                n_used: 10,
+                n_excluded: 2,
+              },
+            },
             percent_complete: 1,
             n_excluded: 2,
           },
@@ -222,11 +188,53 @@ describe("rows_from_eval_scores", () => {
     }
     const [, safe] = rows_from_eval_scores(["a"], with_critical, evals, [])
     expect(safe.cells.a).toEqual({
-      level: null,
+      level: { value: 0.4, low: null, high: null, n: 10 },
       percent_complete: 1,
-      n_excluded: 0,
+      n_excluded: 2,
     })
   })
+
+  it("has the mean of a five star score", () => {
+    const with_stars = {
+      a: eval_scores_summary([
+        eval_result("e2", {
+          eval_config_result: {
+            eval_config_id: "judge_e2",
+            results: {
+              overall: {
+                mean_score: 3.7,
+                pass_rate: null,
+                n_used: 10,
+                n_excluded: 0,
+              },
+            },
+            percent_complete: 1,
+            n_excluded: 0,
+          },
+        }),
+      ]),
+    }
+    const [row] = rows_from_eval_scores(["a"], with_stars, evals, [])
+    expect(row.cells.a.level?.value).toBe(3.7)
+  })
+
+  it.each([
+    { on_eval: 2, on_spec: 0, expected: 2 },
+    { on_eval: null, on_spec: 0, expected: 0 },
+    { on_eval: null, on_spec: undefined, expected: 1 },
+  ])(
+    "has priority $expected for $on_eval on the eval and $on_spec on its spec",
+    ({ on_eval, on_spec, expected }) => {
+      const [evaluator] = evals
+      const [row] = rows_from_eval_scores(
+        ["a"],
+        scores,
+        [{ ...evaluator, priority: on_eval as Eval["priority"] }],
+        [{ id: "spec_e1", tags: [], priority: on_spec } as unknown as Spec],
+      )
+      expect(row.priority).toBe(expected)
+    },
+  )
 
   it("has no cell for a run config whose scores didn't load", () => {
     const [row] = rows_from_eval_scores(["not_loaded", "a"], scores, evals, [])

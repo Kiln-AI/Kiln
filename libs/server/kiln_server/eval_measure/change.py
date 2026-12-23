@@ -128,9 +128,8 @@ def score_level(spec: ScoreSpec, values: Sequence[float]) -> ScoreLevel | None:
     if n == 0:
         return None
     if spec.type in BINARY_SCORE_TYPES:
-        passes = sum(_passed(value) for value in values)
-        low, high = wilson_ci(passes, n, LEVEL_RANGE_Z)
-        return ScoreLevel(value=passes / n, low=low, high=high, n=n)
+        low, high = wilson_ci(_n_passed(values), n, LEVEL_RANGE_Z)
+        return ScoreLevel(value=pass_rate(values), low=low, high=high, n=n)
     mean = fmean(values)
     if n == 1:
         return ScoreLevel(value=mean, low=None, high=None, n=n)
@@ -143,6 +142,11 @@ def score_level(spec: ScoreSpec, values: Sequence[float]) -> ScoreLevel | None:
     )
 
 
+def pass_rate(values: Sequence[float]) -> float:
+    """The share of pass/fail or pass/fail/critical scores that passed, from 0 to 1."""
+    return _n_passed(values) / len(values)
+
+
 def _require_supported(spec: ScoreSpec) -> None:
     if spec.type not in BINARY_SCORE_TYPES and spec.type not in RATING_SCORE_TYPES:
         raise ValueError(f"Score {spec.key!r} has unsupported type {spec.type!r}.")
@@ -150,6 +154,10 @@ def _require_supported(spec: ScoreSpec) -> None:
 
 def _passed(value: float) -> bool:
     return value >= PASS_THRESHOLD
+
+
+def _n_passed(values: Sequence[float]) -> int:
+    return sum(_passed(value) for value in values)
 
 
 def _improvements(

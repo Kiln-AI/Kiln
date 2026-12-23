@@ -6,7 +6,7 @@ status: complete
 
 How to build `functional_spec.md` and `ui_design.md`. Line-level facts were read from the Kiln code in December 2026, so check them before relying on them.
 
-The chart at the bottom of the page has its own design, for Phase 8: `components/compare_metrics_chart.md`. Everything else is here.
+The Compare Metrics chart at the bottom of the page has its own design: `components/compare_metrics_chart.md`. Its files and loading are here.
 
 ## Overview
 
@@ -21,7 +21,7 @@ The server does everything statistical and sends raw facts per row. The browser 
 | One case, with its trace | Only through `results` | **New** endpoint |
 | Run train, val or test | `POST /api/jobs/evals/run` takes a split | Reuse |
 | Run from a table cell | `run_comparison`, test set only | Unchanged |
-| Usage and cost, scatter chart data | `run_configs/eval_scores` | Unchanged |
+| Usage and cost, and the Compare Metrics chart's scores | `run_configs/eval_scores` | Each score also has its `pass_rate` |
 
 No data model changes.
 
@@ -189,11 +189,18 @@ In `app/web_ui/src/lib`:
 | `utils/compare/compare_url.ts` | Pure: read and write page state in the URL |
 | `utils/compare/score_format.ts` | Pure: score text, bar positions |
 | `utils/compare/config_slots.ts` | Pure: add, remove and pick the header's run config slots |
-| `utils/compare/eval_scores.ts` | Pure: usage rows, scatter values, and plain rows, from `eval_scores` |
+| `utils/compare/eval_scores.ts` | Pure: usage rows and plain rows, from `eval_scores` |
 | `utils/compare/chart_series.ts` | Pure: each run config's name, details and color |
 | `utils/compare/radar_axes.ts` | Pure: the radar's axes and each run config's place on them |
 | `utils/compare/radar_geometry.ts` | Pure: positions of the points, lines and labels |
 | `utils/compare/radar_option.ts` | Pure: the echarts option, from the axes and series |
+| `utils/compare/chart_metrics.ts` | Pure: what each axis of Compare Metrics can show, the defaults, and the line that counts the run configs with no point |
+| `utils/compare/pareto_front.ts` | Pure: the points, the ones that no other point beats, and which axes run backwards |
+| `utils/compare/metrics_geometry.ts` | Pure: axis scales, positions, the line through the front, and where names fit |
+| `utils/compare/metrics_option.ts` | Pure: the echarts option of Compare Metrics |
+| `utils/compare/chart_parts.ts` | Pure: what both charts' options share |
+| `utils/compare/label_text.ts` | Measures text, and wraps or cuts it to a width |
+| `utils/compare/chart_canvas.ts` | Draws an echarts option at its element's width, for both charts |
 | `utils/compare/spread_boxes.ts` | Pure: moves the radar's labels apart |
 | `utils/compare/changed_cases.ts` | Pure: what a set holds, what to show for it, the drill-down's sentences, and the two groups of cases |
 | `utils/compare/case_set_run.ts` | Pure: finds a set's jobs, and adds up their progress and errors |
@@ -201,6 +208,7 @@ In `app/web_ui/src/lib`:
 | `api/changed_cases_api.ts` | Endpoints 2, 3 and 4 |
 | `stores/run_config_comparison.ts` | Loads endpoint 1, and keeps the last result while the next one loads. Ignores stale responses. |
 | `stores/run_config_eval_scores.ts` | Loads `eval_scores` for every run config of the task |
+| `stores/task_evals.ts` | Loads the task's evals and their specs, each on its own |
 | `stores/latest_loader.ts` | Holds the latest request's data and error. A new request cancels the last one. |
 | `stores/case_set_runs.ts` | Starts a set's jobs, and says when they have all ended |
 | `stores/jobs_store.ts` | Has `project_jobs`, the jobs of the page's project. See "Running a set". |
@@ -212,6 +220,8 @@ In `app/web_ui/src/lib`:
 | `components/compare/compare_runs.svelte` | The runs started from cells. See "Running from a cell". |
 | `components/compare/compare_chart_card.svelte` | The radar and its legend, or an empty state |
 | `components/compare/chart_legend.svelte` | The radar's legend |
+| `components/compare/compare_metrics_card.svelte` | Compare Metrics: its axis selects, and the chart or an empty state |
+| `components/compare/compare_metrics_chart.svelte` | The Pareto front chart, with its axis titles |
 | `components/compare/changed_cases_dialog.svelte` | List, set dropdown, and what shows when there are no cases to list |
 | `components/compare/changed_cases_table.svelte` | One group of cases |
 | `components/compare/case_set_notice.svelte` | The box with a title and buttons. `case_set_progress.svelte` puts a run's progress in it. |
@@ -219,7 +229,7 @@ In `app/web_ui/src/lib`:
 | `components/compare/case_dialog.svelte` | One case. `case_side.svelte` is one of its two sides. |
 | `components/peek_dialog.svelte` | The test-set warning, moved out of the `run_result` page, with the new copy |
 
-`compare/+page.svelte` keeps loading, state and layout. `compare_radar_chart.svelte` is only used here, so change it in place.
+`compare/+page.svelte` keeps loading, state and layout. `compare/retry_comparison.ts`, next to it, loads again whatever failed. `compare_radar_chart.svelte` is only used here, so change it in place.
 
 ### Page logic
 
@@ -250,9 +260,10 @@ chart_rows(groups, confidence): ComparisonRow[]   // groups: the rows of each se
 - Endpoint 1 loads when the selected configs or the baseline change. The store keeps the last result, with the run configs it's for, and the page shows that one until the next is in.
 - When a candidate is removed, the last result already has the rest. The store narrows it, with no request. If a request that still has the removed one fails, the store ignores the failure, or asks again without that run config when it has nothing to show.
 - After a run the store requests the same selection again, without counting as loading.
-- Keep the existing `eval_scores` batch request, for usage and the scatter chart. The two run at the same time, and the page is loading until both are in. If the comparison fails, usage still shows.
+- The evals and specs load when the page opens, because the tags of an eval are on its spec, and `eval_scores` has no tags. The page waits for the evals, which the links in the table need, but works without them. Only Compare Metrics waits for the specs. If either fails, it says so in place of its chart, with Retry.
+- Keep the existing `eval_scores` batch request, for usage and Compare Metrics. The two run at the same time, and the page is loading until both are in. If the comparison fails, usage and Compare Metrics still show. After a failure of several run configs' scores, Retry uses the batch request again, because one request each takes about a minute with 40.
 - What's under the loading indicator is `inert`. The indicator is outside it, because screen readers skip what's inert.
-- If the comparison fails, show the scores from `eval_scores` in one plain block with an error and Retry. Show a pass/fail/critical score as "–" there, because its mean isn't a pass rate. The eval tags are missing from `eval_scores`, so the page loads the specs then, and only then. If those fail too, a picked tag falls back to Changed.
+- If the comparison fails, show the scores from `eval_scores` in one plain block with an error and Retry. A pass/fail or pass/fail/critical score shows its `pass_rate` there, because the mean of a critical score isn't one. An older eval that keeps its priority on the spec shows the spec's. The page waits for the specs then, for the eval tags. If they failed to load too, a picked tag falls back to Changed.
 - After a run from a cell, reload both.
 
 ### Running from a cell

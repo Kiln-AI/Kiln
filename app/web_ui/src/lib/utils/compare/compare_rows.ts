@@ -44,6 +44,15 @@ export function has_run(row: ComparisonRow, run_config_id: string): boolean {
   return row.cells[run_config_id]?.percent_complete === 1
 }
 
+/** A run config's score. Null when its eval has no complete result. */
+export function complete_score(
+  row: ComparisonRow,
+  run_config_id: string,
+): number | null {
+  if (!has_run(row, run_config_id)) return null
+  return row.cells[run_config_id].level?.value ?? null
+}
+
 /** What the page says where a run config has no complete score. */
 export function missing_score_text(cell: ComparisonCell | undefined): string {
   // This run config's scores didn't load.

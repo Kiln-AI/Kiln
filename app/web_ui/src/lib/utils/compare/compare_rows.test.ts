@@ -11,6 +11,7 @@ import {
   change_at,
   change_text,
   chart_rows,
+  complete_score,
   count_evals,
   count_results,
   group_by_section,
@@ -67,6 +68,28 @@ const all_rows = [
   run_on_a_only,
   not_run,
 ]
+
+describe("complete_score", () => {
+  it.each([
+    { name: "a complete result", cell: run_cell(0.5), expected: 0.5 },
+    { name: "a complete zero", cell: run_cell(0), expected: 0 },
+    {
+      name: "a result that stopped part of the way through",
+      cell: run_cell(0.5, { percent_complete: 0.9 }),
+      expected: null,
+    },
+    { name: "an eval that wasn't run", cell: NOT_RUN, expected: null },
+    {
+      name: "cases that all have no score",
+      cell: { level: null, percent_complete: 1, n_excluded: 10 },
+      expected: null,
+    },
+    { name: "scores that didn't load", cell: undefined, expected: null },
+  ])("is $expected for $name", ({ cell, expected }) => {
+    const row = comparison_row("e", { cells: cell ? { a: cell } : {} })
+    expect(complete_score(row, "a")).toBe(expected)
+  })
+})
 
 describe("change_at", () => {
   it.each([

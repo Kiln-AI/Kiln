@@ -1,7 +1,7 @@
 import type { EvalScoresState } from "$lib/stores/run_config_eval_scores"
 import type { ComparisonRow } from "$lib/types"
 import {
-  has_run,
+  complete_score,
   missing_score_text,
   row_label,
   type RowLabel,
@@ -71,10 +71,9 @@ function score_values(
   row: ComparisonRow,
   run_config_ids: string[],
 ): Record<string, RadarValue> {
-  const by_id = run_config_ids.map((id) => {
-    const level = has_run(row, id) ? row.cells[id].level : null
-    return [id, level?.value ?? null] as const
-  })
+  const by_id = run_config_ids.map(
+    (id) => [id, complete_score(row, id)] as const,
+  )
   const highest = Math.max(0, ...by_id.map(([, value]) => value ?? 0))
   const scale = highest > 0 ? highest * HEADROOM : 1
   return Object.fromEntries(

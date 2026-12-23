@@ -5,6 +5,7 @@ from .change import (
     ScoreChange,
     ScoreLevel,
     case_direction,
+    pass_rate,
     score_change,
     score_level,
 )
@@ -47,6 +48,7 @@ __all__ = [
     "fold_replicates",
     "paired_test",
     "paired_values",
+    "pass_rate",
     "run_in_splits",
     "run_split_filters",
     "score_change",

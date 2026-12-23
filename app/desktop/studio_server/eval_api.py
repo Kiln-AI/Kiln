@@ -39,6 +39,7 @@ from kiln_ai.datamodel.basemodel import (
 from kiln_ai.datamodel.datamodel_enums import (
     EvalStatus,
     Priority,
+    TaskOutputRatingType,
 )
 from kiln_ai.datamodel.dataset_filters import (
     DatasetFilterId,
@@ -103,6 +104,7 @@ from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.access.roles import NO_ROLE
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
 from kiln_server.custom_errors import ValidationErrorResponse, not_found_error
+from kiln_server.eval_measure import BINARY_SCORE_TYPES, pass_rate
 from kiln_server.git_sync_decorators import (
     build_save_context,
     config_reference_write,
@@ -632,6 +634,10 @@ class ScoreSummary(BaseModel):
 
     mean_score: float | None = Field(
         description="The mean score across all used runs. None when n_used == 0."
+    )
+    pass_rate: float | None = Field(
+        default=None,
+        description="Share of the used runs that passed, from 0 to 1, for a pass_fail or pass_fail_critical score. A critical failure is stored as -1, so the mean of a pass_fail_critical score is not its pass rate. None for other score types, and when n_used == 0.",
     )
     # Distribution fields. Optional/defaulted so older stored payloads and
     # existing API consumers keep working — the mean is unchanged. Numeric
@@ -1226,7 +1232,9 @@ def _eval_config_result(
         score_key = output_score.json_key()
         values = tally.score_values.get(score_key, [])
         if len(values) > 0 or tally.n_excluded > 0:
-            results[score_key] = score_summary_from_values(values, tally.n_excluded)
+            results[score_key] = score_summary_from_values(
+                values, tally.n_excluded, output_score.type
+            )
         else:
             results[score_key] = None
     return EvalConfigResult(
@@ -1631,7 +1639,9 @@ def count_human_evals(
     return fully_rated_count, partially_rated_count, not_rated_count
 
 
-def score_summary_from_values(values: list[float], n_excluded: int) -> ScoreSummary:
+def score_summary_from_values(
+    values: list[float], n_excluded: int, score_type: TaskOutputRatingType
+) -> ScoreSummary:
     """Build a ScoreSummary from the raw per-run scores of one output score key.
 
     `values` must already exclude skipped runs and runs missing this score —
@@ -1653,6 +1663,7 @@ def score_summary_from_values(values: list[float], n_excluded: int) -> ScoreSumm
         return ScoreSummary(mean_score=None, n_used=0, n_excluded=n_excluded)
     return ScoreSummary(
         mean_score=sum(values) / count,
+        pass_rate=pass_rate(values) if score_type.value in BINARY_SCORE_TYPES else None,
         min_score=min(values),
         p25_score=percentile(values, 25),
         median_score=percentile(values, 50),
@@ -1733,17 +1744,16 @@ def compute_score_summary(
         if incomplete:
             partial_incomplete_counts[run_config_id] += 1
 
-    all_score_keys = [os.json_key() for os in eval.output_scores]
-
     results: Dict[ID_TYPE, Dict[str, ScoreSummary]] = {}
     for run_config_id, output_scores in score_values.items():
         results[run_config_id] = {}
         n_excluded = excluded_counts[run_config_id]
-        for score_key in all_score_keys:
+        for output_score in eval.output_scores:
+            score_key = output_score.json_key()
             values = output_scores.get(score_key, [])
             if len(values) > 0 or n_excluded > 0:
                 results[run_config_id][score_key] = score_summary_from_values(
-                    values, n_excluded
+                    values, n_excluded, output_score.type
                 )
 
     run_config_percent_complete: Dict[ID_TYPE, float] = {}

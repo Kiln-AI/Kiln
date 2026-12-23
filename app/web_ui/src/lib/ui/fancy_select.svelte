@@ -33,8 +33,8 @@
   // label of its own.
   export let selected_prefix: string | null = null
 
-  export function focus() {
-    selectedElement?.focus()
+  export function focus(options?: FocusOptions) {
+    selectedElement?.focus(options)
   }
 
   // Add this variable to track scrollability

@@ -19,9 +19,9 @@ import {
   comparison_row,
   demo_eval,
   eval_result,
-  eval_scores_summary,
   NOT_RUN,
   run_cell,
+  usage_summary,
 } from "$lib/utils/compare/__tests__/comparison_fixtures"
 
 const { mock_get, mock_goto, mock_load_task, stores } = vi.hoisted(() => ({
@@ -79,9 +79,10 @@ vi.mock("$lib/components/compare_radar_chart.svelte", async () => ({
     await import("$lib/components/compare/__tests__/radar_chart_stub.svelte")
   ).default,
 }))
-vi.mock("$lib/components/compare_chart.svelte", async () => ({
-  default: (await import("$lib/components/compare/__tests__/chart_stub.svelte"))
-    .default,
+vi.mock("$lib/components/compare/compare_metrics_chart.svelte", async () => ({
+  default: (
+    await import("$lib/components/compare/__tests__/metrics_chart_stub.svelte")
+  ).default,
 }))
 vi.mock(
   "$lib/ui/run_config_component/create_new_run_config_dialog.svelte",
@@ -133,10 +134,13 @@ const rows: ComparisonRow[] = [
 const scores = Object.fromEntries(
   ["rc_1", "rc_2", "rc_3"].map((id) => [
     id,
-    eval_scores_summary(
-      [eval_result("tone", { spec_id: "spec_tone" }), eval_result("refunds")],
-      100,
-    ),
+    {
+      ...usage_summary(0.02, 900),
+      eval_results: [
+        eval_result("tone", { spec_id: "spec_tone" }),
+        eval_result("refunds"),
+      ],
+    },
   ]),
 )
 
@@ -410,7 +414,7 @@ describe("Compare +page.svelte", () => {
     respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
     const release = hold(SPECS)
     await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
-    await waitFor(() => expect(requested(SPECS)).toHaveLength(1))
+    await waitFor(() => expect(requested(COMPARISON)).toHaveLength(1))
     expect(is_loading()).toBe(true)
     expect(select_text("Evals")).toBe("Evals: core")
 
@@ -428,12 +432,6 @@ describe("Compare +page.svelte", () => {
     await find_row("Eval refunds")
     expect(select_text("Evals")).toBe("Evals: Changed")
     expect(await find_row("Eval tone")).toBeTruthy()
-  })
-
-  it("doesn't load the specs when the comparison loads", async () => {
-    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
-    await find_row("Eval tone")
-    expect(requested(SPECS)).toHaveLength(0)
   })
 
   it("moves focus to the first section after a Retry that worked", async () => {
@@ -454,7 +452,8 @@ describe("Compare +page.svelte", () => {
     respond[EVALS] = () => ({ error: { message: "No evals" } })
     respond[SPECS] = () => ({ error: { message: "No specs" } })
     await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
-    const retry = await screen.findByRole("button", { name: "Retry" })
+    // Compare Metrics has its own, for the evals.
+    const [retry] = await screen.findAllByRole("button", { name: "Retry" })
     expect(select_text("Evals")).toBe("Evals: Changed")
 
     respond[EVALS] = evals_loaded
@@ -539,7 +538,7 @@ describe("Compare +page.svelte", () => {
         expect(is_loading()).toBe(true)
         expect(container.querySelectorAll(".loading")).toHaveLength(1)
         expect(screen.queryByRole("table")).toBeNull()
-        expect(screen.queryByTestId("scatter-stub")).toBeNull()
+        expect(screen.queryByText("Compare Metrics")).toBeNull()
       }
       expect(screen.getByRole("listbox", { name: "Candidate 2" })).toBeTruthy()
       expect(is_inert(baseline())).toBe(true)
@@ -717,15 +716,134 @@ describe("Compare +page.svelte", () => {
     expect(chart_title()).toBeNull()
   })
 
-  it("gives the scatter chart every run config's evals but the hidden ones", async () => {
-    await open_page(
-      "columns=2&models=rc_1,rc_2&hidden_evals=tone&view_tag=core",
-    )
-    await waitFor(() =>
-      expect(screen.getByTestId("scatter-stub").dataset.evals).toBe(
-        "refunds,kiln_cost_section",
-      ),
-    )
+  describe("the Compare Metrics chart", () => {
+    const metrics = () => ({ ...screen.getByTestId("metrics-stub").dataset })
+    async function open_chart(query = "columns=2&models=rc_1,rc_2") {
+      await open_page(query)
+      await screen.findByText("Compare Metrics")
+      await loaded()
+    }
+
+    it("has every run config, whatever is picked and filtered above it", async () => {
+      await open_chart()
+      const at_first = metrics()
+      expect(at_first).toMatchObject({
+        y: "Avg Score, Evals Tagged core",
+        series: "rc_1,rc_2,rc_3",
+      })
+      await pick("Evals", "Shows all evals")
+      await pick("Candidate 1", "Config rc_3")
+      await loaded()
+      await fireEvent.click(button("Hide Eval refunds"))
+      expect(metrics()).toEqual(at_first)
+    })
+
+    it("doesn't list the scores of a hidden eval", async () => {
+      await open_chart("columns=2&models=rc_1,rc_2&hidden_evals=tone")
+      await fireEvent.click(screen.getByRole("listbox", { name: "Y Axis" }))
+      const options = (await screen.findAllByRole("option")).map(text_of)
+      expect(options).toContain("Overall Eval refunds")
+      expect(options).not.toContain("Overall Eval tone")
+      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
+    })
+
+    const axis = () => screen.findByRole("listbox", { name: "Y Axis" })
+
+    it("is the only thing that waits for the specs", async () => {
+      const release = hold(SPECS)
+      await open_chart()
+      expect(await find_row("Eval tone")).toBeTruthy()
+      expect(radar_axes()).toContain("Eval tone")
+      expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
+
+      await pick("Candidate 1", "Config rc_3")
+      await loaded()
+      expect(requested(COMPARISON)).toHaveLength(2)
+      expect(screen.queryByTestId("metrics-stub")).toBeNull()
+
+      release()
+      await axis()
+      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
+      expect(screen.queryByRole("status", { name: "Loading" })).toBeNull()
+    })
+
+    it("loads the evals that failed again on its Retry, and nothing above it", async () => {
+      const { [SPECS]: specs_loaded } = respond
+      respond[SPECS] = () => ({ error: { message: "Broken spec" } })
+      await open_chart()
+      expect(await find_row("Eval tone")).toBeTruthy()
+      expect(screen.getByText("Could not load the evals.")).toBeTruthy()
+      expect(screen.getByText("Broken spec")).toBeTruthy()
+
+      respond[SPECS] = specs_loaded
+      const release = hold(SPECS)
+      await fireEvent.click(button("Retry"))
+      expect(is_loading()).toBe(false)
+      release()
+      await axis()
+      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
+      expect(requested(EVALS)).toHaveLength(1)
+      expect(requested(COMPARISON)).toHaveLength(1)
+    })
+
+    it("leaves the plain scores in use while its Retry waits for the specs", async () => {
+      const { [SPECS]: specs_loaded } = respond
+      respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+      respond[SPECS] = () => ({ error: { message: "Broken spec" } })
+      await open_page("columns=2&models=rc_1,rc_2")
+      await screen.findByText("Could not load the evals.")
+      await loaded()
+
+      respond[SPECS] = specs_loaded
+      const release = hold(SPECS)
+      await fireEvent.click(
+        screen.getAllByRole("button", { name: "Retry" }).at(-1)!,
+      )
+      await screen.findByRole("status", { name: "Loading" })
+      expect(is_loading()).toBe(false)
+      expect(is_inert(await find_row("Eval tone"))).toBe(false)
+      release()
+      await axis()
+    })
+
+    it("has its usual defaults after a Retry that loads the scores one by one", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      respond[BATCH_SCORES] = () => ({ error: { message: "Broken results" } })
+      respond[ONE_CONFIG_SCORES] = respond[BATCH_SCORES]
+      await open_page("columns=2&models=rc_1,rc_2")
+      expect(await screen.findByText("Could not load the scores.")).toBeTruthy()
+
+      let delay = 0
+      respond[ONE_CONFIG_SCORES] = async () => {
+        await new Promise((resolve) => setTimeout(resolve, (delay += 20)))
+        return { data: scores.rc_1 }
+      }
+      await fireEvent.click(button("Retry"))
+      await axis()
+      expect(metrics()).toMatchObject({
+        y: "Avg Score, Evals Tagged core",
+        points: "rc_1,rc_2,rc_3",
+      })
+    })
+
+    it("keeps focus when the table has a Retry too", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      const broken = () => ({ error: { message: "Broken" } })
+      respond[COMPARISON] = broken
+      respond[BATCH_SCORES] = broken
+      respond[ONE_CONFIG_SCORES] = broken
+      await open_page("columns=2&models=rc_1,rc_2")
+      await screen.findByText("Could not load the scores.")
+      const last_retry = () =>
+        screen.getAllByRole("button", { name: "Retry" }).at(-1)!
+      expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2)
+
+      const used = last_retry()
+      used.focus()
+      await fireEvent.click(used)
+      await waitFor(() => expect(last_retry()).not.toBe(used))
+      await waitFor(() => expect(document.activeElement).toBe(last_retry()))
+    })
   })
 
   it("says what's wrong when the task doesn't load", async () => {

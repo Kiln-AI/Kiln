@@ -10,7 +10,7 @@ Before building, load the `kiln-ui` skill. It requires a component plan, and its
 
 ## Page
 
-Top to bottom, full width, no side bar: page title (unchanged), header card, chart card, table, scatter chart (unchanged, not drawn).
+Top to bottom, full width, no side bar: page title (unchanged), header card, chart card, table, Compare Metrics chart (see `components/compare_metrics_chart.md`).
 
 Some comps are older than this text: they have a label over each candidate, High / Medium / All buttons for Confidence, a View dropdown, a Priority column, and a summary with no arrows, cost or latency. The text wins.
 

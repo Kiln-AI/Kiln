@@ -17,6 +17,8 @@ export type EvalScoresState = {
 export type RunConfigEvalScoresStore = Readable<EvalScoresState> & {
   load: (run_config_ids: string[]) => Promise<void>
   reload: (run_config_id: string) => Promise<void>
+  /** Loads the scores again of every run config that has an error. */
+  reload_failed: () => Promise<void>
   rename_score: (
     eval_id: string,
     score_key: string,
@@ -26,10 +28,10 @@ export type RunConfigEvalScoresStore = Readable<EvalScoresState> & {
 
 function without(
   record: Record<string, string>,
-  id: string,
+  ids: string[],
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(record).filter(([key]) => key !== id),
+    Object.entries(record).filter(([key]) => !ids.includes(key)),
   )
 }
 
@@ -71,8 +73,15 @@ export function create_run_config_eval_scores(
         { params: { path: { project_id, task_id } } },
       )
       if (error) throw error
-      // Anything already here came from a later request for that run config.
-      update((state) => ({ ...state, scores: { ...data, ...state.scores } }))
+      update(({ scores, errors, loading }) => {
+        // Scores with no error came from a later request for that run config.
+        const kept = Object.entries(scores).filter(([id]) => !errors[id])
+        return {
+          scores: { ...scores, ...data, ...Object.fromEntries(kept) },
+          errors: without(errors, Object.keys(data)),
+          loading,
+        }
+      })
     } catch (e) {
       console.error("Failed to load eval scores for all run configs", e)
     } finally {
@@ -93,7 +102,7 @@ export function create_run_config_eval_scores(
       if (error) throw error
       update((state) => ({
         scores: { ...state.scores, [run_config_id]: data },
-        errors: without(state.errors, run_config_id),
+        errors: without(state.errors, [run_config_id]),
         loading: { ...state.loading, [run_config_id]: false },
       }))
     } catch (e) {
@@ -107,6 +116,14 @@ export function create_run_config_eval_scores(
         loading: { ...state.loading, [run_config_id]: false },
       }))
     }
+  }
+
+  async function reload_failed() {
+    const failed_ids = Object.keys(get(store).errors)
+    if (failed_ids.length > 1) await load_batch(failed_ids)
+    // A single broken run config can fail the batch. The others still load here.
+    const { errors } = get(store)
+    await Promise.all(failed_ids.filter((id) => errors[id]).map(reload))
   }
 
   async function load(run_config_ids: string[]) {
@@ -125,6 +142,7 @@ export function create_run_config_eval_scores(
     subscribe,
     load,
     reload,
+    reload_failed,
     rename_score(eval_id, score_key, display_name) {
       update((state) => ({
         ...state,

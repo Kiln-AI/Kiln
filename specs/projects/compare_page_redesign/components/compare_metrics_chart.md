@@ -89,7 +89,7 @@ Straight could still have fill. It its proper Pareto line nothing under it is be
 
 ## Chart
 
-- Title: "Compare Metrics". It plots every run config of the task that has a value on both axes, one point each, and has to work with dozens of them. A line under the chart counts the others: "12 of 40 run configs aren't shown because they haven't run all 13 evals tagged core." For an individual score: "3 of 40 run configs aren't shown because they haven't run "Follows refund policy"." When some have no value on the other axis, such as no cost data: "14 of 40 run configs aren't shown because they don't have both metrics."
+- Title: "Compare Metrics". It plots every run config of the task that has a value on both axes, one point each, and has to work with dozens of them. A line under the chart counts the others: "12 of 40 run configs aren't shown because they haven't run all 13 evals tagged core." For an individual score: "3 of 40 run configs aren't shown because they haven't run "Follows refund policy"." When some have no value on the other axis, such as no cost data: "14 of 40 run configs aren't shown because they don't have both metrics." Run configs whose scores failed to load get a line of their own, with Retry.
 - The run configs picked at the top of the page have no effect on this chart, and aren't marked on it. Today's charts don't share colors either: each colors its run configs in its own order.
 - **Top left is always the best corner.** Each metric is "higher is better" or "lower is better": eval scores follow their own direction, and cost, latency and tokens are lower is better, by the radar chart's logic. Y puts better at the top and X puts better on the left, so an axis runs backwards when its metric's direction calls for it. Each axis title says which way is better, such as "Avg Cost (lower is better)".
 - **Pareto front**: the points that no other point beats, meaning none is at least as good on both axes and better on one. A line joins them when there are two or more. Points on the front stand out from the others.
@@ -110,7 +110,7 @@ Both use fancy select, with the same list in this order:
      | Some run configs have run them all | "13 evals with this tag. 28 of 40 run configs have run them all." |
      | Every run config has | "4 evals with this tag. All 40 run configs have run them." |
      | None has | "9 evals with this tag. No run config has run them all." The row is disabled. |
-3. **Individual Eval Scores**: one per score. The title is the score's name. The subtitle is the eval's name, left out when it is exactly the same text.
+3. **Individual Eval Scores**: one per score. The title is the score's name, and the subtitle is the eval's name. A score that's named after its eval is one line with the eval's full name. A score's name is cut at 32 characters, so the first 32 of the eval's name count as the same name.
 
 The Evals filter doesn't change this chart.
 
@@ -118,7 +118,7 @@ A hidden eval isn't listed under Individual Eval Scores, but it still counts in 
 
 ### Default axes
 
-X is Cost. Y is the first of these that applies:
+They're chosen once the scores have finished loading. X is Cost. Y is the first of these that applies:
 
 1. The `core` tag, when at least two run configs have fully run its evals.
 2. The individual score that the most run configs have a complete result for. The first in the list wins a tie.
@@ -149,15 +149,18 @@ The owner approved the comps on 2026-12-22. They use invented data:
 - A light grey fill under the line. This is a P2: leave it out if it costs much.
 - Front points are larger, with dark names. Beaten points are small and grey. Names sit on the points, so there is no side legend.
 - With a tag, the axis title is "Avg Score, Evals Tagged core". "Evals Tagged core (higher is better)" would read as a count of evals.
-- Names of front points go up and to the left of the point, where no other point can be. Other names go to its right.
+- Names of front points go up and to the left of the point, where no other point can be. When that place is taken, they go to another one next to the point. Other names go to its right.
+- No name covers a point, the line or another name. Two names on the same line are at least 12px apart, so they don't read as one.
+- A front name is nearer to its own point than to any other front point. Beaten points don't count for this, because their names are small and grey.
+- A front name shows if it can. Front names are placed first, so a grey name never takes their room. One with no room for the whole name is cut shorter, with "…". It's only left out when that has no room either, which happens where front points are close together. Grey names are left out sooner. Hovering shows any name in full.
+- An axis title that's longer than its axis is cut with "…".
 - The score axis fits the data, and doesn't start at 0.
 - It fits a narrow window. Today the page scrolls sideways at 480px and below, with this chart's controls running off the edge.
 - "Best", with an arrow, sits outside the top left corner of the plot.
 - A backwards axis has a note under its title: "Reversed axis: highest scores on the left".
 - A single point on the front has no line, and says "Best on both" under its name.
-- Hovering a point fades the others and shows the run config as today's chart does: model, prompt, input transform and both values, or the tool name for an MCP run config. The run config's name goes on top, because the side legend that showed it is gone.
-- With many run configs, front points always keep their names. Others show a name only where there is room.
-- Outside the dropdown list, an individual score is written with its eval's name: "Resolves the customer's issue: Right answer".
+- Hovering a point fades the others and shows the run config as today's chart does: model, prompt, input transform and both values, or the tool name for an MCP run config. The run config's name goes on top, because the side legend that showed it is gone. With more than 3 run configs at one place it only names them, and with more than 10 it counts the rest. This keeps the values, which come last, inside the window unless the names are very long.
+- Outside the dropdown list, an individual score has its eval's name, as in the table. When the eval has several scores, the score's name follows: "Resolves the customer's issue: Right answer".
 - The front compares plain values, not significant differences. The info tooltip next to "Pareto front" says so.
 
 ## Also in this phase

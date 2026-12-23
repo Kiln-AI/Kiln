@@ -92,6 +92,74 @@ describe("create_run_config_eval_scores", () => {
     expect(get(store).errors).toEqual({})
   })
 
+  describe("reload_failed", () => {
+    const BROKEN = { error: { message: "Broken" } }
+    /** A store with the scores of `a`, and errors for the others. */
+    async function with_failed(ids: string[]) {
+      mockGet.mockImplementation(async (path, options) =>
+        path !== BATCH && options.params.path.run_config_id === "a"
+          ? { data: summary(1) }
+          : BROKEN,
+      )
+      const store = create_run_config_eval_scores("p", "t")
+      await store.load(["a", ...ids])
+      expect(Object.keys(get(store).errors)).toEqual(ids)
+      mockGet.mockClear()
+      return store
+    }
+
+    it("is one request for several run configs, and keeps the scores it has", async () => {
+      const store = await with_failed(["b", "c"])
+      let finish: (response: unknown) => void = () => {}
+      mockGet.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const reloading = store.reload_failed()
+      expect(get(store)).toMatchObject({
+        scores: { a: summary(1) },
+        loading: { a: false, b: true, c: true },
+      })
+      finish({ data: { a: summary(9), b: summary(2), c: summary(3) } })
+      await reloading
+      expect(mockGet.mock.calls.map(([path]) => path)).toEqual([BATCH])
+      expect(get(store)).toEqual({
+        scores: { a: summary(1), b: summary(2), c: summary(3) },
+        errors: {},
+        loading: { a: false, b: false, c: false },
+      })
+    })
+
+    it("only requests the one that failed", async () => {
+      const store = await with_failed(["b"])
+      mockGet.mockResolvedValue({ data: summary(2) })
+      await store.reload_failed()
+      expect(mockGet).toHaveBeenCalledTimes(1)
+      expect(single_requests()).toEqual(["b"])
+      expect(get(store).errors).toEqual({})
+    })
+
+    it("loads the others when a broken run config fails the batch", async () => {
+      const store = await with_failed(["b", "c"])
+      mockGet.mockImplementation(async (path, options) =>
+        path !== BATCH && options.params.path.run_config_id === "b"
+          ? { data: summary(2) }
+          : BROKEN,
+      )
+      await store.reload_failed()
+      expect(single_requests()).toEqual(["b", "c"])
+      expect(get(store).scores.b).toEqual(summary(2))
+      expect(Object.keys(get(store).errors)).toEqual(["c"])
+    })
+
+    it("replaces old scores whose reload failed", async () => {
+      const store = await with_failed(["b"])
+      mockGet.mockResolvedValue(BROKEN)
+      await store.reload("a")
+      expect(get(store).scores.a).toEqual(summary(1))
+      mockGet.mockResolvedValue({ data: { a: summary(9), b: summary(2) } })
+      await store.reload_failed()
+      expect(get(store).scores.a).toEqual(summary(9))
+    })
+  })
+
   it("renames a score", async () => {
     mockGet.mockResolvedValueOnce({ data: summary(1) })
     const store = create_run_config_eval_scores("p", "t")

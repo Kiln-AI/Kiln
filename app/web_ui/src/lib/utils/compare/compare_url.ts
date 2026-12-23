@@ -1,8 +1,10 @@
-import { USAGE_FEATURE_ID } from "./eval_scores"
 import { OFFERED_LEVEL, type EvalsFilter } from "./evals_filter"
 
 export const MIN_COLUMNS = 2
 export const MAX_COLUMNS = 10
+
+/** Older links can hide the usage section, which they list as an eval. */
+const USAGE_SECTION_ID = "kiln_cost_section"
 
 export type CompareUrlState = EvalsFilter & {
   /** One per column, the baseline first. Null is an empty column. */
@@ -34,10 +36,9 @@ export function read_compare_url(params: URLSearchParams): CompareUrlState {
     run_config_ids: without_repeats(
       Array.from({ length: columns }, (_, i) => ids[i] ?? null),
     ),
-    // Older links can hide the usage section, which was listed as an eval.
     hidden_eval_ids: [
       ...new Set(split_list(params.get("hidden_evals"))),
-    ].filter((id) => id !== "" && id !== USAGE_FEATURE_ID),
+    ].filter((id) => id !== "" && id !== USAGE_SECTION_ID),
     // Older links can have a level that the page doesn't offer.
     confidence: params.get("confidence") === "all" ? "all" : OFFERED_LEVEL,
     view_tag: params.get("view_tag") || null,

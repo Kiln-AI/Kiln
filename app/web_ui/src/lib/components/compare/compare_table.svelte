@@ -20,7 +20,6 @@
     percent_difference,
     USAGE_METRICS,
     usage_value,
-    type UsageKey,
   } from "$lib/utils/compare/eval_scores"
   import { summary_rows } from "$lib/utils/compare/summary_rows"
   import type { EvalScoresState } from "$lib/stores/run_config_eval_scores"
@@ -61,18 +60,6 @@
     not_run: "Not run",
     no_change: "No measurable change",
   }
-
-  // Its own order: the scatter chart starts on the last of USAGE_METRICS.
-  const usage_order: UsageKey[] = [
-    "mean_cost",
-    "mean_total_llm_latency_ms",
-    "mean_input_tokens",
-    "mean_output_tokens",
-    "mean_total_tokens",
-  ]
-  const usage_metrics = [...USAGE_METRICS].sort(
-    (a, b) => usage_order.indexOf(a.key) - usage_order.indexOf(b.key),
-  )
 
   const change_class: Record<Change, string> = {
     better: "font-medium text-compare-better-dark",
@@ -402,9 +389,11 @@
           Cost, Latency &amp; Token Usage
         </CompareSectionHead>
         {#if open_usage}
-          {#each usage_metrics as metric (metric.key)}
+          {#each USAGE_METRICS as metric (metric.key)}
             <tr>
-              <th scope="row" class="{label_class} py-3">Avg {metric.label}</th>
+              <th scope="row" class="{label_class} py-3">
+                Avg {metric.label}{metric.unit ? ` (${metric.unit})` : ""}
+              </th>
               {#each run_config_ids as id (id)}
                 {@const value = usage_value(eval_scores.scores[id], metric.key)}
                 {@const difference =

@@ -16,10 +16,9 @@ Behavior of the redesigned Compare Run Configurations page. Layout and visuals a
 
 ## Scope
 
-In scope: the header, chart, table, cells, drill-down, and the API work they need.
+In scope: the header, chart, table, cells, drill-down, the Compare Metrics chart (`components/compare_metrics_chart.md`), and the API work they need.
 
 Out of scope:
-- The scatter chart. It stays below the table, unchanged.
 - The per-eval page (`.../compare_run_configs`).
 - Error ranges on the radar.
 - Score targets, and a section for scores under target.
@@ -86,10 +85,10 @@ All page state is in the URL, so a link shows what the sender saw.
 
 ## Loading
 
-One loading indicator, "Loading Eval Data", stands for the whole area under the header. The chart, the table, its cells and the scatter chart have none of their own.
+One loading indicator, "Loading Eval Data", stands for the whole area under the header. The chart, the table and its cells have none of their own. Compare Metrics has one, because it's the only part that needs the evals' specs: the rest doesn't wait for them.
 
 - **First load**: the header shows from the start, and can be used once the task has loaded. Nothing else shows until all of it is ready.
-- **Another baseline or candidate**: the old results stay, faded, with the indicator over them. They can't be used until the new ones are in. The indicator stays in view while the page scrolls. Retry does the same.
+- **Another baseline or candidate**: the old results stay, faded, with the indicator over them. They can't be used until the new ones are in. The indicator stays in view while the page scrolls. The table's Retry does the same. The one in Compare Metrics only loads what that chart needs, and leaves the rest of the page as it is.
 - **No indicator** when nothing new is needed: removing a candidate, adding an empty slot, or a filter.
 - **After a run** the new scores replace the old ones in place, with no indicator.
 - A load that ends within a moment shows no indicator, so the page doesn't flicker.

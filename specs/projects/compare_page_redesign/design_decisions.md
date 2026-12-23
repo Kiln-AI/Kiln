@@ -35,7 +35,7 @@ The decisions made during design exploration and two rounds of comp review. `fun
 | D16 | A score that wasn't run is a gap in the line. | Today it's drawn at the center, which reads as 0%. |
 | D17 | Series colors, legend position, stable axes and per-axis scaling stay as today. | Not functional changes. |
 | D18 | Error ranges on the radar are out of scope. | Hard to read with several series. |
-| D19 | The scatter chart stays below the table, unchanged. | Out of scope. |
+| D19 | The scatter chart below the table becomes Compare Metrics: a Pareto front chart of every run config of the task, whichever ones are picked. See `components/compare_metrics_chart.md`. | It answers another question than the radar: which run config is worth its cost. With dozens of them, a scatter of points shows it best. Rejected: average scores over all evals. Few run configs have run every eval, so the average is by tag. |
 
 ## Table
 

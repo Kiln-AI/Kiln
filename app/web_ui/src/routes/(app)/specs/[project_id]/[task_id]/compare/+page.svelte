@@ -4,10 +4,9 @@
   import { goto } from "$app/navigation"
   import { page } from "$app/stores"
   import { agentInfo } from "$lib/agent"
-  import { client } from "$lib/api_client"
-  import CompareChart from "$lib/components/compare_chart.svelte"
   import ChangedCasesDialog from "$lib/components/compare/changed_cases_dialog.svelte"
   import CompareChartCard from "$lib/components/compare/compare_chart_card.svelte"
+  import CompareMetricsCard from "$lib/components/compare/compare_metrics_card.svelte"
   import CompareHeader from "$lib/components/compare/compare_header.svelte"
   import CompareTable from "$lib/components/compare/compare_table.svelte"
   import EvalDataLoader from "$lib/components/compare/eval_data_loader.svelte"
@@ -35,13 +34,8 @@
     load_task_run_configs,
     run_configs_by_task_composite_id,
   } from "$lib/stores/run_configs_store"
-  import type {
-    ComparisonRow,
-    Eval,
-    Spec,
-    Task,
-    TaskRunConfig,
-  } from "$lib/types"
+  import { create_task_evals } from "$lib/stores/task_evals"
+  import type { ComparisonRow, Eval, Spec, Task } from "$lib/types"
   import CreateNewRunConfigDialog from "$lib/ui/run_config_component/create_new_run_config_dialog.svelte"
   import {
     tag_counts,
@@ -58,15 +52,11 @@
     slots_from_ids,
     type ConfigSlot,
   } from "$lib/utils/compare/config_slots"
-  import {
-    comparison_features,
-    feature_value,
-    filter_features,
-    rows_from_eval_scores,
-  } from "$lib/utils/compare/eval_scores"
+  import { rows_from_eval_scores } from "$lib/utils/compare/eval_scores"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
   import type { EvalSplitName } from "$lib/utils/eval_splits"
   import { experiment_lineage_link } from "$lib/utils/link_builder"
+  import { retry_comparison, retry_scores } from "./retry_comparison"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
@@ -86,7 +76,6 @@
   let loading = true
   let error: KilnError | null = null
   let task: Task | null = null
-  let evals: Eval[] = []
 
   const comparison = create_run_config_comparison(
     $page.params.project_id!,
@@ -97,13 +86,26 @@
     $page.params.task_id!,
   )
 
+  // Without them, the table has no links to the evals. The rest of it works.
+  const task_evals = create_task_evals(
+    $page.params.project_id!,
+    $page.params.task_id!,
+  )
+  const { evals: eval_list, specs: spec_list } = task_evals
+  $: evals = $eval_list.data ?? []
+  $: specs = $spec_list.data ?? []
+
   $: composite_id = get_task_composite_id(project_id, task_id)
   $: run_configs = $run_configs_by_task_composite_id[composite_id] ?? []
+  $: run_config_ids = run_configs.flatMap((config) => config.id ?? [])
   $: prompts = $prompts_by_task_composite_id[composite_id] ?? null
 
   onMount(async () => {
     // Wait for the page params to load.
     await tick()
+    // Only Compare Metrics needs these, and the scores of a failed comparison,
+    // so nothing else waits for them.
+    task_evals.load_specs()
     try {
       const [loaded_task] = await Promise.all([
         load_task(project_id, task_id),
@@ -111,7 +113,7 @@
         load_model_info(),
         load_task_prompts(project_id, task_id),
         load_available_models(),
-        load_evals(),
+        task_evals.load_evals(),
       ])
       if (!loaded_task) {
         throw new Error("Task not found")
@@ -124,21 +126,6 @@
       loading = false
     }
   })
-
-  // Only used for the links on an eval's row, and to show scores when the
-  // comparison fails. So the page works without it.
-  async function load_evals() {
-    try {
-      const { data, error: get_error } = await client.GET(
-        "/api/projects/{project_id}/tasks/{task_id}/evals",
-        { params: { path: { project_id, task_id } } },
-      )
-      if (get_error) throw get_error
-      evals = data.evals
-    } catch (e) {
-      console.error("Failed to load evals", e)
-    }
-  }
 
   /** Empties the slots of unknown run configs, and fills in the default. */
   function check_slots(task: Task) {
@@ -182,7 +169,7 @@
   // A string, so that adding an empty slot doesn't request the same comparison.
   $: selection_key = [selection.baseline_id, ...selection.candidate_ids].join()
   $: if (!loading && !error) load_comparison(selection_key)
-  $: if (!loading && !error) load_eval_scores(run_configs)
+  $: if (!loading && !error) eval_scores.load(run_config_ids)
 
   function selection_from(slots: ConfigSlot[]): ComparisonSelection {
     return {
@@ -197,10 +184,6 @@
     comparison.load(selection)
   }
 
-  function load_eval_scores(run_configs: TaskRunConfig[]) {
-    eval_scores.load(run_configs.flatMap((config) => config.id ?? []))
-  }
-
   function reload_scores(run_config_ids: string[]) {
     comparison.refresh()
     run_config_ids.forEach((id) => eval_scores.reload(id))
@@ -208,40 +191,19 @@
 
   let retrying = false
 
-  async function retry_comparison() {
+  async function retry() {
     retrying = true
-    await Promise.all([
-      comparison.load(selection),
-      ...(evals.length === 0 ? [load_evals()] : []),
-      ...(specs?.length === 0 ? [load_specs()] : []),
-      ...shown_ids
-        .filter((id) => $eval_scores.errors[id])
-        .map(eval_scores.reload),
-    ])
+    await retry_comparison(selection, comparison, eval_scores, task_evals)
     retrying = false
     compare_table?.focus_after_retry()
   }
 
-  /** Only loaded when the comparison fails, for the eval tags it would have. */
-  let specs: Spec[] | null = null
-
-  async function load_specs() {
-    try {
-      const { data, error: get_error } = await client.GET(
-        "/api/projects/{project_id}/tasks/{task_id}/specs",
-        { params: { path: { project_id, task_id } } },
-      )
-      if (get_error) throw get_error
-      specs = data
-    } catch (e) {
-      console.error("Failed to load specs", e)
-      specs = []
-    }
-  }
-
   $: comparison_error = $comparison.result?.error ?? null
-  $: needs_specs = comparison_error !== null && specs === null
-  $: if (needs_specs) load_specs()
+
+  let specs_settled = false
+  $: if ($spec_list.data || $spec_list.error) specs_settled = true
+  // For the eval tags that the comparison would have.
+  $: needs_specs = comparison_error !== null && !specs_settled
 
   // New scores for the run configs shown don't count: they replace the old ones
   // in place.
@@ -250,8 +212,8 @@
     retrying ||
     $comparison.loading ||
     needs_specs ||
-    run_configs.some(
-      ({ id }) => id && !$eval_scores.scores[id] && !$eval_scores.errors[id],
+    run_config_ids.some(
+      (id) => !$eval_scores.scores[id] && !$eval_scores.errors[id],
     )
   let has_eval_data = false
   $: if (!loading_eval_data) has_eval_data = true
@@ -264,7 +226,7 @@
     ...shown.candidate_ids,
   ]
   $: all_rows = comparison_error
-    ? plain_rows(shown_ids, $eval_scores, evals, specs ?? [])
+    ? plain_rows(shown_ids, $eval_scores, evals, specs)
     : $comparison.result?.rows ?? null
   $: tags = tag_counts(all_rows ?? [], hidden_eval_ids)
   // The URL can name a tag that no eval has.
@@ -302,16 +264,35 @@
       "Unknown eval",
   }))
 
-  // A new function when the scores change, which is what makes the chart redraw.
-  $: get_value = (run_config_id: string | null, key: string) =>
-    feature_value($eval_scores.scores, run_config_id, key)
-  $: scatter_features = filter_features(
-    comparison_features(
-      run_configs.flatMap((config) => config.id ?? []),
-      $eval_scores.scores,
-    ),
-    (eval_id) => !hidden_eval_ids.includes(eval_id),
+  $: metrics_rows = rows_from_eval_scores(
+    run_config_ids,
+    $eval_scores.scores,
+    evals,
+    specs,
   )
+  $: metrics_loading = [$eval_list, $spec_list].some(
+    ({ data, error }) => !data && !error,
+  )
+  $: metrics_error = load_error_of(
+    run_config_ids,
+    $eval_scores,
+    $eval_list.error ?? $spec_list.error,
+  )
+
+  /** What leaves the Compare Metrics chart with none of its data. */
+  function load_error_of(
+    run_config_ids: string[],
+    { scores, errors }: EvalScoresState,
+    evals_error: string | null,
+  ): { title: string; detail: string } | null {
+    if (evals_error) {
+      return { title: "Could not load the evals.", detail: evals_error }
+    }
+    const [first_id] = run_config_ids
+    return first_id && run_config_ids.every((id) => errors[id] && !scores[id])
+      ? { title: "Could not load the scores.", detail: errors[first_id] }
+      : null
+  }
 
   $: agentInfo.set({
     name: "Compare Evals",
@@ -438,7 +419,7 @@
             on:show_cases={(event) =>
               shown.baseline_id &&
               changed_cases_dialog?.show(event.detail, shown.baseline_id)}
-            on:retry={retry_comparison}
+            on:retry={retry}
             on:hide_eval={(event) =>
               (hidden_eval_ids = [...hidden_eval_ids, event.detail.eval_id])}
             on:rename_score={(event) =>
@@ -448,15 +429,17 @@
               )}
           />
 
-          <div class="pt-10">
-            <CompareChart
-              comparisonFeatures={scatter_features}
-              getModelValueRaw={get_value}
-              {run_configs}
-              model_info={$model_info}
-              {prompts}
-            />
-          </div>
+          <CompareMetricsCard
+            rows={metrics_rows}
+            {hidden_eval_ids}
+            {run_configs}
+            model_info={$model_info}
+            {prompts}
+            eval_scores={$eval_scores}
+            loading={metrics_loading}
+            load_error={metrics_error}
+            on_retry={() => retry_scores(eval_scores, task_evals)}
+          />
         {/if}
       </EvalDataLoader>
     </div>

@@ -14531,6 +14531,11 @@ export interface components {
              */
             mean_score: number | null;
             /**
+             * Pass Rate
+             * @description Share of the used runs that passed, from 0 to 1, for a pass_fail or pass_fail_critical score. A critical failure is stored as -1, so the mean of a pass_fail_critical score is not its pass rate. None for other score types, and when n_used == 0.
+             */
+            pass_rate?: number | null;
+            /**
              * Min Score
              * @description The lowest score across all used runs. None when n_used == 0.
              */

@@ -86,7 +86,14 @@ export function eval_result(
     score_display_names: {},
     eval_config_result: {
       eval_config_id: `judge_${eval_id}`,
-      results: { overall: { mean_score: 0.5, n_used: 10, n_excluded: 0 } },
+      results: {
+        overall: {
+          mean_score: 0.5,
+          pass_rate: 0.5,
+          n_used: 10,
+          n_excluded: 0,
+        },
+      },
       percent_complete: 1,
       n_excluded: 0,
     },

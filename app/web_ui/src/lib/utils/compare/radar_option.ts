@@ -1,7 +1,8 @@
-import * as echarts from "echarts"
 import type { CustomSeriesOption, EChartsOption } from "echarts"
 import { escape_html } from "$lib/utils/formatters"
+import { custom_series, NEVER_FADES, run_config_html } from "./chart_parts"
 import type { ChartSeries } from "./chart_series"
+import { text_width_in } from "./label_text"
 import type { RadarAxis } from "./radar_axes"
 import {
   axis_point,
@@ -14,7 +15,6 @@ import {
   type Area,
   type Point,
   type Size,
-  type TextWidth,
 } from "./radar_geometry"
 
 const GRID_COLOR = "#e5e7eb"
@@ -22,9 +22,6 @@ const GRID_FILL = ["#f8f9fa", "#ffffff"]
 const LABEL_COLOR = "#666"
 const LABEL_FONT_SIZE = 13
 const LEADER_COLOR = "#d1d5db"
-
-/** For what isn't part of a run config, when another one is brought out. */
-const NEVER_FADES = { blur: { style: { opacity: 1 } } }
 
 // More lines than this don't fit on a screen in one column.
 const MAX_TOOLTIP_LINES_PER_COLUMN = 20
@@ -50,7 +47,7 @@ export function radar_option(
     tooltip: {
       trigger: "item",
       textStyle: { fontFamily: font_family, fontSize: 12 },
-      extraCssText: `max-width: ${tooltip_max_width(axes)}; white-space: normal;`,
+      extraCssText: `max-width: ${tooltip_max_width(axes)}; white-space: normal; overflow-wrap: anywhere;`,
       position: ([x, y], _params, _element, _rect, { contentSize }) => {
         const [width, height] = contentSize
         const corner = tooltip_corner(
@@ -131,23 +128,6 @@ function label_series(
   })
 }
 
-/** Adds up the widths of the characters, to measure each of them only once. */
-function text_width_in(font: string): TextWidth {
-  const widths = new Map<string, number>()
-  return (text) => {
-    let total = 0
-    for (const character of text) {
-      let width = widths.get(character)
-      if (width === undefined) {
-        width = echarts.format.getTextRect(character, font).width
-        widths.set(character, width)
-      }
-      total += width
-    }
-    return total
-  }
-}
-
 /**
  * A run config's line. echarts' own radar series puts a missing value at the
  * center, where it reads as 0. This one leaves a gap.
@@ -204,12 +184,6 @@ function run_config_series(
   })
 }
 
-function custom_series(
-  option: Partial<CustomSeriesOption>,
-): CustomSeriesOption {
-  return { ...option, type: "custom", coordinateSystem: "none" }
-}
-
 function line(
   [from, to]: [Point, Point],
   style: { stroke: string; lineWidth?: number; lineDash?: number[] },
@@ -242,19 +216,18 @@ function tooltip_max_width(axes: RadarAxis[]): string {
 
 /** The run config's values, with the one the pointer is at first. */
 function tooltip_html(
-  { run_config_id, name, details }: ChartSeries,
+  series: ChartSeries,
   axes: RadarAxis[],
   hovered_axis: number,
 ): string {
   const value_line = (axis: RadarAxis) => {
     const label = escape_html(axis.name + axis.suffix)
-    const value = escape_html(axis.values[run_config_id].text)
+    const value = escape_html(axis.values[series.run_config_id].text)
     return `<div style="break-inside: avoid;">${label}: <strong>${value}</strong></div>`
   }
   const others = axes.filter((_, i) => i !== hovered_axis)
   return [
-    `<div style="font-weight: bold;">${escape_html(name)}</div>`,
-    ...details.map((detail) => `<div>${escape_html(detail)}</div>`),
+    run_config_html(series),
     `<div style="margin: 8px 0; font-size: 14px;">${value_line(axes[hovered_axis])}</div>`,
     `<div style="columns: ${tooltip_columns(axes)}; column-gap: 16px;">${others.map(value_line).join("")}</div>`,
   ].join("")

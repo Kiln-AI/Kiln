@@ -1,5 +1,10 @@
 <script lang="ts">
-  import * as echarts from "echarts"
+  import type { ECharts, EChartsOption } from "echarts"
+  import {
+    chart_canvas,
+    draw_chart,
+    type ChartCanvas,
+  } from "$lib/utils/compare/chart_canvas"
   import type { ChartSeries } from "$lib/utils/compare/chart_series"
   import type { RadarAxis } from "$lib/utils/compare/radar_axes"
   import {
@@ -15,14 +20,21 @@
   /** The run config to bring out, with the others faded. */
   export let highlighted_id: string | null
 
-  let chart: echarts.ECharts | null = null
-  let width = 0
-  let font_family = "sans-serif"
+  let canvas: ChartCanvas | null = null
 
+  $: chart = canvas?.chart ?? null
+  $: width = canvas?.width ?? 0
   $: size = { width, height: radar_height(axes.length, width) }
   $: option =
-    chart &&
-    radar_option(axes, series, hidden_ids, size, font_family, window_area)
+    canvas &&
+    radar_option(
+      axes,
+      series,
+      hidden_ids,
+      size,
+      canvas.font_family,
+      window_area,
+    )
   $: redraw(chart, option, size)
   $: visible_highlight =
     highlighted_id !== null && hidden_ids.includes(highlighted_id)
@@ -32,18 +44,14 @@
   $: if (chart && option) highlight(chart, visible_highlight)
 
   function redraw(
-    chart: echarts.ECharts | null,
-    option: echarts.EChartsOption | null,
+    chart: ECharts | null,
+    option: EChartsOption | null,
     size: Size,
   ) {
-    if (!chart || !option) return
-    // Lines that are faded when the option changes would stay faded.
-    chart.dispatchAction({ type: "downplay" })
-    chart.resize(size)
-    chart.setOption(option, true)
+    if (chart && option) draw_chart(chart, option, size)
   }
 
-  function highlight(chart: echarts.ECharts, id: string | null) {
+  function highlight(chart: ECharts, id: string | null) {
     chart.dispatchAction({ type: "downplay" })
     if (id !== null) {
       chart.dispatchAction({ type: "highlight", seriesName: id })
@@ -61,28 +69,10 @@
       bottom: window.innerHeight - margin - top,
     }
   }
-
-  function init_chart(node: HTMLElement) {
-    font_family = getComputedStyle(node).fontFamily
-    width = node.clientWidth
-    const created = echarts.init(node)
-    chart = created
-
-    const resize_observer = new ResizeObserver(() => (width = node.clientWidth))
-    resize_observer.observe(node)
-
-    return {
-      destroy() {
-        resize_observer.disconnect()
-        created.dispose()
-        chart = null
-      },
-    }
-  }
 </script>
 
 <div
-  use:init_chart
+  use:chart_canvas={(changed) => (canvas = changed)}
   class="w-full"
   style="height: {size.height}px"
   role="img"

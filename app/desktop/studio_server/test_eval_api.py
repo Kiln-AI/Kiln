@@ -74,6 +74,7 @@ from app.desktop.studio_server.api_models.eval_run_models import _split_judge_tr
 from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
+    ScoreSummary,
     UpdateRunConfigRequest,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
@@ -1997,6 +1998,14 @@ async def test_get_eval_config_score_summary(
         )
 
 
+def _summary(
+    values: list[float],
+    n_excluded: int = 0,
+    score_type: TaskOutputRatingType = TaskOutputRatingType.five_star,
+) -> ScoreSummary:
+    return score_summary_from_values(values, n_excluded, score_type)
+
+
 class TestScoreSummaryFromValues:
     """Distribution fields on ScoreSummary. Percentiles are linearly
     interpolated (numpy.percentile default) — see score_summary_from_values."""
@@ -2004,8 +2013,9 @@ class TestScoreSummaryFromValues:
     def test_empty_is_all_none(self):
         # Every statistic must be None, never 0.0 — a 0 would flow into
         # downstream aggregation as if it were a real datum.
-        summary = score_summary_from_values([], 3)
+        summary = _summary([], 3)
         assert summary.mean_score is None
+        assert summary.pass_rate is None
         assert summary.min_score is None
         assert summary.p25_score is None
         assert summary.median_score is None
@@ -2016,7 +2026,7 @@ class TestScoreSummaryFromValues:
         assert summary.n_excluded == 3
 
     def test_single_value(self):
-        summary = score_summary_from_values([0.4], 0)
+        summary = _summary([0.4])
         assert summary.mean_score == pytest.approx(0.4)
         assert summary.min_score == pytest.approx(0.4)
         assert summary.median_score == pytest.approx(0.4)
@@ -2025,7 +2035,7 @@ class TestScoreSummaryFromValues:
         assert summary.n_used == 1
 
     def test_odd_length_median_is_middle_value(self):
-        summary = score_summary_from_values([1.0, 3.0, 2.0], 0)
+        summary = _summary([1.0, 3.0, 2.0])
         assert summary.median_score == pytest.approx(2.0)
         assert summary.min_score == pytest.approx(1.0)
         assert summary.max_score == pytest.approx(3.0)
@@ -2033,7 +2043,7 @@ class TestScoreSummaryFromValues:
 
     def test_even_length_median_interpolates(self):
         # Interpolated midpoint (2.5), not the lower middle value (2.0).
-        summary = score_summary_from_values([1.0, 2.0, 3.0, 4.0], 0)
+        summary = _summary([1.0, 2.0, 3.0, 4.0])
         assert summary.median_score == pytest.approx(2.5)
         assert summary.mean_score == pytest.approx(2.5)
 
@@ -2041,18 +2051,32 @@ class TestScoreSummaryFromValues:
         # The motivating case: one huge outlier drags the mean well above the
         # median, and p90 exposes the tail the mean alone would hide.
         values = [1.0] * 9 + [5.0, 100.0]
-        summary = score_summary_from_values(values, 0)
+        summary = _summary(values)
         assert summary.mean_score == pytest.approx(114 / 11)
         assert summary.median_score == pytest.approx(1.0)
         assert summary.p90_score == pytest.approx(5.0)
         assert summary.max_score == pytest.approx(100.0)
 
     def test_quartiles(self):
-        summary = score_summary_from_values([float(v) for v in range(1, 11)], 0)
+        summary = _summary([float(v) for v in range(1, 11)])
         assert summary.p25_score == pytest.approx(3.25)
         assert summary.median_score == pytest.approx(5.5)
         assert summary.p75_score == pytest.approx(7.75)
         assert summary.p90_score == pytest.approx(9.1)
+
+    @pytest.mark.parametrize(
+        ("score_type", "values", "expected"),
+        [
+            ("pass_fail", [1.0, 0.0, 1.0, 1.0], 0.75),
+            # A critical failure is stored as -1, so the mean here is 0.25.
+            ("pass_fail_critical", [1.0, -1.0, 1.0, 0.0], 0.5),
+            ("pass_fail_critical", [], None),
+            ("five_star", [1.0, 5.0], None),
+        ],
+    )
+    def test_pass_rate(self, score_type, values, expected):
+        summary = _summary(values, score_type=TaskOutputRatingType(score_type))
+        assert summary.pass_rate == expected
 
 
 def test_score_summary_percentiles(mock_eval_for_score_summary):
