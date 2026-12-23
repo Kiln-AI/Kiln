@@ -6,13 +6,19 @@ mock tool doubles. Shaped after the existing ``test_sandbox_worker.py`` suite.
 
 import asyncio
 import json
+import multiprocessing
 import textwrap
+import threading
+import time
 from unittest.mock import patch
 
 import pytest
 
 from kiln_ai.adapters.errors import record_usage_before_cancel, usage_before_cancel
+from kiln_ai.adapters.eval.sandbox_worker import execute_scorer_bridged
+from kiln_ai.datamodel.basemodel import KilnAttachmentModel
 from kiln_ai.datamodel.code_tool import CodeTool
+from kiln_ai.datamodel.extraction import Document, FileInfo, Kind
 from kiln_ai.datamodel.project import Project
 from kiln_ai.sandbox.spawn import _spawn_lock
 from kiln_ai.tools.base_tool import (
@@ -24,11 +30,16 @@ from kiln_ai.tools.code_tool import (
     PythonCodeTool,
     ToolCallLogEntry,
 )
+from kiln_ai.tools.retrieval_guard import rag_search_guard
 from kiln_ai.tools.sandbox_bridge import (
+    _DOCUMENTS_GUARDED_FAILURE,
+    _DOCUMENTS_UNCHECKED,
     CODE_SANDBOX_MAX_CONCURRENCY,
     BridgeResult,
     NestedToolServer,
+    _close_queues,
     _depth,
+    run_bridged_child,
 )
 from kiln_ai.utils.usage import MessageUsage
 
@@ -1396,6 +1407,7 @@ def run(urls: list[str], max_retries: int = 3) -> str:
 EXAMPLE_ASYNC_FAN_OUT = """\
 import json
 import asyncio
+import multiprocessing
 from kiln import async_tools
 
 async def run(user_ids: list[str]) -> str:
@@ -1823,3 +1835,426 @@ async def test_a_code_tool_stopped_by_an_outer_one_records_what_its_tools_spent(
     assert spent is not None
     assert spent.input_tokens == 100
     assert spent.cost == pytest.approx(0.01)
+
+
+class TestKilnDocuments:
+    """``kiln.documents`` read through a real child process and IPC bridge."""
+
+    @staticmethod
+    def _add_text_document(project: Project, tmp_path, name: str, text: str, tags):
+        source = tmp_path / f"{name}.txt"
+        source.write_text(text, encoding="utf-8")
+        document = Document(
+            name=name,
+            description="",
+            parent=project,
+            original_file=FileInfo(
+                filename=f"{name}.txt",
+                size=len(text),
+                mime_type="text/plain",
+                attachment=KilnAttachmentModel.from_file(source),
+            ),
+            kind=Kind.DOCUMENT,
+            tags=tags,
+        )
+        document.save_to_file()
+        return document
+
+    @pytest.mark.asyncio
+    async def test_lists_and_reads_project_documents(self, tmp_path):
+        code = textwrap.dedent("""\
+            import json
+            from kiln import documents
+            def run(x):
+                listed = documents.list(tags=x)
+                return json.dumps([[d["name"], documents.read(d["id"])] for d in listed])
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "monday", "Olá", ["day_1"])
+        self._add_text_document(tool._project, tmp_path, "tuesday", "Hi", ["day_2"])
+
+        result = await tool.run(x="day_2")
+
+        assert not result.is_error, result.output
+        assert json.loads(result.output) == [["tuesday", "Hi"]]
+
+    @pytest.mark.asyncio
+    async def test_read_many_returns_texts_by_id(self, tmp_path):
+        code = textwrap.dedent("""\
+            import json
+            from kiln import documents
+            def run(x):
+                ids = [d["id"] for d in documents.list()]
+                texts = documents.read_many(ids)
+                return json.dumps(sorted(texts.values()))
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "monday", "Olá", ["day_1"])
+        self._add_text_document(tool._project, tmp_path, "tuesday", "Hi", ["day_2"])
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert json.loads(result.output) == ["Hi", "Olá"]
+
+    @pytest.mark.asyncio
+    async def test_unknown_document_raises_document_error(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                try:
+                    documents.read(x)
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+
+        result = await tool.run(x="missing")
+
+        assert not result.is_error, result.output
+        assert result.output.startswith("caught: No document with id 'missing'")
+
+    @staticmethod
+    async def _serve(server: NestedToolServer, msg: dict) -> dict:
+        replies: list[dict] = []
+
+        class _Responses:
+            def put(self, reply: dict) -> None:
+                replies.append(reply)
+
+        await server.serve({"call_id": 7, **msg}, _Responses())  # type: ignore[arg-type]
+        assert len(replies) == 1
+        return replies[0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            {"type": "list_documents", "tags": None},
+            {"type": "read_document", "document_id": "d1"},
+            {"type": "read_documents", "document_ids": ["d1"]},
+        ],
+    )
+    async def test_documents_need_a_project(self, msg):
+        server = NestedToolServer(allowlist=[], project=None, task=None, context=None)
+
+        reply = await self._serve(server, msg)
+
+        assert reply == {
+            "type": "tool_result",
+            "call_id": 7,
+            "error": {
+                "kind": "call_error",
+                "message": "kiln.documents needs a project, and this code runs outside one.",
+            },
+        }
+
+    class _Guard:
+        """A retrieval guard whose document filter flags texts with 'secret'."""
+
+        def __init__(self, result: object = "flag secret") -> None:
+            self.result = result
+            self.calls = 0
+
+        async def document_filter(self, project):
+            self.calls += 1
+            if isinstance(self.result, Exception):
+                raise self.result
+            if self.result == "flag secret":
+                return lambda text: "secret" in text
+            return self.result
+
+    async def _serve_guarded(self, server, guard, msgs: list[dict]) -> list[dict]:
+        token = rag_search_guard.set(lambda: guard)  # type: ignore[arg-type,return-value]
+        try:
+            return [await self._serve(server, m) for m in msgs]
+        finally:
+            rag_search_guard.reset(token)
+
+    @pytest.mark.asyncio
+    async def test_guard_hides_documents_that_overlap_held_out_data(self, tmp_path):
+        project = _make_project(tmp_path)
+        kept = self._add_text_document(project, tmp_path, "kept", "public", [])
+        hidden = self._add_text_document(project, tmp_path, "held", "a secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard()
+
+        listed, read_kept, read_hidden, read_both = await self._serve_guarded(
+            server,
+            guard,
+            [
+                {"type": "list_documents", "tags": None},
+                {"type": "read_document", "document_id": kept.id},
+                {"type": "read_document", "document_id": hidden.id},
+                {"type": "read_documents", "document_ids": [kept.id, hidden.id]},
+            ],
+        )
+
+        assert [d["id"] for d in listed["ok_list"]] == [kept.id]
+        assert read_kept["ok"] == "public"
+        for reply in (read_hidden, read_both):
+            assert reply["error"]["message"].startswith(
+                f"No document with id '{hidden.id}'"
+            )
+        assert "secret" not in json.dumps([listed, read_hidden, read_both])
+        assert guard.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_guard_without_held_out_inputs_hides_nothing(self, tmp_path):
+        project = _make_project(tmp_path)
+        doc = self._add_text_document(project, tmp_path, "doc", "a secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+
+        (reply,) = await self._serve_guarded(
+            server,
+            self._Guard(result=None),
+            [{"type": "read_document", "document_id": doc.id}],
+        )
+
+        assert reply["ok"] == "a secret"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            {"type": "list_documents", "tags": None},
+            {"type": "read_document", "document_id": "d1"},
+            {"type": "read_documents", "document_ids": ["d1"]},
+        ],
+    )
+    async def test_refused_when_the_guard_cannot_check(self, tmp_path, msg):
+        project = _make_project(tmp_path)
+        self._add_text_document(project, tmp_path, "held_out", "secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+
+        (reply,) = await self._serve_guarded(
+            server, self._Guard(result=RuntimeError("quoted secret")), [msg]
+        )
+
+        assert reply["error"] == {"kind": "call_error", "message": _DOCUMENTS_UNCHECKED}
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_keeps_no_unguarded_view(self, tmp_path):
+        project = _make_project(tmp_path)
+        held = self._add_text_document(project, tmp_path, "held_out", "secret", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard(result=RuntimeError("cannot read the eval data"))
+
+        replies = await self._serve_guarded(
+            server,
+            guard,
+            [
+                {"type": "list_documents", "tags": None},
+                {"type": "read_document", "document_id": held.id},
+            ],
+        )
+
+        for reply in replies:
+            assert reply["error"]["message"] == _DOCUMENTS_UNCHECKED
+        assert guard.calls == 2
+
+    @pytest.mark.asyncio
+    async def test_concurrent_first_requests_ask_the_guard_once(self, tmp_path):
+        project = _make_project(tmp_path)
+        doc = self._add_text_document(project, tmp_path, "doc", "public", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        guard = self._Guard()
+        token = rag_search_guard.set(lambda: guard)  # type: ignore[arg-type,return-value]
+        try:
+            replies = await asyncio.gather(
+                *(
+                    self._serve(
+                        server, {"type": "read_document", "document_id": doc.id}
+                    )
+                    for _ in range(5)
+                )
+            )
+        finally:
+            rag_search_guard.reset(token)
+
+        assert [r["ok"] for r in replies] == ["public"] * 5
+        assert guard.calls == 1
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_under_the_guard_quotes_nothing(self, tmp_path):
+        server = NestedToolServer(
+            allowlist=[], project=_make_project(tmp_path), task=None, context=None
+        )
+
+        with patch(
+            "kiln_ai.tools.sandbox_bridge.ProjectDocuments.read",
+            side_effect=RuntimeError("the secret text"),
+        ):
+            (reply,) = await self._serve_guarded(
+                server,
+                self._Guard(),
+                [{"type": "read_document", "document_id": "d1"}],
+            )
+
+        assert reply["error"] == {
+            "kind": "call_error",
+            "message": _DOCUMENTS_GUARDED_FAILURE,
+        }
+
+    @pytest.mark.asyncio
+    async def test_read_many_failure_raises_document_error_in_the_child(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                ids = [d["id"] for d in documents.list()]
+                try:
+                    documents.read_many([*ids, "missing-1", "missing-2"])
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "doc", "text", [])
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert result.output.startswith("caught: 2 of 3 documents could not be read.")
+        assert "'missing-1'" in result.output and "'missing-2'" in result.output
+
+    @pytest.mark.asyncio
+    async def test_list_failure_raises_document_error_in_the_child(self, tmp_path):
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def run(x):
+                try:
+                    documents.list()
+                except documents.DocumentError as e:
+                    return "caught: " + e.message
+                return "no error"
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        tool._project = Project(name="unsaved")
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert result.output == (
+            "caught: The project has not been saved, so it has no documents."
+        )
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_still_gets_a_reply(self, tmp_path):
+        server = NestedToolServer(
+            allowlist=[], project=_make_project(tmp_path), task=None, context=None
+        )
+
+        with patch(
+            "kiln_ai.tools.sandbox_bridge.ProjectDocuments.read",
+            side_effect=RuntimeError("disk on fire"),
+        ):
+            reply = await self._serve(
+                server, {"type": "read_document", "document_id": "d1"}
+            )
+
+        assert reply["error"] == {
+            "kind": "call_error",
+            "message": "Unexpected error: disk on fire",
+        }
+
+    @pytest.mark.asyncio
+    async def test_torn_document_file_is_read_again(self, tmp_path):
+        project = _make_project(tmp_path)
+        self._add_text_document(project, tmp_path, "doc", "text", [])
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        real_documents = Project.documents
+        calls = 0
+
+        def torn_once(self, readonly=False):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise json.JSONDecodeError("Expecting value", "", 0)
+            return real_documents(self, readonly=readonly)
+
+        with (
+            patch("kiln_ai.utils.torn_read.TORN_READ_RETRY_DELAY_SECONDS", 0),
+            patch.object(Project, "documents", torn_once),
+        ):
+            reply = await self._serve(server, {"type": "list_documents", "tags": None})
+
+        assert [d["name"] for d in reply["ok_list"]] == ["doc"]
+        assert calls == 2
+
+    @pytest.mark.asyncio
+    async def test_async_documents_in_an_async_run(self, tmp_path):
+        code = textwrap.dedent("""\
+            import asyncio, json
+            from kiln import async_documents
+            async def run(x):
+                listed = await async_documents.list()
+                ids = [d["id"] for d in listed]
+                one, many = await asyncio.gather(
+                    async_documents.read(ids[0]), async_documents.read_many(ids)
+                )
+                return json.dumps([one, sorted(many.values())])
+        """)
+        tool = _make_python_code_tool(tmp_path, code)
+        self._add_text_document(tool._project, tmp_path, "monday", "Olá", [])
+
+        result = await tool.run(x="unused")
+
+        assert not result.is_error, result.output
+        assert json.loads(result.output) == ["Olá", ["Olá"]]
+
+    @pytest.mark.asyncio
+    async def test_code_eval_reads_project_documents(self, tmp_path):
+        project = _make_project(tmp_path)
+        self._add_text_document(project, tmp_path, "rubric", "be kind", [])
+        code = textwrap.dedent("""\
+            from kiln import documents
+            def score(output, trace, reference_data, task_input):
+                ids = [d["id"] for d in documents.list()]
+                rubric = documents.read_many(ids)[ids[0]]
+                return {"accuracy": 1.0 if rubric == "be kind" else 0.0}
+        """)
+        server = NestedToolServer(
+            allowlist=[], project=project, task=None, context=None
+        )
+        inputs = {
+            "output": "x",
+            "trace": None,
+            "reference_data": None,
+            "task_input": "y",
+        }
+
+        result = await run_bridged_child(
+            target=execute_scorer_bridged,
+            args=(code, inputs),
+            timeout_s=20.0,
+            server=server,
+        )
+
+        assert result.result_msg is not None, result
+        assert result.result_msg.get("ok") == {"accuracy": 1.0}, result.result_msg
+
+
+def test_closing_queues_does_not_wait_for_an_unread_reply():
+    """A child that exits without reading a large reply must not block teardown."""
+    q = multiprocessing.get_context("spawn").Queue()
+    q.put("x" * 2_000_000)  # far larger than a pipe's buffer
+    time.sleep(0.2)  # the queue's feeder thread is now blocked on the full pipe
+
+    closer = threading.Thread(target=_close_queues, args=(q,), daemon=True)
+    closer.start()
+    closer.join(10)
+
+    assert not closer.is_alive()

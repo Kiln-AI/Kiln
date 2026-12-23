@@ -19,6 +19,10 @@ class RagSearchGuard(Protocol):
     async def require_retrieved_chunks(
         self, results: Sequence[SearchResult]
     ) -> None: ...
+    async def document_filter(self, project: Project) -> Callable[[str], bool] | None:
+        """For ``kiln.documents``: a test that is True for a document text that must
+        stay hidden, or None when every document can be read."""
+        ...
 
 
 # Optional request context, inherited by nested task tools and background eval jobs.
