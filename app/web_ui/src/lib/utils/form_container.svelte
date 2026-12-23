@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext, tick } from "svelte"
+  import { onDestroy, onMount, setContext, tick } from "svelte"
   import { createEventDispatcher } from "svelte"
   import { KilnError } from "./error_handlers"
   import { beforeNavigate } from "$app/navigation"
@@ -57,13 +57,15 @@
     return saved
   }
 
-  async function focus_field(field: string) {
+  let focus_timeout: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(focus_timeout))
+
+  function focus_field(field: string) {
+    clearTimeout(focus_timeout)
     // Async as the forms validation is also trying to set focus and we want to win
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    const input = document.getElementById(field)
-    if (input) {
-      input.focus()
-    }
+    focus_timeout = setTimeout(() => {
+      document.getElementById(field)?.focus()
+    }, 10)
   }
 
   async function trigger_validation() {
