@@ -4561,7 +4561,9 @@ built_in_models: List[KilnModel] = [
                 multimodal_capable=True,
                 supports_vision=True,
                 available_thinking_levels=GEMINI_HELIUM_OPENROUTER_THINKING_LEVELS,
-                default_thinking_level="medium",
+                # Minimal, Low and Medium return no reasoning text on OpenRouter, so the
+                # default is a level that reasons.
+                default_thinking_level="high",
                 litellm_allowed_openai_params=["reasoning_effort"],
                 multimodal_mime_types=[
                     KilnMimeType.PDF,
