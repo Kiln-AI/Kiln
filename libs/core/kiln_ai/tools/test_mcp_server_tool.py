@@ -360,6 +360,38 @@ class TestMCPServerTool:
     @pytest.mark.asyncio
     @patch("kiln_ai.tools.mcp_server_tool.get_agent_run_id", return_value=None)
     @patch("kiln_ai.tools.mcp_server_tool.MCPSessionManager")
+    async def test_get_tool_on_later_page(self, mock_session_manager, _mock_get_run_id):
+        """Test _get_tool() follows nextCursor to find a tool on a later page."""
+        mock_session = AsyncMock()
+        _configure_ephemeral_mcp_client_mock(mock_session_manager, mock_session)
+
+        first_tool = Tool(name="first_tool", inputSchema={})
+        target_tool = Tool(name="target_tool", inputSchema={})
+        mock_session.list_tools = AsyncMock(
+            side_effect=[
+                ListToolsResult(tools=[first_tool], nextCursor="page-2"),
+                ListToolsResult(tools=[target_tool]),
+            ]
+        )
+
+        server = ExternalToolServer(
+            name="test_server",
+            type=ToolServerType.remote_mcp,
+            properties={
+                "server_url": "https://example.com",
+                "is_archived": False,
+            },
+        )
+        tool = MCPServerTool(server, "target_tool")
+
+        result = await tool._get_tool("target_tool")
+
+        assert result == target_tool
+        assert mock_session.list_tools.await_args.kwargs["params"].cursor == "page-2"
+
+    @pytest.mark.asyncio
+    @patch("kiln_ai.tools.mcp_server_tool.get_agent_run_id", return_value=None)
+    @patch("kiln_ai.tools.mcp_server_tool.MCPSessionManager")
     async def test_get_tool_not_found(self, mock_session_manager, _mock_get_run_id):
         """Test _get_tool() raises error when tool not found."""
         mock_session = AsyncMock()

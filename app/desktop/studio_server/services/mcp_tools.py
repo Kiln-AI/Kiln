@@ -8,7 +8,11 @@ from kiln_ai.datamodel.tool_id import (
     MCP_LOCAL_TOOL_ID_PREFIX,
     MCP_REMOTE_TOOL_ID_PREFIX,
 )
-from kiln_ai.tools.mcp_session_manager import KilnMCPError, MCPSessionManager
+from kiln_ai.tools.mcp_session_manager import (
+    KilnMCPError,
+    MCPSessionManager,
+    list_all_mcp_tools,
+)
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
 from pydantic import BaseModel, Field
 
@@ -51,7 +55,7 @@ async def list_mcp_tools(server: ExternalToolServer) -> list[MCPToolResponse]:
     connection or the listing fails."""
     prefix = mcp_tool_id_prefix(server)
     async with MCPSessionManager.shared().mcp_client(server) as session:
-        tools_result = await session.list_tools()
+        tools = await list_all_mcp_tools(session)
     return [
         MCPToolResponse(
             tool_id=f"{prefix}{server.id}::{tool.name}",
@@ -59,7 +63,7 @@ async def list_mcp_tools(server: ExternalToolServer) -> list[MCPToolResponse]:
             description=tool.description,
             input_schema=dict(tool.inputSchema or {}),
         )
-        for tool in tools_result.tools
+        for tool in tools
     ]
 
 
