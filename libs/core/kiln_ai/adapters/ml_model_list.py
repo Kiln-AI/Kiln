@@ -145,6 +145,8 @@ class ModelName(str, Enum):
     phi_4 = "phi_4"
     phi_4_5p6b = "phi_4_5p6b"
     phi_4_mini = "phi_4_mini"
+    mistral_5_flash = "mistral_5_flash"
+    mistral_5_nano = "mistral_5_nano"
     mistral_large_4 = "mistral_large_4"
     mistral_large = "mistral_large"
     mistral_3_large_2512 = "mistral_3_large_2512"
@@ -238,6 +240,7 @@ class ModelName(str, Enum):
     qwen_2p5_vl_72b = "qwen_2p5_vl_72b"
     qwq_32b = "qwq_32b"
     deepseek_4_1_flash_1214 = "deepseek_4_1_flash_1214"
+    deepseek_4_1_flash_1214_fast = "deepseek_4_1_flash_1214_fast"
     deepseek_4_1_flash_1017 = "deepseek_4_1_flash_1017"
     deepseek_4_1_flash_1017_fast = "deepseek_4_1_flash_1017_fast"
     deepseek_4_1_flash = "deepseek_4_1_flash"
@@ -1067,6 +1070,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.gpt,
         name=ModelName.gpt_6_3_astra,
         friendly_name="GPT-6.3 Astra",
+        featured_rank=2,
         agent_notes=(
             "Description: OpenAI's top-tier reasoning model in the GPT-6.3 generation, for complex coding, visual design and research.\n"
             "Lineup: OpenAI's ladder is Luna < Terra < Sol < Astra. Astra is the top tier, above GPT-6.2 Sol. Replaced GPT-6.2 Astra.\n"
@@ -1509,7 +1513,6 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.gpt,
         name=ModelName.gpt_6_astra,
         friendly_name="GPT-6 Astra",
-        featured_rank=2,
         editorial_notes="OpenAI's flagship GPT-6 model. Powerful reasoning and multimodal.",
         agent_notes=(
             "Description: OpenAI's most capable model, the top of the GPT-6 lineup.\n"
@@ -3231,6 +3234,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.claude,
         name=ModelName.claude_fable_5_2,
         friendly_name="Claude Fable 5.2",
+        featured_rank=1,
         editorial_notes="Anthropic's most powerful publicly-available model (Mythos-class), with gains over Fable 5.1 in coding, reasoning and vision.",
         agent_notes=(
             "Description: Anthropic's most capable model, the top of the Claude lineup.\n"
@@ -3285,8 +3289,7 @@ built_in_models: List[KilnModel] = [
         family=ModelFamily.claude,
         name=ModelName.claude_fable_5_1,
         friendly_name="Claude Fable 5.1",
-        featured_rank=1,
-        editorial_notes="Anthropic's most powerful publicly-available model (Mythos-class). State-of-the-art across software engineering, knowledge work, and vision.",
+        editorial_notes="Anthropic's Mythos-class model in the Fable 5.1 generation. Strong across software engineering, knowledge work, and vision.",
         agent_notes=(
             "Description: Anthropic's Fable-tier model before the 5.2 release.\n"
             "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Fable is the top tier, above Opus.\n"
@@ -7135,6 +7138,78 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    KilnModel(
+        family=ModelFamily.mistral,
+        name=ModelName.mistral_5_flash,
+        friendly_name="Mistral 5 Flash",
+        agent_notes=(
+            "Description: Mistral's larger reasoning model in the Mistral 5 generation, for reasoning, coding and agentic work.\n"
+            "Lineup: Mistral 5 uses Nano < Flash. Flash is the larger model, above Mistral 5 Nano. A new line beside the Ministral, Small, Medium and Large ladder.\n"
+            "Deployment: MoE with 422B total and 24B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            # Reasoning is mandatory on OpenRouter (no Off level). LiteLLM rewrites
+            # reasoning_effort="max" for OpenRouter, so the effort goes in the
+            # reasoning object.
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="mistralai/mistral-5-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.mistral,
+        name=ModelName.mistral_5_nano,
+        friendly_name="Mistral 5 Nano",
+        agent_notes=(
+            "Description: Mistral's compact reasoning model in the Mistral 5 generation, for latency-sensitive reasoning, coding and agentic work.\n"
+            "Lineup: Mistral 5 uses Nano < Flash. Nano is the smaller model, below Mistral 5 Flash. A new line beside the Ministral, Small, Medium and Large ladder.\n"
+            "Deployment: MoE with 95B total and 7B active parameters; runs on a single GPU."
+        ),
+        tags=["current", "top_value"],
+        providers=[
+            # Reasoning is mandatory on OpenRouter (no Off level). LiteLLM rewrites
+            # reasoning_effort="max" for OpenRouter, so the effort goes in the
+            # reasoning object.
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="mistralai/mistral-5-nano",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+        ],
+    ),
     # Mistral Large 4
     KilnModel(
         family=ModelFamily.mistral,
@@ -7935,7 +8010,8 @@ built_in_models: List[KilnModel] = [
         editorial_notes="December 14, 2026 snapshot of DeepSeek V4.1 Flash. 1M context, configurable reasoning, and native image input.",
         agent_notes=(
             "Description: The 1214 snapshot of DeepSeek V4.1 Flash, an update for coding agents and computer use.\n"
-            "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017."
+            "Lineup: DeepSeek's ladder is Flash < Pro. The 1214 snapshot replaced DeepSeek V4.1 Flash 1017.\n"
+            "Same weights: DeepSeek V4.1 Flash 1214 Fast is a faster hosted version."
         ),
         tags=["current"],
         providers=[
@@ -8013,6 +8089,36 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.TXT,
                     KilnMimeType.MD,
                 ],
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.deepseek,
+        name=ModelName.deepseek_4_1_flash_1214_fast,
+        friendly_name="DeepSeek V4.1 Flash 1214 Fast",
+        editorial_notes="Faster hosted version of DeepSeek V4.1 Flash 1214 on Together AI, at a higher price. Same 1M context and image input.",
+        agent_notes=(
+            "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1214.\n"
+            "Lineup: DeepSeek's ladder is Flash < Pro. 1214 Fast is a throughput variant of the V4.1 Flash 1214 snapshot. Replaced DeepSeek V4.1 Flash 1017 Fast.\n"
+            "Same weights: DeepSeek V4.1 Flash 1214 is the standard version; DeepSeek V4.1 Flash 1214 Fast is a faster hosted version."
+        ),
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_data_gen=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
             ),
         ],
     ),
@@ -8117,7 +8223,7 @@ built_in_models: List[KilnModel] = [
         agent_notes=(
             "Description: Speed-optimized serving of DeepSeek V4.1 Flash 1017.\n"
             "Lineup: DeepSeek's ladder is Flash < Pro. 1017 Fast is a throughput variant of the V4.1 Flash 1017 snapshot.\n"
-            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot.\n"
+            "Superseded by: DeepSeek V4.1 Flash 1214, the newer snapshot, and its faster hosted version DeepSeek V4.1 Flash 1214 Fast.\n"
             "Same weights: DeepSeek V4.1 Flash 1017 is the standard version; DeepSeek V4.1 Flash 1017 Fast is a faster hosted version."
         ),
         tags=["top_fast"],
