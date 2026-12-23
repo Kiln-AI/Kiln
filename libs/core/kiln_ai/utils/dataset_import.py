@@ -1,6 +1,7 @@
 import csv
 import json
 import logging
+import math
 import random
 import threading
 import time
@@ -93,6 +94,16 @@ class ImportConfig:
 
     def validate_tag_splits(self) -> None:
         if self.tag_splits:
+            invalid_splits = [
+                f"{k}: {v}"
+                for k, v in self.tag_splits.items()
+                if not math.isfinite(v) or not (0 <= v <= 1)
+            ]
+            if invalid_splits:
+                raise ValueError(
+                    "Split proportions must be finite numbers between 0 and 1. "
+                    "Invalid splits: " + ", ".join(invalid_splits)
+                )
             EPSILON = 0.001  # Allow for small floating point errors
             if abs(sum(self.tag_splits.values()) - 1) > EPSILON:
                 raise ValueError(
