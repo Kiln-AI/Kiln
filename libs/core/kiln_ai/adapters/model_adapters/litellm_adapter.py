@@ -44,6 +44,7 @@ from kiln_ai.adapters.ml_model_list import (
 )
 from kiln_ai.adapters.model_adapters.adapter_stream import (
     AdapterStream,
+    max_output_tokens_reached,
     raise_for_empty_model_response,
 )
 from kiln_ai.adapters.model_adapters.base_adapter import (
@@ -243,6 +244,22 @@ def _is_json_object(arguments: Any) -> bool:
         return False
 
 
+def _optional_model_settings(
+    run_config: KilnAgentRunConfigProperties,
+) -> dict[str, Any]:
+    """The LiteLLM params for the run config settings that are unset by default.
+
+    An unset setting is left out, so the provider's own default applies.
+    """
+    settings = {
+        "max_tokens": run_config.max_output_tokens,
+        "seed": run_config.seed,
+        "frequency_penalty": run_config.frequency_penalty,
+        "presence_penalty": run_config.presence_penalty,
+    }
+    return {name: value for name, value in settings.items() if value is not None}
+
+
 def _validate_unmanaged_tools(tools: list[KilnToolInterface]) -> None:
     for i, tool in enumerate(tools):
         if not isinstance(tool, KilnToolInterface):
@@ -378,7 +395,9 @@ class LiteLlmAdapter(BaseAdapter):
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                raise_for_empty_model_response(response_choice)
+                raise_for_empty_model_response(
+                    response_choice, self.max_output_tokens()
+                )
 
             # Add message to messages, so it can be used in the next turn
             messages.append(response_choice.message)
@@ -598,6 +617,9 @@ class LiteLlmAdapter(BaseAdapter):
             intermediate_outputs=intermediate_outputs,
             output_logprobs=logprobs,
             trace=trace,
+            max_output_tokens_reached=max_output_tokens_reached(
+                final_choice, self.max_output_tokens()
+            ),
         )
 
         return output, usage
@@ -967,6 +989,9 @@ class LiteLlmAdapter(BaseAdapter):
 
         return list(set(explicit_allowed_params_validated + automatic_allowed_params))
 
+    def max_output_tokens(self) -> int | None:
+        return as_kiln_agent_run_config(self.run_config).max_output_tokens
+
     async def build_completion_kwargs(
         self,
         provider: KilnModelProvider,
@@ -986,6 +1011,7 @@ class LiteLlmAdapter(BaseAdapter):
             "headers": self._headers,
             "temperature": run_config.temperature,
             "top_p": run_config.top_p,
+            **_optional_model_settings(run_config),
             # This drops params that are not supported by the model. Only openai params like top_p, temperature -- not litellm params like model, etc.
             # Not all models and providers support all openai params (for example, o3 doesn't support top_p)
             # Better to ignore them than to fail the model call.

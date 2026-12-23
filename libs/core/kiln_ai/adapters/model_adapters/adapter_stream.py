@@ -11,7 +11,10 @@ from litellm.types.utils import ChatCompletionMessageToolCall, Choices, ModelRes
 
 from kiln_ai.adapters.chat import ChatCompletionMessageIncludingLiteLLM
 from kiln_ai.adapters.chat.chat_formatter import ChatFormatter, chat_message_to_dict
-from kiln_ai.adapters.errors import EMPTY_RESPONSE_ERROR_MESSAGE
+from kiln_ai.adapters.errors import (
+    EMPTY_RESPONSE_ERROR_MESSAGE,
+    MaxOutputTokensReachedError,
+)
 from kiln_ai.adapters.litellm_utils.litellm_streaming import StreamingCompletion
 from kiln_ai.adapters.litellm_utils.tool_calls import response_function_tool_calls
 from kiln_ai.adapters.ml_model_list import KilnModelProvider
@@ -48,7 +51,26 @@ def _is_content_filter_finish_reason(finish_reason: Any) -> bool:
     return "content_filter" in normalized or "refusal" in normalized
 
 
-def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
+def _finish_reason(response_choice: Any) -> Any:
+    if isinstance(response_choice, dict):
+        return response_choice.get("finish_reason")
+    return getattr(response_choice, "finish_reason", None)
+
+
+def max_output_tokens_reached(
+    response_choice: Any, max_output_tokens: int | None
+) -> int | None:
+    """The run config's ``max_output_tokens`` when this reply stopped at it
+    (finish_reason "length"), else None. A reply that stops at a provider's own
+    default limit returns None. Accepts a dict-shaped or object-shaped choice."""
+    if max_output_tokens is not None and _finish_reason(response_choice) == "length":
+        return max_output_tokens
+    return None
+
+
+def raise_for_empty_model_response(
+    response_choice: Any, max_output_tokens: int | None = None
+) -> NoReturn:
     """
     Raise a clear error when a model returns an assistant message with no content
     and no tool calls.
@@ -62,10 +84,14 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
     - OpenAI's ``message.refusal`` field, which can be populated while
       ``finish_reason`` remains 'stop'.
 
+    When the reply stopped at the run config's ``max_output_tokens`` (a reasoning
+    model can spend the whole limit on reasoning), raise
+    ``MaxOutputTokensReachedError`` instead, which names the limit.
+
     Accepts either a dict-shaped or object-shaped choice.
     """
+    finish_reason = _finish_reason(response_choice)
     if isinstance(response_choice, dict):
-        finish_reason = response_choice.get("finish_reason")
         message = response_choice.get("message")
         refusal = (
             message.get("refusal")
@@ -73,7 +99,6 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
             else getattr(message, "refusal", None)
         )
     else:
-        finish_reason = getattr(response_choice, "finish_reason", None)
         message = getattr(response_choice, "message", None)
         refusal = getattr(message, "refusal", None) if message is not None else None
 
@@ -81,6 +106,9 @@ def raise_for_empty_model_response(response_choice: Any) -> NoReturn:
         raise ValueError(
             CONTENT_FILTER_ERROR_MESSAGE.format(finish_reason=finish_reason)
         )
+    limit_reached = max_output_tokens_reached(response_choice, max_output_tokens)
+    if limit_reached is not None:
+        raise MaxOutputTokensReachedError(limit_reached)
     raise ValueError(EMPTY_RESPONSE_ERROR_MESSAGE)
 
 
@@ -201,6 +229,9 @@ class AdapterStream:
                 intermediate_outputs=intermediate_outputs,
                 output_logprobs=logprobs,
                 trace=trace,
+                max_output_tokens_reached=max_output_tokens_reached(
+                    final_choice, self._adapter.max_output_tokens()
+                ),
             ),
             usage=usage,
         )
@@ -240,7 +271,9 @@ class AdapterStream:
                 response_choice.message.tool_calls
             )
             if not content and not tool_calls:
-                raise_for_empty_model_response(response_choice)
+                raise_for_empty_model_response(
+                    response_choice, self._adapter.max_output_tokens()
+                )
 
             self._messages.append(response_choice.message)
             self._message_latency[len(self._messages) - 1] = call_latency_ms

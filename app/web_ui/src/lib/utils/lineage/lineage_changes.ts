@@ -16,6 +16,10 @@ export type SettingField =
   | "temperature"
   | "top_p"
   | "thinking_level"
+  | "max_output_tokens"
+  | "seed"
+  | "frequency_penalty"
+  | "presence_penalty"
   | "structured_output_mode"
   | "input_transform"
 
@@ -23,6 +27,10 @@ export const SETTING_FIELDS: readonly SettingField[] = [
   "temperature",
   "top_p",
   "thinking_level",
+  "max_output_tokens",
+  "seed",
+  "frequency_penalty",
+  "presence_penalty",
   "structured_output_mode",
   "input_transform",
 ]
@@ -56,8 +64,23 @@ export function changed_setting_fields(
   const changed: Record<SettingField, boolean> = {
     temperature: parent.temperature !== child.temperature,
     top_p: parent.top_p !== child.top_p,
-    thinking_level:
-      (parent.thinking_level ?? null) !== (child.thinking_level ?? null),
+    thinking_level: optional_differs(
+      parent.thinking_level,
+      child.thinking_level,
+    ),
+    max_output_tokens: optional_differs(
+      parent.max_output_tokens,
+      child.max_output_tokens,
+    ),
+    seed: optional_differs(parent.seed, child.seed),
+    frequency_penalty: optional_differs(
+      parent.frequency_penalty,
+      child.frequency_penalty,
+    ),
+    presence_penalty: optional_differs(
+      parent.presence_penalty,
+      child.presence_penalty,
+    ),
     structured_output_mode:
       parent.structured_output_mode !== child.structured_output_mode,
     input_transform: !inputTransformsEqual(
@@ -66,6 +89,14 @@ export function changed_setting_fields(
     ),
   }
   return SETTING_FIELDS.filter((field) => changed[field])
+}
+
+// An unset optional setting can arrive as null or be left out.
+function optional_differs<T>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+): boolean {
+  return (a ?? null) !== (b ?? null)
 }
 
 function agent_changes(

@@ -305,6 +305,10 @@ const SETTING_LABELS: Record<SettingField, string> = {
   temperature: "Temperature",
   top_p: "Top P",
   thinking_level: "Thinking",
+  max_output_tokens: "Max output tokens",
+  seed: "Seed",
+  frequency_penalty: "Frequency penalty",
+  presence_penalty: "Presence penalty",
   structured_output_mode: "Output",
   input_transform: "Input transform",
 }
@@ -333,6 +337,11 @@ function setting_value(
       return properties.thinking_level
         ? getThinkingLevelDisplayName(properties.thinking_level)
         : "Default"
+    case "max_output_tokens":
+    case "seed":
+    case "frequency_penalty":
+    case "presence_penalty":
+      return String(properties[field] ?? "Default")
     case "structured_output_mode":
       return (
         structuredOutputModeToString(properties.structured_output_mode) ??

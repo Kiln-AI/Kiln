@@ -15,6 +15,9 @@ class RunOutput:
     intermediate_outputs: Dict[str, str] | None
     output_logprobs: ChoiceLogprobs | None = None
     trace: list[ChatCompletionMessageParam] | None = None
+    # The run config's max_output_tokens when the final reply stopped at it, so
+    # output that fails to parse can be reported as hitting the limit.
+    max_output_tokens_reached: int | None = None
 
     @property
     def is_toolcall_pending(self) -> bool:

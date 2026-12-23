@@ -12,6 +12,7 @@ import litellm
 from kiln_ai.adapters.errors import (
     EMPTY_RESPONSE_ERROR_MESSAGE,
     KilnRunError,
+    MaxOutputTokensReachedError,
     StructuredOutputParseError,
 )
 from kiln_ai.adapters.jev import JevApiError
@@ -39,6 +40,11 @@ def unwrap_kiln_run_error(e: BaseException) -> BaseException:
 def is_retryable_error(e: BaseException) -> bool:
     """True for transient provider failures worth another attempt."""
     e = unwrap_kiln_run_error(e)
+
+    # An empty or cut-off reply looks like the transient cases below, but at a
+    # run config's output limit the same call fails the same way every time.
+    if isinstance(e, MaxOutputTokensReachedError):
+        return False
 
     if isinstance(
         e,
