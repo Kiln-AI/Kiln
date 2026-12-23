@@ -3,11 +3,15 @@ import { fit_label, type TextWidth } from "./label_text"
 import type { MetricPoint, MetricsChart } from "./pareto_front"
 import type { Area, Point, Size } from "./radar_geometry"
 
+/** A number on an axis. */
+export type AxisTick = { value: number; text: string }
+
 export type AxisScale = {
   min: number
   max: number
-  /** From one number on the axis to the next. */
-  step: number
+  is_log: boolean
+  /** From low to high. */
+  ticks: AxisTick[]
 }
 
 export type MetricsLayout = {
@@ -49,6 +53,14 @@ const TICK_GAP = 12
 const MIN_X_TICK_DISTANCE = 72
 const MIN_Y_TICK_DISTANCE = 60
 
+/** How far an axis that fits the data goes from its middle, for a span of 1. */
+const REACH = 0.54
+/** The least that a log axis covers, in powers of 10. */
+const MIN_LOG_SPAN = Math.log10(1.2)
+/** Digits that are about equally far apart on a log axis. */
+const LOG_TICK_DIGITS = [[1], [3], [1, 3], [1, 2, 5], [1, 1.5, 2, 3, 5, 7]]
+const LOG_TICK_STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5]
+
 /** The height for a chart of this width. */
 export function metrics_height(width: number): number {
   return Math.min(560, Math.max(340, width * 0.44))
@@ -56,23 +68,50 @@ export function metrics_height(width: number): number {
 
 const round_noise = (value: number) => Number(value.toPrecision(12))
 
+const log_span = (low: number, high: number) => Math.log10(high / low)
+
 /** The smallest step of 1, 2 or 5 that needs `max_steps` at most. */
 function round_step(span: number, max_steps: number): number {
-  const smallest = round_noise(span / max_steps)
+  const smallest = round_noise(span / Math.floor(max_steps))
   const magnitude = 10 ** Math.floor(Math.log10(smallest))
   const steps = [1, 2, 5, 10].map((factor) => round_noise(factor * magnitude))
   return steps.find((step) => step >= smallest) ?? smallest
+}
+
+/** `values` are all above 0 for a log axis. */
+export function axis_scale(
+  { limits, format_tick }: Pick<Metric, "limits" | "format_tick">,
+  values: number[],
+  max_steps: number,
+  is_log: boolean,
+): AxisScale {
+  if (is_log) {
+    const { min, max } = log_ends(values, limits)
+    const ticks = log_ticks(min, max, max_steps).map((value) => ({
+      value,
+      text: format_tick(value, last_place(value)),
+    }))
+    return { min, max, is_log, ticks }
+  }
+
+  const { min, max, step } = linear_ends(values, limits, max_steps)
+  const n_steps = Math.round((max - min) / step)
+  const ticks = Array.from({ length: n_steps + 1 }, (_, i) => {
+    const value = round_noise(min + i * step)
+    return { value, text: format_tick(value, step) }
+  })
+  return { min, max, is_log, ticks }
 }
 
 /**
  * An axis that starts and ends on a number. A score's axis fits the data, with
  * some room around it. The others start at 0.
  */
-export function axis_scale(
+function linear_ends(
   values: number[],
   limits: Metric["limits"],
   max_steps: number,
-): AxisScale {
+): { min: number; max: number; step: number } {
   const highest_value = Math.max(...values)
   if (!limits) {
     // Some room on the far side, for the name of the last point.
@@ -85,7 +124,7 @@ export function axis_scale(
   const lowest_value = Math.min(...values)
   const span = Math.max(highest_value - lowest_value, limits.min_span)
   const middle = (highest_value + lowest_value) / 2
-  const reach = span * 0.54
+  const reach = span * REACH
   const low = Math.max(limits.lowest, middle - reach)
   const high = Math.min(limits.highest, middle + reach)
   // The limits of a score are whole numbers, so they're on a step of 1 or less.
@@ -103,36 +142,84 @@ export function axis_scale(
   }
 }
 
-function tick_texts(
-  { min, max, step }: AxisScale,
-  { format_tick }: Metric,
-): string[] {
-  const n_steps = Math.round((max - min) / step)
-  return Array.from({ length: n_steps + 1 }, (_, i) =>
-    format_tick(round_noise(min + i * step), step),
+/** A log axis fits the data, with some room around it. */
+function log_ends(
+  values: number[],
+  limits: Metric["limits"],
+): { min: number; max: number } {
+  const lowest_value = Math.min(...values)
+  const highest_value = Math.max(...values)
+  const span = Math.max(log_span(lowest_value, highest_value), MIN_LOG_SPAN)
+  const middle = Math.sqrt(lowest_value * highest_value)
+  const reach = 10 ** (span * REACH)
+  return {
+    min: Math.max(limits?.lowest ?? 0, middle / reach),
+    max: Math.min(limits?.highest ?? Infinity, middle * reach),
+  }
+}
+
+/** Of the round numbers that aren't too close to each other, the most. */
+function log_ticks(min: number, max: number, max_steps: number): number[] {
+  const min_distance = log_span(min, max) / max_steps
+  const is_apart = (tick: number, i: number, ticks: number[]) =>
+    i === 0 || log_span(ticks[i - 1], tick) >= min_distance
+
+  const first_power = Math.floor(Math.log10(min))
+  const n_powers = Math.floor(Math.log10(max)) - first_power + 1
+  // Not every power of 10 has room when there are many.
+  const powers = Array.from(
+    { length: n_powers },
+    (_, i) => first_power + i,
+  ).filter((power) => power % Math.ceil(min_distance) === 0)
+  const by_power = LOG_TICK_DIGITS.map((digits) =>
+    powers.flatMap((power) => digits.map((digit) => digit * 10 ** power)),
   )
+  // On an axis that's shorter than a power of 10, equal steps can fit more.
+  const magnitude = 10 ** Math.floor(Math.log10(max - min))
+  const by_step = LOG_TICK_STEPS.map((factor) => {
+    const step = factor * magnitude
+    const first = Math.ceil(min / step)
+    const n_steps = Math.floor(max / step) - first + 1
+    return Array.from({ length: n_steps }, (_, i) => (first + i) * step)
+  })
+  return [...by_power, ...by_step]
+    .map((ticks) =>
+      ticks.map(round_noise).filter((tick) => tick >= min && tick <= max),
+    )
+    .filter((ticks) => ticks.every(is_apart))
+    .reduce((most, ticks) => (ticks.length > most.length ? ticks : most), [])
+}
+
+/** The place of a round number's last digit: 0.01 for 0.25, and 10 for 120. */
+function last_place(value: number): number {
+  const [digits, power] = value.toExponential().split("e")
+  const n_decimals = digits.split(".")[1]?.length ?? 0
+  return 10 ** (Number(power) - n_decimals)
 }
 
 /** The scales, and the room their numbers leave for the plot. */
 export function metrics_layout(
-  { x, y, points, front, y_reversed }: MetricsChart,
+  { x, y, points, front, y_reversed, x_log, y_log }: MetricsChart,
   size: Size,
   text_width: TextWidth,
 ): MetricsLayout {
   const bottom = size.height - X_AXIS_HEIGHT
   const max_height = bottom - MIN_ROOM_ABOVE_PLOT
   const y_scale = axis_scale(
+    y,
     points.map((point) => point.y),
-    y.limits,
-    Math.max(2, Math.floor(max_height / MIN_Y_TICK_DISTANCE)),
+    Math.max(2, max_height / MIN_Y_TICK_DISTANCE),
+    y_log,
   )
   const x_scale = axis_scale(
+    x,
     points.map((point) => point.x),
-    x.limits,
-    Math.max(2, Math.floor(size.width / MIN_X_TICK_DISTANCE)),
+    Math.max(2, size.width / MIN_X_TICK_DISTANCE),
+    x_log,
   )
-  const widest = (texts: string[]) => Math.max(...texts.map(text_width))
-  const half_x_tick = widest(tick_texts(x_scale, x)) / 2
+  const widest = ({ ticks }: AxisScale) =>
+    Math.max(0, ...ticks.map(({ text }) => text_width(text)))
+  const half_x_tick = widest(x_scale) / 2
   // How high the plot can start with room above each point for its name.
   const tops = front.map((point) => {
     const share = share_of(point.y, y_scale, y_reversed)
@@ -146,9 +233,7 @@ export function metrics_layout(
   return {
     size,
     plot: {
-      left: Math.ceil(
-        Math.max(widest(tick_texts(y_scale, y)) + TICK_GAP, half_x_tick),
-      ),
+      left: Math.ceil(Math.max(widest(y_scale) + TICK_GAP, half_x_tick)),
       right: Math.floor(size.width - half_x_tick - 2),
       top: Math.max(MIN_ROOM_ABOVE_PLOT, ...tops),
       bottom,
@@ -161,10 +246,12 @@ export function metrics_layout(
 /** How far along an axis a value is, from the left or from the bottom. */
 function share_of(
   value: number,
-  { min, max }: AxisScale,
+  { min, max, is_log }: AxisScale,
   is_reversed: boolean,
 ): number {
-  const from_min = (value - min) / (max - min)
+  const from_min = is_log
+    ? log_span(min, value) / log_span(min, max)
+    : (value - min) / (max - min)
   return is_reversed ? 1 - from_min : from_min
 }
 

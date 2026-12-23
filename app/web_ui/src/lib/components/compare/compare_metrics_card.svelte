@@ -20,9 +20,13 @@
     unshown_notes,
   } from "$lib/utils/compare/chart_metrics"
   import { chart_series } from "$lib/utils/compare/chart_series"
-  import { metrics_chart } from "$lib/utils/compare/pareto_front"
+  import {
+    fits_log_scale,
+    metrics_chart,
+  } from "$lib/utils/compare/pareto_front"
   import CompareMetricsChart from "./compare_metrics_chart.svelte"
   import LoadError from "./load_error.svelte"
+  import LogScaleCheckbox from "./log_scale_checkbox.svelte"
 
   /** The scores of every run config, whichever ones the page compares. */
   export let rows: ComparisonRow[]
@@ -43,6 +47,9 @@
    */
   export let x_axis: string | null
   export let y_axis: string | null
+  /** Whether each axis has a log scale, with any metric that allows it. */
+  export let x_log: boolean
+  export let y_log: boolean
 
   let x_key: string = x_axis ?? DEFAULT_X_KEY
   let y_key: string | null = y_axis
@@ -81,9 +88,11 @@
     x_axis = x_key
     y_axis = y_key
   }
-  $: chart = x && y && metrics_chart(x, y, run_config_ids)
+  $: chart =
+    x && y && metrics_chart(x, y, run_config_ids, { x: x_log, y: y_log })
   $: series = chart_series(run_config_ids, run_configs, model_info, prompts)
-  $: has_points = chart !== null && chart.points.length > 0
+  $: points = chart?.points ?? []
+  $: has_points = points.length > 0
   // Without any point, the text in place of the chart covers the other notes.
   $: notes =
     x && y
@@ -128,6 +137,11 @@
             bind:selected={y_key}
             select_class="select-sm"
           />
+          <LogScaleCheckbox
+            axis="Y Axis"
+            bind:is_on={y_log}
+            allowed={fits_log_scale(points, "y")}
+          />
         </div>
         <div class="min-w-0 grow basis-64">
           <FancySelect
@@ -136,6 +150,11 @@
             {options}
             bind:selected={x_key}
             select_class="select-sm"
+          />
+          <LogScaleCheckbox
+            axis="X Axis"
+            bind:is_on={x_log}
+            allowed={fits_log_scale(points, "x")}
           />
         </div>
       </div>

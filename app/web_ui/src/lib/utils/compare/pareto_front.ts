@@ -17,12 +17,21 @@ export type MetricsChart = {
   /** Whether an axis runs backwards, to have its best values at the top left. */
   x_reversed: boolean
   y_reversed: boolean
+  /** Whether an axis has a log scale. */
+  x_log: boolean
+  y_log: boolean
 }
 
+/** Whether a log scale can show every point. It has no place for 0. */
+export const fits_log_scale = (points: MetricPoint[], axis: "x" | "y") =>
+  points.every((point) => point[axis] > 0)
+
+/** An axis only gets the log scale it's set to when that fits its points. */
 export function metrics_chart(
   x: Metric,
   y: Metric,
   run_config_ids: string[],
+  log_setting: { x: boolean; y: boolean },
 ): MetricsChart {
   const has_best_corner = x.better !== null && y.better !== null
   const points = metric_points(run_config_ids, x, y)
@@ -34,6 +43,8 @@ export function metrics_chart(
     has_best_corner,
     x_reversed: has_best_corner && x.better === "higher",
     y_reversed: has_best_corner && y.better === "lower",
+    x_log: log_setting.x && fits_log_scale(points, "x"),
+    y_log: log_setting.y && fits_log_scale(points, "y"),
   }
 }
 

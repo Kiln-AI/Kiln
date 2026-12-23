@@ -77,6 +77,20 @@ In the Pareto graph: we have a set of tags. Do we have an "All evals" option? If
 Reloading should not reset axis. Add them to url. You're supposed to be able to share links to this page.
 ```
 
+The owner's fourth request, the same day, after a look at the built chart:
+
+```
+* Add "N of N run configs scored." subtitle on the single evals
+* Add a an option for log scale on x and y axis. On by default for x, off by default for y.
+```
+
+```
+And simplfy the axises
+
+* "(lower is better)" and "(higher is better)" gone
+* Arrows next to titles gone
+```
+
 On the comps, which they approved with these changes:
 
 ```
@@ -99,10 +113,10 @@ Straight could still have fill. It its proper Pareto line nothing under it is be
 
 - Title: "Compare Metrics". It plots every run config of the task that has a value on both axes, one point each, and has to work with dozens of them. A line under the chart counts the others: "12 of 40 run configs aren't shown because they haven't run all 13 evals tagged core." For All Evals: "35 of 40 run configs aren't shown because they haven't run all 42 evals." For an individual score: "3 of 40 run configs aren't shown because they haven't run "Follows refund policy"." When some have no value on the other axis, such as no cost data: "14 of 40 run configs aren't shown because they don't have both metrics." Run configs whose scores failed to load get a line of their own, with Retry.
 - The run configs picked at the top of the page have no effect on this chart, and aren't marked on it. Today's charts don't share colors either: each colors its run configs in its own order.
-- **Top left is always the best corner.** Each metric is "higher is better" or "lower is better": eval scores follow their own direction, and cost, latency and tokens are lower is better, by the radar chart's logic. Y puts better at the top and X puts better on the left, so an axis runs backwards when its metric's direction calls for it. Each axis title says which way is better, such as "Avg Cost (lower is better)".
+- **Top left is always the best corner.** Each metric is "higher is better" or "lower is better": eval scores follow their own direction, and cost, latency and tokens are lower is better, by the radar chart's logic. Y puts better at the top and X puts better on the left, so an axis runs backwards when its metric's direction calls for it. "Best" in that corner and the note on a backwards axis are the only signs of which way is better.
 - **Pareto front**: the points that no other point beats, meaning none is at least as good on both axes and better on one. A line joins them when there are two or more. Points on the front stand out from the others.
 - Two points with the same values are both on the front.
-- An informational score has no better or worse. With one on either axis there is no front and no direction text, and the axis runs the normal way.
+- An informational score has no better or worse. With one on either axis there is no front and no "Best", and both axes run the normal way.
 
 ## Axis dropdowns
 
@@ -120,7 +134,7 @@ Both use fancy select, with the same list in this order:
      | None has | "9 evals with this tag. No run config has run them all." The row is disabled. |
 
      For All Evals the first sentence is "42 evals in this task."
-3. **Individual Eval Scores**: one per score. The title is the score's name, and the subtitle is the eval's name. A score that's named after its eval is one line with the eval's full name. A score's name is cut at 32 characters, so the first 32 of the eval's name count as the same name.
+3. **Individual Eval Scores**: one per score. The title is the score's name, and the subtitle is the eval's name. A score that's named after its eval has the eval's full name as its title, and no eval name under it. A score's name is cut at 32 characters, so the first 32 of the eval's name count as the same name. The last line of every subtitle is "28 of 40 run configs scored.", with the same words for any count. It counts the run configs that have a complete result for the score, which are the ones the chart can plot.
 
 The Evals filter doesn't change this chart.
 
@@ -139,6 +153,17 @@ All Evals is never a default: few run configs have run every eval.
 ### Axes in the URL
 
 `x_axis` and `y_axis` keep the axes in a reload and in a shared link. They're left out until one of them is picked. Then both are there, because the other one's default can change as evals are run and tagged. An axis with no metric in the link, or with one that no longer exists, opens on its default.
+
+`x_scale=linear` and `y_scale=log` keep the log settings. Each is left out for its default, which doesn't depend on the data.
+
+## Log scale
+
+Each axis has a "Log scale" checkbox under its select. It's on for X and off for Y by default, whichever metric is picked. Picking another metric keeps the setting.
+
+- The axis fits the data, with a little room on both sides. It doesn't start at 0, and doesn't have to start or end on a number.
+- The numbers on the axis are round, with as many of them as fit. Over several powers of 10 they can be $0.01, $0.02, $0.05, $0.1 and so on. Over less than one they are closer, such as $0.007, $0.01, $0.015, $0.02 and $0.03, or in equal steps, such as 55%, 60% and 65%. Each number has only the decimals it needs.
+- A log scale has no place for 0, and a free local model costs $0. No run config is left out for that. When any point on the chart has a value of 0 or less on an axis, that axis is linear. Its checkbox is off and disabled, and says "Off because a log scale can't show 0." The setting itself stays, so the log scale comes back with a metric that allows it.
+- It only changes where the points are. The front, the best corner, the direction of the axes, the values in the tooltip and the rules for names stay the same.
 
 ## Average by tag
 
@@ -166,13 +191,14 @@ The owner approved the comps on 2026-12-22. They use invented data:
 - The front is a line through all the points on it, stepped or straight, whichever is easier to build. Every other point is under it and beaten, either way: an unbeaten point is on the front, so the line goes through it.
 - A light grey fill under the line. This is a P2: leave it out if it costs much.
 - Front points are larger, with dark names. Beaten points are small and grey. Names sit on the points, so there is no side legend.
-- With a tag, the axis title is "Avg Score, Evals Tagged core". "Evals Tagged core (higher is better)" would read as a count of evals. With All Evals it's "Avg Score, All Evals".
+- An axis title is only the metric's name, such as "Avg Cost". The comps also have an arrow and "(lower is better)" there, which the owner dropped. A log scale isn't named either: its checkbox and the numbers on the axis show it.
+- With a tag, the axis title is "Avg Score, Evals Tagged core", because "Evals Tagged core" would read as a count of evals. With All Evals it's "Avg Score, All Evals".
 - Names of front points go up and to the left of the point, where no other point can be. When that place is taken, they go to another one next to the point. Other names go to its right.
 - No name covers a point, the line or another name. Two names on the same line are at least 12px apart, so they don't read as one.
 - A front name is nearer to its own point than to any other front point. Beaten points don't count for this, because their names are small and grey.
 - A front name shows if it can. Front names are placed first, so a grey name never takes their room. One with no room for the whole name is cut shorter, with "…". It's only left out when that has no room either, which happens where front points are close together. Grey names are left out sooner. Hovering shows any name in full.
 - An axis title that's longer than its axis is cut with "…".
-- The score axis fits the data, and doesn't start at 0.
+- On a linear scale, the axis of a score fits the data. The axis of cost, latency or tokens starts at 0.
 - It fits a narrow window. Today the page scrolls sideways at 480px and below, with this chart's controls running off the edge.
 - "Best", with an arrow, sits outside the top left corner of the plot.
 - A backwards axis has a note under its title: "Reversed axis: highest scores on the left".

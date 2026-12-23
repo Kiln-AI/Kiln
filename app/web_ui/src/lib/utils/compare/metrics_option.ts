@@ -75,8 +75,8 @@ export function metrics_option(
       // Otherwise echarts moves the plot to make room for the numbers.
       outerBoundsMode: "none",
     },
-    xAxis: value_axis(x, x_scale, x_reversed, font_family),
-    yAxis: value_axis(y, y_scale, y_reversed, font_family),
+    xAxis: number_axis(x_scale, x_reversed, font_family),
+    yAxis: number_axis(y_scale, y_reversed, font_family),
     series: [
       ...(line.length > 0 ? front_series(line, layout) : []),
       points_series(chart, series_at, line, layout, font_family),
@@ -84,26 +84,28 @@ export function metrics_option(
   }
 }
 
-function value_axis(
-  { format_tick }: Metric,
-  { min, max, step }: AxisScale,
+function number_axis(
+  { min, max, is_log, ticks }: AxisScale,
   inverse: boolean,
   font_family: string,
 ) {
+  const values = ticks.map(({ value }) => value)
+  const text_by_value = new Map(ticks.map(({ value, text }) => [value, text]))
   return {
-    type: "value" as const,
+    type: is_log ? ("log" as const) : ("value" as const),
     min,
     max,
-    interval: step,
     inverse,
     axisLabel: {
       color: TEXT_COLOR,
       fontFamily: font_family,
       fontSize: TICK_FONT_SIZE,
-      formatter: (value: number) => format_tick(value, step),
+      customValues: values,
+      formatter: (value: number) => text_by_value.get(value) ?? "",
     },
     axisLine: { show: true, onZero: false, lineStyle: { color: AXIS_COLOR } },
-    axisTick: { show: false },
+    // The lines of the grid are at these values too.
+    axisTick: { show: false, customValues: values },
     splitLine: { lineStyle: { color: GRID_COLOR } },
   }
 }

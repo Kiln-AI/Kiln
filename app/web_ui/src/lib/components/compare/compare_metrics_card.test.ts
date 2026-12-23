@@ -87,6 +87,8 @@ function render_card(props: Record<string, unknown> = {}) {
       on_retry,
       x_axis: null,
       y_axis: null,
+      x_log: true,
+      y_log: false,
       ...props,
     },
   })
@@ -99,6 +101,8 @@ const select = (axis: "X Axis" | "Y Axis") =>
   screen.getByRole("listbox", { name: axis })
 const text_of = (element: Element) =>
   element.textContent?.replace(/\s+/g, " ").trim()
+const log_scale = (axis: "X Axis" | "Y Axis") =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name: `Log scale, ${axis}` })
 async function open(axis: "X Axis" | "Y Axis") {
   await fireEvent.click(select(axis))
   return screen.findAllByRole("option")
@@ -225,6 +229,51 @@ describe("CompareMetricsCard", () => {
     await pick("Y Axis", "Orders")
     await component.$set({ hidden_eval_ids: ["Orders"] })
     expect(chart().y).toBe("Avg Score, Evals Tagged core")
+  })
+
+  describe("log scale", () => {
+    const REASON = "Off because a log scale can't show 0."
+    const free = eval_scores({
+      scores: { ...usage, a: usage_summary(0, 900) },
+    })
+
+    it("can be turned on and off for each axis", async () => {
+      render_card()
+      expect(log_scale("X Axis").checked).toBe(true)
+      expect(log_scale("Y Axis").checked).toBe(false)
+      expect(chart().log).toBe("x")
+
+      await fireEvent.click(log_scale("Y Axis"))
+      expect(chart().log).toBe("x,y")
+      await fireEvent.click(log_scale("X Axis"))
+      expect(chart().log).toBe("y")
+    })
+
+    it("stays as it is with another metric", async () => {
+      render_card({ x_log: false, y_log: true })
+      await pick("X Axis", "Latency")
+      await pick("Y Axis", "Orders")
+      expect(chart()).toMatchObject({ x: "Avg Latency", y: "Orders", log: "y" })
+    })
+
+    it("is off, and says why, while a run config is at 0", async () => {
+      render_card({ eval_scores: free })
+      expect(chart()).toMatchObject({ points: "a,b", log: "" })
+      expect(log_scale("X Axis")).toMatchObject({
+        checked: false,
+        disabled: true,
+      })
+      expect(screen.getByText(REASON)).toBeTruthy()
+      expect(log_scale("Y Axis").disabled).toBe(false)
+
+      await pick("X Axis", "Latency")
+      expect(log_scale("X Axis")).toMatchObject({
+        checked: true,
+        disabled: false,
+      })
+      expect(screen.queryByText(REASON)).toBeNull()
+      expect(chart().log).toBe("x")
+    })
   })
 
   it("says why when no run config has a point", async () => {

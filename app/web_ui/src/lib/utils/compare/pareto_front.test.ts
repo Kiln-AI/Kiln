@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import { demo_metric } from "./__tests__/metric_fixtures"
 import { metric_points, metrics_chart, pareto_front } from "./pareto_front"
 
+const LINEAR = { x: false, y: false }
+
 const at = (x: number, y: number) => ({ run_config_ids: [`${x},${y}`], x, y })
 const names = (points: { run_config_ids: string[] }[]) =>
   points.map(({ run_config_ids }) => run_config_ids.join("+"))
@@ -84,6 +86,7 @@ describe("metrics_chart", () => {
       demo_metric({ better: x, values }),
       demo_metric({ better: y, values }),
       ["a", "b"],
+      LINEAR,
     )
 
   it.each([
@@ -115,7 +118,49 @@ describe("metrics_chart", () => {
       ["c", 3],
     ])
     const x = demo_metric({ values: same })
-    const { front } = metrics_chart(x, x, ["a", "b", "c"])
+    const { front } = metrics_chart(x, x, ["a", "b", "c"], LINEAR)
     expect(names(front)).toEqual(["a+b"])
+  })
+
+  describe("with a log scale", () => {
+    const costs = (a: number) => new Map([["a", a], ["b", 2], ["c", 3]]) // prettier-ignore
+    const scores = new Map([["a", 1], ["b", 9]]) // prettier-ignore
+    const log_chart = (a: number, setting: { x: boolean; y: boolean }) =>
+      metrics_chart(
+        demo_metric({ values: costs(a) }),
+        demo_metric({ better: "higher", values: scores }),
+        ["a", "b", "c"],
+        setting,
+      )
+
+    it.each([
+      { x: true, y: false },
+      { x: false, y: true },
+    ])("has it on the axis that's set to it: %j", ({ x, y }) => {
+      const { x_log, y_log } = log_chart(1, { x, y })
+      expect({ x_log, y_log }).toEqual({ x_log: x, y_log: y })
+    })
+
+    it("is linear with a point at 0, which stays on the chart and its front", () => {
+      const chart = log_chart(0, { x: true, y: true })
+      expect(chart).toMatchObject({ x_log: false, y_log: true })
+      expect(names(chart.points)).toEqual(["a", "b"])
+      expect(names(chart.front)).toEqual(["a", "b"])
+    })
+
+    it("doesn't count a 0 that has no point", () => {
+      const x = demo_metric({ values: new Map([["a", 1], ["free", 0]]) }) // prettier-ignore
+      const y = demo_metric({ values: new Map([["a", 1]]) })
+      const chart = metrics_chart(x, y, ["a", "free"], { x: true, y: true })
+      expect(chart.x_log).toBe(true)
+    })
+
+    it("has the same points and front as without", () => {
+      const { points, front } = log_chart(1, LINEAR)
+      expect(log_chart(1, { x: true, y: true })).toMatchObject({
+        points,
+        front,
+      })
+    })
   })
 })

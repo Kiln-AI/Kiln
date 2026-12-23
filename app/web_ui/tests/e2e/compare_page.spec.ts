@@ -200,7 +200,7 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
   ).toHaveCount(0)
 })
 
-test("Compare Metrics opens on the core evals by cost, and keeps the metrics picked for its axes after a reload", async ({
+test("Compare Metrics opens on the core evals by cost, and keeps the metrics and scales picked for its axes after a reload", async ({
   page,
   registeredUser,
   seededProjectWithTask,
@@ -243,6 +243,13 @@ test("Compare Metrics opens on the core evals by cost, and keeps the metrics pic
 
   await pick(page, "Y Axis", "All Evals")
 
+  const xLogScale = page.getByRole("checkbox", { name: "Log scale, X Axis" })
+  const yLogScale = page.getByRole("checkbox", { name: "Log scale, Y Axis" })
+  await expect(xLogScale).toBeChecked()
+  await expect(yLogScale).not.toBeChecked()
+  await xLogScale.uncheck()
+  await yLogScale.check()
+
   const expectAllEvalsByLatency = async () => {
     await expect(page.getByTitle("Avg Score, All Evals")).toBeVisible()
     await expect(page.getByTitle("Avg Latency", { exact: true })).toBeVisible()
@@ -251,6 +258,8 @@ test("Compare Metrics opens on the core evals by cost, and keeps the metrics pic
         "1 of 4 run configs isn't shown because it hasn't run all 3 evals.",
       ),
     ).toBeVisible()
+    await expect(xLogScale).not.toBeChecked()
+    await expect(yLogScale).toBeChecked()
   }
   await expectAllEvalsByLatency()
 

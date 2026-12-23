@@ -46,7 +46,10 @@ function render_chart(x: Partial<Metric>, y: Partial<Metric>, ids = "abc") {
   const run_config_ids = [...ids]
   const { container, ...view } = render(CompareMetricsChart, {
     props: {
-      chart: metrics_chart(demo_metric(x), demo_metric(y), run_config_ids),
+      chart: metrics_chart(demo_metric(x), demo_metric(y), run_config_ids, {
+        x: true,
+        y: false,
+      }),
       series: run_config_ids.map((id) => demo_series(id)),
     },
   })
@@ -75,10 +78,11 @@ beforeEach(() => {
 })
 
 describe("CompareMetricsChart", () => {
-  it("says which way is better, and has a key for the front", () => {
+  it("titles the axes with their metrics, and has a key for the front", () => {
     const { text } = render_chart(cost, quality)
-    expect(text).toContain("Avg Score (higher is better)")
-    expect(text).toContain("Avg Cost (lower is better)")
+    expect(screen.getByTitle("Avg Score").textContent).toBe("Avg Score")
+    expect(screen.getByTitle("Avg Cost").textContent).toBe("Avg Cost")
+    expect(text).not.toContain("is better")
     expect(text).toContain("Best")
     expect(text).toContain("Pareto front")
     expect(text).not.toContain("Reversed axis")
@@ -107,7 +111,7 @@ describe("CompareMetricsChart", () => {
 
   it("says nothing about better with an informational score", () => {
     const { text } = render_chart(cost, { ...quality, better: null })
-    expect(text).not.toMatch(/Best|better|Pareto front|Reversed axis/)
+    expect(text).not.toMatch(/Best|Pareto front|Reversed axis/)
     expect(
       screen.getByRole("img", {
         name: "Scatter chart of Avg Score by Avg Cost.",

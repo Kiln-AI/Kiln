@@ -16,6 +16,7 @@ import type { Area } from "./radar_geometry"
 
 const CHARACTER_WIDTH = 7
 const text_width = (text: string) => text.length * CHARACTER_WIDTH
+const round = (value: number) => Number(value.toPrecision(10))
 const PASS_RATE = { lowest: 0, highest: 1, min_span: 0.1 }
 const FIVE_STAR = { lowest: 1, highest: 5, min_span: 0.5 }
 
@@ -23,12 +24,26 @@ const overlap = (a: Area, b: Area) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 describe("axis_scale", () => {
+  /** The ends of an axis, and how far apart its numbers are. */
+  function linear(
+    limits: Metric["limits"],
+    values: number[],
+    max_steps: number,
+  ) {
+    const metric = demo_metric({ limits })
+    const scale = axis_scale(metric, values, max_steps, false)
+    const { min, max, ticks } = scale
+    expect(ticks[0].value).toBe(min)
+    expect(ticks[ticks.length - 1].value).toBe(max)
+    return { min, max, step: round(ticks[1].value - ticks[0].value) }
+  }
+
   it.each([
     { values: [0.0058, 0.031], min: 0, max: 0.035, step: 0.005 },
     { values: [900], min: 0, max: 1000, step: 200 },
     { values: [0, 0], min: 0, max: 1, step: 0.2 },
   ])("starts usage of $values at 0", ({ values, ...expected }) => {
-    expect(axis_scale(values, null, 8)).toEqual(expected)
+    expect(linear(null, values, 8)).toEqual(expected)
   })
 
   it.each([
@@ -63,12 +78,90 @@ describe("axis_scale", () => {
       expected: { min: 1, max: 5, step: 0.5 },
     },
   ])("$name", ({ values, limits, expected }) => {
-    expect(axis_scale(values, limits, 10)).toEqual(expected)
+    expect(linear(limits, values, 10)).toEqual(expected)
   })
 
   it("keeps a score's limits on a step when there's room for few", () => {
-    const { min, max, step } = axis_scale([1, 5], FIVE_STAR, 2)
+    const { min, max, step } = linear(FIVE_STAR, [1, 5], 2)
     expect((max - min) % step).toBe(0)
+  })
+
+  describe("on a log scale", () => {
+    const log = (limits: Metric["limits"], values: number[], max_steps = 11) =>
+      axis_scale(demo_metric({ limits }), values, max_steps, true)
+
+    it.each([
+      {
+        name: "over many powers of 10",
+        values: [2e-5, 3],
+        max_steps: 5,
+        expected: [0.0001, 0.01, 1],
+      },
+      {
+        name: "over a few powers of 10",
+        values: [0.004, 5],
+        max_steps: 8,
+        expected: [0.01, 0.03, 0.1, 0.3, 1, 3],
+      },
+      {
+        name: "over two powers of 10",
+        values: [1240, 48000],
+        expected: [2000, 5000, 10000, 20000, 50000],
+      },
+      {
+        name: "over less than a power of 10",
+        values: [0.0058, 0.031],
+        expected: [0.007, 0.01, 0.015, 0.02, 0.03],
+      },
+      {
+        name: "between two powers of 10",
+        values: [0.012, 0.019],
+        max_steps: 5,
+        expected: [0.012, 0.014, 0.016, 0.018],
+      },
+      {
+        name: "around a single value",
+        values: [0.02],
+        max_steps: 5,
+        expected: [0.019, 0.02, 0.021, 0.022],
+      },
+    ])("has round numbers $name", ({ values, max_steps, expected }) => {
+      const { ticks } = log(null, values, max_steps)
+      expect(ticks.map(({ value }) => value)).toEqual(expected)
+    })
+
+    it.each([
+      { values: [0.0058, 0.031], limits: null },
+      { values: [0.52, 0.85], limits: PASS_RATE },
+    ])("fits $values, with some room", ({ values: [low, high], limits }) => {
+      const { min, max } = log(limits, [low, high])
+      expect(min).toBeLessThan(low)
+      expect(min).toBeGreaterThan(low * 0.9)
+      expect(max).toBeGreaterThan(high)
+      expect(max).toBeLessThan(high * 1.1)
+    })
+
+    it("stays inside the limits of a score", () => {
+      expect(log(PASS_RATE, [0.4, 1]).max).toBe(1)
+      expect(log(FIVE_STAR, [1, 5])).toMatchObject({ min: 1, max: 5 })
+    })
+
+    it("gives each number the decimals that it needs", () => {
+      const format_tick = (value: number, step: number) => `${value} by ${step}`
+      const { ticks } = axis_scale(
+        demo_metric({ format_tick }),
+        [0.0058, 0.031],
+        11,
+        true,
+      )
+      expect(ticks.map(({ text }) => text)).toEqual([
+        "0.007 by 0.001",
+        "0.01 by 0.01",
+        "0.015 by 0.001",
+        "0.02 by 0.01",
+        "0.03 by 0.01",
+      ])
+    })
   })
 })
 
@@ -83,12 +176,18 @@ describe("metrics_height", () => {
 function layout_of(
   x: Partial<Metric>,
   y: Partial<Metric>,
-  size = { width: 800, height: 400 },
+  log = { x: false, y: false },
 ) {
+  const size = { width: 800, height: 400 }
   const run_config_ids = [
     ...new Set([...x.values!.keys(), ...y.values!.keys()]),
   ]
-  const chart = metrics_chart(demo_metric(x), demo_metric(y), run_config_ids)
+  const chart = metrics_chart(
+    demo_metric(x),
+    demo_metric(y),
+    run_config_ids,
+    log,
+  )
   return { chart, layout: metrics_layout(chart, size, text_width) }
 }
 
@@ -138,6 +237,38 @@ describe("point_position", () => {
     )
     expect(worst.x).toBeCloseTo(plot.right)
     expect(worst.y).toBeCloseTo(plot.bottom)
+  })
+})
+
+describe("point_position on a log scale", () => {
+  const values = new Map([
+    ["a", 1],
+    ["b", 10],
+    ["c", 100],
+  ])
+  const positions = (better: Metric["better"]) => {
+    const { chart, layout } = layout_of(
+      { better, values },
+      { better: "higher", values },
+      { x: true, y: true },
+    )
+    return chart.points.map((point) => point_position(point, chart, layout))
+  }
+
+  it("has the same distance for the same factor", () => {
+    const [a, b, c] = positions("lower")
+    expect(b.x - a.x).toBeGreaterThan(100)
+    expect(c.x - b.x).toBeCloseTo(b.x - a.x)
+    expect(a.y - b.y).toBeGreaterThan(100)
+    expect(b.y - c.y).toBeCloseTo(a.y - b.y)
+  })
+
+  it("runs the other way when the axis is reversed", () => {
+    const normal = positions("lower")
+    const reversed = positions("higher")
+    expect(reversed[0].x).toBeCloseTo(normal[2].x)
+    expect(reversed[1].x).toBeCloseTo(normal[1].x)
+    expect(reversed[2].x).toBeCloseTo(normal[0].x)
   })
 })
 
@@ -219,8 +350,8 @@ describe("place_names", () => {
   const layout = {
     size: { width: 600, height: 400 },
     plot: { left: 50, right: 580, top: 10, bottom: 370 },
-    x_scale: { min: 0, max: 1, step: 1 },
-    y_scale: { min: 0, max: 1, step: 1 },
+    x_scale: { min: 0, max: 1, is_log: false, ticks: [] },
+    y_scale: { min: 0, max: 1, is_log: false, ticks: [] },
   }
   const dot = (
     x: number,

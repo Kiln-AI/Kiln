@@ -221,6 +221,7 @@ In `app/web_ui/src/lib`:
 | `components/compare/compare_chart_card.svelte` | The radar and its legend, or an empty state |
 | `components/compare/chart_legend.svelte` | The radar's legend |
 | `components/compare/compare_metrics_card.svelte` | Compare Metrics: its axis selects, and the chart or an empty state |
+| `components/compare/log_scale_checkbox.svelte` | The log setting of one of its axes |
 | `components/compare/compare_metrics_chart.svelte` | The Pareto front chart, with its axis titles |
 | `components/compare/changed_cases_dialog.svelte` | List, set dropdown, and what shows when there are no cases to list |
 | `components/compare/changed_cases_table.svelte` | One group of cases |

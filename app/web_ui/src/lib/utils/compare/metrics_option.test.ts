@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { demo_metric, demo_series } from "./__tests__/metric_fixtures"
 import type { ChartSeries } from "./chart_series"
 import type { Metric } from "./chart_metrics"
-import { metrics_layout } from "./metrics_geometry"
+import { metrics_layout, point_position } from "./metrics_geometry"
 import { metrics_option, tick_width_in } from "./metrics_option"
 import { metrics_chart } from "./pareto_front"
 
@@ -27,8 +27,14 @@ function draw(
   {
     x = {},
     y = {},
+    log = { x: false, y: false },
     series = Object.keys(points).map((id) => demo_series(id)),
-  }: { x?: Partial<Metric>; y?: Partial<Metric>; series?: ChartSeries[] } = {},
+  }: {
+    x?: Partial<Metric>
+    y?: Partial<Metric>
+    log?: { x: boolean; y: boolean }
+    series?: ChartSeries[]
+  } = {},
 ) {
   const values = (i: 0 | 1) =>
     new Map(Object.entries(points).map(([id, point]) => [id, point[i]]))
@@ -41,6 +47,7 @@ function draw(
       ...y,
     }),
     Object.keys(points),
+    log,
   )
   const layout = metrics_layout(chart, size, tick_width_in("Inter"))
   const option = metrics_option(chart, series, layout, "Inter")
@@ -58,12 +65,22 @@ function draw(
   return {
     svg,
     chart,
+    layout,
     front_dots: count(`<circle [^>]*fill="${FRONT}"`),
     beaten_dots: count(`<circle [^>]*fill="${BEATEN}"`),
     front_lines: count(`<(path|polyline) [^>]*stroke="${FRONT}"`),
     tooltip: (dataIndex: number) =>
       (formatter as (params: object) => string)({ dataIndex }),
   }
+}
+
+/** Where the drawing has a text. */
+function position_of(svg: string, text: string) {
+  const [, x, y] =
+    svg.match(
+      new RegExp(`<text[^>]*translate\\(([\\d.]+) ([\\d.]+)\\)[^>]*>${text}<`),
+    ) ?? []
+  return { x: Number(x), y: Number(y) }
 }
 
 describe("metrics_option", () => {
@@ -107,17 +124,28 @@ describe("metrics_option", () => {
   })
 
   it("draws the axis that's reversed from high to low", () => {
-    const x_of = (svg: string, text: string) =>
-      Number(
-        svg.match(
-          new RegExp(`<text[^>]*translate\\(([\\d.]+) [^>]*>${text}<`),
-        )?.[1],
-      )
+    const x_of = (svg: string, text: string) => position_of(svg, text).x
     const format_tick = (value: number) => `$${value}`
     const normal = draw(places, { x: { format_tick } }).svg
     expect(x_of(normal, "\\$0")).toBeLessThan(x_of(normal, "\\$80"))
     const reversed = draw(places, { x: { format_tick, better: "higher" } }).svg
     expect(x_of(reversed, "\\$0")).toBeGreaterThan(x_of(reversed, "\\$80"))
+  })
+
+  it("puts the numbers of a log scale level with the points at them", () => {
+    const { svg, chart, layout } = draw(
+      { a: [0.001, 2], b: [0.02, 10], c: [0.1, 50] },
+      {
+        x: { format_tick: (value) => `$${value}` },
+        y: { format_tick: (value) => `${value}pt` },
+        log: { x: true, y: true },
+      },
+    )
+    for (const point of chart.points) {
+      const { x, y } = point_position(point, chart, layout)
+      expect(position_of(svg, `\\$${point.x}`).x).toBeCloseTo(x, 0)
+      expect(position_of(svg, `${point.y}pt`).y).toBeCloseTo(y, 0)
+    }
   })
 
   describe("tooltip", () => {

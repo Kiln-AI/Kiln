@@ -42,6 +42,7 @@ const metrics_of = (rows: ComparisonRow[], hidden: string[] = []) =>
 const tag_metric = (rows: ComparisonRow[], tag = "core") =>
   find_metric(metrics_of(rows), `tag:${tag}`)!
 const tagged = { tags: ["core"] }
+const N_SCORED = "3 of 3 run configs scored."
 
 describe("chart_metrics", () => {
   it("lists usage, then all evals, then tags in the Evals filter's order, then scores by priority", () => {
@@ -105,7 +106,7 @@ describe("chart_metrics", () => {
       name: "its eval's name",
       score_name: "Refunds",
       eval_name: "Refunds",
-      in_list: { label: "Refunds", description: undefined },
+      in_list: { label: "Refunds", description: N_SCORED },
     },
     {
       name: "its eval's name, cut at 32 characters",
@@ -113,7 +114,7 @@ describe("chart_metrics", () => {
       eval_name: "Never shows another customer's data",
       in_list: {
         label: "Never shows another customer's data",
-        description: undefined,
+        description: N_SCORED,
       },
     },
     {
@@ -122,20 +123,26 @@ describe("chart_metrics", () => {
       eval_name: "Quotes the full refund deadline to customers",
       in_list: {
         label: "Quotes the full refund deadline to customers",
-        description: undefined,
+        description: N_SCORED,
       },
     },
     {
       name: "the start of its eval's name",
       score_name: "Right",
       eval_name: "Right answer to the question",
-      in_list: { label: "Right", description: "Right answer to the question" },
+      in_list: {
+        label: "Right",
+        description: `Right answer to the question\n${N_SCORED}`,
+      },
     },
     {
       name: "a name of its own",
       score_name: "Right answer",
       eval_name: "Resolves the issue",
-      in_list: { label: "Right answer", description: "Resolves the issue" },
+      in_list: {
+        label: "Right answer",
+        description: `Resolves the issue\n${N_SCORED}`,
+      },
     },
   ])(
     "lists a score with $name, and titles it with its eval's name",
@@ -143,10 +150,18 @@ describe("chart_metrics", () => {
       const [score] = metrics_of([
         row("e", [1, 1, 1], { score_name, eval_name }),
       ]).scores
-      expect(score).toMatchObject({ label: in_list.label, title: eval_name })
-      expect(score.description).toBe(in_list.description)
+      expect(score).toMatchObject({ ...in_list, title: eval_name })
     },
   )
+
+  it.each([
+    { cells: [1, 0, null], text: "2 of 3 run configs scored." },
+    { cells: [1, null, null], text: "1 of 3 run configs scored." },
+    { cells: [null, null, null], text: "0 of 3 run configs scored." },
+  ])("counts the run configs that have a score: $text", ({ cells, text }) => {
+    const [score] = metrics_of([row("e", cells)]).scores
+    expect(score.description?.split("\n").pop()).toBe(text)
+  })
 
   it("tells apart the scores of one eval", () => {
     const score = (score_name: string) =>
@@ -490,6 +505,12 @@ describe("numbers on an axis", () => {
       value: 950,
       step: 50,
       text: "950ms",
+    },
+    {
+      key: "usage:mean_total_llm_latency_ms",
+      value: 212.5,
+      step: 0.1,
+      text: "212.5ms",
     },
     {
       key: "usage:mean_total_llm_latency_ms",

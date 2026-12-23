@@ -1,6 +1,5 @@
 import type { ComparisonRow, TaskOutputRatingType } from "$lib/types"
 import type { OptionGroup } from "$lib/ui/fancy_select_types"
-import { formatLatency } from "$lib/utils/formatters"
 import { plural } from "$lib/utils/plural"
 import {
   complete_score,
@@ -40,7 +39,7 @@ export type Metric = {
   /** The ends of a score's scale. Null for usage, whose axis starts at 0. */
   limits: { lowest: number; highest: number; min_span: number } | null
   format: (value: number) => string
-  /** A number on the axis, where the next one is `step` away. */
+  /** A number on the axis. `step` sets its decimals. */
   format_tick: (value: number, step: number) => string
 }
 
@@ -98,7 +97,7 @@ function decimals_of(step: number): number {
 
 function format_latency_tick(value: number, step: number): string {
   if (value === 0) return "0s"
-  if (value < 1000) return formatLatency(value)
+  if (value < 1000) return `${value.toFixed(decimals_of(step))}ms`
   return `${(value / 1000).toFixed(Math.max(1, decimals_of(step / 1000)))}s`
 }
 
@@ -299,16 +298,18 @@ function score_metric(
   const is_named_after_eval =
     score_name ===
     [...eval_name].slice(0, MAX_SCORE_NAME_LENGTH).join("").trimEnd()
+  const values = values_by_id(run_config_ids, (id) => complete_score(row, id))
+  const n_scored_text = `${values.size} of ${run_config_ids.length} run configs scored.`
   return {
     key: `score:${row.eval_id}:${row.score_key}`,
     ...(is_named_after_eval
-      ? { label: eval_name }
-      : { label: score_name, description: eval_name }),
+      ? { label: eval_name, description: n_scored_text }
+      : { label: score_name, description: `${eval_name}\n${n_scored_text}` }),
     title: `${name}${suffix}`,
     better: BETTER[row.direction],
     best_values:
       row.direction === "lower_is_better" ? "lowest scores" : "highest scores",
-    values: values_by_id(run_config_ids, (id) => complete_score(row, id)),
+    values,
     needs_run,
     no_values_text: `No run config has run ${needs_run}.`,
     limits: is_five_star(score_type) ? FIVE_STAR_LIMITS : PASS_RATE_LIMITS,

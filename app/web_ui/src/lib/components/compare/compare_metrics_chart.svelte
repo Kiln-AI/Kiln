@@ -73,17 +73,7 @@
     class="shrink-0 rotate-180 text-center text-sm [writing-mode:vertical-rl]"
     style={beside_plot}
   >
-    <div class="flex max-h-full flex-wrap justify-center gap-1">
-      <span class="max-h-full truncate font-medium" title={y.title}>
-        {y.title}
-      </span>
-      {#if has_best_corner}
-        <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <span class="text-gray-500">({y.better} is better)</span>
-          <span class="h-4 w-4 rotate-180"><ArrowUpIcon /></span>
-        </span>
-      {/if}
-    </div>
+    <div class="truncate font-medium" title={y.title}>{y.title}</div>
     {#if y_reversed}
       <div class="text-xs text-gray-500">
         Reversed axis: {y.best_values} at the top
@@ -137,19 +127,7 @@
     ></div>
 
     <div class="mt-2 text-center text-sm" style={plot_edges}>
-      <div class="flex flex-wrap items-center justify-center gap-x-1">
-        <span class="flex min-w-0 max-w-full items-center gap-0.5">
-          {#if has_best_corner}
-            <span class="h-4 w-4 shrink-0 -rotate-90"><ArrowUpIcon /></span>
-          {/if}
-          <span class="truncate font-medium" title={x.title}>{x.title}</span>
-        </span>
-        {#if has_best_corner}
-          <span class="whitespace-nowrap text-gray-500">
-            ({x.better} is better)
-          </span>
-        {/if}
-      </div>
+      <div class="truncate font-medium" title={x.title}>{x.title}</div>
       {#if x_reversed}
         <div class="mt-1 text-xs text-gray-500">
           Reversed axis: {x.best_values} on the left

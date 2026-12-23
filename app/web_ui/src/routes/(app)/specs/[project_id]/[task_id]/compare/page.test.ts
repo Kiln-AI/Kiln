@@ -742,8 +742,10 @@ describe("Compare +page.svelte", () => {
       await open_chart("columns=2&models=rc_1,rc_2&hidden_evals=tone")
       await fireEvent.click(screen.getByRole("listbox", { name: "Y Axis" }))
       const options = (await screen.findAllByRole("option")).map(text_of)
-      expect(options).toContain("Overall Eval refunds")
-      expect(options).not.toContain("Overall Eval tone")
+      const scores = options.filter((option) => option?.startsWith("Overall"))
+      expect(scores).toEqual([
+        "Overall Eval refunds 3 of 3 run configs scored.",
+      ])
       expect(metrics().y).toBe("Avg Score, Evals Tagged core")
     })
 
@@ -800,6 +802,27 @@ describe("Compare +page.svelte", () => {
           expect(axes_in_url()).toEqual(axes)
         },
       )
+
+      it("have their log scales with them, once they're changed", async () => {
+        const log_scale = (axis_name: string) =>
+          screen.getByRole<HTMLInputElement>("checkbox", {
+            name: `Log scale, ${axis_name}`,
+          })
+        await open_chart()
+        await axis()
+        expect(url_state()).not.toHaveProperty("x_scale")
+        expect(url_state()).not.toHaveProperty("y_scale")
+
+        await fireEvent.click(log_scale("X Axis"))
+        await fireEvent.click(log_scale("Y Axis"))
+        const changed = { x_scale: "linear", y_scale: "log" }
+        expect(url_state()).toMatchObject(changed)
+
+        await reopen()
+        expect(log_scale("X Axis").checked).toBe(false)
+        expect(log_scale("Y Axis").checked).toBe(true)
+        expect(url_state()).toMatchObject(changed)
+      })
 
       it("keep the characters of a tag", async () => {
         const tag = "50%&c++#1,2?退款"

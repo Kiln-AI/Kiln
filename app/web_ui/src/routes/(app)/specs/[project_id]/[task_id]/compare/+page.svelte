@@ -73,6 +73,8 @@
   let hidden_eval_ids: string[] = from_url.hidden_eval_ids
   let x_axis: string | null = from_url.x_axis
   let y_axis: string | null = from_url.y_axis
+  let x_log: boolean = from_url.x_log
+  let y_log: boolean = from_url.y_log
 
   /** The task and its run configs, without which nothing can be compared. */
   let loading = true
@@ -154,6 +156,8 @@
       view_tag: selected_view_tag,
       x_axis,
       y_axis,
+      x_log,
+      y_log,
     })
   }
 
@@ -445,6 +449,8 @@
             on_retry={() => retry_scores(eval_scores, task_evals)}
             bind:x_axis
             bind:y_axis
+            bind:x_log
+            bind:y_log
           />
         {/if}
       </EvalDataLoader>

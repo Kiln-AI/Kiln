@@ -13,6 +13,9 @@ export type CompareUrlState = EvalsFilter & {
   /** The Compare Metrics chart's metrics, by key. Null for the default. */
   x_axis: string | null
   y_axis: string | null
+  /** Whether each axis is set to a log scale. Only x is by default. */
+  x_log: boolean
+  y_log: boolean
 }
 
 function split_list(value: string | null): string[] {
@@ -47,6 +50,8 @@ export function read_compare_url(params: URLSearchParams): CompareUrlState {
     view_tag: params.get("view_tag") || null,
     x_axis: params.get("x_axis") || null,
     y_axis: params.get("y_axis") || null,
+    x_log: params.get("x_scale") !== "linear",
+    y_log: params.get("y_scale") === "log",
   }
 }
 
@@ -71,5 +76,7 @@ export function write_compare_url(
   set_or_delete(written, "view_tag", state.view_tag ?? "")
   set_or_delete(written, "x_axis", state.x_axis ?? "")
   set_or_delete(written, "y_axis", state.y_axis ?? "")
+  set_or_delete(written, "x_scale", state.x_log ? "" : "linear")
+  set_or_delete(written, "y_scale", state.y_log ? "log" : "")
   return written
 }

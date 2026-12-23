@@ -11,6 +11,7 @@
   data-testid="metrics-stub"
   data-x={chart.x.title}
   data-y={chart.y.title}
+  data-log={[chart.x_log && "x", chart.y_log && "y"].filter(Boolean).join(",")}
   data-points={chart.points
     .flatMap(({ run_config_ids }) => run_config_ids)
     .join(",")}
