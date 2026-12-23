@@ -79,9 +79,10 @@ All page state is in the URL, so a link shows what the sender saw.
 | `from` | As today | Breadcrumb source |
 | `confidence` | New | `all` when there's no significance test. Left out otherwise. |
 | `view_tag` | New | The eval tag. Left out for Changed and All. |
+| `x_axis`, `y_axis` | New | The metrics on the Compare Metrics chart: `usage:<field>`, `all_evals`, `tag:<tag>` or `score:<eval id>:<score key>`. Left out until one is picked, then both are there. |
 
 - Existing links keep working, and their first column becomes the baseline.
-- Every link opens on a state that the filter can show. Any other `confidence` value, including the `high` of earlier links, falls back to the significance test. A tag that no eval has falls back to Changed, or to All with `confidence=all`.
+- Every link opens on a state that the filter can show. Any other `confidence` value, including the `high` of earlier links, falls back to the significance test. A tag that no eval has falls back to Changed, or to All with `confidence=all`. An axis falls back to its default when its metric is missing or no longer exists.
 
 ## Loading
 

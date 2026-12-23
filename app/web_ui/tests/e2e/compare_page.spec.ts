@@ -200,7 +200,7 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
   ).toHaveCount(0)
 })
 
-test("Compare Metrics opens on the core evals by cost, and follows the metrics picked for its axes", async ({
+test("Compare Metrics opens on the core evals by cost, and keeps the metrics picked for its axes after a reload", async ({
   page,
   registeredUser,
   seededProjectWithTask,
@@ -240,6 +240,22 @@ test("Compare Metrics opens on the core evals by cost, and follows the metrics p
   await pick(page, "Y Axis", "Keeps a friendly tone")
   await expect(page.getByTitle("Keeps a friendly tone")).toBeVisible()
   await expect(page.getByText("of 4 run configs isn't shown")).toHaveCount(0)
+
+  await pick(page, "Y Axis", "All Evals")
+
+  const expectAllEvalsByLatency = async () => {
+    await expect(page.getByTitle("Avg Score, All Evals")).toBeVisible()
+    await expect(page.getByTitle("Avg Latency", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(
+        "1 of 4 run configs isn't shown because it hasn't run all 3 evals.",
+      ),
+    ).toBeVisible()
+  }
+  await expectAllEvalsByLatency()
+
+  await page.reload()
+  await expectAllEvalsByLatency()
 })
 
 test("Compare Metrics doesn't change with the run configs picked at the top", async ({

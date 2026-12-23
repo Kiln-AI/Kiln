@@ -71,6 +71,8 @@
   let confidence: Confidence = from_url.confidence
   let selected_view_tag: string | null = from_url.view_tag
   let hidden_eval_ids: string[] = from_url.hidden_eval_ids
+  let x_axis: string | null = from_url.x_axis
+  let y_axis: string | null = from_url.y_axis
 
   /** The task and its run configs, without which nothing can be compared. */
   let loading = true
@@ -150,6 +152,8 @@
       hidden_eval_ids,
       confidence,
       view_tag: selected_view_tag,
+      x_axis,
+      y_axis,
     })
   }
 
@@ -439,6 +443,8 @@
             loading={metrics_loading}
             load_error={metrics_error}
             on_retry={() => retry_scores(eval_scores, task_evals)}
+            bind:x_axis
+            bind:y_axis
           />
         {/if}
       </EvalDataLoader>

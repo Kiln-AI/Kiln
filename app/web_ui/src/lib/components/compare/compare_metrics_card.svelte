@@ -37,9 +37,16 @@
   export let load_error: { title: string; detail: string } | null
   /** Loads again what failed. */
   export let on_retry: () => Promise<void>
+  /**
+   * The metrics to start with, by key. Null for the default. Once one of them
+   * is picked, these are the two on the chart.
+   */
+  export let x_axis: string | null
+  export let y_axis: string | null
 
-  let x_key: string = DEFAULT_X_KEY
-  let y_key: string | null = null
+  let x_key: string = x_axis ?? DEFAULT_X_KEY
+  let y_key: string | null = y_axis
+  let default_y: string | null = null
   let y_select: FancySelect | null = null
   let retry_button: HTMLButtonElement | null = null
 
@@ -60,12 +67,20 @@
   // stay, whatever new scores would lead to. They're only chosen again for a
   // metric that's gone, such as a score of an eval that's hidden.
   $: if (has_data && !find_metric(metrics, x_key)) x_key = DEFAULT_X_KEY
-  $: if (has_data && !find_metric(metrics, y_key)) {
-    if (y_key !== null || !retrying) y_key = default_y_key(metrics)
+  $: if (has_data && !retrying && !find_metric(metrics, y_key)) {
+    y_key = default_y = default_y_key(metrics)
   }
 
   $: x = find_metric(metrics, x_key)
   $: y = find_metric(metrics, y_key)
+
+  // Both are set when either is picked: the other one's default can change as
+  // evals are run and tagged.
+  $: is_picked = x_key !== DEFAULT_X_KEY || y_key !== default_y
+  $: if (y && (is_picked || x_axis || y_axis)) {
+    x_axis = x_key
+    y_axis = y_key
+  }
   $: chart = x && y && metrics_chart(x, y, run_config_ids)
   $: series = chart_series(run_config_ids, run_configs, model_info, prompts)
   $: has_points = chart !== null && chart.points.length > 0

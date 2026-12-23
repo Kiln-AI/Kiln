@@ -47,6 +47,7 @@ export type Metric = {
 /** Every metric an axis can show, in the order of its list. */
 export type ChartMetrics = {
   usage: Metric[]
+  /** Every eval first, then those with each tag. */
   by_tag: Metric[]
   scores: Metric[]
 }
@@ -54,6 +55,7 @@ export type ChartMetrics = {
 const CORE_TAG = "core"
 const MIN_RUN_CONFIGS_FOR_CORE = 2
 
+const ALL_EVALS_KEY = "all_evals"
 const usage_key = (key: UsageKey) => `usage:${key}`
 const tag_key = (tag: string) => `tag:${tag}`
 
@@ -105,7 +107,7 @@ function format_percent_tick(value: number, step: number): string {
 }
 
 /**
- * `rows` are those of every run config. A hidden eval still counts in its tags'
+ * `rows` are those of every run config. A hidden eval still counts in the
  * averages, so that only a change to a tag's evals changes what it means.
  */
 export function chart_metrics(
@@ -129,13 +131,16 @@ export function chart_metrics(
       limits: null,
       format,
     })),
-    by_tag: tag_counts(rows, hidden_eval_ids).map(({ tag }) =>
-      tag_metric(
-        tag,
-        rows.filter((row) => row.tags.includes(tag)),
-        run_config_ids,
+    by_tag: [
+      ...(rows.length > 0 ? [all_evals_metric(rows, run_config_ids)] : []),
+      ...tag_counts(rows, hidden_eval_ids).map(({ tag }) =>
+        tag_metric(
+          tag,
+          rows.filter((row) => row.tags.includes(tag)),
+          run_config_ids,
+        ),
       ),
-    ),
+    ],
     scores: sort_rows(rows, [])
       .filter((row) => !hidden_eval_ids.includes(row.eval_id))
       .map((row) => score_metric(row, n_scores_by_eval, run_config_ids)),
@@ -157,17 +162,58 @@ function values_by_id(
 const mean = (values: number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length
 
+function all_evals_metric(
+  rows: ComparisonRow[],
+  run_config_ids: string[],
+): Metric {
+  const n_evals = count_evals(rows)
+  return average_metric(
+    {
+      key: ALL_EVALS_KEY,
+      label: "All Evals",
+      evals_text: `${plural(n_evals, "eval")} in this task.`,
+      needs_run:
+        n_evals === 1 ? "the task's only eval" : `all ${n_evals} evals`,
+    },
+    rows,
+    run_config_ids,
+  )
+}
+
 function tag_metric(
   tag: string,
   rows: ComparisonRow[],
   run_config_ids: string[],
 ): Metric {
   const n_evals = count_evals(rows)
+  return average_metric(
+    {
+      key: tag_key(tag),
+      label: `Evals Tagged ${tag}`,
+      evals_text: `${plural(n_evals, "eval")} with this tag.`,
+      needs_run:
+        n_evals === 1
+          ? `the eval tagged ${tag}`
+          : `all ${n_evals} evals tagged ${tag}`,
+    },
+    rows,
+    run_config_ids,
+  )
+}
+
+/** The average score of the evals in `rows`. */
+function average_metric(
+  {
+    key,
+    label,
+    evals_text,
+    needs_run,
+  }: { key: string; label: string; evals_text: string; needs_run: string },
+  rows: ComparisonRow[],
+  run_config_ids: string[],
+): Metric {
+  const n_evals = count_evals(rows)
   const values = values_by_id(run_config_ids, (id) => average_score(rows, id))
-  const needs_run =
-    n_evals === 1
-      ? `the eval tagged ${tag}`
-      : `all ${n_evals} evals tagged ${tag}`
   const is_informational = rows.every(
     (row) => row.direction === "informational",
   )
@@ -175,11 +221,11 @@ function tag_metric(
     ? `All ${n_evals === 1 ? "its" : "their"} scores are informational.`
     : run_all_text(n_evals, values.size, run_config_ids.length)
   return {
-    key: tag_key(tag),
-    label: `Evals Tagged ${tag}`,
-    description: `${plural(n_evals, "eval")} with this tag.\n${second_line}`,
+    key,
+    label,
+    description: `${evals_text}\n${second_line}`,
     disabled: values.size === 0,
-    title: `Avg Score, Evals Tagged ${tag}`,
+    title: `Avg Score, ${label}`,
     better: "higher",
     best_values: "highest scores",
     values,
@@ -191,7 +237,7 @@ function tag_metric(
   }
 }
 
-/** How many run configs have run every eval of a tag. */
+/** How many run configs have run every one of the evals. */
 function run_all_text(
   n_evals: number,
   n_complete: number,

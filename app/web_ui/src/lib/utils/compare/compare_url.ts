@@ -10,6 +10,9 @@ export type CompareUrlState = EvalsFilter & {
   /** One per column, the baseline first. Null is an empty column. */
   run_config_ids: (string | null)[]
   hidden_eval_ids: string[]
+  /** The Compare Metrics chart's metrics, by key. Null for the default. */
+  x_axis: string | null
+  y_axis: string | null
 }
 
 function split_list(value: string | null): string[] {
@@ -42,6 +45,8 @@ export function read_compare_url(params: URLSearchParams): CompareUrlState {
     // Older links can have a level that the page doesn't offer.
     confidence: params.get("confidence") === "all" ? "all" : OFFERED_LEVEL,
     view_tag: params.get("view_tag") || null,
+    x_axis: params.get("x_axis") || null,
+    y_axis: params.get("y_axis") || null,
   }
 }
 
@@ -64,5 +69,7 @@ export function write_compare_url(
   set_or_delete(written, "hidden_evals", state.hidden_eval_ids.join(","))
   set_or_delete(written, "confidence", state.confidence === "all" ? "all" : "")
   set_or_delete(written, "view_tag", state.view_tag ?? "")
+  set_or_delete(written, "x_axis", state.x_axis ?? "")
+  set_or_delete(written, "y_axis", state.y_axis ?? "")
   return written
 }

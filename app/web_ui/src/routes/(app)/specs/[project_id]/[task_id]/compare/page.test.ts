@@ -749,6 +749,101 @@ describe("Compare +page.svelte", () => {
 
     const axis = () => screen.findByRole("listbox", { name: "Y Axis" })
 
+    describe("its axes in the URL", () => {
+      const axes_in_url = () => {
+        const { x_axis, y_axis } = url_state()
+        return { x_axis, y_axis }
+      }
+      /** Opens the page again at the URL it has now. */
+      async function reopen() {
+        cleanup()
+        await open_chart(get(page).url.searchParams.toString())
+      }
+
+      it("aren't there for the defaults", async () => {
+        await open_chart()
+        await axis()
+        expect(axes_in_url()).toEqual({ x_axis: undefined, y_axis: undefined })
+      })
+
+      it.each([
+        {
+          axis_name: "X Axis",
+          option: "Latency",
+          axes: {
+            x_axis: "usage:mean_total_llm_latency_ms",
+            y_axis: "score:refunds:overall",
+          },
+          titles: { x: "Avg Latency", y: "Eval refunds" },
+        },
+        {
+          axis_name: "Y Axis",
+          option: "All Evals",
+          axes: { x_axis: "usage:mean_cost", y_axis: "all_evals" },
+          titles: { x: "Avg Cost", y: "Avg Score, All Evals" },
+        },
+      ])(
+        "are both there when only the $axis_name is picked, and come back",
+        async ({ axis_name, option, axes, titles }) => {
+          const { [SPECS]: with_core_tag } = respond
+          respond[SPECS] = () => ({ data: [] })
+          await open_chart()
+          await axis()
+          await pick(axis_name, option)
+          expect(axes_in_url()).toEqual(axes)
+          expect(metrics()).toMatchObject(titles)
+
+          // The default Y axis is the core tag now.
+          respond[SPECS] = with_core_tag
+          await reopen()
+          expect(metrics()).toMatchObject(titles)
+          expect(axes_in_url()).toEqual(axes)
+        },
+      )
+
+      it("keep the characters of a tag", async () => {
+        const tag = "50%&c++#1,2?退款"
+        respond[SPECS] = () => ({ data: [{ id: "spec_tone", tags: [tag] }] })
+        await open_chart()
+        await axis()
+        await pick("Y Axis", `Evals Tagged ${tag}`)
+        await reopen()
+        expect(metrics().y).toBe(`Avg Score, Evals Tagged ${tag}`)
+      })
+
+      it("go to the defaults for a metric that's gone", async () => {
+        await open_chart("x_axis=usage:mean_total_tokens&y_axis=tag:gone")
+        expect(metrics()).toMatchObject({
+          x: "Avg Total Tokens",
+          y: "Avg Score, Evals Tagged core",
+        })
+        expect(axes_in_url()).toEqual({
+          x_axis: "usage:mean_total_tokens",
+          y_axis: "tag:core",
+        })
+      })
+
+      it("follow the chart when the score picked gets hidden", async () => {
+        await open_chart(
+          "columns=2&models=rc_1,rc_2&y_axis=score:refunds:overall",
+        )
+        expect(metrics().y).toBe("Eval refunds")
+        await fireEvent.click(button("Hide Eval refunds"))
+        expect(metrics().y).toBe("Avg Score, Evals Tagged core")
+        expect(axes_in_url().y_axis).toBe("tag:core")
+      })
+
+      it("stay there when the chart can't load", async () => {
+        respond[SPECS] = () => ({ error: { message: "Broken spec" } })
+        await open_chart("x_axis=all_evals&y_axis=tag:core")
+        await screen.findByText("Could not load the evals.")
+        expect(axes_in_url()).toEqual({
+          x_axis: "all_evals",
+          y_axis: "tag:core",
+        })
+      })
+    })
+
     it("is the only thing that waits for the specs", async () => {
       const release = hold(SPECS)
       await open_chart()

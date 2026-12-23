@@ -44,7 +44,7 @@ const tag_metric = (rows: ComparisonRow[], tag = "core") =>
 const tagged = { tags: ["core"] }
 
 describe("chart_metrics", () => {
-  it("lists usage, then tags in the Evals filter's order, then scores by priority", () => {
+  it("lists usage, then all evals, then tags in the Evals filter's order, then scores by priority", () => {
     const { usage, by_tag, scores } = metrics_of([
       row("late", [1, 1, 1], { priority: 2, tags: ["tone"] }),
       row("first", [1, 1, 1], { priority: 0, tags: ["orders", "tone"] }),
@@ -57,6 +57,7 @@ describe("chart_metrics", () => {
       "Total Tokens",
     ])
     expect(by_tag.map(({ label }) => label)).toEqual([
+      "All Evals",
       "Evals Tagged tone",
       "Evals Tagged orders",
     ])
@@ -161,20 +162,24 @@ describe("chart_metrics", () => {
     ])
   })
 
-  it("leaves a hidden eval out of the scores, and keeps it in its tag", () => {
+  it("leaves a hidden eval out of the scores, and keeps it in the averages", () => {
     const rows = [
       row("shown", [1, 1, 1], tagged),
       row("hidden", [0, 0, null], tagged),
     ]
     const { by_tag, scores } = metrics_of(rows, ["hidden"])
     expect(scores.map(({ label }) => label)).toEqual(["shown"])
-    expect(by_tag[0].description).toContain("2 evals with this tag.")
-    expect(by_tag[0].values).toEqual(
-      new Map([
-        ["a", 0.5],
-        ["b", 0.5],
-      ]),
-    )
+    const [all_evals, core] = by_tag
+    expect(all_evals.description).toContain("2 evals in this task.")
+    expect(core.description).toContain("2 evals with this tag.")
+    for (const { values } of [all_evals, core]) {
+      expect(values).toEqual(
+        new Map([
+          ["a", 0.5],
+          ["b", 0.5],
+        ]),
+      )
+    }
   })
 })
 
@@ -242,6 +247,59 @@ describe("the average of a tag", () => {
   })
 })
 
+describe("the average of all evals", () => {
+  const all_evals = (rows: ComparisonRow[]) =>
+    find_metric(metrics_of(rows), "all_evals")
+
+  it("is only for run configs that have run every eval, tagged or not", () => {
+    const metric = all_evals([
+      row("tagged", [1, 0.6, 0.6], tagged),
+      row("untagged", [4, null, 5], { score_type: "five_star" }),
+    ])
+    expect(metric).toMatchObject({
+      label: "All Evals",
+      title: "Avg Score, All Evals",
+      description:
+        "2 evals in this task.\n2 of 3 run configs have run them all.",
+      disabled: false,
+      needs_run: "all 2 evals",
+      no_values_text: "No run config has run all 2 evals.",
+    })
+    expect(metric?.values).toEqual(
+      new Map([
+        ["a", (1 + 0.75) / 2],
+        ["c", (0.6 + 1) / 2],
+      ]),
+    )
+  })
+
+  it("can't be picked when no run config has run them all", () => {
+    const rows = [row("one", [1, null, null]), row("two", [null, 1, 1])]
+    expect(all_evals(rows)).toMatchObject({
+      description: "2 evals in this task.\nNo run config has run them all.",
+      disabled: true,
+    })
+  })
+
+  it("says it for a task with one eval", () => {
+    expect(all_evals([row("only", [1, 1, null])])).toMatchObject({
+      description: "1 eval in this task.\n2 of 3 run configs have run it.",
+      needs_run: "the task's only eval",
+    })
+  })
+
+  it("isn't mixed up with a tag of the same name", () => {
+    const rows = [row("e", [1, 1, 1], { tags: ["all_evals"] })]
+    const titles = metrics_of(rows).by_tag.map(
+      ({ key }) => find_metric(metrics_of(rows), key)?.title,
+    )
+    expect(titles).toEqual([
+      "Avg Score, All Evals",
+      "Avg Score, Evals Tagged all_evals",
+    ])
+  })
+})
+
 describe("the subtitle of a tag", () => {
   const subtitle = (...values: (number | null)[][]) => {
     const metric = tag_metric(values.map((v, i) => row(`e${i}`, v, tagged)))
@@ -301,13 +359,13 @@ describe("the subtitle of a tag", () => {
   })
 
   it("says it for a task with a single run config", () => {
-    const { by_tag } = chart_metrics(
+    const metrics = chart_metrics(
       [row("e", [1, null, null], tagged)],
       [],
       ["a"],
       {},
     )
-    expect(by_tag[0].description).toBe(
+    expect(find_metric(metrics, "tag:core")?.description).toBe(
       "1 eval with this tag.\nThe only run config has run it.",
     )
   })
@@ -352,6 +410,11 @@ describe("default axes", () => {
       expected: "score:e2:overall",
     },
     {
+      name: "a score, though every run config has run all evals",
+      rows: [row("e1", [1, 1, 1]), row("e2", [1, 1, 1])],
+      expected: "score:e1:overall",
+    },
+    {
       name: "the first in the list for a tie",
       rows: [
         row("later", [1, 1, null], { priority: 2 }),
@@ -384,20 +447,25 @@ describe("metric_options", () => {
       "Average Eval Score, by Tag",
       "Individual Eval Scores",
     ])
-    expect(groups[1].options[0]).toMatchObject({
+    expect(groups[1].options[1]).toMatchObject({
       label: "Evals Tagged core",
       value: "tag:core",
       disabled: true,
     })
   })
 
-  it("leaves out a section with nothing in it", () => {
-    const labels = (rows: ComparisonRow[]) =>
-      metric_options(metrics_of(rows)).map(({ label }) => label)
-    expect(labels([row("e1", [1, 1, 1])])).not.toContain(
-      "Average Eval Score, by Tag",
-    )
-    expect(labels([])).toEqual(["Average Cost, Latency & Tokens"])
+  it("has All Evals in the tag section when no eval has a tag", () => {
+    const groups = metric_options(metrics_of([row("e1", [1, 1, 1])]))
+    expect(groups[1]).toMatchObject({
+      label: "Average Eval Score, by Tag",
+      options: [{ label: "All Evals", value: "all_evals", disabled: false }],
+    })
+  })
+
+  it("leaves out the sections about evals when there are none", () => {
+    expect(metric_options(metrics_of([])).map(({ label }) => label)).toEqual([
+      "Average Cost, Latency & Tokens",
+    ])
   })
 })
 
@@ -480,6 +548,12 @@ describe("unshown_notes", () => {
       text: "2 of 4 run configs aren't shown because they haven't run all 13 evals tagged core.",
     },
     {
+      name: "all evals, which they haven't fully run",
+      x: all,
+      y: with_values(["a"], "all 17 evals"),
+      text: "3 of 4 run configs aren't shown because they haven't run all 17 evals.",
+    },
+    {
       name: "an eval on the x axis",
       x: with_values(["a", "b", "c"], '"Follows refund policy"'),
       y: all,
@@ -534,13 +608,15 @@ describe("no_points_text", () => {
   })
 
   it("names what nobody has run", () => {
-    const { by_tag, scores } = metrics_of([
+    const rows = [
       row("e1", [null, null, null], { ...tagged, eval_name: "Eval 1" }),
-    ])
-    expect(by_tag[0].no_values_text).toBe(
+    ]
+    expect(tag_metric(rows).no_values_text).toBe(
       "No run config has run the eval tagged core.",
     )
-    expect(scores[0].no_values_text).toBe('No run config has run "Eval 1".')
+    expect(metrics_of(rows).scores[0].no_values_text).toBe(
+      'No run config has run "Eval 1".',
+    )
   })
 })
 

@@ -69,6 +69,14 @@ On the default rule, and on keeping the picked run configs' colors:
 Keeping color is P3. Only if we already do that today.
 ```
 
+The owner's third request, 2026-12-23. "All evals" brings back the average over every eval that the second request dropped:
+
+```
+In the Pareto graph: we have a set of tags. Do we have an "All evals" option? If not add it. Same section and subtitle.
+
+Reloading should not reset axis. Add them to url. You're supposed to be able to share links to this page.
+```
+
 On the comps, which they approved with these changes:
 
 ```
@@ -89,7 +97,7 @@ Straight could still have fill. It its proper Pareto line nothing under it is be
 
 ## Chart
 
-- Title: "Compare Metrics". It plots every run config of the task that has a value on both axes, one point each, and has to work with dozens of them. A line under the chart counts the others: "12 of 40 run configs aren't shown because they haven't run all 13 evals tagged core." For an individual score: "3 of 40 run configs aren't shown because they haven't run "Follows refund policy"." When some have no value on the other axis, such as no cost data: "14 of 40 run configs aren't shown because they don't have both metrics." Run configs whose scores failed to load get a line of their own, with Retry.
+- Title: "Compare Metrics". It plots every run config of the task that has a value on both axes, one point each, and has to work with dozens of them. A line under the chart counts the others: "12 of 40 run configs aren't shown because they haven't run all 13 evals tagged core." For All Evals: "35 of 40 run configs aren't shown because they haven't run all 42 evals." For an individual score: "3 of 40 run configs aren't shown because they haven't run "Follows refund policy"." When some have no value on the other axis, such as no cost data: "14 of 40 run configs aren't shown because they don't have both metrics." Run configs whose scores failed to load get a line of their own, with Retry.
 - The run configs picked at the top of the page have no effect on this chart, and aren't marked on it. Today's charts don't share colors either: each colors its run configs in its own order.
 - **Top left is always the best corner.** Each metric is "higher is better" or "lower is better": eval scores follow their own direction, and cost, latency and tokens are lower is better, by the radar chart's logic. Y puts better at the top and X puts better on the left, so an axis runs backwards when its metric's direction calls for it. Each axis title says which way is better, such as "Avg Cost (lower is better)".
 - **Pareto front**: the points that no other point beats, meaning none is at least as good on both axes and better on one. A line joins them when there are two or more. Points on the front stand out from the others.
@@ -101,8 +109,8 @@ Straight could still have fill. It its proper Pareto line nothing under it is be
 Both use fancy select, with the same list in this order:
 
 1. **Average Cost, Latency & Tokens**: Cost, Latency, Input Tokens, Output Tokens, Total Tokens. The rows don't repeat "Avg". The axis titles keep it ("Avg Cost"), because the section title isn't there to say it.
-2. **Average Eval Score, by Tag**: one row per eval tag, in the order of the page's Evals filter. The section is left out when no eval has a tag.
-   - Title: "Evals Tagged core", with the tag as the user typed it.
+2. **Average Eval Score, by Tag**: "All Evals" first, then one row per eval tag, in the order of the page's Evals filter. All Evals is there when no eval has a tag. The section is only left out when the task has no evals.
+   - Title: "All Evals", or "Evals Tagged core" with the tag as the user typed it.
    - Subtitle, with a line break after the first sentence because the list is too narrow for both:
 
      | Case | Text |
@@ -110,11 +118,13 @@ Both use fancy select, with the same list in this order:
      | Some run configs have run them all | "13 evals with this tag. 28 of 40 run configs have run them all." |
      | Every run config has | "4 evals with this tag. All 40 run configs have run them." |
      | None has | "9 evals with this tag. No run config has run them all." The row is disabled. |
+
+     For All Evals the first sentence is "42 evals in this task."
 3. **Individual Eval Scores**: one per score. The title is the score's name, and the subtitle is the eval's name. A score that's named after its eval is one line with the eval's full name. A score's name is cut at 32 characters, so the first 32 of the eval's name count as the same name.
 
 The Evals filter doesn't change this chart.
 
-A hidden eval isn't listed under Individual Eval Scores, but it still counts in its tag's average. Only a change to the tag's evals may change what the tag means.
+A hidden eval isn't listed under Individual Eval Scores, but it still counts in the averages of All Evals and its tags. Only a change to the tag's evals may change what the tag means.
 
 ### Default axes
 
@@ -124,7 +134,15 @@ They're chosen once the scores have finished loading. X is Cost. Y is the first 
 2. The individual score that the most run configs have a complete result for. The first in the list wins a tie.
 3. Latency, when there are no eval results.
 
+All Evals is never a default: few run configs have run every eval.
+
+### Axes in the URL
+
+`x_axis` and `y_axis` keep the axes in a reload and in a shared link. They're left out until one of them is picked. Then both are there, because the other one's default can change as evals are run and tagged. An axis with no metric in the link, or with one that no longer exists, opens on its default.
+
 ## Average by tag
+
+All Evals follows the same rules, with every eval of the task.
 
 - The plain average of every eval with the tag. Case counts and priorities don't matter, and nothing is weighted.
 - **Incomplete is about one run config and one eval**: the run config has no complete result for that eval, so a partly run eval counts as incomplete.
@@ -148,7 +166,7 @@ The owner approved the comps on 2026-12-22. They use invented data:
 - The front is a line through all the points on it, stepped or straight, whichever is easier to build. Every other point is under it and beaten, either way: an unbeaten point is on the front, so the line goes through it.
 - A light grey fill under the line. This is a P2: leave it out if it costs much.
 - Front points are larger, with dark names. Beaten points are small and grey. Names sit on the points, so there is no side legend.
-- With a tag, the axis title is "Avg Score, Evals Tagged core". "Evals Tagged core (higher is better)" would read as a count of evals.
+- With a tag, the axis title is "Avg Score, Evals Tagged core". "Evals Tagged core (higher is better)" would read as a count of evals. With All Evals it's "Avg Score, All Evals".
 - Names of front points go up and to the left of the point, where no other point can be. When that place is taken, they go to another one next to the point. Other names go to its right.
 - No name covers a point, the line or another name. Two names on the same line are at least 12px apart, so they don't read as one.
 - A front name is nearer to its own point than to any other front point. Beaten points don't count for this, because their names are small and grey.

@@ -85,6 +85,8 @@ function render_card(props: Record<string, unknown> = {}) {
       loading: false,
       load_error: null,
       on_retry,
+      x_axis: null,
+      y_axis: null,
       ...props,
     },
   })
@@ -170,6 +172,45 @@ describe("CompareMetricsCard", () => {
     expect(screen.queryByText(/shown because/)).toBeNull()
   })
 
+  it("charts the average of all evals, and counts who hasn't run them all", async () => {
+    render_card({ rows: [core, orders] })
+    await pick("Y Axis", "All Evals")
+    expect(chart()).toMatchObject({
+      y: "Avg Score, All Evals",
+      points: "a,b",
+    })
+    expect(
+      screen.getByText(
+        "1 of 3 run configs isn't shown because it hasn't run all 2 evals.",
+      ),
+    ).toBeTruthy()
+  })
+
+  it("starts with the metrics it's given", () => {
+    render_card({ x_axis: "score:Orders:overall", y_axis: "usage:mean_cost" })
+    expect(chart()).toMatchObject({ x: "Orders", y: "Avg Cost" })
+  })
+
+  it("starts with a tag that no run config has fully run, and says so", () => {
+    render_card({ y_axis: "tag:gifts" })
+    expect(text_of(select("Y Axis"))).toBe("Y Axis: Evals Tagged gifts")
+    expect(
+      screen.getByText("No run config has run the eval tagged gifts."),
+    ).toBeTruthy()
+  })
+
+  it.each([
+    { x_axis: "score:gone:overall", y_axis: "tag:gone" },
+    { x_axis: null, y_axis: "gone" },
+    { x_axis: "gone", y_axis: null },
+  ])("starts on the defaults for $x_axis and $y_axis", (axes) => {
+    render_card(axes)
+    expect(chart()).toMatchObject({
+      x: "Avg Cost",
+      y: "Avg Score, Evals Tagged core",
+    })
+  })
+
   it("keeps what's picked when new scores come in", async () => {
     const { component } = render_card({
       rows: [row("Refunds", ["a"], { tags: ["core"] }), orders],
@@ -236,34 +277,41 @@ describe("CompareMetricsCard", () => {
     expect(chart().y).toBe("Avg Score, Evals Tagged core")
   })
 
-  it("chooses the defaults when a retry has loaded every score", async () => {
-    const failed = (ids: string[], loading: string[]) =>
-      eval_scores({
-        errors: Object.fromEntries(ids.map((id) => [id, "Broken"])),
-        loading: Object.fromEntries(loading.map((id) => [id, true])),
+  it.each([
+    { name: "without any", y_axis: null },
+    { name: "for a metric that's gone", y_axis: "tag:gone" },
+  ])(
+    "chooses the default $name when a retry has loaded every score",
+    async ({ y_axis }) => {
+      const failed = (ids: string[], loading: string[]) =>
+        eval_scores({
+          errors: Object.fromEntries(ids.map((id) => [id, "Broken"])),
+          loading: Object.fromEntries(loading.map((id) => [id, true])),
+        })
+      const only_a = [row("Refunds", ["a"], { tags: ["core"] }), row("Orders", ["a"])] // prettier-ignore
+      const { component } = render_card({
+        rows: [],
+        eval_scores: failed(["a", "b", "c"], ["a", "b", "c"]),
+        load_error: { title: "Could not load the scores.", detail: "Broken" },
+        y_axis,
       })
-    const only_a = [row("Refunds", ["a"], { tags: ["core"] }), row("Orders", ["a"])] // prettier-ignore
-    const { component } = render_card({
-      rows: [],
-      eval_scores: failed(["a", "b", "c"], ["a", "b", "c"]),
-      load_error: { title: "Could not load the scores.", detail: "Broken" },
-    })
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
+      expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
 
-    await component.$set({
-      rows: only_a,
-      eval_scores: failed(["b", "c"], ["b", "c"]),
-      load_error: null,
-    })
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
-    expect(screen.queryByTestId("metrics-stub")).toBeNull()
+      await component.$set({
+        rows: only_a,
+        eval_scores: failed(["b", "c"], ["b", "c"]),
+        load_error: null,
+      })
+      expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
+      expect(screen.queryByTestId("metrics-stub")).toBeNull()
 
-    await component.$set({
-      rows: [core, orders],
-      eval_scores: failed(["c"], []),
-    })
-    expect(chart().y).toBe("Avg Score, Evals Tagged core")
-  })
+      await component.$set({
+        rows: [core, orders],
+        eval_scores: failed(["c"], []),
+      })
+      expect(chart().y).toBe("Avg Score, Evals Tagged core")
+    },
+  )
 
   describe("when only some scores fail to load", () => {
     const failed = (overrides = {}) =>
