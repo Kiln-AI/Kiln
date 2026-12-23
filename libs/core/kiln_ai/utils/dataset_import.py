@@ -4,6 +4,7 @@ import logging
 import random
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from enum import Enum
 from types import TracebackType
@@ -163,6 +164,10 @@ class ValidatedMessage:
     role: Literal["user", "assistant"]
     content: str
     reasoning_content: str | None
+
+
+def _generate_import_session_id() -> str:
+    return f"{int(time.time())}_{uuid.uuid4().hex[:8]}"
 
 
 def generate_import_tags(session_id: str) -> list[str]:
@@ -342,7 +347,7 @@ def _import_csv_single_turn(
 ) -> ImportResult:
     """Import a single-turn CSV: one row per TaskRun."""
 
-    session_id = str(int(time.time()))
+    session_id = _generate_import_session_id()
     dataset_path = config.dataset_path
     dataset_name = config.dataset_name
     tag_splits = config.tag_splits
@@ -614,7 +619,7 @@ def _import_csv_multiturn(
 ) -> ImportResult:
     """Import a multiturn CSV: one row per conversation, each materialized as a TaskRun chain."""
 
-    session_id = str(int(time.time()))
+    session_id = _generate_import_session_id()
     dataset_path = config.dataset_path
     dataset_name = config.dataset_name
     tag_splits = config.tag_splits
