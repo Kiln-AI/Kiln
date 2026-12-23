@@ -60,6 +60,7 @@ class ModelFamily(str, Enum):
     radixark = "radixark"
     upstage = "upstage"
     amazon = "amazon"
+    subquadratic = "subquadratic"
     prime_intellect = "prime_intellect"
 
 
@@ -79,6 +80,7 @@ class ModelName(str, Enum):
     muse_spark_1_1 = "muse_spark_1_1"
     muse_ember_1_1 = "muse_ember_1_1"
     muse_ember = "muse_ember"
+    muse_glimmer_1_5 = "muse_glimmer_1_5"
     muse_glimmer_30b = "muse_glimmer_30b"
     llama_3_1_8b = "llama_3_1_8b"
     llama_3_1_70b = "llama_3_1_70b"
@@ -184,11 +186,13 @@ class ModelName(str, Enum):
     claude_3_7_sonnet = "claude_3_7_sonnet"
     claude_3_7_sonnet_thinking = "claude_3_7_sonnet_thinking"
     claude_sonnet_4 = "claude_sonnet_4"
+    claude_sonnet_5_6 = "claude_sonnet_5_6"
     claude_sonnet_5_5 = "claude_sonnet_5_5"
     claude_sonnet_5 = "claude_sonnet_5"
     claude_sonnet_4_6 = "claude_sonnet_4_6"
     claude_sonnet_4_5 = "claude_sonnet_4_5"
     claude_opus_4 = "claude_opus_4"
+    claude_opus_5_6 = "claude_opus_5_6"
     claude_opus_5_5 = "claude_opus_5_5"
     claude_opus_5 = "claude_opus_5"
     claude_opus_4_1 = "claude_opus_4_1"
@@ -212,6 +216,7 @@ class ModelName(str, Enum):
     gemini_4_carbon = "gemini_4_carbon"
     gemini_4_argon = "gemini_4_argon"
     gemini_4_neon = "gemini_4_neon"
+    gemini_helium = "gemini_helium"
     gemini_4_hydrogen = "gemini_4_hydrogen"
     gemini_3_8_flash = "gemini_3_8_flash"
     gemini_3_7_flash = "gemini_3_7_flash"
@@ -409,6 +414,7 @@ class ModelName(str, Enum):
     daisyrose_27b = "daisyrose_27b"
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
     amazon_ergo_1_0 = "amazon_ergo_1_0"
+    subq_savant_1_5 = "subq_savant_1_5"
     intellect_4 = "intellect_4"
 
 
@@ -3387,25 +3393,24 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Opus 5.5
     KilnModel(
         family=ModelFamily.claude,
-        name=ModelName.claude_opus_5_5,
-        friendly_name="Claude Opus 5.5",
+        name=ModelName.claude_opus_5_6,
+        friendly_name="Claude Opus 5.6",
         featured_rank=3,
-        editorial_notes="Anthropic's best Claude model. Built for long-running agentic coding and knowledge work.",
+        editorial_notes="Anthropic's Opus model in the 5.6 generation. Built for demanding reasoning, coding and long-horizon agentic work, with large gains in vision over Opus 5.5.",
         agent_notes=(
-            "Description: Anthropic's recommended model for complex coding and agentic work.\n"
-            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.\n"
-            "Strengths: Strong at long-running autonomous coding, large-scale refactoring, and complex systems engineering."
+            "Description: Anthropic's Opus-tier model in the 5.6 generation, for demanding reasoning, coding and long-horizon agentic work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.5; below Claude Fable 5.2.\n"
+            "Behavior: Very verbose at the highest effort: Artificial Analysis counted about 199k output tokens per Intelligence Index task at Max, so cost per task is high."
         ),
-        tags=["current", "recommended", "top_writing"],
+        tags=["current", "recommended"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
-                model_id="anthropic/claude-opus-5.5",
+                model_id="anthropic/claude-opus-5.6",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 openrouter_reasoning_object=True,
                 available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
@@ -3426,6 +3431,60 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.anthropic,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
+                model_id="claude-opus-5-6",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                temp_top_p_exclusive=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                anthropic_summarized_thinking=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
+    # Claude Opus 5.5
+    KilnModel(
+        family=ModelFamily.claude,
+        name=ModelName.claude_opus_5_5,
+        friendly_name="Claude Opus 5.5",
+        editorial_notes="Anthropic's Opus model in the 5.5 generation. Built for long-running agentic coding and knowledge work.",
+        agent_notes=(
+            "Description: Anthropic's Opus-tier model in the 5.5 generation, for complex coding and agentic work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Opus 5.\n"
+            "Superseded by: Claude Opus 5.6, which is stronger, above all in vision and agentic coding.\n"
+            "Strengths: Strong at long-running autonomous coding, large-scale refactoring, and complex systems engineering."
+        ),
+        tags=["top_writing"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="anthropic/claude-opus-5.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                openrouter_reasoning_object=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.anthropic,
                 model_id="claude-opus-5-5",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 temp_top_p_exclusive=True,
@@ -3736,26 +3795,24 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
-    # Claude Sonnet 5.5
     KilnModel(
         family=ModelFamily.claude,
-        name=ModelName.claude_sonnet_5_5,
-        friendly_name="Claude 5.5 Sonnet",
+        name=ModelName.claude_sonnet_5_6,
+        friendly_name="Claude 5.6 Sonnet",
         featured_rank=10,
-        editorial_notes="Anthropic's fast Claude model for everyday coding, agents, and knowledge work. Strong quality at a mid-tier price.",
+        editorial_notes="Anthropic's Sonnet model in the 5.6 generation, for everyday coding, agents and high-volume knowledge work. A large step up from Sonnet 5.5 at the same per-token price.",
         agent_notes=(
-            "Description: Anthropic's balanced model combining speed and intelligence.\n"
-            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.\n"
-            "Strengths: Strong at coding, data analysis, and agentic tool use with fast response times."
+            "Description: Anthropic's Sonnet-tier model in the 5.6 generation, for high-volume coding, agentic and everyday knowledge work.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.5; a step down from Claude Opus 5.6.\n"
+            "Behavior: Very verbose at the highest effort: Artificial Analysis counted about 221k output tokens per Intelligence Index task at Max, so cost per task is high."
         ),
-        tags=["current", "recommended", "top_writing"],
+        tags=["current"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
-                suggested_for_synthetic_user=True,
-                model_id="anthropic/claude-sonnet-5.5",
+                model_id="anthropic/claude-sonnet-5.6",
                 structured_output_mode=StructuredOutputMode.json_schema,
                 openrouter_reasoning_object=True,
                 available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
@@ -3776,6 +3833,61 @@ built_in_models: List[KilnModel] = [
                 name=ModelProviderName.anthropic,
                 suggested_for_evals=True,
                 suggested_for_data_gen=True,
+                model_id="claude-sonnet-5-6",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                temp_top_p_exclusive=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                anthropic_summarized_thinking=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+        ],
+    ),
+    # Claude Sonnet 5.5
+    KilnModel(
+        family=ModelFamily.claude,
+        name=ModelName.claude_sonnet_5_5,
+        friendly_name="Claude 5.5 Sonnet",
+        editorial_notes="Anthropic's fast Claude model for everyday coding, agents, and knowledge work. Strong quality at a mid-tier price.",
+        agent_notes=(
+            "Description: Anthropic's balanced model combining speed and intelligence.\n"
+            "Lineup: Anthropic's ladder is Haiku < Sonnet < Opus < Fable. Replaced Claude Sonnet 5.\n"
+            "Superseded by: Claude Sonnet 5.6, which is stronger and more dependable on high-volume work.\n"
+            "Strengths: Strong at coding, data analysis, and agentic tool use with fast response times."
+        ),
+        tags=["top_writing"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                suggested_for_synthetic_user=True,
+                model_id="anthropic/claude-sonnet-5.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                openrouter_reasoning_object=True,
+                available_thinking_levels=CLAUDE_5_5_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.anthropic,
                 suggested_for_synthetic_user=True,
                 model_id="claude-sonnet-5-5",
                 structured_output_mode=StructuredOutputMode.json_schema,
@@ -4426,13 +4538,53 @@ built_in_models: List[KilnModel] = [
     ),
     KilnModel(
         family=ModelFamily.gemini,
+        name=ModelName.gemini_helium,
+        friendly_name="Gemini Helium",
+        agent_notes=(
+            "Description: Google's high-volume Gemini model for fast everyday coding and agentic work, released as the successor to Gemini 4 Hydrogen.\n"
+            "Lineup: Google's Gemini element tiers are Hydrogen and Helium for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning. Replaced Gemini 4 Hydrogen; Google dropped the generation number from the name."
+        ),
+        tags=["current", "top_fast"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.gemini_api,
+                model_id="gemini-helium",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                available_thinking_levels=GEMINI_4_HYDROGEN_GEMINI_API_THINKING_LEVELS,
+                default_thinking_level="medium",
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.CSV,
+                    KilnMimeType.TXT,
+                    KilnMimeType.HTML,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.MP3,
+                    KilnMimeType.WAV,
+                    KilnMimeType.OGG,
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                # while the model is capable of reasoning, it doesn't always return it in the response
+                # reasoning_capable=True,
+                gemini_reasoning_enabled=True,
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.gemini,
         name=ModelName.gemini_4_hydrogen,
         friendly_name="Gemini 4 Hydrogen",
         agent_notes=(
             "Description: Google's Gemini 4 model for rapid execution in everyday coding and agentic workflows, adapted from Gemini 4 Carbon.\n"
-            "Lineup: Google's Gemini 4 tiers are Hydrogen for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning."
+            "Lineup: Google's Gemini 4 tiers are Hydrogen for fast everyday execution, Neon to balance depth and efficiency, and Carbon and Argon for deep, long-horizon reasoning.\n"
+            "Superseded by: Gemini Helium, which scores higher on the Artificial Analysis index."
         ),
-        tags=["current", "recommended", "top_fast"],
+        tags=["top_fast"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
@@ -6813,6 +6965,92 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_glimmer_1_5,
+        friendly_name="Muse Glimmer 1.5",
+        agent_notes=(
+            "Description: Meta's 30B Glimmer model in the Muse family, built for local coding and multi-step agent workflows.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Replaced Muse Glimmer 30B at the Glimmer tier.\n"
+            "Deployment: Dense 30B; runs on a single consumer GPU."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-glimmer-1.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=MUSE_SPARK_OPEN_THINKING_LEVELS,
+                default_thinking_level="medium",
+                supports_function_calling=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.MP4,
+                    KilnMimeType.MOV,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="meta-models/Muse-Glimmer-1.5-30B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                # Featherless doesn't advertise tool_use for this model
+                supports_function_calling=False,
+            ),
+        ],
+    ),
+    # Muse Glimmer 30B — dense 30B model distilled from Muse Spark
+    KilnModel(
+        family=ModelFamily.muse,
+        name=ModelName.muse_glimmer_30b,
+        friendly_name="Muse Glimmer 30B",
+        agent_notes=(
+            "Description: Meta's 30B open-weight model in the Muse family.\n"
+            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Glimmer is the small open tier.\n"
+            "Superseded by: Muse Glimmer 1.5, the next Glimmer release, which scores far higher on the Artificial Analysis index.\n"
+            "Deployment: Dense 30B, suitable for self-hosted work."
+        ),
+        tags=["top_on_device"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="meta/muse-glimmer-30b",
+                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
+                supports_function_calling=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    # documents (html and csv excluded, as on the Muse Spark entries)
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    # images
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.together_ai,
+                model_id="meta-models/Muse-Glimmer-30B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.featherless_ai,
+                model_id="meta-models/Muse-Glimmer-30B",
+                structured_output_mode=StructuredOutputMode.json_instructions,
+                supports_function_calling=False,
+            ),
+        ],
+    ),
     # Muse Ember 1.1
     KilnModel(
         family=ModelFamily.muse,
@@ -6896,50 +7134,6 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MOV,
                 ],
                 multimodal_requires_pdf_as_image=True,
-            ),
-        ],
-    ),
-    # Muse Glimmer 30B — dense 30B model distilled from Muse Spark
-    KilnModel(
-        family=ModelFamily.muse,
-        name=ModelName.muse_glimmer_30b,
-        friendly_name="Muse Glimmer 30B",
-        agent_notes=(
-            "Description: Meta's 30B open-weight model in the Muse family.\n"
-            "Lineup: Meta's Muse ladder is Ember < Glimmer < Spark < Wonder. Glimmer is the small open tier.\n"
-            "Deployment: Dense 30B, suitable for self-hosted work."
-        ),
-        tags=["current", "top_on_device"],
-        providers=[
-            KilnModelProvider(
-                name=ModelProviderName.openrouter,
-                model_id="meta/muse-glimmer-30b",
-                structured_output_mode=StructuredOutputMode.json_instruction_and_object,
-                supports_function_calling=True,
-                supports_doc_extraction=True,
-                supports_vision=True,
-                multimodal_capable=True,
-                multimodal_mime_types=[
-                    # documents (html and csv excluded, as on the Muse Spark entries)
-                    KilnMimeType.PDF,
-                    KilnMimeType.TXT,
-                    KilnMimeType.MD,
-                    # images
-                    KilnMimeType.JPG,
-                    KilnMimeType.PNG,
-                ],
-                multimodal_requires_pdf_as_image=True,
-            ),
-            KilnModelProvider(
-                name=ModelProviderName.together_ai,
-                model_id="meta-models/Muse-Glimmer-30B",
-                structured_output_mode=StructuredOutputMode.json_instructions,
-            ),
-            KilnModelProvider(
-                name=ModelProviderName.featherless_ai,
-                model_id="meta-models/Muse-Glimmer-30B",
-                structured_output_mode=StructuredOutputMode.json_instructions,
-                supports_function_calling=False,
             ),
         ],
     ),
@@ -12058,6 +12252,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-5-turbo",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 reasoning_capable=True,
             ),
@@ -12266,6 +12461,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-4.5v",
+                deprecated=True,
                 supports_structured_output=False,
                 reasoning_capable=True,
                 supports_data_gen=False,
@@ -12318,6 +12514,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="z-ai/glm-4.5",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_instructions,
                 reasoning_capable=True,
             ),
@@ -13129,6 +13326,25 @@ built_in_models: List[KilnModel] = [
                     # video
                     KilnMimeType.MP4,
                     KilnMimeType.MOV,
+                ],
+            ),
+            # Fireworks lists image input and tools for M4 but publishes no effort
+            # levels, so this entry has no thinking levels.
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/minimax-m4",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_data_gen=True,
+                multimodal_capable=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
                 ],
             ),
         ],
@@ -14329,6 +14545,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.together_ai,
                 model_id="reflection/Beam-1.0-501B-A23B",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
             ),
@@ -14752,6 +14969,40 @@ built_in_models: List[KilnModel] = [
                 supports_data_gen=True,
                 # Featherless doesn't advertise tool_use for this model
                 supports_function_calling=False,
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.subquadratic,
+        name=ModelName.subq_savant_1_5,
+        friendly_name="SubQ Savant 1.5",
+        agent_notes=(
+            "Description: Subquadratic's long-context reasoning model, for tracing dependencies across codebases, answering questions over large document collections and multi-step tool use.\n"
+            "Lineup: Replaced SubQ Savant 1.4, which Kiln does not list. Subquadratic's SubQ Snap models are decision models, a separate line."
+        ),
+        tags=["current", "top_value"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="subquadratic/subq-savant-1.5",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                # LiteLLM rewrites reasoning_effort="max" to "xhigh" for OpenRouter,
+                # so the effort goes in the reasoning object.
+                openrouter_reasoning_object=True,
+                available_thinking_levels=MUSE_EMBER_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="high",
+                supports_data_gen=True,
+                supports_doc_extraction=True,
+                supports_vision=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                ],
             ),
         ],
     ),
