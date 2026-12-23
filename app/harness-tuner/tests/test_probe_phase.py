@@ -739,3 +739,58 @@ async def test_recon_is_off_unless_asked():
     assert await orchestrate(ctx, "", timeout_mins=180) == "done"
     assert not [f for k, f in ctx.log.events if k == "wave_start"]
     assert ctx.dispatch.calls_to("batch_plan")[0].probe_results == []
+
+
+def project_with_task_run_items(tmp_path: Path) -> Path:
+    """An eval whose splits select task runs (not eval inputs)."""
+    task = tmp_path / "tasks" / "t1 - Fake task"
+    evals = task / "evals" / "eval_1 - E"
+    evals.mkdir(parents=True)
+    splits = {
+        n: {"source": "task_run", "filter_id": f"tag::{n}"}
+        for n in ("train", "val", "test")
+    }
+    (evals / "eval.kiln").write_text(json.dumps({"id": "eval_1", "splits": splits}))
+    rows = [
+        ("run_0", "Today: 2040-04-20. Question: what did I say?", ["train"]),
+        ("run_1", json.dumps({"q": "structured"}), ["train"]),
+        ("run_2", "", ["train"]),
+        ("run_val", "a val question", ["val"]),
+        ("run_test", "a test question", ["test"]),
+    ]
+    for run_id, text, tags in rows:
+        d = task / "runs" / f"{run_id} - x"
+        d.mkdir(parents=True)
+        (d / "task_run.kiln").write_text(
+            json.dumps({"id": run_id, "input": text, "tags": tags})
+        )
+    return tmp_path
+
+
+def test_train_inputs_include_task_run_items(tmp_path: Path):
+    project_with_task_run_items(tmp_path)
+    inputs = load_train_inputs(str(tmp_path), "t1", "tag::train")
+    assert [i.id for i in inputs] == ["run_0", "run_1"]  # run_2 has no input
+    assert all(i.eval_id == "eval_1" and not i.needs_eval_job for i in inputs)
+    assert inputs[0].plaintext.startswith("Today: 2040-04-20")
+    assert inputs[0].structured is None
+    assert inputs[1].structured == {"q": "structured"} and inputs[1].plaintext is None
+
+
+def test_split_inputs_include_task_run_items(tmp_path: Path):
+    from kiln_harness_tuner.latency import split_inputs
+
+    project_with_task_run_items(tmp_path)
+    train = split_inputs(str(tmp_path), "t1", "train")
+    assert [i.id for i in train] == ["run_0", "run_1"]
+    val = split_inputs(str(tmp_path), "t1", "val")
+    assert [(i.id, i.eval_id, i.plaintext) for i in val] == [
+        ("run_val", "eval_1", "a val question")
+    ]
+    limited = split_inputs(
+        str(tmp_path),
+        "t1",
+        "train",
+        membership_limit={"eval_1": {("task_run", "run_0")}},
+    )
+    assert [i.id for i in limited] == ["run_0"]

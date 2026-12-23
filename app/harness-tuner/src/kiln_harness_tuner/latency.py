@@ -549,13 +549,13 @@ def split_inputs(
     frozen_path: Path | None = None,
     membership_limit: dict[str, set[tuple[str, str]]] | None = None,
 ) -> list[Any]:
-    """The drivable eval inputs in `split` of the named evals (every eval
+    """The drivable eval items (eval inputs and task runs) in `split` of the named evals (every eval
     when None), read from disk by the orchestrator's code — never by an
     agent. Returns probe `TrainInput`s (the drive helper's input shape),
     each with the first eval (by id) it was found in."""
     from dataclasses import replace
 
-    from kiln_harness_tuner.probes import input_from_doc
+    from kiln_harness_tuner.probes import input_from_record
     from kiln_harness_tuner.quarantine import membership, task_dirs
     from kiln_harness_tuner.trainset import TrainSet, eligible_records
 
@@ -565,7 +565,6 @@ def split_inputs(
         for eval_id, keys in (membership_limit or {}).items()
         if wanted is None or eval_id in wanted
         for source, item_id in keys
-        if source == "eval_input"
     }
     out: dict[str, Any] = {}
     if split == "train":
@@ -582,12 +581,11 @@ def split_inputs(
                     for e in owners
                     if (record.source, record.id) in membership_limit.get(e, ())
                 }
-                if record.source == "eval_input":
-                    remaining.difference_update((e, record.id) for e in owners)
+                remaining.difference_update((e, record.id) for e in owners)
             if (
-                record.source == "eval_input"
-                and owners
-                and (inp := input_from_doc(record.doc))
+                owners
+                and record.id not in out
+                and (inp := input_from_record(record.source, record.doc))
             ):
                 out[record.id] = replace(inp, eval_id=min(owners))
         if remaining:
@@ -608,15 +606,16 @@ def split_inputs(
             if membership_limit is not None:
                 keys = keys.intersection(membership_limit.get(eval_id, ()))
                 remaining.difference_update(
-                    (eval_id, item_id)
-                    for source, item_id in keys
-                    if source == "eval_input"
+                    (eval_id, item_id) for _source, item_id in keys
                 )
-            for source, item_id in keys:
-                if source != "eval_input" or item_id in out:
+            for source, item_id in sorted(keys):
+                if item_id in out:
                     continue
-                doc = loaded["eval_inputs"].get(item_id)
-                inp = input_from_doc(doc) if doc else None
+                if source == "eval_input":
+                    doc = loaded["eval_inputs"].get(item_id)
+                else:
+                    doc = (loaded["task_runs"].get(item_id) or (None, None))[1]
+                inp = input_from_record(source, doc) if doc else None
                 if inp is not None:
                     out[item_id] = replace(inp, eval_id=eval_id)
     if remaining:

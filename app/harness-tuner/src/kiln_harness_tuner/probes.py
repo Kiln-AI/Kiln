@@ -114,16 +114,16 @@ def _name(text: str, limit: int = 60) -> str:
 def load_train_inputs(
     project_path: str, task_id: str, train_filter: str, frozen_path: Path | None = None
 ) -> list[TrainInput]:
-    """Drivable eval inputs that are still eligible and carry the active train tag."""
+    """Drivable eval items (eval inputs and task runs) that are still
+    eligible and carry the active train tag."""
     frozen = TrainSet.load(frozen_path) if frozen_path is not None else None
     tag = train_filter.removeprefix("tag::")
     return [
         replace(inp, eval_id=min(record.eval_ids))
         for record in eligible_records(Path(project_path), task_id, frozen)
-        if record.source == "eval_input"
-        and record.eval_ids
+        if record.eval_ids
         and tag in (record.doc.get("tags") or [])
-        and (inp := input_from_doc(record.doc)) is not None
+        and (inp := input_from_record(record.source, record.doc)) is not None
     ]
 
 
@@ -170,6 +170,35 @@ def input_from_doc(doc: dict[str, Any]) -> TrainInput | None:
         size=len(text),
         needs_eval_job=doc_needs_eval_job(doc),
     )
+
+
+def input_from_task_run(doc: dict[str, Any]) -> TrainInput | None:
+    """One task run, the item of an eval whose splits select task runs, as a
+    drivable single-turn input. Its `input` is the text the task got: JSON
+    for a structured task, else plain text. None when it has no input."""
+    text = doc.get("input")
+    if not isinstance(text, str) or not text:
+        return None
+    structured: Any | None = None
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, (dict, list)):
+            structured = parsed
+    except ValueError:
+        pass
+    return TrainInput(
+        id=str(doc.get("id")),
+        structured=structured,
+        plaintext=None if structured is not None else text,
+        size=len(text),
+    )
+
+
+def input_from_record(source: str, doc: dict[str, Any]) -> TrainInput | None:
+    """A drivable input from an eval input record or a task run."""
+    if source == "task_run":
+        return input_from_task_run(doc)
+    return input_from_doc(doc)
 
 
 async def train_filter_of(ctx: Ctx) -> str | None:
