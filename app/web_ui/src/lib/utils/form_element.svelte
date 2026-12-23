@@ -65,7 +65,6 @@
   // Passed to FancySelect: names a selected value that has no option.
   export let unlisted_value_label: ((value: unknown) => string | null) | null =
     null
-  // The next two are passed to FancySelect.
   export let open_on_mount: boolean = false
   export let select_class: string = ""
   export let inline_action: InlineAction | null = null

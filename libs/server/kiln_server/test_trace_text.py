@@ -151,7 +151,7 @@ def test_incomplete_tool_calls_leave_unmatched_results_unattributed():
 )
 def test_first_user_message(trace, expected):
     assert first_user_message(trace) == expected
-    assert first_user_message(json.dumps(trace)) == expected
+    assert first_user_message(json.dumps(trace, ensure_ascii=False)) == expected
 
 
 def test_no_trace_has_no_first_user_message():

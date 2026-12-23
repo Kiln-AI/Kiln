@@ -107,12 +107,7 @@ def task_run(tmp_path):
 
 @pytest.fixture
 def collect_only_new_objects() -> Iterator[None]:
-    """Keeps the garbage collector off every object that exists before the test.
-
-    Late in a run of the whole suite, a full collection goes through about 2 million
-    objects of other tests and takes 1 to 4 seconds. A benchmark that keeps what it
-    loads can set one off.
-    """
+    """Keeps the garbage collector off every object that exists before the test."""
     gc.freeze()
     yield
     gc.unfreeze()

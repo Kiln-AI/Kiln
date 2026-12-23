@@ -17,7 +17,6 @@ export type MetricsChart = {
   /** Whether an axis runs backwards, to have its best values at the top left. */
   x_reversed: boolean
   y_reversed: boolean
-  /** Whether an axis has a log scale. */
   x_log: boolean
   y_log: boolean
 }

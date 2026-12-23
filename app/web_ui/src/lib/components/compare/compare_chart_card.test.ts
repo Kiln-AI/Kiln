@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
+import { tick } from "svelte"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ComparisonRow, TaskRunConfig } from "$lib/types"
 import {
@@ -16,7 +17,6 @@ vi.mock("$lib/components/compare_radar_chart.svelte", async () => ({
 
 const CompareChartCard = (await import("./compare_chart_card.svelte")).default
 
-// Two of them have the same name.
 const run_configs = [
   { id: "base", name: "v12" },
   { id: "a", name: "v13" },
@@ -79,6 +79,12 @@ const legend_button = (i: number) =>
   legend_items()[i].querySelector("button") as HTMLButtonElement
 const pressed = () =>
   legend_items().map((_, i) => legend_button(i).ariaPressed === "true")
+
+function focus(button: HTMLButtonElement, by: "keyboard" | "click") {
+  // jsdom can't tell the two apart.
+  vi.spyOn(button, "matches").mockReturnValue(by === "keyboard")
+  button.focus()
+}
 
 beforeEach(() => {
   cleanup()
@@ -171,6 +177,32 @@ describe("CompareChartCard", () => {
     render_card()
     await fireEvent.mouseEnter(legend_button(1))
     expect(radar().highlighted).toBe("a")
+    await fireEvent.mouseLeave(legend_button(1))
+    expect(radar().highlighted).toBe("")
+  })
+
+  it("goes back to the focused run config when the pointer leaves another", async () => {
+    render_card()
+    focus(legend_button(1), "keyboard")
+    await fireEvent.mouseEnter(legend_button(2))
+    expect(radar().highlighted).toBe("b")
+    await fireEvent.mouseLeave(legend_button(2))
+    expect(radar().highlighted).toBe("a")
+  })
+
+  it("keeps the run config under the pointer when another loses focus", async () => {
+    render_card()
+    focus(legend_button(1), "keyboard")
+    await fireEvent.mouseEnter(legend_button(2))
+    legend_button(1).blur()
+    await tick()
+    expect(radar().highlighted).toBe("b")
+  })
+
+  it("lets go of a run config that was clicked once the pointer leaves", async () => {
+    render_card()
+    await fireEvent.mouseEnter(legend_button(1))
+    focus(legend_button(1), "click")
     await fireEvent.mouseLeave(legend_button(1))
     expect(radar().highlighted).toBe("")
   })

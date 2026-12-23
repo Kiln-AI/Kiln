@@ -7,12 +7,20 @@
 
   const dispatch = createEventDispatcher<{
     toggle: { run_config_id: string }
-    /** The run config under the pointer or in focus, if any. */
+    /** The run config under the pointer, or else the one in focus, if any. */
     highlight: { run_config_id: string | null }
   }>()
 
-  const highlight = (run_config_id: string | null) =>
-    dispatch("highlight", { run_config_id })
+  let hovered_id: string | null = null
+  let focused_id: string | null = null
+  $: dispatch("highlight", { run_config_id: hovered_id ?? focused_id })
+
+  // A click focuses a button too, which would keep it highlighted after the
+  // pointer has left.
+  function on_focus(event: FocusEvent, run_config_id: string) {
+    const button = event.currentTarget as HTMLElement
+    if (button.matches(":focus-visible")) focused_id = run_config_id
+  }
 </script>
 
 <!-- One column beside the chart, and two under it when there's room. -->
@@ -28,10 +36,10 @@
         aria-pressed={!is_hidden}
         title={is_hidden ? "Show on chart" : "Hide from chart"}
         on:click={() => dispatch("toggle", { run_config_id })}
-        on:mouseenter={() => highlight(run_config_id)}
-        on:mouseleave={() => highlight(null)}
-        on:focus={() => highlight(run_config_id)}
-        on:blur={() => highlight(null)}
+        on:mouseenter={() => (hovered_id = run_config_id)}
+        on:mouseleave={() => (hovered_id = null)}
+        on:focus={(event) => on_focus(event, run_config_id)}
+        on:blur={() => (focused_id = null)}
       >
         <svg
           viewBox="0 0 24 12"

@@ -91,7 +91,6 @@ test("Compare sorts the scores into what improved, regressed and didn't change",
     "Keeps a friendly tone",
   )
 
-  // Closed until it's asked for.
   const unchanged = section(page, "1 No measurable change")
   await expect(unchanged).not.toContainText("Answers every question")
   await sectionHead(page, "1 No measurable change").click()

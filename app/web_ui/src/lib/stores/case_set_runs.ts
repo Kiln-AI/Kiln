@@ -2,6 +2,7 @@ import { writable, type Readable } from "svelte/store"
 import {
   case_set_key,
   is_set_running,
+  jobs_since,
   type CaseSet,
   type Launch,
   type Refusal,
@@ -124,7 +125,10 @@ export function create_case_set_runs(
       const started = results.flatMap((result) =>
         "job_id" in result ? [result] : [],
       )
-      if (started.length === 0) {
+      if (
+        started.length === 0 &&
+        jobs_since(set, state.jobs, launch).length === 0
+      ) {
         // Nothing ran, so there's nothing to report as finished.
         watched.set(case_set_key(set), { set, running: false })
       }

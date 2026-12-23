@@ -54,7 +54,6 @@
   // Run configs already picked in a sibling dropdown. They stay in the list,
   // marked "in use", and can't be picked.
   export let in_use_run_config_ids: string[] = []
-  // The next five are passed to FormElement.
   export let light_label: boolean = false
   export let hide_label: boolean = false
   export let empty_label: string = "Select an option"

@@ -43,7 +43,7 @@ The three reads behind the drill-down: how many cases changed in each set, the c
 
    - Counts: train, val, test, in that order. A set the eval doesn't have is all zeros. `n_baseline` and `n_candidate` count cases with this score, so a skipped case isn't one.
    - Cases: in dataset order, then sorted by better first and biggest difference between the two scores first.
-   - The eval run id is the latest run on the same side as the average. A run is on that side when it moves the same way against the other config's average as the average does. For pass/fail that's the same as having the same result.
+   - The eval run ids are the latest pair of runs that moved the same way as the averages, against each other and against the other config's average. For pass/fail that's the same as each having its average's result.
    - `snippet` and `input` are cut to 500 characters with `preview_text`.
    - Traces are loaded once, and only for the changed cases that need one: all of them when no case has reasoning, otherwise those whose item has no input text.
 
@@ -70,7 +70,7 @@ The three reads behind the drill-down: how many cases changed in each set, the c
 
 - Counts: one entry per set in order, for sets that changed, weren't run, are empty, or don't exist. Levels are over the paired cases. Skipped and unpaired cases. Agree with the comparison endpoint on the test set. No case content in the response.
 - Cases: order, both directions, ratings and critical scores, only cases both ran, unchanged cases left out.
-- Repeated runs: averaged scores, and the run id is the latest one on the average's side.
+- Repeated runs: averaged scores, and the run ids are the latest pair that agrees with the averages.
 - Snippets: reasoning, then chain of thought, null for a case without either when another has it. Outputs for all when none has. Legacy inline runs, pointer runs and a deleted trace. Long text is cut.
 - Input: item text, and the first user message of the trace when the item has none.
 - No trace is read when every case has reasoning and an input.

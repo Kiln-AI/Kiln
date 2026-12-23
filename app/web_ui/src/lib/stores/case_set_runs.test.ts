@@ -193,6 +193,39 @@ it("doesn't add the last run's jobs to the next run's progress", async () => {
   ).toMatchObject({ n_done: 1, n_cases: 12, errors: [] })
 })
 
+it("starts the whole set while a job runs some of its cases", async () => {
+  const { runs, is_running } = create()
+  list_jobs(
+    eval_job("some", { status: "paused", eval_params: { item_ids: ["c1"] } }),
+  )
+  expect(is_running()).toBe(false)
+  await runs.start(set, ["base", "new"])
+  expect(mock_post).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  { status: "succeeded", n_reports: 1 },
+  { status: "running", n_reports: 0 },
+] as const)(
+  "reports a job once that was $status when its request failed",
+  async ({ status, n_reports }) => {
+    const { runs, on_finished } = create()
+    const created_at = new Date(Date.now() + 1000).toISOString()
+    const accepted = (status: JobRecord["status"]) =>
+      eval_job("job_base", { status, created_at })
+    mock_post.mockImplementation(async () => {
+      list_jobs(accepted("running"))
+      list_jobs(accepted(status))
+      throw new TypeError("Failed to fetch")
+    })
+    await runs.start(set, ["base"])
+    expect(on_finished).toHaveBeenCalledTimes(n_reports)
+
+    list_jobs(accepted("succeeded"))
+    expect(on_finished).toHaveBeenCalledOnce()
+  },
+)
+
 describe("a page whose project isn't the current one", () => {
   beforeEach(() => ui_state.set({ current_project_id: "other" }))
 

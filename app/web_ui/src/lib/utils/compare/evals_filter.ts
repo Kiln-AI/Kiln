@@ -1,9 +1,6 @@
 import type { Confidence } from "./compare_rows"
 
-/**
- * The only significance level the page offers, so that nobody can switch levels
- * until a result looks significant.
- */
+/** The only significance level the page offers. */
 export const OFFERED_LEVEL: Exclude<Confidence, "all"> = "medium"
 /** A change is significant at `OFFERED_LEVEL` below this p value. */
 export const OFFERED_LEVEL_P_VALUE = 0.1

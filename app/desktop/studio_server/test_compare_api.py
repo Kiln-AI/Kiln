@@ -812,7 +812,18 @@ def test_a_critical_failure_that_still_fails_isnt_a_changed_case(client, saved):
     assert count_changes(client, saved_eval)["test"]["n_better"] == 2
 
 
-def test_repeated_runs_show_the_latest_run_that_agrees_with_the_average(client, saved):
+@pytest.mark.parametrize(
+    "baseline_ratings, candidate_ratings, averages, shown",
+    [
+        pytest.param([2, 2, 5], [5, 4, 1, 5, 3], (3, 3.6), (1, 3), id="other_average"),
+        pytest.param([1, 1, 4], [5, 5, 3], (2, 13 / 3), (1, 2), id="each_other"),
+        pytest.param([4, 1, 1], [3, 5, 5], (2, 13 / 3), (2, 2), id="latest_agree"),
+        pytest.param([5, 5, 2], [1, 1, 3], (4, 5 / 3), (1, 2), id="worse"),
+    ],
+)
+def test_repeated_runs_show_the_latest_pair_that_agrees(
+    client, saved, baseline_ratings, candidate_ratings, averages, shown
+):
     saved_eval = saved.add_eval("Quality", 1, [QUALITY])
     (case,) = saved_eval.cases
     start = datetime(2026, 1, 1)
@@ -828,17 +839,16 @@ def test_repeated_runs_show_the_latest_run_that_agrees_with_the_average(client, 
             for day, rating in enumerate(ratings)
         ]
 
-    baseline_ids = save_runs("base", [2, 2, 5])
-    candidate_ids = save_runs("new", [5, 4, 1, 5, 3])
+    baseline_ids = save_runs("base", baseline_ratings)
+    candidate_ids = save_runs("new", candidate_ratings)
 
     (changed,) = list_changes(client, saved_eval, score_key="quality")
 
-    assert (changed["baseline_score"], changed["candidate_score"]) == (3, 3.6)
-    assert changed["direction"] == "better"
-    # The latest runs are 5 for the baseline and 3 for the candidate. Each reads as no
-    # better than the other side's average.
-    assert changed["baseline_eval_run_id"] == baseline_ids[1]
-    assert changed["candidate_eval_run_id"] == candidate_ids[3]
+    assert (changed["baseline_score"], changed["candidate_score"]) == averages
+    assert (
+        baseline_ids.index(changed["baseline_eval_run_id"]),
+        candidate_ids.index(changed["candidate_eval_run_id"]),
+    ) == shown
 
 
 def test_snippets_are_the_candidates_judge_reasoning(client, saved):

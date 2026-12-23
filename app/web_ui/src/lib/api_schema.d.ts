@@ -6324,12 +6324,12 @@ export interface components {
             snippet_source: ("judge_reasoning" | "output") | null;
             /**
              * Baseline Eval Run Id
-             * @description The baseline's latest eval run that agrees with direction.
+             * @description The baseline's eval run to show. With repeated runs, the latest pair of runs that agrees with direction.
              */
             baseline_eval_run_id: string;
             /**
              * Candidate Eval Run Id
-             * @description The candidate's latest eval run that agrees with direction.
+             * @description The candidate's eval run to show, from the same pair as the baseline's.
              */
             candidate_eval_run_id: string;
         };

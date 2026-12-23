@@ -105,8 +105,8 @@ class ChangedCase(BaseModel):
         description="What the snippet is. Null without a snippet."
     )
     baseline_eval_run_id: str = Field(
-        description="The baseline's latest eval run that agrees with direction."
+        description="The baseline's eval run to show. With repeated runs, the latest pair of runs that agrees with direction."
     )
     candidate_eval_run_id: str = Field(
-        description="The candidate's latest eval run that agrees with direction."
+        description="The candidate's eval run to show, from the same pair as the baseline's."
     )

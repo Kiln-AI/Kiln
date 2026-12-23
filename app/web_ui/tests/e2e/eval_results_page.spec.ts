@@ -25,7 +25,6 @@ async function openResults(page: Page, runConfigsUrl: string) {
   await expect(
     openDialog(page).getByRole("heading", { name: TEST_SET_WARNING }),
   ).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
-  // The results have loaded, and none of the test cases is on the page.
   await expect(page.getByText("The test cases are hidden")).toBeVisible()
   await expect(page.getByText(TEST_CASES[0])).toHaveCount(0)
 }

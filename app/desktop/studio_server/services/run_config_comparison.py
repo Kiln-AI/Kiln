@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import product
 from typing import Literal, get_args
 
 from kiln_ai.datamodel.basemodel import KilnBaseModel
@@ -340,17 +341,12 @@ def _case_changes(
         direction = case_direction(pair.score, before, after)
         if direction == "same":
             continue
-        # The average of repeated runs can differ from its latest run. Show a run that
-        # moved the same way, so the case doesn't contradict its place in the list.
-        baseline_run = _latest(
-            run
-            for run in runs_by_case[pair.baseline_id, case]
-            if case_direction(pair.score, run.scores[key], after) == direction
-        )
-        candidate_run = _latest(
-            run
-            for run in runs_by_case[pair.candidate_id, case]
-            if case_direction(pair.score, before, run.scores[key]) == direction
+        baseline_run, candidate_run = _runs_to_show(
+            pair.score,
+            before,
+            after,
+            runs_by_case[pair.baseline_id, case],
+            runs_by_case[pair.candidate_id, case],
         )
         changes.append(
             _CaseChange(item, before, after, direction, baseline_run, candidate_run)
@@ -369,8 +365,34 @@ def _score(rows: Mapping[ItemKey, ItemScores], case: ItemKey, key: str) -> float
     return row.scores.get(key) if row else None
 
 
-def _latest(runs: Iterable[EvalRun]) -> EvalRun:
-    return max(runs, key=lambda run: run.created_at)
+def _runs_to_show(
+    score: ScoreSpec,
+    before: float,
+    after: float,
+    baseline_runs: Sequence[EvalRun],
+    candidate_runs: Sequence[EvalRun],
+) -> tuple[EvalRun, EvalRun]:
+    """One run of each side, for a case that moved from the average before to after.
+
+    With repeated runs, picks the latest candidate run, then the latest baseline run,
+    that moved the same way against each other and against the other side's average.
+    The lowest and the highest score always do, so there is always such a pair.
+    """
+    direction = case_direction(score, before, after)
+
+    def agrees(baseline: float, candidate: float) -> bool:
+        return case_direction(score, baseline, candidate) == direction
+
+    return max(
+        (
+            (baseline_run, candidate_run)
+            for baseline_run, candidate_run in product(baseline_runs, candidate_runs)
+            if agrees(baseline_run.scores[score.key], after)
+            and agrees(before, candidate_run.scores[score.key])
+            and agrees(baseline_run.scores[score.key], candidate_run.scores[score.key])
+        ),
+        key=lambda runs: (runs[1].created_at, runs[0].created_at),
+    )
 
 
 def _judge_reasoning(run: EvalRun) -> str | None:

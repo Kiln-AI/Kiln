@@ -65,12 +65,13 @@ export function case_set_key(set: CaseSet): string {
   ].join("::")
 }
 
-/** Whether a job scores the set for either of its run configs. */
+/** Whether a job scores the whole set for either of its run configs. */
 function is_job_of(job: JobRecord, set: CaseSet): boolean {
   const params = eval_job_params(job)
   return (
     params !== null &&
     params.judge !== false &&
+    !params.item_ids &&
     params.project_id === set.project_id &&
     params.task_id === set.task_id &&
     params.eval_id === set.eval_id &&
@@ -97,6 +98,20 @@ export function is_set_running(
 /** Whether some of its jobs can't be in the job list yet. */
 function is_starting(launch: Launch): boolean {
   return launch.requesting || launch.unlisted_job_ids.length > 0
+}
+
+/**
+ * The set's jobs that were created after a launch. Also has those whose request
+ * failed in the browser after the server had accepted it.
+ */
+export function jobs_since(
+  set: CaseSet,
+  jobs: JobRecord[],
+  launch: Launch,
+): JobRecord[] {
+  return jobs.filter(
+    (job) => is_job_of(job, set) && time(job.created_at) > launch.started_at,
+  )
 }
 
 /**
@@ -245,11 +260,7 @@ export function open_refusals(
   ids_to_run: string[],
 ): Refusal[] {
   if (!launch) return []
-  const ran_since = jobs
-    .filter(
-      (job) => is_job_of(job, set) && time(job.created_at) > launch.started_at,
-    )
-    .map(job_run_config_id)
+  const ran_since = jobs_since(set, jobs, launch).map(job_run_config_id)
   return launch.refusals.filter(
     ({ run_config_id }) =>
       ids_to_run.includes(run_config_id) && !ran_since.includes(run_config_id),

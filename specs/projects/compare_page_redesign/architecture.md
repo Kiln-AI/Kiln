@@ -167,7 +167,7 @@ class ChangedCase(BaseModel):
 - Order: better first, then worse, biggest difference first, then dataset order. The client puts the worse list first for a regression.
 - `input` is `eval_item_input_text(item)`. When that's null, use the first user message of the candidate's trace.
 - `snippet` is `reasoning`, then `chain_of_thought`, from the candidate's `intermediate_outputs`. When no changed case has either, use the outputs for all of them. Only then load the runs' traces, and only for the changed cases.
-- With repeated runs, the eval run id is the latest run on the same side as the average.
+- With repeated runs, the two eval run ids are the latest pair whose scores moved the same way as the averages, against each other and against the other side's average.
 
 ### 4. One eval run
 
@@ -332,12 +332,13 @@ Opening it loads endpoint 2. The chosen set then decides what's next:
 - The page's project comes from its URL, and can differ from the app's current project, which is all that `jobs_store` follows. `project_jobs` opens a stream for the page's project with the same code, and closes it with the page. When both are the same project it shares the stream of `jobs_store`.
 - A started job counts as running until it's in the job list. If the server says that it doesn't exist, as after a restart, it stops counting.
 
-- Find running jobs by matching `params` (eval, judge, run config, split), not by remembering ids. Then closing and reopening, or a run started by an agent, shows the same progress.
+- Find running jobs by matching `params` (eval, judge, run config, split), not by remembering ids. Then closing and reopening, or a run started by an agent, shows the same progress. A job with `item_ids` runs only some of the cases, so it isn't a run of the set.
 - Progress is the sum of both jobs' success and error counts over their totals. A job counts its whole set, so cases that ran before are done from the start.
 - One of the two can end long before the other. It stays in the sum while the other runs. Jobs of an earlier run don't count.
 - The page keeps watching after the dialog closes, so its scores reload when a test set ends.
 - When both have ended, reload endpoint 2, then the list. If the set was Test, also reload the page's comparison and `eval_scores`.
 - If one job is refused with a 4xx, show its message and keep following the other.
+- A request can fail in the browser after the server has accepted it. A job of the set that's newer than the request counts as its run, so the results still reload.
 - Afterwards, show how many cases failed, with Run Again, only while some are left to run.
 - A job whose every case failed has no error of its own. If the set has no results, take the reason from the first entry of `GET /api/jobs/{id}/errors`.
 - A paused job shows "The … set is paused" with a Resume button.

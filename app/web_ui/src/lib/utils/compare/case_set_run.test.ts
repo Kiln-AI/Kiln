@@ -66,6 +66,7 @@ describe("case_set_run while it runs", () => {
     ["another run config", { run_config_id: "other" }],
     ["another project", { project_id: "other" }],
     ["a run without a judge", { judge: false }],
+    ["some of the cases", { item_ids: ["case_1"] }],
   ])("leaves out a job for %s", (_, eval_params) => {
     expect(run_of([eval_job("1", { eval_params })]).status).toBe("idle")
   })
