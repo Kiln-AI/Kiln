@@ -150,6 +150,10 @@ check the field.
   `type: object`) — the schema is what the subject model fills in.
 - Return `str` (passthrough) or JSON-serializable dict/list/number/bool/None
   (auto-dumped).
+- **Document reads**: `from kiln import documents` (or `async_documents`)
+  reads the project's document library, with no allowlist entry.
+  `references/knowledge/code_tools.md` gives the calls, and the documents
+  that Kiln Harness Tuner's runs hide.
 - **Nested tool calls**: `from kiln import tools` (or `async_tools`) →
   `tools.<function_name>(**kwargs)` — kwargs must match the *wrapped*
   tool's own parameter schema. Read it from the clone-source GET (its
@@ -212,8 +216,10 @@ Read each endpoint doc before the first call.
    write. Read `tool_call_log` in the response — it shows each nested
    call's arguments and output preview, which is where signature
    mismatches with the wrapped tool surface. When you can run code on your
-   own machine, you can first run the module with a stub of `kiln.tools`
-   (`references/knowledge/code_tools.md`).
+   own machine, you can first run the module with a stub of `kiln.tools`,
+   and of `kiln.documents` when it reads documents
+   (`references/knowledge/code_tools.md`). Document reads are not in
+   `tool_call_log`.
 5. **A tool nobody is told about goes unused.** If the hypothesis needs the
    model to *prefer* the new tool, the usage directive (description text,
    in preference to a prompt line) is part of the same lever — build it in
