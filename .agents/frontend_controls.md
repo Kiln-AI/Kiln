@@ -11,6 +11,7 @@ Use the control, or say in your plan which control you looked at and why it does
 The following controls are commonly used in our design language:
 
 - `app_page.svelte` - a page of our app including title, subtitle, and action buttons in standard position/size
+- `badge_list.svelte` - tag, tool or skill names as grey pills. In a table cell, set `collapse` to show the first name and a "+N more" button that opens the full list. Never hand-write a "first + N more" cell.
 - `property_list.svelte` - a list of properties in a grid with name, value and optional tooltips/links. Optional list title.
 - `form_element.svelte`/`form_container.svelte`/`form_list.svelte` - a series of controls for building forms with submit buttons, spinners, errors, validation, input controls, etc.
   - When field descriptions come from a schema someone else wrote, set `on_see_all_description` (on `FormElement`, or on `run_input_form.svelte` for every field): descriptions are cut to three lines with a See all link, and the callback gets the label and full text to show in a `SeeAllDialog` placed outside the form.
@@ -43,3 +44,10 @@ The prompt/doc `card_style.md` has an example of our card styling
 ### DaisyUI Controls
 
 DaisyUI also has many controls, all of which meet our style guide. Feel free to use any of them, unless there's already a better app specific control for the task (like there are for forms and collapse). Examples include btn, loading, progress, etc.
+
+A pill that shows a value (a tag, tool or skill name) is grey: `badge badge-value` (from `app.css`), or the same look from `badge_list.svelte`. `badge-outline` and the colored badges are for labels and statuses, like "Beta" or "Running".
+
+A `badge` has a fixed height, so text that wraps spills out of it. When a badge shows a name, tag or other text of unknown length:
+
+- In a table cell or other tight space, keep it on one line: `max-w-full` (or a fixed width like `max-w-60` in an auto-layout table, where `max-w-full` has no effect), the text in `<span class="truncate">`, and the full text in `title`.
+- Where the full text must be readable, add `badge-wrap` (from `app.css`) so the badge grows.

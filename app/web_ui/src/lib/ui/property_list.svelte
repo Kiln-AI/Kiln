@@ -4,6 +4,7 @@
   import type { UiProperty } from "./property_list"
   import Warning from "./warning.svelte"
   import Dialog from "./dialog.svelte"
+  import { badge_dialog_width } from "./badge_dialog_width"
 
   export let properties: UiProperty[]
   export let title: string | null = null
@@ -77,17 +78,17 @@
                     href={link}
                     target={link_target}
                     rel={link_rel}
-                    class="badge badge-outline h-auto hover:bg-base-200"
+                    class="badge badge-value badge-wrap hover:bg-gray-300"
                   >
                     {value}
                   </a>
                 {:else}
-                  <span class="badge badge-outline h-auto">{value}</span>
+                  <span class="badge badge-value badge-wrap">{value}</span>
                 {/if}
               {/each}
               {#if collapse}
                 <button
-                  class="badge badge-outline h-auto hover:bg-base-200"
+                  class="badge badge-value badge-wrap hover:bg-gray-300"
                   on:click={() => open_badges_modal(property)}
                 >
                   +{property.value.length - 1} more
@@ -118,7 +119,7 @@
           {/if}
         {:else if property.badge}
           <button
-            class="badge badge-outline h-auto"
+            class="badge badge-value badge-wrap"
             on:click={() => {
               if (property.link) {
                 goto(property.link)
@@ -161,7 +162,7 @@
 <Dialog
   bind:this={badges_dialog}
   title={modal_title}
-  width="wide"
+  width={badge_dialog_width(modal_values.length)}
   action_buttons={[{ label: "Close", isCancel: true }]}
 >
   <div class="flex flex-wrap gap-1 text-sm text-gray-500">
@@ -175,12 +176,12 @@
           href={link}
           target={link_target}
           rel={link_rel}
-          class="badge badge-outline h-auto hover:bg-base-200"
+          class="badge badge-value badge-wrap hover:bg-gray-300"
         >
           {value}
         </a>
       {:else}
-        <span class="badge badge-outline h-auto">{value}</span>
+        <span class="badge badge-value badge-wrap">{value}</span>
       {/if}
     {/each}
   </div>

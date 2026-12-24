@@ -100,6 +100,23 @@ describe("PropertyList collapse_badges", () => {
     )
   })
 
+  it.each([
+    [11, false],
+    [12, true],
+  ])("with %i values, a wide modal is %s", async (count, wide) => {
+    const { getByText, container } = render_props([
+      {
+        name: "Available Tools",
+        value: Array.from({ length: count }, (_, i) => `tool_${i}`),
+        badge: true,
+        collapse_badges: true,
+      },
+    ])
+    await fireEvent.click(getByText(`+${count - 1} more`))
+    const box = container.querySelector("dialog .modal-box")
+    expect(box?.classList.contains("max-w-3xl")).toBe(wide)
+  })
+
   it("renders the same badge pills (semantic links) in the modal", async () => {
     const { getByText, container } = render_props([
       {
@@ -113,7 +130,7 @@ describe("PropertyList collapse_badges", () => {
     await fireEvent.click(getByText("+1 more"))
     // Modal pills use the same badge markup as the inline list: semantic
     // anchors for links pointing at the tool's page.
-    const pills = container.querySelectorAll("dialog a.badge.badge-outline")
+    const pills = container.querySelectorAll("dialog a.badge.badge-value")
     expect(pills.length).toBe(2)
     expect(pills[1].textContent?.trim()).toBe("beta")
     expect(pills[1].getAttribute("href")).toBe("/tools/b")
@@ -216,7 +233,7 @@ describe("PropertyList open_links_in_new_tab", () => {
       true,
     )
     await fireEvent.click(getByText("+1 more"))
-    const pills = container.querySelectorAll("dialog a.badge.badge-outline")
+    const pills = container.querySelectorAll("dialog a.badge.badge-value")
     expect(pills.length).toBe(2)
     pills.forEach((pill) => {
       expect(pill.getAttribute("target")).toBe("_blank")

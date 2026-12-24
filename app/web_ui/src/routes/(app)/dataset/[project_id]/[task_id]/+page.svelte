@@ -11,6 +11,7 @@
   import { replaceState } from "$app/navigation"
   import TagPicker from "$lib/ui/tag_picker.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
+  import BadgeList from "$lib/ui/badge_list.svelte"
   import FilterTagsDialog from "$lib/ui/filter_tags_dialog.svelte"
   import { agentInfo } from "$lib/agent"
 
@@ -201,28 +202,6 @@
   }
 
   let filter_tags_dialog: FilterTagsDialog | null = null
-  let tags_dialog: Dialog | null = null
-  let selected_run_tags: string[] = []
-
-  function formatTagsDisplay(tags: string[]): {
-    firstTag: string
-    othersCount: number
-  } {
-    if (tags.length === 0) {
-      return { firstTag: "", othersCount: 0 }
-    }
-    const sortedTags = [...tags].sort()
-    return {
-      firstTag: sortedTags[0],
-      othersCount: sortedTags.length - 1,
-    }
-  }
-
-  function showTagsDialog(tags: string[], event: Event) {
-    event.stopPropagation()
-    selected_run_tags = [...tags].sort()
-    tags_dialog?.show()
-  }
 
   function remove_filter_tag(tag: string) {
     const newTags = filter_tags.filter((t) => t !== tag)
@@ -674,27 +653,11 @@
                 </td>
                 <td>
                   {#if run.tags && run.tags.length > 0}
-                    {@const runTags = run.tags}
-                    {@const tagDisplay = formatTagsDisplay(runTags)}
-                    <div
-                      class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
-                      on:click={(e) => showTagsDialog(runTags, e)}
-                      role="button"
-                      tabindex="0"
-                      on:keydown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          showTagsDialog(runTags, e)
-                        }
-                      }}
-                    >
-                      <span class="truncate">{tagDisplay.firstTag}</span>
-                      {#if tagDisplay.othersCount > 0}
-                        <span class="ml-1 font-medium text-nowrap">
-                          +{tagDisplay.othersCount} more
-                        </span>
-                      {/if}
-                    </div>
+                    <BadgeList
+                      items={[...run.tags].sort()}
+                      collapse
+                      modal_title="Tags"
+                    />
                   {:else}
                     <span class="text-gray-500">None</span>
                   {/if}
@@ -740,25 +703,6 @@
   onRemoveFilterTag={remove_filter_tag}
   onAddFilterTag={add_filter_tag}
 />
-
-<Dialog
-  bind:this={tags_dialog}
-  title="Tags"
-  action_buttons={[
-    {
-      label: "Close",
-      isCancel: true,
-    },
-  ]}
->
-  <div class="flex flex-row flex-wrap gap-2">
-    {#each selected_run_tags as tag}
-      <div class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full">
-        <span class="truncate">{tag}</span>
-      </div>
-    {/each}
-  </div>
-</Dialog>
 
 <Dialog
   bind:this={delete_dialog}

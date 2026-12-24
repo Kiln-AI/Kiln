@@ -295,7 +295,7 @@
       {/if}
       {#each enum_options as value}
         <button
-          class="badge badge-outline"
+          class="badge badge-outline badge-wrap"
           on:click={() => remove_enum_value(value)}
         >
           {value}
