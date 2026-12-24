@@ -741,6 +741,31 @@ def test_generate_import_tags():
     assert generate_import_tags("123") == ["imported", "imported_123"]
 
 
+def test_import_csv_same_second_distinct_session_tags(base_task: Task, tmp_path):
+    csv1 = dicts_to_file_as_csv([{"input": "in1", "output": "out1"}], "a.csv", tmp_path)
+    csv2 = dicts_to_file_as_csv([{"input": "in2", "output": "out2"}], "b.csv", tmp_path)
+
+    with patch("kiln_ai.utils.dataset_import.time.time", return_value=1700000000.0):
+        for path in (csv1, csv2):
+            DatasetFileImporter(
+                base_task,
+                ImportConfig(
+                    dataset_type=DatasetImportFormat.CSV,
+                    dataset_path=path,
+                    dataset_name=Path(path).name,
+                ),
+            ).create_runs_from_file()
+
+    session_tags = {
+        tag
+        for run in base_task.runs(include_intermediate_runs=True)
+        for tag in run.tags
+        if tag.startswith("imported_")
+    }
+    assert len(session_tags) == 2
+    assert all(tag.startswith("imported_1700000000_") for tag in session_tags)
+
+
 def test_add_tag_splits(base_task: Task):
     """Test that tag splits are assigned correctly with exact proportions."""
     # Create some test runs
