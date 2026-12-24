@@ -770,3 +770,133 @@ async def test_ensure_fresh_propagates_git_auth_error(manager):
 
     with pytest.raises(GitAuthError):
         await manager.ensure_fresh()
+
+
+# --- shared fetch and remembered read failures ---
+
+
+@pytest.fixture
+def counted_fetch(manager):
+    """Replace the network fetch with a slow one that records each call. Set
+    `fail` to a message to make calls raise a GitError with it."""
+    state = {"calls": 0, "fail": None}
+
+    def fetch():
+        state["calls"] += 1
+        time.sleep(0.05)
+        if state["fail"]:
+            raise pygit2.GitError(state["fail"])
+
+    manager._fetch_sync = fetch  # type: ignore[assignment]
+    manager._last_sync = 0.0
+    return state
+
+
+@pytest.mark.asyncio
+async def test_concurrent_reads_share_one_fetch(manager, counted_fetch):
+    await asyncio.gather(*(manager.ensure_fresh_for_read() for _ in range(5)))
+    assert counted_fetch["calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_read_fetch_is_remembered(manager, counted_fetch):
+    counted_fetch["fail"] = "HTTP 403"
+    for _ in range(3):
+        with pytest.raises(GitAuthError):
+            await manager.ensure_fresh_for_read()
+    assert counted_fetch["calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_read_fetch_expires(manager, counted_fetch):
+    counted_fetch["fail"] = "could not resolve host"
+    with pytest.raises(RemoteUnreachableError):
+        await manager.ensure_fresh_for_read()
+    failed_at, error = manager._failed_read_fetch
+    manager._failed_read_fetch = (failed_at - 60, error)
+    counted_fetch["fail"] = None
+
+    await manager.ensure_fresh_for_read()
+
+    assert counted_fetch["calls"] == 2
+    assert manager._failed_read_fetch is None
+
+
+@pytest.mark.asyncio
+async def test_writes_retry_fetch_after_failed_read(manager, counted_fetch):
+    counted_fetch["fail"] = "HTTP 403"
+    with pytest.raises(GitAuthError):
+        await manager.ensure_fresh_for_read()
+    with pytest.raises(GitAuthError):
+        await manager.ensure_fresh()
+    assert counted_fetch["calls"] == 2
+
+
+@pytest.mark.parametrize(
+    ("new_credentials", "expected_calls"),
+    [
+        (("system_keys", None, None), 1),
+        (("github_oauth", None, "new-token"), 2),
+    ],
+)
+@pytest.mark.asyncio
+async def test_new_credentials_drop_failed_read_fetch(
+    manager, counted_fetch, new_credentials, expected_calls
+):
+    counted_fetch["fail"] = "HTTP 403"
+    with pytest.raises(GitAuthError):
+        await manager.ensure_fresh_for_read()
+
+    manager.update_credentials(*new_credentials)
+    with pytest.raises(GitAuthError):
+        await manager.ensure_fresh_for_read()
+
+    assert counted_fetch["calls"] == expected_calls
+
+
+@pytest.mark.asyncio
+async def test_cancelled_reader_does_not_cancel_shared_fetch(manager, counted_fetch):
+    first = asyncio.create_task(manager.ensure_fresh_for_read())
+    await asyncio.sleep(0.01)
+    second = asyncio.create_task(manager.ensure_fresh_for_read())
+    await asyncio.sleep(0)
+    first.cancel()
+
+    await second
+
+    assert counted_fetch["calls"] == 1
+
+
+# --- get_dirty_file_paths_unless_writing ---
+
+
+@pytest.mark.asyncio
+async def test_dirty_paths_unless_writing(manager, git_repos):
+    local_path, _ = git_repos
+    _write_file(local_path, "README.md", "modified")
+    assert await manager.get_dirty_file_paths_unless_writing() == ["README.md"]
+
+    async with manager.write_lock():
+        assert await manager.get_dirty_file_paths_unless_writing() is None
+
+
+@pytest.mark.asyncio
+async def test_dirty_paths_unless_writing_skips_git_thread(manager):
+    """The check answers while a slow call holds the manager's git thread."""
+    release = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def busy():
+        asyncio.run_coroutine_threadsafe(release.wait(), loop).result()
+
+    busy_call = asyncio.create_task(manager._run_git(busy))
+    try:
+        assert (
+            await asyncio.wait_for(
+                manager.get_dirty_file_paths_unless_writing(), timeout=5
+            )
+            == []
+        )
+    finally:
+        release.set()
+        await busy_call

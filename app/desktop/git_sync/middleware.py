@@ -284,7 +284,7 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
             )
             return response
 
-        dirty = await manager.get_dirty_file_paths()
+        dirty = await manager.get_dirty_file_paths_unless_writing()
         if dirty:
             logger.error(
                 "DEV MODE: Request left repo dirty without write lock! "
@@ -331,7 +331,7 @@ class GitSyncMiddleware(BaseHTTPMiddleware):
             return response
 
         for mgr in GitSyncRegistry.all_managers():
-            dirty = await mgr.get_dirty_file_paths()
+            dirty = await mgr.get_dirty_file_paths_unless_writing()
             if dirty:
                 logger.error(
                     "DEV MODE: Non-project-scoped endpoint wrote to a synced repo! "

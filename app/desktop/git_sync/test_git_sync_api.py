@@ -615,8 +615,17 @@ class TestSaveAndGetConfig:
         assert resp.status_code == 404
 
 
+@pytest.fixture
+def mock_unregister():
+    with patch(
+        "app.desktop.git_sync.git_sync_api.GitSyncRegistry.unregister",
+        new_callable=AsyncMock,
+    ) as mock:
+        yield mock
+
+
 class TestUpdateConfig:
-    def test_toggle_mode(self, api_client):
+    def test_toggle_mode(self, api_client, mock_unregister):
         existing = {
             "sync_mode": "auto",
             "auth_mode": "system_keys",
@@ -646,6 +655,37 @@ class TestUpdateConfig:
         mock_save.assert_called_once()
         saved_key = mock_save.call_args[0][0]
         assert saved_key == "/tmp/clone/project.kiln"
+        mock_unregister.assert_awaited_once_with(Path("/tmp/clone"))
+
+    @pytest.mark.parametrize(
+        "update", [{"sync_mode": "auto"}, {"pat_token": "ghp_new_token"}]
+    )
+    def test_auto_mode_keeps_git_sync_running(
+        self, api_client, mock_unregister, update
+    ):
+        existing = {
+            "sync_mode": "auto",
+            "auth_mode": "system_keys",
+            "remote_name": "origin",
+            "branch": "main",
+            "clone_path": "/tmp/clone",
+            "git_url": "https://example.com",
+            "pat_token": None,
+        }
+        with (
+            patch(
+                "app.desktop.git_sync.git_sync_api.project_path_from_id",
+                return_value="/tmp/clone/project.kiln",
+            ),
+            patch(
+                "app.desktop.git_sync.git_sync_api.get_git_sync_config",
+                return_value=existing,
+            ),
+            patch("app.desktop.git_sync.git_sync_api.save_git_sync_config"),
+        ):
+            resp = api_client.patch("/api/git_sync/config/proj1", json=update)
+        assert resp.status_code == 200
+        mock_unregister.assert_not_awaited()
 
     def test_update_pat_token(self, api_client):
         existing = {
@@ -793,18 +833,28 @@ class TestRenameClone:
 
 
 class TestDeleteConfig:
-    def test_delete_success(self, api_client):
+    @pytest.mark.parametrize(
+        ("clone_path", "stopped"), [("/tmp/clone", True), (None, False)]
+    )
+    def test_delete_success(self, api_client, mock_unregister, clone_path, stopped):
         with (
             patch(
                 "app.desktop.git_sync.git_sync_api.project_path_from_id",
                 return_value="/tmp/clone/project.kiln",
             ),
-            patch("app.desktop.git_sync.git_sync_api.delete_git_sync_config") as mock,
+            patch(
+                "app.desktop.git_sync.git_sync_api.delete_git_sync_config",
+                return_value=clone_path,
+            ) as mock,
         ):
             resp = api_client.delete("/api/git_sync/config/proj1")
         assert resp.status_code == 200
         assert resp.json()["message"] == "Config deleted"
         mock.assert_called_once_with("/tmp/clone/project.kiln")
+        if stopped:
+            mock_unregister.assert_awaited_once_with(Path("/tmp/clone"))
+        else:
+            mock_unregister.assert_not_awaited()
 
     def test_delete_project_not_found(self, api_client):
         with patch(

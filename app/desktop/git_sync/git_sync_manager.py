@@ -51,6 +51,15 @@ def _is_auth_error(e: Exception) -> bool:
     return any(marker in msg for marker in _AUTH_ERROR_MARKERS)
 
 
+def _dirty_paths(repo: pygit2.Repository) -> list[str]:
+    return [
+        path
+        for path, flags in repo.status().items()
+        if flags
+        not in (pygit2.enums.FileStatus.IGNORED, pygit2.enums.FileStatus.CURRENT)
+    ]
+
+
 _cached_committer_name: str | None = None
 _cached_committer_email: str | None = None
 
@@ -125,10 +134,30 @@ class GitSyncManager:
         self._write_lock = threading.Lock()
         self._repo: pygit2.Repository | None = None
         self._last_sync: float = 0.0
+        self._shared_fetch: asyncio.Task[None] | None = None
+        self._failed_read_fetch: tuple[float, GitSyncError] | None = None
 
     @property
     def repo_path(self) -> Path:
         return self._repo_path
+
+    def update_credentials(
+        self,
+        auth_mode: AuthMode,
+        pat_token: str | None,
+        oauth_token: str | None,
+    ) -> None:
+        """Use these credentials for later remote calls. New credentials also drop a
+        remembered failed fetch, so the next read tries the remote again."""
+        if (auth_mode, pat_token, oauth_token) != (
+            self._auth_mode,
+            self._pat_token,
+            self._oauth_token,
+        ):
+            self._failed_read_fetch = None
+        self._auth_mode = auth_mode
+        self._pat_token = pat_token
+        self._oauth_token = oauth_token
 
     def _get_repo(self) -> pygit2.Repository:
         if self._repo is None:
@@ -248,12 +277,7 @@ class GitSyncManager:
         if now - self._last_sync < FRESHNESS_THRESHOLD:
             return
 
-        try:
-            await self.fetch()
-        except GitSyncError:
-            raise
-        except Exception as e:
-            raise RemoteUnreachableError(f"Cannot sync with remote: {e}") from e
+        await self._fetch_shared()
 
         if await self.can_fast_forward():
             await self.fast_forward()
@@ -265,18 +289,23 @@ class GitSyncManager:
 
         Unlike ensure_fresh(), this acquires the write lock only for the
         fast-forward step (not the fetch), since reads don't already hold
-        the lock.
+        the lock. A failed fetch is raised again, without contacting the
+        remote, to every read for FRESHNESS_THRESHOLD seconds.
         """
         now = time.monotonic()
         if now - self._last_sync < FRESHNESS_THRESHOLD:
             return
 
+        if self._failed_read_fetch is not None:
+            failed_at, error = self._failed_read_fetch
+            if now - failed_at < FRESHNESS_THRESHOLD:
+                raise type(error)(str(error))
+
         try:
-            await self.fetch()
-        except GitSyncError:
+            await self._fetch_shared()
+        except GitSyncError as e:
+            self._failed_read_fetch = (time.monotonic(), e)
             raise
-        except Exception as e:
-            raise RemoteUnreachableError(f"Cannot sync with remote: {e}") from e
 
         if await self.can_fast_forward():
             async with self.write_lock():
@@ -284,6 +313,33 @@ class GitSyncManager:
                     await self.fast_forward()
 
         self._last_sync = time.monotonic()
+
+    async def _fetch_shared(self) -> None:
+        """Fetch, joining the fetch already in flight if there is one.
+
+        Every git call runs on one worker thread, so without sharing, a burst of
+        concurrent reads queues one network round trip per request.
+        """
+        task = self._shared_fetch
+        if (
+            task is None
+            or task.done()
+            or task.get_loop() is not asyncio.get_running_loop()
+        ):
+            task = asyncio.create_task(self._fetch_as_sync_error())
+            # Retrieve the result so a fetch whose waiters were all cancelled
+            # doesn't log "exception was never retrieved".
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
+            self._shared_fetch = task
+        await asyncio.shield(task)
+
+    async def _fetch_as_sync_error(self) -> None:
+        try:
+            await self.fetch()
+        except GitSyncError:
+            raise
+        except Exception as e:
+            raise RemoteUnreachableError(f"Cannot sync with remote: {e}") from e
 
     async def get_head(self) -> str:
         return await self._run_git(self._get_head_oid_hex)
@@ -293,6 +349,14 @@ class GitSyncManager:
 
     async def get_dirty_file_paths(self) -> list[str]:
         return await self._run_git(self._get_dirty_file_paths_sync)
+
+    async def get_dirty_file_paths_unless_writing(self) -> list[str] | None:
+        """Dirty paths, read on a separate repository handle so the check doesn't
+        wait behind network calls on the git thread. None while a write holds
+        the lock, since its files are expected to be dirty then."""
+        if self._write_lock.locked():
+            return None
+        return await asyncio.to_thread(self._get_dirty_file_paths_separately)
 
     async def commit_and_push(
         self,
@@ -368,6 +432,7 @@ class GitSyncManager:
             if _is_auth_error(e):
                 raise GitAuthError(f"Git authentication failed: {e}") from e
             raise RemoteUnreachableError(f"Cannot sync with remote: {e}") from e
+        self._failed_read_fetch = None
 
     async def has_new_remote_commits(self) -> bool:
         return await self._run_git(self._has_new_remote_commits_sync)
@@ -417,16 +482,14 @@ class GitSyncManager:
         return False
 
     def _get_dirty_file_paths_sync(self) -> list[str]:
-        repo = self._get_repo()
-        status = repo.status()
-        paths: list[str] = []
-        for path, flags in status.items():
-            if flags == pygit2.enums.FileStatus.IGNORED:
-                continue
-            if flags == pygit2.enums.FileStatus.CURRENT:
-                continue
-            paths.append(path)
-        return paths
+        return _dirty_paths(self._get_repo())
+
+    def _get_dirty_file_paths_separately(self) -> list[str]:
+        repo = pygit2.Repository(str(self._repo_path))
+        try:
+            return _dirty_paths(repo)
+        finally:
+            repo.free()
 
     def _get_repo_state(self) -> pygit2.enums.RepositoryState:
         repo = self._get_repo()

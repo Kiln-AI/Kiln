@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 from app.desktop.git_sync.config import (
     GitSyncProjectConfig,
     delete_git_sync_config,
@@ -121,15 +123,23 @@ def test_save_git_sync_config():
         assert saved_value["/tmp/new/project.kiln"]["sync_mode"] == "auto"
 
 
-def test_delete_git_sync_config():
-    mock_raw = {"/tmp/del/project.kiln": {"sync_mode": "auto"}}
+@pytest.mark.parametrize(
+    ("project_config", "expected_clone_path"),
+    [
+        ({"sync_mode": "auto", "clone_path": "/tmp/del"}, "/tmp/del"),
+        ({"sync_mode": "auto"}, None),
+    ],
+)
+def test_delete_git_sync_config(project_config, expected_clone_path):
+    mock_raw = {"/tmp/del/project.kiln": project_config}
 
     with patch("app.desktop.git_sync.config.Config.shared") as mock_shared:
         instance = mock_shared.return_value
         instance.git_sync_projects = mock_raw
-        delete_git_sync_config("/tmp/del/project.kiln")
+        clone_path = delete_git_sync_config("/tmp/del/project.kiln")
 
     assert "/tmp/del/project.kiln" not in mock_raw
+    assert clone_path == expected_clone_path
 
 
 def test_delete_nonexistent_config():
@@ -138,7 +148,7 @@ def test_delete_nonexistent_config():
     with patch("app.desktop.git_sync.config.Config.shared") as mock_shared:
         instance = mock_shared.return_value
         instance.git_sync_projects = mock_raw
-        delete_git_sync_config("nonexistent")
+        assert delete_git_sync_config("nonexistent") is None
 
     assert mock_raw == {}
 
