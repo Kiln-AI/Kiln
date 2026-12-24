@@ -246,5 +246,6 @@ async def test_background_sync_picks_up_remote_changes(git_repos, tmp_path):
         assert (local_path / "bg_change.txt").read_text() == "background data"
     finally:
         manager._git_executor.shutdown(wait=True)
+        manager.stop_status_tracker()
         if manager._repo is not None:
             manager._repo.free()

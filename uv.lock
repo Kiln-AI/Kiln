@@ -2053,6 +2053,7 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sentry-sdk" },
     { name = "truststore" },
+    { name = "watchfiles" },
 ]
 
 [package.metadata]
@@ -2068,6 +2069,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.16.0" },
     { name = "sentry-sdk", specifier = ">=2.0.0" },
     { name = "truststore", specifier = ">=0.10.0" },
+    { name = "watchfiles", specifier = ">=1.1.0,<2" },
 ]
 
 [[package]]

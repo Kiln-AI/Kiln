@@ -1,3 +1,4 @@
+import faulthandler
 from pathlib import Path
 
 import pygit2
@@ -19,6 +20,21 @@ def _test_sig() -> pygit2.Signature:
 def reset_git_sync_registry():
     yield
     GitSyncRegistry.reset()
+
+
+HANG_TIMEOUT_SECONDS = 120
+
+
+@pytest.fixture(autouse=True)
+def hang_guard():
+    """Kill the test process if a git sync test hangs.
+
+    Under xdist the run then reports the hung test by name, instead of stalling
+    the whole run. Hangs outside a test (such as worker shutdown) are not covered.
+    """
+    faulthandler.dump_traceback_later(HANG_TIMEOUT_SECONDS, exit=True)
+    yield
+    faulthandler.cancel_dump_traceback_later()
 
 
 def _make_initial_commit(repo: pygit2.Repository, message: str = "init") -> pygit2.Oid:

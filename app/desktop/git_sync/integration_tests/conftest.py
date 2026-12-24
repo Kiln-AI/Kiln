@@ -101,10 +101,12 @@ class LibraryWriteContext:
                 try:
                     write_fn(self.repo_path)
 
-                    if await self.manager.has_dirty_files():
+                    dirty = await self.manager.scan_dirty_files()
+                    if dirty:
                         await self.manager.commit_and_push(
                             context="TEST library_mode",
                             pre_request_head=pre_request_head,
+                            dirty=dirty,
                         )
                         post_head = get_head_sync(self.repo_path)
                         pushed = remote_has_commit(self.remote_path, post_head)
@@ -480,6 +482,7 @@ def manager(git_repos) -> Generator[GitSyncManager]:
     mgr = GitSyncManager(repo_path=local_path, auth_mode="system_keys")
     yield mgr
     mgr._git_executor.shutdown(wait=False)
+    mgr.stop_status_tracker()
 
 
 @pytest.fixture(params=["library", "api", "atomic_write"])
@@ -493,12 +496,14 @@ def write_ctx(request, git_repos):
         with mock_git_sync_config(config):
             yield ctx
         mgr._git_executor.shutdown(wait=False)
+        mgr.stop_status_tracker()
     elif request.param == "atomic_write":
         mgr = GitSyncManager(repo_path=local_path, auth_mode="system_keys")
         ctx = AtomicWriteContext(mgr, local_path, remote_path)
         with mock_git_sync_config(config):
             yield ctx
         mgr._git_executor.shutdown(wait=False)
+        mgr.stop_status_tracker()
     else:
         write_fn_slot: list = []
         app = build_test_app(local_path, write_fn_slot)
@@ -517,6 +522,7 @@ def library_ctx(git_repos):
     with mock_git_sync_config(config):
         yield ctx
     mgr._git_executor.shutdown(wait=False)
+    mgr.stop_status_tracker()
 
 
 @pytest.fixture

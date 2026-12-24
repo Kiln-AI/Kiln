@@ -57,13 +57,15 @@ def _build_batch_app(
                     f"{file_prefix} {i}"
                 )
 
-                if await manager.has_dirty_files():
+                dirty = await manager.scan_dirty_files()
+                if dirty:
                     if i == 2:
                         await manager.rollback(pre_head)
                         raise ValueError(f"Simulated failure on iteration {i}")
                     await manager.commit_and_push(
                         context=api_path,
                         pre_request_head=pre_head,
+                        dirty=dirty,
                     )
                     if iteration_commits is not None:
                         iteration_commits.append(await manager.get_head())

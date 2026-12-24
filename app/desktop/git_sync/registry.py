@@ -106,6 +106,7 @@ class GitSyncRegistry:
             await bg_sync.stop()
         if manager is not None:
             manager._git_executor.shutdown(wait=False)
+            manager.stop_status_tracker()
 
     @classmethod
     def reset(cls) -> None:
@@ -113,5 +114,6 @@ class GitSyncRegistry:
         with cls._lock:
             for manager in cls._managers.values():
                 manager._git_executor.shutdown(wait=False)
+                manager.stop_status_tracker()
             cls._managers.clear()
             cls._background_syncs.clear()

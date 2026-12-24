@@ -1,6 +1,7 @@
 import asyncio
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pygit2
 import pygit2.enums
@@ -28,6 +29,7 @@ def manager(git_repos):
     mgr = GitSyncManager(repo_path=local_path, auth_mode="system_keys")
     yield mgr
     mgr._git_executor.shutdown(wait=True)
+    mgr.stop_status_tracker()
     if mgr._repo is not None:
         mgr._repo.free()
         mgr._repo = None
@@ -610,12 +612,75 @@ async def test_atomic_write_context_in_commit_message(manager, git_repos):
     assert "Context: unique-ctx-string-123" in head_commit.message
 
 
+@pytest.mark.asyncio
+async def test_atomic_write_commits_a_write_the_fast_check_missed(manager, git_repos):
+    local_path, remote_path = git_repos
+    pre_head = await manager.get_head()
+
+    with patch.object(manager._status_tracker, "dirty_files", return_value={}):
+        async with manager.atomic_write("missed by the watcher"):
+            _write_file(local_path, "missed.txt", "data")
+
+    new_head = await manager.get_head()
+    assert new_head != pre_head
+    remote_commit = pygit2.Repository(str(remote_path)).revparse_single("main")
+    assert isinstance(remote_commit, pygit2.Commit)
+    assert "missed.txt" in remote_commit.tree
+
+
+@pytest.mark.asyncio
+async def test_atomic_write_commits_the_result_of_one_full_scan(manager, git_repos):
+    local_path, _ = git_repos
+    tracker = manager._status_tracker
+
+    with (
+        patch.object(tracker, "full_scan", wraps=tracker.full_scan) as full_scan,
+        patch.object(tracker, "stage", wraps=tracker.stage) as stage,
+    ):
+        async with manager.atomic_write("one scan"):
+            _write_file(local_path, "a.txt")
+            _write_file(local_path, "README.md", "changed")
+
+    assert full_scan.call_count == 1
+    assert set(stage.call_args.args[1]) == {"a.txt", "README.md"}
+    head_commit = pygit2.Repository(str(local_path)).revparse_single("HEAD")
+    assert isinstance(head_commit, pygit2.Commit)
+    assert "2 files changed" in head_commit.message
+
+
+@pytest.mark.asyncio
+async def test_commit_and_push_without_a_scan_result_scans(manager, git_repos):
+    local_path, remote_path = git_repos
+    pre_head = await manager.get_head()
+    _write_file(local_path, "scanned.txt")
+
+    await manager.commit_and_push(context="no dirty passed", pre_request_head=pre_head)
+
+    remote_commit = pygit2.Repository(str(remote_path)).revparse_single("main")
+    assert isinstance(remote_commit, pygit2.Commit)
+    assert "scanned.txt" in remote_commit.tree
+
+
+@pytest.mark.asyncio
+async def test_rollback_stashes_files_the_fast_check_missed(manager, git_repos):
+    local_path, _ = git_repos
+    pre_head = await manager.get_head()
+    _write_file(local_path, "stray.txt")
+
+    with patch.object(manager._status_tracker, "dirty_files", return_value={}):
+        await manager.rollback(pre_head)
+
+    assert not (local_path / "stray.txt").exists()
+
+
 # --- close ---
 
 
 @pytest.mark.asyncio
 async def test_close(manager):
-    await manager.close()
+    with patch.object(manager._status_tracker, "close") as close_tracker:
+        await manager.close()
+    close_tracker.assert_called_once()
     assert manager._repo is None
     with pytest.raises(RuntimeError):
         manager._git_executor.submit(lambda: None)
