@@ -32,6 +32,7 @@ For code structure (stores, API calls, module layout), also follow `kiln-convent
 | `Intro` | `lib/ui/intro.svelte` | An empty or entry screen: icon, title, paragraphs, buttons. |
 | `Collapse` | `lib/ui/collapse.svelte` | Anything that expands. The only expander. |
 | `PropertyList` | `lib/ui/property_list.svelte` | Name/value pairs with tooltips and links. |
+| `BadgeList` | `lib/ui/badge_list.svelte` | Tag, tool or skill names as grey pills. In a table cell, set `collapse` for the first name plus a "+N more" button. Never a hand-written pill and dialog. |
 | `InfoTooltip` | `lib/ui/info_tooltip.svelte` | An "i" with a tooltip. Never a hover div. |
 | Rating buttons | `routes/(app)/run/rating.svelte` (see "Rating and Feedback" in `lib/ui/run_sidebar.svelte`) | Any pick-one selection: agree/disagree, pass/fail, yes/no. unchosen `btn btn-sm btn-outline` at full contrast, chosen filled `btn btn-sm btn-secondary`. The second sanctioned use of `btn-outline`. Never `btn-success`/`btn-error`. |
 | `RunConfigComponent`, `SavedRunConfigsDropdown`, `AvailableModelsDropdown` | `lib/ui/run_config_component/` | Model, tools, skills and run-config pickers. Never rebuilt. |
