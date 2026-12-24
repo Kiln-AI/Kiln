@@ -61,6 +61,7 @@ class ModelFamily(str, Enum):
     upstage = "upstage"
     amazon = "amazon"
     subquadratic = "subquadratic"
+    prime_intellect = "prime_intellect"
 
 
 # Where models have instruct and raw versions, instruct is default and raw is specified
@@ -417,6 +418,7 @@ class ModelName(str, Enum):
     solar_mini_4_5_preview = "solar_mini_4_5_preview"
     amazon_ergo_1_0 = "amazon_ergo_1_0"
     subq_savant_1_5 = "subq_savant_1_5"
+    intellect_4 = "intellect_4"
 
 
 class ModelParserID(str, Enum):
@@ -15107,6 +15109,29 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.JPG,
                     KilnMimeType.PNG,
                 ],
+            ),
+        ],
+    ),
+    KilnModel(
+        family=ModelFamily.prime_intellect,
+        name=ModelName.intellect_4,
+        friendly_name="INTELLECT-4",
+        agent_notes=(
+            "Description: Prime Intellect's model for long-running agentic work, post-trained from DeepSeek-V4-Flash-Base and trained as a recursive language model.\n"
+            "Lineup: Prime Intellect numbers its INTELLECT releases; INTELLECT-4 follows INTELLECT-3, which Kiln does not list.\n"
+            "Deployment: Mixture-of-experts with 284B total and 13B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="prime-intellect/intellect-4",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                reasoning_capable=False,
+                supports_data_gen=True,
+                available_thinking_levels=KIMI_K3_OPENROUTER_THINKING_LEVELS,
+                default_thinking_level="max",
+                openrouter_reasoning_object=True,
             ),
         ],
     ),
