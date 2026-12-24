@@ -4,6 +4,7 @@
   import type { UiProperty } from "./property_list"
   import Warning from "./warning.svelte"
   import Dialog from "./dialog.svelte"
+  import { badge_dialog_width } from "./badge_dialog_width"
 
   export let properties: UiProperty[]
   export let title: string | null = null
@@ -161,7 +162,7 @@
 <Dialog
   bind:this={badges_dialog}
   title={modal_title}
-  width="wide"
+  width={badge_dialog_width(modal_values.length)}
   action_buttons={[{ label: "Close", isCancel: true }]}
 >
   <div class="flex flex-wrap gap-1 text-sm text-gray-500">

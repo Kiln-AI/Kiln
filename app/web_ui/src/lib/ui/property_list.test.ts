@@ -100,6 +100,23 @@ describe("PropertyList collapse_badges", () => {
     )
   })
 
+  it.each([
+    [11, false],
+    [12, true],
+  ])("with %i values, a wide modal is %s", async (count, wide) => {
+    const { getByText, container } = render_props([
+      {
+        name: "Available Tools",
+        value: Array.from({ length: count }, (_, i) => `tool_${i}`),
+        badge: true,
+        collapse_badges: true,
+      },
+    ])
+    await fireEvent.click(getByText(`+${count - 1} more`))
+    const box = container.querySelector("dialog .modal-box")
+    expect(box?.classList.contains("max-w-3xl")).toBe(wide)
+  })
+
   it("renders the same badge pills (semantic links) in the modal", async () => {
     const { getByText, container } = render_props([
       {

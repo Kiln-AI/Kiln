@@ -88,6 +88,19 @@ describe("BadgeList", () => {
     }
   })
 
+  it.each([
+    [11, false],
+    [12, true],
+  ])("with %i items, a wide modal is %s", async (count, wide) => {
+    const items = Array.from({ length: count }, (_, i) => `item_${i}`)
+    const { container, getByText } = render(BadgeList, {
+      props: { items, collapse: true },
+    })
+    await fireEvent.click(getByText(`+${count - 1} more`))
+    const box = container.querySelector("dialog .modal-box")
+    expect(box?.classList.contains("max-w-3xl")).toBe(wide)
+  })
+
   it("mounts the modal only once it is opened", async () => {
     const { container, getByText } = render(BadgeList, {
       props: { items: ["alpha", "beta"], collapse: true },

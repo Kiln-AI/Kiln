@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte"
+  import { badge_dialog_width } from "./badge_dialog_width"
   import Dialog from "./dialog.svelte"
 
   export let items: string | string[]
@@ -64,7 +65,7 @@
       <Dialog
         bind:this={dialog}
         title={modal_title}
-        width="wide"
+        width={badge_dialog_width(all_items.length)}
         action_buttons={[{ label: "Close", isCancel: true }]}
       >
         <div class="flex flex-wrap gap-1">
