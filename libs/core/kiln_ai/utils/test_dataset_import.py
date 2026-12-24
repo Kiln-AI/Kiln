@@ -932,6 +932,28 @@ def test_validate_tag_splits():
     config.validate_tag_splits()  # Should not raise
 
 
+@pytest.mark.parametrize(
+    "tag_splits",
+    [
+        {"train": 1.5, "test": -0.5},
+        {"train": float("nan")},
+        {"train": float("nan"), "test": -5.0},
+        {"train": float("inf"), "test": float("-inf")},
+    ],
+)
+def test_validate_tag_splits_rejects_out_of_range_and_non_finite(tag_splits):
+    config = ImportConfig(
+        dataset_type=DatasetImportFormat.CSV,
+        dataset_path="test.csv",
+        dataset_name="test.csv",
+        tag_splits=tag_splits,
+    )
+    with pytest.raises(
+        ValueError, match="Split proportions must be finite numbers between 0 and 1"
+    ):
+        config.validate_tag_splits()
+
+
 def test_dataset_file_importer_validates_tag_splits(base_task: Task, tmp_path):
     """Test that DatasetFileImporter validates tag splits on initialization."""
     # Test with invalid splits
