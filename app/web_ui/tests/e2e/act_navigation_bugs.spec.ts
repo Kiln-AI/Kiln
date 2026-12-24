@@ -163,8 +163,8 @@ test.fixme(
 ## Goals
 Regression guard for KIL-516 (compare view variant): while on the specs compare
 page, navigating to the same route with a different query string (?columns=N)
-must re-read the URL params. Today initializeFromURL() runs only in onMount, so
-a client-side same-route navigation with a new ?columns= keeps the previous
+must re-read the URL params. Today they're read once, when the page is created,
+so a client-side same-route navigation with a new ?columns= keeps the previous
 column count.
 
 ## Fixtures
@@ -172,19 +172,16 @@ column count.
 - seededProjectWithTask
 
 ## Hints
-- /specs/:pid/:tid/compare reads ?columns (2..6) once in onMount via
-  initializeFromURL(). The model-selection header has inline
-  `style="grid-template-columns: 200px repeat({columns}, 1fr);"` which directly
-  reflects the current `columns` value.
-- The "Add Column" button only appears after loading finishes; wait on it.
+- /specs/:pid/:tid/compare reads ?columns (2..10) once, when it's created. The
+  header has one run config selector per column, the baseline's included.
+- The header shows from the start, but can't be used until the task loads.
 - Use <a> click (not page.goto) so SvelteKit stays in-app.
 
 ## Assertions
-- At ?columns=2, a cell's style attribute contains "repeat(2, 1fr)".
-- After in-app nav to ?columns=4, the URL ends with columns=4 AND the style
-  still says "repeat(2, 1fr)" — i.e. today's bug — OR, once fixed, it updates
-  to "repeat(4, 1fr)". We assert the fixed behavior so the test fails today and
-  passes after the fix.
+- At ?columns=2, there are two run config selectors.
+- After in-app nav to ?columns=4, the URL ends with columns=4 AND there are
+  still two selectors — i.e. today's bug — OR, once fixed, there are four. We
+  assert the fixed behavior so the test fails today and passes after the fix.
 */
 test.fixme(
   "KIL-516: compare view re-reads ?columns on client-side nav",
@@ -194,13 +191,12 @@ test.fixme(
 
     const baseHref = `/specs/${project.id}/${task.id}/compare`
     await page.goto(`${baseHref}?columns=2`)
-    await expect(page.getByRole("button", { name: "Add Column" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "+ Config" })).toBeVisible()
 
-    const gridRow = page
-      .locator('[style*="grid-template-columns"]')
-      .filter({ hasText: /.*/ })
-      .first()
-    await expect(gridRow).toHaveAttribute("style", /repeat\(2,\s*1fr\)/)
+    const selectors = page.getByRole("listbox", {
+      name: /^(Baseline|Candidate \d+)$/,
+    })
+    await expect(selectors).toHaveCount(2)
 
     const fourHref = `${baseHref}?columns=4`
     await page.evaluate((href) => {
@@ -213,7 +209,7 @@ test.fixme(
     await page.locator("#act-kil516-compare-link").click()
 
     await expect(page).toHaveURL(fourHref)
-    await expect(gridRow).toHaveAttribute("style", /repeat\(4,\s*1fr\)/)
+    await expect(selectors).toHaveCount(4)
   },
 )
 

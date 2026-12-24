@@ -38,6 +38,7 @@ from app.desktop.studio_server.agent_api import connect_agent_api
 from app.desktop.studio_server.batch_plan_api import connect_batch_plan_api
 from app.desktop.studio_server.chat import connect_chat_api
 from app.desktop.studio_server.code_tool_api import connect_code_tool_api
+from app.desktop.studio_server.compare_api import connect_compare_api
 from app.desktop.studio_server.copilot_api import connect_copilot_api
 from app.desktop.studio_server.data_gen_api import connect_data_gen_api
 from app.desktop.studio_server.dev_tools import connect_dev_tools
@@ -194,6 +195,7 @@ def make_app(
     connect_data_gen_api(app)
     connect_fine_tune_api(app)
     connect_evals_api(app, app_origin=app_origin(bound_host, bound_port))
+    connect_compare_api(app)
     connect_smell_check_api(app, model_info=model_info)
     connect_run_config_api(app)
     connect_import_api(app, tk_root=tk_root)

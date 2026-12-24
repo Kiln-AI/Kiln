@@ -1,8 +1,9 @@
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import ClassVar, Dict, Iterable, List, Tuple
+from typing import Callable, ClassVar, Dict, Iterable, Iterator, List, Tuple
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -69,23 +70,21 @@ from kiln_ai.tools.base_tool import ToolCallResult
 from kiln_ai.tools.sandbox_bridge import BridgeResult
 from kiln_server.custom_errors import connect_custom_errors
 
+from app.desktop.studio_server.api_models.eval_run_models import _split_judge_trace
 from app.desktop.studio_server.eval_api import (
     CreateEvalConfigRequest,
     CreateEvaluatorRequest,
+    ScoreSummary,
     UpdateRunConfigRequest,
-    _cached_split,
-    _split_judge_trace,
     build_score_key_to_task_requirement_id,
     compute_score_summary,
     connect_evals_api,
     count_human_evals,
     eval_config_from_id,
     eval_input_references,
-    eval_item_input_text,
     eval_run_task_usage,
     get_all_run_configs,
     judge_requires_reference_data,
-    resolve_eval_run_traces,
     resolved_split_or_422,
     reusable_frozen_prompt_id,
     run_config_eval_scores,
@@ -93,8 +92,16 @@ from app.desktop.studio_server.eval_api import (
     scored_trace_usage,
     scored_trace_usage_for_run_configs,
     split_size,
-    summary_eval_config,
     task_run_config_from_id,
+)
+from app.desktop.studio_server.services.eval_measurement import (
+    SplitCache,
+    cached_split,
+    summary_eval_config,
+)
+from app.desktop.studio_server.services.eval_run_traces import (
+    eval_item_input_text,
+    resolve_eval_run_traces,
 )
 
 
@@ -120,11 +127,23 @@ def stub_split(
     )
 
 
+@contextmanager
+def _patched_resolve_split(resolve: Callable) -> Iterator[Mock]:
+    """Patch resolve_split in both modules that the eval endpoints call it from."""
+    mock = Mock(side_effect=resolve)
+    with (
+        patch("app.desktop.studio_server.eval_api.resolve_split", mock),
+        patch(
+            "app.desktop.studio_server.services.eval_measurement.resolve_split", mock
+        ),
+    ):
+        yield mock
+
+
 def patch_resolve_split(**by_split_name: ResolvedSplit | None):
-    """Patch eval_api's resolve_split to answer per split name, None for anything else."""
-    return patch(
-        "app.desktop.studio_server.eval_api.resolve_split",
-        side_effect=lambda task, eval, split: by_split_name.get(split),
+    """Patch resolve_split to answer per split name, None for anything else."""
+    return _patched_resolve_split(
+        lambda task, eval, split, items=None: by_split_name.get(split)
     )
 
 
@@ -136,7 +155,7 @@ def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
     exists for.
     """
 
-    def resolve(task, eval, split_name):
+    def resolve(task, eval, split_name, items=None):
         ref = eval.splits.get(split_name)
         if ref is None:
             return None
@@ -147,9 +166,7 @@ def patch_resolve_split_by_ref(items_by_ref: Dict[Tuple[ItemSource, str], set]):
             eval_id=eval.id,
         )
 
-    return patch(
-        "app.desktop.studio_server.eval_api.resolve_split", side_effect=resolve
-    )
+    return _patched_resolve_split(resolve)
 
 
 class _CollectingResponses:
@@ -1981,6 +1998,14 @@ async def test_get_eval_config_score_summary(
         )
 
 
+def _summary(
+    values: list[float],
+    n_excluded: int = 0,
+    score_type: TaskOutputRatingType = TaskOutputRatingType.five_star,
+) -> ScoreSummary:
+    return score_summary_from_values(values, n_excluded, score_type)
+
+
 class TestScoreSummaryFromValues:
     """Distribution fields on ScoreSummary. Percentiles are linearly
     interpolated (numpy.percentile default) — see score_summary_from_values."""
@@ -1988,8 +2013,9 @@ class TestScoreSummaryFromValues:
     def test_empty_is_all_none(self):
         # Every statistic must be None, never 0.0 — a 0 would flow into
         # downstream aggregation as if it were a real datum.
-        summary = score_summary_from_values([], 3)
+        summary = _summary([], 3)
         assert summary.mean_score is None
+        assert summary.pass_rate is None
         assert summary.min_score is None
         assert summary.p25_score is None
         assert summary.median_score is None
@@ -2000,7 +2026,7 @@ class TestScoreSummaryFromValues:
         assert summary.n_excluded == 3
 
     def test_single_value(self):
-        summary = score_summary_from_values([0.4], 0)
+        summary = _summary([0.4])
         assert summary.mean_score == pytest.approx(0.4)
         assert summary.min_score == pytest.approx(0.4)
         assert summary.median_score == pytest.approx(0.4)
@@ -2009,7 +2035,7 @@ class TestScoreSummaryFromValues:
         assert summary.n_used == 1
 
     def test_odd_length_median_is_middle_value(self):
-        summary = score_summary_from_values([1.0, 3.0, 2.0], 0)
+        summary = _summary([1.0, 3.0, 2.0])
         assert summary.median_score == pytest.approx(2.0)
         assert summary.min_score == pytest.approx(1.0)
         assert summary.max_score == pytest.approx(3.0)
@@ -2017,7 +2043,7 @@ class TestScoreSummaryFromValues:
 
     def test_even_length_median_interpolates(self):
         # Interpolated midpoint (2.5), not the lower middle value (2.0).
-        summary = score_summary_from_values([1.0, 2.0, 3.0, 4.0], 0)
+        summary = _summary([1.0, 2.0, 3.0, 4.0])
         assert summary.median_score == pytest.approx(2.5)
         assert summary.mean_score == pytest.approx(2.5)
 
@@ -2025,18 +2051,32 @@ class TestScoreSummaryFromValues:
         # The motivating case: one huge outlier drags the mean well above the
         # median, and p90 exposes the tail the mean alone would hide.
         values = [1.0] * 9 + [5.0, 100.0]
-        summary = score_summary_from_values(values, 0)
+        summary = _summary(values)
         assert summary.mean_score == pytest.approx(114 / 11)
         assert summary.median_score == pytest.approx(1.0)
         assert summary.p90_score == pytest.approx(5.0)
         assert summary.max_score == pytest.approx(100.0)
 
     def test_quartiles(self):
-        summary = score_summary_from_values([float(v) for v in range(1, 11)], 0)
+        summary = _summary([float(v) for v in range(1, 11)])
         assert summary.p25_score == pytest.approx(3.25)
         assert summary.median_score == pytest.approx(5.5)
         assert summary.p75_score == pytest.approx(7.75)
         assert summary.p90_score == pytest.approx(9.1)
+
+    @pytest.mark.parametrize(
+        ("score_type", "values", "expected"),
+        [
+            ("pass_fail", [1.0, 0.0, 1.0, 1.0], 0.75),
+            # A critical failure is stored as -1, so the mean here is 0.25.
+            ("pass_fail_critical", [1.0, -1.0, 1.0, 0.0], 0.5),
+            ("pass_fail_critical", [], None),
+            ("five_star", [1.0, 5.0], None),
+        ],
+    )
+    def test_pass_rate(self, score_type, values, expected):
+        summary = _summary(values, score_type=TaskOutputRatingType(score_type))
+        assert summary.pass_rate == expected
 
 
 def test_score_summary_percentiles(mock_eval_for_score_summary):
@@ -2792,14 +2832,14 @@ class TestResolveEvalRunTraces:
         ]
 
         with caplog.at_level(
-            logging.WARNING, logger="app.desktop.studio_server.eval_api"
+            logging.WARNING, logger="app.desktop.studio_server.services.eval_run_traces"
         ):
             resolve_eval_run_traces(mock_task, dangling)
 
         warnings = [
             record
             for record in caplog.records
-            if record.name == "app.desktop.studio_server.eval_api"
+            if record.name == "app.desktop.studio_server.services.eval_run_traces"
         ]
         assert len(warnings) == 1
         assert "2 of 2 eval traces" in warnings[0].message
@@ -6798,7 +6838,7 @@ class TestEvalResultsSummaryRealEvals:
     Every other case in this block builds its evals with `_build_mock_eval` *and* patches
     `resolve_split`, so both halves of "eval -> its test split -> its items" are stubbed
     and only the aggregation arithmetic is real. That leaves the read the endpoint is
-    built on untested: `_cached_split` asks for `eval.splits["test"]`, which on a
+    built on untested: `cached_split` asks for `eval.splits["test"]`, which on a
     pre-existing project is populated only because `Eval.migrate_legacy_split_fields` ran
     at load. Hand-setting `.splits` on a `Mock` manufactures that postcondition, so if the
     migration stopped running — or ran after `validate_splits` — this endpoint would
@@ -6947,17 +6987,15 @@ class TestCachedTestSplit:
         )
 
     def test_reuses_a_resolution_for_the_same_source_and_filter(self):
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref(
             {("task_run", "tag::shared"): {"ds1"}}
         ) as mock_resolve:
-            first = _cached_split(
-                Mock(spec=Task),
+            first = cached_split(
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_split(
-                Mock(spec=Task),
+            second = cached_split(
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -6969,15 +7007,13 @@ class TestCachedTestSplit:
         """ResolvedSplit carries the eval it came from so a consumer can check a split
         belongs to the eval it is working on. A cached value handed on unchanged would
         name whichever eval reached the filter first, quietly breaking that check."""
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref({("task_run", "tag::shared"): {"ds1"}}):
-            _cached_split(
-                Mock(spec=Task),
+            cached_split(
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            second = _cached_split(
-                Mock(spec=Task),
+            second = cached_split(
                 self._eval("eval2", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -6985,20 +7021,18 @@ class TestCachedTestSplit:
         assert second.eval_id == "eval2"
 
     def test_the_same_filter_over_a_different_store_is_a_different_entry(self):
-        cache = {}
+        cache = SplitCache(Mock(spec=Task))
         with patch_resolve_split_by_ref(
             {
                 ("task_run", "tag::shared"): {"ds1"},
                 ("eval_input", "tag::shared"): {"ei1"},
             }
         ) as mock_resolve:
-            task_run_backed = _cached_split(
-                Mock(spec=Task),
+            task_run_backed = cached_split(
                 self._eval("eval1", TaskRunSplit(filter_id="tag::shared")),
                 cache,
             )
-            input_backed = _cached_split(
-                Mock(spec=Task),
+            input_backed = cached_split(
                 self._eval("eval2", EvalInputSplit(filter_id="tag::shared")),
                 cache,
             )
@@ -7009,7 +7043,8 @@ class TestCachedTestSplit:
 
     def test_none_when_the_eval_has_no_test_split(self):
         with patch_resolve_split_by_ref({}) as mock_resolve:
-            assert _cached_split(Mock(spec=Task), self._eval("e", None), {}) is None
+            cache = SplitCache(Mock(spec=Task))
+            assert cached_split(self._eval("e", None), cache) is None
 
         mock_resolve.assert_not_called()
 

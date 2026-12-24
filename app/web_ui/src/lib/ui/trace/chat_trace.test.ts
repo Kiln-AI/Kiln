@@ -1453,3 +1453,36 @@ describe("ChatTrace component — usage info row", () => {
     expect(text).toContain("Latency")
   })
 })
+
+describe("ChatTrace bubble width", () => {
+  it.each([
+    { narrow: false, width: "70%" },
+    { narrow: true, width: "92%" },
+  ])("is up to $width when narrow is $narrow", ({ narrow, width }) => {
+    const trace = [
+      userMsg("Hi"),
+      assistantMsg("Hello", {
+        reasoning_content: "thinking",
+        tool_calls: [makeToolCall("c1", "lookup")],
+      }),
+      toolMsg("result", "c1"),
+      assistantMsg(null),
+    ]
+    const { container } = render(ChatTrace, {
+      props: { trace, project_id: "p", narrow },
+    })
+    const width_classes = (testid: string) =>
+      [...container.querySelectorAll(`[data-testid='${testid}']`)].map(
+        ({ firstElementChild }) =>
+          [...(firstElementChild?.classList ?? [])].filter((name) =>
+            /^(max-)?w-/.test(name),
+          ),
+      )
+
+    expect(width_classes("chat-msg-user")).toEqual([[`max-w-[${width}]`]])
+    // Its reasoning, content, tool call, and the empty message.
+    expect(width_classes("chat-msg-assistant")).toEqual(
+      Array(4).fill([`w-[${width}]`]),
+    )
+  })
+})

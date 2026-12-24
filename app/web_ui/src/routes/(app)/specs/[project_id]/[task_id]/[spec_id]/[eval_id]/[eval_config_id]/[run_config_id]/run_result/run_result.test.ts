@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, cleanup, fireEvent } from "@testing-library/svelte"
+import { render, cleanup, fireEvent, within } from "@testing-library/svelte"
 import { tick } from "svelte"
 
 // ---------------------------------------------------------------------------
@@ -160,12 +160,48 @@ async function render_page(
   results: Array<Record<string, unknown>>,
   response_overrides: Record<string, unknown> = {},
 ): Promise<HTMLElement> {
+  const container = await render_warning(results, response_overrides)
+  await answer_warning(container, "Look Anyways")
+  return container
+}
+
+/** The page as it loads, with the test-set warning open. */
+async function render_warning(
+  results: Array<Record<string, unknown>>,
+  response_overrides: Record<string, unknown> = {},
+): Promise<HTMLElement> {
   setResultsResponse({ ...base_response, ...response_overrides, results })
   const { container } = render(RunResultPage)
+  await settle()
+  return container
+}
+
+async function settle() {
   await tick()
   await new Promise((r) => setTimeout(r, 0))
   await tick()
-  return container
+}
+
+function dialog_stub(container: HTMLElement, title: string): HTMLElement {
+  const stub = container.querySelector<HTMLElement>(
+    `[data-testid='dialog-stub'][data-title='${title}']`,
+  )
+  expect(stub).not.toBeNull()
+  return stub!
+}
+
+const warning = (container: HTMLElement) =>
+  dialog_stub(container, "Are you sure you want to view the test set?")
+
+/** "Close" stands for ✕, Escape and a click outside. */
+async function answer_warning(
+  container: HTMLElement,
+  answer: "Look Anyways" | "Cancel" | "Close",
+) {
+  await fireEvent.click(
+    within(warning(container)).getByRole("button", { name: answer }),
+  )
+  await settle()
 }
 
 // The placeholder copy is wrapped across source lines, so compare on collapsed
@@ -593,16 +629,6 @@ describe("run result page — dialog deep links", () => {
     traced_row("er_second", "Second question?"),
   ]
 
-  function dialog_stub(container: HTMLElement, title: string): HTMLElement {
-    const stub = container.querySelector<HTMLElement>(
-      `[data-testid='dialog-stub'][data-title='${title}']`,
-    )
-    expect(stub).not.toBeNull()
-    return stub!
-  }
-
-  const peek = (container: HTMLElement) =>
-    dialog_stub(container, "Are you sure you want to peek?")
   const trace = (container: HTMLElement) => dialog_stub(container, "Trace")
   const reasoning = (container: HTMLElement) =>
     dialog_stub(container, "Judge Reasoning")
@@ -654,61 +680,46 @@ describe("run result page — dialog deep links", () => {
     )
   })
 
-  it("opens the linked trace on load, under the peek warning", async () => {
+  it("opens the linked trace once the test set is accepted", async () => {
     window.history.replaceState(null, "", "/#trace-er_second")
-    const container = await render_page(rows)
+    const container = await render_warning(rows)
+    expect(trace(container).dataset.open).toBe("false")
+
+    await answer_warning(container, "Look Anyways")
 
     expect(trace(container).dataset.open).toBe("true")
     expect(visible_text(trace(container))).toContain(
       "assistant: answer for er_second",
     )
-    expect(peek(container).dataset.open).toBe("true")
-    // The dialog opened last is the one on top.
-    expect(Number(peek(container).dataset.openedAt)).toBeGreaterThan(
-      Number(trace(container).dataset.openedAt),
-    )
     expect(window.location.hash).toBe("#trace-er_second")
     expect(mockReplaceState).not.toHaveBeenCalled()
   })
 
-  it("holds the peek warning until the linked trace can open beneath it", async () => {
+  it("opens the linked trace when the results load after the test set is accepted", async () => {
     window.history.replaceState(null, "", "/#trace-er_first")
     let resolve_results: (value: unknown) => void = () => {}
     mockClientGET.mockImplementationOnce(
       () => new Promise((resolve) => (resolve_results = resolve)),
     )
     const { container } = render(RunResultPage)
-    await tick()
-    await new Promise((r) => setTimeout(r, 0))
-
-    expect(peek(container).dataset.open).toBe("false")
+    await settle()
+    await answer_warning(container, "Look Anyways")
 
     resolve_results({ data: { ...base_response, results: rows }, error: null })
-    await new Promise((r) => setTimeout(r, 0))
-    await tick()
+    await settle()
 
     expect(trace(container).dataset.open).toBe("true")
-    expect(peek(container).dataset.open).toBe("true")
   })
 
-  it("shows only the peek warning when the linked row is not in the results", async () => {
+  it("opens nothing when the linked row is not in the results", async () => {
     window.history.replaceState(null, "", "/#trace-er_missing")
     const container = await render_page(rows)
 
-    expect(peek(container).dataset.open).toBe("true")
     expect(trace(container).dataset.open).toBe("false")
   })
 
-  it("shows the peek warning on mount when the URL has no trace link", async () => {
+  it("opens the trace a link on this page points to, without the warning again", async () => {
     const container = await render_page(rows)
-
-    expect(peek(container).dataset.open).toBe("true")
-    expect(trace(container).dataset.open).toBe("false")
-  })
-
-  it("opens the trace a link on this page points to, without the peek warning again", async () => {
-    const container = await render_page(rows)
-    await close_dialog(peek(container))
 
     await follow_link("#trace-er_second")
 
@@ -716,12 +727,11 @@ describe("run result page — dialog deep links", () => {
     expect(visible_text(trace(container))).toContain(
       "assistant: answer for er_second",
     )
-    expect(peek(container).dataset.open).toBe("false")
+    expect(warning(container).dataset.open).toBe("false")
   })
 
   it("switches the open trace when a link points to another row", async () => {
     const container = await render_page(rows)
-    await close_dialog(peek(container))
     await fireEvent.click(container.querySelector("button.text-primary")!)
     await tick()
     expect(visible_text(trace(container))).toContain("answer for er_first")
@@ -742,7 +752,6 @@ describe("run result page — dialog deep links", () => {
     "closes the trace when a link on this page points to %s",
     async (_, hash) => {
       const container = await render_page(rows)
-      await close_dialog(peek(container))
       await follow_link("#trace-er_first")
       expect(trace(container).dataset.open).toBe("true")
 
@@ -752,39 +761,18 @@ describe("run result page — dialog deep links", () => {
     },
   )
 
-  it("holds a followed link until the peek warning closes", async () => {
-    const container = await render_page(rows)
+  it("holds a followed link until the test set is accepted", async () => {
+    const container = await render_warning(rows)
 
     await follow_link("#trace-er_second")
-    expect(peek(container).dataset.open).toBe("true")
     expect(trace(container).dataset.open).toBe("false")
 
-    await close_dialog(peek(container))
-    await tick()
+    await answer_warning(container, "Look Anyways")
 
     expect(trace(container).dataset.open).toBe("true")
     expect(visible_text(trace(container))).toContain(
       "assistant: answer for er_second",
     )
-  })
-
-  it("still shows the peek warning when the link leaves the URL before the results load", async () => {
-    window.history.replaceState(null, "", "/#trace-er_first")
-    let resolve_results: (value: unknown) => void = () => {}
-    mockClientGET.mockImplementationOnce(
-      () => new Promise((resolve) => (resolve_results = resolve)),
-    )
-    const { container } = render(RunResultPage)
-    await tick()
-    await new Promise((r) => setTimeout(r, 0))
-
-    await follow_link("#other")
-    resolve_results({ data: { ...base_response, results: rows }, error: null })
-    await new Promise((r) => setTimeout(r, 0))
-    await tick()
-
-    expect(peek(container).dataset.open).toBe("true")
-    expect(trace(container).dataset.open).toBe("false")
   })
 
   describe("judge reasoning", () => {
@@ -840,25 +828,23 @@ describe("run result page — dialog deep links", () => {
       )
     })
 
-    it("opens the linked reasoning on load, under the peek warning", async () => {
+    it("opens the linked reasoning once the test set is accepted", async () => {
       window.history.replaceState(null, "", "/#reasoning-er_second")
-      const container = await render_page(rows, llm_judge)
+      const container = await render_warning(rows, llm_judge)
+      expect(reasoning(container).dataset.open).toBe("false")
+
+      await answer_warning(container, "Look Anyways")
 
       expect(reasoning(container).dataset.open).toBe("true")
       expect(visible_text(reasoning(container))).toContain(
         "reasoning for er_second",
       )
       expect(trace(container).dataset.open).toBe("false")
-      expect(peek(container).dataset.open).toBe("true")
-      expect(Number(peek(container).dataset.openedAt)).toBeGreaterThan(
-        Number(reasoning(container).dataset.openedAt),
-      )
       expect(mockReplaceState).not.toHaveBeenCalled()
     })
 
     it("swaps between the trace and the reasoning as links on this page point to each", async () => {
       const container = await render_page(rows, llm_judge)
-      await close_dialog(peek(container))
       await fireEvent.click(container.querySelector("button.text-primary")!)
       await tick()
 
@@ -878,7 +864,7 @@ describe("run result page — dialog deep links", () => {
       expect(window.location.hash).toBe("#trace-er_first")
     })
 
-    it("shows only the peek warning when the linked row has no reasoning", async () => {
+    it("opens nothing when the linked row has no reasoning", async () => {
       window.history.replaceState(null, "", "/#reasoning-er_plain")
       const plain_row = result_row({
         eval_run: {
@@ -890,8 +876,56 @@ describe("run result page — dialog deep links", () => {
       })
       const container = await render_page([...rows, plain_row], llm_judge)
 
-      expect(peek(container).dataset.open).toBe("true")
       expect(reasoning(container).dataset.open).toBe("false")
     })
   })
+})
+
+describe("run result page — test-set warning", () => {
+  const rows = [
+    result_row({
+      input: "a secret input",
+      output: "a secret output",
+      eval_run: {
+        id: "er_secret",
+        scored_run_id: "tr_secret",
+        scores: { accuracy: 4.25 },
+        intermediate_outputs: { reasoning: "a secret reason" },
+      },
+    }),
+  ]
+  const shows_test_cases = (container: HTMLElement) =>
+    /secret|4\.25/.test(container.innerHTML)
+
+  it("has no test case on the page before Look Anyways", async () => {
+    const container = await render_warning(rows)
+    expect(warning(container).dataset.open).toBe("true")
+    expect(visible_text(container)).toContain("Run Config")
+    expect(shows_test_cases(container)).toBe(false)
+
+    await answer_warning(container, "Look Anyways")
+
+    expect(warning(container).dataset.open).toBe("false")
+    expect(shows_test_cases(container)).toBe(true)
+  })
+
+  it.each(["Cancel", "Close"] as const)(
+    "goes back a page on %s, and shows no test case",
+    async (answer) => {
+      const back = vi.spyOn(window.history, "back").mockReturnValue()
+      const container = await render_warning(rows)
+
+      await answer_warning(container, answer)
+
+      expect(back).toHaveBeenCalledOnce()
+      expect(shows_test_cases(container)).toBe(false)
+
+      // Without a page to go back to, the user is still here.
+      await fireEvent.click(
+        within(container).getByRole("button", { name: "Show Test Cases" }),
+      )
+      expect(warning(container).dataset.open).toBe("true")
+      back.mockRestore()
+    },
+  )
 })

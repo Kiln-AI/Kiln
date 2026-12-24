@@ -1,9 +1,3 @@
-<script context="module" lang="ts">
-  // Counts opens across every stub instance, so a test can tell which of two
-  // dialogs opened last and so sits on top.
-  let open_count = 0
-</script>
-
 <script lang="ts">
   // Stub for $lib/ui/dialog.svelte: jsdom does not implement <dialog>.showModal(),
   // so the stub tracks open state itself. The real dialog's slot is inside a
@@ -12,20 +6,18 @@
   import { createEventDispatcher } from "svelte"
 
   export let title: string = ""
-  export let blur_background: boolean = false
-  export let action_buttons: Array<Record<string, unknown>> = []
+  export let action_buttons: Array<{
+    label: string
+    action: () => boolean
+  }> = []
   export let width: string = "normal"
-  // Referenced so svelte-check does not flag them unused; the page passes them.
-  void blur_background
-  void action_buttons
+  // Referenced so svelte-check does not flag it unused; the page passes it.
   void width
 
   const dispatch = createEventDispatcher()
   let is_open = false
-  let opened_at = 0
   export function show() {
     is_open = true
-    opened_at = ++open_count
   }
   export function close() {
     if (!is_open) return
@@ -34,16 +26,15 @@
   }
 </script>
 
-<div
-  data-testid="dialog-stub"
-  data-title={title}
-  data-open={is_open}
-  data-opened-at={opened_at}
->
+<div data-testid="dialog-stub" data-title={title} data-open={is_open}>
   {#if is_open}
     <button type="button" data-testid="dialog-stub-close" on:click={close}
       >Close</button
     >
     <slot />
+    {#each action_buttons as { label, action }}
+      <button type="button" on:click={() => action() && close()}>{label}</button
+      >
+    {/each}
   {/if}
 </div>

@@ -10,11 +10,15 @@ hand-computing standard errors and significance.
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 import statistics
 import sys
 from typing import Iterable, Literal, Sequence
+
+SCORE_EPSILON = 1e-9
+SIGNED_RANK_EXACT_LIMIT = 25
 
 
 def wilson_ci(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
@@ -310,6 +314,58 @@ def wilcoxon_signed_rank_p(diffs: Sequence[float]) -> float | None:
     return min(1.0, max(0.0, p))
 
 
+def _doubled_signed_ranks(steps: Sequence[int]) -> list[int]:
+    """Twice the signed rank of each non-zero value by magnitude; ties share the average."""
+    # An average rank can end in a half, so doubling keeps every rank an integer.
+    ordered = sorted(steps, key=abs)
+    ranks: list[int] = []
+    for _, tied in itertools.groupby(ordered, key=abs):
+        group = list(tied)
+        doubled_rank = 2 * len(ranks) + len(group) + 1
+        ranks.extend(doubled_rank if step > 0 else -doubled_rank for step in group)
+    return ranks
+
+
+def _epsilon_steps(diffs: Sequence[float]) -> list[int]:
+    """The non-zero diffs as whole multiples of SCORE_EPSILON."""
+    # Diffs of averaged scores carry float noise, which would otherwise break ties.
+    return [round(d / SCORE_EPSILON) for d in diffs if abs(d) > SCORE_EPSILON]
+
+
+def signed_rank_balance(diffs: Sequence[float]) -> int:
+    """Twice the signed-rank sum: positive when the positive diffs outrank the negative.
+
+    This is the direction ``signed_rank_midp_p`` finds evidence for. It can differ from
+    the sign of the mean diff, because ranks discount a few large diffs.
+    """
+    return sum(_doubled_signed_ranks(_epsilon_steps(diffs)))
+
+
+def signed_rank_midp_p(diffs: Sequence[float]) -> float:
+    """Two-sided mid-p value from the Wilcoxon signed-rank test on paired diffs.
+
+    Exact, including with ties, up to ``SIGNED_RANK_EXACT_LIMIT`` non-zero diffs. Above
+    that, a normal approximation of the same mid-p value, corrected for ties.
+
+    Returns 1.0 when every diff is zero.
+    """
+    signed_ranks = _doubled_signed_ranks(_epsilon_steps(diffs))
+    n = len(signed_ranks)
+    if n > SIGNED_RANK_EXACT_LIMIT:
+        # Summing the squares of the actual ranks is what corrects the variance for ties.
+        z = abs(sum(signed_ranks)) / math.sqrt(sum(r * r for r in signed_ranks))
+        return math.erfc(z / math.sqrt(2.0))
+    smaller_sum = min(
+        sum(r for r in signed_ranks if r > 0), sum(-r for r in signed_ranks if r < 0)
+    )
+    # ways[s] counts the sign patterns whose positive ranks sum to s.
+    ways = [1] + [0] * smaller_sum
+    for rank in map(abs, signed_ranks):
+        with_rank = [0] * rank + ways
+        ways = [w + shifted for w, shifted in zip(ways, with_rank)]
+    return (2 * sum(ways[:-1]) + ways[-1]) / 2**n
+
+
 def min_med_max(
     values: Sequence[float],
 ) -> tuple[float | None, float | None, float | None]:
@@ -444,6 +500,24 @@ def mcnemar_exact_p(b: int, c: int) -> float:
         coefficient = coefficient * (n - k) // (k + 1)
         tail += coefficient
     return min(1.0, (2 * tail) / 2**n)
+
+
+def mcnemar_midp_p(b: int, c: int) -> float:
+    """Two-sided mid-p McNemar p-value for paired binary outcomes.
+
+    ``b`` and ``c`` are the discordant counts, as in ``mcnemar_exact_p``. Counts only
+    half the probability of the observed split, which corrects how conservative the
+    exact test is at small counts.
+
+    Returns 1.0 when b+c == 0 (no discordant pairs — nothing to test).
+    """
+    n = b + c
+    # Integers until the final division, because a coefficient can overflow a float.
+    coefficient, tail_below = 1, 0
+    for k in range(min(b, c)):
+        tail_below += coefficient
+        coefficient = coefficient * (n - k) // (k + 1)
+    return (2 * tail_below + coefficient) / 2**n
 
 
 def mcnemar_chi2_cc(b: int, c: int) -> tuple[float, float]:

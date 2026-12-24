@@ -1,0 +1,8 @@
+{
+  "method": "get",
+  "path": "/api/projects/{project_id}/tasks/{task_id}/run_configs/comparison",
+  "agent_policy": {
+    "permission": "deny",
+    "requires_approval": false
+  }
+}

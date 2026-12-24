@@ -1,4 +1,11 @@
-import { derived, get, writable, type Readable } from "svelte/store"
+import {
+  derived,
+  get,
+  readable,
+  writable,
+  type Readable,
+  type Unsubscriber,
+} from "svelte/store"
 import { base_url } from "$lib/api_client"
 import { ui_state } from "$lib/stores"
 import type { JobRecord } from "./jobs_api"
@@ -13,7 +20,10 @@ type JobsMap = Map<string, JobRecord>
 // the EventSource lifecycle, it never triggers a job mutation.
 export type JobsConnection = "idle" | "connecting" | "open" | "errored"
 
-function createJobsStore() {
+type JobsStore = ReturnType<typeof createJobsStore>
+
+/** The jobs of one project, or of all of them for null. */
+function createJobsStore(initial_project_id: string | null) {
   const jobs_map = writable<JobsMap>(new Map())
 
   // True once the first `snapshot` event for the current connection has been
@@ -28,7 +38,7 @@ function createJobsStore() {
   let event_source: EventSource | null = null
   let reconnect_timer: ReturnType<typeof setTimeout> | null = null
   let subscriber_count = 0
-  let current_project_id: string | null = null
+  let current_project_id = initial_project_id
 
   function build_url(): string {
     const url = new URL(`${base_url}/api/jobs/events`)
@@ -160,8 +170,7 @@ function createJobsStore() {
     connection.set("idle")
   }
 
-  // Re-open the stream against a new project filter. Called by the ui_state
-  // subscription below and exposed for tests.
+  // Re-open the stream against a new project filter.
   function set_project(project_id: string | null) {
     if (project_id === current_project_id) {
       return
@@ -171,22 +180,6 @@ function createJobsStore() {
       connect()
     }
   }
-
-  // Track the active project from UI state so the badge/panel stay scoped to
-  // the project the user is viewing. `ui_state` fires on any field change, so
-  // we react only when `current_project_id` actually differs from what we last
-  // saw — keeping rapid project switches correct (the old source is closed by
-  // `connect()` before the new one opens, so there's no leak).
-  current_project_id = get(ui_state).current_project_id ?? null
-  let last_seen_project_id = current_project_id
-  ui_state.subscribe((state) => {
-    const next = state.current_project_id ?? null
-    if (next === last_seen_project_id) {
-      return
-    }
-    last_seen_project_id = next
-    set_project(next)
-  })
 
   const subscribe: Readable<JobsMap>["subscribe"] = (run, invalidate) => {
     if (subscriber_count === 0) {
@@ -216,7 +209,26 @@ function createJobsStore() {
   }
 }
 
-export const jobs_store = createJobsStore()
+function createCurrentProjectJobsStore(): JobsStore {
+  // Track the active project from UI state so the badge/panel stay scoped to
+  // the project the user is viewing. `ui_state` fires on any field change, so
+  // we react only when `current_project_id` actually differs from what we last
+  // saw — keeping rapid project switches correct (the old source is closed by
+  // `connect()` before the new one opens, so there's no leak).
+  let last_seen_project_id = get(ui_state).current_project_id ?? null
+  const store = createJobsStore(last_seen_project_id)
+  ui_state.subscribe((state) => {
+    const next = state.current_project_id ?? null
+    if (next === last_seen_project_id) {
+      return
+    }
+    last_seen_project_id = next
+    store.set_project(next)
+  })
+  return store
+}
+
+export const jobs_store = createCurrentProjectJobsStore()
 
 export const synced: Readable<boolean> = jobs_store.synced
 
@@ -242,3 +254,39 @@ export const active_jobs_count: Readable<number> = derived(
     return count
   },
 )
+
+/**
+ * A project's jobs, whichever project is current. For a page that takes its
+ * project from the URL. Shares the stream of `jobs_store` while that has the
+ * same project, because a browser allows only a few open streams.
+ */
+export function project_jobs(project_id: string): Readable<JobsMap> {
+  const own_store = createJobsStore(project_id)
+  const is_current = derived(
+    ui_state,
+    ($ui_state) => $ui_state.current_project_id === project_id,
+  )
+  return readable<JobsMap>(new Map(), (set) => {
+    let stop_source = () => {}
+    const stop = is_current.subscribe(($is_current) => {
+      stop_source()
+      stop_source = subscribe_synced($is_current ? jobs_store : own_store, set)
+    })
+    return () => {
+      stop()
+      stop_source()
+    }
+  })
+}
+
+/** Until a stream has synced, its jobs can be old, or of another project. */
+function subscribe_synced(
+  store: JobsStore,
+  run: (jobs: JobsMap) => void,
+): Unsubscriber {
+  return derived([store, store.synced], ([$jobs, $synced]) =>
+    $synced ? $jobs : null,
+  ).subscribe(($jobs) => {
+    if ($jobs) run($jobs)
+  })
+}

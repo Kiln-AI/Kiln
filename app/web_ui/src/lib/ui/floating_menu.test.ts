@@ -159,3 +159,60 @@ describe("FloatingMenu component rendering", () => {
     expect(container.querySelector("ul")).toBeNull()
   })
 })
+
+describe("FloatingMenu dividers and scrolling", () => {
+  async function open_menu(items: FloatingMenuItem[], props = {}) {
+    const { container } = renderMenu(items, props)
+    await fireEvent.click(
+      container.querySelector(".relative.inline-block > div") as HTMLElement,
+    )
+    return container.querySelector("ul") as HTMLElement
+  }
+
+  it("has neither by default", async () => {
+    const list = await open_menu([{ label: "Edit", onclick: () => {} }])
+    expect(list.querySelectorAll("li")).toHaveLength(1)
+    expect(list.className).not.toContain("overflow-y-auto")
+  })
+
+  it("draws a divider before an item", async () => {
+    const list = await open_menu([
+      { label: "Edit", onclick: () => {} },
+      { label: "Delete", divider_before: true, onclick: () => {} },
+    ])
+    const entries = Array.from(list.querySelectorAll("li"))
+    expect(entries).toHaveLength(3)
+    expect(entries[1].getAttribute("aria-hidden")).toBe("true")
+    expect(entries[1].childElementCount).toBe(0)
+  })
+
+  it("scrolls a long list with scrollable", async () => {
+    const list = await open_menu([{ label: "Edit", onclick: () => {} }], {
+      scrollable: true,
+    })
+    expect(list.className).toContain("overflow-y-auto")
+  })
+})
+
+describe("FloatingMenu in a dialog", () => {
+  it("takes Escape while it's open, wherever focus is, and leaves it alone when closed", async () => {
+    const { container } = renderMenu([{ label: "Edit", onclick: () => {} }])
+    const trigger = container.querySelector(
+      ".relative.inline-block > div",
+    ) as HTMLElement
+    const on_keydown = vi.fn()
+    document.body.addEventListener("keydown", on_keydown)
+    // False when the default action, closing the dialog, was prevented.
+    const press_escape = () =>
+      fireEvent.keyDown(document.body, { key: "Escape" })
+
+    await fireEvent.click(trigger)
+    expect(await press_escape()).toBe(false)
+    expect(container.querySelector("ul")).toBeNull()
+    expect(on_keydown).not.toHaveBeenCalled()
+
+    expect(await press_escape()).toBe(true)
+    expect(on_keydown).toHaveBeenCalledOnce()
+    document.body.removeEventListener("keydown", on_keydown)
+  })
+})
