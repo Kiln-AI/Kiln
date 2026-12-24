@@ -58,6 +58,12 @@ def test_assistant_message_param_properties_match():
     assert "usage" in kiln_properties, "Kiln should have usage"
     kiln_properties.remove("usage")
 
+    # provider_reasoning is a Kiln-added property for replaying signed reasoning.
+    assert "provider_reasoning" in kiln_properties, (
+        "Kiln should have provider_reasoning"
+    )
+    kiln_properties.remove("provider_reasoning")
+
     assert openai_properties == kiln_properties, (
         f"Property names don't match. "
         f"OpenAI has: {openai_properties}, "
@@ -231,7 +237,14 @@ def test_tool_message_wrapper_can_be_instantiated():
 
 def test_kiln_only_message_fields_set():
     assert KILN_ONLY_MESSAGE_FIELDS == frozenset(
-        {"latency_ms", "is_error", "error_message", "kiln_task_tool_data", "usage"}
+        {
+            "latency_ms",
+            "is_error",
+            "error_message",
+            "kiln_task_tool_data",
+            "usage",
+            "provider_reasoning",
+        }
     )
 
 
@@ -292,6 +305,59 @@ def test_assistant_wrapper_accepts_usage_field():
     assert message["role"] == "assistant"
     assert message.get("latency_ms") == 123
     assert message.get("usage") is usage
+
+
+@pytest.mark.parametrize(
+    "assistant_message",
+    [
+        pytest.param(
+            {
+                "role": "assistant",
+                "reasoning_content": "think",
+                "tool_calls": [
+                    {
+                        "id": "c1",
+                        "type": "function",
+                        "function": {"name": "add", "arguments": "{}"},
+                    }
+                ],
+                "provider_reasoning": {
+                    "model_id": "anthropic/claude-x",
+                    "thinking_blocks": [
+                        {"type": "thinking", "thinking": "think", "signature": "S"},
+                        {"type": "redacted_thinking", "data": "R"},
+                    ],
+                    # A key no schema knows must survive: providers reject any change.
+                    "reasoning_details": [
+                        {"type": "reasoning.encrypted", "data": "E", "new_key": 1}
+                    ],
+                    "reasoning_items": [
+                        {"type": "reasoning", "encrypted_content": "X"}
+                    ],
+                },
+            },
+            id="with_provider_reasoning",
+        ),
+        pytest.param(
+            {"role": "assistant", "content": "yo", "reasoning_content": "think"},
+            id="older_trace_without_it",
+        ),
+    ],
+)
+def test_task_run_trace_round_trips_provider_reasoning(tmp_path, assistant_message):
+    path = tmp_path / "task_run.kiln"
+    trace = [{"role": "user", "content": "hi"}, assistant_message]
+    path.write_text(
+        TaskRun(
+            input="in", output=TaskOutput(output="out"), trace=trace
+        ).model_dump_json(exclude={"path"}),
+        encoding="utf-8",
+    )
+
+    loaded = TaskRun.load_from_file(path)
+
+    assert loaded.trace is not None
+    assert json.loads(serialize_trace(loaded.trace)) == trace
 
 
 def test_sanitize_messages_does_not_mutate_input():
