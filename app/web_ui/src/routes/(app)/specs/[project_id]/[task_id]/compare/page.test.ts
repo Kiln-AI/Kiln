@@ -111,11 +111,16 @@ const ONE_CONFIG_SCORES =
 const EVALS = "/api/projects/{project_id}/tasks/{task_id}/evals"
 const SPECS = "/api/projects/{project_id}/tasks/{task_id}/specs"
 
-const evals = ["tone", "refunds"].map((id) =>
-  demo_eval(id, [
-    { name: "Overall", type: "pass_fail", direction: "higher_is_better" },
-  ]),
-)
+function evals_with_tone_tagged(...tags: string[]) {
+  return ["tone", "refunds"].map((id) =>
+    demo_eval(
+      id,
+      [{ name: "Overall", type: "pass_fail", direction: "higher_is_better" }],
+      { tags: id === "tone" ? tags : [] },
+    ),
+  )
+}
+const evals = evals_with_tone_tagged("core")
 
 const rows: ComparisonRow[] = [
   comparison_row("tone", {
@@ -244,7 +249,7 @@ beforeEach(() => {
     [COMPARISON]: () => ({ data: { baseline_run_config_id: "rc_1", rows } }),
     [BATCH_SCORES]: () => ({ data: scores }),
     [EVALS]: () => ({ data: { evals } }),
-    [SPECS]: () => ({ data: [{ id: "spec_tone", tags: ["core"] }] }),
+    [SPECS]: () => ({ data: [{ id: "spec_tone", tags: [] }] }),
   }
   mock_get.mockImplementation(async (path: string) => respond[path]?.())
   // jsdom has no ResizeObserver, which places the open list.
@@ -424,10 +429,19 @@ describe("Compare +page.svelte", () => {
     expect(screen.queryByText("Eval refunds")).toBeNull()
   })
 
-  it("falls back to Changed when it can't tell which evals have the tag", async () => {
+  it("keeps to a tag when the specs don't load either", async () => {
     respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
     respond[SPECS] = () => ({ error: { message: "No specs" } })
     vi.spyOn(console, "error").mockImplementation(() => {})
+    await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
+    await find_row("Eval tone")
+    expect(select_text("Evals")).toBe("Evals: core")
+    expect(screen.queryByText("Eval refunds")).toBeNull()
+  })
+
+  it("falls back to Changed when no eval has the tag", async () => {
+    respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
+    respond[EVALS] = () => ({ data: { evals: evals_with_tone_tagged() } })
     await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
     await find_row("Eval refunds")
     expect(select_text("Evals")).toBe("Evals: Changed")
@@ -787,8 +801,10 @@ describe("Compare +page.svelte", () => {
       ])(
         "are both there when only the $axis_name is picked, and come back",
         async ({ axis_name, option, axes, titles }) => {
-          const { [SPECS]: with_core_tag } = respond
-          respond[SPECS] = () => ({ data: [] })
+          const { [EVALS]: with_core_tag } = respond
+          respond[EVALS] = () => ({
+            data: { evals: evals_with_tone_tagged() },
+          })
           await open_chart()
           await axis()
           await pick(axis_name, option)
@@ -796,7 +812,7 @@ describe("Compare +page.svelte", () => {
           expect(metrics()).toMatchObject(titles)
 
           // The default Y axis is the core tag now.
-          respond[SPECS] = with_core_tag
+          respond[EVALS] = with_core_tag
           await reopen()
           expect(metrics()).toMatchObject(titles)
           expect(axes_in_url()).toEqual(axes)
@@ -826,7 +842,9 @@ describe("Compare +page.svelte", () => {
 
       it("keep the characters of a tag", async () => {
         const tag = "50%&c++#1,2?退款"
-        respond[SPECS] = () => ({ data: [{ id: "spec_tone", tags: [tag] }] })
+        respond[EVALS] = () => ({
+          data: { evals: evals_with_tone_tagged(tag) },
+        })
         await open_chart()
         await axis()
         await pick("Y Axis", `Evals Tagged ${tag}`)

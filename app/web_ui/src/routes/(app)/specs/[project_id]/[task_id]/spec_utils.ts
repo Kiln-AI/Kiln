@@ -209,6 +209,66 @@ export async function updateEvalStatus(
 }
 
 /**
+ * Replace an eval's tags via the API. An empty list clears them.
+ * @returns The updated eval
+ * @throws Error if the API call fails
+ */
+export async function updateEvalTags(
+  project_id: string,
+  task_id: string,
+  eval_id: string,
+  tags: string[],
+): Promise<Eval> {
+  const { data, error } = await client.PATCH(
+    "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+    {
+      params: {
+        path: { project_id, task_id, eval_id },
+      },
+      body: { tags },
+    },
+  )
+
+  if (error) {
+    throw error
+  }
+
+  posthog.capture("update_eval_tags", { num_tags: tags.length })
+
+  return data
+}
+
+/**
+ * Add tags to, and remove tags from, several evals in one request.
+ * @throws Error if the API call fails. The server may have edited some of the
+ * evals: it reports the ones it can't find after saving the rest.
+ */
+export async function editEvalTags(
+  project_id: string,
+  task_id: string,
+  eval_ids: string[],
+  changes: { add_tags: string[]; remove_tags: string[] },
+): Promise<void> {
+  const { error } = await client.POST(
+    "/api/projects/{project_id}/tasks/{task_id}/evals/edit_tags",
+    {
+      params: { path: { project_id, task_id } },
+      body: { eval_ids, ...changes },
+    },
+  )
+
+  if (error) {
+    throw error
+  }
+
+  posthog.capture("update_eval_tags_batch", {
+    num_evals: eval_ids.length,
+    num_tags_added: changes.add_tags.length,
+    num_tags_removed: changes.remove_tags.length,
+  })
+}
+
+/**
  * Check a candidate eval name against the task's existing specs, using the
  * case- and spacing-insensitive comparison that spec creation enforces.
  * @returns The candidate when it is free, or the nearest available suffixed

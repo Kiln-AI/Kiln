@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, cleanup } from "@testing-library/svelte"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { render, cleanup, fireEvent, within } from "@testing-library/svelte"
 import { tick } from "svelte"
 
 // ---------------------------------------------------------------------------
@@ -10,7 +10,10 @@ import { tick } from "svelte"
 const {
   mockPage,
   mockClientGET,
+  mockClientPOST,
+  mockClientPATCH,
   setEvalsResponse,
+  setSpecsResponse,
   failCopilotVerify,
   holdDraftCheck,
   isDraftHeld,
@@ -48,6 +51,11 @@ const {
     evals_response = v ?? default_evals_response
   }
 
+  let specs_response: Record<string, unknown>[] = []
+  const setSpecsResponse = (v: Record<string, unknown>[]) => {
+    specs_response = v
+  }
+
   // Makes the studio server's copilot check reject, the way an unreachable
   // local server does — nothing on the page should notice.
   let copilot_verify_fails = false
@@ -60,13 +68,16 @@ const {
       return Promise.resolve({ data: evals_response, error: null })
     }
     if (path.endsWith("/specs")) {
-      return Promise.resolve({ data: [], error: null })
+      return Promise.resolve({ data: specs_response, error: null })
     }
     if (copilot_verify_fails && path.includes("verify_kiln_copilot_api_key")) {
       return Promise.reject(new Error("studio server unreachable"))
     }
     return Promise.resolve({ data: null, error: null })
   })
+
+  const mockClientPOST = vi.fn()
+  const mockClientPATCH = vi.fn()
 
   // Keeps the IndexedDB draft peek pending forever, which is what a real
   // browser does when open() fires `blocked` — index_db_store resolves on
@@ -88,7 +99,10 @@ const {
   return {
     mockPage,
     mockClientGET,
+    mockClientPOST,
+    mockClientPATCH,
     setEvalsResponse,
+    setSpecsResponse,
     failCopilotVerify,
     holdDraftCheck,
     isDraftHeld,
@@ -141,6 +155,8 @@ vi.mock("$app/navigation", () => ({
 vi.mock("$lib/api_client", () => ({
   client: {
     GET: mockClientGET,
+    POST: mockClientPOST,
+    PATCH: mockClientPATCH,
   },
 }))
 
@@ -170,12 +186,16 @@ const DRAFT_CHECK_TIMEOUT_MS = 2000
 async function render_page() {
   const result = render(SpecsPage)
   // The page has three independent loaders (specs, evals, the draft peek) and only
-  // renders its body once all three settle, so flush a few macrotask turns.
+  // renders its body once all three settle.
+  await settle()
+  return result
+}
+
+async function settle() {
   for (let i = 0; i < 5; i++) {
     await new Promise((r) => setTimeout(r, 0))
     await tick()
   }
-  return result
 }
 
 // The create button is LABELLED from loaders that settle at different times
@@ -324,5 +344,208 @@ describe("specs page — a failing copilot check", () => {
     expect(container.textContent).toContain("Test Eval")
     expect(container.querySelector(".text-error")).toBeNull()
     expect(container.querySelector(".loading-spinner")).toBeNull()
+  })
+})
+
+describe("specs page — eval tags", () => {
+  function eval_with_tags(id: string, name: string, tags: string[]) {
+    return { id, name, tags, status: "active", priority: 1, output_scores: [] }
+  }
+
+  // Its tags are stale: they were edited on the eval since.
+  function spec_of(eval_id: string, name: string) {
+    return {
+      id: `spec_of_${eval_id}`,
+      name,
+      eval_id,
+      tags: ["from_spec"],
+      status: "active",
+      priority: 1,
+      properties: { spec_type: "desired_behaviour" },
+    }
+  }
+
+  const refunds = eval_with_tags("refunds", "Refund policy", ["core", "money"])
+  const tone = eval_with_tags("tone", "Polite tone", ["core"])
+  const no_spec = eval_with_tags("no_spec", "Order tools", ["core", "tools"])
+
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+    }
+    setSpecsResponse([
+      spec_of("refunds", "Refund policy"),
+      spec_of("tone", "Polite tone"),
+    ])
+    setEvalsResponse({ evals: [refunds, tone, no_spec], load_error_count: 0 })
+    mockClientPOST.mockReset()
+    mockClientPOST.mockResolvedValue({ data: { success: true } })
+    mockClientPATCH.mockReset()
+    mockClientGET.mockClear()
+  })
+
+  afterEach(() => {
+    cleanup()
+    setSpecsResponse([])
+    setEvalsResponse(null)
+  })
+
+  function row_of(container: HTMLElement, name: string): HTMLElement {
+    return within(container.querySelector("table")!)
+      .getByText(name)
+      .closest("tr")!
+  }
+
+  function text_of(element: HTMLElement): string {
+    return (element.textContent ?? "").replace(/\s+/g, " ").trim()
+  }
+
+  function open_dialog(container: HTMLElement) {
+    return within(container.querySelector("dialog[open]") as HTMLElement)
+  }
+
+  function requests_to(path_end: string): number {
+    return mockClientGET.mock.calls.filter(([path]) => path.endsWith(path_end))
+      .length
+  }
+
+  async function select(container: HTMLElement, ...names: string[]) {
+    await fireEvent.click(within(container).getByText("Select"))
+    for (const name of names) {
+      await fireEvent.click(row_of(container, name))
+    }
+  }
+
+  async function add_tag_to_selected(container: HTMLElement, tag: string) {
+    await fireEvent.click(
+      within(container.querySelector("ul.menu") as HTMLElement).getByText(
+        "Add Tags",
+      ),
+    )
+    const dialog = open_dialog(container)
+    const input = dialog.getByPlaceholderText("Add a tag")
+    await fireEvent.input(input, { target: { value: tag } })
+    await fireEvent.keyUp(input, { key: "Enter" })
+    await fireEvent.click(dialog.getByRole("button", { name: "Add Tags" }))
+    await settle()
+  }
+
+  it("shows the eval's tags on every row, with or without a spec", async () => {
+    const { container } = await render_page()
+
+    expect(text_of(row_of(container, "Refund policy"))).toContain(
+      "core +1 more",
+    )
+    expect(text_of(row_of(container, "Order tools"))).toContain("core +1 more")
+    expect(container.querySelector("table")?.textContent).not.toContain(
+      "from_spec",
+    )
+
+    await fireEvent.click(
+      within(row_of(container, "Order tools")).getByRole("button", {
+        name: /core/,
+      }),
+    )
+    const dialog = open_dialog(container)
+    expect(dialog.getByText("core")).toBeTruthy()
+    expect(dialog.getByText("tools")).toBeTruthy()
+  })
+
+  it("doesn't let an eval without a spec be selected", async () => {
+    const { container } = await render_page()
+    await select(container, "Order tools", "Polite tone")
+
+    expect(container.textContent).toContain("1 selected")
+    expect(row_of(container, "Order tools").querySelector("input")).toBeNull()
+  })
+
+  it("adds tags to the selected evals in one request, then reloads them", async () => {
+    const { container } = await render_page()
+    await select(container, "Refund policy", "Polite tone")
+    const loads_before = requests_to("/evals")
+    setEvalsResponse({
+      evals: [refunds, { ...tone, tags: ["core", "daily"] }, no_spec],
+      load_error_count: 0,
+    })
+
+    await add_tag_to_selected(container, "daily")
+
+    expect(mockClientPOST.mock.calls).toEqual([
+      [
+        "/api/projects/{project_id}/tasks/{task_id}/evals/edit_tags",
+        {
+          params: { path: { project_id: "proj1", task_id: "task1" } },
+          body: {
+            eval_ids: ["refunds", "tone"],
+            add_tags: ["daily"],
+            remove_tags: [],
+          },
+        },
+      ],
+    ])
+    expect(mockClientPATCH).not.toHaveBeenCalled()
+    expect(requests_to("/evals")).toBe(loads_before + 1)
+    expect(text_of(row_of(container, "Polite tone"))).toContain("core +1 more")
+    expect(container.querySelector("dialog[open]")).toBeNull()
+    expect(container.textContent).not.toContain("Cancel Selection")
+  })
+
+  it("offers the evals' tags to remove, and removes them in one request", async () => {
+    const { container } = await render_page()
+    await select(container, "Refund policy", "Polite tone")
+    await fireEvent.click(
+      within(container.querySelector("ul.menu") as HTMLElement).getByText(
+        "Remove Tags",
+      ),
+    )
+    const dialog = open_dialog(container)
+    expect(dialog.getByText("money (1)")).toBeTruthy()
+    expect(dialog.queryByText(/from_spec/)).toBeNull()
+
+    await fireEvent.click(dialog.getByText("core (2)"))
+    await fireEvent.click(dialog.getByRole("button", { name: "Remove Tags" }))
+    await settle()
+
+    expect(mockClientPOST).toHaveBeenCalledTimes(1)
+    expect(mockClientPOST.mock.calls[0][1].body).toEqual({
+      eval_ids: ["refunds", "tone"],
+      add_tags: [],
+      remove_tags: ["core"],
+    })
+  })
+
+  it("keeps the selection and shows what was saved when some evals aren't found", async () => {
+    mockClientPOST.mockResolvedValue({
+      error: { message: "Evals not found. IDs: refunds." },
+    })
+    const { container } = await render_page()
+    await select(container, "Refund policy", "Polite tone")
+    setEvalsResponse({
+      evals: [refunds, { ...tone, tags: ["core", "daily"] }, no_spec],
+      load_error_count: 0,
+    })
+
+    await add_tag_to_selected(container, "daily")
+
+    expect(open_dialog(container).getByText(/Evals not found/)).toBeTruthy()
+    expect(container.textContent).toContain("2 selected")
+    expect(text_of(row_of(container, "Polite tone"))).toContain("core +1 more")
+  })
+
+  it("changes nothing when a selected row's eval didn't load", async () => {
+    setEvalsResponse({ evals: [tone, no_spec], load_error_count: 1 })
+    const { container } = await render_page()
+    expect(text_of(row_of(container, "Refund policy"))).toContain("from_spec")
+    await select(container, "Refund policy", "Polite tone")
+
+    await add_tag_to_selected(container, "daily")
+
+    expect(mockClientPOST).not.toHaveBeenCalled()
+    expect(
+      open_dialog(container).getByText(/couldn't be loaded: Refund policy\./),
+    ).toBeTruthy()
   })
 })

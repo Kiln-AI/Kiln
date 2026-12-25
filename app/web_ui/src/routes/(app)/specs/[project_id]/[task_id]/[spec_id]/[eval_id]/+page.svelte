@@ -30,6 +30,7 @@
   } from "$lib/utils/eval_types/eval_type_display"
   import EditDialog from "$lib/ui/edit_dialog.svelte"
   import { linkFromFilterId } from "../../spec_utils"
+  import EditableEvalTags from "../../editable_eval_tags.svelte"
   import {
     eval_split,
     eval_split_filter_id,
@@ -889,7 +890,7 @@
           </ul>
         </div>
 
-        <div class="w-72 2xl:w-96 flex-none">
+        <div class="w-72 2xl:w-96 flex-none flex flex-col gap-4">
           <PropertyList
             properties={get_eval_properties(
               evaluator,
@@ -900,6 +901,20 @@
             )}
             title="Evaluator Properties"
           />
+          <!-- An eval with a spec has its tags on the spec's page. -->
+          {#if is_legacy_eval}
+            <div class="mt-8">
+              <EditableEvalTags
+                {project_id}
+                {task_id}
+                {eval_id}
+                tags={evaluator.tags ?? []}
+                onUpdate={(updated) => {
+                  evaluator = updated
+                }}
+              />
+            </div>
+          {/if}
         </div>
       </div>
     {/if}

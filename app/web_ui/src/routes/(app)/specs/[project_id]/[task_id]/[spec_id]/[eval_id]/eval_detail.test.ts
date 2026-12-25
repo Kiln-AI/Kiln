@@ -11,6 +11,7 @@ const {
   mockPage,
   mockGoto,
   mockClientGET,
+  mockClientPATCH,
   setEvalResponse,
   setProgressResponse,
 } = vi.hoisted(() => {
@@ -96,10 +97,13 @@ const {
     return Promise.resolve({ data: null, error: null })
   })
 
+  const mockClientPATCH = vi.fn()
+
   return {
     mockPage,
     mockGoto,
     mockClientGET,
+    mockClientPATCH,
     setEvalResponse,
     setProgressResponse,
   }
@@ -117,6 +121,7 @@ vi.mock("$app/navigation", () => ({
 vi.mock("$lib/api_client", () => ({
   client: {
     GET: mockClientGET,
+    PATCH: mockClientPATCH,
   },
 }))
 
@@ -177,7 +182,9 @@ vi.mock("$lib/ui/edit_dialog.svelte", async () => {
 const tagFromFilterId = (id: string) =>
   id.startsWith("tag::") ? id.replace("tag::", "") : undefined
 
-vi.mock("../../spec_utils", () => ({
+vi.mock("../../spec_utils", async (importOriginal) => ({
+  updateEvalTags: (await importOriginal<typeof import("../../spec_utils")>())
+    .updateEvalTags,
   tagFromFilterId,
   // The real helper links only for a tag filter id it was actually given, so the stub
   // does the same, through the same tag extraction: a stub that always returns undefined
@@ -690,5 +697,67 @@ describe("eval detail page — OpenEnv server row", () => {
     const properties = await rendered_properties()
 
     expect(row(properties, "OpenEnv Server")).toBeUndefined()
+  })
+})
+
+describe("eval detail page — eval tags", () => {
+  const page_params = {
+    project_id: "proj1",
+    task_id: "task1",
+    spec_id: "spec1",
+    eval_id: "eval1",
+  }
+
+  function show_page_for(spec_id: string) {
+    mockPage.set({
+      params: { ...page_params, spec_id },
+      url: new URL(`http://localhost/specs/proj1/task1/${spec_id}/eval1`),
+    })
+  }
+
+  const tagged_eval = {
+    id: "eval1",
+    name: "Test Eval",
+    tags: ["core", "tools"],
+    eval_configs_filter_id: "tag::golden",
+    output_scores: [{ name: "accuracy", type: "five_star" }],
+  }
+
+  afterEach(() => {
+    cleanup()
+    setEvalResponse(null)
+    show_page_for("spec1")
+  })
+
+  it("shows and saves the tags of an eval without a spec", async () => {
+    show_page_for("legacy")
+    setEvalResponse(tagged_eval)
+    mockClientPATCH.mockResolvedValue({
+      data: { ...tagged_eval, tags: ["tools"] },
+    })
+    const container = await render_page()
+    expect(visible_text(container)).toContain("Eval Tags core ✕tools ✕")
+
+    const [remove_core] = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".badge button"),
+    )
+    await fireEvent.click(remove_core)
+    await tick()
+
+    const [path, options] = mockClientPATCH.mock.calls[0]
+    expect(path).toBe(
+      "/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}",
+    )
+    expect(options.params.path.eval_id).toBe("eval1")
+    expect(options.body).toEqual({ tags: ["tools"] })
+    expect(visible_text(container)).toContain("Eval Tags tools ✕")
+  })
+
+  it("leaves the tags of an eval with a spec to the spec's page", async () => {
+    setEvalResponse(tagged_eval)
+    const container = await render_page()
+
+    expect(visible_text(container)).toContain("Define Goals")
+    expect(visible_text(container)).not.toContain("Eval Tags")
   })
 })

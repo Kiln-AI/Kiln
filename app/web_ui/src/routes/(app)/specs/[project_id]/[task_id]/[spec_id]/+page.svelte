@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { invalidate_eval_tags } from "$lib/stores/eval_tag_store"
   import PropertyList from "$lib/ui/property_list.svelte"
   import AppPage from "../../../../app_page.svelte"
   import { page } from "$app/stores"
@@ -7,6 +6,7 @@
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
   import EditablePriorityField from "../editable_priority_field.svelte"
   import EditableStatusField from "../editable_status_field.svelte"
+  import EditableEvalTags from "../editable_eval_tags.svelte"
   import type { OptionGroup } from "$lib/ui/fancy_select_types"
   import type {
     Spec,
@@ -19,7 +19,6 @@
     Priority,
   } from "$lib/types"
   import { client } from "$lib/api_client"
-  import TagPicker from "$lib/ui/tag_picker.svelte"
   import {
     capitalize,
     formatDate,
@@ -46,7 +45,6 @@
   import EditDialog from "$lib/ui/edit_dialog.svelte"
   import { goto } from "$app/navigation"
   import SpecPropertiesDisplay from "../spec_properties_display.svelte"
-  import posthog from "posthog-js"
   import { agentInfo } from "$lib/agent"
   import {
     create_openenv_server_loader,
@@ -66,8 +64,6 @@
   let spec: Spec | null = null
   let spec_error: KilnError | null = null
   let spec_loading = true
-  let tags_error: KilnError | null = null
-  let current_tags: string[] = []
   let updating_priorities = false
   let updating_statuses = false
   let priorityField: EditablePriorityField | null = null
@@ -122,10 +118,6 @@
       get_task_composite_id(project_id, task_id)
     ] || null
 
-  $: if (spec) {
-    current_tags = spec.tags || []
-  }
-
   function getPriorityOptions(): OptionGroup[] {
     return [
       {
@@ -152,9 +144,9 @@
     ]
   }
 
-  // Priority/status live on the eval; the server resolves legacy spec-backed
-  // evals through their spec on read, so `evaluator` always carries the
-  // effective values once loaded.
+  // Priority, status and tags live on the eval; the server resolves legacy
+  // spec-backed evals through their spec on read, so `evaluator` always carries
+  // the effective values once loaded.
   async function updateEvalPriority(newPriority: number) {
     if (
       !evaluator?.id ||
@@ -305,7 +297,6 @@
         throw error
       }
       spec = data
-      current_tags = spec.tags || []
     } catch (error) {
       if (
         req_project_id !== project_id ||
@@ -467,35 +458,6 @@
 
       return a.name.localeCompare(b.name)
     })
-  }
-
-  async function save_tags(tags: string[]) {
-    try {
-      if (!spec?.id) return
-      tags_error = null
-      const { data, error } = await client.PATCH(
-        "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
-        {
-          params: {
-            path: { project_id, task_id, spec_id: spec.id },
-          },
-          body: {
-            tags: tags,
-          },
-        },
-      )
-      if (error) {
-        throw error
-      }
-      spec = data
-      current_tags = spec.tags || []
-      invalidate_eval_tags(task_id)
-      posthog.capture("update_spec_tags", {
-        num_tags: tags.length,
-      })
-    } catch (err) {
-      tags_error = createKilnError(err)
-    }
   }
 
   async function get_eval_progress(
@@ -705,21 +667,17 @@
               {/if}
             </svelte:fragment>
           </PropertyList>
-          <div class="text-xl font-bold mt-8">Tags</div>
-          {#if tags_error}
-            <div class="text-error text-sm mb-2">
-              {tags_error.getMessage() || "An unknown error occurred"}
-            </div>
-          {/if}
-          <TagPicker
-            tags={current_tags}
-            tag_type="eval"
-            {project_id}
-            {task_id}
-            on:tags_changed={(event) => {
-              save_tags(event.detail.current)
-            }}
-          />
+          <div class="mt-8">
+            <EditableEvalTags
+              {project_id}
+              {task_id}
+              eval_id={evaluator?.id ?? null}
+              tags={(evaluator ? evaluator.tags : spec.tags) ?? []}
+              onUpdate={(updated) => {
+                evaluator = updated
+              }}
+            />
+          </div>
         </div>
       </div>
 

@@ -5,7 +5,7 @@ import { create_latest_loader, type LoadState } from "./latest_loader"
 
 export type TaskEvalsStore = {
   evals: Readable<LoadState<Eval[]>>
-  /** The evals' specs, which have their tags. */
+  /** The evals' specs, which have the priority of older evals. */
   specs: Readable<LoadState<Spec[]>>
   /** Does nothing once they're loaded, so it can also retry. */
   load_evals: () => Promise<void>

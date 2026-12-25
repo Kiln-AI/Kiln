@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest"
 import type { Eval, Spec } from "$lib/types"
-import { compute_table, resolved_priority } from "./spec_table"
+import {
+  compute_table,
+  count_row_tags,
+  resolved_priority,
+  row_tags,
+} from "./spec_table"
 import { resolved_status } from "$lib/utils/spec_status"
 
 function make_spec(overrides: Partial<Spec> = {}): Spec {
@@ -135,5 +140,119 @@ describe("compute_table archive partitioning", () => {
     )
     // Highest priority (P0) first, taken from the EVAL (spec values inverted)
     expect(rows?.map((r) => r.data.id)).toEqual(["spec_b", "spec_a"])
+  })
+})
+
+describe("row_tags", () => {
+  const spec = make_spec({ tags: ["from_spec"] })
+
+  it.each([
+    { tags: ["core"], expected: ["core"] },
+    { tags: [], expected: [] },
+    { tags: null, expected: [] },
+  ])("is $expected when a spec's eval has $tags", ({ tags, expected }) => {
+    const row = { type: "spec" as const, data: spec }
+    expect(row_tags(row, by_id(make_eval({ tags })))).toEqual(expected)
+  })
+
+  it("falls back to the spec only when its eval didn't load", () => {
+    expect(row_tags({ type: "spec", data: spec }, by_id())).toEqual([
+      "from_spec",
+    ])
+  })
+
+  it("is the eval's own tags for an eval without a spec", () => {
+    const tagged = make_eval({ tags: ["core"] })
+    const untagged = make_eval({ tags: undefined })
+    expect(row_tags({ type: "legacy_eval", data: tagged }, by_id())).toEqual([
+      "core",
+    ])
+    expect(row_tags({ type: "legacy_eval", data: untagged }, by_id())).toEqual(
+      [],
+    )
+  })
+})
+
+describe("filtering by tag", () => {
+  const evals = [
+    make_eval({ id: "with_spec", tags: ["core", "refunds"] }),
+    make_eval({ id: "stale_spec", tags: [] }),
+    make_eval({ id: "archived", tags: ["core"], status: "archived" }),
+    make_eval({ id: "no_spec", tags: ["core"] }),
+    make_eval({ id: "no_spec_untagged", tags: [] }),
+    make_eval({ id: "no_spec_archived", tags: ["core"], status: "archived" }),
+  ]
+  const specs = ["with_spec", "stale_spec", "archived"].map((eval_id) =>
+    make_spec({ id: `spec_of_${eval_id}`, eval_id, tags: ["core"] }),
+  )
+
+  function filter(filter_tags: string[], show_archived = false) {
+    const { rows, filtered } = compute_table(
+      specs,
+      evals,
+      by_id(...evals),
+      new Map(),
+      show_archived,
+      filter_tags,
+      "created_at",
+      "desc",
+    )
+    return {
+      rows: rows?.map((row) => row.data.id),
+      filtered: filtered?.map((spec) => spec.id),
+    }
+  }
+
+  it("shows every row without a filter", () => {
+    expect(filter([]).rows).toEqual([
+      "spec_of_with_spec",
+      "spec_of_stale_spec",
+      "no_spec",
+      "no_spec_untagged",
+    ])
+  })
+
+  it("filters by the eval's tags, with or without a spec", () => {
+    expect(filter(["core"]).rows).toEqual(["spec_of_with_spec", "no_spec"])
+  })
+
+  it("needs every chosen tag on the eval", () => {
+    expect(filter(["core", "refunds"]).rows).toEqual(["spec_of_with_spec"])
+    expect(filter(["core", "missing"]).rows).toEqual([])
+  })
+
+  it("filters archived rows too", () => {
+    expect(filter(["core"], true).rows).toEqual([
+      "spec_of_with_spec",
+      "spec_of_archived",
+      "no_spec",
+      "no_spec_archived",
+    ])
+    expect(filter(["refunds"], true).rows).toEqual(["spec_of_with_spec"])
+  })
+
+  // The page selects from `filtered`.
+  it("leaves evals without a spec out of the selectable specs", () => {
+    expect(filter([]).filtered).toEqual([
+      "spec_of_with_spec",
+      "spec_of_stale_spec",
+    ])
+    expect(filter(["core"]).filtered).toEqual(["spec_of_with_spec"])
+  })
+})
+
+describe("count_row_tags", () => {
+  it("counts the tags of both kinds of row, leaving out the excluded ones", () => {
+    const with_spec = make_eval({ id: "e1", tags: ["core", "refunds"] })
+    const no_spec = make_eval({ id: "e2", tags: ["core", "refunds", "tools"] })
+    const rows = [
+      { type: "spec" as const, data: make_spec({ eval_id: "e1" }) },
+      { type: "legacy_eval" as const, data: no_spec },
+    ]
+
+    expect(count_row_tags(rows, by_id(with_spec, no_spec), ["core"])).toEqual({
+      refunds: 2,
+      tools: 1,
+    })
   })
 })

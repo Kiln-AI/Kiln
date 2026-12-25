@@ -210,7 +210,7 @@
 
   let specs_settled = false
   $: if ($spec_list.data || $spec_list.error) specs_settled = true
-  // For the eval tags that the comparison would have.
+  // For the priority of older evals, which the comparison would have.
   $: needs_specs = comparison_error !== null && !specs_settled
 
   // New scores for the run configs shown don't count: they replace the old ones

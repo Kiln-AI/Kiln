@@ -57,6 +57,36 @@ export function resolved_priority(
   )
 }
 
+/**
+ * The tags of the row's eval. The server falls back to the spec's tags for
+ * evals that never had their own saved, so the spec's are read here only if the
+ * eval didn't load.
+ */
+export function row_tags(row: TableRow, by_id: Map<string, Eval>): string[] {
+  if (row.type === "legacy_eval") {
+    return row.data.tags ?? []
+  }
+  const spec = row.data
+  const spec_eval = spec.eval_id ? by_id.get(spec.eval_id) : null
+  return (spec_eval ? spec_eval.tags : spec.tags) ?? []
+}
+
+/** How many of the rows have each tag, leaving out the `excluded` tags. */
+export function count_row_tags(
+  rows: TableRow[],
+  by_id: Map<string, Eval>,
+  excluded: string[],
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    for (const tag of row_tags(row, by_id)) {
+      if (excluded.includes(tag)) continue
+      counts[tag] = (counts[tag] || 0) + 1
+    }
+  }
+  return counts
+}
+
 function getStatusSortOrder(status: SpecStatus): number {
   switch (status) {
     case "active":
@@ -163,23 +193,9 @@ export function compute_table(
     (spec) => resolved_status(spec, by_id) === "archived",
   )
 
-  const filtered_active =
-    filter_tags.length > 0
-      ? active_specs.filter((spec) =>
-          filter_tags.every((tag) => spec.tags?.includes(tag)),
-        )
-      : active_specs
-
-  const filtered_archived =
-    filter_tags.length > 0
-      ? archived_specs.filter((spec) =>
-          filter_tags.every((tag) => spec.tags?.includes(tag)),
-        )
-      : archived_specs
-
-  const all_specs_to_show = show_archived
-    ? [...filtered_active, ...filtered_archived]
-    : filtered_active
+  const specs_to_show = show_archived
+    ? [...active_specs, ...archived_specs]
+    : active_specs
 
   const spec_eval_ids = new Set(
     specs.map((spec) => spec.eval_id).filter((id) => id != null),
@@ -191,19 +207,21 @@ export function compute_table(
       (show_archived || (e.status ?? "active") !== "archived"),
   )
 
-  const spec_rows: TableRow[] = all_specs_to_show.map((spec) => ({
-    type: "spec" as const,
-    data: spec,
-  }))
-  const legacy_eval_rows: TableRow[] = legacy_evals.map((e) => ({
-    type: "legacy_eval" as const,
-    data: e,
-  }))
+  const has_filter_tags = (row: TableRow) => {
+    const tags = row_tags(row, by_id)
+    return filter_tags.every((tag) => tags.includes(tag))
+  }
+  const spec_rows = specs_to_show
+    .map((spec) => ({ type: "spec" as const, data: spec }))
+    .filter(has_filter_tags)
+  const legacy_eval_rows = legacy_evals
+    .map((e) => ({ type: "legacy_eval" as const, data: e }))
+    .filter(has_filter_tags)
 
   const all_rows: TableRow[] = [...spec_rows, ...legacy_eval_rows]
   const rows = [...all_rows].sort((a, b) =>
     sortFunction(a, b, by_id, judge_types, sortColumn, sortDirection),
   )
 
-  return { filtered: all_specs_to_show, rows }
+  return { filtered: spec_rows.map((row) => row.data), rows }
 }

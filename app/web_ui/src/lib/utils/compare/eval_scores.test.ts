@@ -150,19 +150,24 @@ describe("rows_from_eval_scores", () => {
     })
   })
 
-  it("has the tags of each eval's spec", () => {
+  it("has each eval's tags, with or without a spec", () => {
     const with_spec = {
       a: eval_scores_summary([
         eval_result("e1", { spec_id: "spec1" }),
         eval_result("e2"),
       ]),
     }
-    const specs = [{ id: "spec1", tags: ["core", "tone"] }] as Spec[]
-    const rows = rows_from_eval_scores(["a"], with_spec, evals, specs)
+    const [first, second] = evals
+    const tagged = [
+      { ...first, tags: ["core", "tone"] },
+      { ...second, tags: ["core"] },
+    ]
+    const specs = [{ id: "spec1", tags: ["from_spec"] }] as Spec[]
+    const rows = rows_from_eval_scores(["a"], with_spec, tagged, specs)
     expect(rows.map((r) => [r.eval_id, r.tags])).toEqual([
       ["e1", ["core", "tone"]],
       ["e1", ["core", "tone"]],
-      ["e2", []],
+      ["e2", ["core"]],
     ])
   })
 

@@ -157,7 +157,7 @@ export function rows_from_eval_scores(
         direction: score.direction,
         // Older evals keep their priority on their spec.
         priority: evaluator.priority ?? spec?.priority ?? 1,
-        tags: spec?.tags ?? [],
+        tags: evaluator.tags ?? [],
         dataset_size: result.dataset_size,
         cells: Object.fromEntries(
           loaded_ids.map((id) => [

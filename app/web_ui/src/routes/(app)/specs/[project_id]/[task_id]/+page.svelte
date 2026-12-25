@@ -25,12 +25,16 @@
   import type { OptionGroup } from "$lib/ui/fancy_select_types"
   import EditablePriorityField from "./editable_priority_field.svelte"
   import EditableStatusField from "./editable_status_field.svelte"
+  import EvalTagsCell from "./eval_tags_cell.svelte"
   import {
+    editEvalTags,
     updateEvalPriority as updateEvalPriorityUtil,
     updateEvalStatus as updateEvalStatusUtil,
   } from "./spec_utils"
   import {
     compute_table,
+    count_row_tags,
+    row_tags,
     type SortableColumn,
     type TableRow,
   } from "./spec_table"
@@ -56,18 +60,11 @@
   let specs_error: KilnError | null = null
   let specs_loading = true
   let evals: Eval[] | null = null
-  // The task each list was loaded for. Both lists keep the previous task's data
-  // while a new task loads, and a failed load leaves them on it.
-  let specs_task_id: string | null = null
+  // The task the evals were loaded for. The list keeps the previous task's evals
+  // while a new task loads, and a failed load leaves it on them.
   let evals_task_id: string | null = null
   // The Add Tags dialog suggests from these, so they track this page's reloads.
-  $: if (
-    specs &&
-    evals &&
-    specs_task_id === task_id &&
-    evals_task_id === task_id
-  )
-    set_eval_tags(task_id, specs, evals)
+  $: if (evals && evals_task_id === task_id) set_eval_tags(task_id, evals)
   let evals_error: KilnError | null = null
   let evals_loading = true
   let eval_load_error_count = 0
@@ -281,7 +278,6 @@
         throw error
       }
       specs = data
-      specs_task_id = req_task_id
     } catch (error) {
       if (req_project_id !== project_id || req_task_id !== task_id) return
       specs_error = createKilnError(error)
@@ -384,47 +380,21 @@
     replaceState(url, {})
   }
 
-  $: available_filter_tags = get_available_filter_tags(
-    filtered_specs,
+  $: available_filter_tags = count_row_tags(
+    sorted_specs ?? [],
+    evals_by_id,
     filter_tags,
   )
 
-  function get_available_filter_tags(
-    filtered_specs: Spec[] | null,
-    filter_tags: string[],
-  ): Record<string, number> {
-    if (!filtered_specs) return {}
-
-    const remaining_tags: Record<string, number> = {}
-    filtered_specs.forEach((spec) => {
-      spec.tags?.forEach((tag) => {
-        if (filter_tags.includes(tag)) return
-        if (typeof tag === "string") {
-          remaining_tags[tag] = (remaining_tags[tag] || 0) + 1
-        }
-      })
-    })
-    return remaining_tags
-  }
-
-  function formatTagsDisplay(tags: string[]): {
-    firstTag: string
-    othersCount: number
-  } {
-    if (tags.length === 0) {
-      return { firstTag: "", othersCount: 0 }
-    }
-    const sortedTags = [...tags].sort()
-    return {
-      firstTag: sortedTags[0],
-      othersCount: sortedTags.length - 1,
-    }
-  }
-
-  function showTagsDialog(tags: string[], event: Event) {
-    event.stopPropagation()
-    selected_spec_tags = [...tags].sort()
+  function show_all_tags(tags: string[]) {
+    selected_spec_tags = tags
     tags_dialog?.show()
+  }
+
+  function get_selected_specs(): Spec[] {
+    return (filtered_specs || []).filter(
+      (spec) => spec.id && selected_specs.has(spec.id),
+    )
   }
 
   function toggle_selection(spec_id: string): boolean {
@@ -463,14 +433,9 @@
   }
 
   function update_removeable_tags() {
-    let selected_spec_contents: Spec[] = []
-    for (const spec of filtered_specs || []) {
-      if (spec.id && selected_specs.has(spec.id)) {
-        selected_spec_contents.push(spec)
-      }
-    }
-    removeable_tags = get_available_filter_tags(
-      selected_spec_contents,
+    removeable_tags = count_row_tags(
+      get_selected_specs().map((spec) => ({ type: "spec", data: spec })),
+      evals_by_id,
       Array.from(remove_tags),
     )
   }
@@ -486,63 +451,38 @@
   }
 
   async function edit_tags(): Promise<boolean> {
-    let success = false
-    try {
-      const spec_ids = Array.from(selected_specs)
-      const specs_to_update = (filtered_specs || []).filter(
-        (spec) => spec.id && spec_ids.includes(spec.id),
-      )
-
-      for (const spec of specs_to_update) {
-        if (!spec.id) continue
-
-        const current_tags = spec.tags || []
-        let updated_tags = [...current_tags]
-
-        if (remove_tags.size > 0) {
-          updated_tags = updated_tags.filter((tag) => !remove_tags.has(tag))
-        }
-
-        if (add_tags.length > 0) {
-          updated_tags = [...new Set([...updated_tags, ...add_tags])]
-        }
-
-        const { error } = await client.PATCH(
-          "/api/projects/{project_id}/tasks/{task_id}/specs/{spec_id}",
-          {
-            params: {
-              path: { project_id, task_id, spec_id: spec.id },
-            },
-            body: {
-              tags: updated_tags,
-            },
-          },
-        )
-
-        if (error) {
-          throw error
-        }
-      }
-
-      posthog.capture("update_spec_tags_batch", {
-        num_specs: specs_to_update.length,
-        num_tags_added: add_tags.length,
-        num_tags_removed: remove_tags.size,
-      })
-
-      add_tags = []
-      success = true
-      return true
-    } finally {
-      // Only clear selection and reload if operation succeeded
-      // If error occurred, Dialog will stay open and show error, keeping selection for retry
-      if (success) {
-        selected_specs = new Set()
-        add_tags = []
-        select_mode = false
-        await load_specs(project_id, task_id)
+    const eval_ids: string[] = []
+    const names_without_eval: string[] = []
+    for (const spec of get_selected_specs()) {
+      if (spec.eval_id && evals_by_id.has(spec.eval_id)) {
+        eval_ids.push(spec.eval_id)
+      } else {
+        names_without_eval.push(spec.name)
       }
     }
+    if (names_without_eval.length > 0) {
+      throw new KilnError(
+        `No tags were changed, because these evals couldn't be loaded: ${names_without_eval.join(", ")}. Deselect them and try again.`,
+      )
+    }
+
+    try {
+      await editEvalTags(project_id, task_id, eval_ids, {
+        add_tags,
+        remove_tags: Array.from(remove_tags),
+      })
+    } catch (error) {
+      // Some of the evals may have been edited. The dialog stays open with the
+      // error, and the selection is kept so the edit can be retried.
+      await load_evals(project_id, task_id)
+      throw error
+    }
+
+    selected_specs = new Set()
+    add_tags = []
+    select_mode = false
+    await load_evals(project_id, task_id)
+    return true
   }
 
   function handle_tags_changed(tags: string[]) {
@@ -1006,30 +946,10 @@
                       {/if}
                     </td>
                     <td>
-                      {#if spec.tags && spec.tags.length > 0}
-                        {@const tagDisplay = formatTagsDisplay(spec.tags)}
-                        <div
-                          class="badge bg-gray-200 text-gray-500 py-3 px-3 max-w-full cursor-pointer hover:bg-gray-300"
-                          on:click={(e) => showTagsDialog(spec.tags, e)}
-                          role="button"
-                          tabindex="0"
-                          on:keydown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault()
-                              showTagsDialog(spec.tags, e)
-                            }
-                          }}
-                        >
-                          <span class="truncate">{tagDisplay.firstTag}</span>
-                          {#if tagDisplay.othersCount > 0}
-                            <span class="ml-1 font-medium text-nowrap">
-                              +{tagDisplay.othersCount} more
-                            </span>
-                          {/if}
-                        </div>
-                      {:else}
-                        <span class="text-gray-500">None</span>
-                      {/if}
+                      <EvalTagsCell
+                        tags={row_tags(row, evals_by_id)}
+                        on_show_all={show_all_tags}
+                      />
                     </td>
                     <td class="text-sm text-gray-500">
                       {formatDate(spec.created_at)}
@@ -1078,7 +998,12 @@
                         onUpdate={handleStatusUpdate}
                       />
                     </td>
-                    <td class="text-gray-500">None</td>
+                    <td>
+                      <EvalTagsCell
+                        tags={row_tags(row, evals_by_id)}
+                        on_show_all={show_all_tags}
+                      />
+                    </td>
                     <td class="text-sm text-gray-500">
                       {formatDate(eval_data.created_at)}
                     </td>
