@@ -26,8 +26,9 @@ type JobsStore = ReturnType<typeof createJobsStore>
 function createJobsStore(initial_project_id: string | null) {
   const jobs_map = writable<JobsMap>(new Map())
 
-  // True once the first `snapshot` event for the current connection has been
-  // processed. Lets the panel show a loading state until the stream syncs.
+  // True once a `snapshot` has arrived since the last connect(). Lets the panel
+  // show a loading state until then. Stays true while the page is hidden, when
+  // the jobs can be out of date.
   const synced = writable(false)
 
   // Lifecycle of the underlying EventSource. The panel pairs this with `synced`
@@ -136,14 +137,20 @@ function createJobsStore(initial_project_id: string | null) {
     // Pure observer: opening or closing this stream never affects a job. A
     // dropped connection is recovered by reconnecting; the fresh `snapshot`
     // re-syncs the map (no Last-Event-ID needed).
-    const EventSourceCtor = globalThis.EventSource
-    if (!EventSourceCtor) {
-      return
-    }
-    close_source()
-    clear_reconnect()
     synced.set(false)
     connection.set("connecting")
+    open_source()
+  }
+
+  function open_source() {
+    close_source()
+    clear_reconnect()
+    const EventSourceCtor = globalThis.EventSource
+    // Hidden tabs hold no stream: a browser opens at most six connections to the
+    // server across all its tabs, so six streams would block every other request.
+    if (!EventSourceCtor || document.hidden) {
+      return
+    }
 
     const source = new EventSourceCtor(build_url())
     event_source = source
@@ -160,6 +167,17 @@ function createJobsStore(initial_project_id: string | null) {
       close_source()
       connection.set("errored")
       schedule_reconnect()
+    }
+  }
+
+  function handle_visibility_change() {
+    if (document.hidden) {
+      close_source()
+      clear_reconnect()
+    } else {
+      // Unlike connect(), this leaves `synced` as it is, so an open table keeps
+      // showing its jobs until the snapshot replaces them.
+      open_source()
     }
   }
 
@@ -183,6 +201,7 @@ function createJobsStore(initial_project_id: string | null) {
 
   const subscribe: Readable<JobsMap>["subscribe"] = (run, invalidate) => {
     if (subscriber_count === 0) {
+      document.addEventListener("visibilitychange", handle_visibility_change)
       connect()
     }
     subscriber_count += 1
@@ -192,6 +211,10 @@ function createJobsStore(initial_project_id: string | null) {
       subscriber_count -= 1
       if (subscriber_count <= 0) {
         subscriber_count = 0
+        document.removeEventListener(
+          "visibilitychange",
+          handle_visibility_change,
+        )
         disconnect()
       }
     }

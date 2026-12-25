@@ -259,6 +259,90 @@ describe("jobs_store", () => {
     }
   })
 
+  describe("while the page is hidden", () => {
+    function set_hidden(hidden: boolean) {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(hidden)
+      document.dispatchEvent(new Event("visibilitychange"))
+    }
+    const open_streams = () =>
+      FakeEventSource.instances.filter(({ closed }) => !closed)
+
+    it("holds no stream, and catches up without a loading state once it's shown", async () => {
+      const { jobs, synced } = await loadStore()
+      const on_synced = vi.fn()
+      const unsub_synced = synced.subscribe(on_synced)
+      const unsub = jobs.subscribe(() => {})
+      FakeEventSource.latest().emit("snapshot", { jobs: [makeJob()] })
+      on_synced.mockClear()
+
+      set_hidden(true)
+      expect(open_streams()).toEqual([])
+      expect(get(jobs).map(({ status }) => status)).toEqual(["running"])
+
+      set_hidden(false)
+      expect(open_streams().length).toBe(1)
+      expect(get(jobs).map(({ status }) => status)).toEqual(["running"])
+      FakeEventSource.latest().emit("snapshot", {
+        jobs: [makeJob({ status: "succeeded" })],
+      })
+      expect(get(jobs).map(({ status }) => status)).toEqual(["succeeded"])
+      expect(on_synced).not.toHaveBeenCalled()
+      unsub()
+      unsub_synced()
+    })
+
+    it("opens its first stream only when the page is shown", async () => {
+      const { jobs, synced } = await loadStore()
+      set_hidden(true)
+      const unsub = jobs.subscribe(() => {})
+      expect(FakeEventSource.instances).toEqual([])
+
+      set_hidden(false)
+      expect(open_streams().length).toBe(1)
+      FakeEventSource.latest().emit("snapshot", { jobs: [makeJob()] })
+      expect(get(synced)).toBe(true)
+      unsub()
+    })
+
+    it("doesn't pass the last project's jobs off as those of a new one", async () => {
+      const { jobs, synced } = await loadStore()
+      ui_state.set({ current_project_id: "p_1" })
+      const unsub = jobs.subscribe(() => {})
+      FakeEventSource.latest().emit("snapshot", { jobs: [makeJob()] })
+      set_hidden(true)
+      ui_state.set({ current_project_id: "p_2" })
+      expect(open_streams()).toEqual([])
+
+      set_hidden(false)
+      expect(get(synced)).toBe(false)
+      expect(open_streams().map(({ url }) => url)).toEqual([
+        expect.stringContaining("project_id=p_2"),
+      ])
+      unsub()
+    })
+
+    it("doesn't reconnect a stream that failed until it's shown", async () => {
+      const { jobs } = await loadStore()
+      const unsub = jobs.subscribe(() => {})
+      FakeEventSource.latest().fail()
+      set_hidden(true)
+      vi.advanceTimersByTime(2000)
+      expect(open_streams()).toEqual([])
+
+      set_hidden(false)
+      expect(open_streams().length).toBe(1)
+      unsub()
+    })
+
+    it("opens nothing for a store without subscribers", async () => {
+      const { jobs } = await loadStore()
+      jobs.subscribe(() => {})()
+      set_hidden(true)
+      set_hidden(false)
+      expect(open_streams()).toEqual([])
+    })
+  })
+
   describe("project_jobs", () => {
     it("shares the stream of the current project", async () => {
       const { jobs, project_jobs } = await loadStore()
