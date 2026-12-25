@@ -32,9 +32,8 @@
   import DatabaseIcon from "$lib/ui/icons/database_icon.svelte"
   import { env } from "$env/dynamic/public"
 
-  // Feature flag: the background Jobs UI (sidebar entry + dialog) only renders
-  // when PUBLIC_ENABLE_JOBS is explicitly "true". See .env.example.
-  const jobs_enabled = env.PUBLIC_ENABLE_JOBS === "true"
+  // The background Jobs UI: the sidebar entry and its dialog. See .env.example.
+  const jobs_enabled = env.PUBLIC_ENABLE_JOBS !== "false"
 
   // Rail-eligibility predicate: lg breakpoint, narrow viewport (< 1550px),
   // and chat bar expanded.

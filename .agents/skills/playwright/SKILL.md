@@ -75,10 +75,15 @@ check what you are working on, and:
 
 **Never trust the first frame.** A screenshot taken right after `open` or `goto` is
 very often blank white, and nothing says so. `snapshot` is not a usable gate — the
-DOM is complete before Chromium paints. Settle the page first:
+DOM is complete before Chromium paints. Wait for something you expect on the page
+first. Don't wait for `networkidle`: it never comes, because the sidebar keeps a
+request open to follow the background jobs.
+
+This waits for the seeded eval on the Evals page (`/specs/<project_id>/<task_id>`);
+change the text for other pages:
 
 ```bash
-playwright-cli run-code "async page => await page.waitForLoadState('networkidle')"
+playwright-cli run-code "async page => await page.getByText('Escalation Flagging').first().waitFor()"
 playwright-cli screenshot --filename=/tmp/ui.png
 ```
 

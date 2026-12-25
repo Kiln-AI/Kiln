@@ -51,17 +51,19 @@ white**, and nothing in the output says so. The DOM is complete by then —
 Chromium has not painted yet, so `snapshot` is *not* a usable gate for it.
 
 This matters because a blank frame is the normal signal that an app failed to
-start, so a false blank will have you reporting a working app as broken. Settle
-the page first:
+start, so a false blank will have you reporting a working app as broken. Wait for
+something you expect on the page first. This waits for the seeded eval on the
+Evals page (`/specs/<project_id>/<task_id>`); change the text for other pages:
 
 ```bash
-playwright-cli run-code "async page => await page.waitForLoadState('networkidle')"
+playwright-cli run-code "async page => await page.getByText('Escalation Flagging').first().waitFor()"
 playwright-cli screenshot --filename=/tmp/ui.png
 ```
 
-`networkidle` is the right default here: Kiln's pages fetch from the API after
-hydrating, so it waits for the data as well as the paint. If you only need the
-paint and not the data, two animation frames are enough:
+Kiln's pages fetch from the API after hydrating, so choose something that comes
+with the data. Don't wait for `networkidle`: the sidebar keeps a request open to
+follow the background jobs, so it times out. If you only need the paint and not
+the data, two animation frames are enough:
 
 ```bash
 playwright-cli run-code "async page => await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))"

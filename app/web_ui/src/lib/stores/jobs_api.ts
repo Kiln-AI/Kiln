@@ -90,25 +90,6 @@ export async function job_exists(id: string): Promise<boolean> {
   return true
 }
 
-export async function create_job(
-  type: string,
-  params: Record<string, unknown> = {},
-  metadata: Record<string, unknown> | null = null,
-  project_id: string | null = null,
-): Promise<
-  | components["schemas"]["CreateJobResponse"]
-  | components["schemas"]["JobRecord"]
-> {
-  const { data, error } = await client.POST("/api/jobs/{type}", {
-    params: { path: { type } },
-    body: { params, metadata, project_id },
-  })
-  if (error) {
-    throw error
-  }
-  return data
-}
-
 /** Starts an eval job, or finds an identical one that hasn't finished. */
 export async function run_eval_job(
   params: EvalJobParams,
