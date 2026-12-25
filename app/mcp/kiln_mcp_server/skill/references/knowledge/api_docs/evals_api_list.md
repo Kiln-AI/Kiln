@@ -8,6 +8,7 @@ Create and run evaluations for tasks.
 |`/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}`|GET|Get Eval|Get one eval: its scores, its splits and its default judge.|get_api_projects_project_id_tasks_task_id_evals_eval_id.md|
 |`/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}`|PATCH|Update Eval|Change an eval's name, description, priority, status, tags or score display names. Also sets its tra...|patch_api_projects_project_id_tasks_task_id_evals_eval_id.md|
 |`/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}`|DELETE|Delete Eval|Delete an eval, with its judges and their scores.|delete_api_projects_project_id_tasks_task_id_evals_eval_id.md|
+|`/api/projects/{project_id}/tasks/{task_id}/evals/edit_tags`|POST|Edit Eval Tags|Add tags to, or remove tags from, several evals at once. These tags group evals; they are not the da...|post_api_projects_project_id_tasks_task_id_evals_edit_tags.md|
 |`/api/projects/{project_id}/tasks/{task_id}/evals`|GET|List Evals|List all evals for a task.|get_api_projects_project_id_tasks_task_id_evals.md|
 |`/api/projects/{project_id}/tasks/{task_id}/eval_default_judge_types`|GET|Get Default Judge Types|Map of eval ID to its default judge's type discriminator.  V2 configs report their properties type (...|get_api_projects_project_id_tasks_task_id_eval_default_judge_types.md|
 |`/api/projects/{project_id}/tasks/{task_id}/evals/{eval_id}/eval_configs`|GET|List Eval Configs|List an eval's judges (eval configs).|get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_configs.md|

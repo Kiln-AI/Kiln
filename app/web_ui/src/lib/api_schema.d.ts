@@ -2575,6 +2575,28 @@ export interface paths {
         patch: operations["update_eval_api_projects__project_id__tasks__task_id__evals__eval_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/tasks/{task_id}/evals/edit_tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Eval Tags
+         * @description Add tags to, or remove tags from, several evals at once. These tags group
+         *     evals; they are not the dataset tags that select an eval's items. If some evals
+         *     aren't found or can't be read, the others are still edited.
+         */
+        post: operations["edit_eval_tags_api_projects__project_id__tasks__task_id__evals_edit_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/tasks/{task_id}/evals": {
         parameters: {
             query?: never;
@@ -6131,6 +6153,24 @@ export interface components {
              * @description Tags to apply to all created documents.
              */
             tags?: string[] | null;
+        };
+        /** Body_edit_eval_tags_api_projects__project_id__tasks__task_id__evals_edit_tags_post */
+        Body_edit_eval_tags_api_projects__project_id__tasks__task_id__evals_edit_tags_post: {
+            /**
+             * Eval Ids
+             * @description The list of eval IDs to edit.
+             */
+            eval_ids: string[];
+            /**
+             * Add Tags
+             * @description Tags to add to the evals. A tag can't be empty or contain spaces.
+             */
+            add_tags?: string[] | null;
+            /**
+             * Remove Tags
+             * @description Tags to remove from the evals.
+             */
+            remove_tags?: string[] | null;
         };
         /** Body_edit_tags_api_projects__project_id__documents_edit_tags_post */
         Body_edit_tags_api_projects__project_id__documents_edit_tags_post: {
@@ -22361,6 +22401,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Eval"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_eval_tags_api_projects__project_id__tasks__task_id__evals_edit_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The unique identifier of the project. */
+                project_id: string;
+                /** @description The unique identifier of the task within the project. */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Body_edit_eval_tags_api_projects__project_id__tasks__task_id__evals_edit_tags_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */

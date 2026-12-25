@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Annotated, Any, Dict, List, Set, Tuple
 
-from fastapi import FastAPI, HTTPException, Path, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from kiln_ai.adapters.adapter_registry import validate_run_config_tool_names
 from kiln_ai.adapters.eval.base_eval import (
@@ -136,6 +136,7 @@ from kiln_server.utils.spec_utils import (
     tag_filter_id,
 )
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -2001,6 +2002,76 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
 
         eval.save_to_file()
         return resolve_eval_display_fields(eval)
+
+    @app.post(
+        "/api/projects/{project_id}/tasks/{task_id}/evals/edit_tags",
+        summary="Edit Eval Tags",
+        tags=["Evals"],
+        openapi_extra=roles(
+            agent_policy_require_approval(
+                "Allow agent to edit the tags of several evals? Ensure you backup your project before allowing agentic edits."
+            ),
+            CHAT,
+        ),
+    )
+    @config_reference_write
+    async def edit_eval_tags(
+        project_id: Annotated[
+            str, Path(description="The unique identifier of the project.")
+        ],
+        task_id: Annotated[
+            str,
+            Path(description="The unique identifier of the task within the project."),
+        ],
+        eval_ids: Annotated[
+            list[str], Body(description="The list of eval IDs to edit.")
+        ],
+        add_tags: Annotated[
+            Annotated[list[str], AfterValidator(validate_tags)] | None,
+            Body(
+                description="Tags to add to the evals. A tag can't be empty or contain spaces."
+            ),
+        ] = None,
+        remove_tags: Annotated[
+            list[str] | None, Body(description="Tags to remove from the evals.")
+        ] = None,
+    ) -> dict[str, bool]:
+        """Add tags to, or remove tags from, several evals at once. These tags group
+        evals; they are not the dataset tags that select an eval's items. If some evals
+        aren't found or can't be read, the others are still edited."""
+        task = task_from_id(project_id, task_id)
+        # Partial load: an eval file this build can't parse, such as one synced from a
+        # newer Kiln, must not block edits to the task's other evals.
+        readable_evals, _ = Eval.all_children_of_parent_path_with_errors(task.path)
+        evals = {
+            eval.id: eval for eval in readable_evals if eval.id and eval.id in eval_ids
+        }
+        specs = eval_measurement.specs_by_eval_id(task)
+
+        for eval_id, eval in evals.items():
+            tags = eval.resolved_tags(specs.get(eval_id))
+            kept_tags = [tag for tag in tags if tag not in (remove_tags or [])]
+            new_tags = [
+                tag for tag in dict.fromkeys(add_tags or []) if tag not in kept_tags
+            ]
+            edited_tags = kept_tags + new_tags
+            if edited_tags != tags:
+                eval.tags = edited_tags
+                eval.save_to_file()
+
+        missing_ids = [
+            eval_id for eval_id in dict.fromkeys(eval_ids) if eval_id not in evals
+        ]
+        if missing_ids:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    f"Evals not found or could not be read. IDs: {', '.join(missing_ids)}. "
+                    "Any other evals in the request were edited. "
+                    "Check the IDs, or list the task's evals to find the right ones."
+                ),
+            )
+        return {"success": True}
 
     @app.get(
         "/api/projects/{project_id}/tasks/{task_id}/evals",

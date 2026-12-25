@@ -366,6 +366,28 @@ def test_get_evals_logs_each_load_error(
     assert str(corrupt_file) in warning.getMessage()
 
 
+def write_eval_from_newer_kiln(sibling: Eval, eval_id: str) -> None:
+    """An eval file with a schema version that this build refuses to load."""
+    assert sibling.path is not None
+    eval_dir = sibling.path.parent.parent / eval_id
+    eval_dir.mkdir()
+    (eval_dir / Eval.base_filename()).write_text(
+        json.dumps(
+            {
+                "v": sibling.max_schema_version() + 1,
+                "id": eval_id,
+                "name": "Future Eval",
+                "model_type": "eval",
+                "output_scores": [],
+                "eval_set_filter_id": "tag::eval_set",
+                "eval_configs_filter_id": "tag::golden",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+
 def test_get_evals_partial_load(client, mock_task, mock_task_from_id, mock_eval):
     """Evals this build can't parse are counted, and the readable ones still load."""
     mock_task_from_id.return_value = mock_task
@@ -384,23 +406,8 @@ def test_get_evals_partial_load(client, mock_task, mock_task_from_id, mock_eval)
     )
     readable.save_to_file()
 
-    # Two evals written by a hypothetical newer Kiln: this build refuses to load them.
     for unreadable_id in ["eval3", "eval4"]:
-        unreadable_dir = mock_task.path.parent / "evals" / unreadable_id
-        unreadable_dir.mkdir(parents=True)
-        (unreadable_dir / Eval.base_filename()).write_text(
-            json.dumps(
-                {
-                    "v": mock_eval.max_schema_version() + 1,
-                    "id": unreadable_id,
-                    "name": "Future Eval",
-                    "model_type": "eval",
-                    "output_scores": [],
-                    "eval_set_filter_id": "tag::eval_set",
-                    "eval_configs_filter_id": "tag::golden",
-                }
-            )
-        )
+        write_eval_from_newer_kiln(mock_eval, unreadable_id)
 
     response = client.get("/api/projects/project1/tasks/task1/evals")
 
@@ -9399,6 +9406,146 @@ def test_update_eval_rejects_invalid_tags(
     saved_eval = mock_task.evals()[0]
     assert saved_eval.tags is None
     assert saved_eval.priority is None
+
+
+EDIT_TAGS_URL = "/api/projects/project1/tasks/task1/evals/edit_tags"
+
+
+def saved_tags(task: Task) -> dict[str, list[str] | None]:
+    return {str(eval.id): eval.tags for eval in task.evals()}
+
+
+@pytest.mark.parametrize(
+    "edit, saved",
+    [
+        ({"add_tags": ["sanity"]}, ["core", "daily", "sanity"]),
+        ({"add_tags": ["zeta", "alpha", "zeta"]}, ["core", "daily", "zeta", "alpha"]),
+        ({"add_tags": ["daily", "sanity"]}, ["core", "daily", "sanity"]),
+        ({"remove_tags": ["core"]}, ["daily"]),
+        ({"remove_tags": ["core", "daily", "unused"]}, []),
+        ({"add_tags": ["sanity"], "remove_tags": ["daily"]}, ["core", "sanity"]),
+        ({"add_tags": ["core"], "remove_tags": ["core"]}, ["daily", "core"]),
+    ],
+)
+@pytest.mark.parametrize("own_tags", [None, ["core", "daily"]])
+def test_edit_eval_tags_saves_the_eval_only(
+    client,
+    mock_task_from_id,
+    mock_eval,
+    mock_task,
+    tagged_spec,
+    own_tags,
+    edit,
+    saved,
+):
+    mock_eval.tags = own_tags
+    mock_eval.save_to_file()
+
+    response = client.post(EDIT_TAGS_URL, json={"eval_ids": ["eval1"], **edit})
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True}
+    assert saved_tags(mock_task) == {"eval1": saved}
+    assert mock_task.specs()[0].tags == ["core", "daily"]
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {},
+        {"add_tags": [], "remove_tags": []},
+        {"add_tags": ["core"], "remove_tags": ["unused"]},
+        {"add_tags": ["daily", "daily"], "remove_tags": ["daily"]},
+    ],
+)
+def test_edit_eval_tags_does_not_save_an_unchanged_eval(
+    client, mock_task_from_id, mock_eval, tagged_spec, edit
+):
+    with patch.object(Eval, "save_to_file") as save:
+        response = client.post(EDIT_TAGS_URL, json={"eval_ids": ["eval1"], **edit})
+
+    assert response.status_code == 200
+    save.assert_not_called()
+
+
+def test_edit_eval_tags_edits_each_named_eval(
+    client, mock_task_from_id, mock_eval, mock_task, tagged_spec
+):
+    other_evals = [("eval2", None), ("no_spec", ["old"]), ("not_named", ["old"])]
+    for eval_id, tags in other_evals:
+        mock_eval.model_copy(
+            update={"id": eval_id, "name": eval_id, "tags": tags, "path": None}
+        ).save_to_file()
+    tagged_spec.model_copy(
+        update={"id": "spec2", "eval_id": "eval2", "tags": ["beta"], "path": None}
+    ).save_to_file()
+
+    with patch.object(Task, "specs", autospec=True, side_effect=Task.specs) as specs:
+        response = client.post(
+            EDIT_TAGS_URL,
+            json={
+                "eval_ids": ["no_spec", "eval2", "eval1"],
+                "add_tags": ["sanity"],
+                "remove_tags": ["daily"],
+            },
+        )
+
+    assert response.status_code == 200
+    assert saved_tags(mock_task) == {
+        "eval1": ["core", "sanity"],
+        "eval2": ["beta", "sanity"],
+        "no_spec": ["old", "sanity"],
+        "not_named": ["old"],
+    }
+    specs.assert_called_once()
+
+
+def test_edit_eval_tags_lists_missing_evals_and_edits_the_others(
+    client, mock_task_from_id, mock_eval, mock_task
+):
+    response = client.post(
+        EDIT_TAGS_URL,
+        json={
+            "eval_ids": ["missing2", "eval1", "missing1", "missing2"],
+            "add_tags": ["core"],
+        },
+    )
+
+    assert response.status_code == 404
+    assert "IDs: missing2, missing1. " in response.json()["message"]
+    assert saved_tags(mock_task) == {"eval1": ["core"]}
+
+
+@pytest.mark.parametrize(
+    "eval_ids, status_code", [(["eval1"], 200), (["eval0", "eval1"], 404)]
+)
+def test_edit_eval_tags_is_not_blocked_by_an_unreadable_eval(
+    client, mock_task_from_id, mock_eval, eval_ids, status_code
+):
+    for unreadable_id in ["eval0", "eval2"]:
+        write_eval_from_newer_kiln(mock_eval, unreadable_id)
+
+    response = client.post(
+        EDIT_TAGS_URL, json={"eval_ids": eval_ids, "add_tags": ["core"]}
+    )
+
+    assert response.status_code == status_code
+    if status_code == 404:
+        assert "could not be read. IDs: eval0. " in response.json()["message"]
+    assert Eval.load_from_file(mock_eval.path).tags == ["core"]
+
+
+@pytest.mark.parametrize("tag", ["has space", ""])
+def test_edit_eval_tags_rejects_invalid_added_tags(
+    client, mock_task_from_id, mock_eval, mock_task, tag
+):
+    response = client.post(
+        EDIT_TAGS_URL, json={"eval_ids": ["eval1"], "add_tags": ["core", tag]}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["source_errors"][0]["loc"] == ["body", "add_tags"]
+    assert saved_tags(mock_task) == {"eval1": None}
 
 
 def test_eval_responses_resolve_tags_from_the_spec(
