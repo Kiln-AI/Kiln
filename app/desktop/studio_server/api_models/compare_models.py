@@ -6,6 +6,8 @@ from kiln_ai.datamodel.eval_splits import ItemSource
 from kiln_server.eval_measure import ScoreChange, ScoreLevel
 from pydantic import BaseModel, Field
 
+from app.desktop.studio_server.api_models.score_target_models import EvalScoreTarget
+
 
 class ComparisonCell(BaseModel):
     """One run config's result on one output score of an eval."""
@@ -18,6 +20,9 @@ class ComparisonCell(BaseModel):
     )
     n_excluded: int = Field(
         description="Number of test cases skipped, which have no score."
+    )
+    under_target: bool | None = Field(
+        description="Whether the score is below the row's target. A plain comparison, not a statistical test. Null when the row has no target, or the run config's result is incomplete or has no scores."
     )
 
 
@@ -39,6 +44,9 @@ class ComparisonRow(BaseModel):
         description="The tags of the eval's spec. Empty without a spec."
     )
     dataset_size: int = Field(description="Number of cases in the eval's test set.")
+    target: EvalScoreTarget | None = Field(
+        description="The lowest value of the score that counts as good enough. Null when none is set, or when this version of Kiln can't read the one that is."
+    )
     cells: dict[str, ComparisonCell] = Field(
         description="A result for every run config in the request, keyed by its ID."
     )

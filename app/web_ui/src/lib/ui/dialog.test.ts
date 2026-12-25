@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from "vitest"
 import { render, cleanup } from "@testing-library/svelte"
 import Dialog from "./dialog.svelte"
+import ActionsLeftHarness from "./dialog_actions_left_harness.test.svelte"
 
 afterEach(cleanup)
 
@@ -74,5 +75,30 @@ describe("Dialog truncate_title", () => {
   it("cuts the title to one line, with all of it on hover", () => {
     expect(heading(true)?.className).toContain("truncate")
     expect(heading(true)?.title).toBe("A long title")
+  })
+})
+
+describe("Dialog actions_left", () => {
+  function row_of(button: HTMLElement): HTMLElement {
+    const row = button.closest<HTMLElement>(".justify-end")
+    if (!row) throw new Error("no action row rendered")
+    return row
+  }
+
+  it("puts the slot before the buttons, in their row", () => {
+    const { getByText, getByTestId } = render(ActionsLeftHarness)
+    const row = row_of(getByText("Cancel"))
+    expect(row.children).toHaveLength(2)
+    expect(row.children[0].contains(getByTestId("clear"))).toBe(true)
+  })
+
+  it("leaves the row to the buttons without it", () => {
+    const { getByText } = render(Dialog, {
+      props: {
+        title: "Edit",
+        action_buttons: [{ label: "Cancel", isCancel: true }],
+      },
+    })
+    expect(row_of(getByText("Cancel")).children).toHaveLength(1)
   })
 })

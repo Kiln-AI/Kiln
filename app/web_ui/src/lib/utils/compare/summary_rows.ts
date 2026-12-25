@@ -20,17 +20,19 @@ export type SummaryRow = {
   title: string
   /** Whether the title doesn't say which way is better. */
   is_neutral_title: boolean
+  /** Null on a row that compares, as the baseline has no change of its own. */
+  baseline_cell: SummaryCell | null
   /** One for each candidate, in their order. */
   cells: SummaryCell[]
 }
 
-const COUNTS: readonly {
-  result: CandidateResult
-  title: string
-  change: Change
-}[] = [
+type ResultCount = { result: CandidateResult; title: string; change: Change }
+
+const CHANGED_COUNTS: readonly ResultCount[] = [
   { result: "improved", title: "Improved Evals", change: "better" },
   { result: "regressed", title: "Regressed Evals", change: "worse" },
+]
+const UNCHANGED_COUNTS: readonly ResultCount[] = [
   { result: "not_run", title: "Not Run Evals", change: "none" },
   { result: "no_change", title: "No Measurable Change Evals", change: "none" },
 ]
@@ -42,7 +44,9 @@ const USAGE: readonly { key: UsageKey; title: string }[] = [
 
 /**
  * How each candidate did against the baseline: its number of rows with each
- * result, then its cost and latency. Leaves out a row that's empty for all.
+ * result, then its cost and latency. A row under target is counted for each run
+ * config that is under, on top of its result. Leaves out a row that's empty for
+ * all.
  */
 export function summary_rows(
   rows: ComparisonRow[],
@@ -52,20 +56,42 @@ export function summary_rows(
   scores: EvalScores,
 ): SummaryRow[] {
   const counts = candidate_ids.map((id) => count_results(rows, id, confidence))
+  const count_row = ({ result, title, change }: ResultCount): SummaryRow => ({
+    title,
+    is_neutral_title: false,
+    baseline_cell: null,
+    cells: counts.map((by_result) => count_cell(by_result[result], change)),
+  })
   return [
-    ...COUNTS.map(({ result, title, change }) => ({
-      title,
-      is_neutral_title: false,
-      cells: counts.map((by_result) => count_cell(by_result[result], change)),
-    })),
+    ...CHANGED_COUNTS.map(count_row),
+    {
+      title: "Under Target Evals",
+      is_neutral_title: true,
+      baseline_cell: baseline_id ? under_target_cell(rows, baseline_id) : null,
+      cells: candidate_ids.map((id) => under_target_cell(rows, id)),
+    },
+    ...UNCHANGED_COUNTS.map(count_row),
     ...USAGE.map(({ key, title }) => ({
       title,
       is_neutral_title: true,
+      baseline_cell: null,
       cells: candidate_ids.map((id) =>
         usage_cell(usage_change(scores[baseline_id ?? ""], scores[id], key)),
       ),
     })),
-  ].filter(({ cells }) => cells.some((cell) => !cell.is_empty))
+  ].filter(({ baseline_cell, cells }) =>
+    [baseline_cell, ...cells].some((cell) => cell && !cell.is_empty),
+  )
+}
+
+function under_target_cell(
+  rows: ComparisonRow[],
+  run_config_id: string,
+): SummaryCell {
+  const n_under = rows.filter(
+    (row) => row.cells[run_config_id]?.under_target === true,
+  ).length
+  return count_cell(n_under, "none")
 }
 
 function count_cell(count: number, change: Change): SummaryCell {

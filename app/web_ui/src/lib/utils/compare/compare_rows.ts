@@ -1,4 +1,5 @@
 import type { ComparisonCell, ComparisonRow } from "$lib/types"
+import { candidate_under_target, target_gap } from "./target"
 
 export type Confidence = "high" | "medium" | "all"
 export type Change = "better" | "worse" | "none"
@@ -6,20 +7,28 @@ export type Section =
   | "improved"
   | "mixed"
   | "regressed"
-  | "not_run"
+  | "no_change_under_target"
   | "no_change"
+  | "not_run"
 
 /** The sections in the order the page shows them. */
 export const SECTIONS: readonly Section[] = [
   "improved",
   "mixed",
   "regressed",
-  "not_run",
+  "no_change_under_target",
   "no_change",
+  "not_run",
 ]
 
-/** A row's result on one candidate, which can't be mixed. */
-export type CandidateResult = Exclude<Section, "mixed">
+/**
+ * A row's change on one candidate, which can't be mixed. Being under target
+ * isn't a change.
+ */
+export type CandidateResult = Exclude<
+  Section,
+  "mixed" | "no_change_under_target"
+>
 
 export type TagCount = { tag: string; n_evals: number }
 
@@ -89,7 +98,10 @@ export function section_of(
   if (improved && regressed) return "mixed"
   if (improved) return "improved"
   if (regressed) return "regressed"
-  return results.includes("no_change") ? "no_change" : "not_run"
+  if (!results.includes("no_change")) return "not_run"
+  return candidate_under_target(row, candidate_ids)
+    ? "no_change_under_target"
+    : "no_change"
 }
 
 /** The rows of each section, in the order they're given. */
@@ -102,8 +114,9 @@ export function group_by_section(
     improved: [],
     mixed: [],
     regressed: [],
-    not_run: [],
+    no_change_under_target: [],
     no_change: [],
+    not_run: [],
   }
   for (const row of rows) {
     groups[section_of(row, candidate_ids, confidence)].push(row)
@@ -112,18 +125,20 @@ export function group_by_section(
 }
 
 /**
- * The rows the chart shows, in the table's order. With no test, no row is
+ * The rows the chart shows, in the order of the sections. With no test, no row is
  * filtered out, and only the ones that no candidate ran have nothing to draw.
  */
 export function chart_rows(
   groups: Record<Section, ComparisonRow[]>,
   confidence: Confidence,
 ): ComparisonRow[] {
-  return SECTIONS.filter(
-    (section) =>
-      section !== "not_run" &&
-      (section !== "no_change" || confidence === "all"),
-  ).flatMap((section) => groups[section])
+  const hidden: Section[] =
+    confidence === "all"
+      ? ["not_run"]
+      : ["not_run", "no_change", "no_change_under_target"]
+  return SECTIONS.filter((section) => !hidden.includes(section)).flatMap(
+    (section) => groups[section],
+  )
 }
 
 export function visible_rows(
@@ -151,6 +166,22 @@ export function sort_rows(
     (a, b) =>
       a.priority - b.priority ||
       largest_change(b, candidate_ids) - largest_change(a, candidate_ids) ||
+      a.eval_name.localeCompare(b.eval_name),
+  )
+}
+
+/**
+ * Priority first, then the row with the candidate furthest under its target,
+ * then eval name.
+ */
+export function sort_under_target_rows(
+  rows: ComparisonRow[],
+  candidate_ids: string[],
+): ComparisonRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      a.priority - b.priority ||
+      target_gap(b, candidate_ids) - target_gap(a, candidate_ids) ||
       a.eval_name.localeCompare(b.eval_name),
   )
 }

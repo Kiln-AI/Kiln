@@ -12,6 +12,7 @@
     scores_per_eval,
     SECTIONS,
     sort_rows,
+    sort_under_target_rows,
     type Change,
     type Confidence,
     type Section,
@@ -59,8 +60,13 @@
     improved: "Improved",
     mixed: "Mixed",
     regressed: "Regressed",
-    not_run: "Not run",
+    no_change_under_target: "No Measurable Change, Under Target",
     no_change: "No measurable change",
+    not_run: "Not run",
+  }
+  const section_info: Partial<Record<Section, string>> = {
+    no_change_under_target:
+      "Evals with no statistically significant change from the baseline, where a candidate is under the eval's target.",
   }
 
   const change_class: Record<Change, string> = {
@@ -83,8 +89,9 @@
     improved: true,
     mixed: true,
     regressed: true,
-    not_run: false,
+    no_change_under_target: true,
     no_change: false,
+    not_run: false,
   }
 
   let table: HTMLTableElement | null = null
@@ -203,6 +210,10 @@
     confidence: Confidence,
   ): Block[] {
     const groups = group_by_section(rows, candidate_ids, confidence)
+    groups.no_change_under_target = sort_under_target_rows(
+      groups.no_change_under_target,
+      candidate_ids,
+    )
     return SECTIONS.map((section) => ({
       section,
       rows: groups[section],
@@ -344,9 +355,12 @@
                 <tr>
                   <th scope="row" class="{label_class} py-2">{row.title}</th>
                   <td
-                    class="border-b border-gray-100 py-2 text-center text-gray-500 {baseline_column_class}"
+                    class="border-b border-gray-100 py-2 text-center {baseline_column_class} {!row.baseline_cell ||
+                    row.baseline_cell.is_empty
+                      ? 'text-gray-500'
+                      : ''}"
                   >
-                    –
+                    {row.baseline_cell?.text ?? "–"}
                   </td>
                   {#each row.cells as { text, change, arrow, is_empty }, i (candidate_ids[i])}
                     <td class="border-b border-gray-100 py-2">
@@ -378,6 +392,7 @@
             {#if block.section !== null}
               <CompareSectionHead
                 columns={n_columns}
+                info={section_info[block.section] ?? null}
                 bind:open={open_sections[block.section]}
               >
                 {block.rows.length}

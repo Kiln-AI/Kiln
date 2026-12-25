@@ -22,14 +22,26 @@ export function run_cell(
     },
     percent_complete: 1,
     n_excluded: 0,
+    under_target: null,
     ...overrides,
   }
+}
+
+/** A complete result on 10 cases that's under the row's target. */
+export function under_cell(value: number): ComparisonCell {
+  return run_cell(value, { under_target: true })
+}
+
+/** A complete result on 10 cases that meets the row's target. */
+export function met_cell(value: number): ComparisonCell {
+  return run_cell(value, { under_target: false })
 }
 
 export const NOT_RUN: ComparisonCell = {
   level: null,
   percent_complete: 0,
   n_excluded: 0,
+  under_target: null,
 }
 
 /** A change that's significant at High unless `significant` says otherwise. */
@@ -67,6 +79,7 @@ export function comparison_row(
     priority: 1,
     tags: [],
     dataset_size: 10,
+    target: null,
     cells: {},
     changes: {},
     ...overrides,

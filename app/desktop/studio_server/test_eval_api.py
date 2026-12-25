@@ -515,6 +515,29 @@ async def test_create_evaluator_duplicate_display_names_is_client_error(
     assert mock_task.evals() == []
 
 
+@pytest.mark.parametrize(
+    "target",
+    [{"type": "min_pass_rate", "value": 0.9}, {"type": "some_future_type"}],
+)
+def test_create_evaluator_rejects_score_with_target(
+    client, mock_task_from_id, valid_evaluator_request, mock_task, target
+):
+    mock_task_from_id.return_value = mock_task
+    body = valid_evaluator_request.model_dump(mode="json")
+    assert body["output_scores"][0]["target"] is None
+    body["output_scores"].append(
+        {"name": "score_b", "type": "pass_fail", "target": target}
+    )
+
+    response = client.post(
+        "/api/projects/project1/tasks/task1/create_evaluator", json=body
+    )
+
+    assert response.status_code == 422
+    assert "Targets are set after the eval is created." in response.json()["message"]
+    assert mock_task.evals() == []
+
+
 @pytest.mark.asyncio
 async def test_create_evaluator_with_direction(
     client, mock_task_from_id, valid_evaluator_request, mock_task
@@ -4392,6 +4415,133 @@ def test_update_eval_invalid_display_names_saves_nothing(
     assert mock_eval.path.read_bytes() == eval_bytes
 
 
+FUTURE_TARGET = {"type": "some_future_type", "value": 3, "extra": "x"}
+MEAN_TARGET = {"type": "min_mean_score", "value": 4.0}
+
+
+def _patch_eval(client, mock_eval, body: dict):
+    with patch("app.desktop.studio_server.eval_api.eval_from_id") as mock_eval_from_id:
+        mock_eval_from_id.return_value = mock_eval
+        return client.patch("/api/projects/project1/tasks/task1/evals/eval1", json=body)
+
+
+def test_update_eval_set_and_clear_targets(client, mock_eval, mock_task):
+    """A target can be set and cleared; scores left out of the request keep theirs."""
+    response = _patch_eval(
+        client,
+        mock_eval,
+        {"output_score_targets": {"score1": MEAN_TARGET, "overall_rating": None}},
+    )
+    assert response.status_code == 200
+    scores = response.json()["output_scores"]
+    assert [score["target"] for score in scores] == [MEAN_TARGET, None]
+
+    new_target = {"type": "min_mean_score", "value": 5}
+    response = _patch_eval(
+        client, mock_eval, {"output_score_targets": {"overall_rating": new_target}}
+    )
+    assert response.status_code == 200
+    saved = _reload_eval(mock_task)
+    assert [score.target for score in saved.output_scores] == [MEAN_TARGET, new_target]
+
+    response = _patch_eval(
+        client, mock_eval, {"output_score_targets": {"score1": None}}
+    )
+    assert response.status_code == 200
+    saved = _reload_eval(mock_task)
+    assert [score.target for score in saved.output_scores] == [None, new_target]
+
+
+def test_update_eval_targets_leaves_eval_runs_unchanged(
+    client, mock_eval, mock_eval_runs
+):
+    run_files = {
+        run.path: run.path.read_bytes()
+        for config in mock_eval.configs()
+        for run in config.runs()
+    }
+    assert run_files
+
+    response = _patch_eval(
+        client, mock_eval, {"output_score_targets": {"score1": MEAN_TARGET}}
+    )
+
+    assert response.status_code == 200
+    assert {path: path.read_bytes() for path in run_files} == run_files
+
+
+def test_update_eval_targets_keeps_unknown_target_of_other_score(
+    client, mock_eval, mock_task
+):
+    """A target type from a newer version survives an edit of another score's target."""
+    data = json.loads(mock_eval.path.read_text(encoding="utf-8"))
+    data["output_scores"][1]["target"] = FUTURE_TARGET
+    mock_eval.path.write_text(json.dumps(data), encoding="utf-8")
+
+    response = _patch_eval(
+        client,
+        _reload_eval(mock_task),
+        {"output_score_targets": {"score1": MEAN_TARGET}},
+    )
+
+    assert response.status_code == 200
+    saved = _reload_eval(mock_task)
+    assert [score.target for score in saved.output_scores] == [
+        MEAN_TARGET,
+        FUTURE_TARGET,
+    ]
+
+
+@pytest.mark.parametrize(
+    "targets, expected_status, expected_message",
+    [
+        ({"not_a_score": MEAN_TARGET}, 400, "Unknown output score keys"),
+        (
+            {"score1": {"type": "min_pass_rate", "value": 0.9}},
+            400,
+            "takes a 'min_mean_score' target",
+        ),
+        ({"score1": {"type": "min_mean_score", "value": 5.5}}, 400, "up to 5"),
+        ({"score1": {"type": "min_mean_score", "value": 1}}, 400, "above 1"),
+        ({"score1": FUTURE_TARGET}, 422, "min_pass_rate"),
+        ({"score1": {"type": "min_mean_score"}}, 422, "required"),
+        ({"score1": {**MEAN_TARGET, "extra": "x"}}, 422, "Extra inputs"),
+        ({"score1": {"type": "min_mean_score", "value": True}}, 422, "valid number"),
+        ({"score1": {"type": "min_mean_score", "value": "4"}}, 422, "valid number"),
+        ({"score1": 4.0}, 422, "dictionary"),
+    ],
+)
+def test_update_eval_invalid_targets_save_nothing(
+    client, mock_eval, targets, expected_status, expected_message
+):
+    """A malformed request is a 422, a target the score cannot have is a 400."""
+    eval_bytes = mock_eval.path.read_bytes()
+
+    response = _patch_eval(
+        client,
+        mock_eval,
+        {
+            "name": "Renamed Eval",
+            "output_score_targets": {"overall_rating": MEAN_TARGET, **targets},
+        },
+    )
+
+    assert response.status_code == expected_status
+    assert expected_message in response.json()["message"]
+    assert mock_eval.path.read_bytes() == eval_bytes
+
+
+def test_update_eval_target_on_informational_score(client, mock_eval):
+    mock_eval.output_scores[0].direction = ScoreDirection.informational
+
+    response = _patch_eval(
+        client, mock_eval, {"output_score_targets": {"score1": MEAN_TARGET}}
+    )
+
+    assert response.status_code == 400
+    assert "higher is better" in response.json()["message"]
+
+
 def test_runs_in_filter():
     # Create a mock task with runs
     mock_task = Mock(spec=Task)
@@ -8094,6 +8244,16 @@ class TestTestV2EvalDraft:
         body = response.json()
         assert body["scores"]["accuracy"] == 1.0
         assert body["skipped_reason"] is None
+
+    def test_score_with_target_rejected(self, client, mock_task, mock_task_from_id):
+        mock_task_from_id.return_value = mock_task
+        payload = self._payload()
+        payload["output_scores"][0]["target"] = {"type": "min_pass_rate", "value": 0.9}
+        response = client.post(self._url(), json=payload)
+        assert response.status_code == 422
+        assert (
+            "Targets are set after the eval is created." in response.json()["message"]
+        )
 
     def test_exact_match_fail(self, client, mock_task, mock_task_from_id):
         mock_task_from_id.return_value = mock_task

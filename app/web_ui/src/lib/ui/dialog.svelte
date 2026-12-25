@@ -37,6 +37,8 @@
     hide?: boolean
     width?: "normal" | "wide"
   }
+  // The `actions_left` slot shares the buttons' row, at its left edge. For a quiet
+  // action that is not one of the dialog's ways out, such as a link that clears a field.
   export let action_buttons: ActionButton[] = []
   let action_running = false
 
@@ -188,6 +190,11 @@
 
       {#if error || (action_buttons.length > 0 && !action_running)}
         <div class="flex flex-row gap-2 justify-end mt-6">
+          {#if $$slots.actions_left && !error}
+            <div class="mr-auto flex items-center">
+              <slot name="actions_left" />
+            </div>
+          {/if}
           {#if error}
             <form method="dialog">
               <button class="btn btn-sm h-10 btn-outline min-w-24">Close</button

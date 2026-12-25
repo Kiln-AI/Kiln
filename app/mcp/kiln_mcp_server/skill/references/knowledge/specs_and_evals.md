@@ -175,6 +175,20 @@ Tags and splits are managed automatically by the Eval Builder; don't rename or r
 - `2` = P2 (nice to have)
 - `3` = P3 (aspirational)
 
+## Score Targets
+
+A score of an eval can have a **target**: the lowest value that the user counts as good enough. It is optional, no score has one by default, and it is not part of creating an eval. An informational score cannot have one. The target is the `target` object of each item in the eval's `output_scores`:
+
+| `type` | On | For score types | `value` |
+|---|---|---|---|
+| `min_pass_rate` | The pass rate | `pass_fail`, `pass_fail_critical` (a critical counts as a fail) | above 0, up to 1 |
+| `min_mean_score` | The mean score | `five_star` | above 1, up to 5 |
+
+- **Under target** is a plain comparison: the score on the eval's test split is below the target's value. It is not a statistical test, and a result close to the target can cross it when one item changes.
+- **To set or clear a target**, PATCH the eval with `output_score_targets`, keyed by the score's JSON key: `{"output_score_targets": {"accuracy": {"type": "min_pass_rate", "value": 0.9}}}`, or `null` in place of the object to clear it. Scores you leave out keep their target.
+- A target is a setting. Changing it never changes or invalidates a result.
+- Ignore a target of another `type`: a newer version of Kiln set it, and this version gives it no effect.
+
 ## UI Deep Links
 
 | Action | Link |

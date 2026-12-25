@@ -4,8 +4,9 @@
 
 **Tags:** Evals
 
-Change an eval's name, description, priority, status, score display names, or
-set its train split.
+Update an eval's name, description, priority, status, train split, score display names or targets.
+
+The train split can be set only while the eval has none.
 
 ## Request
 
@@ -29,6 +30,7 @@ set its train split.
 |status|one of: string or null|No|The updated status.|
 |train_set_filter_id|one of: string or null|No|The updated train set filter ID.|
 |output_score_display_names|one of: object or null|No|Updated user-facing display names for the eval's output scores, keyed by each score's JSON key (as in eval run scores). Scores not included keep their current display name; null or blank clears it, as does a value equal to the score's name. Max 32 characters, unique across the eval's scores. Display names are cosmetic only: they do not change the score name, JSON key, or any stored eval run.|
+|output_score_targets|one of: object or null|No|Updated targets for the eval's output scores, keyed by each score's JSON key (as in eval run scores). An object {type, value} sets the target; null clears it. Scores not included keep their target. An informational score cannot have one. A target is a setting only: it does not change any stored eval run.|
 
 ## Responses
 
@@ -88,6 +90,7 @@ Tells consumers how to interpret a change in the score's value: 'higher_is_bette
 means an increase is an improvement, 'lower_is_better' means a decrease is an
 improvement, and 'informational' scores carry context only and should never drive
 decisions in either direction. One of: higher_is_better, lower_is_better, informational|
+|target|one of: object or null|No|Optional target for this score, the lowest value that counts as good enough: an object with a 'type' naming the measure and a 'value'. Known types: 'min_pass_rate' (value above 0, up to 1; for pass_fail and pass_fail_critical scores) and 'min_mean_score' (value above 1, up to 5; for five_star scores). A target of a type this version of Kiln does not know, or one that is not valid for the score, is kept but has no effect. A setting only: changing it never changes or invalidates an eval run.|
 
 ### ValidationError
 

@@ -726,6 +726,160 @@ def test_eval_set_output_score_display_names_readonly():
     assert eval.output_scores[0].display_name is None
 
 
+FUTURE_TARGET = {"type": "some_future_type", "value": 3, "extra": "x"}
+
+
+@pytest.fixture
+def two_score_eval(mock_task, tmp_path) -> Eval:
+    mock_task.path = tmp_path / "task.kiln"
+    eval = _display_name_eval()
+    eval.parent = mock_task
+    eval.save_to_file()
+    return eval
+
+
+def _stored_scores(eval: Eval) -> list[dict]:
+    assert eval.path is not None
+    return json.loads(eval.path.read_text(encoding="utf-8"))["output_scores"]
+
+
+def _write_stored_target(eval: Eval, score_index: int, target: dict) -> None:
+    assert eval.path is not None
+    data = json.loads(eval.path.read_text(encoding="utf-8"))
+    data["output_scores"][score_index]["target"] = target
+    eval.path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_eval_score_target_missing_from_file(two_score_eval):
+    data = json.loads(two_score_eval.path.read_text(encoding="utf-8"))
+    for score in data["output_scores"]:
+        del score["target"]
+    two_score_eval.path.write_text(json.dumps(data), encoding="utf-8")
+
+    loaded = Eval.load_from_file(two_score_eval.path)
+    assert [score.target for score in loaded.output_scores] == [None, None]
+    assert [score.known_target() for score in loaded.output_scores] == [None, None]
+
+
+def test_eval_unknown_target_type_is_ignored_and_kept(two_score_eval, caplog):
+    """A target type from a newer version loads, reads as no target, and survives edits."""
+    _write_stored_target(two_score_eval, 0, FUTURE_TARGET)
+
+    loaded = Eval.load_from_file(two_score_eval.path)
+    assert loaded.output_scores[0].known_target() is None
+    assert caplog.records == []
+
+    loaded.save_to_file()
+    assert _stored_scores(loaded)[0]["target"] == FUTURE_TARGET
+
+    loaded.set_output_score_targets(
+        {"accuracy": {"type": "min_mean_score", "value": 4.5}}
+    )
+    loaded.set_output_score_display_names({"tone_check": "Politeness"})
+    loaded.save_to_file()
+    tone, accuracy = _stored_scores(loaded)
+    assert tone["target"] == FUTURE_TARGET
+    assert tone["display_name"] == "Politeness"
+    assert accuracy["target"] == {"type": "min_mean_score", "value": 4.5}
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"type": "min_pass_rate", "value": 95},
+        {"type": "min_pass_rate"},
+        {"type": "min_mean_score", "value": 4.0},
+    ],
+)
+def test_eval_invalid_stored_target_is_ignored_and_kept(two_score_eval, caplog, target):
+    """A bad value or a type on the wrong score never stops the eval loading."""
+    _write_stored_target(two_score_eval, 0, target)
+
+    loaded = Eval.load_from_file(two_score_eval.path)
+    for _ in range(3):
+        assert loaded.output_scores[0].known_target() is None
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelname == "WARNING"
+    assert "Tone Check" in caplog.text
+
+    loaded.save_to_file()
+    assert _stored_scores(loaded)[0]["target"] == target
+
+
+def test_eval_set_output_score_targets(two_score_eval):
+    pass_rate = {"type": "min_pass_rate", "value": 0.95}
+    mean_score = {"type": "min_mean_score", "value": 4.0}
+
+    two_score_eval.set_output_score_targets({"tone_check": pass_rate})
+    two_score_eval.set_output_score_targets({"accuracy": mean_score})
+    two_score_eval.save_to_file()
+    loaded = Eval.load_from_file(two_score_eval.path)
+    assert [score.known_target() for score in loaded.output_scores] == [
+        pass_rate,
+        mean_score,
+    ]
+
+    loaded.set_output_score_targets({"tone_check": None})
+    assert [score.target for score in loaded.output_scores] == [None, mean_score]
+
+
+@pytest.mark.parametrize("new_target", [None, {"type": "min_pass_rate", "value": 1.0}])
+def test_eval_set_output_score_targets_replaces_unknown_target(
+    two_score_eval, new_target
+):
+    _write_stored_target(two_score_eval, 0, FUTURE_TARGET)
+    loaded = Eval.load_from_file(two_score_eval.path)
+    loaded.set_output_score_targets({"tone_check": new_target})
+    assert loaded.output_scores[0].target == new_target
+
+
+@pytest.mark.parametrize(
+    "key, target, expected_message",
+    [
+        ("unknown", None, r"Unknown output score keys: \[unknown\].*tone_check"),
+        ("accuracy", FUTURE_TARGET, "'accuracy': Unknown target type"),
+        (
+            "accuracy",
+            {"type": "min_mean_score", "value": 6},
+            "'accuracy': .*up to 5",
+        ),
+        (
+            "accuracy",
+            {"type": "min_pass_rate", "value": 0.9},
+            "'accuracy': .*takes a 'min_mean_score' target",
+        ),
+        ("accuracy", {}, "'accuracy': Unknown target type"),
+    ],
+)
+def test_eval_set_output_score_targets_invalid(key, target, expected_message):
+    """One bad target rejects the whole update."""
+    eval = _display_name_eval()
+    with pytest.raises(ValueError, match=expected_message):
+        eval.set_output_score_targets(
+            {"tone_check": {"type": "min_pass_rate", "value": 0.9}, key: target}
+        )
+    assert [score.target for score in eval.output_scores] == [None, None]
+
+
+def test_eval_set_output_score_targets_informational():
+    eval = _display_name_eval()
+    eval.output_scores[0].direction = ScoreDirection.informational
+    with pytest.raises(ValueError, match="higher is better"):
+        eval.set_output_score_targets(
+            {"tone_check": {"type": "min_pass_rate", "value": 0.9}}
+        )
+
+
+def test_eval_set_output_score_targets_readonly():
+    eval = _display_name_eval()
+    eval.mark_as_readonly()
+    with pytest.raises(ReadOnlyMutationError):
+        eval.set_output_score_targets(
+            {"tone_check": {"type": "min_pass_rate", "value": 0.9}}
+        )
+    assert eval.output_scores[0].target is None
+
+
 def test_eval_output_score_direction_default():
     score = EvalOutputScore(
         name="accuracy",

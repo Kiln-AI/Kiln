@@ -19,6 +19,7 @@ from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import ALLOW_AGENT, CHAT, roles
 from pydantic import BaseModel, Field
 
+from app.desktop.studio_server.api_models.score_target_models import EvalScoreTarget
 from app.desktop.studio_server.eval_api import get_all_run_configs
 
 T = TypeVar("T")
@@ -126,6 +127,10 @@ class AgentOverviewOutputScore(BaseModel):
         description="What the user sees this score called in the UI, if it differs from name. name stays the identifier.",
     )
     type: str
+    target: EvalScoreTarget | None = Field(
+        default=None,
+        description="None when the score has no target, or one this version of Kiln cannot read.",
+    )
 
 
 class AgentOverviewEval(BaseModel):
@@ -381,7 +386,10 @@ def _evals_block(task: Task) -> list[AgentOverviewEval]:
                 default_judge_config_id=ev.current_config_id,
                 output_scores=[
                     AgentOverviewOutputScore(
-                        name=s.name, display_name=s.display_name, type=s.type.value
+                        name=s.name,
+                        display_name=s.display_name,
+                        type=s.type.value,
+                        target=EvalScoreTarget.from_target(s.known_target()),
                     )
                     for s in ev.output_scores
                 ],

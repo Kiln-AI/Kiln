@@ -43,7 +43,8 @@
     confidence,
   )
   $: axis_rows = chart_rows(groups, confidence)
-  $: n_unchanged = groups.no_change.length
+  $: n_unchanged =
+    groups.no_change_under_target.length + groups.no_change.length
   $: n_scores_by_eval = scores_per_eval(rows)
 
   function toggle(run_config_id: string) {

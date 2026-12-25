@@ -17,7 +17,7 @@ The following controls are commonly used in our design language:
 - `info_tooltip.svelte` - a way to display a tooltip from an “i” info icon, and uses floating_ui to not break doc flow.
 - `warning.svelte` - show message box with icon and text. Can be a warning, informational or success.
 - `intro.svelte` - used for empty screens before data is added. Teaches user about concept, and has buttons guiding them to an action.
-- `dialog.svelte` a modal dialog with close button, title, area for content, and action buttons.
+- `dialog.svelte` a modal dialog with close button, title, area for content, and action buttons. The optional `actions_left` slot puts a quiet action (such as a "Remove" link) at the left of the button row; it shows only when `action_buttons` is set.
 - `alert_dialog.svelte` the app-wide replacement for `alert()`, mounted once in `routes/+layout.svelte`. Don't place it yourself: call `show_alert({ title, message })`, or `show_error_alert(title, e)` for a failed action, from `lib/stores/alert_dialog_store.ts`.
 - `edit_dialog.svelte` a dialog for editing properties like name/description. Has save/cancel buttons.
 - `float.svelte` - a low-level wrapper for `@floating-ui/dom` positioning. Prefer higher-level components (`floating_menu.svelte`, `info_tooltip.svelte`) when they fit your use case.

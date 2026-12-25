@@ -6,6 +6,8 @@
   export let score_type: TaskOutputRatingType
   export let level: NonNullable<ComparisonCell["level"]>
   export let change: Change = "none"
+  /** The lowest value that's good enough, marked with a tick. */
+  export let target: number | null = null
   /** A hollow dot marks the baseline. */
   export let hollow: boolean = false
 
@@ -25,7 +27,7 @@
   $: value = score_position(score_type, level.value)
 </script>
 
-<!-- The score and its range are given as text beside the bar. -->
+<!-- What the bar shows is given as text beside it. -->
 <div class="relative h-3 w-24" aria-hidden="true">
   <div
     class="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-black/10"
@@ -37,6 +39,14 @@
         change
       ]}"
       style="left: {low * 100}%; width: {(high - low) * 100}%"
+    ></div>
+  {/if}
+  {#if target !== null}
+    <!-- Taller than the dot, so its ends show when the score is on it. -->
+    <div
+      data-testid="score-target"
+      class="absolute -top-0.5 h-4 w-px bg-base-content"
+      style="left: calc({score_position(score_type, target) * 100}% - 0.5px)"
     ></div>
   {/if}
   <div

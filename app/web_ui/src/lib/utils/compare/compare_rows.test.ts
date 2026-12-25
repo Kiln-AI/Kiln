@@ -3,9 +3,11 @@ import {
   change,
   comparison_row,
   MEDIUM_ONLY,
+  met_cell,
   NOT_RUN,
   NOT_SIGNIFICANT,
   run_cell,
+  under_cell,
 } from "./__tests__/comparison_fixtures"
 import {
   change_at,
@@ -19,6 +21,7 @@ import {
   section_of,
   SECTIONS,
   sort_rows,
+  sort_under_target_rows,
   tag_counts,
   visible_rows,
   type Confidence,
@@ -81,7 +84,7 @@ describe("complete_score", () => {
     { name: "an eval that wasn't run", cell: NOT_RUN, expected: null },
     {
       name: "cases that all have no score",
-      cell: { level: null, percent_complete: 1, n_excluded: 10 },
+      cell: run_cell(0, { level: null, n_excluded: 10 }),
       expected: null,
     },
     { name: "scores that didn't load", cell: undefined, expected: null },
@@ -147,6 +150,132 @@ describe("section_of", () => {
       cells: { base: run_cell(1), a: run_cell(1, { percent_complete: 0.5 }) },
     })
     expect(section_of(row, ["a"], "medium")).toBe("not_run")
+  })
+})
+
+describe("rows under target", () => {
+  const same = change("same")
+  const target = { type: "min_pass_rate", value: 0.8 } as const
+  const slipped = comparison_row("slipped", {
+    target,
+    cells: { base: met_cell(0.8), a: under_cell(0.7), b: met_cell(0.9) },
+    changes: { a: same, b: same },
+  })
+  const section_at_medium = (
+    overrides: Parameters<typeof comparison_row>[1],
+    candidate_ids = ["a", "b"],
+  ) =>
+    section_of(
+      comparison_row("e", { ...slipped, ...overrides }),
+      candidate_ids,
+      "medium",
+    )
+
+  it("have a section when unchanged, also if the baseline met the target", () => {
+    expect(section_at_medium({})).toBe("no_change_under_target")
+  })
+
+  it.each([
+    [change("better"), same, "improved"],
+    [change("worse"), same, "regressed"],
+    [change("worse"), change("better"), "mixed"],
+  ])("stay with the changed rows", (a, b, expected) => {
+    expect(section_at_medium({ changes: { a, b } })).toBe(expected)
+  })
+
+  it.each([
+    {
+      name: "only the baseline is under",
+      cells: { base: under_cell(0.7), a: met_cell(0.8), b: met_cell(0.8) },
+      expected: "no_change",
+    },
+    {
+      name: "the only result under target is incomplete",
+      cells: {
+        base: met_cell(0.8),
+        a: run_cell(0.7, { percent_complete: 0.5 }),
+        b: met_cell(0.8),
+      },
+      expected: "no_change",
+    },
+    {
+      name: "no candidate has run",
+      cells: { base: under_cell(0.7), a: NOT_RUN, b: NOT_RUN },
+      expected: "not_run",
+    },
+    {
+      name: "one candidate is under and the other hasn't run",
+      cells: { base: met_cell(0.8), a: NOT_RUN, b: under_cell(0.7) },
+      expected: "no_change_under_target",
+    },
+  ])("are in $expected when $name", ({ cells, expected }) => {
+    expect(section_at_medium({ cells })).toBe(expected)
+  })
+
+  it("only look at the candidates they're given", () => {
+    expect(section_at_medium({}, ["b"])).toBe("no_change")
+  })
+
+  it("count as no change", () => {
+    expect(count_results([slipped], "a", "medium")).toEqual({
+      improved: 0,
+      regressed: 0,
+      not_run: 0,
+      no_change: 1,
+    })
+  })
+
+  it("are on the chart only at All", () => {
+    const shown = (confidence: Confidence) =>
+      chart_rows(
+        group_by_section([slipped], ["a", "b"], confidence),
+        confidence,
+      )
+    expect(shown("medium")).toEqual([])
+    expect(shown("all")).toEqual([slipped])
+  })
+})
+
+describe("sort_under_target_rows", () => {
+  const stars = { type: "min_mean_score", value: 4.5 } as const
+  const percent = { type: "min_pass_rate", value: 0.9 } as const
+  const row = (
+    eval_name: string,
+    priority: number,
+    a: ReturnType<typeof run_cell>,
+    overrides: Parameters<typeof comparison_row>[1] = {},
+  ) =>
+    comparison_row(eval_name, {
+      priority,
+      target: percent,
+      cells: { base: under_cell(0), a, b: met_cell(0.9) },
+      ...overrides,
+    })
+  const rows = [
+    row("p2", 2, under_cell(0.1)),
+    row("p0 b near", 0, under_cell(0.8)),
+    row("p0 a near", 0, under_cell(0.8)),
+    row("p0 stars", 0, under_cell(3.5), {
+      score_type: "five_star",
+      target: stars,
+    }),
+    row("p0 far on b", 0, met_cell(0.9), {
+      cells: { base: met_cell(1), a: met_cell(0.9), b: under_cell(0.4) },
+    }),
+  ]
+
+  it("sorts by priority, furthest below target first, then by name", () => {
+    const given = [...rows]
+    expect(
+      sort_under_target_rows(rows, ["a", "b"]).map((r) => r.eval_name),
+    ).toEqual(["p0 far on b", "p0 stars", "p0 a near", "p0 b near", "p2"])
+    expect(rows).toEqual(given)
+  })
+
+  it("only looks at the candidates it's given", () => {
+    expect(sort_under_target_rows(rows, ["a"]).map((r) => r.eval_name)).toEqual(
+      ["p0 stars", "p0 a near", "p0 b near", "p0 far on b", "p2"],
+    )
   })
 })
 

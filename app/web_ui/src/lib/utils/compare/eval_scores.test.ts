@@ -110,7 +110,12 @@ describe("with_score_name", () => {
 describe("rows_from_eval_scores", () => {
   const evals = [
     demo_eval("e1", [
-      { name: "Overall", type: "pass_fail", direction: "higher_is_better" },
+      {
+        name: "Overall",
+        type: "pass_fail",
+        direction: "higher_is_better",
+        target: { type: "min_pass_rate", value: 0.9 },
+      },
       {
         name: "Safe",
         type: "pass_fail_critical",
@@ -124,7 +129,7 @@ describe("rows_from_eval_scores", () => {
     ),
   ]
 
-  it("has a row per score, with no changes and no ranges", () => {
+  it("has a row per score, with no changes, ranges or targets", () => {
     const rows = rows_from_eval_scores(["a", "b"], scores, evals, [])
     expect(rows.map((r) => [r.eval_id, r.score_key])).toEqual([
       ["e1", "overall"],
@@ -135,18 +140,21 @@ describe("rows_from_eval_scores", () => {
       score_name: "Is polite",
       eval_config_id: "judge_e1",
       priority: 1,
+      target: null,
       changes: {},
     })
     expect(rows[0].cells.b).toEqual({
       level: { value: 0.5, low: null, high: null, n: 10 },
       percent_complete: 1,
       n_excluded: 0,
+      under_target: null,
     })
     expect(rows[2]).toMatchObject({ eval_config_id: null, priority: 3 })
     expect(rows[2].cells.a).toEqual({
       level: null,
       percent_complete: 0,
       n_excluded: 0,
+      under_target: null,
     })
   })
 
@@ -191,6 +199,7 @@ describe("rows_from_eval_scores", () => {
       level: { value: 0.4, low: null, high: null, n: 10 },
       percent_complete: 1,
       n_excluded: 2,
+      under_target: null,
     })
   })
 

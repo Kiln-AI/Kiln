@@ -1,0 +1,16 @@
+[
+  {"target": 0.72, "n": 8, "expected": 6},
+  {"target": 0.75, "n": 8, "expected": 6},
+  {"target": 0.76, "n": 8, "expected": 7},
+  {"target": 0.87, "n": 8, "expected": 7},
+  {"target": 0.88, "n": 8, "expected": 8},
+  {"target": 0.95, "n": 8, "expected": 8},
+  {"target": 1.0, "n": 8, "expected": 8},
+  {"target": 0.01, "n": 8, "expected": 1},
+  {"target": 0.999, "n": 1000, "expected": 999},
+  {"target": 0.8, "n": 40, "expected": 32},
+  {"target": 0.28, "n": 50, "expected": 14},
+  {"target": 0.55, "n": 100, "expected": 55},
+  {"target": 0.5, "n": 1, "expected": 1},
+  {"target": 1.0, "n": 1, "expected": 1}
+]

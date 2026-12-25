@@ -1,5 +1,7 @@
 import json
+import logging
 import math
+from collections.abc import Iterable
 from enum import Enum
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Union
 
@@ -36,6 +38,7 @@ from kiln_ai.datamodel.code_file_storage import (
 from kiln_ai.datamodel.datamodel_enums import (
     EvalStatus,
     Priority,
+    ScoreDirection,
     TaskOutputRatingType,
 )
 from kiln_ai.datamodel.dataset_filters import DatasetFilterId, EvalInputFilterId
@@ -46,6 +49,12 @@ from kiln_ai.datamodel.openenv import (
     OpenEnvReset,
 )
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance, provenance_field
+from kiln_ai.datamodel.score_target import (
+    ScoreTarget,
+    UnknownScoreTargetTypeError,
+    parse_score_target,
+    validate_target_for_score,
+)
 from kiln_ai.datamodel.task_run import Usage
 from kiln_ai.datamodel.tool_id import ToolId, validate_tool_allowlist
 from kiln_ai.utils.exhaustive_error import raise_exhaustive_enum_error
@@ -58,6 +67,8 @@ if TYPE_CHECKING:
     from kiln_ai.datamodel.spec import Spec
     from kiln_ai.datamodel.task import Task
     from kiln_ai.datamodel.task_run import TaskRun
+
+logger = logging.getLogger(__name__)
 
 EvalScores = Dict[str, float]
 
@@ -850,21 +861,6 @@ class EvalTaskInput(BaseModel):
         return cls.from_trace(run_output, eval_input)
 
 
-class ScoreDirection(str, Enum):
-    """
-    The direction of improvement for an eval output score.
-
-    Tells consumers how to interpret a change in the score's value: 'higher_is_better'
-    means an increase is an improvement, 'lower_is_better' means a decrease is an
-    improvement, and 'informational' scores carry context only and should never drive
-    decisions in either direction.
-    """
-
-    higher_is_better = "higher_is_better"
-    lower_is_better = "lower_is_better"
-    informational = "informational"
-
-
 class EvalOutputScore(BaseModel):
     """
     A definition of a score that an evaluator will produce.
@@ -891,6 +887,10 @@ class EvalOutputScore(BaseModel):
         default=ScoreDirection.higher_is_better,
         description="The direction of improvement for this score: 'higher_is_better', 'lower_is_better', or 'informational' (context only, no preferred direction). Rating scales ('five_star', 'pass_fail', 'pass_fail_critical') are higher-is-better by definition, so they allow 'higher_is_better' and 'informational' but not 'lower_is_better'. 'lower_is_better' is reserved for custom scores, which evaluators do not currently support.",
     )
+    target: Dict[str, Any] | None = Field(
+        default=None,
+        description="Optional target for this score, the lowest value that counts as good enough: an object with a 'type' naming the measure and a 'value'. Known types: 'min_pass_rate' (value above 0, up to 1; for pass_fail and pass_fail_critical scores) and 'min_mean_score' (value above 1, up to 5; for five_star scores). A target of a type this version of Kiln does not know, or one that is not valid for the score, is kept but has no effect. A setting only: changing it never changes or invalidates an eval run.",
+    )
 
     def json_key(self) -> str:
         """
@@ -906,6 +906,26 @@ class EvalOutputScore(BaseModel):
     def resolved_display_name(self) -> str:
         """The name to show users for this score: display_name when set, otherwise name."""
         return self.display_name or self.name
+
+    def parse_target(self, target: Any) -> ScoreTarget:
+        """Read an object as a target for this score.
+
+        Raises UnknownScoreTargetTypeError for a type this version does not know, and
+        ValueError for any other target this score cannot have.
+        """
+        parsed_target = parse_score_target(target)
+        validate_target_for_score(parsed_target, self.type, self.direction)
+        return parsed_target
+
+    def known_target(self) -> ScoreTarget | None:
+        """The score's target, or None if it has none, or has one this version does not
+        understand or that does not fit the score. Read this, not the stored 'target'."""
+        if self.target is None:
+            return None
+        try:
+            return self.parse_target(self.target)
+        except ValueError:
+            return None
 
     @field_validator("display_name", mode="before")
     @classmethod
@@ -947,6 +967,21 @@ class EvalOutputScore(BaseModel):
                 pass
             case _:
                 raise_exhaustive_enum_error(self.type)
+        return self
+
+    @model_validator(mode="after")
+    def warn_about_invalid_target(self) -> Self:
+        # Never raises: an error here would make the whole eval fail to load. Logged on
+        # load, not in known_target(), so a target that is read often warns once.
+        if self.target is None:
+            return self
+        try:
+            self.parse_target(self.target)
+        except UnknownScoreTargetTypeError:
+            # Written by a newer version of Kiln, so not a problem with the file.
+            pass
+        except ValueError as e:
+            logger.warning("Ignoring the target of eval score '%s': %s", self.name, e)
         return self
 
 
@@ -1606,12 +1641,7 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
         changes. Raises ValueError for an unknown key, or a display name that is too long
         or collides with another score's.
         """
-        scores_by_key = {score.json_key(): score for score in self.output_scores}
-        unknown_keys = [key for key in display_names if key not in scores_by_key]
-        if unknown_keys:
-            raise ValueError(
-                f"Unknown output score keys: [{', '.join(unknown_keys)}]. Expected keys from: [{', '.join(scores_by_key)}]"
-            )
+        self._require_known_score_keys(display_names)
 
         # Rebuilt and assigned (not mutated in place) so the readonly guard runs. Fully
         # validated before assigning: a failed assignment validator would leave the new
@@ -1629,6 +1659,41 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
         ]
         validate_unique_display_names(updated_scores)
         self.output_scores = updated_scores
+
+    def set_output_score_targets(
+        self, targets: Dict[str, Dict[str, Any] | None]
+    ) -> None:
+        """Set the targets of output scores, keyed by each score's JSON key.
+
+        Scores not in targets keep their current target, including one this version does
+        not understand; None clears it. A target is a setting, so no stored eval run
+        changes. Raises ValueError for an unknown key, or a target that is not valid for
+        its score; the eval is then unchanged.
+        """
+        self._require_known_score_keys(targets)
+
+        updated_scores = []
+        for score in self.output_scores:
+            key = score.json_key()
+            if key not in targets:
+                updated_scores.append(score)
+                continue
+            target = targets[key]
+            try:
+                parsed_target = None if target is None else score.parse_target(target)
+            except ValueError as e:
+                raise ValueError(f"Invalid target for output score '{key}': {e}") from e
+            updated_scores.append(score.model_copy(update={"target": parsed_target}))
+        # Assigned, not mutated in place, so the readonly guard runs.
+        self.output_scores = updated_scores
+
+    def _require_known_score_keys(self, keys: Iterable[str]) -> None:
+        known_keys = [score.json_key() for score in self.output_scores]
+        unknown_keys = [key for key in keys if key not in known_keys]
+        if unknown_keys:
+            raise ValueError(
+                f"Unknown output score keys: [{', '.join(unknown_keys)}]. Expected keys from: [{', '.join(known_keys)}]"
+            )
 
     # Workaround to return typed parent without importing Task
     def parent_task(self) -> Union["Task", None]:

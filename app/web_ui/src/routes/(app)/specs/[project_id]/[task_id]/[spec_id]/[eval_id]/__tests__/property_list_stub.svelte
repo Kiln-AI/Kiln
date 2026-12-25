@@ -7,4 +7,8 @@
 <div
   data-testid="property-list-stub"
   data-properties={JSON.stringify(properties)}
-></div>
+>
+  {#each properties.filter((property) => property.use_custom_slot) as property}
+    <slot name="custom_value" {property} />
+  {/each}
+</div>

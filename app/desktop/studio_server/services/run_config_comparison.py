@@ -22,6 +22,7 @@ from kiln_ai.datamodel.eval_splits import (
     resolve_split,
 )
 from kiln_ai.datamodel.lazy_fields import preview_text
+from kiln_ai.datamodel.score_target import ScoreTarget
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import Task
 from kiln_ai.datamodel.task_run import TaskRun
@@ -37,6 +38,7 @@ from kiln_server.eval_measure import (
     score_spec,
     score_values,
     stored_rows,
+    under_target,
 )
 from kiln_server.trace_text import first_user_message
 
@@ -47,6 +49,7 @@ from app.desktop.studio_server.api_models.compare_models import (
     ComparisonRow,
     RunConfigComparison,
 )
+from app.desktop.studio_server.api_models.score_target_models import EvalScoreTarget
 from app.desktop.studio_server.services.eval_measurement import (
     EvalScoreTally,
     SplitCache,
@@ -119,6 +122,7 @@ def _eval_rows(
     rows = []
     for output_score in eval.output_scores:
         score = score_spec(output_score)
+        target = output_score.known_target()
         rows.append(
             ComparisonRow(
                 eval_id=_saved_id(eval),
@@ -132,20 +136,30 @@ def _eval_rows(
                 priority=priority,
                 tags=spec.tags if spec else [],
                 dataset_size=len(split),
+                target=EvalScoreTarget.from_target(target),
                 cells={
-                    run_config_id: ComparisonCell(
-                        level=score_level(
-                            score, score_values(result.scores_by_item, score.key)
-                        ),
-                        percent_complete=result.percent_complete,
-                        n_excluded=result.n_excluded,
-                    )
+                    run_config_id: _cell(score, result, target)
                     for run_config_id, result in results.items()
                 },
                 changes=_changes(score, results, baseline_run_config_id),
             )
         )
     return rows
+
+
+def _cell(
+    score: ScoreSpec, result: _StoredResult, target: ScoreTarget | None
+) -> ComparisonCell:
+    level = score_level(score, score_values(result.scores_by_item, score.key))
+    is_under = None
+    if target is not None and level is not None and result.is_complete:
+        is_under = under_target(level, target)
+    return ComparisonCell(
+        level=level,
+        percent_complete=result.percent_complete,
+        n_excluded=result.n_excluded,
+        under_target=is_under,
+    )
 
 
 def _stored_results(
