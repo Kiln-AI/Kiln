@@ -24,6 +24,7 @@ from kiln_ai.datamodel.eval import (
     Eval,
     EvalOutputScore,
     EvalTemplateId,
+    TaskRunSplit,
 )
 from kiln_ai.datamodel.external_tool_server import ExternalToolServer, ToolServerType
 from kiln_ai.datamodel.extraction import Kind
@@ -354,6 +355,42 @@ class TestSpecsBlock:
         assert len(block.items) == 1
         assert block.items[0].name == "Active Spec"
         assert block.archived_spec_count == 1
+
+    @pytest.mark.parametrize(
+        "eval_exists, eval_tags, expected",
+        [
+            (True, ["daily"], ["daily"]),
+            (True, [], []),
+            (True, None, ["core"]),
+            (False, None, ["core"]),
+        ],
+    )
+    def test_tags_are_the_evals(self, task, eval_exists, eval_tags, expected):
+        eval_obj = Eval(
+            parent=task,
+            name="Test Eval",
+            splits={"test": TaskRunSplit(filter_id="all")},
+            output_scores=[
+                EvalOutputScore(name="score1", type=TaskOutputRatingType.five_star)
+            ],
+            tags=eval_tags,
+        )
+        if eval_exists:
+            eval_obj.save_to_file()
+        Spec(
+            parent=task,
+            name="Tagged Spec",
+            definition="Definition",
+            properties=DesiredBehaviourProperties(
+                spec_type="desired_behaviour",
+                desired_behaviour_description="Definition",
+            ),
+            tags=["core"],
+            eval_id=eval_obj.id,
+        ).save_to_file()
+
+        (item,) = _specs_block(task).items
+        assert item.tags == expected
 
 
 # --- _prompts_block tests ---

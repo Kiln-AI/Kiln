@@ -9303,6 +9303,137 @@ def test_get_evals_resolves_priority_status(
     assert by_id["legacy_eval1"]["status"] == "active"
 
 
+EVAL_URL = "/api/projects/project1/tasks/task1/evals/eval1"
+
+
+@pytest.fixture
+def tagged_spec(mock_eval, mock_task) -> Spec:
+    """The spec of `mock_eval`, whose own tags were never saved."""
+    spec = Spec(
+        name="Backing Spec",
+        definition="definition",
+        properties=DesiredBehaviourProperties(
+            spec_type=SpecType.desired_behaviour,
+            desired_behaviour_description="be nice",
+        ),
+        tags=["core", "daily"],
+        eval_id=mock_eval.id,
+        parent=mock_task,
+    )
+    spec.save_to_file()
+    return spec
+
+
+@pytest.mark.parametrize("tags_before", [None, ["old"]])
+@pytest.mark.parametrize(
+    "sent, saved",
+    [
+        (["sanity", "core"], ["sanity", "core"]),
+        (["core", "sanity", "core"], ["core", "sanity"]),
+        ([], []),
+    ],
+)
+def test_update_eval_tags_saves_the_eval_only(
+    client,
+    mock_task_from_id,
+    mock_eval,
+    mock_task,
+    tagged_spec,
+    tags_before,
+    sent,
+    saved,
+):
+    mock_eval.tags = tags_before
+    mock_eval.save_to_file()
+
+    response = client.patch(EVAL_URL, json={"tags": sent})
+
+    assert response.status_code == 200
+    assert response.json()["tags"] == saved
+    assert mock_task.evals()[0].tags == saved
+    assert mock_task.specs()[0].tags == ["core", "daily"]
+
+
+@pytest.mark.parametrize("body", [{"priority": 0}, {"priority": 0, "tags": None}])
+@pytest.mark.parametrize(
+    "own_tags, returned", [(None, ["core", "daily"]), ([], []), (["old"], ["old"])]
+)
+def test_update_eval_without_tags_leaves_them(
+    client,
+    mock_task_from_id,
+    mock_eval,
+    mock_task,
+    tagged_spec,
+    body,
+    own_tags,
+    returned,
+):
+    mock_eval.tags = own_tags
+    mock_eval.save_to_file()
+
+    response = client.patch(EVAL_URL, json=body)
+
+    assert response.status_code == 200
+    assert response.json()["tags"] == returned
+    saved_eval = mock_task.evals()[0]
+    assert saved_eval.priority == Priority.p0
+    assert saved_eval.tags == own_tags
+
+
+@pytest.mark.parametrize(
+    "tag, expected_message",
+    [
+        ("has space", "Tags cannot contain spaces. Try underscores."),
+        ("", "Tags cannot be empty strings"),
+    ],
+)
+def test_update_eval_rejects_invalid_tags(
+    client, mock_task_from_id, mock_eval, mock_task, tag, expected_message
+):
+    response = client.patch(EVAL_URL, json={"tags": ["core", tag], "priority": 0})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert expected_message in body["message"]
+    assert body["source_errors"][0]["loc"] == ["body", "tags"]
+    saved_eval = mock_task.evals()[0]
+    assert saved_eval.tags is None
+    assert saved_eval.priority is None
+
+
+def test_eval_responses_resolve_tags_from_the_spec(
+    client,
+    mock_task_from_id,
+    mock_eval,
+    mock_eval_config,
+    mock_run_config,
+    mock_task,
+    tagged_spec,
+):
+    evals = [
+        client.get(EVAL_URL).json(),
+        client.get("/api/projects/project1/tasks/task1/evals").json()["evals"][0],
+        client.post(f"{EVAL_URL}/set_current_eval_config/eval_config1").json(),
+        client.get(RUN_RESULTS_PATH, params={"split": "test"}).json()["eval"],
+    ]
+
+    assert [eval["tags"] for eval in evals] == [["core", "daily"]] * 4
+    assert mock_task.evals()[0].tags is None
+
+
+def test_create_evaluator_saves_an_empty_tag_list(
+    client, mock_task_from_id, mock_task, valid_evaluator_request
+):
+    response = client.post(
+        "/api/projects/project1/tasks/task1/create_evaluator",
+        json=valid_evaluator_request.model_dump(),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["tags"] == []
+    assert mock_task.evals()[0].tags == []
+
+
 @pytest.mark.asyncio
 async def test_create_evaluator_rejects_long_names(
     client, mock_task_from_id, mock_task

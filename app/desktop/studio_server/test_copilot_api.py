@@ -751,10 +751,11 @@ class TestCreateSpecWithCopilot:
         # instead of golden.
         assert evals[0].eval_configs_filter_id == "tag::golden_test_spec"
 
-        # Priority and status live on the eval; the spec mirrors them at
+        # Priority, status and tags live on the eval; the spec mirrors them at
         # creation, but reads and later edits go to the eval.
         assert evals[0].priority == Priority.p1
         assert evals[0].status == EvalStatus.active
+        assert evals[0].tags == []
         assert evals[0].resolved_priority() == Priority.p1
         assert evals[0].resolved_status() == EvalStatus.active
 

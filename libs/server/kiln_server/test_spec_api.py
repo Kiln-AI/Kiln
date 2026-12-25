@@ -1740,6 +1740,112 @@ def test_update_spec_priority_status_sync_to_eval(client, project_and_task):
     assert evals[0].status == SpecStatus.archived
 
 
+def test_create_spec_stores_tags_on_eval(client, project_and_task):
+    project, task = project_and_task
+
+    with patch("kiln_server.spec_api.task_from_id", return_value=task):
+        response = client.post(
+            f"/api/projects/{project.id}/tasks/{task.id}/specs",
+            json={
+                "name": "Tagged Spec",
+                "definition": "The system should always respond politely",
+                "properties": create_tone_properties_dict(),
+                "tags": ["core", "daily"],
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["tags"] == ["core", "daily"]
+    (eval,) = task.evals()
+    assert eval.tags == ["core", "daily"]
+
+
+@pytest.fixture
+def tagged_spec(project_and_task, sample_tone_properties) -> Spec:
+    """A saved spec tagged `core`, with an eval whose tags were never saved."""
+    _, task = project_and_task
+    eval = Eval(
+        name="Tagged",
+        parent=task,
+        splits={"test": TaskRunSplit(filter_id="tag::test")},
+        output_scores=[
+            EvalOutputScore(name="Quality", type=TaskOutputRatingType.five_star)
+        ],
+    )
+    eval.save_to_file()
+    spec = Spec(
+        name="Tagged",
+        definition="Definition",
+        tags=["core"],
+        eval_id=eval.id,
+        properties=sample_tone_properties,
+        parent=task,
+    )
+    spec.save_to_file()
+    return spec
+
+
+def patch_spec(client, project_and_task, spec: Spec, body: dict):
+    project, task = project_and_task
+    with patch("kiln_server.spec_api.task_from_id", return_value=task):
+        return client.patch(
+            f"/api/projects/{project.id}/tasks/{task.id}/specs/{spec.id}", json=body
+        )
+
+
+@pytest.mark.parametrize("eval_tags_before", [None, ["old"]])
+@pytest.mark.parametrize("tags", [["daily", "sanity"], []])
+def test_update_spec_tags_sync_to_eval(
+    client, project_and_task, tagged_spec, eval_tags_before, tags
+):
+    _, task = project_and_task
+    (eval,) = task.evals()
+    eval.tags = eval_tags_before
+    eval.save_to_file()
+
+    response = patch_spec(client, project_and_task, tagged_spec, {"tags": tags})
+
+    assert response.status_code == 200
+    (eval,) = task.evals()
+    (spec,) = task.specs()
+    assert eval.tags == tags
+    assert spec.tags == tags
+
+
+def test_update_spec_without_tags_leaves_eval_tags(
+    client, project_and_task, tagged_spec
+):
+    _, task = project_and_task
+
+    response = patch_spec(client, project_and_task, tagged_spec, {"priority": 0})
+
+    assert response.status_code == 200
+    (eval,) = task.evals()
+    assert eval.priority == Priority.p0
+    assert eval.tags is None
+
+
+@pytest.mark.parametrize("eval_tags_before", [None, [], ["old"]])
+def test_update_spec_tags_rollback_eval_on_spec_save_failure(
+    client, project_and_task, tagged_spec, eval_tags_before
+):
+    _, task = project_and_task
+    (eval,) = task.evals()
+    eval.tags = eval_tags_before
+    eval.save_to_file()
+
+    with (
+        patch.object(Spec, "save_to_file", side_effect=OSError("disk error")),
+        pytest.raises(OSError, match="disk error"),
+    ):
+        patch_spec(client, project_and_task, tagged_spec, {"tags": ["daily"]})
+
+    (eval,) = task.evals()
+    (spec,) = task.specs()
+    assert eval.tags == eval_tags_before
+    assert spec.tags == ["core"]
+
+
 @pytest.mark.parametrize(
     "second_name",
     [

@@ -160,7 +160,7 @@ NonEmptyString = Annotated[str, AfterValidator(string_not_empty)]
 def validate_tags(tags: list[str]) -> list[str]:
     """Shared Kiln tag rule: no empty-string tags, no spaces (use underscores).
 
-    Memory uses this helper. TaskRun, ExtractorConfig, Spec and RagConfig carry
+    Memory and Eval use this helper. TaskRun, ExtractorConfig, Spec and RagConfig carry
     the same rule in their own validators; they do not call this helper yet.
     Use it for new models rather than writing the loop again.
     """

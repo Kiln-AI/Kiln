@@ -35,9 +35,7 @@ class ComparisonRow(BaseModel):
     score_type: TaskOutputRatingType
     direction: ScoreDirection = Field(description="Which way the score improves.")
     priority: int = Field(description="The eval's priority. 0 is the highest.")
-    tags: list[str] = Field(
-        description="The tags of the eval's spec. Empty without a spec."
-    )
+    tags: list[str] = Field(description="The eval's tags.")
     dataset_size: int = Field(description="Number of cases in the eval's test set.")
     cells: dict[str, ComparisonCell] = Field(
         description="A result for every run config in the request, keyed by its ID."

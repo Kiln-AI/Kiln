@@ -2569,8 +2569,8 @@ export interface paths {
         head?: never;
         /**
          * Update Eval
-         * @description Change an eval's name, description, priority, status, score display names, or
-         *     set its train split.
+         * @description Change an eval's name, description, priority, status, tags or score display
+         *     names. Also sets its train split, when it has none.
          */
         patch: operations["update_eval_api_projects__project_id__tasks__task_id__evals__eval_id__patch"];
         trace?: never;
@@ -7079,7 +7079,7 @@ export interface components {
             priority: number;
             /**
              * Tags
-             * @description The tags of the eval's spec. Empty without a spec.
+             * @description The eval's tags.
              */
             tags: string[];
             /**
@@ -8548,6 +8548,11 @@ export interface components {
             priority?: components["schemas"]["Priority"] | null;
             /** @description The status of the eval. None on evals created before status lived on evals; read through resolved_status(), which falls back to the associated spec. */
             status?: components["schemas"]["EvalStatus"] | null;
+            /**
+             * Tags
+             * @description Tags for grouping evals, for example into suites. None on evals whose tags were never saved on the eval; read through resolved_tags(), which falls back to the associated spec. An empty list means the eval has no tags.
+             */
+            tags?: string[] | null;
             /**
              * Template Properties
              * @description Properties to be used to execute the eval. This is template_type specific and should serialize to a json dict.
@@ -16771,6 +16776,11 @@ export interface components {
             priority?: components["schemas"]["Priority"] | null;
             /** @description The updated status. */
             status?: components["schemas"]["EvalStatus"] | null;
+            /**
+             * Tags
+             * @description The eval's tags, replacing the whole list. Send [] to clear them. They group evals and are not the dataset tags that select an eval's items.
+             */
+            tags?: string[] | null;
             /**
              * Train Set Filter Id
              * @description The updated train set filter ID.

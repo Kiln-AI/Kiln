@@ -263,6 +263,7 @@ def build_spec_eval(
     evaluate_full_trace: bool,
     priority: Priority | None = None,
     status: EvalStatus | None = None,
+    eval_tags: list[str] | None = None,
     test_source: ItemSource = "task_run",
     train_source: ItemSource = "task_run",
     val_source: ItemSource = "task_run",
@@ -272,6 +273,8 @@ def build_spec_eval(
 
     Both the splits and the tags naming their items derive from `name`. The eval is not
     saved, and a caller that generates the items tags them with the returned tags.
+
+    `eval_tags` are the eval's own tags, which group evals. They don't select items.
     """
     tags = generate_spec_eval_tags(name)
     splits = spec_eval_splits(
@@ -301,6 +304,7 @@ def build_spec_eval(
         evaluation_data_type=spec_eval_data_type(spec_type, evaluate_full_trace),
         priority=priority,
         status=status,
+        tags=eval_tags,
     )
 
     return eval, tags

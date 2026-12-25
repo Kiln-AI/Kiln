@@ -278,10 +278,36 @@ def test_has_a_row_for_each_score_of_an_eval(client, saved):
     }
 
 
-def test_an_eval_without_a_spec_uses_its_own_priority_and_has_no_tags(client, saved):
-    saved.add_eval("Tone", 1, priority=Priority.p2)
+@pytest.mark.parametrize("own_tags, tags", [(None, []), (["daily"], ["daily"])])
+def test_an_eval_without_a_spec_uses_its_own_priority_and_tags(
+    client, saved, own_tags, tags
+):
+    saved.add_eval("Tone", 1, priority=Priority.p2, tags=own_tags)
     (row,) = compare(client)
-    assert (row["spec_id"], row["priority"], row["tags"]) == (None, 2, [])
+    assert (row["spec_id"], row["priority"], row["tags"]) == (None, 2, tags)
+
+
+@pytest.mark.parametrize("own_tags", [["daily"], []])
+def test_an_evals_own_tags_win_over_its_specs(client, saved, own_tags):
+    saved_eval = saved.add_eval("Refunds", 1, tags=own_tags)
+    saved.add_spec(saved_eval.eval, tags=["core"])
+    (row,) = compare(client)
+    assert row["tags"] == own_tags
+
+
+def test_an_eval_file_without_a_tags_key_shows_its_specs_tags(client, saved):
+    eval = saved.add_eval("Refunds", 1).eval
+    saved.add_spec(eval, tags=["core", "money"])
+    data = json.loads(eval.path.read_text(encoding="utf-8"))
+    del data["tags"]
+    eval.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    (row,) = compare(client)
+    (listed,) = client.get(f"{TASK_URL}/evals").json()["evals"]
+
+    assert row["tags"] == ["core", "money"]
+    assert listed["tags"] == ["core", "money"]
+    assert "tags" not in json.loads(eval.path.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(

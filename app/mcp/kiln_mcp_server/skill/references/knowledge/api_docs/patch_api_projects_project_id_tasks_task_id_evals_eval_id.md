@@ -4,8 +4,8 @@
 
 **Tags:** Evals
 
-Change an eval's name, description, priority, status, score display names, or
-set its train split.
+Change an eval's name, description, priority, status, tags or score display
+names. Also sets its train split, when it has none.
 
 ## Request
 
@@ -27,6 +27,7 @@ set its train split.
 |description|one of: string or null|No|The updated description.|
 |priority|one of: integer or null|No|The updated priority.|
 |status|one of: string or null|No|The updated status.|
+|tags|one of: array of string or null|No|The eval's tags, replacing the whole list. Send [] to clear them. They group evals and are not the dataset tags that select an eval's items.|
 |train_set_filter_id|one of: string or null|No|The updated train set filter ID.|
 |output_score_display_names|one of: object or null|No|Updated user-facing display names for the eval's output scores, keyed by each score's JSON key (as in eval run scores). Scores not included keep their current display name; null or blank clears it, as does a value equal to the score's name. Max 32 characters, unique across the eval's scores. Display names are cosmetic only: they do not change the score name, JSON key, or any stored eval run.|
 
@@ -55,6 +56,7 @@ Successful Response
 |favourite|boolean|Whether this eval is a favourite of the user. Rendered as a star icon in the UI.|
 |priority|one of: integer or null|The priority of the eval. None on evals created before priority lived on evals; read through resolved_priority(), which falls back to the associated spec.|
 |status|one of: string or null|The status of the eval. None on evals created before status lived on evals; read through resolved_status(), which falls back to the associated spec.|
+|tags|one of: array of string or null|Tags for grouping evals, for example into suites. None on evals whose tags were never saved on the eval; read through resolved_tags(), which falls back to the associated spec. An empty list means the eval has no tags.|
 |template_properties|one of: object or null|Properties to be used to execute the eval. This is template_type specific and should serialize to a json dict.|
 |evaluation_data_type|one of: string or null|The output of the task run to evaluate. Can be final answer, full trace, or None for V2 evals.|
 |openenv_server_id|one of: string or null|The OpenEnv server this eval's inputs were grounded in: every input's openenv_reset names it. None for an eval with no grounded inputs.|

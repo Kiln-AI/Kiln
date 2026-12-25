@@ -6096,3 +6096,94 @@ def test_listing_eval_runs_does_not_reload_the_config_per_run(
         return load.call_count
 
     assert config_loads(4) == config_loads(1)
+
+
+class TestEvalTags:
+    """Tags live on the eval. An eval whose tags were never saved reads its spec's."""
+
+    @pytest.fixture
+    def saved_eval(self, mock_task, tmp_path):
+        mock_task.path = tmp_path / "task.kiln"
+        mock_task.save_to_file()
+        eval = Eval(
+            name="Tagged Eval",
+            parent=mock_task,
+            splits={"test": TaskRunSplit(filter_id="tag::tag1")},
+            output_scores=[
+                EvalOutputScore(name="score", type=TaskOutputRatingType.pass_fail)
+            ],
+        )
+        eval.save_to_file()
+        return eval
+
+    @pytest.fixture
+    def spec(self, saved_eval):
+        spec = Spec(
+            name="Backing Spec",
+            definition="definition",
+            properties=DesiredBehaviourProperties(
+                spec_type=SpecType.desired_behaviour,
+                desired_behaviour_description="be nice",
+            ),
+            tags=["core", "daily"],
+            eval_id=saved_eval.id,
+            parent=saved_eval.parent,
+        )
+        spec.save_to_file()
+        return spec
+
+    def test_never_saved_without_a_spec(self, saved_eval):
+        assert saved_eval.tags is None
+        assert saved_eval.resolved_tags() == []
+
+    def test_never_saved_falls_back_to_the_spec(self, saved_eval, spec):
+        assert saved_eval.resolved_tags() == ["core", "daily"]
+        with patch.object(Eval, "associated_spec") as associated_spec:
+            assert saved_eval.resolved_tags(spec) == ["core", "daily"]
+        associated_spec.assert_not_called()
+
+    @pytest.mark.parametrize("own_tags", [["sanity"], []])
+    def test_own_tags_win_over_the_spec(self, saved_eval, spec, own_tags):
+        saved_eval.tags = own_tags
+        assert saved_eval.resolved_tags() == own_tags
+        assert saved_eval.resolved_tags(spec) == own_tags
+
+    def test_resolved_tags_is_a_copy(self, saved_eval, spec):
+        saved_eval.resolved_tags(spec).append("other")
+        assert spec.tags == ["core", "daily"]
+        saved_eval.tags = ["sanity"]
+        saved_eval.resolved_tags().append("other")
+        assert saved_eval.tags == ["sanity"]
+
+    @pytest.mark.parametrize(
+        "tags, message",
+        [
+            (["core", ""], "Tags cannot be empty strings"),
+            (["pre release"], "Tags cannot contain spaces. Try underscores."),
+        ],
+    )
+    def test_rejects_invalid_tags(self, saved_eval, tags, message):
+        with pytest.raises(ValidationError, match=message):
+            saved_eval.tags = tags
+
+    def test_drops_duplicates_and_keeps_order(self, saved_eval):
+        saved_eval.tags = ["sanity", "core", "sanity", "daily", "core"]
+        assert saved_eval.tags == ["sanity", "core", "daily"]
+
+    @pytest.mark.parametrize("tags", [["sanity", "core"], [], None])
+    def test_round_trips_through_file(self, saved_eval, tags):
+        saved_eval.tags = tags
+        saved_eval.save_to_file()
+        assert Eval.load_from_file(saved_eval.path).tags == tags
+
+    def test_file_without_a_tags_key_loads_as_never_saved(self, saved_eval, spec):
+        data = json.loads(saved_eval.path.read_text(encoding="utf-8"))
+        del data["tags"]
+        saved_eval.path.write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+
+        loaded = Eval.load_from_file(saved_eval.path)
+
+        assert loaded.tags is None
+        assert loaded.resolved_tags() == ["core", "daily"]

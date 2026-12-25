@@ -1402,13 +1402,14 @@ def connect_copilot_api(app: FastAPI):
         # dealt above; the legacy path keeps train and val as dataset runs.
         # Golden is TaskRuns on both: the runs a human graded.
         names = split_names(shares) if shares is not None else ALL_SPLIT_NAMES
-        eval, _tags = build_spec_eval(
+        eval, _dataset_tags = build_spec_eval(
             task=task,
             name=request.name,
             spec_type=spec_type,
             evaluate_full_trace=request.evaluate_full_trace,
             priority=Priority.p1,
             status=EvalStatus.active,
+            eval_tags=[],
             test_source="eval_input",
             train_source="eval_input" if builder_save else "task_run",
             val_source="eval_input" if builder_save else "task_run",
@@ -1513,8 +1514,8 @@ def connect_copilot_api(app: FastAPI):
                 ),
             )
 
-        # 4. Create the Spec. Priority and status are mirrored from the eval,
-        # which stays the source of truth for reads and edits.
+        # 4. Create the Spec. Priority, status and tags are mirrored from the
+        # eval, which stays the source of truth for reads and edits.
         spec = Spec(
             parent=task,
             name=request.name,

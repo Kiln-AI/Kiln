@@ -168,16 +168,17 @@ def connect_spec_api(app: FastAPI):
 
         spec_type = spec_data.properties["spec_type"]
 
-        # Priority and status live on the eval. They're also written to the spec
-        # below so the spec file stays truthful, but the eval is the source of
-        # truth for reads and later edits.
-        eval, _tags = build_spec_eval(
+        # Priority, status and tags live on the eval. They're also written to the
+        # spec below so the spec file stays truthful, but the eval is the source
+        # of truth for reads and later edits.
+        eval, _dataset_tags = build_spec_eval(
             task=task,
             name=spec_data.name,
             spec_type=spec_type,
             evaluate_full_trace=spec_data.evaluate_full_trace,
             priority=spec_data.priority,
             status=spec_data.status,
+            eval_tags=spec_data.tags,
         )
 
         spec = Spec(
@@ -291,18 +292,20 @@ def connect_spec_api(app: FastAPI):
         if request.tags is not None:
             spec.tags = request.tags
 
-        # Sync the linked eval when name, priority, or status change: name so
-        # the two files stay coherent, priority/status because they live on the
-        # eval (the spec's copies are only legacy fallbacks).
+        # Sync the linked eval when name, priority, status, or tags change: name
+        # so the two files stay coherent, the rest because they live on the eval
+        # (the spec's copies are only legacy fallbacks).
         eval: Eval | None = None
         # (previous value, so the eval can be rolled back if the spec save fails)
         name_rollback: tuple[str] | None = None
         priority_rollback: tuple[Priority | None] | None = None
         status_rollback: tuple[EvalStatus | None] | None = None
+        tags_rollback: tuple[List[str] | None] | None = None
         needs_eval_sync = (
             request.name is not None
             or request.priority is not None
             or request.status is not None
+            or request.tags is not None
         )
         if needs_eval_sync and spec.eval_id:
             parent_task = task_from_id(project_id, task_id)
@@ -317,14 +320,22 @@ def connect_spec_api(app: FastAPI):
                 if request.status is not None and eval.status != request.status:
                     status_rollback = (eval.status,)
                     eval.status = request.status
-                if name_rollback or priority_rollback or status_rollback:
+                if request.tags is not None and eval.tags != request.tags:
+                    tags_rollback = (eval.tags,)
+                    eval.tags = request.tags
+                if (
+                    name_rollback
+                    or priority_rollback
+                    or status_rollback
+                    or tags_rollback
+                ):
                     eval.save_to_file()
 
         try:
             spec.save_to_file()
         except Exception:
             if eval is not None and (
-                name_rollback or priority_rollback or status_rollback
+                name_rollback or priority_rollback or status_rollback or tags_rollback
             ):
                 try:
                     if name_rollback is not None:
@@ -333,6 +344,8 @@ def connect_spec_api(app: FastAPI):
                         eval.priority = priority_rollback[0]
                     if status_rollback is not None:
                         eval.status = status_rollback[0]
+                    if tags_rollback is not None:
+                        eval.tags = tags_rollback[0]
                     eval.save_to_file()
                 except Exception:
                     logger.exception("Failed to roll back eval after spec save failure")

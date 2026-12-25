@@ -53,6 +53,7 @@ from kiln_ai.utils.open_ai_types import (
     ChatCompletionMessageParam,
     materialize_lazy_content,
 )
+from kiln_ai.utils.validation import validate_tags
 
 if TYPE_CHECKING:
     from kiln_ai.datamodel.spec import Spec
@@ -1522,6 +1523,10 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
         default=None,
         description="The status of the eval. None on evals created before status lived on evals; read through resolved_status(), which falls back to the associated spec.",
     )
+    tags: List[str] | None = Field(
+        default=None,
+        description="Tags for grouping evals, for example into suites. None on evals whose tags were never saved on the eval; read through resolved_tags(), which falls back to the associated spec. An empty list means the eval has no tags.",
+    )
     template_properties: dict[str, str | int | bool | float] | None = Field(
         default=None,
         description="Properties to be used to execute the eval. This is template_type specific and should serialize to a json dict.",
@@ -1534,6 +1539,13 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
         default=None,
         description="The OpenEnv server this eval's inputs were grounded in: every input's openenv_reset names it. None for an eval with no grounded inputs.",
     )
+
+    @field_validator("tags")
+    @classmethod
+    def _validate_tags(cls, tags: List[str] | None) -> List[str] | None:
+        if tags is None:
+            return None
+        return list(dict.fromkeys(validate_tags(tags)))
 
     @model_validator(mode="after")
     def migrate_legacy_split_fields(self) -> Self:
@@ -1680,6 +1692,17 @@ class Eval(KilnParentedModel, KilnParentModel, parent_of={"configs": EvalConfig}
         if spec is not None:
             return spec.status
         return EvalStatus.active
+
+    def resolved_tags(self, spec: Union["Spec", None] = None) -> list[str]:
+        """
+        The eval's effective tags, with the same spec fallthrough as
+        resolved_priority(). A saved empty list is the eval's own value (it has
+        no tags) and doesn't fall back.
+        """
+        if self.tags is not None:
+            return list(self.tags)
+        spec = spec or self.associated_spec(readonly=True)
+        return list(spec.tags) if spec is not None else []
 
     def eval_reference_data_keys(self) -> list[str]:
         """Union of reference-data keys across all of this eval's V2 configs.

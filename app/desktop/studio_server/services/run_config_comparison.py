@@ -116,6 +116,7 @@ def _eval_rows(
     judge = summary_eval_config(eval)
     results = _stored_results(eval, judge, split, run_config_ids)
     priority = eval.resolved_priority(spec)
+    tags = eval.resolved_tags(spec)
     rows = []
     for output_score in eval.output_scores:
         score = score_spec(output_score)
@@ -130,7 +131,7 @@ def _eval_rows(
                 score_type=output_score.type,
                 direction=output_score.direction,
                 priority=priority,
-                tags=spec.tags if spec else [],
+                tags=tags,
                 dataset_size=len(split),
                 cells={
                     run_config_id: ComparisonCell(

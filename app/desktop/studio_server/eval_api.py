@@ -95,6 +95,7 @@ from kiln_ai.utils.open_ai_types import (
     ChatCompletionMessageParam,
 )
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
+from kiln_ai.utils.validation import validate_tags
 from kiln_server.access.drive_attribution import (
     PROBE_SESSION_HEADER,
     probe_session_fingerprint,
@@ -204,15 +205,16 @@ def eval_from_id(project_id: str, task_id: str, eval_id: str) -> Eval:
 
 
 def resolve_eval_display_fields(eval: Eval, spec: Spec | None = None) -> Eval:
-    """Fill priority/status with their resolved values for API responses.
+    """Fill priority/status/tags with their resolved values for API responses.
 
-    Priority/status live on the eval, but evals created before that carry None
+    Priority/status/tags live on the eval, but evals created before that carry None
     and fall through to their spec. Responses always return concrete values so
     the UI never re-implements the fallthrough. Mutates the request-scoped
     instance without saving, so legacy files stay untouched.
     """
     eval.priority = eval.resolved_priority(spec)
     eval.status = eval.resolved_status(spec)
+    eval.tags = eval.resolved_tags(spec)
     return eval
 
 
@@ -730,6 +732,10 @@ class UpdateEvalRequest(BaseModel):
     )
     priority: Priority | None = Field(default=None, description="The updated priority.")
     status: EvalStatus | None = Field(default=None, description="The updated status.")
+    tags: list[str] | None = Field(
+        default=None,
+        description="The eval's tags, replacing the whole list. Send [] to clear them. They group evals and are not the dataset tags that select an eval's items.",
+    )
     # Typed so an invalid filter id is a 422 at request validation, not a 500
     # when TaskRunSplit rejects it inside the handler.
     train_set_filter_id: DatasetFilterId | None = Field(
@@ -739,6 +745,11 @@ class UpdateEvalRequest(BaseModel):
         default=None,
         description="Updated user-facing display names for the eval's output scores, keyed by each score's JSON key (as in eval run scores). Scores not included keep their current display name; null or blank clears it, as does a value equal to the score's name. Max 32 characters, unique across the eval's scores. Display names are cosmetic only: they do not change the score name, JSON key, or any stored eval run.",
     )
+
+    @field_validator("tags")
+    @classmethod
+    def _validate_tags(cls, tags: list[str] | None) -> list[str] | None:
+        return None if tags is None else validate_tags(tags)
 
 
 def eval_input_tags_must_be_filterable(tags: list[str] | None) -> list[str] | None:
@@ -1860,6 +1871,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             evaluation_data_type=request.evaluation_data_type,
             priority=request.priority,
             status=request.status,
+            tags=[],
             parent=task,
         )
         eval.save_to_file()
@@ -1952,8 +1964,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_id: Annotated[str, Path(description="The unique identifier of the eval.")],
         request: UpdateEvalRequest,
     ) -> Eval:
-        """Change an eval's name, description, priority, status, score display names, or
-        set its train split."""
+        """Change an eval's name, description, priority, status, tags or score display
+        names. Also sets its train split, when it has none."""
         eval = eval_from_id(project_id, task_id, eval_id)
 
         if request.name is not None:
@@ -1964,6 +1976,8 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             eval.priority = request.priority
         if request.status is not None:
             eval.status = request.status
+        if request.tags is not None:
+            eval.tags = request.tags
 
         # legacy evals (not created with Specs) do not have a train split, but we need one:
         # it is the split agents may optimize against
@@ -2937,7 +2951,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
             eval.current_config_id = eval_config_id
         eval.save_to_file()
 
-        return eval
+        return resolve_eval_display_fields(eval)
 
     # GET for an operation that writes, per .agents/api_code_review.md's SSE exception:
     # SSE consumers (including EventSource clients) expect GET. run_eval.svelte reads
@@ -3050,7 +3064,7 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         )
         return EvalRunResult(
             results=rows,
-            eval=eval,
+            eval=resolve_eval_display_fields(eval),
             eval_config=eval_config,
             run_config=access.visible_config(task, run_config),
         )

@@ -346,13 +346,14 @@ def _skills_block(project: Project) -> AgentOverviewSkills:
 def _specs_block(task: Task) -> AgentOverviewSpecs:
     items: list[AgentOverviewSpec] = []
     archived_count = 0
-    # Priority/status live on the eval; the spec's own fields are a fallback
+    # Priority/status/tags live on the eval; the spec's own fields are a fallback
     # for older files that store them only on the spec.
     evals_by_id = {ev.id: ev for ev in task.evals(readonly=True) if ev.id}
     for spec in task.specs(readonly=True):
         ev = evals_by_id.get(spec.eval_id) if spec.eval_id else None
         priority = ev.resolved_priority(spec) if ev else spec.priority
         status = ev.resolved_status(spec) if ev else spec.status
+        tags = ev.resolved_tags(spec) if ev else spec.tags
         if status.value == "archived":
             archived_count += 1
             continue
@@ -363,7 +364,7 @@ def _specs_block(task: Task) -> AgentOverviewSpecs:
                 spec_type=spec.properties.get("spec_type", "unknown"),
                 priority=priority.name,
                 status=status.value,
-                tags=spec.tags,
+                tags=tags,
             )
         )
     return AgentOverviewSpecs(items=items, archived_spec_count=archived_count)
