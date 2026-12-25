@@ -124,6 +124,7 @@
         on_select={handle_tag_select}
         on_escape={handle_escape}
         focus_on_mount={user_opened_dropdown}
+        {disabled}
       />
       {#if show_close_button}
         <div class="flex-none mt-2">

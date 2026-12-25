@@ -8,7 +8,6 @@
   import {
     load_eval_tags,
     eval_tag_store_by_task_id,
-    increment_eval_tag,
   } from "$lib/stores/eval_tag_store"
   import {
     load_document_tags,
@@ -22,6 +21,7 @@
   export let on_select: (tag: string) => void = () => {}
   export let on_escape: () => void = () => {}
   export let focus_on_mount: boolean = false
+  export let disabled: boolean = false
   type ExampleTagSet = "task_run" | "doc" | "eval"
   export let example_tag_set: ExampleTagSet = "task_run"
   let error: string | null = null
@@ -71,13 +71,8 @@
         break
       }
       case "eval": {
-        if (task_id) {
-          increment_eval_tag(task_id, tag)
-        } else {
-          console.error(
-            "Attempted to increment a tag set for evals, but no task_id was provided",
-          )
-        }
+        // Not counted until it's saved on an eval. The pages that save it update
+        // the counts.
         break
       }
       default: {
@@ -137,6 +132,7 @@
     "needs_rating",
   ]
   const DEFAULT_DOC_TAGS = ["knowledge_base", "faq", "policies", "research"]
+  const DEFAULT_EVAL_TAGS = ["core", "pre_release", "daily", "sanity"]
 
   $: task_tag_counts = $tag_store_by_task_id
   $: document_tag_counts = $document_tag_store_by_project_id
@@ -164,8 +160,11 @@
         break
       }
       case "eval": {
-        if (task_id !== null) {
-          current_tag_counts = eval_tag_counts?.[task_id] ?? {}
+        const loaded_counts = task_id ? eval_tag_counts[task_id] : undefined
+        current_tag_counts = loaded_counts ?? {}
+        // Undefined until they load, so a task that has eval tags never gets these.
+        if (loaded_counts && Object.keys(loaded_counts).length === 0) {
+          default_tags = DEFAULT_EVAL_TAGS
         }
         break
       }
@@ -209,12 +208,14 @@
       placeholder="Add a tag"
       bind:value={tag}
       on:keyup={handle_keyup}
+      {disabled}
     />
     <button
       class="btn btn-sm {tag && tag.length > 0
         ? 'btn-primary'
         : 'btn-disabled'} btn-circle text-xl font-medium"
-      on:click={() => add_tag()}>＋</button
+      on:click={() => add_tag()}
+      {disabled}>＋</button
     >
   </div>
   <datalist id={datalist_id}>
