@@ -150,8 +150,14 @@ describe("FancySelect selected_prefix", () => {
 })
 
 /** Opens the list of the only select, and waits until it's placed. */
-async function open_list(): Promise<HTMLElement> {
-  await fireEvent.click(screen.getByRole("listbox"))
+async function open_list(
+  trigger: HTMLElement = screen.getByRole("listbox"),
+): Promise<HTMLElement> {
+  await fireEvent.click(trigger)
+  return placed_list()
+}
+
+async function placed_list(): Promise<HTMLElement> {
   const list = screen.getAllByRole("option")[0].closest<HTMLElement>(".fixed")!
   await waitFor(() => expect(list.style.left).not.toBe(""))
   return list
@@ -231,5 +237,121 @@ describe("FancySelect list position", () => {
   it("starts where the select does when neither side has room", async () => {
     vi.stubGlobal("innerWidth", 400)
     expect(await list_left(120, 192)).toBe(120)
+  })
+})
+
+describe("FancySelect search with Enter", () => {
+  const fruit = [
+    { label: "Fig (none left)", value: "none", disabled: true },
+    { label: "Fig", value: "fig" },
+    { label: "Date", value: "date" },
+    { label: "Plum", value: "plum" },
+  ]
+
+  async function search(text: string) {
+    cleanup()
+    render(FancySelect, {
+      props: {
+        options: [{ options: fruit }],
+        selected: null,
+        empty_label: "None",
+      },
+    })
+    screen.getByRole("listbox").focus()
+    await open_list()
+    // The list often opens under the pointer.
+    await fireEvent.mouseEnter(screen.getByRole("option", { name: "Plum" }))
+    await fireEvent.keyDown(screen.getByRole("listbox"), { key: text[0] })
+    const input = await screen.findByPlaceholderText("Search...")
+    await fireEvent.input(input, { target: { value: text } })
+    return input
+  }
+
+  const selected = () => screen.getByRole("listbox").textContent?.trim()
+
+  it("takes the first match that can be picked, wherever the pointer is", async () => {
+    const input = await search("fig")
+    await fireEvent.keyDown(input, { key: "Enter" })
+    expect(selected()).toBe("Fig")
+  })
+
+  it("scrolls back to the first match", async () => {
+    const input = await search("f")
+    const menu = screen.getAllByRole("option")[0].closest("ul")!
+    menu.scrollTop = 500
+    await fireEvent.input(input, { target: { value: "fi" } })
+    await waitFor(() => expect(menu.scrollTop).toBe(0))
+  })
+
+  it("does nothing without a match", async () => {
+    const input = await search("zzz")
+    await fireEvent.keyDown(input, { key: "Enter" })
+    expect(selected()).toBe("None")
+  })
+})
+
+describe("FancySelect action_menu", () => {
+  const on_pick = vi.fn()
+
+  function render_menu() {
+    cleanup()
+    on_pick.mockClear()
+    render(FancySelect, {
+      props: {
+        options: [
+          {
+            options: [
+              { label: "Search", value: "search" },
+              { label: "Fetch", value: "fetch" },
+              { label: "Write", value: "write", disabled: true },
+            ],
+          },
+        ],
+        selected: null,
+        action_menu: { label: "Add Tools", on_pick },
+      },
+    })
+  }
+
+  const button = () => screen.getByRole("button", { name: "Add Tools" })
+
+  it("gives a pick to on_pick, and stays a button with its label", async () => {
+    render_menu()
+    expect(screen.queryByRole("listbox", { name: "Add Tools" })).toBeNull()
+
+    await open_list(button())
+    await fireEvent.mouseDown(screen.getByRole("option", { name: "Fetch" }))
+    expect(on_pick.mock.calls).toEqual([["fetch"]])
+    await waitFor(() => expect(screen.queryAllByRole("option")).toEqual([]))
+    expect(button().textContent?.trim()).toBe("Add Tools")
+
+    // The same option can be picked again.
+    await open_list(button())
+    await fireEvent.mouseDown(screen.getByRole("option", { name: "Fetch" }))
+    expect(on_pick).toHaveBeenCalledTimes(2)
+  })
+
+  it("does nothing for a disabled option", async () => {
+    render_menu()
+    await open_list(button())
+    await fireEvent.mouseDown(screen.getByRole("option", { name: "Write" }))
+    expect(on_pick).not.toHaveBeenCalled()
+  })
+
+  it("opens with Space, which doesn't start a search", async () => {
+    render_menu()
+    button().focus()
+    await fireEvent.keyDown(button(), { key: " " })
+    await placed_list()
+    expect(screen.getAllByRole("option")).toHaveLength(3)
+
+    // In a browser, the open list's own listener gets the same key press.
+    const press = new KeyboardEvent("keydown", { key: " ", cancelable: true })
+    press.preventDefault()
+    await fireEvent(document, press)
+    expect(screen.queryByPlaceholderText("Search...")).toBeNull()
+
+    await fireEvent.keyDown(button(), { key: "Escape" })
+    expect(screen.queryAllByRole("option")).toHaveLength(0)
   })
 })

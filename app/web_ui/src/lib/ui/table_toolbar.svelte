@@ -17,7 +17,7 @@
 </script>
 
 <div
-  class="mb-4 flex flex-row items-center justify-end py-2 gap-3 {select_mode
+  class="mb-4 flex flex-row flex-wrap items-center justify-end py-2 gap-3 {select_mode
     ? 'sticky top-0 z-10 backdrop-blur'
     : ''}"
 >
@@ -25,6 +25,10 @@
     <div class="font-light text-sm">
       {selected_count} selected
     </div>
+  {/if}
+  <!-- Buttons for the table's rows, in both modes. -->
+  <slot name="actions" />
+  {#if select_mode}
     {#if selected_count > 0}
       <div class="dropdown dropdown-end">
         <div tabindex="0" role="button" class="btn btn-mid !px-3">

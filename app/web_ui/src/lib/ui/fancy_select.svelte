@@ -5,6 +5,7 @@
     type OptionGroup,
   } from "./fancy_select_types"
   import { filter_option_groups } from "./fancy_select_search"
+  import ChevronDownIcon from "./icons/chevron_down_icon.svelte"
   import { computePosition, autoUpdate, offset } from "@floating-ui/dom"
   import { onMount, onDestroy } from "svelte"
 
@@ -32,6 +33,12 @@
   // Grey text before the selected option, such as "Set:", for a control with no
   // label of its own.
   export let selected_prefix: string | null = null
+  // Makes the control a menu of things to do, opened by a button with this
+  // label. A pick goes to `on_pick`, and `selected` stays as it is.
+  export let action_menu: {
+    label: string
+    on_pick: (value: unknown) => void
+  } | null = null
 
   export function focus(options?: FocusOptions) {
     selectedElement?.focus(options)
@@ -59,6 +66,13 @@
 
   // Computed filtered options based on search
   $: filteredOptions = filter_option_groups(options, searchText)
+
+  // Enter takes the first match. The old index can be past the end of the
+  // shorter list: hovering a row sets it too.
+  $: if (searchText) {
+    focusedIndex = findNextEnabledOptionIndex(-1, getFlatOptions())
+    setTimeout(showFirstMatch, 0)
+  }
 
   // Reset search when dropdown closes
   $: if (!listVisible) {
@@ -115,7 +129,11 @@
 
       // Don't close the dropdown for multi select
     } else {
-      selected = option
+      if (action_menu) {
+        action_menu.on_pick(option)
+      } else {
+        selected = option
+      }
 
       // Delay hiding the dropdown to ensure the click event is fully processed
       setTimeout(() => {
@@ -370,6 +388,15 @@
     }
   }
 
+  // A search changes the options but not how far the list is scrolled, so the
+  // first match can be out of view.
+  function showFirstMatch() {
+    if (menuElement) {
+      menuElement.scrollTop = 0
+    }
+    scrollToFocusedIndex()
+  }
+
   function getFlatOptions() {
     return filteredOptions.flatMap((group) => group.options)
   }
@@ -422,6 +449,11 @@
 
   // Handle key input when dropdown is open
   function handleKeyInput(event: KeyboardEvent) {
+    // The key that opened the list can get here too, and Space would search.
+    if (event.defaultPrevented) {
+      return
+    }
+
     // Don't interfere if we're already focused on search input
     if (isSearching && document.activeElement === searchInputElement) {
       return
@@ -556,6 +588,7 @@
       (event.key === "ArrowDown" ||
         event.key === "ArrowUp" ||
         event.key === "Enter" ||
+        (action_menu && event.key === " ") ||
         key_is_alpha_numeric)
     ) {
       event.preventDefault()
@@ -613,12 +646,16 @@
   }
 </script>
 
-<div class="dropdown w-full relative">
+<div class="dropdown {action_menu ? '' : 'w-full'} relative">
+  <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
   <div
     aria-label={aria_label}
+    aria-haspopup={action_menu ? "listbox" : undefined}
     tabindex={disabled ? -1 : 0}
-    role="listbox"
-    class="select select-bordered {select_class} w-full flex items-center {!listVisible
+    role={action_menu ? "button" : "listbox"}
+    class="{action_menu
+      ? 'btn btn-sm'
+      : `select select-bordered ${select_class} w-full flex items-center`} {!listVisible
       ? 'focus:ring-2 focus:ring-offset-2 focus:ring-base-300'
       : ''} {disabled ? 'opacity-50 cursor-not-allowed' : ''} {error_outline
       ? 'border-error'
@@ -645,18 +682,23 @@
     }}
     on:keydown={containerKeyDown}
   >
-    <span class="truncate">
-      {#if selected_prefix}
-        <span class="text-gray-500">{selected_prefix}</span>
-      {/if}
-      {selectedLabel(
-        selected,
-        selected_values,
-        options,
-        empty_label,
-        unlisted_value_label,
-      )}
-    </span>
+    {#if action_menu}
+      {action_menu.label}
+      <span class="h-4 w-4"><ChevronDownIcon /></span>
+    {:else}
+      <span class="truncate">
+        {#if selected_prefix}
+          <span class="text-gray-500">{selected_prefix}</span>
+        {/if}
+        {selectedLabel(
+          selected,
+          selected_values,
+          options,
+          empty_label,
+          unlisted_value_label,
+        )}
+      </span>
+    {/if}
   </div>
 
   {#if listVisible && mounted}
