@@ -2422,9 +2422,20 @@ async def test_run_eval_batch_goes_on_when_a_job_cannot_be_created(
 @pytest.mark.parametrize(
     ("file", "changes", "detail"),
     [
-        ("judge", {"v": 999}, "schema version is higher"),
-        ("judge", {"config_type": "newer_type"}, "config_type"),
-        ("run", {"v": 999}, "schema version is higher"),
+        ("judge", {"v": 999}, "Cannot load from file because the schema version is"),
+        (
+            "judge",
+            {"config_type": "newer_type"},
+            "A saved file could not be read. You may need to update Kiln. "
+            "Config_type: Input should be 'g_eval', ",
+        ),
+        (
+            "judge",
+            {"config_type": "v2", "properties": {"type": "newer_type"}},
+            "A saved file could not be read. You may need to update Kiln. "
+            "EvalConfig: Input tag 'newer_type' found ",
+        ),
+        ("run", {"v": 999}, "Cannot load from file because the schema version is"),
     ],
 )
 async def test_run_eval_batch_goes_on_when_an_evals_file_cannot_be_read(
@@ -2446,7 +2457,9 @@ async def test_run_eval_batch_goes_on_when_an_evals_file_cannot_be_read(
     assert resp.status_code == 201, resp.text
     items = resp.json()["items"]
     assert [item["not_started"] for item in items] == [None, "cannot_run", None]
-    assert detail in items[1]["detail"]
+    assert items[1]["detail"].startswith(detail)
+    assert "\n" not in items[1]["detail"]
+    assert "pydantic" not in items[1]["detail"]
     assert {item["job_id"] for item in items} == {None, *registry._jobs}
 
 

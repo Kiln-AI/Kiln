@@ -12,6 +12,7 @@ import {
   list_jobs,
   pause_job,
   resume_job,
+  run_eval_batch,
   run_eval_job,
   type JobRecord,
 } from "./jobs_api"
@@ -153,6 +154,25 @@ describe("jobs_api", () => {
     mockPOST.mockResolvedValueOnce({ error: { message: "No API key." } })
     await expect(run_eval_job(params)).rejects.toEqual({
       message: "No API key.",
+    })
+  })
+
+  it("run_eval_batch calls POST /api/jobs/evals/run_batch, and throws its error", async () => {
+    const params = {
+      project_id: "p",
+      task_id: "t",
+      run_config_id: "rc",
+      eval_ids: ["e"],
+      split: "test" as const,
+    }
+    mockPOST.mockResolvedValueOnce({ data: { items: [{ eval_id: "e" }] } })
+    expect(await run_eval_batch(params)).toEqual([{ eval_id: "e" }])
+    expect(mockPOST).toHaveBeenCalledWith("/api/jobs/evals/run_batch", {
+      body: params,
+    })
+    mockPOST.mockResolvedValueOnce({ error: { message: "No such task." } })
+    await expect(run_eval_batch(params)).rejects.toEqual({
+      message: "No such task.",
     })
   })
 

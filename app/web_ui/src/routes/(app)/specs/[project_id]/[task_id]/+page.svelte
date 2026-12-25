@@ -20,6 +20,7 @@
   import TableToolbar from "$lib/ui/table_toolbar.svelte"
   import AddTagsDialog from "$lib/ui/add_tags_dialog.svelte"
   import RemoveTagsDialog from "$lib/ui/remove_tags_dialog.svelte"
+  import RunEvalsDialog from "$lib/components/run_evals_dialog.svelte"
   import { capitalize, formatDate, formatPriority } from "$lib/utils/formatters"
   import { eval_type_display } from "$lib/utils/eval_types/eval_type_display"
   import type { OptionGroup } from "$lib/ui/fancy_select_types"
@@ -34,6 +35,7 @@
   import {
     compute_table,
     count_row_tags,
+    eval_ids_to_run,
     row_tags,
     type SortableColumn,
     type TableRow,
@@ -155,6 +157,7 @@
   let remove_tags_dialog: RemoveTagsDialog | null = null
   let removeable_tags: Record<string, number> = {}
   let show_archived = false
+  let run_evals_dialog: RunEvalsDialog | null = null
 
   type TableColumn = {
     key: string
@@ -420,6 +423,11 @@
       })
     }
     selected_specs = selected_specs
+  }
+
+  function end_selection() {
+    select_mode = false
+    selected_specs = new Set()
   }
 
   function show_add_tags_modal() {
@@ -817,10 +825,7 @@
             selected_count={selected_specs.size}
             filter_tags_count={filter_tags.length}
             onToggleSelectMode={() => (select_mode = true)}
-            onCancelSelection={() => {
-              select_mode = false
-              selected_specs = new Set()
-            }}
+            onCancelSelection={end_selection}
             onShowFilterDialog={() => filter_tags_dialog?.show()}
             onShowArchived={has_archived_specs
               ? () => {
@@ -835,7 +840,18 @@
               ? show_archive_modal
               : undefined}
             action_type="archive"
-          />
+          >
+            <button
+              slot="actions"
+              class="btn btn-mid"
+              on:click={() =>
+                run_evals_dialog?.show(
+                  eval_ids_to_run(sorted_specs ?? [], selected_specs),
+                )}
+            >
+              Run Evals
+            </button>
+          </TableToolbar>
         </div>
         <div class="overflow-x-auto rounded-lg border">
           <table class="table">
@@ -1044,6 +1060,14 @@
   {available_filter_tags}
   onRemoveFilterTag={remove_filter_tag}
   onAddFilterTag={add_filter_tag}
+/>
+
+<RunEvalsDialog
+  bind:this={run_evals_dialog}
+  {project_id}
+  {task_id}
+  evals={evals ?? []}
+  on:started={end_selection}
 />
 
 <AddTagsDialog

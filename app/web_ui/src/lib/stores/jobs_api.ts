@@ -7,6 +7,8 @@ export type JobError = components["schemas"]["JobError"]
 export type BackgroundJobStatus = components["schemas"]["BackgroundJobStatus"]
 
 export type EvalJobParams = components["schemas"]["EvalJobParams"]
+export type EvalBatchParams = components["schemas"]["EvalBatchParams"]
+export type EvalBatchItem = components["schemas"]["EvalBatchItem"]
 
 export type JobErrorEntry = {
   error_message?: string
@@ -101,6 +103,19 @@ export async function run_eval_job(
     throw error
   }
   return data
+}
+
+/** Starts a job for each eval. Says what happened to each: its job, or why not. */
+export async function run_eval_batch(
+  params: EvalBatchParams,
+): Promise<EvalBatchItem[]> {
+  const { data, error } = await client.POST("/api/jobs/evals/run_batch", {
+    body: params,
+  })
+  if (error) {
+    throw error
+  }
+  return data.items
 }
 
 export async function get_job_result(

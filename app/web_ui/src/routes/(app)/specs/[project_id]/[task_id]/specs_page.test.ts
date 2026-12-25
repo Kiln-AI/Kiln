@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, cleanup, fireEvent, within } from "@testing-library/svelte"
+import {
+  render,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/svelte"
 import { tick } from "svelte"
 
 // ---------------------------------------------------------------------------
@@ -14,6 +20,7 @@ const {
   mockClientPATCH,
   setEvalsResponse,
   setSpecsResponse,
+  setTaskResponse,
   failCopilotVerify,
   holdDraftCheck,
   isDraftHeld,
@@ -56,6 +63,11 @@ const {
     specs_response = v
   }
 
+  let task_response: Record<string, unknown> | null = null
+  const setTaskResponse = (v: Record<string, unknown> | null) => {
+    task_response = v
+  }
+
   // Makes the studio server's copilot check reject, the way an unreachable
   // local server does — nothing on the page should notice.
   let copilot_verify_fails = false
@@ -69,6 +81,20 @@ const {
     }
     if (path.endsWith("/specs")) {
       return Promise.resolve({ data: specs_response, error: null })
+    }
+    if (path === "/api/providers/models") {
+      return Promise.resolve({ data: { models: {} }, error: null })
+    }
+    if (path.endsWith("/tasks/{task_id}")) {
+      return Promise.resolve({ data: task_response, error: null })
+    }
+    if (path.endsWith("/eval_configs")) {
+      return Promise.resolve({ data: [{ id: "judge" }], error: null })
+    }
+    if (path.endsWith("/run_configs")) {
+      const run_config_properties = { type: "mcp", tool_reference: {} }
+      const run_config = { id: "rc", name: "v1", run_config_properties }
+      return Promise.resolve({ data: [run_config], error: null })
     }
     if (copilot_verify_fails && path.includes("verify_kiln_copilot_api_key")) {
       return Promise.reject(new Error("studio server unreachable"))
@@ -103,6 +129,7 @@ const {
     mockClientPATCH,
     setEvalsResponse,
     setSpecsResponse,
+    setTaskResponse,
     failCopilotVerify,
     holdDraftCheck,
     isDraftHeld,
@@ -147,7 +174,10 @@ vi.mock("$app/stores", () => ({
   page: mockPage,
 }))
 
+vi.mock("$env/dynamic/public", () => ({ env: {} }))
+
 vi.mock("$app/navigation", () => ({
+  beforeNavigate: vi.fn(),
   goto: vi.fn(),
   replaceState: vi.fn(),
 }))
@@ -533,6 +563,51 @@ describe("specs page — eval tags", () => {
     expect(open_dialog(container).getByText(/Evals not found/)).toBeTruthy()
     expect(container.textContent).toContain("2 selected")
     expect(text_of(row_of(container, "Polite tone"))).toContain("core +1 more")
+  })
+
+  describe("Run Evals", () => {
+    const run_evals = () =>
+      screen.getByText("Run Evals", { selector: ".btn-mid" })
+
+    function listed(container: HTMLElement): (string | undefined)[] {
+      return [
+        ...container.querySelectorAll('dialog[open] ul[aria-label="Evals"] li'),
+      ].map((row) => row.querySelector("span")?.textContent?.trim())
+    }
+
+    beforeEach(() => {
+      setTaskResponse({ id: "task1", default_run_config_id: "rc" })
+    })
+
+    it("starts with every row of the table", async () => {
+      const { container } = await render_page()
+      await fireEvent.click(run_evals())
+      await settle()
+      expect(listed(container)).toEqual([
+        "Refund policy",
+        "Polite tone",
+        "Order tools",
+      ])
+    })
+
+    it("starts with the selected rows, and ends the selection once they run", async () => {
+      const { container } = await render_page()
+      await select(container, "Polite tone")
+      await fireEvent.click(run_evals())
+      await settle()
+      expect(listed(container)).toEqual(["Polite tone"])
+      expect(container.textContent).toContain("1 selected")
+
+      mockClientPOST.mockResolvedValue({
+        data: { items: [{ eval_id: "tone", job_id: "j" }] },
+      })
+      await fireEvent.click(
+        open_dialog(container).getByRole("button", { name: "Run Eval" }),
+      )
+      await settle()
+      expect(container.querySelector("dialog[open]")).toBeNull()
+      expect(container.textContent).not.toContain("1 selected")
+    })
   })
 
   it("changes nothing when a selected row's eval didn't load", async () => {

@@ -240,9 +240,7 @@
   on:close={() => dispatch("close")}
   action_buttons={run_dialog_buttons(eval_state, refused)}
 >
-  <div
-    class="mt-12 mb-6 flex flex-col items-center justify-center min-h-[100px] text-center"
-  >
+  <div class="mt-12 mb-6 flex flex-col min-h-[100px]">
     {#if refused}
       <div class="font-medium">Eval Didn't Run</div>
     {:else if eval_state === "complete" && eval_complete_count == 0}
@@ -283,7 +281,7 @@
       {/if}
     </div>
     {#if skipped_run_configs.length > 0}
-      <div class="mt-4 text-left">
+      <div class="mt-4">
         <Warning
           warning_message={skipped_run_configs_message(skipped_run_configs)}
           warning_color="warning"
@@ -291,7 +289,7 @@
       </div>
     {/if}
     {#if skipped_item_ids.length > 0}
-      <div class="mt-4 text-left">
+      <div class="mt-4">
         <Warning
           warning_message={skipped_items_message(skipped_item_ids)}
           warning_color="warning"

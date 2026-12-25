@@ -1,3 +1,5 @@
+from enum import Enum
+from typing import Annotated, Literal
 from unittest.mock import patch
 
 import httpx
@@ -12,7 +14,7 @@ from openai.types.chat import (
     ChatCompletionSystemMessageParam,
     ChatCompletionUserMessageParam,
 )
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from kiln_server.custom_errors import (
     connect_custom_errors,
@@ -188,6 +190,35 @@ def test_value_error_prefix_is_dropped(client):
 )
 def test_validation_error_message(msg, expected):
     assert validation_error_message({"msg": msg, "loc": ("body", "field")}) == expected
+
+
+def test_validation_error_message_lists_allowed_tags_by_value():
+    class Shape(str, Enum):
+        circle = "circle"
+        square = "square"
+
+    class Circle(BaseModel):
+        type: Literal[Shape.circle]
+
+    class Square(BaseModel):
+        type: Literal[Shape.square]
+
+    shapes = TypeAdapter(Annotated[Circle | Square, Field(discriminator="type")])
+    with pytest.raises(ValidationError) as exc_info:
+        shapes.validate_python({"type": "star"})
+    assert validation_error_message(exc_info.value.errors()[0]) == (
+        "Request body: Input tag 'star' found using 'type' does not match any of the "
+        "expected tags: 'circle', 'square'"
+    )
+
+
+def test_validation_error_message_without_a_location_names_the_whole_value():
+    error = {"msg": "Value error, steps are required", "loc": ()}
+    assert validation_error_message(error) == "Request body: steps are required"
+    assert (
+        validation_error_message(error, whole="EvalConfig")
+        == "EvalConfig: steps are required"
+    )
 
 
 def test_not_found_error():

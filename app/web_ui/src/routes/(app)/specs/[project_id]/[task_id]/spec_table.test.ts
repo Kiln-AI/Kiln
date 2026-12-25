@@ -3,6 +3,7 @@ import type { Eval, Spec } from "$lib/types"
 import {
   compute_table,
   count_row_tags,
+  eval_ids_to_run,
   resolved_priority,
   row_tags,
 } from "./spec_table"
@@ -254,5 +255,24 @@ describe("count_row_tags", () => {
       refunds: 2,
       tools: 1,
     })
+  })
+})
+
+describe("eval_ids_to_run", () => {
+  const rows = [
+    { type: "spec" as const, data: make_spec({ id: "s2", eval_id: "e2" }) },
+    { type: "legacy_eval" as const, data: make_eval({ id: "no_spec" }) },
+    { type: "spec" as const, data: make_spec({ id: "s1", eval_id: "e1" }) },
+    { type: "spec" as const, data: make_spec({ id: "s0", eval_id: null }) },
+  ]
+
+  it("takes every row's eval when none is selected", () => {
+    expect(eval_ids_to_run(rows, new Set())).toEqual(["e2", "no_spec", "e1"])
+  })
+
+  it("takes the selected rows' evals only, in table order", () => {
+    expect(eval_ids_to_run(rows, new Set(["s1", "s2"]))).toEqual(["e2", "e1"])
+    // A spec without an eval has nothing to run.
+    expect(eval_ids_to_run(rows, new Set(["s0"]))).toEqual([])
   })
 })

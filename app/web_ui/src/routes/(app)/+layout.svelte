@@ -22,7 +22,7 @@
   import JobsIcon from "$lib/ui/icons/jobs_icon.svelte"
   import SidebarJobsIndicator from "$lib/components/SidebarJobsIndicator.svelte"
   import JobsDialog from "$lib/components/jobs_dialog.svelte"
-  import { jobs_dialog } from "$lib/stores/jobs_dialog"
+  import { jobs_dialog, jobs_enabled } from "$lib/stores/jobs_dialog"
   import { Section } from "$lib/ui/section"
   import Dialog from "$lib/ui/dialog.svelte"
   import SidebarRail from "./sidebar_rail.svelte"
@@ -30,10 +30,8 @@
   import { chatBarExpanded } from "$lib/stores/chat_ui_state"
   import { derived } from "svelte/store"
   import DatabaseIcon from "$lib/ui/icons/database_icon.svelte"
-  import { env } from "$env/dynamic/public"
 
-  // The background Jobs UI: the sidebar entry and its dialog. See .env.example.
-  const jobs_enabled = env.PUBLIC_ENABLE_JOBS !== "false"
+  const show_jobs = jobs_enabled()
 
   // Rail-eligibility predicate: lg breakpoint, narrow viewport (< 1550px),
   // and chat bar expanded.
@@ -174,7 +172,7 @@
     {#if showRail}
       <SidebarRail
         {section}
-        {jobs_enabled}
+        jobs_enabled={show_jobs}
         openTaskDialog={() => taskDialog?.show()}
       />
     {:else}
@@ -451,7 +449,7 @@
             >
           </li>
         {/if}
-        {#if jobs_enabled}
+        {#if show_jobs}
           <li class="menu-sm">
             <button
               type="button"
@@ -504,7 +502,7 @@
   <SelectTasksMenu on:dismiss={() => taskDialog?.close()} />
 </Dialog>
 
-{#if jobs_enabled}
+{#if show_jobs}
   <JobsDialog />
 {/if}
 

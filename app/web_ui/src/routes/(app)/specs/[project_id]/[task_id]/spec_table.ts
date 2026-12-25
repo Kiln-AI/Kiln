@@ -225,3 +225,18 @@ export function compute_table(
 
   return { filtered: spec_rows.map((row) => row.data), rows }
 }
+
+/**
+ * The evals that Run Evals starts with, in table order: the selected rows', or
+ * every row's when none is selected.
+ */
+export function eval_ids_to_run(
+  rows: TableRow[],
+  selected_spec_ids: Set<string>,
+): string[] {
+  const is_selected = (row: TableRow) =>
+    row.type === "spec" && !!row.data.id && selected_spec_ids.has(row.data.id)
+  return (selected_spec_ids.size > 0 ? rows.filter(is_selected) : rows)
+    .map((row) => (row.type === "spec" ? row.data.eval_id : row.data.id))
+    .filter((id): id is string => !!id)
+}

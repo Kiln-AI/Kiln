@@ -12,6 +12,7 @@ const jobs = writable<JobRecord[]>([])
 const synced = writable(true)
 const connection = writable<"idle" | "connecting" | "open" | "errored">("open")
 
+vi.mock("$env/dynamic/public", () => ({ env: {} }))
 vi.mock("$lib/stores/jobs_store", () => ({
   jobs,
   synced,

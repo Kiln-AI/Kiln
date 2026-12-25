@@ -23,7 +23,7 @@ from kiln_server.access.drive_attribution import (
 from kiln_server.access.eval_access import EvalAccess, EvalAccessDep
 from kiln_server.access.roles import NO_ROLE
 from kiln_server.cancellable_streaming_response import CancellableStreamingResponse
-from kiln_server.custom_errors import not_found_error
+from kiln_server.custom_errors import not_found_error, validation_error_message
 from kiln_server.task_api import task_from_id
 from kiln_server.utils.agent_checks import (
     ALLOW_AGENT,
@@ -358,6 +358,21 @@ class _PlannedEval:
     plan: EvalJobParams | _NoJob
 
 
+def _cannot_run_detail(exc: Exception) -> str:
+    """The exception's message, on one readable line if it's pydantic's.
+
+    A ValidationError here is a saved file that this version of Kiln can't load. Its own
+    text has a line for each error, with pydantic's terms and a link to its docs.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    problems = "; ".join(
+        validation_error_message(error, whole=exc.title) for error in exc.errors()
+    )
+    message = f"A saved file could not be read. You may need to update Kiln. {problems}"
+    return " ".join(message.split())
+
+
 def _plan_eval_batch(params: EvalBatchParams) -> list[_PlannedEval]:
     """What to do with each eval of the batch, in name order. Creates no job.
 
@@ -393,7 +408,7 @@ def _plan_eval_batch(params: EvalBatchParams) -> list[_PlannedEval]:
             # A file the eval needs can't be read, for example a judge saved by a
             # newer version of Kiln.
             logger.warning("Failed to plan the job of eval %s", eval_id, exc_info=True)
-            plan = _NoJob("cannot_run", str(exc))
+            plan = _NoJob("cannot_run", _cannot_run_detail(exc))
         batch.append(_PlannedEval(eval_id=eval_id, eval_name=eval.name, plan=plan))
     return batch
 
@@ -458,7 +473,7 @@ async def _start_planned_eval(
             )
         except Exception as exc:
             logger.exception("Failed to create the job of eval %s", planned.eval_id)
-            plan = _NoJob("cannot_run", str(exc))
+            plan = _NoJob("cannot_run", _cannot_run_detail(exc))
     detail = plan.detail
     if plan.reason == "cannot_run" and access.withholds_item_data:
         detail = _WITHHELD_START_ERROR

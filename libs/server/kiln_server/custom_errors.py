@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -90,8 +91,13 @@ def format_error_loc(loc: tuple):
     return "".join(formatted)
 
 
-def validation_error_message(error: Mapping[str, Any]) -> str:
-    """One readable line for one pydantic error: where, then what is wrong."""
+def validation_error_message(
+    error: Mapping[str, Any], whole: str = "Request body"
+) -> str:
+    """One readable line for one pydantic error: where, then what is wrong.
+
+    `whole` names the validated value, for an error that isn't about one field.
+    """
     if error.get("type") == "json_invalid":
         loc = error.get("loc") or ()
         position = loc[-1] if loc else "?"
@@ -110,8 +116,11 @@ def validation_error_message(error: Mapping[str, Any]) -> str:
         message = (
             "must consist of only letters, numbers, spaces, hyphens, and underscores"
         )
+    if error.get("type") == "union_tag_invalid":
+        # Pydantic lists the allowed tags as Python reprs: <Color.red: 'red'>.
+        message = re.sub(r"<\w+\.\w+: ('[^']*')>", r"\1", message)
 
-    location = format_error_loc(error.get("loc") or ()) or "Request body"
+    location = format_error_loc(error.get("loc") or ()) or whole
     return f"{location}: {message}"
 
 
