@@ -15,9 +15,11 @@ import {
   demo_eval,
   eval_scores_summary,
   MEDIUM_ONLY,
+  met_cell,
   NOT_RUN,
   NOT_SIGNIFICANT,
   run_cell,
+  under_cell,
   usage_summary,
 } from "$lib/utils/compare/__tests__/comparison_fixtures"
 import { KilnError } from "$lib/utils/error_handlers"
@@ -127,8 +129,8 @@ describe("sections", () => {
       "Summary",
       "1 Improved",
       "1 Mixed",
-      "1 Not run (closed)",
       "1 No measurable change (closed)",
+      "1 Not run (closed)",
       "Cost, Latency & Token Usage (closed)",
     ])
   })
@@ -141,8 +143,8 @@ describe("sections", () => {
     expect(heads()).toEqual([
       "Summary",
       "2 Improved (closed)",
-      "1 Not run (closed)",
       "1 No measurable change",
+      "1 Not run (closed)",
       "Cost, Latency & Token Usage (closed)",
     ])
   })
@@ -166,6 +168,88 @@ describe("sections", () => {
     expect(heads()).toEqual(["Cost, Latency & Token Usage (closed)"])
     expect(row_named(/^Refunds/)).toBeTruthy()
     expect(row_named(/^Gift cards/)).toBeTruthy()
+  })
+})
+
+describe("unchanged rows under target", () => {
+  const SECTION = "4 No Measurable Change, Under Target"
+  const INFO =
+    "Evals with no statistically significant change from the baseline, where a candidate is under the eval's target."
+  const under = (eval_id: string, priority: number, value: number) =>
+    comparison_row(eval_id, {
+      priority,
+      target: { type: "min_pass_rate", value: 0.9 },
+      cells: {
+        base: under_cell(0.5),
+        a: under_cell(value),
+        b: met_cell(0.95),
+      },
+    })
+  const under_rows = [
+    under("Near", 0, 0.8),
+    under("Far", 0, 0.3),
+    under("Second", 1, 0.5),
+    under("Third", 3, 0.5),
+  ]
+  const names = () =>
+    screen
+      .getAllByRole("button", { name: /^Hide / })
+      .map((button) => button.getAttribute("aria-label")?.slice(5))
+
+  it("are in priority groups before the other unchanged rows", () => {
+    render_table({ rows: [...rows, ...under_rows] })
+    expect(heads()).toEqual([
+      "Summary",
+      "1 Improved",
+      "1 Mixed",
+      SECTION,
+      "P0 · 2",
+      "P1 · 1 (closed)",
+      "P3 · 1 (closed)",
+      "1 No measurable change (closed)",
+      "1 Not run (closed)",
+      "Cost, Latency & Token Usage (closed)",
+    ])
+    expect(names()).toEqual(["Refunds", "Tone", "Far", "Near"])
+  })
+
+  it("open and close by group and as a section", async () => {
+    render_table({ rows: under_rows })
+    await fireEvent.click(head(/^P1/))
+    await fireEvent.click(head(/^P0/))
+    expect(names()).toEqual(["Second"])
+    await fireEvent.click(head(/Under Target$/))
+    expect(heads()[1]).toBe(`${SECTION} (closed)`)
+    expect(screen.queryByRole("button", { name: /^P\d/ })).toBeNull()
+    await fireEvent.click(head(/Under Target$/))
+    expect(names()).toEqual(["Second"])
+  })
+
+  it("open the next group when the first has no rows left", async () => {
+    const { component } = render_table({ rows: under_rows })
+    await component.$set({ rows: under_rows.slice(2) })
+    expect(heads().slice(2, 4)).toEqual(["P1 · 1", "P3 · 1 (closed)"])
+    expect(names()).toEqual(["Second"])
+  })
+
+  it("keep focus on the next row when the first group's only row is hidden", async () => {
+    const shown = [under("Zero", 0, 0.5), under("One", 1, 0.5)]
+    const { component } = render_table({ rows: shown })
+    component.$on("hide_eval", () => component.$set({ rows: shown.slice(1) }))
+    await fireEvent.click(head(/^P1/))
+    const button = screen.getByRole("button", { name: "Hide Zero" })
+    button.focus()
+    await fireEvent.click(button)
+    await tick()
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hide One")
+  })
+
+  it("explain their section, and no other section does", () => {
+    render_table({ rows: [...rows, ...under_rows] })
+    const infos = screen
+      .getAllByRole("rowheader")
+      .filter((th) => th.querySelector("[role=tooltip]"))
+    expect(infos.map(text)).toEqual([`${SECTION} ${INFO}`])
   })
 })
 
@@ -216,6 +300,27 @@ describe("the summary", () => {
     expect(values("Regressed Evals")).toEqual(["–", "1", "0"])
     expect(values("Not Run Evals")).toEqual(["–", "1", "1"])
     expect(values("No Measurable Change Evals")).toEqual(["–", "1", "2"])
+  })
+
+  it("counts the baseline's rows under target, and only those", () => {
+    const target = { type: "min_pass_rate", value: 0.9 } as const
+    render_table({
+      rows: [
+        ...rows,
+        comparison_row("Under on both", {
+          target,
+          cells: { base: under_cell(0.5), a: under_cell(0.5), b: NOT_RUN },
+        }),
+        comparison_row("Under on the baseline", {
+          target,
+          cells: { base: under_cell(0.5), a: met_cell(1), b: met_cell(1) },
+        }),
+      ],
+    })
+    expect(values("Under Target Evals")).toEqual(["2", "1", "0"])
+    expect(arrows("Under Target Evals")).toEqual([null, null, null])
+    expect(values("Improved Evals")[0]).toBe("–")
+    expect(values("No Measurable Change Evals")[0]).toBe("–")
   })
 
   it("has an arrow only for a candidate with changes, and mutes a 0", () => {
@@ -425,6 +530,131 @@ describe("rows", () => {
       await tick()
       expect(document.activeElement).toBe(document.body)
     })
+  })
+})
+
+describe("targets", () => {
+  const PASS_RATE =
+    "Minimum pass rate 90%. 8 of 10 test-set cases passed; 9 are needed."
+  const target = { type: "min_pass_rate", value: 0.9 } as const
+  const improved = comparison_row("Refunds", {
+    target,
+    cells: { base: met_cell(0.9), a: under_cell(0.8), b: NOT_RUN },
+    changes: { a: change("better") },
+  })
+  const stars = comparison_row("Stars", {
+    score_type: "five_star",
+    target: { type: "min_mean_score", value: 4 },
+    cells: { base: under_cell(3.5), a: met_cell(4.2), b: NOT_RUN },
+  })
+  const tick = (cell: HTMLElement) => within(cell).queryByTestId("score-target")
+  const tooltip = () => screen.queryByTestId("target-tooltip")
+
+  it("are a tick in every cell with a score, and words in one that's under", () => {
+    render_table({ rows: [improved] })
+    const cells = value_cells(/^Refunds/)
+    expect(cells.map((cell) => tick(cell)?.style.left)).toEqual([
+      "calc(90% - 0.5px)",
+      "calc(90% - 0.5px)",
+      undefined,
+    ])
+    expect(
+      cells.map((cell) => within(cell).queryByText(/^Under/)?.textContent),
+    ).toEqual([undefined, "Under 90% target", undefined])
+    expect(text(cells[1])).toContain(PASS_RATE)
+  })
+
+  it("show without a comparison too, on the scale of the score", () => {
+    render_table({ rows: [stars], has_changes: false })
+    const [base, a] = value_cells(/^Stars/)
+    expect(tick(base)?.style.left).toBe("calc(75% - 0.5px)")
+    expect(text(base)).toContain("Under 4.0 target")
+    expect(text(a)).not.toContain("Under")
+    expect(text(a)).toContain(
+      "Minimum mean score 4.0. The mean of the 10 test-set cases is 4.2.",
+    )
+  })
+
+  it("aren't drawn for a score with no target, or an incomplete result", async () => {
+    render_table({
+      has_changes: false,
+      rows: [
+        comparison_row("Eval", {
+          target,
+          cells: {
+            base: run_cell(0.5, { percent_complete: 0.4 }),
+            a: NOT_RUN,
+            b: NOT_RUN,
+          },
+        }),
+        rows[0],
+      ],
+    })
+    for (const cell of [...value_cells(/^Eval P1/), ...value_cells(/^Ref/)]) {
+      expect(tick(cell)).toBeNull()
+      expect(text(cell)).not.toMatch(/Under|Minimum/)
+      await fireEvent.mouseEnter(cell)
+      expect(tooltip()).toBeNull()
+    }
+  })
+
+  it("are explained when the pointer is on a cell", async () => {
+    render_table({ rows: [stars], has_changes: false })
+    const [base] = value_cells(/^Stars/)
+    await fireEvent.mouseEnter(base)
+    expect(text(tooltip())).toBe(
+      "Minimum mean score 4.0. The mean of the 10 test-set cases is 3.5.",
+    )
+    await fireEvent.mouseLeave(base)
+    expect(tooltip()).toBeNull()
+  })
+
+  it.each([
+    { by: "the keyboard", focus_visible: true, expected: PASS_RATE },
+    { by: "a click", focus_visible: false, expected: "" },
+  ])(
+    "are explained on a button focused by $by: $expected",
+    async ({ focus_visible, expected }) => {
+      render_table({ rows: [improved] })
+      const [button] = case_buttons()
+      // jsdom can't tell the two apart.
+      vi.spyOn(button, "matches").mockReturnValue(focus_visible)
+      await fireEvent.focus(button)
+      expect(text(tooltip())).toBe(expected)
+      await fireEvent.blur(button)
+      expect(tooltip()).toBeNull()
+    },
+  )
+
+  it("describe the button of a changed cell", () => {
+    render_table({ rows: [improved] })
+    const id = case_buttons()[0].getAttribute("aria-describedby") ?? ""
+    expect(text(document.getElementById(id))).toBe(PASS_RATE)
+    cleanup()
+    render_table()
+    expect(case_buttons()[0].getAttribute("aria-describedby")).toBeNull()
+  })
+
+  it("make way for the tooltip about skipped cases", async () => {
+    render_table({
+      rows: [
+        {
+          ...improved,
+          cells: {
+            ...improved.cells,
+            a: { ...under_cell(0.8), n_excluded: 2 },
+          },
+        },
+      ],
+    })
+    const cell = value_cells(/^Refunds/)[1]
+    const icon = cell.querySelector(".text-compare-caution") as HTMLElement
+    await fireEvent.mouseEnter(cell)
+    expect(tooltip()).toBeTruthy()
+    await fireEvent.mouseEnter(icon)
+    expect(tooltip()).toBeNull()
+    await fireEvent.mouseLeave(icon)
+    expect(tooltip()).toBeTruthy()
   })
 })
 

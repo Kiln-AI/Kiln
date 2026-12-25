@@ -12,6 +12,7 @@
     scores_per_eval,
     SECTIONS,
     sort_rows,
+    under_target_groups,
     type Change,
     type Confidence,
     type Section,
@@ -59,8 +60,13 @@
     improved: "Improved",
     mixed: "Mixed",
     regressed: "Regressed",
-    not_run: "Not run",
+    no_change_under_target: "No Measurable Change, Under Target",
     no_change: "No measurable change",
+    not_run: "Not run",
+  }
+  const section_info: Partial<Record<Section, string>> = {
+    no_change_under_target:
+      "Evals with no statistically significant change from the baseline, where a candidate is under the eval's target.",
   }
 
   const change_class: Record<Change, string> = {
@@ -83,9 +89,12 @@
     improved: true,
     mixed: true,
     regressed: true,
-    not_run: false,
+    no_change_under_target: true,
     no_change: false,
+    not_run: false,
   }
+  /** The priority groups that were opened or closed. The first starts open. */
+  let toggled_groups: Record<number, boolean> = {}
 
   let table: HTMLTableElement | null = null
   let compare_runs: CompareRuns | null = null
@@ -151,7 +160,7 @@
   $: hint = missing_side_hint(baseline_id, candidate_ids)
   $: blocks = has_changes
     ? section_blocks(sorted_rows, candidate_ids, confidence)
-    : [{ section: null, rows: sorted_rows }]
+    : [one_group(null, sorted_rows)]
   $: summary = summary_rows(
     sorted_rows,
     baseline_id,
@@ -194,7 +203,17 @@
   type Block = {
     /** Null for the one block of a table that can't tell what changed. */
     section: Section | null
+    n_rows: number
+    groups: RowGroup[]
+  }
+  type RowGroup = {
+    /** Null when the block's rows aren't in groups. */
+    head: { priority: number; title: string } | null
     rows: ComparisonRow[]
+  }
+
+  function one_group(section: Section | null, rows: ComparisonRow[]): Block {
+    return { section, n_rows: rows.length, groups: [{ head: null, rows }] }
   }
 
   function section_blocks(
@@ -202,11 +221,28 @@
     candidate_ids: string[],
     confidence: Confidence,
   ): Block[] {
-    const groups = group_by_section(rows, candidate_ids, confidence)
-    return SECTIONS.map((section) => ({
-      section,
-      rows: groups[section],
-    })).filter(({ rows }) => rows.length > 0)
+    const by_section = group_by_section(rows, candidate_ids, confidence)
+    return SECTIONS.map((section): Block => {
+      const section_rows = by_section[section]
+      if (section !== "no_change_under_target") {
+        return one_group(section, section_rows)
+      }
+      return {
+        section,
+        n_rows: section_rows.length,
+        groups: under_target_groups(section_rows, candidate_ids).map(
+          ({ rows, ...head }) => ({ head, rows }),
+        ),
+      }
+    }).filter(({ n_rows }) => n_rows > 0)
+  }
+
+  function is_group_open(
+    { head }: RowGroup,
+    index: number,
+    toggled_groups: Record<number, boolean>,
+  ): boolean {
+    return head === null || (toggled_groups[head.priority] ?? index === 0)
   }
 </script>
 
@@ -344,9 +380,12 @@
                 <tr>
                   <th scope="row" class="{label_class} py-2">{row.title}</th>
                   <td
-                    class="border-b border-gray-100 py-2 text-center text-gray-500 {baseline_column_class}"
+                    class="border-b border-gray-100 py-2 text-center {baseline_column_class} {!row.baseline_cell ||
+                    row.baseline_cell.is_empty
+                      ? 'text-gray-500'
+                      : ''}"
                   >
-                    –
+                    {row.baseline_cell?.text ?? "–"}
                   </td>
                   {#each row.cells as { text, change, arrow, is_empty }, i (candidate_ids[i])}
                     <td class="border-b border-gray-100 py-2">
@@ -374,40 +413,57 @@
         {/if}
 
         {#each blocks as block (block.section)}
-          <tbody>
-            {#if block.section !== null}
-              <CompareSectionHead
-                columns={n_columns}
-                bind:open={open_sections[block.section]}
-              >
-                {block.rows.length}
-                {section_titles[block.section]}
-              </CompareSectionHead>
-            {/if}
-            {#if block.section === null || open_sections[block.section]}
-              {#each block.rows as row (`${row.eval_id}::${row.score_key}`)}
-                <CompareRow
-                  {project_id}
-                  {task_id}
-                  {row}
-                  {run_config_ids}
-                  {run_config_names}
-                  {baseline_id}
-                  {confidence}
-                  evaluator={evals.find((e) => e.id === row.eval_id) ?? null}
-                  show_score_name={n_scores_by_eval[row.eval_id] > 1}
-                  {run_states}
-                  on:run={(event) => {
-                    run_cell_id = event.detail.cell_id
-                    compare_runs?.open(event.detail.run)
-                  }}
-                  on:show_cases
-                  on:hide_eval={(event) => hide_eval(event.detail.eval_id)}
-                  on:rename_score
-                />
-              {/each}
-            {/if}
-          </tbody>
+          {@const is_open =
+            block.section === null || open_sections[block.section]}
+          {#each block.groups as group, i (group.head?.priority ?? null)}
+            <tbody>
+              {#if block.section !== null && i === 0}
+                <CompareSectionHead
+                  columns={n_columns}
+                  info={section_info[block.section] ?? null}
+                  bind:open={open_sections[block.section]}
+                >
+                  {block.n_rows}
+                  {section_titles[block.section]}
+                </CompareSectionHead>
+              {/if}
+              {#if is_open && group.head}
+                {@const { priority, title } = group.head}
+                <CompareSectionHead
+                  columns={n_columns}
+                  nested
+                  open={is_group_open(group, i, toggled_groups)}
+                  on:toggle={(event) =>
+                    (toggled_groups[priority] = event.detail.open)}
+                >
+                  {title}
+                </CompareSectionHead>
+              {/if}
+              {#if is_open && is_group_open(group, i, toggled_groups)}
+                {#each group.rows as row (`${row.eval_id}::${row.score_key}`)}
+                  <CompareRow
+                    {project_id}
+                    {task_id}
+                    {row}
+                    {run_config_ids}
+                    {run_config_names}
+                    {baseline_id}
+                    {confidence}
+                    evaluator={evals.find((e) => e.id === row.eval_id) ?? null}
+                    show_score_name={n_scores_by_eval[row.eval_id] > 1}
+                    {run_states}
+                    on:run={(event) => {
+                      run_cell_id = event.detail.cell_id
+                      compare_runs?.open(event.detail.run)
+                    }}
+                    on:show_cases
+                    on:hide_eval={(event) => hide_eval(event.detail.eval_id)}
+                    on:rename_score
+                  />
+                {/each}
+              {/if}
+            </tbody>
+          {/each}
         {/each}
       {/if}
 

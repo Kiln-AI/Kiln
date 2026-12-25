@@ -9,6 +9,7 @@ import {
   NOT_RUN,
   NOT_SIGNIFICANT,
   run_cell,
+  under_cell,
 } from "$lib/utils/compare/__tests__/comparison_fixtures"
 
 vi.mock("$lib/components/compare_radar_chart.svelte", async () => ({
@@ -52,6 +53,9 @@ const better = row("Better", change("better"))
 const better_p0 = row("Better P0", change("better"), { priority: 0 })
 const chance = row("Chance", change("better", { significant: NOT_SIGNIFICANT }))
 const same = row("Same", change("same"))
+const under_target = row("Under target", change("same"), {
+  cells: { ...cells, a: under_cell(0.7) },
+})
 const not_run = comparison_row("Not run", {
   cells: { base: run_cell(0.5), a: NOT_RUN, b: NOT_RUN },
 })
@@ -129,6 +133,11 @@ describe("CompareChartCard", () => {
     expect(screen.queryAllByRole("listitem")).toHaveLength(0)
   })
 
+  it("says that nothing changed when every row is under target", () => {
+    render_card({ rows: [under_target] })
+    expect(screen.getByText("No measurable change.")).toBeTruthy()
+  })
+
   it.each(["medium", "all"])(
     "has nothing to compare when no candidate ran, at %s",
     (confidence) => {
@@ -153,6 +162,10 @@ describe("CompareChartCard", () => {
     {
       rows: [better, worse, chance, same, not_run],
       expected: "2 did not change in a statistically significant manner",
+    },
+    {
+      rows: [better, chance, same, under_target],
+      expected: "3 did not change in a statistically significant manner",
     },
     { rows: [better, worse, not_run], expected: null },
   ])("counts what did not change: $expected", ({ rows, expected }) => {
