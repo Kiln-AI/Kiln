@@ -14459,6 +14459,7 @@ built_in_models: List[KilnModel] = [
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
                 model_id="thinkingmachines/inkling-small",
+                deprecated=True,
                 structured_output_mode=StructuredOutputMode.json_schema,
                 supports_data_gen=True,
                 available_thinking_levels=INKLING_OPENROUTER_THINKING_LEVELS,
