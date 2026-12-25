@@ -13248,6 +13248,7 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # No thinking levels on Fireworks: Fireworks publishes no effort list for this model.
     # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
     KilnModel(
         family=ModelFamily.hunyuan,
@@ -13278,6 +13279,22 @@ built_in_models: List[KilnModel] = [
                     KilnMimeType.MD,
                 ],
                 multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/hy4p1-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
             ),
         ],
     ),
