@@ -1,5 +1,4 @@
 import type { ComparisonCell, ComparisonRow } from "$lib/types"
-import { formatPriority } from "$lib/utils/formatters"
 import { candidate_under_target, target_gap } from "./target"
 
 export type Confidence = "high" | "medium" | "all"
@@ -142,40 +141,6 @@ export function chart_rows(
   )
 }
 
-export type UnderTargetGroup = {
-  priority: number
-  /** The priority and the number of rows, such as "P0 · 3". */
-  title: string
-  rows: ComparisonRow[]
-}
-
-/**
- * The rows of each priority, highest first. In a group, the row with a
- * candidate furthest under its target comes first, then by eval name.
- */
-export function under_target_groups(
-  rows: ComparisonRow[],
-  candidate_ids: string[],
-): UnderTargetGroup[] {
-  const priorities = [...new Set(rows.map((row) => row.priority))]
-  return priorities
-    .sort((a, b) => a - b)
-    .map((priority) => {
-      const group = rows
-        .filter((row) => row.priority === priority)
-        .sort(
-          (a, b) =>
-            target_gap(b, candidate_ids) - target_gap(a, candidate_ids) ||
-            a.eval_name.localeCompare(b.eval_name),
-        )
-      return {
-        priority,
-        title: `${formatPriority(priority)} · ${group.length}`,
-        rows: group,
-      }
-    })
-}
-
 export function visible_rows(
   rows: ComparisonRow[],
   filter: { hidden_eval_ids: string[]; view_tag: string | null },
@@ -201,6 +166,22 @@ export function sort_rows(
     (a, b) =>
       a.priority - b.priority ||
       largest_change(b, candidate_ids) - largest_change(a, candidate_ids) ||
+      a.eval_name.localeCompare(b.eval_name),
+  )
+}
+
+/**
+ * Priority first, then the row with the candidate furthest under its target,
+ * then eval name.
+ */
+export function sort_under_target_rows(
+  rows: ComparisonRow[],
+  candidate_ids: string[],
+): ComparisonRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      a.priority - b.priority ||
+      target_gap(b, candidate_ids) - target_gap(a, candidate_ids) ||
       a.eval_name.localeCompare(b.eval_name),
   )
 }

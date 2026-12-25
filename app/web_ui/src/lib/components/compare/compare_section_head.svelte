@@ -1,20 +1,10 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
 
   export let open: boolean
   export let columns: number
-  /** For a group inside a section. */
-  export let nested: boolean = false
   /** What the section holds, in a tooltip beside its title. */
   export let info: string | null = null
-
-  const dispatch = createEventDispatcher<{ toggle: { open: boolean } }>()
-
-  function toggle() {
-    open = !open
-    dispatch("toggle", { open })
-  }
 </script>
 
 <!-- A table row rather than a Collapse, so the rows it opens stay in the
@@ -30,10 +20,8 @@
       <button
         type="button"
         aria-expanded={open}
-        class="flex items-center gap-2 text-left text-sm {nested
-          ? 'py-2 pl-11 pr-6'
-          : 'px-6 py-3 font-medium uppercase tracking-wide'}"
-        on:click={toggle}
+        class="flex items-center gap-2 px-6 py-3 text-left text-sm font-medium uppercase tracking-wide"
+        on:click={() => (open = !open)}
       >
         <svg
           class="h-3 w-3 flex-none text-gray-500"

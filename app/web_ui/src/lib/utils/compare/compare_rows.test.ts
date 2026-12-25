@@ -21,8 +21,8 @@ import {
   section_of,
   SECTIONS,
   sort_rows,
+  sort_under_target_rows,
   tag_counts,
-  under_target_groups,
   visible_rows,
   type Confidence,
 } from "./compare_rows"
@@ -236,7 +236,7 @@ describe("rows under target", () => {
   })
 })
 
-describe("under_target_groups", () => {
+describe("sort_under_target_rows", () => {
   const stars = { type: "min_mean_score", value: 4.5 } as const
   const percent = { type: "min_pass_rate", value: 0.9 } as const
   const row = (
@@ -264,24 +264,18 @@ describe("under_target_groups", () => {
     }),
   ]
 
-  it("groups by priority, furthest below target first, then by name", () => {
+  it("sorts by priority, furthest below target first, then by name", () => {
+    const given = [...rows]
     expect(
-      under_target_groups(rows, ["a", "b"]).map(({ rows, ...head }) => ({
-        ...head,
-        names: rows.map((r) => r.eval_name),
-      })),
-    ).toEqual([
-      {
-        priority: 0,
-        title: "P0 · 4",
-        names: ["p0 far on b", "p0 stars", "p0 a near", "p0 b near"],
-      },
-      { priority: 2, title: "P2 · 1", names: ["p2"] },
-    ])
+      sort_under_target_rows(rows, ["a", "b"]).map((r) => r.eval_name),
+    ).toEqual(["p0 far on b", "p0 stars", "p0 a near", "p0 b near", "p2"])
+    expect(rows).toEqual(given)
   })
 
-  it("has no groups without rows", () => {
-    expect(under_target_groups([], ["a"])).toEqual([])
+  it("only looks at the candidates it's given", () => {
+    expect(sort_under_target_rows(rows, ["a"]).map((r) => r.eval_name)).toEqual(
+      ["p0 stars", "p0 a near", "p0 b near", "p0 far on b", "p2"],
+    )
   })
 })
 

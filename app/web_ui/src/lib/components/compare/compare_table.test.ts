@@ -186,62 +186,38 @@ describe("unchanged rows under target", () => {
       },
     })
   const under_rows = [
+    under("Third", 3, 0.1),
     under("Near", 0, 0.8),
-    under("Far", 0, 0.3),
     under("Second", 1, 0.5),
-    under("Third", 3, 0.5),
+    under("Far", 0, 0.3),
   ]
+  const sorted_names = ["Far", "Near", "Second", "Third"]
   const names = () =>
     screen
       .getAllByRole("button", { name: /^Hide / })
       .map((button) => button.getAttribute("aria-label")?.slice(5))
 
-  it("are in priority groups before the other unchanged rows", () => {
+  it("are one open list before the other unchanged rows", () => {
     render_table({ rows: [...rows, ...under_rows] })
     expect(heads()).toEqual([
       "Summary",
       "1 Improved",
       "1 Mixed",
       SECTION,
-      "P0 · 2",
-      "P1 · 1 (closed)",
-      "P3 · 1 (closed)",
       "1 No measurable change (closed)",
       "1 Not run (closed)",
       "Cost, Latency & Token Usage (closed)",
     ])
-    expect(names()).toEqual(["Refunds", "Tone", "Far", "Near"])
+    expect(names()).toEqual(["Refunds", "Tone", ...sorted_names])
   })
 
-  it("open and close by group and as a section", async () => {
+  it("close and open with their section", async () => {
     render_table({ rows: under_rows })
-    await fireEvent.click(head(/^P1/))
-    await fireEvent.click(head(/^P0/))
-    expect(names()).toEqual(["Second"])
     await fireEvent.click(head(/Under Target$/))
     expect(heads()[1]).toBe(`${SECTION} (closed)`)
-    expect(screen.queryByRole("button", { name: /^P\d/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Hide / })).toBeNull()
     await fireEvent.click(head(/Under Target$/))
-    expect(names()).toEqual(["Second"])
-  })
-
-  it("open the next group when the first has no rows left", async () => {
-    const { component } = render_table({ rows: under_rows })
-    await component.$set({ rows: under_rows.slice(2) })
-    expect(heads().slice(2, 4)).toEqual(["P1 · 1", "P3 · 1 (closed)"])
-    expect(names()).toEqual(["Second"])
-  })
-
-  it("keep focus on the next row when the first group's only row is hidden", async () => {
-    const shown = [under("Zero", 0, 0.5), under("One", 1, 0.5)]
-    const { component } = render_table({ rows: shown })
-    component.$on("hide_eval", () => component.$set({ rows: shown.slice(1) }))
-    await fireEvent.click(head(/^P1/))
-    const button = screen.getByRole("button", { name: "Hide Zero" })
-    button.focus()
-    await fireEvent.click(button)
-    await tick()
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hide One")
+    expect(names()).toEqual(sorted_names)
   })
 
   it("explain their section, and no other section does", () => {
