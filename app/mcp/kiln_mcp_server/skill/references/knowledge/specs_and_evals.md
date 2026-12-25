@@ -16,6 +16,7 @@ Load the relevant endpoint doc **before** making each API call — they have req
 | Catalog — Run configs & eval scores | `references/knowledge/api_docs/run_configs_api_list.md` |
 | Catalog — Jobs (running an eval) | `references/knowledge/api_docs/jobs_api_list.md` |
 | POST run an eval job | `references/knowledge/api_docs/post_api_jobs_evals_run.md` |
+| POST run several evals | `references/knowledge/api_docs/post_api_jobs_evals_run_batch.md` |
 | POST wait for jobs | `references/knowledge/api_docs/post_api_jobs_wait.md` |
 | GET job errors | `references/knowledge/api_docs/get_api_jobs_id_errors.md` |
 | GET list specs | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_specs.md` |
@@ -24,6 +25,7 @@ Load the relevant endpoint doc **before** making each API call — they have req
 | GET list evals | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals.md` |
 | GET get eval | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id.md` |
 | PATCH update eval | `references/knowledge/api_docs/patch_api_projects_project_id_tasks_task_id_evals_eval_id.md` |
+| POST edit the tags of several evals | `references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_evals_edit_tags.md` |
 | GET list eval configs | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_configs.md` |
 | GET get eval config | `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id.md` |
 | POST set default eval config | `references/knowledge/api_docs/post_api_projects_project_id_tasks_task_id_evals_eval_id_set_current_eval_config_eval_config_id.md` |
@@ -104,6 +106,15 @@ An eval runs as a background job: one job runs one split of one eval, with one j
 
 The user can also run an eval in the app: the **Run** button on the Compare page (`http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...`), which is **Run Eval** when the eval is incomplete, or the **Run Eval** button on the spec page (`http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}`). The `run_comparison` and `run_calibration` endpoints behind those buttons are event streams for the app; use the job above.
 
+### Running several evals, or a suite
+
+A **suite** is the set of evals that share an eval tag, such as `core` or `pre_release` ("Tags in the Eval System" below). `POST /api/jobs/evals/run_batch` (`references/knowledge/api_docs/post_api_jobs_evals_run_batch.md`) runs several evals on one run config: it starts one eval job for each. It takes eval IDs, not a tag.
+
+1. **Pick the evals.** For a suite, list the task's evals with `GET .../evals`, and keep the active ones that have the tag: `jq_filter` `[.evals[] | select(.status == "active" and any(.tags[]; . == "core")) | {id, name}]`. Only active evals run.
+2. **Start the jobs.** Send `project_id`, `task_id`, `run_config_id`, the `eval_ids` and `split`, which is required here too. The default judge of each eval scores it. For a second run config, send a second request. The cost is that of every eval together: tell the user the size first, as in step 3 above.
+3. **Read what started.** Each eval in the response has a `job_id`, or a `not_started` reason; the others still run. Tell the user which evals did not start, and why. `nothing_to_run` is not a problem: every item already has a stored run for this judge and run config.
+4. **Wait, then read the errors and the scores**, as in steps 4 to 6 above, with every `job_id` in one wait.
+
 ## When the eval is the problem
 
 When the scores look wrong, before you change an eval or a judge, read the playbook that fits; it says when the eval is the problem and what not to do:
@@ -128,7 +139,7 @@ Spec  ──references──>  Eval  ──contains──>  EvalConfig(s)  ─�
 ```
 
 - **Spec**: Defines one requirement (what "good" means for one dimension). The user-facing UI presents this as the eval's definition.
-- **Eval**: The evaluation object — links to a Spec, defines which dataset items to evaluate via tags
+- **Eval**: The evaluation object — links to a Spec, defines which dataset items to evaluate via dataset tags
 - **EvalConfig**: The judge — how to score. An LLM judge (model + prompt), a deterministic check, or a code eval (see `references/knowledge/judge_types.md`)
 - **EvalRun**: A single evaluation result — one dataset item scored by one judge for one run config
 
@@ -153,6 +164,23 @@ Lead with the direct answer (merge vs keep separate), then the two principles as
 
 ## Tags in the Eval System
 
+There are two kinds of tag. Say which one you mean:
+
+- An **eval tag** is on an eval, in its `tags`. It groups evals.
+- A **dataset tag** is on a dataset item: a task run or an eval input. An eval's splits select their items by it.
+
+### Eval tags
+
+The user chooses the names. A tag has no spaces; common ones are `core`, `pre_release`, `daily` and `sanity`. The evals that share a tag are a suite, and you can run them together ("Running several evals, or a suite" above).
+
+- `GET .../evals` returns the `tags` of every eval. It has no tag filter: filter the list yourself.
+- `POST .../evals/edit_tags` adds tags to several evals, or removes them (`eval_ids`, `add_tags`, `remove_tags`).
+- `PATCH .../evals/{eval_id}` with `tags` replaces the whole list of one eval.
+
+Edit the tags on the eval, not on its spec.
+
+### Dataset tags
+
 Dataset items carry string tags, and an eval selects its items by tag. On current builds the eval's data lives in a **`splits`** map — `test` / `train` / `val` — each naming the store its items come from and the filter (tag) that selects them; the **golden** set (rated items, for judge-vs-human calibration) is stored separately. Auto-generated tag names:
 
 | Split | Tag | Purpose |
@@ -166,7 +194,7 @@ How an improvement uses train, val and test, which call reads which split, and w
 
 The slug is the eval name lowercased with spaces→underscores. (Older evals used flat `eval_set_filter_id` / `train_set_filter_id` fields and `eval_` / `eval_golden_` tag names — both deprecated; read the `splits` map and the `test_`/`train_`/`val_`/`golden_` tags instead.)
 
-Tags and splits are managed automatically by the Eval Builder; don't rename or reassign them by hand.
+Dataset tags and splits are managed automatically by the Eval Builder; don't rename or reassign them by hand.
 
 ## Priority Levels
 

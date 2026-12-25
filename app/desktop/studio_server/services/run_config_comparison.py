@@ -1,7 +1,7 @@
 """Run configs side by side on a task's evals, and the cases behind a change, from stored results."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import product
 from typing import Literal, get_args
@@ -51,6 +51,7 @@ from app.desktop.studio_server.services.eval_measurement import (
     EvalScoreTally,
     SplitCache,
     cached_split,
+    cases_run,
     specs_by_eval_id,
     summary_eval_config,
     unarchived_evals,
@@ -252,23 +253,14 @@ def _split_counts(
         dataset_size=len(cases),
         n_baseline=len(score_values(baseline, pair.score.key)),
         n_candidate=len(score_values(candidate, pair.score.key)),
-        n_baseline_to_run=len(cases - _cases_run(runs, pair.baseline_id)),
-        n_candidate_to_run=len(cases - _cases_run(runs, pair.candidate_id)),
+        n_baseline_to_run=len(cases - cases_run(runs, pair.baseline_id)),
+        n_candidate_to_run=len(cases - cases_run(runs, pair.candidate_id)),
         n_paired=len(paired[0]),
         n_better=change.n_better if change else 0,
         n_worse=change.n_worse if change else 0,
         baseline=score_level(pair.score, paired[0]),
         candidate=score_level(pair.score, paired[1]),
     )
-
-
-def _cases_run(runs: Iterable[EvalRun], run_config_id: str) -> set[ItemKey]:
-    """The cases that EvalRunner leaves out: any stored run counts, also a skipped one."""
-    return {
-        eval_run_item_key(run)
-        for run in runs
-        if run.task_run_config_id == run_config_id
-    }
 
 
 def changed_cases(

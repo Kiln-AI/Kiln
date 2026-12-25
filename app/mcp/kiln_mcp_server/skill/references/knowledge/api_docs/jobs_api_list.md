@@ -7,6 +7,7 @@ Run, monitor, and control background jobs, and stream their events.
 |`/api/jobs`|GET|List Jobs|List background jobs, newest first, with filters for status, type, project and time.|get_api_jobs.md|
 |`/api/jobs/wait`|POST|Wait For Jobs|Block until ALL the given jobs reach a terminal state, then return their records in the order given....|post_api_jobs_wait.md|
 |`/api/jobs/evals/run`|POST|Run Eval Job|Start a background job that runs one split of an eval against one run config, and return at once. It...|post_api_jobs_evals_run.md|
+|`/api/jobs/evals/run_batch`|POST|Run Eval Batch|Start a background job for each of several evals, all on one run config. Returns at once, with one e...|post_api_jobs_evals_run_batch.md|
 |`/api/jobs/{type}`|POST|Create Job|Start a background job of a registered type. Returns at once, or with wait=true when the job ends.|post_api_jobs_type.md|
 |`/api/jobs/{id}`|GET|Get Job|Get a background job's record: status, progress and result.|get_api_jobs_id.md|
 |`/api/jobs/{id}`|DELETE|Delete Job|Delete the record of a background job that has ended (succeeded, failed or cancelled).|delete_api_jobs_id.md|

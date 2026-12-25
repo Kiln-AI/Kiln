@@ -47,7 +47,7 @@ against.
 
 | Call or page | Split it reads | For train or val |
 |---|---|---|
-| Start an eval job: `references/knowledge/api_docs/post_api_jobs_evals_run.md` | The `split` you give. It is required | Request train or val for the work. For a user-requested test eval, give the user the Compare link |
+| Start an eval job, or one for each of several evals: `references/knowledge/api_docs/post_api_jobs_evals_run.md` and `references/knowledge/api_docs/post_api_jobs_evals_run_batch.md` | The `split` you give. It is required | Request train or val for the work. For a user-requested test eval, give the user the Compare link |
 | Results of one run config: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_results.md` | The `split` query parameter. It is required | `query_params: {"split": "train"}`. Default access refuses per-item val and test results. On val, use a summary or paired comparison |
 | Paired comparison of two run configs: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_config_run_config_id_paired_comparison.md` | The required `split` query parameter | On train or val, gives aggregate numbers for paired items |
 | Paired statistics: `references/knowledge/api_docs/post_api_statistics.md` | The scores you send | On train, send the per-item scores of the results call |

@@ -111,6 +111,15 @@ def cached_split(
     return replace(cached, eval_id=eval.id, name=split)
 
 
+def cases_run(runs: Iterable[EvalRun], run_config_id: str) -> set[ItemKey]:
+    """The cases that EvalRunner leaves out: any stored run counts, also a skipped one."""
+    return {
+        eval_run_item_key(run)
+        for run in runs
+        if run.task_run_config_id == run_config_id
+    }
+
+
 @dataclass
 class EvalScoreTally:
     """One run config's progress and scores on one eval config, over one split.

@@ -139,6 +139,7 @@ BUILD = {
     ("PATCH", PROJECT + "/skills/{skill_id}"),
     ("POST", PROJECT + "/skills/from_bundle"),
     ("POST", "/api/jobs/evals/run"),
+    ("POST", "/api/jobs/evals/run_batch"),
 }
 VAL = {
     ("POST", "/api/statistics"),

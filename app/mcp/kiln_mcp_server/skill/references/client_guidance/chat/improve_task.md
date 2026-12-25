@@ -70,7 +70,7 @@ Do not build an eval in the middle of another request. When no eval measures the
 | Add a tool, a skill, retrieval, a sub-agent | The knowledge file for the setup (`references/knowledge/tools.md`, `references/knowledge/code_tools.md`, `references/knowledge/adding_skills.md`, `references/knowledge/rag.md`, `references/knowledge/subagents.md`), the lever (`references/levers/index.md`), and the technique or smell that says when it helps |
 | Fine-tune | `references/knowledge/fine_tuning.md`, after [ordering work](references/improving_agents/playbooks/ordering-work.md) |
 | How did my evals go | `references/knowledge/eval_scores.md` |
-| Run my evals | `references/knowledge/specs_and_evals.md` ("Running an eval"), then `references/knowledge/eval_scores.md` |
+| Run my evals, or the evals with a tag | `references/knowledge/specs_and_evals.md` ("Running an eval"), then `references/knowledge/eval_scores.md` |
 | Add an eval; choose a judge | `references/knowledge/create_eval.md`, `references/knowledge/specs_and_evals.md`, `references/knowledge/judge_types.md` |
 | Synthetic data; data for an eval or a fine-tune | `references/knowledge/synthetic_data.md` |
 | A data guide | `references/knowledge/data_guides.md` |

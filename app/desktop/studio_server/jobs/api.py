@@ -2,13 +2,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Annotated, Any, AsyncGenerator
+from typing import Annotated, Any, AsyncGenerator, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
-from kiln_ai.adapters.eval.eval_runner import EvalRunner
-from kiln_ai.datamodel.eval_splits import resolve_split
+from kiln_ai.adapters.eval.eval_runner import DEFAULT_EVAL_CONCURRENCY, EvalRunner
+from kiln_ai.datamodel.datamodel_enums import EvalStatus
+from kiln_ai.datamodel.eval import Eval, EvalConfig, EvalSplitName
+from kiln_ai.datamodel.eval_splits import ResolvedSplit, resolve_split
+from kiln_ai.datamodel.spec import Spec
+from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.utils.torn_read import to_thread_retrying_torn_read
 from kiln_server.access.drive_attribution import (
     PROBE_SESSION_HEADER,
@@ -36,13 +42,27 @@ from app.desktop.studio_server.eval_api import (
     resolved_split_or_422,
     task_run_config_from_id,
 )
+from app.desktop.studio_server.services.eval_measurement import (
+    SplitCache,
+    cached_split,
+    cases_run,
+    specs_by_eval_id,
+    summary_eval_config,
+)
 
 from . import error_log
 from .events import JobEvent
-from .models import BackgroundJobStatus, JobRecord, WaitTimeoutBounds
+from .models import (
+    JOB_MAX_CONCURRENCY,
+    BackgroundJobStatus,
+    JobRecord,
+    WaitTimeoutBounds,
+)
 from .registry import JobNotFoundError, JobOperationError, job_registry
 from .workers.eval import EvalJobParams, EvalJobResult, EvalJobWorker
 from .workers.noop import NoopJobWorker
+
+logger = logging.getLogger(__name__)
 
 KEEPALIVE_SECONDS = 15.0
 
@@ -52,6 +72,14 @@ _JOB_MUTATION_APPROVAL = agent_policy_require_approval(
 
 _EVAL_JOB_APPROVAL = agent_policy_require_approval(
     "Run an eval in the background? This runs LLM calls across the eval's dataset split and uses AI credits."
+)
+
+_EVAL_BATCH_APPROVAL = agent_policy_require_approval(
+    "Run several evals in the background? This runs LLM calls across each eval's dataset split and uses AI credits."
+)
+
+_WITHHELD_START_ERROR = (
+    "Kiln could not start this eval with the supplied configuration and item IDs."
 )
 
 
@@ -144,6 +172,82 @@ class CreateJobResponse(BaseModel):
     )
 
 
+class EvalBatchParams(BaseModel):
+    """Which evals of a task to run, against which run config, on which split."""
+
+    project_id: str = Field(description="Id of the project the evals belong to.")
+    task_id: str = Field(description="Id of the task the evals belong to.")
+    run_config_id: str = Field(
+        description="Id of the task run config whose outputs are being evaluated."
+    )
+    eval_ids: list[str] = Field(
+        min_length=1,
+        description="Ids of the evals to run. To run the evals with a tag, list the "
+        "task's evals and send the ids of the ones whose `tags` include it.",
+    )
+    split: EvalSplitName = Field(
+        description="Which dataset split of each eval to run: train, val, or test. "
+        "Required, so a caller never runs the test split by omission. An eval without "
+        "this split isn't started.",
+    )
+    concurrency: int | None = Field(
+        default=None,
+        ge=1,
+        le=JOB_MAX_CONCURRENCY,
+        description="Max dataset items each job evaluates in parallel, from 1 to "
+        f"{JOB_MAX_CONCURRENCY}. Leave null to use the default "
+        f"({DEFAULT_EVAL_CONCURRENCY}).",
+    )
+
+
+NotStarted = Literal[
+    "not_active",
+    "no_default_judge",
+    "no_split",
+    "empty_split",
+    "cannot_run",
+    "nothing_to_run",
+]
+
+
+class EvalBatchItem(BaseModel):
+    """What happened to one eval of a batch: its job, or why it has none."""
+
+    eval_id: str = Field(description="Id of the eval.")
+    eval_name: str = Field(description="Name of the eval.")
+    job_id: str | None = Field(
+        description="Id of the eval's job: a new job, or an existing identical job. "
+        "Null when the eval wasn't started."
+    )
+    job_status: BackgroundJobStatus | None = Field(
+        description="The job's status. An existing identical job can be 'paused'. "
+        "Null when the eval wasn't started."
+    )
+    not_started: NotStarted | None = Field(
+        description="Why the eval has no job. Null when it has one. "
+        "`not_active`: the eval is future, deprecated or archived. "
+        "`no_default_judge`: it has no judge, or several and no default. "
+        "`no_split`: it doesn't have the requested split. "
+        "`empty_split`: the split has no dataset items. "
+        "`cannot_run`: the run config or the judge can't run the split's items, a file "
+        "the eval needs can't be read, or the job couldn't be created. "
+        "`nothing_to_run`: every item of the split already has a stored run for this "
+        "judge and run config."
+    )
+    detail: str | None = Field(
+        description="More about `not_started`: the eval's status for `not_active`, the "
+        "problem for `cannot_run`. Null for the other reasons."
+    )
+
+
+class EvalBatchResponse(BaseModel):
+    """What happened to each eval of a batch."""
+
+    items: list[EvalBatchItem] = Field(
+        description="One entry for each eval, sorted by the eval's name."
+    )
+
+
 def _project_id_from_params(validated_params: BaseModel) -> str | None:
     return getattr(validated_params, "project_id", None)
 
@@ -174,11 +278,7 @@ class WaitForJobsRequest(BaseModel):
 def _check_eval_job_request(params: EvalJobParams) -> None:
     """Raise unless the job can run: 404 if the eval, the eval config or the run config
     is missing, 422 if the eval has no such split or if `item_ids` names an item that is
-    not in the split, and 400 for the checks the run_comparison endpoint also makes
-    before it runs (a V1 judge on items it can't score, multi-turn items that can't be
-    driven), and for the environment checks that need no running server (see
-    `EvalRunner.validate_openenv_readiness`). Without those, the job would start and fail
-    every item one by one.
+    not in the split, and 400 for the checks of `_require_runnable_or_400`.
 
     Deliberately discards what it resolved. The worker resolves the split again when the
     job actually runs, because a job runs the items as they are then, not as they were
@@ -202,7 +302,26 @@ def _check_eval_job_request(params: EvalJobParams) -> None:
                 detail=f"Items not in the '{params.split}' split of eval '{eval.id}': "
                 + ", ".join(outside),
             )
-    if params.judge:
+    _require_runnable_or_400(
+        eval, eval_config, run_config, split, params.item_ids, params.judge
+    )
+
+
+def _require_runnable_or_400(
+    eval: Eval,
+    eval_config: EvalConfig,
+    run_config: TaskRunConfig,
+    split: ResolvedSplit,
+    item_ids: list[str] | None = None,
+    judge: bool = True,
+) -> None:
+    """400 for the checks the run_comparison endpoint also makes before it runs (a V1
+    judge on items it can't score, multi-turn items that can't be driven), and for the
+    environment checks that need no running server (see
+    `EvalRunner.validate_openenv_readiness`). Without those, the job would start and fail
+    every item one by one.
+    """
+    if judge:
         require_dataset_run_items_or_400(eval, eval_config.config_type, split)
     try:
         runner = EvalRunner(
@@ -210,8 +329,8 @@ def _check_eval_job_request(params: EvalJobParams) -> None:
             run_configs=[run_config],
             eval_run_type="task_run_eval",
             split=split,
-            item_ids=set(params.item_ids) if params.item_ids is not None else None,
-            judge=params.judge,
+            item_ids=set(item_ids) if item_ids is not None else None,
+            judge=judge,
         )
         runner.validate_multi_turn_drive_readiness()
         runner.validate_openenv_readiness()
@@ -220,6 +339,146 @@ def _check_eval_job_request(params: EvalJobParams) -> None:
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@dataclass(frozen=True)
+class _NoJob:
+    """Why an eval of a batch gets no job."""
+
+    reason: NotStarted
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
+class _PlannedEval:
+    """One eval of a batch, with the job to create for it or why it gets none."""
+
+    eval_id: str
+    eval_name: str
+    plan: EvalJobParams | _NoJob
+
+
+def _plan_eval_batch(params: EvalBatchParams) -> list[_PlannedEval]:
+    """What to do with each eval of the batch, in name order. Creates no job.
+
+    Raises 404 if the task, the run config or one of the evals is missing.
+    """
+    task = task_from_id(params.project_id, params.task_id)
+    run_config = task_run_config_from_id(
+        params.project_id, params.task_id, params.run_config_id
+    )
+    evals = Eval.from_ids_and_parent_path(
+        set(params.eval_ids), task.path, readonly=True
+    )
+    missing_ids = [
+        eval_id for eval_id in dict.fromkeys(params.eval_ids) if eval_id not in evals
+    ]
+    if missing_ids:
+        raise not_found_error("Eval", ", ".join(missing_ids), "task's evals")
+
+    specs = specs_by_eval_id(task)
+    split_cache = SplitCache(task)
+    batch: list[_PlannedEval] = []
+    for eval_id, eval in sorted(
+        evals.items(), key=lambda item: (item[1].name.casefold(), item[0])
+    ):
+        try:
+            plan = _plan_eval(
+                eval_id, eval, specs.get(eval_id), run_config, params, split_cache
+            )
+        except json.JSONDecodeError:
+            # A ValueError too, but a torn read of a file: the caller reads it again.
+            raise
+        except ValueError as exc:
+            # A file the eval needs can't be read, for example a judge saved by a
+            # newer version of Kiln.
+            logger.warning("Failed to plan the job of eval %s", eval_id, exc_info=True)
+            plan = _NoJob("cannot_run", str(exc))
+        batch.append(_PlannedEval(eval_id=eval_id, eval_name=eval.name, plan=plan))
+    return batch
+
+
+def _plan_eval(
+    eval_id: str,
+    eval: Eval,
+    spec: Spec | None,
+    run_config: TaskRunConfig,
+    params: EvalBatchParams,
+    split_cache: SplitCache,
+) -> EvalJobParams | _NoJob:
+    """The job that runs the eval, or the first reason it gets none."""
+    status = eval.resolved_status(spec)
+    if status != EvalStatus.active:
+        return _NoJob("not_active", status.value)
+    judge = summary_eval_config(eval)
+    if judge is None or judge.id is None:
+        return _NoJob("no_default_judge")
+    split = cached_split(eval, split_cache, params.split)
+    if split is None:
+        return _NoJob("no_split")
+    if len(split) == 0:
+        return _NoJob("empty_split")
+    try:
+        _require_runnable_or_400(eval, judge, run_config, split)
+    except HTTPException as exc:
+        return _NoJob("cannot_run", exc.detail)
+    if split.item_keys() <= cases_run(judge.runs(readonly=True), params.run_config_id):
+        return _NoJob("nothing_to_run")
+    return EvalJobParams(
+        project_id=params.project_id,
+        task_id=params.task_id,
+        eval_id=eval_id,
+        eval_config_id=judge.id,
+        run_config_id=params.run_config_id,
+        split=params.split,
+        concurrency=params.concurrency,
+    )
+
+
+async def _start_planned_eval(
+    planned: _PlannedEval, access: EvalAccess
+) -> EvalBatchItem:
+    """Create the eval's job if it gets one. A job that can't be created is reported on
+    its item, so it doesn't stop the rest of the batch."""
+    plan = planned.plan
+    if isinstance(plan, EvalJobParams):
+        try:
+            job = await job_registry.create(
+                type_name=EvalJobWorker.type_name,
+                params=plan,
+                project_id=plan.project_id,
+            )
+            return EvalBatchItem(
+                eval_id=planned.eval_id,
+                eval_name=planned.eval_name,
+                job_id=job.id,
+                job_status=job.status,
+                not_started=None,
+                detail=None,
+            )
+        except Exception as exc:
+            logger.exception("Failed to create the job of eval %s", planned.eval_id)
+            plan = _NoJob("cannot_run", str(exc))
+    detail = plan.detail
+    if plan.reason == "cannot_run" and access.withholds_item_data:
+        detail = _WITHHELD_START_ERROR
+    return EvalBatchItem(
+        eval_id=planned.eval_id,
+        eval_name=planned.eval_name,
+        job_id=None,
+        job_status=None,
+        not_started=plan.reason,
+        detail=detail,
+    )
+
+
+def _unreadable_file_error() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="A project file was not readable. Another process can be "
+        "writing it. Please try again.",
+        headers={"Retry-After": "1"},
+    )
 
 
 def _format_sse(event: JobEvent) -> str:
@@ -408,18 +667,10 @@ def connect_jobs_api(app: FastAPI) -> None:
             await to_thread_retrying_torn_read(partial(_check_eval_job_request, params))
         except HTTPException as exc:
             if access.withholds_item_data:
-                raise HTTPException(
-                    exc.status_code,
-                    "Kiln could not start this eval with the supplied configuration and item IDs.",
-                ) from None
+                raise HTTPException(exc.status_code, _WITHHELD_START_ERROR) from None
             raise
         except json.JSONDecodeError:
-            raise HTTPException(
-                status_code=503,
-                detail="A project file was not readable. Another process can be "
-                "writing it. Please try again.",
-                headers={"Retry-After": "1"},
-            )
+            raise _unreadable_file_error()
         fingerprint = None
         if (
             not params.judge
@@ -435,6 +686,56 @@ def connect_jobs_api(app: FastAPI) -> None:
             metadata={"probe_session": fingerprint} if fingerprint else None,
         )
         return CreateJobResponse(job_id=job.id, status=job.status)
+
+    @app.post(
+        "/api/jobs/evals/run_batch",
+        summary="Run Eval Batch",
+        tags=["Jobs"],
+        status_code=201,
+        response_model=EvalBatchResponse,
+        responses={
+            200: {
+                "model": EvalBatchResponse,
+                "description": "No new job was created",
+            }
+        },
+        openapi_extra=roles(_EVAL_BATCH_APPROVAL, CHAT, TUNER_BUILD),
+    )
+    async def run_eval_batch(
+        params: EvalBatchParams, access: EvalAccessDep, response: Response
+    ) -> EvalBatchResponse:
+        """Start a background job for each of several evals, all on one run config.
+        Returns at once, with one entry in `items` for each eval. Each job runs the
+        eval's `split` with its default judge, the same way as
+        `POST /api/jobs/evals/run`: it skips the dataset items that already have a
+        stored run for this judge and run config. If an identical job is still
+        pending, running or paused, the eval gets that job instead of a new one.
+
+        Each entry has a `job_id`, or says in `not_started` why the eval has no job. An
+        eval that can't be started doesn't stop the others. Pass the job ids to
+        `POST /api/jobs/wait` to wait for all of them. A wait on a `paused` job times
+        out until someone resumes it with `POST /api/jobs/{id}/resume`.
+
+        The status is 201 if a job was created, and 200 if none was. A 404 means that
+        the task, the run config or one of the evals does not exist. A 503 means that
+        a project file was not readable, for example while another job wrote it: send
+        the request again. No job is started in either case.
+
+        A caller that cannot read a split's results can still start jobs on that split.
+        """
+        # Entity loads are blocking IO, so run them off the event loop. In the thread,
+        # they can read a file that a running job is saving: read it again once.
+        try:
+            batch = await to_thread_retrying_torn_read(
+                partial(_plan_eval_batch, params)
+            )
+        except json.JSONDecodeError:
+            raise _unreadable_file_error()
+        existing_job_ids = {job.id for job in job_registry.list_jobs()}
+        items = [await _start_planned_eval(planned, access) for planned in batch]
+        if not {item.job_id for item in items if item.job_id} - existing_job_ids:
+            response.status_code = 200
+        return EvalBatchResponse(items=items)
 
     @app.post(
         "/api/jobs/{type}",

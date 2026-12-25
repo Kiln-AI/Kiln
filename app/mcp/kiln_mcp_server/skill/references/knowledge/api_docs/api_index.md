@@ -28,4 +28,4 @@ One catalogue per area of the Kiln API. A catalogue lists the endpoints of its a
 | `references/knowledge/api_docs/providers_models_api_list.md` | Providers & Models | 16 | List and manage AI providers and models. |
 | `references/knowledge/api_docs/agent_api_list.md` | Agent | 1 | Token-efficient overview endpoints designed for the Kiln chat agent. |
 | `references/knowledge/api_docs/settings_utilities_api_list.md` | Settings & Utilities | 4 | Server settings, connectivity checks, and utility endpoints. |
-| `references/knowledge/api_docs/jobs_api_list.md` | Jobs | 12 | Run, monitor, and control background jobs, and stream their events. |
+| `references/knowledge/api_docs/jobs_api_list.md` | Jobs | 13 | Run, monitor, and control background jobs, and stream their events. |

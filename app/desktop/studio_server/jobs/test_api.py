@@ -20,6 +20,7 @@ from kiln_ai.datamodel import (
     TaskOutputRatingType,
     TaskRun,
 )
+from kiln_ai.datamodel.datamodel_enums import EvalStatus
 from kiln_ai.datamodel.eval import (
     Eval,
     EvalConfig,
@@ -30,14 +31,19 @@ from kiln_ai.datamodel.eval import (
     EvalRun,
     ExactMatchProperties,
     SingleTurnEvalInputData,
+    SkippedReason,
+    TaskRunSplit,
     UserMessage,
 )
 from kiln_ai.datamodel.openenv import OpenEnvReset, OpenEnvServer
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties, ToolsRunConfig
+from kiln_ai.datamodel.spec import Spec
+from kiln_ai.datamodel.spec_properties import DesiredBehaviourProperties, SpecType
 from kiln_ai.datamodel.task import StructuredOutputMode, TaskRunConfig
 from kiln_ai.datamodel.tool_id import build_openenv_tool_id
 from pydantic import BaseModel
 
+from app.desktop.studio_server.eval_api import connect_evals_api
 from app.desktop.studio_server.jobs import api as jobs_api
 from app.desktop.studio_server.jobs import error_log
 from app.desktop.studio_server.jobs.api import connect_jobs_api
@@ -694,6 +700,7 @@ def test_static_job_routes_register_before_the_generic_create(app):
     generic = post_paths.index("/api/jobs/{type}")
     assert post_paths.index("/api/jobs/wait") < generic
     assert post_paths.index("/api/jobs/evals/run") < generic
+    assert post_paths.index("/api/jobs/evals/run_batch") < generic
 
 
 # -- SSE ---------------------------------------------------------------------
@@ -865,6 +872,7 @@ async def test_event_stream_disconnect_leaves_job_running(registry):
 
 
 _EVAL_RUN_PATH = "/api/jobs/evals/run"
+_EVAL_BATCH_PATH = "/api/jobs/evals/run_batch"
 
 _EVAL_PARAMS = {
     "project_id": "p_split",
@@ -1378,6 +1386,10 @@ def test_eval_endpoints_agent_policy(app):
     run = schema["paths"][_EVAL_RUN_PATH]["post"]["x-agent-policy"]
     assert run["permission"] == "allow"
     assert run["requires_approval"] is True
+    batch = schema["paths"][_EVAL_BATCH_PATH]["post"]["x-agent-policy"]
+    assert batch["permission"] == "allow"
+    assert batch["requires_approval"] is True
+    assert "several evals" in batch["approval_description"]
     wait = schema["paths"]["/api/jobs/wait"]["post"]["x-agent-policy"]
     assert wait["permission"] == "allow"
     assert wait["requires_approval"] is False
@@ -2051,3 +2063,484 @@ async def test_shared_roles_read_a_fresh_guarded_tool_trace(registry, split_eval
                 ctx, probe_driver(ctx), config.id, [selected], "tool_calls"
             )
         assert counted.errors == [] and counted.values == [1.0]
+
+
+# -- eval batches --------------------------------------------------------------
+
+
+def _batch_params(*eval_ids: str, **overrides) -> dict:
+    return {
+        "project_id": "p_split",
+        "task_id": "t_split",
+        "run_config_id": "rc_split",
+        "eval_ids": list(eval_ids),
+        "split": "test",
+        **overrides,
+    }
+
+
+@pytest.fixture
+def add_eval(split_eval):
+    """Add an eval to split_eval's task, with one judge and one test item."""
+
+    def add(eval_id: str, n_items: int = 1, **fields) -> Eval:
+        eval = Eval(
+            id=eval_id,
+            eval_set_filter_id=f"tag::{eval_id}",
+            output_scores=split_eval.output_scores,
+            parent=split_eval.parent_task(),
+            **{"name": eval_id, **fields},
+        )
+        eval.save_to_file()
+        _add_judge(eval, f"{eval_id}_judge")
+        for _ in range(n_items):
+            _make_split_item(eval, eval_id)
+        return eval
+
+    return add
+
+
+def _add_judge(eval: Eval, judge_id: str) -> EvalConfig:
+    judge = EvalConfig(
+        id=judge_id,
+        name="Judge",
+        model_name="gpt-4",
+        model_provider="openai",
+        properties={"eval_steps": ["step1"]},
+        parent=eval,
+    )
+    judge.save_to_file()
+    return judge
+
+
+def _save_run(judge: EvalConfig, item: TaskRun, **fields) -> None:
+    EvalRun(
+        **{
+            "parent": judge,
+            "dataset_id": item.id,
+            "task_run_config_id": "rc_split",
+            "input": "test",
+            "output": "test",
+            "scores": {"accuracy": 1.0},
+            **fields,
+        }
+    ).save_to_file()
+
+
+@pytest.fixture
+def held_eval_worker(stub_eval_worker, monkeypatch):
+    """Every eval job runs until the test ends."""
+    release = asyncio.Event()
+
+    async def held_run(self, params, ctx):
+        await release.wait()
+        return EvalJobResult(total=0, success=0, error=0)
+
+    monkeypatch.setattr(EvalJobWorker, "run", held_run)
+    yield
+    release.set()
+
+
+async def test_run_eval_batch_starts_a_job_for_each_eval_in_name_order(
+    client, registry, stub_eval_worker, add_eval
+):
+    add_eval("e1", name="beta")
+    add_eval("e2", name="Gamma")
+    add_eval("e3", name="Alpha")
+
+    resp = await client.post(
+        _EVAL_BATCH_PATH, json=_batch_params("e1", "e2", "e3", "e1", concurrency=3)
+    )
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json().keys() == {"items"}
+    items = resp.json()["items"]
+    assert [(item["eval_id"], item["eval_name"]) for item in items] == [
+        ("e3", "Alpha"),
+        ("e1", "beta"),
+        ("e2", "Gamma"),
+    ]
+    assert len(registry._jobs) == 3
+    for item in items:
+        job = registry._jobs[item["job_id"]]
+        assert item == {
+            "eval_id": item["eval_id"],
+            "eval_name": item["eval_name"],
+            "job_id": job.id,
+            "job_status": item["job_status"],
+            "not_started": None,
+            "detail": None,
+        }
+        assert item["job_status"] in ("pending", "running")
+        assert (job.type, job.project_id) == ("eval", "p_split")
+        assert job.params == _eval_params(
+            eval_id=item["eval_id"],
+            eval_config_id=f"{item['eval_id']}_judge",
+            concurrency=3,
+        )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"eval_ids": []},
+        {"split": None},
+        {"split": "holdout"},
+        {"concurrency": 0},
+        {"concurrency": JOB_MAX_CONCURRENCY + 1},
+    ],
+)
+async def test_run_eval_batch_with_invalid_params_422(
+    client, registry, stub_eval_worker, add_eval, overrides
+):
+    add_eval("e1")
+
+    resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1", **overrides))
+
+    assert resp.status_code == 422, resp.text
+    assert next(iter(overrides)) in resp.text
+    assert registry._jobs == {}
+
+
+async def test_run_eval_batch_requires_a_split(client, registry, add_eval):
+    add_eval("e1")
+    params = _batch_params("e1")
+    del params["split"]
+
+    resp = await client.post(_EVAL_BATCH_PATH, json=params)
+
+    assert resp.status_code == 422, resp.text
+    assert registry._jobs == {}
+
+
+@pytest.mark.parametrize(
+    ("eval_ids", "overrides", "detail"),
+    [
+        (
+            ("e1", "gone_b", "gone_a", "gone_b"),
+            {},
+            "Eval not found. ID: gone_b, gone_a.",
+        ),
+        (("e1",), {"run_config_id": "gone"}, "Task run config not found. ID: gone."),
+    ],
+)
+async def test_run_eval_batch_with_a_missing_record_starts_nothing(
+    client, registry, stub_eval_worker, add_eval, eval_ids, overrides, detail
+):
+    add_eval("e1")
+
+    resp = await client.post(
+        _EVAL_BATCH_PATH, json=_batch_params(*eval_ids, **overrides)
+    )
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"].startswith(detail)
+    assert registry._jobs == {}
+
+
+async def test_run_eval_batch_gives_the_first_reason_an_eval_has_no_job(
+    client, registry, stub_eval_worker, split_eval
+):
+    # The eval starts with several problems. Fixing the reported one shows the next, so
+    # each step also checks that a reason comes before the later ones.
+    eval = Eval(
+        id="e1",
+        name="Refunds",
+        eval_set_filter_id="tag::other",
+        output_scores=split_eval.output_scores,
+        status=EvalStatus.deprecated,
+        parent=split_eval.parent_task(),
+    )
+    eval.save_to_file()
+
+    async def run() -> dict:
+        resp = await client.post(
+            _EVAL_BATCH_PATH, json=_batch_params("e1", split="val")
+        )
+        (item,) = resp.json()["items"]
+        assert resp.status_code == (201 if item["job_id"] else 200), resp.text
+        assert (item["job_id"] is None) == (item["job_status"] is None)
+        return item
+
+    async def reason() -> tuple[str, str | None]:
+        item = await run()
+        assert item["job_id"] is None
+        return item["not_started"], item["detail"]
+
+    with patch.object(
+        EvalRunner,
+        "validate_multi_turn_drive_readiness",
+        side_effect=ValueError("not a Kiln agent config"),
+    ):
+        assert await reason() == ("not_active", "deprecated")
+
+        eval.status = EvalStatus.active
+        eval.save_to_file()
+        assert await reason() == ("no_default_judge", None)
+
+        _add_judge(eval, "other_judge")
+        judge = _add_judge(eval, "default_judge")
+        assert await reason() == ("no_default_judge", None)
+
+        eval.current_config_id = judge.id
+        eval.save_to_file()
+        assert await reason() == ("no_split", None)
+
+        eval.set_split("val", TaskRunSplit(filter_id="tag::val"))
+        eval.save_to_file()
+        assert await reason() == ("empty_split", None)
+
+        _save_run(judge, _make_split_item(eval, "val"))
+        assert await reason() == ("cannot_run", "not a Kiln agent config")
+
+    assert await reason() == ("nothing_to_run", None)
+    assert registry._jobs == {}
+
+    _make_split_item(eval, "val")
+    item = await run()
+    assert (item["not_started"], item["detail"]) == (None, None)
+    assert registry._jobs[item["job_id"]].params == _eval_params(
+        eval_id="e1", eval_config_id="default_judge", split="val"
+    )
+
+
+@pytest.mark.parametrize(
+    ("judge_id", "run_fields", "not_started"),
+    [
+        ("e1_judge", {}, "nothing_to_run"),
+        (
+            "e1_judge",
+            {"scores": {}, "skipped_reason": SkippedReason.missing_trace},
+            "nothing_to_run",
+        ),
+        ("e1_judge", {"task_run_config_id": "rc_other"}, None),
+        ("e1_other_judge", {}, None),
+    ],
+)
+async def test_run_eval_batch_runs_an_eval_only_if_an_item_has_no_stored_run(
+    client, stub_eval_worker, add_eval, judge_id, run_fields, not_started
+):
+    eval = add_eval("e1", n_items=0)
+    eval.current_config_id = "e1_judge"
+    eval.save_to_file()
+    _add_judge(eval, "e1_other_judge")
+    judges = {judge.id: judge for judge in eval.configs()}
+    _save_run(judges["e1_judge"], _make_split_item(eval, "e1"))
+    _save_run(judges[judge_id], _make_split_item(eval, "e1"), **run_fields)
+
+    resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1"))
+
+    (item,) = resp.json()["items"]
+    assert item["not_started"] == not_started
+
+
+async def test_run_eval_batch_agrees_with_the_runner_on_what_is_left_to_run(
+    client, add_eval, scripted_run_job
+):
+    eval = add_eval("e1", n_items=0)
+    items = [str(_make_split_item(eval, "e1").id) for _ in range(2)]
+
+    async def run_to_the_end() -> dict:
+        resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1"))
+        (item,) = resp.json()["items"]
+        if item["job_id"]:
+            await client.post(
+                "/api/jobs/wait", json={"ids": [item["job_id"]], "timeout": 10.0}
+            )
+        return item
+
+    scripted_run_job.failing = {items[1]}
+    await run_to_the_end()
+    assert sorted(scripted_run_job.seen) == sorted(items)
+
+    scripted_run_job.failing = set()
+    scripted_run_job.seen.clear()
+    await run_to_the_end()
+    assert scripted_run_job.seen == [items[1]]
+
+    assert (await run_to_the_end())["not_started"] == "nothing_to_run"
+
+
+async def test_run_eval_batch_returns_unfinished_identical_jobs(
+    client, registry, held_eval_worker, add_eval
+):
+    for eval_id in ("e1", "e2", "e3"):
+        add_eval(eval_id)
+
+    async def run(*eval_ids: str) -> tuple[int, dict[str, tuple[str, str]]]:
+        resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params(*eval_ids))
+        return resp.status_code, {
+            item["eval_id"]: (item["job_id"], item["job_status"])
+            for item in resp.json()["items"]
+        }
+
+    status, first = await run("e1", "e2")
+    assert status == 201
+    for job_id, _ in first.values():
+        await _wait_for_status(registry, job_id, BackgroundJobStatus.RUNNING)
+    await registry.pause(first["e1"][0])
+
+    status, again = await run("e1", "e2")
+    assert status == 200
+    assert again == {
+        "e1": (first["e1"][0], "paused"),
+        "e2": (first["e2"][0], "running"),
+    }
+
+    status, more = await run("e1", "e2", "e3")
+    assert status == 201
+    assert more.items() >= again.items()
+    assert len(registry._jobs) == 3
+
+
+async def test_run_eval_batch_goes_on_when_a_job_cannot_be_created(
+    client, registry, stub_eval_worker, add_eval, monkeypatch
+):
+    for eval_id in ("e1", "e2", "e3"):
+        add_eval(eval_id)
+    create = registry.create
+
+    async def create_unless_e2(type_name, params, **kwargs):
+        if params.eval_id == "e2":
+            raise RuntimeError("no more jobs")
+        return await create(type_name, params, **kwargs)
+
+    monkeypatch.setattr(registry, "create", create_unless_e2)
+
+    resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1", "e2", "e3"))
+
+    assert resp.status_code == 201, resp.text
+    items = resp.json()["items"]
+    assert [(item["not_started"], item["detail"]) for item in items] == [
+        (None, None),
+        ("cannot_run", "no more jobs"),
+        (None, None),
+    ]
+    assert {item["job_id"] for item in items} == {None, *registry._jobs}
+
+
+@pytest.mark.parametrize(
+    ("file", "changes", "detail"),
+    [
+        ("judge", {"v": 999}, "schema version is higher"),
+        ("judge", {"config_type": "newer_type"}, "config_type"),
+        ("run", {"v": 999}, "schema version is higher"),
+    ],
+)
+async def test_run_eval_batch_goes_on_when_an_evals_file_cannot_be_read(
+    client, registry, stub_eval_worker, add_eval, file, changes, detail
+):
+    for eval_id in ("e1", "e3"):
+        add_eval(eval_id)
+    unreadable = add_eval("e2", n_items=0)
+    (judge,) = unreadable.configs()
+    _save_run(judge, _make_split_item(unreadable, "e2"))
+    path = judge.path if file == "judge" else judge.runs()[0].path
+    data = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(
+        json.dumps({**data, **changes}, ensure_ascii=False), encoding="utf-8"
+    )
+
+    resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1", "e2", "e3"))
+
+    assert resp.status_code == 201, resp.text
+    items = resp.json()["items"]
+    assert [item["not_started"] for item in items] == [None, "cannot_run", None]
+    assert detail in items[1]["detail"]
+    assert {item["job_id"] for item in items} == {None, *registry._jobs}
+
+
+@pytest.mark.parametrize("role", ["chat", "tuner_build", "open"])
+async def test_run_eval_batch_hides_check_messages_from_roles_without_item_data(
+    registry, openenv_eval, role
+):
+    from app.desktop.desktop_server import make_app
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=make_app()), base_url="http://test"
+    ) as api:
+        resp = await api.post(
+            _EVAL_BATCH_PATH,
+            json=_batch_params("e_openenv", run_config_id="rc_openenv"),
+            headers={"X-Kiln-Role": role},
+        )
+
+    assert resp.status_code == 200, resp.text
+    (item,) = resp.json()["items"]
+    assert item["not_started"] == "cannot_run"
+    if role == "open":
+        assert "have no openenv_reset: ei_no_openenv_server" in item["detail"]
+    else:
+        assert item["detail"] == (
+            "Kiln could not start this eval with the supplied configuration and item IDs."
+        )
+
+
+@pytest.mark.parametrize("n_torn_reads, status_code", [(1, 201), (2, 503)])
+async def test_run_eval_batch_reads_again_once_after_a_torn_read(
+    client,
+    registry,
+    stub_eval_worker,
+    add_eval,
+    monkeypatch,
+    n_torn_reads,
+    status_code,
+):
+    monkeypatch.setattr("kiln_ai.utils.torn_read.TORN_READ_RETRY_DELAY_SECONDS", 0)
+    add_eval("e1")
+    add_eval("e2")
+    reads = [_torn_read()] * n_torn_reads + [None] * 2
+    with patch.object(
+        EvalRunner, "validate_multi_turn_drive_readiness", side_effect=reads
+    ):
+        resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params("e1", "e2"))
+
+    assert resp.status_code == status_code, resp.text
+    assert len(registry._jobs) == (2 if status_code == 201 else 0)
+    if status_code == 503:
+        assert "try again" in resp.json()["detail"]
+        assert resp.headers["retry-after"] == "1"
+
+
+async def test_run_eval_batch_of_a_tag_with_older_eval_files(
+    app, client, registry, stub_eval_worker, add_eval
+):
+    # Older eval files have no tags, status or priority. Those are on the spec.
+    connect_evals_api(app, app_origin="http://test")
+    for eval_id, tags, status in [
+        ("e_active", ["core"], EvalStatus.active),
+        ("e_deprecated", ["core", "daily"], EvalStatus.deprecated),
+        ("e_other_tag", ["daily"], EvalStatus.active),
+    ]:
+        eval = add_eval(eval_id)
+        Spec(
+            name=eval_id,
+            definition="definition",
+            properties=DesiredBehaviourProperties(
+                spec_type=SpecType.desired_behaviour,
+                core_requirement="requirement",
+                desired_behaviour_description="behaviour",
+            ),
+            tags=tags,
+            status=status,
+            eval_id=eval_id,
+            parent=eval.parent_task(),
+        ).save_to_file()
+        data = json.loads(eval.path.read_text(encoding="utf-8"))
+        for key in ("tags", "status", "priority"):
+            del data[key]
+        eval.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    listed = await client.get("/api/projects/p_split/tasks/t_split/evals")
+    core_ids = [eval["id"] for eval in listed.json()["evals"] if "core" in eval["tags"]]
+    resp = await client.post(_EVAL_BATCH_PATH, json=_batch_params(*core_ids))
+
+    assert resp.status_code == 201, resp.text
+    active, deprecated = resp.json()["items"]
+    assert (active["eval_id"], active["not_started"]) == ("e_active", None)
+    assert deprecated["eval_id"] == "e_deprecated"
+    assert (deprecated["not_started"], deprecated["detail"]) == (
+        "not_active",
+        "deprecated",
+    )
+    assert list(registry._jobs) == [active["job_id"]]
