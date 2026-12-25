@@ -63,6 +63,12 @@ export type InputTransform = NonNullable<
 >
 export type EvalResultSummary = components["schemas"]["EvalResultSummary"]
 export type EvalRunResult = components["schemas"]["EvalRunResult"]
+export type RunConfigEvalScoresSummary =
+  components["schemas"]["RunConfigEvalScoresSummary"]
+export type ComparisonRow = components["schemas"]["ComparisonRow"]
+export type ComparisonCell = components["schemas"]["ComparisonCell"]
+export type ChangedCase = components["schemas"]["ChangedCase"]
+export type ChangedCaseCounts = components["schemas"]["ChangedCaseCounts"]
 export type EvalConfigCompareSummary =
   components["schemas"]["EvalConfigCompareSummary"]
 export type EvalRun = components["schemas"]["EvalRun"]

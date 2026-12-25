@@ -56,7 +56,7 @@ against.
 | Eval scores of the run configs: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_eval_scores.md` and `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md` | The `split` query parameter, defaulting to the test split, which default access refuses | Set `query_params: {"split": "train"}` or `{"split": "val"}` |
 | Run a comparison: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_comparison.md` | Runs and scores the test split; default access refuses this call | Start an eval job with `split` |
 | Eval progress: `references/knowledge/api_docs/get_api_projects_project_id_tasks_task_id_evals_eval_id_progress.md` | Its `dataset_size` is the size of the test split | Read `train_dataset_size` and `val_dataset_size` |
-| The Compare page: `http://localhost:8757/specs/{project_id}/{task_id}/compare` | The user reads test scores here | Read train and val scores with the summary calls |
+| The Compare page: `http://localhost:8757/specs/{project_id}/{task_id}/compare` | The user reads test scores here. A changed score opens the cases that changed, on train, val or test | Read train and val scores with the summary calls |
 | A spec page: `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}`, its eval pages, and `http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}/{eval_id}/compare_run_configs` | Test scores, and the size of each split | The same |
 | A legacy eval page: `http://localhost:8757/specs/{project_id}/{task_id}/legacy/{eval_id}` | The size of each split | The same |
 

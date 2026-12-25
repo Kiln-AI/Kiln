@@ -102,7 +102,7 @@ An eval runs as a background job: one job runs one split of one eval, with one j
 5. **Read the errors.** A job that ends `succeeded` can still have items that failed. Read `GET /api/jobs/{id}/errors` and the coverage (items scored out of items in the split) before you report a score; name the failures and their cause.
 6. **Read the scores** — present them per `references/knowledge/eval_scores.md` (`score_summary` / `eval_results_summary`) with the prepopulated Compare link (a Compare link with no `models=` renders empty).
 
-The user can also run an eval in the app: the **Run Eval** button on the Compare page (`http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...`) or on the spec page (`http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}`). The `run_comparison` and `run_calibration` endpoints behind those buttons are event streams for the app; use the job above.
+The user can also run an eval in the app: the **Run** button on the Compare page (`http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...`), which is **Run Eval** when the eval is incomplete, or the **Run Eval** button on the spec page (`http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}`). The `run_comparison` and `run_calibration` endpoints behind those buttons are event streams for the app; use the job above.
 
 ## When the eval is the problem
 

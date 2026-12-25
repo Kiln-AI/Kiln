@@ -9,13 +9,12 @@ from kiln_server.eval_measure.scores import (
     paired_test,
 )
 from kiln_server.statistics_lib import (
+    SCORE_EPSILON,
     fewest_significant_wins,
     interval_best_case,
     interval_wins,
     significance_floor,
 )
-
-SCORE_EPSILON = 1e-9
 
 
 def score_room(values: Iterable[float], spec: ScoreSpec) -> int:

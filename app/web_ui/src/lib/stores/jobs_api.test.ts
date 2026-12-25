@@ -4,13 +4,16 @@ import {
   cancel_job,
   create_job,
   delete_job,
+  eval_job_params,
   eval_job_properties,
   get_job,
   get_job_errors,
   get_job_result,
+  job_exists,
   list_jobs,
   pause_job,
   resume_job,
+  run_eval_job,
   type JobRecord,
 } from "./jobs_api"
 
@@ -53,6 +56,18 @@ describe("jobs_api", () => {
       params: { path: { id: "j_2" } },
     })
     expect(result).toEqual({ id: "j_2" })
+  })
+
+  it("job_exists is false only when the server says there's no such job", async () => {
+    mockGET.mockResolvedValue({ data: {}, response: { status: 200 } })
+    expect(await job_exists("j_2")).toBe(true)
+
+    const error = { message: "boom" }
+    mockGET.mockResolvedValue({ error, response: { status: 404 } })
+    expect(await job_exists("j_2")).toBe(false)
+
+    mockGET.mockResolvedValue({ error, response: { status: 500 } })
+    await expect(job_exists("j_2")).rejects.toEqual(error)
   })
 
   it("create_job calls POST /api/jobs/{type} with params and metadata", async () => {
@@ -148,6 +163,35 @@ describe("jobs_api", () => {
   it("lifecycle calls throw on client error", async () => {
     mockPOST.mockResolvedValue({ data: undefined, error: { detail: "409" } })
     await expect(cancel_job("j_11")).rejects.toEqual({ detail: "409" })
+  })
+
+  it("run_eval_job calls POST /api/jobs/evals/run, and throws its error", async () => {
+    const params = {
+      project_id: "p",
+      task_id: "t",
+      eval_id: "e",
+      eval_config_id: "judge",
+      run_config_id: "rc",
+      split: "train" as const,
+      judge: true,
+    }
+    mockPOST.mockResolvedValueOnce({ data: { job_id: "j", status: "pending" } })
+    expect((await run_eval_job(params)).job_id).toBe("j")
+    expect(mockPOST).toHaveBeenCalledWith("/api/jobs/evals/run", {
+      body: params,
+    })
+    mockPOST.mockResolvedValueOnce({ error: { message: "No API key." } })
+    await expect(run_eval_job(params)).rejects.toEqual({
+      message: "No API key.",
+    })
+  })
+
+  it("eval_job_params returns an eval job's params only", () => {
+    const params = { eval_id: "e" }
+    const job = { id: "j", type: "eval", params } as unknown as JobRecord
+    expect(eval_job_params(job)).toBe(params)
+    expect(eval_job_params({ ...job, type: "rag" })).toBeNull()
+    expect(eval_job_params({ ...job, params: undefined })).toBeNull()
   })
 
   describe("eval_job_properties", () => {

@@ -23,6 +23,19 @@
   // empty_label as before.
   export let unlisted_value_label: ((value: unknown) => string | null) | null =
     null
+  // Opens the list as soon as the control appears, for a control the user just
+  // added in order to pick something.
+  export let open_on_mount: boolean = false
+  // Added to the select's own classes, for its place in a layout: "select-sm" in
+  // a toolbar, "rounded-r-none" next to a button it's joined to.
+  export let select_class: string = ""
+  // Grey text before the selected option, such as "Set:", for a control with no
+  // label of its own.
+  export let selected_prefix: string | null = null
+
+  export function focus(options?: FocusOptions) {
+    selectedElement?.focus(options)
+  }
 
   // Add this variable to track scrollability
   let isMenuScrollable = false
@@ -36,6 +49,7 @@
   let cleanupAutoUpdate: (() => void) | null = null
   let mounted = false
   let naturalDropdownHeight: number | null = null
+  let open_timeout: ReturnType<typeof setTimeout> | undefined
   const id = Math.random().toString(36).substring(2, 15)
 
   // Search functionality variables
@@ -62,9 +76,18 @@
       // Allow the caller to initialize the selected values
       selected_values = selected
     }
+    if (open_on_mount && !disabled) {
+      // Waits for the click that added this control to finish. It would
+      // otherwise count as a click outside the list, and close it.
+      open_timeout = setTimeout(() => {
+        listVisible = true
+        selectedElement?.focus()
+      }, 0)
+    }
   })
 
   onDestroy(() => {
+    clearTimeout(open_timeout)
     stopScroll()
     if (cleanupAutoUpdate) {
       cleanupAutoUpdate()
@@ -156,13 +179,25 @@
   function getVisibleBounds(element: HTMLElement): {
     top: number
     bottom: number
+    left: number
+    right: number
   } {
     const dialog = element.closest(".modal-box")
     if (dialog) {
       const rect = dialog.getBoundingClientRect()
-      return { top: rect.top, bottom: rect.top + dialog.clientHeight }
+      return {
+        top: rect.top,
+        bottom: rect.top + dialog.clientHeight,
+        left: rect.left,
+        right: rect.left + dialog.clientWidth,
+      }
     }
-    return { top: 0, bottom: window.innerHeight }
+    return {
+      top: 0,
+      bottom: window.innerHeight,
+      left: 0,
+      right: window.innerWidth,
+    }
   }
 
   function setupFloatingPosition() {
@@ -185,8 +220,11 @@
               const bounds = getVisibleBounds(selectedElement)
               const viewportHeight = bounds.bottom - bounds.top
               const referenceRect = rects.reference
-              const referenceBottom =
-                selectedElement.getBoundingClientRect().bottom
+              const {
+                left: referenceLeft,
+                right: referenceRight,
+                bottom: referenceBottom,
+              } = selectedElement.getBoundingClientRect()
               const toFloatingY = y - (referenceBottom + 2)
               const padding = 10
               const floatingEl = elements.floating
@@ -209,6 +247,17 @@
                 desiredWidth,
                 window.innerWidth - 2 * padding,
               )
+
+              // A list wider than the select starts where the select does, or
+              // ends there when only that side has room.
+              const fitsToTheRight =
+                referenceLeft + maxWidth <= bounds.right - padding
+              const fitsToTheLeft =
+                referenceRight - maxWidth >= bounds.left + padding
+              const finalX =
+                !fitsToTheRight && fitsToTheLeft
+                  ? x + referenceWidth - maxWidth
+                  : x
 
               let finalHeight
               let finalY = y
@@ -240,7 +289,7 @@
               // Also set max-height directly on the dropdown element for immediate effect
               floatingEl.style.maxHeight = `${finalHeight}px`
 
-              return { x, y: finalY }
+              return { x: finalX, y: finalY }
             },
           },
         ],
@@ -527,8 +576,11 @@
       return
     }
     if (event.key === "Escape") {
-      event.preventDefault()
-      listVisible = false
+      // With the list closed, Escape is for the dialog around the control.
+      if (listVisible) {
+        event.preventDefault()
+        listVisible = false
+      }
       return
     }
     if (event.key === "ArrowDown") {
@@ -566,7 +618,7 @@
     aria-label={aria_label}
     tabindex={disabled ? -1 : 0}
     role="listbox"
-    class="select select-bordered w-full flex items-center {!listVisible
+    class="select select-bordered {select_class} w-full flex items-center {!listVisible
       ? 'focus:ring-2 focus:ring-offset-2 focus:ring-base-300'
       : ''} {disabled ? 'opacity-50 cursor-not-allowed' : ''} {error_outline
       ? 'border-error'
@@ -594,6 +646,9 @@
     on:keydown={containerKeyDown}
   >
     <span class="truncate">
+      {#if selected_prefix}
+        <span class="text-gray-500">{selected_prefix}</span>
+      {/if}
       {selectedLabel(
         selected,
         selected_values,

@@ -5,6 +5,7 @@ import shutil
 import sys
 import tracemalloc
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -104,7 +105,16 @@ def task_run(tmp_path):
     return task_run
 
 
+@pytest.fixture
+def collect_only_new_objects() -> Iterator[None]:
+    """Keeps the garbage collector off every object that exists before the test."""
+    gc.freeze()
+    yield
+    gc.unfreeze()
+
+
 @pytest.mark.benchmark
+@pytest.mark.usefixtures("collect_only_new_objects")
 @pytest.mark.parametrize(
     "readonly", [False, True], ids=["mutable_cache_off", "readonly_cache_on"]
 )

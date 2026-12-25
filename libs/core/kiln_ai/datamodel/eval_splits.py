@@ -130,13 +130,47 @@ class ResolvedSplit:
         return True
 
 
-def resolve_split(task: Task, eval: Eval, split: EvalSplitName) -> ResolvedSplit | None:
+class TaskItems:
+    """A task's items, with each store read from disk at most once, when first needed.
+
+    Pass one to every `resolve_split` call in a single read of the task. It never sees
+    items saved after it read their store, so don't keep it for longer than that read.
+    """
+
+    def __init__(self, task: Task) -> None:
+        self._task = task
+        self._task_runs: List[TaskRun] | None = None
+        self._eval_inputs: List[EvalInput] | None = None
+
+    @property
+    def task_runs(self) -> List[TaskRun]:
+        """The runs in the task's dataset, readonly. Splits share this list, so don't change it."""
+        if self._task_runs is None:
+            self._task_runs = self._task.runs(readonly=True)
+        return self._task_runs
+
+    @property
+    def eval_inputs(self) -> List[EvalInput]:
+        """The task's eval inputs, readonly. Splits share this list, so don't change it."""
+        if self._eval_inputs is None:
+            self._eval_inputs = self._task.eval_inputs(readonly=True)
+        return self._eval_inputs
+
+
+def resolve_split(
+    task: Task, eval: Eval, split: EvalSplitName, items: TaskItems | None = None
+) -> ResolvedSplit | None:
     """The items in one of an eval's splits, from whichever store backs it.
 
     Returns None when the eval has no such split — the caller decides whether that is a
     422, a zero, or a skip. An eval that has the split but whose filter matches nothing
     returns an empty ResolvedSplit, which is a different answer.
+
+    Reads the split's whole store from disk. To resolve several splits of one task, pass
+    the same `items`, built for that task, so each store is read once.
     """
+    if items is None:
+        items = TaskItems(task)
     split_ref = eval.splits.get(split)
     match split_ref:
         case None:
@@ -146,7 +180,7 @@ def resolve_split(task: Task, eval: Eval, split: EvalSplitName) -> ResolvedSplit
             return ResolvedSplit(
                 name=split,
                 source="task_run",
-                items=[run for run in task.runs(readonly=True) if task_run_filter(run)],
+                items=[run for run in items.task_runs if task_run_filter(run)],
                 eval_id=eval.id,
             )
         case EvalInputSplit():
@@ -156,7 +190,7 @@ def resolve_split(task: Task, eval: Eval, split: EvalSplitName) -> ResolvedSplit
                 source="eval_input",
                 items=[
                     eval_input
-                    for eval_input in task.eval_inputs(readonly=True)
+                    for eval_input in items.eval_inputs
                     if eval_input_filter(eval_input)
                 ],
                 eval_id=eval.id,

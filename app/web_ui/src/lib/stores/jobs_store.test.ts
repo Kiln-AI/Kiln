@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { get, writable } from "svelte/store"
+import { FakeEventSource } from "$lib/test_support/fake_event_source"
 import type { JobRecord } from "./jobs_api"
 
 // ui_state drives the project filter. Provide a real writable so we can flip
@@ -28,51 +29,6 @@ const mutationSpies = {
   create_job: vi.fn(),
 }
 vi.mock("./jobs_api", () => mutationSpies)
-
-// A controllable fake EventSource installed on globalThis. Records construction
-// URLs and close() calls so tests can assert the pure-observer / reconnect
-// behavior without a real network connection.
-type Listener = (event: MessageEvent) => void
-
-class FakeEventSource {
-  static instances: FakeEventSource[] = []
-  url: string
-  closed = false
-  onerror: ((this: EventSource, ev: Event) => void) | null = null
-  private listeners: Record<string, Listener[]> = {}
-
-  constructor(url: string) {
-    this.url = url
-    FakeEventSource.instances.push(this)
-  }
-
-  addEventListener(type: string, listener: Listener) {
-    ;(this.listeners[type] ||= []).push(listener)
-  }
-
-  close() {
-    this.closed = true
-  }
-
-  emit(type: string, data: unknown) {
-    const event = { data: JSON.stringify(data) } as MessageEvent
-    for (const listener of this.listeners[type] || []) {
-      listener(event)
-    }
-  }
-
-  fail() {
-    this.onerror?.call(this as unknown as EventSource, new Event("error"))
-  }
-
-  static latest(): FakeEventSource {
-    return FakeEventSource.instances[FakeEventSource.instances.length - 1]
-  }
-
-  static reset() {
-    FakeEventSource.instances = []
-  }
-}
 
 function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
   return {
@@ -301,5 +257,43 @@ describe("jobs_store", () => {
     for (const spy of Object.values(mutationSpies)) {
       expect(spy).not.toHaveBeenCalled()
     }
+  })
+
+  describe("project_jobs", () => {
+    it("shares the stream of the current project", async () => {
+      const { jobs, project_jobs } = await loadStore()
+      ui_state.set({ current_project_id: "p_1" })
+      const unsub = jobs.subscribe(() => {})
+      const page_jobs = project_jobs("p_1")
+      const unsub_page = page_jobs.subscribe(() => {})
+      FakeEventSource.latest().emit("snapshot", { jobs: [makeJob()] })
+      expect([...get(page_jobs).keys()]).toEqual(["j_1"])
+      expect(FakeEventSource.instances.length).toBe(1)
+      unsub_page()
+      expect(FakeEventSource.latest().closed).toBe(false)
+      unsub()
+    })
+
+    it("opens a stream for another project, and passes its jobs on once it's in sync", async () => {
+      const { jobs, project_jobs } = await loadStore()
+      ui_state.set({ current_project_id: "p_1" })
+      const on_jobs = vi.fn()
+      const unsub = project_jobs("p_2").subscribe((map) =>
+        on_jobs([...map.keys()]),
+      )
+      const source = FakeEventSource.latest()
+      expect(source.url).toContain("project_id=p_2")
+      source.emit("snapshot", { jobs: [makeJob({ id: "j_1" })] })
+      source.fail()
+      vi.advanceTimersByTime(2000)
+      FakeEventSource.latest().emit("snapshot", {
+        jobs: [makeJob({ id: "j_2" })],
+      })
+      expect(on_jobs.mock.calls).toEqual([[[]], [["j_1"]], [["j_2"]]])
+      expect(get(jobs)).toEqual([])
+
+      unsub()
+      expect(FakeEventSource.instances.every(({ closed }) => closed)).toBe(true)
+    })
   })
 })

@@ -1,7 +1,6 @@
 <script lang="ts">
   import AppPage from "../../../../../../../../app_page.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
-  import Warning from "$lib/ui/warning.svelte"
   import type {
     EvalRunResult,
     Eval,
@@ -42,8 +41,14 @@
     prompts_by_task_composite_id,
     load_task_prompts,
   } from "$lib/stores/prompts_store"
+  import PeekDialog from "$lib/components/peek_dialog.svelte"
   import OutputTypeTablePreview from "$lib/components/output_type_table_preview.svelte"
   import { judge_reasoning } from "$lib/utils/eval_types/judge_reasoning"
+  import {
+    is_trace_missing,
+    parse_conversation,
+    TRACE_MISSING_MESSAGE,
+  } from "$lib/utils/eval_run_trace"
   import {
     dialog_link_from_hash,
     dialog_link_hash,
@@ -65,7 +70,7 @@
   let results: EvalRunResult | null = null
   let results_error: KilnError | null = null
   let results_loading = true
-  let peek_dialog: Dialog | null = null
+  let peek_dialog: PeekDialog | null = null
   let thinking_dialog: Dialog | null = null
   let displayed_result: EvalRunWithTrace | null = null
 
@@ -78,83 +83,6 @@
   // Keyed on the row object, so a reload of results drops the old entries.
   const parsed_traces = new WeakMap<EvalRunWithTrace, Trace | null>()
 
-  // The roles ChatTrace understands: it draws user and assistant bubbles and
-  // filters the rest. Any other role would silently speak as the assistant.
-  const renderable_roles = new Set([
-    "user",
-    "assistant",
-    "system",
-    "developer",
-    "tool",
-  ])
-
-  // ChatTrace only renders string message content, and only as user and
-  // assistant bubbles (it filters system, developer and tool roles). So a trace
-  // counts as renderable only if every element is a message object with a role
-  // ChatTrace knows, every user/assistant content is a string or absent, every
-  // tool call carries the id and function name ChatTrace dereferences, and at
-  // least one user or assistant message exists. Anything else — a stored array
-  // that is not a message list, content-part lists it would show as an empty
-  // message, a role it would mislabel as the assistant, a tool call it would
-  // throw on mid-render, a trace with no bubbles to show — falls back to the
-  // flat view instead of throwing or rendering a lossy cell.
-  function is_renderable_trace(raw: unknown): raw is Trace {
-    if (!Array.isArray(raw)) {
-      return false
-    }
-    let has_bubble = false
-    for (const message of raw) {
-      if (typeof message !== "object" || message === null) {
-        return false
-      }
-      const role = (message as { role?: unknown }).role
-      if (typeof role !== "string" || !renderable_roles.has(role)) {
-        return false
-      }
-      if (role === "user" || role === "assistant") {
-        const content = (message as { content?: unknown }).content
-        if (
-          content !== undefined &&
-          content !== null &&
-          typeof content !== "string"
-        ) {
-          return false
-        }
-        has_bubble = true
-      }
-      const tool_calls = (message as { tool_calls?: unknown }).tool_calls
-      if (tool_calls && !are_renderable_tool_calls(tool_calls)) {
-        return false
-      }
-    }
-    return has_bubble
-  }
-
-  // ChatTrace reads `id` and `function.name` off every tool call without
-  // guarding either, so a malformed one throws while the dialog is opening.
-  // Tool results are safe: ChatTrace type-checks `tool_call_id` before use.
-  function are_renderable_tool_calls(tool_calls: unknown): boolean {
-    if (!Array.isArray(tool_calls)) {
-      return false
-    }
-    for (const tool_call of tool_calls) {
-      if (typeof tool_call !== "object" || tool_call === null) {
-        return false
-      }
-      if (typeof (tool_call as { id?: unknown }).id !== "string") {
-        return false
-      }
-      const fn = (tool_call as { function?: unknown }).function
-      if (typeof fn !== "object" || fn === null) {
-        return false
-      }
-      if (typeof (fn as { name?: unknown }).name !== "string") {
-        return false
-      }
-    }
-    return true
-  }
-
   // The row's conversation, or null when it has none we can render as one. Null
   // sends the row down the untouched Input/Output path.
   function parsed_trace(result: EvalRunWithTrace): Trace | null {
@@ -162,15 +90,7 @@
     if (cached !== undefined) {
       return cached
     }
-    let trace: Trace | null = null
-    try {
-      const raw = result.task_run_trace
-        ? JSON.parse(result.task_run_trace)
-        : null
-      trace = is_renderable_trace(raw) ? raw : null
-    } catch (_) {
-      trace = null
-    }
+    const trace = parse_conversation(result)
     parsed_traces.set(result, trace)
     return trace
   }
@@ -199,28 +119,17 @@
     parsed_trace(result),
   )
 
-  // The row dialog the URL asks for. It waits for the results to load and for
-  // the peek warning to close, then clears.
+  // Nothing from the test set is on the page until the user asks for it.
+  let test_set_accepted = false
+
+  // The row dialog the URL asks for. It waits for the test set to be accepted
+  // and the results to load, then clears.
   let linked_dialog: DialogLink | null = null
-  let peek_warning_open = false
-  // A page loaded from a dialog link shows the peek warning after that dialog,
-  // so the warning stacks on top of it.
-  let peek_warning_follows_linked_dialog = false
 
   onMount(() => {
     linked_dialog = dialog_link_from_hash(window.location.hash)
-    if (linked_dialog) {
-      peek_warning_follows_linked_dialog = true
-    } else {
-      show_peek_warning()
-    }
-  })
-
-  function show_peek_warning() {
-    peek_warning_follows_linked_dialog = false
-    peek_warning_open = true
     peek_dialog?.show()
-  }
+  })
 
   // A hash change on this page (a pasted link, Back, Forward) does not remount
   // it. The page's own replaceState calls never fire hashchange.
@@ -229,19 +138,14 @@
     if (!linked_dialog) {
       trace_dialog?.close()
       reasoning_dialog?.close()
-      if (peek_warning_follows_linked_dialog) {
-        show_peek_warning()
-      }
     }
   }
 
-  $: if (linked_dialog && !results_loading && !peek_warning_open) {
+  $: if (linked_dialog && !results_loading && test_set_accepted) {
     open_linked_dialog(linked_dialog)
   }
 
-  // Shows the dialog the link names and closes the other one. Modal dialogs
-  // stack in the order they open, so the linked dialog must open before the
-  // peek warning for the warning to sit on top of it.
+  // Shows the dialog the link names and closes the other one.
   async function open_linked_dialog({ dialog, eval_run_id }: DialogLink) {
     linked_dialog = null
     const linked_result = results?.results.find(
@@ -266,9 +170,6 @@
       reasoning_dialog?.show()
     } else {
       reasoning_dialog?.close()
-    }
-    if (peek_warning_follows_linked_dialog) {
-      show_peek_warning()
     }
   }
 
@@ -575,7 +476,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each results.results as result}
+          {#each test_set_accepted ? results.results : [] as result}
             <!-- A row reads as a conversation when it carries one we can
                  render, whatever the task's turn mode: a single-turn run
                  records a transcript too, tool calls and all. -->
@@ -626,15 +527,12 @@
                   {/if}
                   <div class="font-medium mt-4">Output:</div>
                   <div>
-                    {#if result.eval_run.scored_run_id && result.output == null}
-                      <!-- A resolved trace always has a string output, so null
-                           here means the referenced trace could not be loaded.
-                           Say so rather than rendering a blank that looks like
+                    {#if is_trace_missing(result)}
+                      <!-- Said rather than left blank, which would look like
                            an empty output. The input above may still resolve
                            from the dataset item. -->
                       <div class="text-sm text-gray-500">
-                        Trace unavailable. It may have been deleted or not
-                        included in an import.
+                        {TRACE_MISSING_MESSAGE}
                       </div>
                     {:else}
                       {result.output ?? ""}
@@ -701,6 +599,22 @@
                 {/each}
               {/if}
             </tr>
+          {:else}
+            <!-- For someone who cancels with no page to go back to. -->
+            <tr>
+              <td colspan="100">
+                <div class="flex flex-col items-center gap-4 py-12">
+                  <div class="font-medium">The test cases are hidden</div>
+                  <button
+                    type="button"
+                    class="btn btn-mid"
+                    on:click={() => peek_dialog?.show()}
+                  >
+                    Show Test Cases
+                  </button>
+                </div>
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>
@@ -710,43 +624,11 @@
 
 <svelte:window on:hashchange={follow_dialog_link} />
 
-<Dialog
-  title="Are you sure you want to peek?"
+<PeekDialog
   bind:this={peek_dialog}
-  blur_background={true}
-  on:close={() => (peek_warning_open = false)}
-  action_buttons={[
-    {
-      label: "Look Anyways",
-      isError: true,
-    },
-    {
-      label: "Go Back",
-      isPrimary: true,
-      action: () => {
-        window.history.back()
-        return true
-      },
-    },
-  ]}
->
-  <div class="font-light flex flex-col gap-4">
-    <Warning
-      warning_message="We strongly suggest you don't look at these results! Looking at these results can bias future iteration."
-    />
-    <div>
-      Viewing these evaluation results may lead to data leakage - a fundamental
-      issue in machine learning where information from your test set
-      inadvertently influences your development process. When you examine
-      specific examples, you're likely to optimize for those particular cases
-      rather than developing solutions that generalize well to unseen data.
-    </div>
-    <div>
-      Use our "Run" screen or fresh synthetic dataset generation if you want to
-      explore what type of content a run configuration is generating.
-    </div>
-  </div>
-</Dialog>
+  on_accept={() => (test_set_accepted = true)}
+  on_cancel={() => window.history.back()}
+/>
 
 <Dialog bind:this={thinking_dialog} title="Thinking Output">
   <div class="font-light text-sm whitespace-pre-wrap">

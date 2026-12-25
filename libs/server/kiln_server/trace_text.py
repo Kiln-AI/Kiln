@@ -59,6 +59,19 @@ def message_text(message: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def first_user_message(raw: Any) -> str | None:
+    """The text of the first user message in anything parse_trace reads. None without one."""
+    messages, _ = parse_trace(raw)
+    return next(
+        (
+            message_text(message)
+            for message in messages
+            if message.get("role") == "user"
+        ),
+        None,
+    )
+
+
 def _function_call(
     function: dict[str, Any], call_id: str | None
 ) -> tuple[str | None, str, str]:

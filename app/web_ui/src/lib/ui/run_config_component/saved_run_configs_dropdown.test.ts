@@ -12,6 +12,12 @@ import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
 import { last_used_run_config_store } from "$lib/stores/last_used_run_config_store"
 import type { ProviderModels, Task, TaskRunConfig } from "$lib/types"
 
+// The list only opens on a mounted control.
+vi.mock("svelte", async (importOriginal) =>
+  (await import("$lib/test_support/browser_svelte")).browser_svelte(
+    importOriginal,
+  ),
+)
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }))
 // The control loads prompts and run configs on mount. Both are stubbed to
 // no-ops so the test drives the stores directly and reaches no network — the
@@ -28,6 +34,12 @@ vi.mock("$lib/stores/run_configs_store", async (import_original) => ({
   load_task_run_configs: vi.fn(),
   update_task_default_run_config: vi.fn(async () => undefined),
 }))
+
+// jsdom has no ResizeObserver, which places the open list.
+vi.stubGlobal(
+  "ResizeObserver",
+  vi.fn(() => ({ observe() {}, unobserve() {}, disconnect() {} })),
+)
 
 const SavedRunConfigsDropdown = (
   await import("./saved_run_configs_dropdown.svelte")
@@ -115,5 +127,47 @@ describe("set as task default", () => {
     await tick()
     await tick()
     expect(queryByText("Set as task default")).toBeNull()
+  })
+})
+
+describe("run configs in use elsewhere", () => {
+  async function open_dropdown(props: Record<string, unknown>) {
+    await load_two_saved_configs()
+    const { getByRole, getAllByRole } = render(SavedRunConfigsDropdown, {
+      props: {
+        project_id,
+        current_task,
+        run_page: false,
+        auto_select_default: false,
+        selected_run_config_id: null,
+        ...props,
+      },
+    })
+    await fireEvent.click(getByRole("listbox"))
+    const option = (name: string) =>
+      getAllByRole("option").find((o) => o.textContent?.includes(name))!
+    return { select: getByRole("listbox"), option }
+  }
+
+  it("marks them, and doesn't let them be picked", async () => {
+    const { select, option } = await open_dropdown({
+      in_use_run_config_ids: ["rc_1"],
+      empty_label: "Select run config",
+    })
+    expect(option("rc_1").textContent).toContain("in use")
+    expect(option("rc_1").getAttribute("aria-disabled")).toBe("true")
+    expect(option("rc_2").textContent).not.toContain("in use")
+
+    await fireEvent.mouseDown(option("rc_1"))
+    expect(select.textContent).toContain("Select run config")
+    await fireEvent.mouseDown(option("rc_2"))
+    expect(select.textContent).toContain("rc_2")
+  })
+
+  it("marks none by default", async () => {
+    const { select, option } = await open_dropdown({})
+    expect(option("rc_1").getAttribute("aria-disabled")).toBe("false")
+    expect(option("rc_1").textContent).not.toContain("in use")
+    expect(select.textContent).toContain("Select an option")
   })
 })

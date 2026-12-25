@@ -1,7 +1,7 @@
 ---
 title: Guide skill for a tool set
 description: A side skill that describes the agent's tools by progressive disclosure - which tool for which work, then one leaf file per tool or per query area.
-reviewed: 2026-11-13
+reviewed: 2026-12-08
 status: active
 levers:
   - skill
@@ -23,6 +23,9 @@ cost: medium
   what the agent needs to know.
 - A redesign of the tools changes what the agent must know. The guide
   changes with the tools, as one set of changes.
+- The detail of large tool definitions moves out of the definitions, into a
+  skill that the agent reads before the first call:
+  [thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md).
 
 ## When not to use
 
@@ -45,6 +48,9 @@ cost: medium
   search among many tools that this task does not use.
 - [Consolidate tools](references/improving_agents/techniques/consolidate-tools.md), when many narrow tools overlap
   and no guide can make the choice among them clear.
+- [Thin tool definitions](references/improving_agents/techniques/thin-tool-definitions.md),
+  when the tool definitions are large, and their detail can move into the
+  guide. That technique writes its guide with this one.
 
 ## How
 
@@ -57,6 +63,15 @@ lever [skill](references/levers/skill.md) for how a skill is built and installed
    use and which file to read. It does not repeat the files.
 3. **One leaf file for each tool**, or for each area of a query tool: what
    it does, its inputs and outputs, and the traps.
+   **One skill, or one skill for each group of tools.** One skill for the
+   tool set is the default: `SKILL.md` is the index, with one leaf file for
+   each tool. It fits tools of one system that share ids, dates and paging.
+   One skill for each group fits groups of unrelated work, when a run uses
+   one group: each skill's description then tells the agent when to open
+   it. Each skill adds its description to every call, so keep the count
+   low. See [too many skills](references/improving_agents/smells/too-many-skills.md)
+   and [skill too small to earn its
+   place](references/improving_agents/smells/skill-too-small-to-earn-its-place.md).
 4. **For a general query tool** (SQL, GraphQL, a general API), read the
    three sub-files of this technique before you write the guide:
    - [sample queries](references/improving_agents/techniques/guide-skill-for-a-tool-set/sample-queries.md): sample
@@ -92,8 +107,9 @@ a first step when a cheaper change to one tool description fits.
 
 ## If it does not move the evals
 
-It depends. Keep it when it replaces tool search or long tool descriptions
-and the cost per item falls, because the guide is then a better design. When
+It depends. Keep it when it helps a tool search find the tools, or when it
+replaces long tool descriptions, and the cost per item falls, because the
+guide is then a better design. When
 the cost does not fall and no eval moves, it is not worth the extra step.
 
 ## Priors
@@ -103,8 +119,9 @@ None yet.
 ## Confidence
 
 Low to medium. It is field practice and an idea of the authors of this
-knowledge. No public study known to this document compares a guide skill
-with tool search, or with the tool descriptions alone. The reason it can
+knowledge. No public study known to this document compares a tool search
+with a guide skill to a tool search alone, or to the tool descriptions
+alone. The reason it can
 help is progressive disclosure: the agent reads a short map of the tools
 first, then only the leaf file that the work needs. No measured case is
 recorded here yet.

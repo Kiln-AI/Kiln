@@ -28,6 +28,8 @@
   export let fork_disabled_reason: string | null = null
   // Show the per-message usage info button.
   export let show_per_message_usage: boolean = false
+  // For a column too narrow to leave a third of it empty beside each bubble.
+  export let narrow: boolean = false
   // Optional citation highlight: a resolved span pointing at one block of one
   // message. When set, that node renders the span wrapped in <mark>, the
   // component scrolls to it, and any collapsed thinking/tool bubble it lives in
@@ -45,6 +47,8 @@
   } | null = null
 
   let root_el: HTMLElement | null = null
+
+  $: bubble_width = narrow ? "w-[92%]" : "w-[70%]"
 
   // Split a block's raw text around the highlight span for <mark> rendering.
   function highlight_segments(
@@ -410,7 +414,11 @@
       {#if message.role === "user"}
         <!-- `group` so the actions row below reveals on hover/focus. -->
         <div class="group flex flex-col items-end" data-testid="chat-msg-user">
-          <div class="rounded-xl bg-primary/10 px-4 py-3 max-w-[70%] text-sm">
+          <div
+            class="rounded-xl bg-primary/10 px-4 py-3 text-sm {narrow
+              ? 'max-w-[92%]'
+              : 'max-w-[70%]'}"
+          >
             {#if content}
               {#if highlight && highlight.kind === "content" && highlight.trace_index === index}
                 {@const seg = highlight_segments(content, highlight)}
@@ -467,7 +475,7 @@
                      (and the container handler never accidentally re-expands). -->
                 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
                 <div
-                  class="rounded-xl bg-base-200 px-4 py-3 w-[70%] text-sm flex flex-col gap-2"
+                  class="rounded-xl bg-base-200 px-4 py-3 {bubble_width} text-sm flex flex-col gap-2"
                   class:cursor-pointer={!thinkingExpanded[index]}
                   on:click={() => {
                     if (!thinkingExpanded[index]) thinkingExpanded[index] = true
@@ -524,7 +532,7 @@
                 data-testid="chat-msg-assistant"
               >
                 <div
-                  class="rounded-xl bg-base-200 px-4 py-3 w-[70%] text-sm flex flex-col gap-2"
+                  class="rounded-xl bg-base-200 px-4 py-3 {bubble_width} text-sm flex flex-col gap-2"
                 >
                   <div data-testid="chat-msg-content">
                     {#if highlight && highlight.kind === "content" && highlight.trace_index === index && content}
@@ -605,7 +613,7 @@
                     data-testid="chat-msg-assistant"
                   >
                     <div
-                      class="rounded-xl bg-base-200 px-4 py-3 w-[70%] text-sm flex flex-col gap-2"
+                      class="rounded-xl bg-base-200 px-4 py-3 {bubble_width} text-sm flex flex-col gap-2"
                       data-highlight-target={is_tc_target ? "" : undefined}
                       data-testid="chat-msg-structured-output"
                     >
@@ -622,7 +630,7 @@
                   >
                     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
                     <div
-                      class="rounded-xl bg-base-200 px-4 py-3 w-[70%] text-sm flex flex-col gap-2"
+                      class="rounded-xl bg-base-200 px-4 py-3 {bubble_width} text-sm flex flex-col gap-2"
                       data-highlight-target={is_tc_target ? "" : undefined}
                       class:cursor-pointer={!toolCallExpanded[tc_key]}
                       on:click={() => {
@@ -740,7 +748,7 @@
                 data-testid="chat-msg-assistant"
               >
                 <div
-                  class="rounded-xl bg-base-200 px-4 py-3 w-[70%] text-sm text-gray-400 italic"
+                  class="rounded-xl bg-base-200 px-4 py-3 {bubble_width} text-sm text-gray-400 italic"
                 >
                   (empty message)
                 </div>
@@ -750,7 +758,7 @@
           {#if show_info || show_fork}
             <!-- Constrain to the bubble width so the right-aligned actions sit
                  at the bubble's right edge, not the far column edge. -->
-            <div class="w-[70%]">
+            <div class={bubble_width}>
               <ChatMessageActions
                 align="end"
                 show_usage={show_info}

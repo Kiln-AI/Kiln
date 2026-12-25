@@ -1,6 +1,9 @@
 import json
 
+import pytest
+
 from kiln_server.trace_text import (
+    first_user_message,
     parse_trace,
     render_trace_text,
     summary_line,
@@ -117,3 +120,39 @@ def test_incomplete_tool_calls_leave_unmatched_results_unattributed():
     assert stats["tool_errors"] == 1
     assert stats["tools"]["lookup"]["result_chars"] == 0
     assert stats["tools"]["?"]["result_chars"] == len("orphan")
+
+
+@pytest.mark.parametrize(
+    "trace, expected",
+    [
+        (
+            [
+                {"role": "system", "content": "Be kind"},
+                {"role": "user", "content": "First"},
+                {"role": "user", "content": "Second"},
+            ],
+            "First",
+        ),
+        (
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Part 1"},
+                        {"type": "text", "text": "Part 2"},
+                    ],
+                }
+            ],
+            "Part 1\nPart 2",
+        ),
+        ([{"role": "assistant", "content": "Hi"}], None),
+        ([], None),
+    ],
+)
+def test_first_user_message(trace, expected):
+    assert first_user_message(trace) == expected
+    assert first_user_message(json.dumps(trace, ensure_ascii=False)) == expected
+
+
+def test_no_trace_has_no_first_user_message():
+    assert first_user_message(None) is None

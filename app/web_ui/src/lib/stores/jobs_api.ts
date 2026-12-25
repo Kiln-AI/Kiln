@@ -6,6 +6,8 @@ export type JobProgress = components["schemas"]["JobProgress"]
 export type JobError = components["schemas"]["JobError"]
 export type BackgroundJobStatus = components["schemas"]["BackgroundJobStatus"]
 
+export type EvalJobParams = components["schemas"]["EvalJobParams"]
+
 export type JobErrorEntry = {
   error_message?: string
 } & Record<string, unknown>
@@ -34,6 +36,14 @@ export function eval_job_properties(job: JobRecord): EvalJobProperties | null {
     return null
   }
   return job.properties as EvalJobProperties
+}
+
+/** What an eval job runs. Null for any other type of job. */
+export function eval_job_params(job: JobRecord): EvalJobParams | null {
+  if (job.type !== "eval" || !job.params) {
+    return null
+  }
+  return job.params as EvalJobParams
 }
 
 export type ListJobsQuery = {
@@ -66,6 +76,20 @@ export async function get_job(id: string): Promise<JobRecord> {
   return data
 }
 
+/** Whether the server still has a job. It keeps none when it restarts. */
+export async function job_exists(id: string): Promise<boolean> {
+  const { error, response } = await client.GET("/api/jobs/{id}", {
+    params: { path: { id } },
+  })
+  if (response.status === 404) {
+    return false
+  }
+  if (error) {
+    throw error
+  }
+  return true
+}
+
 export async function create_job(
   type: string,
   params: Record<string, unknown> = {},
@@ -78,6 +102,19 @@ export async function create_job(
   const { data, error } = await client.POST("/api/jobs/{type}", {
     params: { path: { type } },
     body: { params, metadata, project_id },
+  })
+  if (error) {
+    throw error
+  }
+  return data
+}
+
+/** Starts an eval job, or finds an identical one that hasn't finished. */
+export async function run_eval_job(
+  params: EvalJobParams,
+): Promise<components["schemas"]["CreateJobResponse"]> {
+  const { data, error } = await client.POST("/api/jobs/evals/run", {
+    body: params,
   })
   if (error) {
     throw error
