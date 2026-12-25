@@ -83,6 +83,7 @@ from kiln_ai.datamodel.prompt_id import is_frozen_prompt
 from kiln_ai.datamodel.prompt_type import generator_label
 from kiln_ai.datamodel.provenance import KilnArtifactProvenance
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.score_target import ScoreTargetType
 from kiln_ai.datamodel.spec import Spec
 from kiln_ai.datamodel.task import RunConfigProperties, TaskRunConfig
 from kiln_ai.datamodel.task_output import normalize_rating
@@ -369,6 +370,14 @@ async def run_eval_runner_with_status(
     )
 
 
+def new_scores_must_not_have_targets(
+    output_scores: list[EvalOutputScore] | None,
+) -> list[EvalOutputScore] | None:
+    if any(score.target is not None for score in output_scores or []):
+        raise ValueError("Targets are set after the eval is created.")
+    return output_scores
+
+
 class CreateEvaluatorRequest(BaseModel):
     """Request to create a new evaluator."""
 
@@ -385,7 +394,7 @@ class CreateEvaluatorRequest(BaseModel):
     output_scores: list[EvalOutputScore] | None = Field(
         default=None,
         min_length=1,
-        description="The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated.",
+        description="The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated. A score here cannot have a target: set targets with an update once the eval exists.",
     )
     eval_set_filter_id: DatasetFilterId | None = Field(
         default=None,
@@ -406,6 +415,8 @@ class CreateEvaluatorRequest(BaseModel):
     status: EvalStatus = Field(
         default=EvalStatus.active, description="The status of the eval."
     )
+
+    _no_targets = field_validator("output_scores")(new_scores_must_not_have_targets)
 
 
 class CreateEvalConfigRequest(BaseModel):
@@ -523,9 +534,11 @@ class TestV2EvalDraftRequest(BaseModel):
         description="The V2 eval config properties to test."
     )
     output_scores: list[EvalOutputScore] = Field(
-        description="The scores the drafted eval will declare; returned scores are validated against them."
+        description="The scores the drafted eval will declare; returned scores are validated against them. A score here cannot have a target."
     )
     eval_input: EvalTaskInput = Field(description="The input to evaluate.")
+
+    _no_targets = field_validator("output_scores")(new_scores_must_not_have_targets)
 
 
 async def run_v2_eval_test(
@@ -721,6 +734,20 @@ class UpdateFavouriteRequest(BaseModel):
     favourite: bool = Field(description="Whether the eval is a favourite.")
 
 
+class ScoreTargetRequest(BaseModel):
+    """A target to set on an eval's output score."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: ScoreTargetType = Field(
+        description="What the target is on: 'min_pass_rate' for pass_fail and pass_fail_critical scores, 'min_mean_score' for five_star scores."
+    )
+    value: float = Field(
+        strict=True,
+        description="The lowest value that counts as good enough. For 'min_pass_rate', above 0 and up to 1. For 'min_mean_score', above 1 and up to 5.",
+    )
+
+
 class UpdateEvalRequest(BaseModel):
     """Request to update an eval."""
 
@@ -738,6 +765,10 @@ class UpdateEvalRequest(BaseModel):
     output_score_display_names: Dict[str, str | None] | None = Field(
         default=None,
         description="Updated user-facing display names for the eval's output scores, keyed by each score's JSON key (as in eval run scores). Scores not included keep their current display name; null or blank clears it, as does a value equal to the score's name. Max 32 characters, unique across the eval's scores. Display names are cosmetic only: they do not change the score name, JSON key, or any stored eval run.",
+    )
+    output_score_targets: Dict[str, ScoreTargetRequest | None] | None = Field(
+        default=None,
+        description="Updated targets for the eval's output scores, keyed by each score's JSON key (as in eval run scores). An object {type, value} sets the target; null clears it. Scores not included keep their target. An informational score cannot have one. A target is a setting only: it does not change any stored eval run.",
     )
 
 
@@ -1952,8 +1983,9 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         eval_id: Annotated[str, Path(description="The unique identifier of the eval.")],
         request: UpdateEvalRequest,
     ) -> Eval:
-        """Change an eval's name, description, priority, status, score display names, or
-        set its train split."""
+        """Update an eval's name, description, priority, status, train split, score display names or targets.
+
+        The train split can be set only while the eval has none."""
         eval = eval_from_id(project_id, task_id, eval_id)
 
         if request.name is not None:
@@ -1982,6 +2014,16 @@ def connect_evals_api(app: FastAPI, *, app_origin: str):
         if request.output_score_display_names is not None:
             try:
                 eval.set_output_score_display_names(request.output_score_display_names)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e)) from e
+
+        if request.output_score_targets is not None:
+            targets = {
+                key: target.model_dump() if target is not None else None
+                for key, target in request.output_score_targets.items()
+            }
+            try:
+                eval.set_output_score_targets(targets)
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e)) from e
 

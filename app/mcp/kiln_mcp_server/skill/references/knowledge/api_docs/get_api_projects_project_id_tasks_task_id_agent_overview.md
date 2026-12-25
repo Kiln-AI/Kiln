@@ -104,6 +104,15 @@ A non-archived eval spec with its priority and status.
 |status|string|Yes||
 |tags|array of string|Yes||
 
+### AgentOverviewScoreTarget
+
+The lowest value of a score that counts as good enough.
+
+|Field|Type|Required|Description|
+|-|-|-|-|
+|type|string|Yes|What the target is on: the score's pass rate ('min_pass_rate') or its mean ('min_mean_score'). One of: min_pass_rate, min_mean_score|
+|value|number|Yes|A share of the scored items, up to 1, for 'min_pass_rate'. A star rating, up to 5, for 'min_mean_score'.|
+
 ### AgentOverviewOutputScore
 
 |Field|Type|Required|Description|
@@ -111,6 +120,7 @@ A non-archived eval spec with its priority and status.
 |name|string|Yes||
 |display_name|one of: string or null|No|What the user sees this score called in the UI, if it differs from name. name stays the identifier.|
 |type|string|Yes||
+|target|one of: AgentOverviewScoreTarget or null|No|None when the score has no target, or one this version of Kiln cannot read.|
 
 ### AgentOverviewEval
 

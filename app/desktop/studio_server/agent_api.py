@@ -8,9 +8,11 @@ from kiln_ai.adapters.provider_tools import provider_enabled
 from kiln_ai.datamodel import Project, Task
 from kiln_ai.datamodel.basemodel import ID_TYPE
 from kiln_ai.datamodel.datamodel_enums import TaskOutputRatingType
+from kiln_ai.datamodel.eval import EvalOutputScore
 from kiln_ai.datamodel.extraction import Kind
 from kiln_ai.datamodel.prompt_type import prompt_type_label
 from kiln_ai.datamodel.run_config import KilnAgentRunConfigProperties
+from kiln_ai.datamodel.score_target import ScoreTargetType
 from kiln_ai.datamodel.task import TaskRunConfig
 from kiln_ai.datamodel.task_output import DataSourceType
 from kiln_ai.utils.formatting import truncate_to_words_with_agent_sentinel
@@ -119,6 +121,17 @@ class AgentOverviewSpecs(BaseModel):
     archived_spec_count: int
 
 
+class AgentOverviewScoreTarget(BaseModel):
+    """The lowest value of a score that counts as good enough."""
+
+    type: ScoreTargetType = Field(
+        description="What the target is on: the score's pass rate ('min_pass_rate') or its mean ('min_mean_score')."
+    )
+    value: float = Field(
+        description="A share of the scored items, up to 1, for 'min_pass_rate'. A star rating, up to 5, for 'min_mean_score'."
+    )
+
+
 class AgentOverviewOutputScore(BaseModel):
     name: str
     display_name: str | None = Field(
@@ -126,6 +139,10 @@ class AgentOverviewOutputScore(BaseModel):
         description="What the user sees this score called in the UI, if it differs from name. name stays the identifier.",
     )
     type: str
+    target: AgentOverviewScoreTarget | None = Field(
+        default=None,
+        description="None when the score has no target, or one this version of Kiln cannot read.",
+    )
 
 
 class AgentOverviewEval(BaseModel):
@@ -369,6 +386,11 @@ def _specs_block(task: Task) -> AgentOverviewSpecs:
     return AgentOverviewSpecs(items=items, archived_spec_count=archived_count)
 
 
+def _score_target(score: EvalOutputScore) -> AgentOverviewScoreTarget | None:
+    target = score.known_target()
+    return AgentOverviewScoreTarget(**target) if target is not None else None
+
+
 def _evals_block(task: Task) -> list[AgentOverviewEval]:
     result: list[AgentOverviewEval] = []
     for ev in task.evals(readonly=True):
@@ -381,7 +403,10 @@ def _evals_block(task: Task) -> list[AgentOverviewEval]:
                 default_judge_config_id=ev.current_config_id,
                 output_scores=[
                     AgentOverviewOutputScore(
-                        name=s.name, display_name=s.display_name, type=s.type.value
+                        name=s.name,
+                        display_name=s.display_name,
+                        type=s.type.value,
+                        target=_score_target(s),
                     )
                     for s in ev.output_scores
                 ],

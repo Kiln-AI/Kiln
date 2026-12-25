@@ -25,7 +25,7 @@ the creation flow can test its judge before saving anything.
 |Field|Type|Required|Description|
 |-|-|-|-|
 |properties|one of: LlmJudgeProperties, ExactMatchProperties, PatternMatchProperties, SetCheckProperties, ToolCallCheckProperties, ContainsProperties, StepCountCheckProperties, CodeEvalProperties|Yes|The V2 eval config properties to test.|
-|output_scores|array of EvalOutputScore|Yes|The scores the drafted eval will declare; returned scores are validated against them.|
+|output_scores|array of EvalOutputScore|Yes|The scores the drafted eval will declare; returned scores are validated against them. A score here cannot have a target.|
 |eval_input.final_message|string|Yes|The final model output (task output text).|
 |eval_input.trace|one of: array of object or null|No|The full conversation trace, if available.|
 |eval_input.reference_data|one of: object or null|No|Ground-truth data for the item being evaluated, keyed by reference name. Taken from EvalInput.reference for an EvalInput-backed item. For a TaskRun-backed dataset item it is TaskRun.reference when that is set, even when the TaskRun is scored as itself (judge calibration). Otherwise it is the item's own stored output under the key 'reference_answer', since that output is the curated answer, and None when the TaskRun is scored as itself, where the item and the scored run are the same record.|
@@ -178,6 +178,7 @@ Tells consumers how to interpret a change in the score's value: 'higher_is_bette
 means an increase is an improvement, 'lower_is_better' means a decrease is an
 improvement, and 'informational' scores carry context only and should never drive
 decisions in either direction. One of: higher_is_better, lower_is_better, informational|
+|target|one of: object or null|No|Optional target for this score, the lowest value that counts as good enough: an object with a 'type' naming the measure and a 'value'. Known types: 'min_pass_rate' (value above 0, up to 1; for pass_fail and pass_fail_critical scores) and 'min_mean_score' (value above 1, up to 5; for five_star scores). A target of a type this version of Kiln does not know, or one that is not valid for the score, is kept but has no effect. A setting only: changing it never changes or invalidates an eval run.|
 
 ### OpenEnvEpisode
 

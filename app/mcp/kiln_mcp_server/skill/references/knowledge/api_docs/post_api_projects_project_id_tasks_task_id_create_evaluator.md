@@ -25,7 +25,7 @@ creates the eval with its spec.
 |name|string|Yes|The name of the evaluator. 1-32 chars|
 |description|one of: string or null|No|The description of the evaluator.|
 |template|one of: string or null|No|The eval template to use.|
-|output_scores|one of: array of EvalOutputScore or null|No|The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated.|
+|output_scores|one of: array of EvalOutputScore or null|No|The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated. A score here cannot have a target: set targets with an update once the eval exists.|
 |eval_set_filter_id|one of: string or null|No|The dataset filter for the eval set. When omitted, tag-based eval/train/golden filters are generated from the eval name, matching what spec-backed evals get.|
 |eval_configs_filter_id|one of: string or null|No|The dataset filter for comparing eval configs.|
 |template_properties|one of: object or null|No|Template-specific properties.|
@@ -91,6 +91,7 @@ Tells consumers how to interpret a change in the score's value: 'higher_is_bette
 means an increase is an improvement, 'lower_is_better' means a decrease is an
 improvement, and 'informational' scores carry context only and should never drive
 decisions in either direction. One of: higher_is_better, lower_is_better, informational|
+|target|one of: object or null|No|Optional target for this score, the lowest value that counts as good enough: an object with a 'type' naming the measure and a 'value'. Known types: 'min_pass_rate' (value above 0, up to 1; for pass_fail and pass_fail_critical scores) and 'min_mean_score' (value above 1, up to 5; for five_star scores). A target of a type this version of Kiln does not know, or one that is not valid for the score, is kept but has no effect. A setting only: changing it never changes or invalidates an eval run.|
 
 ### ValidationError
 

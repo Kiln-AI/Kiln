@@ -806,6 +806,12 @@ class TestAgentOverviewEndpoint:
                     name="Hallucination",
                     display_name="Grounded",
                     type=TaskOutputRatingType.pass_fail,
+                    target={"type": "min_pass_rate", "value": 0.9},
+                ),
+                EvalOutputScore(
+                    name="Tone",
+                    type=TaskOutputRatingType.pass_fail,
+                    target={"type": "some_future_type", "value": 3},
                 ),
             ],
             template=EvalTemplateId.desired_behaviour,
@@ -837,7 +843,11 @@ class TestAgentOverviewEndpoint:
             assert ev["template"] == "desired_behaviour"
             assert ev["favourite"] is True
             assert "created_at" not in ev
-            assert len(ev["output_scores"]) == 2
+            assert [score["target"] for score in ev["output_scores"]] == [
+                None,
+                {"type": "min_pass_rate", "value": 0.9},
+                None,
+            ]
             assert ev["output_scores"][0]["name"] == "Accuracy"
             assert ev["output_scores"][0]["type"] == "five_star"
             assert ev["output_scores"][0]["display_name"] is None

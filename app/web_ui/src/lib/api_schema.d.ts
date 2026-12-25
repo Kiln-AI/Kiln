@@ -2569,8 +2569,9 @@ export interface paths {
         head?: never;
         /**
          * Update Eval
-         * @description Change an eval's name, description, priority, status, score display names, or
-         *     set its train split.
+         * @description Update an eval's name, description, priority, status, train split, score display names or targets.
+         *
+         *     The train split can be set only while the eval has none.
          */
         patch: operations["update_eval_api_projects__project_id__tasks__task_id__evals__eval_id__patch"];
         trace?: never;
@@ -5589,6 +5590,8 @@ export interface components {
             display_name?: string | null;
             /** Type */
             type: string;
+            /** @description None when the score has no target, or one this version of Kiln cannot read. */
+            target?: components["schemas"]["AgentOverviewScoreTarget"] | null;
         };
         /** AgentOverviewProject */
         AgentOverviewProject: {
@@ -5686,6 +5689,23 @@ export interface components {
             showing: string;
             /** Items */
             items: components["schemas"]["AgentOverviewRunConfig"][];
+        };
+        /**
+         * AgentOverviewScoreTarget
+         * @description The lowest value of a score that counts as good enough.
+         */
+        AgentOverviewScoreTarget: {
+            /**
+             * Type
+             * @description What the target is on: the score's pass rate ('min_pass_rate') or its mean ('min_mean_score').
+             * @enum {string}
+             */
+            type: "min_pass_rate" | "min_mean_score";
+            /**
+             * Value
+             * @description A share of the scored items, up to 1, for 'min_pass_rate'. A star rating, up to 5, for 'min_mean_score'.
+             */
+            value: number;
         };
         /** AgentOverviewSearchTool */
         AgentOverviewSearchTool: {
@@ -7311,7 +7331,7 @@ export interface components {
             template?: components["schemas"]["EvalTemplateId"] | null;
             /**
              * Output Scores
-             * @description The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated.
+             * @description The scores this evaluator should produce. When omitted, a pass/fail score named after the eval is generated. A score here cannot have a target: set targets with an update once the eval exists.
              */
             output_scores?: components["schemas"]["EvalOutputScore"][] | null;
             /**
@@ -8955,6 +8975,13 @@ export interface components {
              * @default higher_is_better
              */
             direction: components["schemas"]["ScoreDirection"];
+            /**
+             * Target
+             * @description Optional target for this score, the lowest value that counts as good enough: an object with a 'type' naming the measure and a 'value'. Known types: 'min_pass_rate' (value above 0, up to 1; for pass_fail and pass_fail_critical scores) and 'min_mean_score' (value above 1, up to 5; for five_star scores). A target of a type this version of Kiln does not know, or one that is not valid for the score, is kept but has no effect. A setting only: changing it never changes or invalidates an eval run.
+             */
+            target?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * EvalProgress
@@ -14576,6 +14603,23 @@ export interface components {
              */
             n_excluded: number;
         };
+        /**
+         * ScoreTargetRequest
+         * @description A target to set on an eval's output score.
+         */
+        ScoreTargetRequest: {
+            /**
+             * Type
+             * @description What the target is on: 'min_pass_rate' for pass_fail and pass_fail_critical scores, 'min_mean_score' for five_star scores.
+             * @enum {string}
+             */
+            type: "min_pass_rate" | "min_mean_score";
+            /**
+             * Value
+             * @description The lowest value that counts as good enough. For 'min_pass_rate', above 0 and up to 1. For 'min_mean_score', above 1 and up to 5.
+             */
+            value: number;
+        };
         /** SearchResult */
         SearchResult: {
             /**
@@ -16404,7 +16448,7 @@ export interface components {
             properties: components["schemas"]["LlmJudgeProperties"] | components["schemas"]["ExactMatchProperties"] | components["schemas"]["PatternMatchProperties"] | components["schemas"]["SetCheckProperties"] | components["schemas"]["ToolCallCheckProperties"] | components["schemas"]["ContainsProperties"] | components["schemas"]["StepCountCheckProperties"] | components["schemas"]["CodeEvalProperties"];
             /**
              * Output Scores
-             * @description The scores the drafted eval will declare; returned scores are validated against them.
+             * @description The scores the drafted eval will declare; returned scores are validated against them. A score here cannot have a target.
              */
             output_scores: components["schemas"]["EvalOutputScore"][];
             /** @description The input to evaluate. */
@@ -16782,6 +16826,13 @@ export interface components {
              */
             output_score_display_names?: {
                 [key: string]: string | null;
+            } | null;
+            /**
+             * Output Score Targets
+             * @description Updated targets for the eval's output scores, keyed by each score's JSON key (as in eval run scores). An object {type, value} sets the target; null clears it. Scores not included keep their target. An informational score cannot have one. A target is a setting only: it does not change any stored eval run.
+             */
+            output_score_targets?: {
+                [key: string]: components["schemas"]["ScoreTargetRequest"] | null;
             } | null;
         };
         /**
