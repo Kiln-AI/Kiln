@@ -22,6 +22,7 @@ export function run_cell(
     },
     percent_complete: 1,
     n_excluded: 0,
+    under_target: null,
     ...overrides,
   }
 }
@@ -30,6 +31,7 @@ export const NOT_RUN: ComparisonCell = {
   level: null,
   percent_complete: 0,
   n_excluded: 0,
+  under_target: null,
 }
 
 /** A change that's significant at High unless `significant` says otherwise. */
@@ -67,6 +69,7 @@ export function comparison_row(
     priority: 1,
     tags: [],
     dataset_size: 10,
+    target: null,
     cells: {},
     changes: {},
     ...overrides,

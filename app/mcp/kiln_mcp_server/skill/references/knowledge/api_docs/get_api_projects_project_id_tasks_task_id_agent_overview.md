@@ -104,7 +104,7 @@ A non-archived eval spec with its priority and status.
 |status|string|Yes||
 |tags|array of string|Yes||
 
-### AgentOverviewScoreTarget
+### EvalScoreTarget
 
 The lowest value of a score that counts as good enough.
 
@@ -120,7 +120,7 @@ The lowest value of a score that counts as good enough.
 |name|string|Yes||
 |display_name|one of: string or null|No|What the user sees this score called in the UI, if it differs from name. name stays the identifier.|
 |type|string|Yes||
-|target|one of: AgentOverviewScoreTarget or null|No|None when the score has no target, or one this version of Kiln cannot read.|
+|target|one of: EvalScoreTarget or null|No|None when the score has no target, or one this version of Kiln cannot read.|
 
 ### AgentOverviewEval
 

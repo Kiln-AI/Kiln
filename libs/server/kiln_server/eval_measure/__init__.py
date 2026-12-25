@@ -27,6 +27,7 @@ from .scores import (
     score_spec,
 )
 from .splits import run_in_splits, run_split_filters
+from .target import required_passes, under_target
 
 __all__ = [
     "BINARY_SCORE_TYPES",
@@ -49,6 +50,7 @@ __all__ = [
     "paired_test",
     "paired_values",
     "pass_rate",
+    "required_passes",
     "run_in_splits",
     "run_split_filters",
     "score_change",
@@ -58,5 +60,6 @@ __all__ = [
     "score_values",
     "stored_rows",
     "train_facts",
+    "under_target",
     "val_facts",
 ]

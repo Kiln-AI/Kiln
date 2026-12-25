@@ -3175,8 +3175,9 @@ export interface paths {
          * @description Compare run configs on every unarchived eval, from stored test set results.
          *
          *     Has one row per output score. Each row has every run config's score with its
-         *     likely range, and says whether each candidate changed from the baseline at each
-         *     confidence level. This read runs no evals.
+         *     likely range, and says whether it is under the score's target, and whether each
+         *     candidate changed from the baseline at each confidence level. This read runs no
+         *     evals.
          */
         get: operations["get_run_config_comparison_api_projects__project_id__tasks__task_id__run_configs_comparison_get"];
         put?: never;
@@ -5591,7 +5592,7 @@ export interface components {
             /** Type */
             type: string;
             /** @description None when the score has no target, or one this version of Kiln cannot read. */
-            target?: components["schemas"]["AgentOverviewScoreTarget"] | null;
+            target?: components["schemas"]["EvalScoreTarget"] | null;
         };
         /** AgentOverviewProject */
         AgentOverviewProject: {
@@ -5689,23 +5690,6 @@ export interface components {
             showing: string;
             /** Items */
             items: components["schemas"]["AgentOverviewRunConfig"][];
-        };
-        /**
-         * AgentOverviewScoreTarget
-         * @description The lowest value of a score that counts as good enough.
-         */
-        AgentOverviewScoreTarget: {
-            /**
-             * Type
-             * @description What the target is on: the score's pass rate ('min_pass_rate') or its mean ('min_mean_score').
-             * @enum {string}
-             */
-            type: "min_pass_rate" | "min_mean_score";
-            /**
-             * Value
-             * @description A share of the scored items, up to 1, for 'min_pass_rate'. A star rating, up to 5, for 'min_mean_score'.
-             */
-            value: number;
         };
         /** AgentOverviewSearchTool */
         AgentOverviewSearchTool: {
@@ -7059,6 +7043,11 @@ export interface components {
              * @description Number of test cases skipped, which have no score.
              */
             n_excluded: number;
+            /**
+             * Under Target
+             * @description Whether the score is below the row's target. A plain comparison, not a statistical test. Null when the row has no target, or the run config's result is incomplete or has no scores.
+             */
+            under_target: boolean | null;
         };
         /**
          * ComparisonRow
@@ -7107,6 +7096,8 @@ export interface components {
              * @description Number of cases in the eval's test set.
              */
             dataset_size: number;
+            /** @description The lowest value of the score that counts as good enough. Null when none is set, or when this version of Kiln can't read the one that is. */
+            target: components["schemas"]["EvalScoreTarget"] | null;
             /**
              * Cells
              * @description A result for every run config in the request, keyed by its ID.
@@ -9322,6 +9313,23 @@ export interface components {
             task_run_created_at?: string | null;
             /** @description The usage of the task run that produced the output. Not the judge's own usage, which is on the EvalRun as eval_usage. */
             task_run_usage: components["schemas"]["Usage"] | null;
+        };
+        /**
+         * EvalScoreTarget
+         * @description The lowest value of a score that counts as good enough.
+         */
+        EvalScoreTarget: {
+            /**
+             * Type
+             * @description What the target is on: the score's pass rate ('min_pass_rate') or its mean ('min_mean_score').
+             * @enum {string}
+             */
+            type: "min_pass_rate" | "min_mean_score";
+            /**
+             * Value
+             * @description A share of the scored items, up to 1, for 'min_pass_rate'. A star rating, up to 5, for 'min_mean_score'.
+             */
+            value: number;
         };
         /**
          * EvalStatus

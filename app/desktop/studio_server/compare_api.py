@@ -121,8 +121,9 @@ def connect_compare_api(app: FastAPI) -> None:
         """Compare run configs on every unarchived eval, from stored test set results.
 
         Has one row per output score. Each row has every run config's score with its
-        likely range, and says whether each candidate changed from the baseline at each
-        confidence level. This read runs no evals.
+        likely range, and says whether it is under the score's target, and whether each
+        candidate changed from the baseline at each confidence level. This read runs no
+        evals.
         """
         access.require_numbers("test")
         if (

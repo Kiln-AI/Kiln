@@ -81,7 +81,7 @@ describe("complete_score", () => {
     { name: "an eval that wasn't run", cell: NOT_RUN, expected: null },
     {
       name: "cases that all have no score",
-      cell: { level: null, percent_complete: 1, n_excluded: 10 },
+      cell: run_cell(0, { level: null, n_excluded: 10 }),
       expected: null,
     },
     { name: "scores that didn't load", cell: undefined, expected: null },

@@ -125,7 +125,8 @@ export function with_score_name(
 /**
  * The rows of any number of run configs, for the Compare Metrics chart, and for
  * the table when the comparison didn't load. They have no changes and no likely
- * ranges, so nothing on them can be read as a tested result.
+ * ranges, so nothing on them can be read as a tested result. They have no targets
+ * either: only the comparison says whether a score is under its target.
  */
 export function rows_from_eval_scores(
   run_config_ids: string[],
@@ -159,6 +160,7 @@ export function rows_from_eval_scores(
         priority: evaluator.priority ?? spec?.priority ?? 1,
         tags: spec?.tags ?? [],
         dataset_size: result.dataset_size,
+        target: null,
         cells: Object.fromEntries(
           loaded_ids.map((id) => [
             id,
@@ -193,5 +195,6 @@ function plain_cell(
         : { value, low: null, high: null, n: score_summary?.n_used ?? 0 },
     percent_complete: result?.percent_complete ?? 0,
     n_excluded: result?.n_excluded ?? 0,
+    under_target: null,
   }
 }

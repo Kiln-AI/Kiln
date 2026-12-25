@@ -341,6 +341,87 @@ def test_an_informational_score_has_levels_and_no_change(client, saved):
     assert row["changes"] == {}
 
 
+def with_target(score: EvalOutputScore, target: dict) -> EvalOutputScore:
+    return score.model_copy(update={"target": target})
+
+
+def verdicts(row: dict) -> dict[str, bool | None]:
+    return {id: cell["under_target"] for id, cell in row["cells"].items()}
+
+
+def test_says_which_run_configs_are_under_target(client, saved):
+    pass_rate = {"type": "min_pass_rate", "value": 0.75}
+    mean_score = {"type": "min_mean_score", "value": 4}
+    critical = EvalOutputScore(name="Safety", type="pass_fail_critical")
+    saved_eval = saved.add_eval(
+        "Refunds",
+        4,
+        [
+            with_target(ACCURACY, pass_rate),
+            with_target(QUALITY, mean_score),
+            with_target(critical, {"type": "min_pass_rate", "value": 0.5}),
+        ],
+    )
+    # The base's Safety passes half the cases with a mean of 0, so it is at its target.
+    for run_config_id, accuracy, quality, safety in (
+        ("base", [1, 1, 0, 0], [5, 4, 4, 4], [1, 1, -1, -1]),
+        ("new", [1, 1, 1, 0], [4, 4, 4, 3], [1, 0, 0, 0]),
+    ):
+        saved_eval.score(
+            run_config_id,
+            [
+                {"accuracy": a, "quality": q, "safety": s}
+                for a, q, s in zip(accuracy, quality, safety)
+            ],
+        )
+
+    accuracy_row, quality_row, safety_row = compare(client)
+
+    assert accuracy_row["target"] == pass_rate
+    assert verdicts(accuracy_row) == {"base": True, "new": False}
+    assert quality_row["target"] == mean_score
+    assert verdicts(quality_row) == {"base": False, "new": True}
+    assert verdicts(safety_row) == {"base": False, "new": True}
+
+
+def test_only_a_complete_result_has_a_target_verdict(client, saved):
+    must_pass = with_target(ACCURACY, {"type": "min_pass_rate", "value": 1})
+    saved_eval = saved.add_eval("Refunds", 2, [must_pass])
+    saved_eval.score("base", [0])
+    saved_eval.score("new", [None, None])
+
+    (row,) = compare(client, "base", "new", "other")
+
+    assert row["target"] == {"type": "min_pass_rate", "value": 1}
+    assert row["cells"]["base"]["level"]["value"] == 0
+    assert row["cells"]["new"]["percent_complete"] == 1
+    assert verdicts(row) == {"base": None, "new": None, "other": None}
+
+
+def test_skipped_cases_dont_count_against_a_target(client, saved):
+    must_pass = with_target(ACCURACY, {"type": "min_pass_rate", "value": 1})
+    saved_eval = saved.add_eval("Refunds", 3, [must_pass])
+    saved_eval.score("base", [1, None, None])
+    saved_eval.score("new", [1, 0, None])
+    (row,) = compare(client)
+    assert verdicts(row) == {"base": False, "new": True}
+
+
+@pytest.mark.parametrize(
+    "stored_target", [None, {"type": "some_future_type", "value": 3, "extra": "x"}]
+)
+def test_a_score_without_a_target_it_can_read_has_no_target_verdict(
+    client, saved, stored_target
+):
+    score = ACCURACY.model_copy(update={"target": stored_target})
+    saved_eval = saved.add_eval("Refunds", 1, [score])
+    saved_eval.score("base", [0])
+    (row,) = compare(client)
+    assert row["target"] is None
+    assert row["cells"]["base"]["level"]["value"] == 0
+    assert verdicts(row) == {"base": None, "new": None}
+
+
 def test_has_no_changes_without_a_baseline(client, saved):
     saved_eval = saved.add_eval("Refunds", 5)
     saved_eval.score("base", [0] * 5)
@@ -397,7 +478,12 @@ def test_an_eval_without_a_default_judge_doesnt_affect_others(client, saved):
 
     assert rows["Undecided"]["eval_config_id"] is None
     assert rows["Undecided"]["dataset_size"] == 1
-    empty = {"level": None, "percent_complete": 0, "n_excluded": 0}
+    empty = {
+        "level": None,
+        "percent_complete": 0,
+        "n_excluded": 0,
+        "under_target": None,
+    }
     assert rows["Undecided"]["cells"] == {"base": empty, "new": empty}
     assert rows["Refunds"]["cells"]["base"]["level"]["value"] == 1
 
