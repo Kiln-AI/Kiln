@@ -363,6 +363,7 @@ class ModelName(str, Enum):
     glm_z1_9b_0414 = "glm_z1_9b_0414"
     ernie_light_dt_1_0 = "ernie_light_dt_1_0"
     ernie_4_5_300b_a47b = "ernie_4_5_300b_a47b"
+    hunyuan_hy4_1_flash = "hunyuan_hy4_1_flash"
     hunyuan_hy4 = "hunyuan_hy4"
     hunyuan_hy4_flash = "hunyuan_hy4_flash"
     hunyuan_hy3 = "hunyuan_hy3"
@@ -13247,6 +13248,56 @@ built_in_models: List[KilnModel] = [
             ),
         ],
     ),
+    # No thinking levels on Fireworks: Fireworks publishes no effort list for this model.
+    # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
+    KilnModel(
+        family=ModelFamily.hunyuan,
+        name=ModelName.hunyuan_hy4_1_flash,
+        friendly_name="Hunyuan Hy4.1 Flash",
+        agent_notes=(
+            "Description: Tencent's cost-efficient multimodal reasoning model in the Hunyuan Hy4.1 generation, with more post-training than Hy4 Flash for knowledge work, frontend development and computer use.\n"
+            "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. Replaced Hunyuan Hy4 Flash.\n"
+            "Deployment: MoE with 220B total and 12B active parameters."
+        ),
+        tags=["current"],
+        providers=[
+            KilnModelProvider(
+                name=ModelProviderName.openrouter,
+                model_id="tencent/hy4.1-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                available_thinking_levels=KIMI_K2_6_CLOUDFLARE_THINKING_LEVELS,
+                default_thinking_level="high",
+                openrouter_reasoning_object=True,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+                multimodal_requires_pdf_as_image=True,
+            ),
+            KilnModelProvider(
+                name=ModelProviderName.fireworks_ai,
+                model_id="accounts/fireworks/models/hy4p1-flash",
+                structured_output_mode=StructuredOutputMode.json_schema,
+                supports_vision=True,
+                supports_doc_extraction=True,
+                multimodal_capable=True,
+                multimodal_requires_pdf_as_image=True,
+                multimodal_mime_types=[
+                    KilnMimeType.JPG,
+                    KilnMimeType.PNG,
+                    KilnMimeType.PDF,
+                    KilnMimeType.TXT,
+                    KilnMimeType.MD,
+                ],
+            ),
+        ],
+    ),
     # reasoning_capable left False: reasoning is on by default but can be turned off with the "none" effort.
     KilnModel(
         family=ModelFamily.hunyuan,
@@ -13299,10 +13350,11 @@ built_in_models: List[KilnModel] = [
         friendly_name="Hunyuan Hy4 Flash",
         agent_notes=(
             "Description: Tencent's cost-efficient variant of Hunyuan Hy4, for code assistance and agent workloads.\n"
-            "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. It has its own weights, so it is not a serving variant of Hy4."
+            "Lineup: Below Hunyuan Hy4, with about a quarter of Hy4's parameters. It has its own weights, so it is not a serving variant of Hy4.\n"
+            "Superseded by: Hunyuan Hy4.1 Flash, the next Flash release, with more post-training."
         ),
         editorial_notes="Tencent's lower-cost Hy4 variant. Text and image input, 1M context. Not recommended as an eval judge: in testing it sometimes gave ratings outside the requested scale.",
-        tags=["current", "top_value"],
+        tags=["top_value"],
         providers=[
             KilnModelProvider(
                 name=ModelProviderName.openrouter,
