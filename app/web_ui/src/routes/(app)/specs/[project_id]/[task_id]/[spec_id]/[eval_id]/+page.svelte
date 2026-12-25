@@ -29,6 +29,11 @@
     judge_type_from_config,
   } from "$lib/utils/eval_types/eval_type_display"
   import EditDialog from "$lib/ui/edit_dialog.svelte"
+  import ScoreTargetDialog from "$lib/components/score_target_dialog.svelte"
+  import ScoreTargetsProperty, {
+    is_score_target_property,
+    score_target_properties,
+  } from "../../score_targets_property.svelte"
   import { linkFromFilterId } from "../../spec_utils"
   import {
     eval_split,
@@ -295,6 +300,7 @@
       name: "ID",
       value: evaluator.id || "unknown",
     })
+    properties.push(...score_target_properties(evaluator))
 
     // Every dataset row renders whether or not the eval has that dataset: unconfigured
     // splits stay unconfigured, so many evals are missing several, and hiding a row would
@@ -414,6 +420,17 @@
   $: has_default_eval_config = evaluator && evaluator.current_config_id
 
   let edit_dialog: EditDialog | null = null
+  let score_target_dialog: ScoreTargetDialog | null = null
+
+  function edit_score_targets() {
+    if (!evaluator) return
+    score_target_dialog?.show(
+      project_id,
+      task_id,
+      evaluator,
+      eval_progress?.dataset_size ?? null,
+    )
+  }
 
   const MIN_DATASET_SIZE = 25
   // Lower than the test goal because golden takes the smallest share of generated data
@@ -899,12 +916,28 @@
               $eval_openenv_server,
             )}
             title="Evaluator Properties"
-          />
+          >
+            <svelte:fragment slot="custom_value" let:property>
+              {#if evaluator && is_score_target_property(property)}
+                <ScoreTargetsProperty
+                  {evaluator}
+                  on_edit={edit_score_targets}
+                />
+              {/if}
+            </svelte:fragment>
+          </PropertyList>
         </div>
       </div>
     {/if}
   </AppPage>
 </div>
+
+<ScoreTargetDialog
+  bind:this={score_target_dialog}
+  on:saved={(event) => {
+    evaluator = event.detail
+  }}
+/>
 
 {#if is_legacy_eval}
   <EditDialog

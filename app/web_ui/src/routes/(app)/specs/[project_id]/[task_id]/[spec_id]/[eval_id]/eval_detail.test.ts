@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, cleanup, fireEvent } from "@testing-library/svelte"
+import { render, cleanup, fireEvent, waitFor } from "@testing-library/svelte"
 import { tick } from "svelte"
 
 // ---------------------------------------------------------------------------
@@ -11,6 +11,7 @@ const {
   mockPage,
   mockGoto,
   mockClientGET,
+  mockClientPATCH,
   setEvalResponse,
   setProgressResponse,
 } = vi.hoisted(() => {
@@ -100,6 +101,7 @@ const {
     mockPage,
     mockGoto,
     mockClientGET,
+    mockClientPATCH: vi.fn(),
     setEvalResponse,
     setProgressResponse,
   }
@@ -117,6 +119,7 @@ vi.mock("$app/navigation", () => ({
 vi.mock("$lib/api_client", () => ({
   client: {
     GET: mockClientGET,
+    PATCH: mockClientPATCH,
   },
 }))
 
@@ -147,6 +150,10 @@ vi.mock("$lib/stores/progress_ui_store", () => ({
       return () => {}
     },
   },
+}))
+
+vi.mock("$lib/api/default_run_config_scores", () => ({
+  load_default_run_config_scores: vi.fn().mockResolvedValue(null),
 }))
 
 vi.mock("$lib/agent", () => ({
@@ -690,5 +697,109 @@ describe("eval detail page — OpenEnv server row", () => {
     const properties = await rendered_properties()
 
     expect(row(properties, "OpenEnv Server")).toBeUndefined()
+  })
+})
+
+describe("eval detail page — score targets", () => {
+  afterEach(() => {
+    cleanup()
+    setEvalResponse(null)
+    mockClientPATCH.mockReset()
+  })
+
+  function eval_with(output_scores: Record<string, unknown>[]) {
+    return {
+      id: "eval1",
+      name: "Test Eval",
+      eval_set_filter_id: "tag::test",
+      eval_configs: [],
+      output_scores,
+    }
+  }
+
+  const correct = {
+    name: "Correct",
+    type: "pass_fail",
+    direction: "higher_is_better",
+  }
+  const tone = {
+    name: "Tone",
+    type: "five_star",
+    direction: "higher_is_better",
+    target: { type: "min_mean_score", value: 4 },
+  }
+  const length = {
+    name: "Length",
+    type: "five_star",
+    direction: "informational",
+  }
+
+  function target_row(container: HTMLElement): string[] | null {
+    const list = container.querySelector("[data-testid='property-list-stub']")
+    const names = (
+      JSON.parse(
+        list?.getAttribute("data-properties") ?? "[]",
+      ) as RenderedProperty[]
+    ).map((property) => property.name)
+    const name = names.find((n) => n?.startsWith("Target"))
+    const lines = Array.from(list?.firstElementChild?.children ?? [])
+    return name
+      ? [name, ...lines.map((line) => visible_text(line as HTMLElement))]
+      : null
+  }
+
+  it.each([
+    [
+      [correct, length],
+      ["Target", "None", "Edit"],
+    ],
+    [[tone], ["Target", "Minimum mean score 4.0", "Edit"]],
+    [
+      [{ ...correct, target: { type: "some_future_type" } }],
+      ["Target", "Can't be read", "Edit"],
+    ],
+    [
+      [correct, { ...tone, display_name: "Warmth" }],
+      ["Targets", "Correct: None", "Warmth: Minimum mean score 4.0", "Edit"],
+    ],
+    [[length], null],
+  ])("sums up the targets of %o", async (output_scores, expected) => {
+    setEvalResponse(eval_with(output_scores))
+    expect(target_row(await render_page())).toEqual(expected)
+  })
+
+  it("edits the target and shows the new one", async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    setEvalResponse(eval_with([correct]))
+    mockClientPATCH.mockResolvedValue({
+      data: eval_with([
+        { ...correct, target: { type: "min_pass_rate", value: 0.95 } },
+      ]),
+    })
+    const container = await render_page()
+    const click = async (label: string) => {
+      const button = Array.from(container.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === label,
+      )
+      if (!button) throw new Error(`no ${label} button`)
+      await fireEvent.click(button)
+    }
+
+    await click("Edit")
+    await click("Almost always 95%")
+    // The 30 items of the eval's test set.
+    expect(visible_text(container)).toContain(
+      "At least 29 of the 30 test-set cases must pass.",
+    )
+    await click("Save")
+
+    await waitFor(() =>
+      expect(target_row(container)).toEqual([
+        "Target",
+        "Minimum pass rate 95%",
+        "Edit",
+      ]),
+    )
   })
 })

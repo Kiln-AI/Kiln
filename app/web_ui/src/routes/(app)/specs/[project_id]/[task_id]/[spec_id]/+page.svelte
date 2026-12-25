@@ -7,6 +7,10 @@
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
   import EditablePriorityField from "../editable_priority_field.svelte"
   import EditableStatusField from "../editable_status_field.svelte"
+  import ScoreTargetsProperty, {
+    is_score_target_property,
+    score_target_properties,
+  } from "../score_targets_property.svelte"
   import type { OptionGroup } from "$lib/ui/fancy_select_types"
   import type {
     Spec,
@@ -34,6 +38,7 @@
     load_task_run_configs,
     run_configs_by_task_composite_id,
   } from "$lib/stores/run_configs_store"
+  import ScoreTargetDialog from "$lib/components/score_target_dialog.svelte"
   import RunConfigComparisonTable from "$lib/components/run_config_comparison_table.svelte"
   import CreateNewRunConfigDialog from "$lib/ui/run_config_component/create_new_run_config_dialog.svelte"
   import { load_task_prompts } from "$lib/stores/prompts_store"
@@ -116,6 +121,7 @@
     | "complete_with_errors" = "not_started"
   let create_new_run_config_dialog: CreateNewRunConfigDialog | null = null
   let edit_dialog: EditDialog | null = null
+  let score_target_dialog: ScoreTargetDialog | null = null
 
   $: current_task_run_configs =
     $run_configs_by_task_composite_id[
@@ -204,6 +210,16 @@
     } finally {
       updating_statuses = false
     }
+  }
+
+  function edit_score_targets() {
+    if (!evaluator) return
+    score_target_dialog?.show(
+      project_id,
+      task_id,
+      evaluator,
+      eval_progress?.dataset_size ?? null,
+    )
   }
 
   function handlePriorityUpdate(_evaluator: Eval, value: Priority) {
@@ -606,6 +622,7 @@
                 value: capitalize(evaluator?.status ?? spec.status),
                 use_custom_slot: evaluator !== null,
               },
+              ...score_target_properties(evaluator),
               {
                 name: "Eval ID",
                 value: spec.eval_id || "None",
@@ -702,6 +719,11 @@
                     priorityField?.close()
                   }}
                 />
+              {:else if is_score_target_property(property) && evaluator}
+                <ScoreTargetsProperty
+                  {evaluator}
+                  on_edit={edit_score_targets}
+                />
               {/if}
             </svelte:fragment>
           </PropertyList>
@@ -786,6 +808,13 @@
       max_length: 120,
     },
   ]}
+/>
+
+<ScoreTargetDialog
+  bind:this={score_target_dialog}
+  on:saved={(event) => {
+    evaluator = event.detail
+  }}
 />
 
 <CreateNewRunConfigDialog
