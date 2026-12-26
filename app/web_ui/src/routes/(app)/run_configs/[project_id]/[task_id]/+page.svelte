@@ -42,6 +42,13 @@
   import { client } from "$lib/api_client"
   import StarIcon from "$lib/ui/icons/star_icon.svelte"
   import BadgeList from "$lib/ui/badge_list.svelte"
+  import {
+    read_chart_url,
+    write_chart_url,
+    type ChartUrlState,
+  } from "$lib/utils/compare/chart_url"
+  import { MAX_COLUMNS } from "$lib/utils/compare/compare_url"
+  import RunConfigsOverview from "./run_configs_overview.svelte"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -63,14 +70,16 @@
 
   let create_run_config_dialog: CreateNewRunConfigDialog | null = null
 
-  const MAX_SELECTIONS = 6
+  /** The chart's metrics and scales, which are also in the URL. */
+  let axes = read_chart_url($page.url.searchParams)
+
   let select_mode: boolean = false
   let selected_run_configs: Set<string> = new Set()
 
   function toggle_selection(config_id: string) {
     if (selected_run_configs.has(config_id)) {
       selected_run_configs.delete(config_id)
-    } else if (selected_run_configs.size < MAX_SELECTIONS) {
+    } else if (selected_run_configs.size < MAX_COLUMNS) {
       selected_run_configs.add(config_id)
     }
     selected_run_configs = selected_run_configs
@@ -100,6 +109,7 @@
   async function load_task_data(req_project_id: string, req_task_id: string) {
     loading = true
     error = null
+    axes = read_chart_url($page.url.searchParams)
     load_available_tools(req_project_id)
     try {
       await Promise.all([
@@ -125,6 +135,21 @@
     }
   }
 
+  // Runs for a new `$page.url` too: the sidebar's link to this page has no axes,
+  // so a click on it here takes them out of the URL.
+  $: if (!loading && !error) update_url($page.url, axes)
+
+  function update_url(url: URL, axes: ChartUrlState) {
+    const next = write_chart_url(url.searchParams, axes).toString()
+    if (next !== url.searchParams.toString()) {
+      goto(next ? `${url.pathname}?${next}` : url.pathname, {
+        replaceState: true,
+        noScroll: true,
+        keepFocus: true,
+      })
+    }
+  }
+
   $: task_prompts =
     $prompts_by_task_composite_id[get_task_composite_id(project_id, task_id)] ||
     null
@@ -136,7 +161,7 @@
 
   $: agentInfo.set({
     name: "Run Configs",
-    description: `Run configurations for project ID ${project_id}, task ID ${task_id}. Lists all Run Configurations for this task (total count ${run_configs.length}) with their prompt, model, tools and skills. The user can create, clone, star and compare them here, and set the task's default.`,
+    description: `Run configurations for project ID ${project_id}, task ID ${task_id}. Lists all Run Configurations for this task (total count ${run_configs.length}) with their prompt, model, tools and skills. Once two of them have an eval score, a chart above the list compares them by any two metrics, such as eval scores and cost. The user can create, clone, star and compare them here, and set the task's default.`,
   })
 
   $: default_run_config_id = task?.default_run_config_id
@@ -369,215 +394,233 @@
       {error?.getMessage() || "An unknown error occurred"}
     </div>
   {:else}
-    <div class="flex flex-col gap-4">
-      <!-- The title's basis is the narrowest it gets beside the buttons. When
-           both don't fit on one line, the buttons move to their own line under
-           the title. -->
-      <div class="flex flex-wrap items-center gap-x-8 gap-y-4">
-        <div class="grow basis-80">
-          <h2 class="text-lg font-medium text-gray-900">All Run Configs</h2>
-          <div class="text-sm text-gray-500">
-            Compare run configs to find the best one.
-            <a href={experiment_lineage_link(project_id, task_id)} class="link"
-              >See experiment evolution.</a
-            >
+    <div class="flex flex-col gap-6">
+      {#key get_task_composite_id(project_id, task_id)}
+        <RunConfigsOverview
+          {project_id}
+          {task_id}
+          {run_configs}
+          model_info={$model_info}
+          prompts={task_prompts}
+          bind:axes
+        />
+      {/key}
+      <div class="flex flex-col gap-4">
+        <!-- The title's basis is the narrowest it gets beside the buttons. When
+             both don't fit on one line, the buttons move to their own line under
+             the title. -->
+        <div class="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <div class="grow basis-80">
+            <h2 class="text-lg font-medium text-gray-900">All Run Configs</h2>
+            <div class="text-sm text-gray-500">
+              Compare run configs to find the best one.
+              <a
+                href={experiment_lineage_link(project_id, task_id)}
+                class="link">See experiment evolution.</a
+              >
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 whitespace-nowrap">
+            {#if select_mode}
+              <div class="font-light text-sm">
+                {selected_run_configs.size} selected{#if selected_run_configs.size >= MAX_COLUMNS}
+                  <span class="text-gray-400">{` (max)`}</span>
+                {/if}
+              </div>
+              <button class="btn btn-mid" on:click={cancelSelection}>
+                Cancel Selection
+              </button>
+            {:else}
+              <button class="btn btn-mid" on:click={() => (select_mode = true)}>
+                Compare
+              </button>
+            {/if}
+            {#if selected_run_configs.size > 0}
+              <button class="btn btn-primary btn-mid" on:click={handleCompare}>
+                Compare
+              </button>
+            {/if}
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3 whitespace-nowrap">
-          {#if select_mode}
-            <div class="font-light text-sm">
-              {selected_run_configs.size} selected{#if selected_run_configs.size >= MAX_SELECTIONS}
-                <span class="text-gray-400">{` (max)`}</span>
-              {/if}
-            </div>
-            <button class="btn btn-mid" on:click={cancelSelection}>
-              Cancel Selection
-            </button>
-          {:else}
-            <button class="btn btn-mid" on:click={() => (select_mode = true)}>
-              Compare
-            </button>
-          {/if}
-          {#if selected_run_configs.size > 0}
-            <button class="btn btn-primary btn-mid" on:click={handleCompare}>
-              Compare
-            </button>
-          {/if}
-        </div>
-      </div>
-      {#if sorted_run_configs.length === 0}
-        <div class="text-gray-500 rounded-lg border p-4 text-sm">
-          No run configurations yet. Create one by clicking "Create Run Config"
-          above.
-        </div>
-      {:else}
-        <div class="overflow-x-auto overflow-y-hidden rounded-lg border">
-          <table class="table">
-            <thead>
-              <tr>
-                {#if select_mode}
-                  <th></th>
-                {/if}
-                {#each tableColumns as column}
-                  {#if column.sortable && column.sortKey}
-                    {@const sortKey = column.sortKey}
-                    <th
-                      on:click={() => handleSort(sortKey)}
-                      class="hover:bg-base-200 cursor-pointer {column.class ||
-                        ''}"
-                      style={column.style || ""}
-                    >
-                      {column.label}
-                      <span class="inline-block w-3 text-center">
-                        {sortColumn === sortKey
-                          ? sortDirection === "asc"
-                            ? "▲"
-                            : "▼"
-                          : "\u200B"}
-                      </span>
-                    </th>
-                  {:else}
-                    <th>
-                      {column.label}
-                    </th>
-                  {/if}
-                {/each}
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each sorted_run_configs as config}
-                {@const config_display = config.id
-                  ? tools_and_skills_by_config_id[config.id]
-                  : undefined}
-                {@const tools_info =
-                  config_display?.tools || tool_loading_placeholder}
-                {@const skills_info = config_display?.skills || {
-                  value: "None",
-                  links: undefined,
-                }}
-                {@const is_default = config.id === task?.default_run_config_id}
-                {@const is_selected =
-                  config.id && selected_run_configs.has(config.id)}
-                {@const is_mcp = isMcpRunConfig(config.run_config_properties)}
-                {@const transformLabel =
-                  getRunConfigInputTransformSummaryLabel(config)}
-                <tr
-                  class="{select_mode ? '' : 'hover'} cursor-pointer {is_default
-                    ? 'bg-base-200'
-                    : ''} {select_mode && is_selected ? 'bg-base-200' : ''}"
-                  on:click={() => {
-                    if (!config.id) return
-                    if (select_mode) {
-                      toggle_selection(config.id)
-                    } else {
-                      goto(run_config_link(project_id, task_id, config.id))
-                    }
-                  }}
-                >
+        {#if sorted_run_configs.length === 0}
+          <div class="text-gray-500 rounded-lg border p-4 text-sm">
+            No run configurations yet. Create one by clicking "Create Run
+            Config" above.
+          </div>
+        {:else}
+          <div class="overflow-x-auto overflow-y-hidden rounded-lg border">
+            <table class="table">
+              <thead>
+                <tr>
                   {#if select_mode}
-                    <td>
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-sm"
-                        checked={is_selected || false}
-                        disabled={!is_selected &&
-                          selected_run_configs.size >= MAX_SELECTIONS}
+                    <th></th>
+                  {/if}
+                  {#each tableColumns as column}
+                    {#if column.sortable && column.sortKey}
+                      {@const sortKey = column.sortKey}
+                      <th
+                        on:click={() => handleSort(sortKey)}
+                        class="hover:bg-base-200 cursor-pointer {column.class ||
+                          ''}"
+                        style={column.style || ""}
+                      >
+                        {column.label}
+                        <span class="inline-block w-3 text-center">
+                          {sortColumn === sortKey
+                            ? sortDirection === "asc"
+                              ? "▲"
+                              : "▼"
+                            : "\u200B"}
+                        </span>
+                      </th>
+                    {:else}
+                      <th>
+                        {column.label}
+                      </th>
+                    {/if}
+                  {/each}
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each sorted_run_configs as config}
+                  {@const config_display = config.id
+                    ? tools_and_skills_by_config_id[config.id]
+                    : undefined}
+                  {@const tools_info =
+                    config_display?.tools || tool_loading_placeholder}
+                  {@const skills_info = config_display?.skills || {
+                    value: "None",
+                    links: undefined,
+                  }}
+                  {@const is_default =
+                    config.id === task?.default_run_config_id}
+                  {@const is_selected =
+                    config.id && selected_run_configs.has(config.id)}
+                  {@const is_mcp = isMcpRunConfig(config.run_config_properties)}
+                  {@const transformLabel =
+                    getRunConfigInputTransformSummaryLabel(config)}
+                  <tr
+                    class="{select_mode
+                      ? ''
+                      : 'hover'} cursor-pointer {is_default
+                      ? 'bg-base-200'
+                      : ''} {select_mode && is_selected ? 'bg-base-200' : ''}"
+                    on:click={() => {
+                      if (!config.id) return
+                      if (select_mode) {
+                        toggle_selection(config.id)
+                      } else {
+                        goto(run_config_link(project_id, task_id, config.id))
+                      }
+                    }}
+                  >
+                    {#if select_mode}
+                      <td>
+                        <input
+                          type="checkbox"
+                          class="checkbox checkbox-sm"
+                          checked={is_selected || false}
+                          disabled={!is_selected &&
+                            selected_run_configs.size >= MAX_COLUMNS}
+                        />
+                      </td>
+                    {/if}
+                    <td class="text-center" on:click|stopPropagation>
+                      <button
+                        class="w-5 h-5 inline-block {config.starred
+                          ? 'text-secondary'
+                          : 'text-base-300 hover:text-base-content/30'}"
+                        on:click={(e) => toggle_starred(config, e)}
+                      >
+                        <StarIcon filled={config.starred} />
+                      </button>
+                    </td>
+                    <td class="font-medium">
+                      <div class="flex items-center gap-2">
+                        {config.name || "Unnamed"}
+                        {#if is_default}
+                          <span class="badge badge-sm badge-primary"
+                            >Default</span
+                          >
+                        {/if}
+                      </div>
+                    </td>
+                    <td class="text-gray-500">
+                      {getRunConfigPromptDisplayName(config, task_prompts) ??
+                        "N/A"}
+                    </td>
+                    <td class="text-gray-500">
+                      {getRunConfigModelDisplayName(config, $model_info) ??
+                        "N/A"}
+                    </td>
+                    <td class="text-gray-500">
+                      <BadgeList
+                        items={tools_info.value}
+                        links={tools_info.links}
+                        collapse
+                        modal_title="Tools"
                       />
                     </td>
-                  {/if}
-                  <td class="text-center" on:click|stopPropagation>
-                    <button
-                      class="w-5 h-5 inline-block {config.starred
-                        ? 'text-secondary'
-                        : 'text-base-300 hover:text-base-content/30'}"
-                      on:click={(e) => toggle_starred(config, e)}
-                    >
-                      <StarIcon filled={config.starred} />
-                    </button>
-                  </td>
-                  <td class="font-medium">
-                    <div class="flex items-center gap-2">
-                      {config.name || "Unnamed"}
-                      {#if is_default}
-                        <span class="badge badge-sm badge-primary">Default</span
-                        >
+                    <td class="text-gray-500">
+                      {transformLabel ?? "None"}
+                    </td>
+                    <td class="text-gray-500">
+                      <BadgeList
+                        items={skills_info.value}
+                        links={skills_info.links}
+                        collapse
+                        modal_title="Skills"
+                      />
+                    </td>
+                    <td>
+                      {#if isKilnAgentRunConfig(config.run_config_properties)}
+                        <span class="text-gray-500">Agent</span>
+                      {:else}
+                        <span class="text-gray-500">MCP</span>
                       {/if}
-                    </div>
-                  </td>
-                  <td class="text-gray-500">
-                    {getRunConfigPromptDisplayName(config, task_prompts) ??
-                      "N/A"}
-                  </td>
-                  <td class="text-gray-500">
-                    {getRunConfigModelDisplayName(config, $model_info) ?? "N/A"}
-                  </td>
-                  <td class="text-gray-500">
-                    <BadgeList
-                      items={tools_info.value}
-                      links={tools_info.links}
-                      collapse
-                      modal_title="Tools"
-                    />
-                  </td>
-                  <td class="text-gray-500">
-                    {transformLabel ?? "None"}
-                  </td>
-                  <td class="text-gray-500">
-                    <BadgeList
-                      items={skills_info.value}
-                      links={skills_info.links}
-                      collapse
-                      modal_title="Skills"
-                    />
-                  </td>
-                  <td>
-                    {#if isKilnAgentRunConfig(config.run_config_properties)}
-                      <span class="text-gray-500">Agent</span>
-                    {:else}
-                      <span class="text-gray-500">MCP</span>
-                    {/if}
-                  </td>
-                  <td class="text-sm text-gray-500">
-                    {formatDate(config.created_at)}
-                  </td>
-                  <td class="p-0" on:click|stopPropagation>
-                    <TableActionMenu
-                      width="w-64"
-                      items={[
-                        {
-                          label: "Clone",
-                          onclick: () => handleClone(config),
-                          hidden: is_mcp,
-                        },
-                        {
-                          label: "Set as Task Default",
-                          onclick: () => handleSetDefault(config),
-                          hidden: is_default,
-                        },
-                        // Not an `href` item: FloatingMenu stops the link's click
-                        // from bubbling, so SvelteKit's router never sees it and
-                        // the browser reloads the whole app.
-                        {
-                          label: "Show in Experiment Evolution",
-                          onclick: () =>
-                            goto(
-                              experiment_lineage_link(
-                                project_id,
-                                task_id,
-                                config.id,
+                    </td>
+                    <td class="text-sm text-gray-500">
+                      {formatDate(config.created_at)}
+                    </td>
+                    <td class="p-0" on:click|stopPropagation>
+                      <TableActionMenu
+                        width="w-64"
+                        items={[
+                          {
+                            label: "Clone",
+                            onclick: () => handleClone(config),
+                            hidden: is_mcp,
+                          },
+                          {
+                            label: "Set as Task Default",
+                            onclick: () => handleSetDefault(config),
+                            hidden: is_default,
+                          },
+                          // Not an `href` item: FloatingMenu stops the link's click
+                          // from bubbling, so SvelteKit's router never sees it and
+                          // the browser reloads the whole app.
+                          {
+                            label: "Show in Experiment Evolution",
+                            onclick: () =>
+                              goto(
+                                experiment_lineage_link(
+                                  project_id,
+                                  task_id,
+                                  config.id,
+                                ),
                               ),
-                            ),
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
     </div>
   {/if}
 </AppPage>

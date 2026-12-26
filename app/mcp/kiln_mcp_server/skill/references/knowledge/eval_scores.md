@@ -16,7 +16,7 @@ Read eval scores, build comparison tables, and understand the eval pipeline.
 | `eval_configs_score_summary` (judge calibration) | The eval's judge calibration items | — |
 | Eval `progress` | `dataset_size` is the test split size | Use `train_dataset_size` or `val_dataset_size` |
 | Per-item results | The required `split` | Inspect train items. Use aggregate calls on val |
-| The Compare page and spec pages | Test. On the Compare page, a changed score opens the cases that changed, on train, val or test | Read train and val with the summary calls |
+| The Compare page, the Run Configs page and spec pages | Test. On the Compare page, a changed score opens the cases that changed, on train, val or test | Read train and val with the summary calls |
 
 **When the eval itself looks wrong** — the playbook for each problem, before you change the eval or the judge:
 

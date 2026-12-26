@@ -14,19 +14,7 @@ describe("read_compare_url", () => {
       hidden_eval_ids: [],
       confidence: "medium",
       view_tag: null,
-      x_axis: null,
-      y_axis: null,
-      x_log: true,
-      y_log: false,
     })
-  })
-
-  it.each([
-    ["x_scale=linear&y_scale=log", { x_log: false, y_log: true }],
-    ["x_scale=log&y_scale=linear", { x_log: true, y_log: false }],
-    ["x_scale=round&y_scale=round", { x_log: true, y_log: false }],
-  ])("reads %s", (query, expected) => {
-    expect(read(query)).toMatchObject(expected)
   })
 
   it.each([
@@ -70,45 +58,20 @@ describe("write_compare_url", () => {
       hidden_eval_ids: ["e1", "e2"],
       confidence: "all",
       view_tag: "order & refunds",
-      x_axis: "usage:mean_total_llm_latency_ms",
-      y_axis: "score:e1:overall",
-      x_log: false,
-      y_log: true,
     }
     const written = write_compare_url(new URLSearchParams(), state).toString()
     expect(read(written)).toEqual(state)
   })
 
-  it.each([
-    "order&refunds=1",
-    "50%,c++#1?/\\",
-    "%2B%26",
-    "tag:core",
-    "\ttab\nline\u00a0",
-    "退款🙂é",
-  ])("keeps an axis with the tag %j", (tag) => {
-    const axes = { x_axis: `tag:${tag}`, y_axis: `tag:${tag}` }
-    const written = write_compare_url(new URLSearchParams(), {
-      ...read(""),
-      ...axes,
-    })
-    const opened = new URL(`http://localhost/compare?${written}`)
-    expect(read_compare_url(opened.searchParams)).toMatchObject(axes)
-  })
-
   it("leaves out defaults and keeps other parameters", () => {
     const params = new URLSearchParams(
-      "from=optimize&confidence=all&view_tag=core&hidden_evals=e1&x_axis=a&y_axis=b&x_scale=linear&y_scale=log",
+      "from=optimize&confidence=all&view_tag=core&hidden_evals=e1",
     )
     const written = write_compare_url(params, {
       run_config_ids: ["a", null],
       hidden_eval_ids: [],
       confidence: "medium",
       view_tag: null,
-      x_axis: null,
-      y_axis: null,
-      x_log: true,
-      y_log: false,
     })
     expect(Object.fromEntries(written)).toEqual({
       from: "optimize",

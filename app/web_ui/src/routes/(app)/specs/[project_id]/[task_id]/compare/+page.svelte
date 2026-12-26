@@ -6,7 +6,6 @@
   import { agentInfo } from "$lib/agent"
   import ChangedCasesDialog from "$lib/components/compare/changed_cases_dialog.svelte"
   import CompareChartCard from "$lib/components/compare/compare_chart_card.svelte"
-  import CompareMetricsCard from "$lib/components/compare/compare_metrics_card.svelte"
   import CompareHeader from "$lib/components/compare/compare_header.svelte"
   import CompareTable from "$lib/components/compare/compare_table.svelte"
   import EvalDataLoader from "$lib/components/compare/eval_data_loader.svelte"
@@ -59,7 +58,7 @@
     experiment_lineage_link,
     run_configs_breadcrumb,
   } from "$lib/utils/link_builder"
-  import { retry_comparison, retry_scores } from "./retry_comparison"
+  import { retry_comparison } from "./retry_comparison"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
@@ -76,10 +75,6 @@
   let confidence: Confidence = from_url.confidence
   let selected_view_tag: string | null = from_url.view_tag
   let hidden_eval_ids: string[] = from_url.hidden_eval_ids
-  let x_axis: string | null = from_url.x_axis
-  let y_axis: string | null = from_url.y_axis
-  let x_log: boolean = from_url.x_log
-  let y_log: boolean = from_url.y_log
 
   /** The task and its run configs, without which nothing can be compared. */
   let loading = true
@@ -112,8 +107,8 @@
   onMount(async () => {
     // Wait for the page params to load.
     await tick()
-    // Only Compare Overview needs these, and the scores of a failed comparison,
-    // so nothing else waits for them.
+    // Only the scores of a failed comparison need these, so nothing else waits
+    // for them.
     task_evals.load_specs()
     try {
       const [loaded_task] = await Promise.all([
@@ -159,10 +154,6 @@
       hidden_eval_ids,
       confidence,
       view_tag: selected_view_tag,
-      x_axis,
-      y_axis,
-      x_log,
-      y_log,
     })
   }
 
@@ -276,36 +267,6 @@
       all_rows?.find((row) => row.eval_id === eval_id)?.eval_name ??
       "Unknown eval",
   }))
-
-  $: metrics_rows = rows_from_eval_scores(
-    run_config_ids,
-    $eval_scores.scores,
-    evals,
-    specs,
-  )
-  $: metrics_loading = [$eval_list, $spec_list].some(
-    ({ data, error }) => !data && !error,
-  )
-  $: metrics_error = load_error_of(
-    run_config_ids,
-    $eval_scores,
-    $eval_list.error ?? $spec_list.error,
-  )
-
-  /** What leaves the Compare Overview chart with none of its data. */
-  function load_error_of(
-    run_config_ids: string[],
-    { scores, errors }: EvalScoresState,
-    evals_error: string | null,
-  ): { title: string; detail: string } | null {
-    if (evals_error) {
-      return { title: "Could not load the evals.", detail: evals_error }
-    }
-    const [first_id] = run_config_ids
-    return first_id && run_config_ids.every((id) => errors[id] && !scores[id])
-      ? { title: "Could not load the scores.", detail: errors[first_id] }
-      : null
-  }
 
   $: agentInfo.set({
     name: "Compare Evals",
@@ -440,22 +401,6 @@
                 event.detail.eval_id,
                 event.detail.score_key,
               )}
-          />
-
-          <CompareMetricsCard
-            rows={metrics_rows}
-            {hidden_eval_ids}
-            {run_configs}
-            model_info={$model_info}
-            {prompts}
-            eval_scores={$eval_scores}
-            loading={metrics_loading}
-            load_error={metrics_error}
-            on_retry={() => retry_scores(eval_scores, task_evals)}
-            bind:x_axis
-            bind:y_axis
-            bind:x_log
-            bind:y_log
           />
         {/if}
       </EvalDataLoader>

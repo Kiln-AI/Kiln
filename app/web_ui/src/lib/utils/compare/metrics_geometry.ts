@@ -61,10 +61,11 @@ const MIN_LOG_SPAN = Math.log10(1.2)
 const LOG_TICK_DIGITS = [[1], [3], [1, 3], [1, 2, 5], [1, 1.5, 2, 3, 5, 7]]
 const LOG_TICK_STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5]
 
-/** The height for a chart of this width. */
-export function metrics_height(width: number): number {
-  return Math.min(560, Math.max(340, width * 0.44))
-}
+/**
+ * Low enough for the list of run configs under the chart to start on the first
+ * screen.
+ */
+export const METRICS_HEIGHT = 330
 
 const round_noise = (value: number) => Number(value.toPrecision(12))
 

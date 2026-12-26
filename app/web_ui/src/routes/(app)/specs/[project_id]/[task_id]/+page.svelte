@@ -35,11 +35,13 @@
     type TableRow,
   } from "./spec_table"
   import { resolved_status } from "$lib/utils/spec_status"
+  import { run_configs_link } from "$lib/utils/link_builder"
   import { set_eval_tags } from "$lib/stores/eval_tag_store"
   import { kilnCopilotConnected } from "$lib/stores/copilot_connection_store"
   import EvalIcon from "$lib/ui/icons/eval_icon.svelte"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
   import Banner from "$lib/ui/banner.svelte"
+  import CompareChartIcon from "$lib/ui/icons/compare_chart_icon.svelte"
   import posthog from "posthog-js"
   import { agentInfo } from "$lib/agent"
 
@@ -817,56 +819,13 @@
       </div>
     {:else if sorted_specs}
       <Banner
-        href={`/specs/${project_id}/${task_id}/compare`}
+        href={run_configs_link(project_id, task_id)}
         title="Compare Models, Prompts, Tools and Fine-Tunes"
         description="Find the best way to run this task by comparing models, prompts, tools and fine-tunes using evals, cost and performance."
         button_label="Compare Run Configurations"
       >
-        <div slot="icon" class="rounded-lg bg-blue-50 p-4">
-          <svg
-            class="h-12 aspect-760/621"
-            viewBox="0 0 760 621"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <g clip-path="url(#clip0_1603_4)">
-              <rect
-                x="10"
-                y="10"
-                width="740"
-                height="601"
-                rx="25"
-                fill="white"
-                stroke="#628BD9"
-                stroke-width="20"
-              />
-              <line
-                x1="137"
-                y1="90.9778"
-                x2="137.999"
-                y2="541.978"
-                stroke="#628BD9"
-                stroke-width="20"
-              />
-              <line
-                x1="656"
-                y1="490"
-                x2="82"
-                y2="490"
-                stroke="#628BD9"
-                stroke-width="20"
-              />
-              <circle cx="352" cy="241" r="28" fill="#628BD9" />
-              <circle cx="473" cy="317" r="28" fill="#628BD9" />
-              <circle cx="564" cy="153" r="28" fill="#628BD9" />
-              <circle cx="232" cy="384" r="28" fill="#628BD9" />
-            </g>
-            <defs>
-              <clipPath id="clip0_1603_4">
-                <rect width="760" height="621" fill="white" />
-              </clipPath>
-            </defs>
-          </svg>
+        <div slot="icon" class="h-20 rounded-lg bg-blue-50 p-4">
+          <CompareChartIcon />
         </div>
       </Banner>
 

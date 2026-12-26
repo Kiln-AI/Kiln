@@ -16,11 +16,9 @@ async function openCompare(
   await page.goto(
     `/specs/${project.id}/${task.id}/compare?models=${runConfigIds.join(",")}`,
   )
-  await expect(page.getByText("Compare Overview", { exact: true })).toBeVisible(
-    {
-      timeout: FIRST_LOAD_TIMEOUT,
-    },
-  )
+  await expect(page.getByRole("table")).toBeVisible({
+    timeout: FIRST_LOAD_TIMEOUT,
+  })
 }
 
 async function pick(page: Page, select: string, option: string) {
@@ -202,103 +200,6 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
   await expect(
     page.getByText("Could not compare these run configurations"),
   ).toHaveCount(0)
-})
-
-test("Compare Overview opens on the core evals by cost, and keeps the metrics and scales picked for its axes after a reload", async ({
-  page,
-  registeredUser,
-  seededProjectWithTask,
-  seededEvalResults: { runConfigIds },
-}) => {
-  void registeredUser
-  await openCompare(page, seededProjectWithTask, [
-    runConfigIds.original,
-    runConfigIds.fast,
-  ])
-
-  await expect(
-    page.getByRole("img", {
-      name: "Scatter chart of Avg Score, Evals Tagged core by Avg Cost. On the Pareto front: Fast agent, Careful agent.",
-    }),
-  ).toBeVisible()
-  await expect(page.getByTitle("Avg Score, Evals Tagged core")).toBeVisible()
-  await expect(page.getByTitle("Avg Cost", { exact: true })).toBeVisible()
-  await expect(
-    page.getByText(
-      "1 of 4 run configs isn't shown because it hasn't run all 2 evals tagged core.",
-    ),
-  ).toBeVisible()
-
-  await pick(page, "X Axis", "Latency")
-  await expect(page.getByTitle("Avg Latency", { exact: true })).toBeVisible()
-  await expect(page.getByTitle("Avg Cost", { exact: true })).toHaveCount(0)
-
-  await pick(page, "Y Axis", "Follows refund policy")
-  await expect(page.getByTitle("Follows refund policy")).toBeVisible()
-  await expect(
-    page.getByText(
-      "1 of 4 run configs isn't shown because it hasn't run \"Follows refund policy\".",
-    ),
-  ).toBeVisible()
-
-  await pick(page, "Y Axis", "Keeps a friendly tone")
-  await expect(page.getByTitle("Keeps a friendly tone")).toBeVisible()
-  await expect(page.getByText("of 4 run configs isn't shown")).toHaveCount(0)
-
-  await pick(page, "Y Axis", "All Evals")
-
-  const xLogScale = page.getByRole("checkbox", { name: "Log scale, X Axis" })
-  const yLogScale = page.getByRole("checkbox", { name: "Log scale, Y Axis" })
-  await expect(xLogScale).toBeChecked()
-  await expect(yLogScale).not.toBeChecked()
-  await xLogScale.uncheck()
-  await yLogScale.check()
-
-  const expectAllEvalsByLatency = async () => {
-    await expect(page.getByTitle("Avg Score, All Evals")).toBeVisible()
-    await expect(page.getByTitle("Avg Latency", { exact: true })).toBeVisible()
-    await expect(
-      page.getByText(
-        "1 of 4 run configs isn't shown because it hasn't run all 3 evals.",
-      ),
-    ).toBeVisible()
-    await expect(xLogScale).not.toBeChecked()
-    await expect(yLogScale).toBeChecked()
-  }
-  await expectAllEvalsByLatency()
-
-  await page.reload()
-  await expectAllEvalsByLatency()
-})
-
-test("Compare Overview doesn't change with the run configs picked at the top", async ({
-  page,
-  registeredUser,
-  seededProjectWithTask,
-  seededEvalResults: { runConfigIds },
-}) => {
-  void registeredUser
-  await openCompare(page, seededProjectWithTask, [
-    runConfigIds.original,
-    runConfigIds.fast,
-  ])
-  const chart = page.getByRole("img", {
-    name: "Scatter chart of Avg Score, Evals Tagged core by Avg Cost. On the Pareto front: Fast agent, Careful agent.",
-  })
-  const note = page.getByText(
-    "1 of 4 run configs isn't shown because it hasn't run all 2 evals tagged core.",
-  )
-  await expect(chart).toBeVisible()
-  await expect(note).toBeVisible()
-
-  await pick(page, "Candidate 1", "Draft agent")
-
-  await expect(
-    page.getByRole("columnheader", { name: "Draft agent" }),
-  ).toBeVisible()
-  await expect(sectionHead(page, "2 Not run")).toBeVisible()
-  await expect(chart).toBeVisible()
-  await expect(note).toBeVisible()
 })
 
 test("a changed score on Compare opens its cases, and a case shows both outputs", async ({

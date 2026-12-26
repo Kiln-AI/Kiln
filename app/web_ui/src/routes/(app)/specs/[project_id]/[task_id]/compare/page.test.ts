@@ -79,11 +79,6 @@ vi.mock("$lib/components/compare_radar_chart.svelte", async () => ({
     await import("$lib/components/compare/__tests__/radar_chart_stub.svelte")
   ).default,
 }))
-vi.mock("$lib/components/compare/compare_metrics_chart.svelte", async () => ({
-  default: (
-    await import("$lib/components/compare/__tests__/metrics_chart_stub.svelte")
-  ).default,
-}))
 vi.mock(
   "$lib/ui/run_config_component/create_new_run_config_dialog.svelte",
   async () => ({
@@ -467,8 +462,7 @@ describe("Compare +page.svelte", () => {
     respond[EVALS] = () => ({ error: { message: "No evals" } })
     respond[SPECS] = () => ({ error: { message: "No specs" } })
     await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
-    // Compare Overview has its own, for the evals.
-    const [retry] = await screen.findAllByRole("button", { name: "Retry" })
+    const retry = await screen.findByRole("button", { name: "Retry" })
     expect(select_text("Evals")).toBe("Evals: Changed")
 
     respond[EVALS] = evals_loaded
@@ -553,7 +547,6 @@ describe("Compare +page.svelte", () => {
         expect(is_loading()).toBe(true)
         expect(container.querySelectorAll(".loading")).toHaveLength(1)
         expect(screen.queryByRole("table")).toBeNull()
-        expect(screen.queryByText("Compare Overview")).toBeNull()
       }
       expect(screen.getByRole("listbox", { name: "Candidate 2" })).toBeTruthy()
       expect(is_inert(baseline())).toBe(true)
@@ -731,252 +724,32 @@ describe("Compare +page.svelte", () => {
     expect(chart_title()).toBeNull()
   })
 
-  describe("the Compare Overview chart", () => {
-    const metrics = () => ({ ...screen.getByTestId("metrics-stub").dataset })
-    async function open_chart(query = "columns=2&models=rc_1,rc_2") {
-      await open_page(query)
-      await screen.findByText("Compare Overview")
-      await loaded()
-    }
+  it("doesn't have the Compare Overview chart, whose axes an older link can have", async () => {
+    await open_page("columns=2&models=rc_1,rc_2&x_axis=all_evals")
+    await find_row("Eval tone")
+    expect(screen.queryByText("Compare Overview")).toBeNull()
+  })
 
-    it("has every run config, whatever is picked and filtered above it", async () => {
-      await open_chart()
-      const at_first = metrics()
-      expect(at_first).toMatchObject({
-        y: "Avg Score, Evals Tagged core",
-        series: "rc_1,rc_2,rc_3",
-      })
-      await pick("Evals", "Shows all evals")
-      await pick("Candidate 1", "Config rc_3")
-      await loaded()
-      await fireEvent.click(button("Hide Eval refunds"))
-      expect(metrics()).toEqual(at_first)
-    })
+  it("loads the specs, and doesn't wait for them", async () => {
+    hold(SPECS)
+    await open_page("columns=2&models=rc_1,rc_2")
+    expect(await find_row("Eval tone")).toBeTruthy()
+    await loaded()
+    expect(radar_axes()).toContain("Eval tone")
+    expect(requested(SPECS)).toHaveLength(1)
+  })
 
-    it("doesn't list the scores of a hidden eval", async () => {
-      await open_chart("columns=2&models=rc_1,rc_2&hidden_evals=tone")
-      await fireEvent.click(screen.getByRole("listbox", { name: "Y Axis" }))
-      const options = (await screen.findAllByRole("option")).map(text_of)
-      const scores = options.filter((option) => option?.startsWith("Overall"))
-      expect(scores).toEqual([
-        "Overall Eval refunds 3 of 3 run configs scored.",
-      ])
-      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
-    })
-
-    const axis = () => screen.findByRole("listbox", { name: "Y Axis" })
-
-    describe("its axes in the URL", () => {
-      const axes_in_url = () => {
-        const { x_axis, y_axis } = url_state()
-        return { x_axis, y_axis }
-      }
-      /** Opens the page again at the URL it has now. */
-      async function reopen() {
-        cleanup()
-        await open_chart(get(page).url.searchParams.toString())
-      }
-
-      it("aren't there for the defaults", async () => {
-        await open_chart()
-        await axis()
-        expect(axes_in_url()).toEqual({ x_axis: undefined, y_axis: undefined })
-      })
-
-      it.each([
-        {
-          axis_name: "X Axis",
-          option: "Latency",
-          axes: {
-            x_axis: "usage:mean_total_llm_latency_ms",
-            y_axis: "score:refunds:overall",
-          },
-          titles: { x: "Avg Latency", y: "Eval refunds" },
-        },
-        {
-          axis_name: "Y Axis",
-          option: "All Evals",
-          axes: { x_axis: "usage:mean_cost", y_axis: "all_evals" },
-          titles: { x: "Avg Cost", y: "Avg Score, All Evals" },
-        },
-      ])(
-        "are both there when only the $axis_name is picked, and come back",
-        async ({ axis_name, option, axes, titles }) => {
-          const { [SPECS]: with_core_tag } = respond
-          respond[SPECS] = () => ({ data: [] })
-          await open_chart()
-          await axis()
-          await pick(axis_name, option)
-          expect(axes_in_url()).toEqual(axes)
-          expect(metrics()).toMatchObject(titles)
-
-          // The default Y axis is the core tag now.
-          respond[SPECS] = with_core_tag
-          await reopen()
-          expect(metrics()).toMatchObject(titles)
-          expect(axes_in_url()).toEqual(axes)
-        },
-      )
-
-      it("have their log scales with them, once they're changed", async () => {
-        const log_scale = (axis_name: string) =>
-          screen.getByRole<HTMLInputElement>("checkbox", {
-            name: `Log scale, ${axis_name}`,
-          })
-        await open_chart()
-        await axis()
-        expect(url_state()).not.toHaveProperty("x_scale")
-        expect(url_state()).not.toHaveProperty("y_scale")
-
-        await fireEvent.click(log_scale("X Axis"))
-        await fireEvent.click(log_scale("Y Axis"))
-        const changed = { x_scale: "linear", y_scale: "log" }
-        expect(url_state()).toMatchObject(changed)
-
-        await reopen()
-        expect(log_scale("X Axis").checked).toBe(false)
-        expect(log_scale("Y Axis").checked).toBe(true)
-        expect(url_state()).toMatchObject(changed)
-      })
-
-      it("keep the characters of a tag", async () => {
-        const tag = "50%&c++#1,2?退款"
-        respond[SPECS] = () => ({ data: [{ id: "spec_tone", tags: [tag] }] })
-        await open_chart()
-        await axis()
-        await pick("Y Axis", `Evals Tagged ${tag}`)
-        await reopen()
-        expect(metrics().y).toBe(`Avg Score, Evals Tagged ${tag}`)
-      })
-
-      it("go to the defaults for a metric that's gone", async () => {
-        await open_chart("x_axis=usage:mean_total_tokens&y_axis=tag:gone")
-        expect(metrics()).toMatchObject({
-          x: "Avg Total Tokens",
-          y: "Avg Score, Evals Tagged core",
-        })
-        expect(axes_in_url()).toEqual({
-          x_axis: "usage:mean_total_tokens",
-          y_axis: "tag:core",
-        })
-      })
-
-      it("follow the chart when the score picked gets hidden", async () => {
-        await open_chart(
-          "columns=2&models=rc_1,rc_2&y_axis=score:refunds:overall",
-        )
-        expect(metrics().y).toBe("Eval refunds")
-        await fireEvent.click(button("Hide Eval refunds"))
-        expect(metrics().y).toBe("Avg Score, Evals Tagged core")
-        expect(axes_in_url().y_axis).toBe("tag:core")
-      })
-
-      it("stay there when the chart can't load", async () => {
-        respond[SPECS] = () => ({ error: { message: "Broken spec" } })
-        await open_chart("x_axis=all_evals&y_axis=tag:core")
-        await screen.findByText("Could not load the evals.")
-        expect(axes_in_url()).toEqual({
-          x_axis: "all_evals",
-          y_axis: "tag:core",
-        })
-      })
-    })
-
-    it("is the only thing that waits for the specs", async () => {
-      const release = hold(SPECS)
-      await open_chart()
-      expect(await find_row("Eval tone")).toBeTruthy()
-      expect(radar_axes()).toContain("Eval tone")
-      expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy()
-
-      await pick("Candidate 1", "Config rc_3")
-      await loaded()
-      expect(requested(COMPARISON)).toHaveLength(2)
-      expect(screen.queryByTestId("metrics-stub")).toBeNull()
-
-      release()
-      await axis()
-      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
-      expect(screen.queryByRole("status", { name: "Loading" })).toBeNull()
-    })
-
-    it("loads the evals that failed again on its Retry, and nothing above it", async () => {
-      const { [SPECS]: specs_loaded } = respond
-      respond[SPECS] = () => ({ error: { message: "Broken spec" } })
-      await open_chart()
-      expect(await find_row("Eval tone")).toBeTruthy()
-      expect(screen.getByText("Could not load the evals.")).toBeTruthy()
-      expect(screen.getByText("Broken spec")).toBeTruthy()
-
-      respond[SPECS] = specs_loaded
-      const release = hold(SPECS)
-      await fireEvent.click(button("Retry"))
-      expect(is_loading()).toBe(false)
-      release()
-      await axis()
-      expect(metrics().y).toBe("Avg Score, Evals Tagged core")
-      expect(requested(EVALS)).toHaveLength(1)
-      expect(requested(COMPARISON)).toHaveLength(1)
-    })
-
-    it("leaves the plain scores in use while its Retry waits for the specs", async () => {
-      const { [SPECS]: specs_loaded } = respond
-      respond[COMPARISON] = () => ({ error: { message: "Broken file" } })
-      respond[SPECS] = () => ({ error: { message: "Broken spec" } })
-      await open_page("columns=2&models=rc_1,rc_2")
-      await screen.findByText("Could not load the evals.")
-      await loaded()
-
-      respond[SPECS] = specs_loaded
-      const release = hold(SPECS)
-      await fireEvent.click(
-        screen.getAllByRole("button", { name: "Retry" }).at(-1)!,
-      )
-      await screen.findByRole("status", { name: "Loading" })
-      expect(is_loading()).toBe(false)
-      expect(is_inert(await find_row("Eval tone"))).toBe(false)
-      release()
-      await axis()
-    })
-
-    it("has its usual defaults after a Retry that loads the scores one by one", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {})
-      respond[BATCH_SCORES] = () => ({ error: { message: "Broken results" } })
-      respond[ONE_CONFIG_SCORES] = respond[BATCH_SCORES]
-      await open_page("columns=2&models=rc_1,rc_2")
-      expect(await screen.findByText("Could not load the scores.")).toBeTruthy()
-
-      let delay = 0
-      respond[ONE_CONFIG_SCORES] = async () => {
-        await new Promise((resolve) => setTimeout(resolve, (delay += 20)))
-        return { data: scores.rc_1 }
-      }
-      await fireEvent.click(button("Retry"))
-      await axis()
-      expect(metrics()).toMatchObject({
-        y: "Avg Score, Evals Tagged core",
-        points: "rc_1,rc_2,rc_3",
-      })
-    })
-
-    it("keeps focus when the table has a Retry too", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {})
-      const broken = () => ({ error: { message: "Broken" } })
-      respond[COMPARISON] = broken
-      respond[BATCH_SCORES] = broken
-      respond[ONE_CONFIG_SCORES] = broken
-      await open_page("columns=2&models=rc_1,rc_2")
-      await screen.findByText("Could not load the scores.")
-      const last_retry = () =>
-        screen.getAllByRole("button", { name: "Retry" }).at(-1)!
-      expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2)
-
-      const used = last_retry()
-      used.focus()
-      await fireEvent.click(used)
-      await waitFor(() => expect(last_retry()).not.toBe(used))
-      await waitFor(() => expect(document.activeElement).toBe(last_retry()))
-    })
+  it("waits for the scores of the run configs that it doesn't compare too", async () => {
+    const { rc_3, ...compared } = scores
+    respond[BATCH_SCORES] = () => ({ data: compared })
+    respond[ONE_CONFIG_SCORES] = () => ({ data: rc_3 })
+    const release = hold(ONE_CONFIG_SCORES)
+    await open_page("columns=2&models=rc_1,rc_2")
+    await waitFor(() => expect(requested(ONE_CONFIG_SCORES)).toHaveLength(1))
+    expect(is_loading()).toBe(true)
+    release()
+    await loaded()
+    expect(screen.getByRole("table")).toBeTruthy()
   })
 
   it("says what's wrong when the task doesn't load", async () => {

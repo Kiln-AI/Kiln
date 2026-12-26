@@ -7,7 +7,7 @@ import {
   demo_series,
 } from "$lib/utils/compare/__tests__/metric_fixtures"
 import type { Metric } from "$lib/utils/compare/chart_metrics"
-import { metrics_height } from "$lib/utils/compare/metrics_geometry"
+import { METRICS_HEIGHT } from "$lib/utils/compare/metrics_geometry"
 import { metrics_chart } from "$lib/utils/compare/pareto_front"
 
 // jsdom has no canvas.
@@ -123,7 +123,7 @@ describe("CompareMetricsChart", () => {
     render_chart(cost, quality)
     expect(drawing.resize).toHaveBeenLastCalledWith({
       width: 900,
-      height: metrics_height(900),
+      height: METRICS_HEIGHT,
     })
     on_resize()
     await tick()
@@ -135,7 +135,7 @@ describe("CompareMetricsChart", () => {
     expect(drawing.setOption).toHaveBeenCalledTimes(2)
     expect(drawing.resize).toHaveBeenLastCalledWith({
       width: 400,
-      height: metrics_height(400),
+      height: METRICS_HEIGHT,
     })
   })
 

@@ -326,3 +326,17 @@ describe("specs page — a failing copilot check", () => {
     expect(container.querySelector(".loading-spinner")).toBeNull()
   })
 })
+
+describe("specs page — the Compare banner", () => {
+  afterEach(cleanup)
+
+  it("opens Run Configs, which has the chart that the banner draws", async () => {
+    const { getByRole } = await render_page()
+
+    const banner = getByRole("link", { name: /Compare Run Configurations/ })
+    expect(banner.getAttribute("href")).toBe("/run_configs/proj1/task1")
+    expect(banner.textContent).toContain(
+      "Compare Models, Prompts, Tools and Fine-Tunes",
+    )
+  })
+})

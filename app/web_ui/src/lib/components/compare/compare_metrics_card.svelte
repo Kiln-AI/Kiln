@@ -28,9 +28,8 @@
   import LoadError from "./load_error.svelte"
   import LogScaleCheckbox from "./log_scale_checkbox.svelte"
 
-  /** The scores of every run config, whichever ones the page compares. */
+  /** The scores of every run config. */
   export let rows: ComparisonRow[]
-  export let hidden_eval_ids: string[]
   export let run_configs: TaskRunConfig[]
   export let model_info: ProviderModels | null
   export let prompts: PromptResponse | null
@@ -39,6 +38,8 @@
   export let loading: boolean
   /** Why the chart has none of its data. */
   export let load_error: { title: string; detail: string } | null
+  /** The page that compares run configs in detail. */
+  export let compare_href: string
   /** Loads again what failed. */
   export let on_retry: () => Promise<void>
   /**
@@ -58,12 +59,7 @@
   let retry_button: HTMLButtonElement | null = null
 
   $: run_config_ids = run_configs.flatMap((config) => config.id ?? [])
-  $: metrics = chart_metrics(
-    rows,
-    hidden_eval_ids,
-    run_config_ids,
-    eval_scores.scores,
-  )
+  $: metrics = chart_metrics(rows, run_config_ids, eval_scores.scores)
   $: retrying = run_config_ids.some(
     (id) => eval_scores.errors[id] && eval_scores.loading[id],
   )
@@ -72,7 +68,7 @@
 
   // The defaults wait for the scores that a retry loads one by one. Then they
   // stay, whatever new scores would lead to. They're only chosen again for a
-  // metric that's gone, such as a score of an eval that's hidden.
+  // metric that doesn't exist, such as a deleted eval's score in an old link.
   $: if (has_data && !find_metric(metrics, x_key)) x_key = DEFAULT_X_KEY
   $: if (has_data && !retrying && !find_metric(metrics, y_key)) {
     y_key = default_y = default_y_key(metrics)
@@ -123,7 +119,8 @@
     <div class="grow-[999]">
       <div class="text-xl font-bold">Compare Overview</div>
       <div class="text-sm text-gray-500">
-        Compare all run configurations by any two metrics.
+        Use the <a href={compare_href} class="link">detailed comparison view</a>
+        for analysis.
       </div>
     </div>
     {#if has_data && y}

@@ -77,13 +77,13 @@ function render_card(props: Record<string, unknown> = {}) {
   return render(CompareMetricsCard, {
     props: {
       rows: [core, orders, never_run],
-      hidden_eval_ids: [],
       run_configs,
       model_info: null,
       prompts: null,
       eval_scores: eval_scores(),
       loading: false,
       load_error: null,
+      compare_href: "/compare",
       on_retry,
       x_axis: null,
       y_axis: null,
@@ -146,6 +146,15 @@ describe("CompareMetricsCard", () => {
         "1 of 3 run configs isn't shown because it hasn't run the eval tagged core.",
       ),
     ).toBeTruthy()
+  })
+
+  it("links to Compare", () => {
+    render_card()
+    const link = screen.getByRole("link", { name: "detailed comparison view" })
+    expect(link.getAttribute("href")).toBe("/compare")
+    expect(text_of(link.parentElement!)).toBe(
+      "Use the detailed comparison view for analysis.",
+    )
   })
 
   it("has the same list for both axes, and can't pick a tag that nobody ran", async () => {
@@ -222,13 +231,6 @@ describe("CompareMetricsCard", () => {
     expect(chart().y).toBe("Orders")
     await component.$set({ rows: [core, orders] })
     expect(chart().y).toBe("Orders")
-  })
-
-  it("goes back to the default when the score picked gets hidden", async () => {
-    const { component } = render_card()
-    await pick("Y Axis", "Orders")
-    await component.$set({ hidden_eval_ids: ["Orders"] })
-    expect(chart().y).toBe("Avg Score, Evals Tagged core")
   })
 
   describe("log scale", () => {

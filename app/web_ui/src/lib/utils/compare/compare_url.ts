@@ -1,4 +1,5 @@
 import { OFFERED_LEVEL, type EvalsFilter } from "./evals_filter"
+import { set_or_delete } from "./url_params"
 
 export const MIN_COLUMNS = 2
 export const MAX_COLUMNS = 10
@@ -10,12 +11,6 @@ export type CompareUrlState = EvalsFilter & {
   /** One per column, the baseline first. Null is an empty column. */
   run_config_ids: (string | null)[]
   hidden_eval_ids: string[]
-  /** The Compare Overview chart's metrics, by key. Null for the default. */
-  x_axis: string | null
-  y_axis: string | null
-  /** Whether each axis is set to a log scale. Only x is by default. */
-  x_log: boolean
-  y_log: boolean
 }
 
 function split_list(value: string | null): string[] {
@@ -48,18 +43,6 @@ export function read_compare_url(params: URLSearchParams): CompareUrlState {
     // Older links can have a level that the page doesn't offer.
     confidence: params.get("confidence") === "all" ? "all" : OFFERED_LEVEL,
     view_tag: params.get("view_tag") || null,
-    x_axis: params.get("x_axis") || null,
-    y_axis: params.get("y_axis") || null,
-    x_log: params.get("x_scale") !== "linear",
-    y_log: params.get("y_scale") === "log",
-  }
-}
-
-function set_or_delete(params: URLSearchParams, key: string, value: string) {
-  if (value) {
-    params.set(key, value)
-  } else {
-    params.delete(key)
   }
 }
 
@@ -74,9 +57,5 @@ export function write_compare_url(
   set_or_delete(written, "hidden_evals", state.hidden_eval_ids.join(","))
   set_or_delete(written, "confidence", state.confidence === "all" ? "all" : "")
   set_or_delete(written, "view_tag", state.view_tag ?? "")
-  set_or_delete(written, "x_axis", state.x_axis ?? "")
-  set_or_delete(written, "y_axis", state.y_axis ?? "")
-  set_or_delete(written, "x_scale", state.x_log ? "" : "linear")
-  set_or_delete(written, "y_scale", state.y_log ? "log" : "")
   return written
 }

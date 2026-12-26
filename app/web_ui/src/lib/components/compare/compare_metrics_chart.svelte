@@ -9,7 +9,7 @@
   } from "$lib/utils/compare/chart_canvas"
   import type { ChartSeries } from "$lib/utils/compare/chart_series"
   import {
-    metrics_height,
+    METRICS_HEIGHT,
     metrics_layout,
   } from "$lib/utils/compare/metrics_geometry"
   import {
@@ -30,7 +30,7 @@
   let canvas: ChartCanvas | null = null
 
   $: width = canvas?.width ?? 0
-  $: size = { width, height: metrics_height(width) }
+  $: size = { width, height: METRICS_HEIGHT }
   $: layout =
     canvas && metrics_layout(chart, size, tick_width_in(canvas.font_family))
   $: option =

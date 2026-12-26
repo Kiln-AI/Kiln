@@ -5,7 +5,6 @@ import {
   area_under,
   axis_scale,
   front_line,
-  metrics_height,
   metrics_layout,
   place_names,
   point_position,
@@ -162,14 +161,6 @@ describe("axis_scale", () => {
         "0.03 by 0.01",
       ])
     })
-  })
-})
-
-describe("metrics_height", () => {
-  it("follows the width, within limits", () => {
-    expect(metrics_height(300)).toBe(340)
-    expect(metrics_height(1000)).toBe(440)
-    expect(metrics_height(3000)).toBe(560)
   })
 })
 

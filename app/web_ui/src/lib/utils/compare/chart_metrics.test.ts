@@ -15,6 +15,7 @@ import {
   has_values,
   metric_options,
   no_points_text,
+  scored_run_config_count,
   unshown_notes,
 } from "./chart_metrics"
 
@@ -37,8 +38,7 @@ const row = (
     ...overrides,
   })
 
-const metrics_of = (rows: ComparisonRow[], hidden: string[] = []) =>
-  chart_metrics(rows, hidden, ids, {})
+const metrics_of = (rows: ComparisonRow[]) => chart_metrics(rows, ids, {})
 const tag_metric = (rows: ComparisonRow[], tag = "core") =>
   find_metric(metrics_of(rows), `tag:${tag}`)!
 const tagged = { tags: ["core"] }
@@ -66,7 +66,7 @@ describe("chart_metrics", () => {
   })
 
   it("has the usage of each run config that has any", () => {
-    const { usage } = chart_metrics([], [], ids, {
+    const { usage } = chart_metrics([], ids, {
       a: usage_summary(0.02, 1200),
       b: usage_summary(null, 900),
     })
@@ -175,26 +175,6 @@ describe("chart_metrics", () => {
       "Refund policy: Refund policy",
       "Refund policy: Refund",
     ])
-  })
-
-  it("leaves a hidden eval out of the scores, and keeps it in the averages", () => {
-    const rows = [
-      row("shown", [1, 1, 1], tagged),
-      row("hidden", [0, 0, null], tagged),
-    ]
-    const { by_tag, scores } = metrics_of(rows, ["hidden"])
-    expect(scores.map(({ label }) => label)).toEqual(["shown"])
-    const [all_evals, core] = by_tag
-    expect(all_evals.description).toContain("2 evals in this task.")
-    expect(core.description).toContain("2 evals with this tag.")
-    for (const { values } of [all_evals, core]) {
-      expect(values).toEqual(
-        new Map([
-          ["a", 0.5],
-          ["b", 0.5],
-        ]),
-      )
-    }
   })
 })
 
@@ -376,7 +356,6 @@ describe("the subtitle of a tag", () => {
   it("says it for a task with a single run config", () => {
     const metrics = chart_metrics(
       [row("e", [1, null, null], tagged)],
-      [],
       ["a"],
       {},
     )
@@ -646,7 +625,46 @@ describe("has_values", () => {
     expect(has_values(metrics_of([row("e1", [null, null, null])]))).toBe(false)
     expect(has_values(metrics_of([row("e1", [null, 1, null])]))).toBe(true)
     expect(
-      has_values(chart_metrics([], [], ids, { a: usage_summary(1, null) })),
+      has_values(chart_metrics([], ids, { a: usage_summary(1, null) })),
     ).toBe(true)
+  })
+})
+
+describe("scored_run_config_count", () => {
+  const half_run = row("e1", [1, 1, null])
+  half_run.cells.b = run_cell(1, { percent_complete: 0.5 })
+
+  it.each([
+    { name: "no evals", rows: [], count: 0 },
+    {
+      name: "an eval that nobody ran",
+      rows: [row("e1", [null, null, null])],
+      count: 0,
+    },
+    {
+      name: "one run config with two evals",
+      rows: [row("e1", [1, null, null]), row("e2", [0, null, null])],
+      count: 1,
+    },
+    {
+      name: "two run configs with an eval each",
+      rows: [row("e1", [1, null, null]), row("e2", [null, 0, null])],
+      count: 2,
+    },
+    {
+      name: "an eval that stopped part of the way through for one of two",
+      rows: [half_run],
+      count: 1,
+    },
+  ])("is $count for $name", ({ rows, count }) => {
+    expect(scored_run_config_count(metrics_of(rows))).toBe(count)
+  })
+
+  it("doesn't count cost and latency", () => {
+    const usage = Object.fromEntries(
+      ids.map((id) => [id, usage_summary(0.02, 900)]),
+    )
+    const rows = [row("e1", [null, null, null])]
+    expect(scored_run_config_count(chart_metrics(rows, ids, usage))).toBe(0)
   })
 })

@@ -105,13 +105,9 @@ function format_percent_tick(value: number, step: number): string {
   return `${(value * 100).toFixed(decimals_of(step * 100))}%`
 }
 
-/**
- * `rows` are those of every run config. A hidden eval still counts in the
- * averages, so that only a change to a tag's evals changes what it means.
- */
+/** `rows` are those of every run config. */
 export function chart_metrics(
   rows: ComparisonRow[],
-  hidden_eval_ids: string[],
   run_config_ids: string[],
   scores: EvalScores,
 ): ChartMetrics {
@@ -132,7 +128,7 @@ export function chart_metrics(
     })),
     by_tag: [
       ...(rows.length > 0 ? [all_evals_metric(rows, run_config_ids)] : []),
-      ...tag_counts(rows, hidden_eval_ids).map(({ tag }) =>
+      ...tag_counts(rows, []).map(({ tag }) =>
         tag_metric(
           tag,
           rows.filter((row) => row.tags.includes(tag)),
@@ -140,9 +136,9 @@ export function chart_metrics(
         ),
       ),
     ],
-    scores: sort_rows(rows, [])
-      .filter((row) => !hidden_eval_ids.includes(row.eval_id))
-      .map((row) => score_metric(row, n_scores_by_eval, run_config_ids)),
+    scores: sort_rows(rows, []).map((row) =>
+      score_metric(row, n_scores_by_eval, run_config_ids),
+    ),
   }
 }
 
@@ -422,6 +418,11 @@ export function unshown_notes(
 /** Whether any run config has a value for any metric. */
 export function has_values({ usage, by_tag, scores }: ChartMetrics): boolean {
   return [...usage, ...by_tag, ...scores].some(({ values }) => values.size > 0)
+}
+
+/** How many run configs have a complete score on any eval. */
+export function scored_run_config_count({ scores }: ChartMetrics): number {
+  return new Set(scores.flatMap(({ values }) => [...values.keys()])).size
 }
 
 /** Why the chart of two metrics has no point at all. */
