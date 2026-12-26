@@ -46,7 +46,7 @@ In a few cases the app's own page is better than the API driven from this chat. 
 | Adding data to an eval | Eval data needs the user's review at each step. Never create it here | Link the add-data page: `references/knowledge/create_eval.md`, "Adding the eval's data" |
 | Synthetic data generation | It runs in steps, with the user reviewing and correcting each one | `references/knowledge/synthetic_data.md` |
 | Making a Data Guide | The user picks real samples, uploads a dataset and rates previews in a feedback loop | `references/knowledge/data_guides.md` |
-| Comparing run configs on evals: the Compare page | A table and charts the user can sort and explore | Read the scores through the API, and add the Compare link (`references/knowledge/eval_scores.md`) |
+| Comparing run configs on evals: the Compare page | A table and a radar chart the user can explore | Read the scores through the API, and add the Compare link (`references/knowledge/eval_scores.md`) |
 | The history of the task's run configs: the Experiment Evolution page | A tree of every run config, each linked to its parent and marked with what changed | Link it when the user asks how their configs evolved: `http://localhost:8757/optimize/{project_id}/{task_id}/experiment_evolution` |
 
 In the first four cases, say in one or two sentences why the app is better, then link the page. When the user has heard why and still asks you to do it here, the knowledge file says what you may do. Eval data is never one of those things.

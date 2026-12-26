@@ -15,7 +15,7 @@ Each phase updates the tests it breaks, end-to-end tests included, and adds a li
 - [x] **Phase 3: Run Configs and Compare.** The chart moves, with its URL, its state without scores and the new selection limit. The banner on Evals opens Run Configs.
 - [x] **Phase 4: Optimize.** The Harness Tuner section with all its states, the graphic, and Manual Tuning.
 - [x] **Phase 5: The smaller pages.** Sub-Agents' Task column, Add Tools, and the Assistant.
-- [ ] **Phase 6: Final pass.** The three new end-to-end tests, the search for old names and paths, and a screenshot for every line of `visual_review.md`.
+- [x] **Phase 6: Final pass.** The three new end-to-end tests, the search for old names and paths, and a screenshot for every line of `visual_review.md`.
 
 ## Needed from the owner before the merge
 

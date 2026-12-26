@@ -1,13 +1,6 @@
-import type { Page } from "@playwright/test"
+import { seedEvalResults } from "./eval_results_data"
 import { expect, test } from "./fixtures"
-
-// The first visit to the page waits for vite to compile it.
-const FIRST_LOAD_TIMEOUT = 20_000
-
-async function pick(page: Page, select: string, option: string) {
-  await page.getByRole("listbox", { name: select, exact: true }).click()
-  await page.getByRole("option", { name: option }).click()
-}
+import { FIRST_LOAD_TIMEOUT, pick } from "./page_actions"
 
 test("Compare Overview on Run Configs opens on the core evals by cost, and keeps the metrics and scales picked for its axes after a reload", async ({
   page,
@@ -76,4 +69,33 @@ test("Compare Overview on Run Configs opens on the core evals by cost, and keeps
 
   await page.reload()
   await expectAllEvalsByLatency()
+})
+
+test("Run Configs asks for an eval until run configs have scores, then shows the chart", async ({
+  page,
+  apiRequest,
+  registeredUser,
+  seededProjectWithTask,
+}) => {
+  void registeredUser
+  const { project, task } = seededProjectWithTask
+  const chart = page.getByRole("img", {
+    name: "Scatter chart of Avg Score, Evals Tagged core by Avg Cost.",
+  })
+  const createAnEval = page.getByRole("link", { name: "Create an Eval" })
+
+  await page.goto(`/run_configs/${project.id}/${task.id}`)
+  await expect(createAnEval).toBeVisible({ timeout: FIRST_LOAD_TIMEOUT })
+  await expect(chart).toHaveCount(0)
+
+  await createAnEval.click()
+  await expect(page.getByRole("heading", { name: "Create Eval" })).toBeVisible({
+    timeout: FIRST_LOAD_TIMEOUT,
+  })
+
+  await seedEvalResults(apiRequest, project.id, task.id)
+  await page.getByRole("link", { name: "Configs", exact: true }).click()
+
+  await expect(chart).toBeVisible()
+  await expect(createAnEval).toHaveCount(0)
 })

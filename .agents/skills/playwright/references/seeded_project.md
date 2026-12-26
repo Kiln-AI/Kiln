@@ -16,7 +16,7 @@ this list before assuming the screen is broken.
 | Dataset, Run | 20 runs, weighted to the structured task. Ratings spread deliberately across high, low and **unrated** — filters need all three. One repaired run, one run carrying human feedback |
 | Run configurations | Four, three of them on the structured task: zero-shot, chain-of-thought, and one pairing a custom saved prompt with a Jinja input transform |
 | Prompts | One saved prompt, "Triage Playbook" |
-| Fine Tune | A train/test/val split over the runs tagged `fine_tune_triage`. No fine-tune job — no provider for one |
+| Fine Tunes | A train/test/val split over the runs tagged `fine_tune_triage`. No fine-tune job — no provider for one |
 | Evals, Specs | One eval, `Escalation Flagging`, with its spec, a judge, human ratings on a golden set, and eval runs scoring all three structured run configs |
 | Skills | Two, each with a `SKILL.md` body |
 | Docs & Search | Three markdown documents, and a search tool over them with all five configs in its chain |

@@ -191,8 +191,8 @@ Per the docs:
 
 ## Status / Deployment Gotchas
 
-- **Fireworks "Model not found, inaccessible, and/or not deployed"** — Fireworks un-deploys idle fine-tuned models. Opening the model in the "Fine Tune" tab triggers a re-deploy. If a user reports this error, point them at the Fine Tune tab.
-- **Train-time prompt vs. runtime prompt mismatch** — fine-tuned models perform best when called with the same prompt used at training. If quality is unexpectedly low, ask whether the runtime prompt matches the train-time prompt (visible in the "Fine Tune" tab).
+- **Fireworks "Model not found, inaccessible, and/or not deployed"** — Fireworks un-deploys idle fine-tuned models. Opening the model in the "Fine Tunes" tab triggers a re-deploy. If a user reports this error, point them at the Fine Tunes tab.
+- **Train-time prompt vs. runtime prompt mismatch** — fine-tuned models perform best when called with the same prompt used at training. If quality is unexpectedly low, ask whether the runtime prompt matches the train-time prompt (visible in the "Fine Tunes" tab).
 - **Tool-use fine-tune with mismatched tool set** — if a user reports degraded tool-calling, check whether the runtime tool set matches the training tool set.
 
 ## Tracking + Metrics

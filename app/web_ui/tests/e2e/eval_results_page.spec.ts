@@ -1,9 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { outputText, TEST_CASES } from "./eval_results_data"
 import { expect, test } from "./fixtures"
-
-// The first visit to a page waits for vite to compile it.
-const FIRST_LOAD_TIMEOUT = 20_000
+import { FIRST_LOAD_TIMEOUT } from "./page_actions"
 
 const TEST_SET_WARNING = "Are you sure you want to view the test set?"
 

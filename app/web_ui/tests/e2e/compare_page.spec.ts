@@ -1,9 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { outputText, TEST_CASES, TRAIN_CASES } from "./eval_results_data"
 import { expect, test, type SeededProject, type SeededTask } from "./fixtures"
-
-// The first visit to the page waits for vite to compile it.
-const FIRST_LOAD_TIMEOUT = 20_000
+import { FIRST_LOAD_TIMEOUT, pick } from "./page_actions"
 
 const TEST_SET_WARNING = "Are you sure you want to view the test set?"
 
@@ -19,11 +17,6 @@ async function openCompare(
   await expect(page.getByRole("table")).toBeVisible({
     timeout: FIRST_LOAD_TIMEOUT,
   })
-}
-
-async function pick(page: Page, select: string, option: string) {
-  await page.getByRole("listbox", { name: select, exact: true }).click()
-  await page.getByRole("option", { name: option }).click()
 }
 
 function sectionHead(page: Page, title: string): Locator {
