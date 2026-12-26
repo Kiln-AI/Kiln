@@ -27,6 +27,9 @@
   // paint base-200 and will float visibly over a non-default background.
   export let background_color: "default" | "white" | "transparent" = "default"
 
+  // For a caller with its own button that copies this same text.
+  export let hide_copy: boolean = false
+
   export let no_padding: boolean = false
   // A citation's span, in the coordinates of `raw_output` — the text whoever
   // made the citation actually read. JSON is re-printed for display, so the
@@ -213,7 +216,7 @@
           >{text_segments.after}{:else}{raw_output}{/if}</pre>
       <!-- eslint-enable svelte/no-at-html-tags -->
     {/if}
-    <div class="flex-none">
+    <div class="flex-none {hide_copy ? 'hidden' : ''}">
       <button
         on:click|stopPropagation={copy_to_clipboard}
         aria-label="Copy"

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
 import { render, cleanup, fireEvent } from "@testing-library/svelte"
+import { tick } from "svelte"
 import Output from "./output.svelte"
 import OutputSlotHarness from "./output_slot_harness.test.svelte"
 
@@ -23,6 +24,19 @@ describe("output — no slot", () => {
     expect(pre!.parentElement!.className).toContain("bg-base-200")
     // One copy button, beside the content.
     expect(container.querySelectorAll("button").length).toBe(1)
+  })
+
+  it("hides the copy button for a caller with its own", async () => {
+    const { queryByRole, rerender } = render(Output, {
+      props: { raw_output: "hello world" },
+    })
+    expect(queryByRole("button", { name: "Copy" })).not.toBeNull()
+
+    rerender({ hide_copy: true })
+    await tick()
+    expect(
+      queryByRole("button", { name: "Copy" })?.closest(".hidden"),
+    ).not.toBeNull()
   })
 
   it("marks a cited span in the printed text", () => {
