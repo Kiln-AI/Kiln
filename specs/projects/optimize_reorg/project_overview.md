@@ -4,168 +4,143 @@ status: draft
 
 # Optimize Reorganization
 
-Rethink how Kiln is organized, so that people find our best screens, and get from a bare task to a better agent.
+Reorganize Kiln's sidebar and pages, so that people find our best screens.
 
-**Agreed** sections record what the owner decided. **Proposed** marks an idea that nobody has confirmed yet. **Open** lists what still needs a decision. The comps are in `comps/new/`.
+## Read this first: this is a re-org
+
+This project moves pages, changes the sidebar, and changes titles and labels. **It doesn't change how any feature works.**
+
+- **Everything keeps working as it does today.** A page, list, form or chart that moves keeps its columns, sorting, options, actions, defaults and states.
+- **The only exceptions are tagged [KNOWN FEATURE CHANGE].** Don't read anything without that tag as a request to change what something does. All of them are listed in one table below. If a change isn't in it, it's out of scope.
+- **When in doubt, keep today's behavior and ask.** That includes anything a comp shows that differs from today. Comps show layout and names, never behavior.
+- **Don't fix or improve things on the way.** Write the idea down for the owner instead.
+
+This holds for every document and phase plan of this project.
 
 ## Problems
 
-- **Compare is hard to find.** It's one of the most important screens we have. Its only ways in are a banner on the Evals page and a button below the fold on Optimize.
-- **There are two great compare views, and they don't belong on one page as they are.** The filters at the top of Compare apply to the radar chart and the table. The Compare Metrics chart (the Pareto front) ignores them: it shows every run config of the task.
-- **Evals, Optimize, Compare and the levers overlap.** Evals and Optimize are our two core pillars, but evals are used to optimize, and building and comparing are both part of optimizing.
-- **The app is built for manual optimization.** The sidebar and the Optimize homepage list every lever: prompts, models, tools and so on. Harness Tuner, our main and best optimizer, isn't mentioned anywhere in the web app.
-- **The Optimize homepage is weak.** "Optimization Strategies" is huge, pushes everything else down, and is poor next to the rest of our UI. The list of run configs is very important, and people don't expect to find it here.
-- **It has to work at both ends.** A new user has no evals and no run configs. A team of power users has many of each.
-- **Most people never get to a comparison.** Going from only a task to evals, data and run configs is too hard, and nothing in the app shows the way.
+- **Compare is hard to find**, and it's one of our most important screens.
+- **Compare mixes two things.** The tag filter and the choice of run configs apply to the radar chart and the table. The Compare Metrics chart ignores both, and shows every run config.
+- **Evals, Optimize, Compare and the levers (prompts, models, tools and so on) overlap.**
+- **The list of run configs is very important, and people don't look for it on Optimize.**
+- **The app is built for manual optimization.** Harness Tuner, our main and best optimizer, isn't mentioned anywhere in the web app.
+- **The Optimize homepage is weak.** The strategies push everything else down.
 
-## Agreed: structure
+## Sidebar
 
-Each page has one job.
-
-| Sidebar item | Job | Holds |
+| Item | Opens | Change |
 |---|---|---|
-| Home | What to do next | Its own design discussion, see Open |
-| Run | Try the task | Today's Run page |
-| **Configs** | What my agent is made of | The Run Configs page. Nested: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
-| **Evals** | How good it is | Today's Evals page, with the Compare banner |
-| **Optimize** | Make it better | Harness Tuner, then Manual Tuning |
-| Dataset | What examples I have | Today's Dataset page |
-| Assistant, Settings | | At the bottom, Assistant above Settings |
+| Run | Run | None |
+| **Configs** | Run Configs | New item. Nested under it: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
+| Evals | Evals | None |
+| Optimize | Optimize | Nothing is nested under it anymore |
+| Dataset | Dataset | Moves down. Synthetic Data moves in here, see below |
+| Assistant | Assistant | Moves to the bottom, above Settings |
+| Settings | Settings | None |
 
-- A run config is made of parts: one prompt, one model, and its tools and skills. So the list of run configs is the root page, and its parts are nested under it.
-- The nested items show while you're inside Configs, and fold away when you're elsewhere.
-- **Compare has no sidebar item.** People get to it from Run Configs and from Evals. A single nested item that is always expanded was tried, and looks wrong.
-- **The narrow sidebar follows the same structure.** It shows when the Assistant panel is open.
-- "Configs" is only the sidebar label. Everywhere else the name stays "run config", so nothing is renamed in the app, Harness Tuner or the Kiln skill.
-- Routes move to match the new structure, and every old path redirects to its new one. A redirect keeps the query string, because a Compare link names its run configs there. The redirects stay for good: Harness Tuner is installed separately from the app, so older versions of it keep opening the old paths.
+- The items nested under Configs show while you're inside Configs, and fold away when you're elsewhere.
+- Compare has no sidebar item. People get to it from Run Configs and from Evals.
+- The narrow sidebar, which shows when the Assistant panel is open, follows the same structure. So does the slide-in menu in a small window.
+- "Configs" is only the sidebar label. Everywhere else the name stays "run config".
+- The Jobs and Update Available items stay.
 
-## Agreed: pages
+## What moves
 
-### Run Configs
+| What | From | To |
+|---|---|---|
+| List of run configs, with its Compare and Create Run Config buttons | Optimize | Run Configs, the page that Configs opens |
+| Compare Metrics chart | Compare | Top of Run Configs, above the list |
+| The page of one run config, and Create Run Config | Under Optimize | Under Configs |
+| Prompts, Models, Tools, Skills, Docs & Search, Fine Tunes | Under Optimize | Under Configs |
+| List of Kiln tasks as tools, its add page and its detail page | Under Tools | Sub-Agents, under Configs |
+| Synthetic Data | Sidebar, under Optimize | A button at the top of Dataset |
 
-Comp: `run_configs.webp`
+- **Sub-agents also stay in the Tools list and on Add Tools**, as today. Those entries open the Sub-Agents pages.
+- **Compare keeps everything else**: its filters, radar chart and table. The Compare banner stays on Evals only.
+- **Paths move to match, and every old path redirects** to its new one, for good. A redirect keeps the query string, because a Compare link names its run configs there. Harness Tuner is installed separately from Kiln, so older versions keep opening the old paths.
+- **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today.
 
-- **The Pareto chart is at the top**, above the list. Both show every run config of the task.
-- The chart is renamed from "Compare Metrics" to **"Compare Overview"**. Its subtitle is "Use the detailed comparison view for analysis.", where "detailed comparison view" links to Compare. The wording can still be polished.
-- The chart is shorter than today's, so the list starts on the first screen.
-- The chart keeps its default Y axis: the `core` tag. It must be stable, and show what the user cares about, not what has the most results. When fewer than two run configs have a `core` score, it falls back to the score that most of them have, as today.
-- The list is "All Run Configs": Name, Prompt, Model, the score on the chart's Y axis, Cost, Latency and Created At. Select some, then "Compare N" opens them in Compare.
-- "Create Run Config" is the main button. There's no Experiment Evolution button here.
+## What gets a new name
 
-### Compare
-
-- Keeps the radar chart and the table. The Compare Overview chart leaves this page, so the filters at the top apply to everything on it.
-- The Compare banner stays on the Evals page only. Optimize doesn't get a copy.
-
-### Optimize
-
-Comps: `optimize.webp`, `optimize_new_task.webp`
-
-- **The top half is Harness Tuner.**
-  - Left: what it is, a small graphic of an experiment graph, and two grey buttons.
-    - "Docs & Demo" opens the docs in a new browser window.
-    - "View Experiment Evolution" shows only when at least one run config has a parent.
-  - Right: what the tuner needs from this task, and the commands to install and start it, with this project and task filled in. A new task gets the missing steps instead (a run config, an eval with a judge), each with a button.
-- **The graphic in the comps is a placeholder.** We expect higher quality in the real one, and a closer match to the colors and style of the real Experiment Evolution page. That page draws small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`).
-- **No performance claims** such as "2.5x" or "6x" on the page.
-- **Below is "Manual Tuning"**: one card for each of the seven items nested under Configs, linking to its page. The cards keep their score bars.
-- There's no list of run configs on this page.
-
-### Experiment Evolution
-
-- "Experiment Lineage" is renamed to **"Experiment Evolution"**, everywhere.
-- That covers all three names in use today: "Experiment Lineage" and "experiment history" in the app, and "experiment graph" in Harness Tuner. The Kiln skill names it too.
-
-### Sub-Agents
-
-Comps: `sub_agents.webp`, `add_sub_agent.webp`
-
-- **The list** shows the Kiln tasks that are set up as tools, like the Tools list but only those. Columns: Name, Task, When to Use It, Created At, Status. The blue button is "Add Sub-Agent".
-- **The add page** is today's "Create Tool from Kiln Task" page, moved under Sub-Agents. Title: "Add Sub-Agent". Subtitle: "Allow your tasks to call another task, as a sub-agent." It says "your tasks", not "this task", because a sub-agent belongs to the project and any of its tasks can use it. Fields: Task, Run Configuration, Name, When to Use It.
-- **Sub-agents also stay in the Tools list**, as they do today. The entry on Add Tools stays too, and opens this add page. It's renamed from "Kiln Task as Tool" to **"Kiln Task as Sub-Agent"**.
-
-### Add Tools
-
-Comp: `add_tools.webp`
-
-Today third-party tools push the core choices below the fold, and Search Tool, Kiln Task as Tool and Code Tool each appear twice.
-
-- **Left: the core choices**, all on the first screen. "Kiln Tools": Search Tool (RAG), Code Tool, Kiln Task as Sub-Agent. "Connect a Server": Remote MCP Server, Local MCP Server, OpenEnv Server.
-- **Right: an "Example Tools" bar**: Linux Sandbox, Web Search & Scrape, Run Python Code, Memory, Math Tools Demo.
-- Nothing appears twice.
-
-### Assistant
-
-Comps: `assistant.webp`, `assistant_signed_out.webp`
-
-- Remove the "Beta" badge.
-- The Assistant homepage gets the hint "Or connect Claude/Codex to Kiln", which links to Settings → Connect Your Agent.
-
-## Agreed: nothing ships unseen
-
-`visual_review.md` lists every visible change, for a person to look at in the final version. Side effects count, such as the narrow sidebar. Each phase adds what it changed, and nothing ships while a box is unticked.
-
-## Proposed, not confirmed
-
-- **Compare never opens empty.** Opened without a selection, it's one column and an empty picker today. It could start with the default run config and the best-scoring other one. This covers both the Evals banner and the link on the chart.
-- **Select up to 10 run configs in the list.** Compare takes 10, but the list stops at 6 today.
-- **Hide the chart until two run configs have scores**, and lead with "create an eval" instead. This depends on the first-run design below.
-- **"Compare Models" on Optimize becomes "Try Other Models"**, because the card opens the list of models. The comps show this.
-- **The Assistant hint also shows on the login screen.** The comps show this.
-- **Say on Optimize where Harness Tuner runs:** Apple silicon Macs, Linux, and Windows inside WSL 2.
-- **A part's page shows which run configs use it**, and how they score.
-- **Use the new sub-agent name everywhere.** The Tools list and the tool picker say "Kiln Tasks as Tools", and the detail page says "Kiln Task as Tool". They would become "Kiln Tasks as Sub-Agents" and "Sub-Agent".
-- **Synthetic Data moves into Dataset.** It's a sidebar item under Optimize today, and the new sidebar has no item for it.
-
-## Open
-
-1. **Home, and the path from a bare task to the first comparison.** Most users never get to evals, data and run configs, and they should. This gets its own discussion. It includes what each page shows before there's data, and whether the fast path can require Kiln Pro (the builder that writes evals does). Our usage events should show where people stop.
-2. **Does Dataset also show eval cases?** It lists only saved runs today. Evals can also keep test cases in a separate store, which no screen lists.
-3. **Where "Docs & Demo" goes.** We found no Harness Tuner page on docs.kiln.app. The README on GitHub has both the docs and the demo video.
-
-## Queue: P2, to settle before the spec is done
-
-- **Make Compare easy to reach from Run Configs and from Evals.** Moving the run configs out of Optimize already helps. The Evals banner is okay now, and could be better. Compare's breadcrumb and highlighted sidebar item are part of this.
-- **What happens after you add a sub-agent.** It does nothing until a run config includes it, and the app doesn't say so.
-
-## Keep in mind
-
-- A run config can also be a single MCP tool, with no prompt or model. The list must handle that.
-- Tools, sub-agents, skills and docs belong to the project, so a change to one affects other tasks. Nesting them under a task's Configs makes that easier to miss.
-- About 40 pages start their breadcrumb with "Optimize" today. The ones nested under Configs have to change with the sidebar.
-- The Assistant side panel shows the same screens as the Assistant page. The Beta badge and the hint change in both.
-- Harness Tuner's link for "create a run config" opens Optimize. Older versions keep doing that, and land on the setup steps there.
-- Every number on Compare and in the chart comes from eval runs, even cost and latency.
-
-## Considered and dropped
-
-| Idea | Why not |
+| Today | New |
 |---|---|
-| The Pareto chart on the Optimize homepage | Someone who looks for it under "Compare" won't find it, and Optimize no longer lists run configs |
-| Compare as its own sidebar item, or nested under Optimize or Evals | It overlaps with the other pages, or is a single nested item |
-| Run configs inside Optimize, or Optimize inside Run Configs | People don't look for run configs in Optimize. The other way around, a core pillar becomes a button |
-| "Build" or "Library" for the levers | "Build" reads as a second way to optimize. The parts belong with the run configs they make up |
-| "Agent Configs" as the name | It would mean renaming "run config" everywhere |
-| "Config", singular, in the sidebar | It reads like app settings, next to Settings |
-| Dataset nested under Run | Data also comes from Synthetic Data and feeds evals, and a new user who needs data won't look under Run |
-| "Tools & Subagents" as one item | People look for sub-agents by name |
-| Harness Tuner as the first card in a side-scrolling row | It now has the top half of the page |
+| "Compare Metrics", the chart | "Compare Overview". Subtitle: "Use the detailed comparison view for analysis.", with a link to Compare |
+| "Experiment Lineage", "experiment history" (app), "experiment graph" (Harness Tuner) | "Experiment Evolution", everywhere, including the Kiln skill |
+| "Manage Kiln Tasks as Tools", the list page | "Sub-Agents" |
+| "Create Tool from Kiln Task", the add page | "Add Sub-Agent". Subtitle: "Allow your tasks to call another task, as a sub-agent." |
+| "Kiln Task as Tool", on Add Tools and on the detail page | "Kiln Task as Sub-Agent" |
+| "Kiln Tasks as Tools", in the Tools list and the tool picker | "Kiln Tasks as Sub-Agents" |
+| "Tool Name" and "Tool Description", in the sub-agent list and form | "Name" and "When to Use It" |
+| "Optimization Strategies" | "Manual Tuning" |
+| "Compare Models", the card on Optimize | "Try Other Models" |
+| "Beta", on the Assistant | Removed |
+
+## What gets a new layout
+
+- **Optimize** (`optimize.webp`, `optimize_new_task.webp`): Harness Tuner takes the top half. "Manual Tuning" is below it, with today's cards and their score bars. There's no list of run configs.
+- **Add Tools** (`add_tools.webp`): the same choices as today, each shown once, and each opening what it opens today.
+  - Left, all on the first screen: Search Tool (RAG), Code Tool, Kiln Task as Sub-Agent, Remote MCP Server, Local MCP Server, OpenEnv Server.
+  - Right, "Example Tools": Linux Sandbox, Web Search & Scrape, Run Python Code, Memory, Math Tools Demo.
+
+## Known feature changes
+
+This is the full list.
+
+| # | Where | [KNOWN FEATURE CHANGE] |
+|---|---|---|
+| 1 | Optimize | **The Harness Tuner section is new.** It says what the tuner is, and shows the commands to install and start it, with this project and task filled in |
+| 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the colors and style of the real Experiment Evolution page |
+| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the docs page in a new window; leave a `TODO` for the URL if the page doesn't exist yet. "View Experiment Evolution" shows only when at least one run config has a parent |
+| 4 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
+| 5 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
+| 6 | Sub-Agents | **The list gets a Task column.** The API already returns it. The other columns stay, and so does the ID under each name |
+| 7 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen. The side panel shows the same screens |
+
+## Not confirmed
+
+The owner hasn't decided these. Until then they are **not** part of the project, and today's behavior stays.
+
+- **Scores, cost and latency in the list of run configs.** An earlier comp showed them.
+- **Checkboxes that always show in that list.** Today the Compare button turns them on.
+- **Setup steps on Optimize for a task that isn't ready to tune.** `optimize_new_task.webp` shows them.
+- **"Add Tools" and "Add Sub-Agents" under Manual Tuning open their pages in Kiln.** Today they open the docs site.
+- **Hiding an eval on Compare no longer affects the chart.** It does today. After the move, the chart isn't on that page.
+
+## Queue, for later in the spec
+
+- **A mini design sprint on how people reach Compare.** For now it's the button on the list, the link on the chart, and the banner on Evals. Compare's breadcrumb says Configs or Evals, depending on where you came from.
 
 ## Out of scope
 
-- Running or watching Harness Tuner from the app. A tuner GUI stays in the backlog.
+- **A Home page.** It's the next project, see `home_page_ideas.md`.
+- Running or watching Harness Tuner from the app.
+- Showing eval cases in Dataset.
+- What Compare shows when it's opened without a selection.
+- What happens after you add a sub-agent.
+- Performance claims for Harness Tuner, such as "2.5x".
 
 ## Timing
 
 The Compare Metrics chart hasn't been released yet. If it moves before the next release, no link that a released version made will break.
 
-## Reference material in this folder
+## Considered and dropped
+
+| Idea | Why not |
+|---|---|
+| The chart on the Optimize homepage | Someone who looks for it under "Compare" won't find it, and Optimize no longer lists run configs |
+| Compare in the sidebar, on its own or nested | On its own it overlaps with the other pages. As a single nested item that's always expanded, it looks wrong |
+| Run configs inside Optimize, or Optimize inside Run Configs | People don't look for run configs in Optimize. The other way around, a core pillar becomes a button |
+| "Build", "Library" or "Agent Configs" as the name | "Build" reads as a second way to optimize, "Library" splits the parts from the run configs they make up, and "Agent Configs" means renaming "run config" everywhere |
+| "Config", singular | It reads like app settings, next to Settings |
+| "Tools & Subagents" as one item | People look for sub-agents by name |
+| Dataset nested under Run | Data also comes from Synthetic Data and feeds evals |
+
+## Files
 
 | File or folder | What it holds |
 |---|---|
-| `visual_review.md` | The checklist for the human visual review |
-| `comps/new/` | The pages above |
-| `comps/today/` | Optimize, Evals, and Compare opened with no selection, before this project |
-| `comps/explored/` | An earlier idea for the Optimize homepage, with the chart on it. Not chosen |
-
-The comps use generated data and mostly the real components. They're rough: the text of this spec wins where they differ.
+| `visual_review.md` | What a person must look at before this ships |
+| `home_page_ideas.md` | Notes for the Home page, a later project |
+| `comps/new/` | Layout and names of the new pages. They still show a Home item, which isn't part of this project. The list of run configs is cut out of `run_configs.webp`, because it moves as it is today |
+| `comps/today/` | Optimize, Evals and Compare before this project |
+| `comps/explored/` | An earlier idea for the Optimize homepage. Not chosen |
