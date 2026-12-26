@@ -29,12 +29,13 @@ Each page has one job.
 | **Configs** | What my agent is made of | The Run Configs page. Nested: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
 | **Evals** | How good it is | Today's Evals page, with the Compare banner |
 | **Optimize** | Make it better | Harness Tuner, then Manual Tuning |
-| Dataset | What examples I have | Today's Dataset page. Its place here isn't confirmed, see Open |
+| Dataset | What examples I have | Today's Dataset page |
 | Assistant, Settings | | At the bottom, Assistant above Settings |
 
 - A run config is made of parts: one prompt, one model, and its tools and skills. So the list of run configs is the root page, and its parts are nested under it.
 - The nested items show while you're inside Configs, and fold away when you're elsewhere.
 - **Compare has no sidebar item.** People get to it from Run Configs and from Evals. A single nested item that is always expanded was tried, and looks wrong.
+- **The narrow sidebar follows the same structure.** It shows when the Assistant panel is open.
 - "Configs" is only the sidebar label. Everywhere else the name stays "run config", so nothing is renamed in the app, Harness Tuner or the Kiln skill.
 - Routes move to match the new structure, and every old path redirects to its new one. A redirect keeps the query string, because a Compare link names its run configs there. The redirects stay for good: Harness Tuner is installed separately from the app, so older versions of it keep opening the old paths.
 
@@ -72,7 +73,8 @@ Comps: `optimize.webp`, `optimize_new_task.webp`
 
 ### Experiment Evolution
 
-- "Experiment Lineage" is renamed to **"Experiment Evolution"**.
+- "Experiment Lineage" is renamed to **"Experiment Evolution"**, everywhere.
+- That covers all three names in use today: "Experiment Lineage" and "experiment history" in the app, and "experiment graph" in Harness Tuner. The Kiln skill names it too.
 
 ### Sub-Agents
 
@@ -99,6 +101,10 @@ Comps: `assistant.webp`, `assistant_signed_out.webp`
 - Remove the "Beta" badge.
 - The Assistant homepage gets the hint "Or connect Claude/Codex to Kiln", which links to Settings → Connect Your Agent.
 
+## Agreed: nothing ships unseen
+
+`visual_review.md` lists every visible change, for a person to look at in the final version. Side effects count, such as the narrow sidebar. Each phase adds what it changed, and nothing ships while a box is unticked.
+
 ## Proposed, not confirmed
 
 - **Compare never opens empty.** Opened without a selection, it's one column and an empty picker today. It could start with the default run config and the best-scoring other one. This covers both the Evals banner and the link on the chart.
@@ -108,15 +114,13 @@ Comps: `assistant.webp`, `assistant_signed_out.webp`
 - **The Assistant hint also shows on the login screen.** The comps show this.
 - **Say on Optimize where Harness Tuner runs:** Apple silicon Macs, Linux, and Windows inside WSL 2.
 - **A part's page shows which run configs use it**, and how they score.
-- **The narrow sidebar follows the same structure.** It shows when the Assistant panel is open.
-- **"Experiment Evolution" replaces every name for that graph.** Today it's "Experiment Lineage" and "experiment history" in the app, and "experiment graph" in Harness Tuner. The Kiln skill names it too.
 - **Use the new sub-agent name everywhere.** The Tools list and the tool picker say "Kiln Tasks as Tools", and the detail page says "Kiln Task as Tool". They would become "Kiln Tasks as Sub-Agents" and "Sub-Agent".
 - **Synthetic Data moves into Dataset.** It's a sidebar item under Optimize today, and the new sidebar has no item for it.
 
 ## Open
 
 1. **Home, and the path from a bare task to the first comparison.** Most users never get to evals, data and run configs, and they should. This gets its own discussion. It includes what each page shows before there's data, and whether the fast path can require Kiln Pro (the builder that writes evals does). Our usage events should show where people stop.
-2. **Where does Dataset sit, and does it also show eval cases?** The comps give it its own sidebar item. It lists only saved runs today. Evals can also keep test cases in a separate store, which no screen lists. Nesting it under Run was suggested, and fits if it stays a list of past runs.
+2. **Does Dataset also show eval cases?** It lists only saved runs today. Evals can also keep test cases in a separate store, which no screen lists.
 3. **Where "Docs & Demo" goes.** We found no Harness Tuner page on docs.kiln.app. The README on GitHub has both the docs and the demo video.
 
 ## Queue: P2, to settle before the spec is done
@@ -128,6 +132,9 @@ Comps: `assistant.webp`, `assistant_signed_out.webp`
 
 - A run config can also be a single MCP tool, with no prompt or model. The list must handle that.
 - Tools, sub-agents, skills and docs belong to the project, so a change to one affects other tasks. Nesting them under a task's Configs makes that easier to miss.
+- About 40 pages start their breadcrumb with "Optimize" today. The ones nested under Configs have to change with the sidebar.
+- The Assistant side panel shows the same screens as the Assistant page. The Beta badge and the hint change in both.
+- Harness Tuner's link for "create a run config" opens Optimize. Older versions keep doing that, and land on the setup steps there.
 - Every number on Compare and in the chart comes from eval runs, even cost and latency.
 
 ## Considered and dropped
@@ -140,6 +147,7 @@ Comps: `assistant.webp`, `assistant_signed_out.webp`
 | "Build" or "Library" for the levers | "Build" reads as a second way to optimize. The parts belong with the run configs they make up |
 | "Agent Configs" as the name | It would mean renaming "run config" everywhere |
 | "Config", singular, in the sidebar | It reads like app settings, next to Settings |
+| Dataset nested under Run | Data also comes from Synthetic Data and feeds evals, and a new user who needs data won't look under Run |
 | "Tools & Subagents" as one item | People look for sub-agents by name |
 | Harness Tuner as the first card in a side-scrolling row | It now has the top half of the page |
 
@@ -153,8 +161,9 @@ The Compare Metrics chart hasn't been released yet. If it moves before the next 
 
 ## Reference material in this folder
 
-| Folder | What it shows |
+| File or folder | What it holds |
 |---|---|
+| `visual_review.md` | The checklist for the human visual review |
 | `comps/new/` | The pages above |
 | `comps/today/` | Optimize, Evals, and Compare opened with no selection, before this project |
 | `comps/explored/` | An earlier idea for the Optimize homepage, with the chart on it. Not chosen |
