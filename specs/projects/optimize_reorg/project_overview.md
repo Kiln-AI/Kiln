@@ -29,14 +29,13 @@ Each page has one job.
 | **Configs** | What my agent is made of | The Run Configs page. Nested: Prompts, Models, Tools, Sub-Agents, Skills, Docs & Search, Fine Tunes |
 | **Evals** | How good it is | Today's Evals page, with the Compare banner |
 | **Optimize** | Make it better | Harness Tuner, then Manual Tuning |
-| Dataset | What examples I have | Today's Dataset page |
+| Dataset | What examples I have | Today's Dataset page. Its place here isn't confirmed, see Open |
 | Assistant, Settings | | At the bottom, Assistant above Settings |
 
 - A run config is made of parts: one prompt, one model, and its tools and skills. So the list of run configs is the root page, and its parts are nested under it.
 - The nested items show while you're inside Configs, and fold away when you're elsewhere.
 - **Compare has no sidebar item.** People get to it from Run Configs and from Evals. A single nested item that is always expanded was tried, and looks wrong.
 - "Configs" is only the sidebar label. Everywhere else the name stays "run config", so nothing is renamed in the app, Harness Tuner or the Kiln skill.
-- The narrow sidebar, which shows when the Assistant panel is open, follows the same structure.
 - Routes move to match the new structure, and every old path redirects to its new one. A redirect keeps the query string, because a Compare link names its run configs there. The redirects stay for good: Harness Tuner is installed separately from the app, so older versions of it keep opening the old paths.
 
 ## Agreed: pages
@@ -74,7 +73,6 @@ Comps: `optimize.webp`, `optimize_new_task.webp`
 ### Experiment Evolution
 
 - "Experiment Lineage" is renamed to **"Experiment Evolution"**.
-- Three names are in use today: "Experiment Lineage" and "experiment history" in the app, and "experiment graph" in Harness Tuner. The new name replaces them all, and the Kiln skill is updated too.
 
 ### Sub-Agents
 
@@ -110,13 +108,15 @@ Comps: `assistant.webp`, `assistant_signed_out.webp`
 - **The Assistant hint also shows on the login screen.** The comps show this.
 - **Say on Optimize where Harness Tuner runs:** Apple silicon Macs, Linux, and Windows inside WSL 2.
 - **A part's page shows which run configs use it**, and how they score.
+- **The narrow sidebar follows the same structure.** It shows when the Assistant panel is open.
+- **"Experiment Evolution" replaces every name for that graph.** Today it's "Experiment Lineage" and "experiment history" in the app, and "experiment graph" in Harness Tuner. The Kiln skill names it too.
 - **Use the new sub-agent name everywhere.** The Tools list and the tool picker say "Kiln Tasks as Tools", and the detail page says "Kiln Task as Tool". They would become "Kiln Tasks as Sub-Agents" and "Sub-Agent".
 - **Synthetic Data moves into Dataset.** It's a sidebar item under Optimize today, and the new sidebar has no item for it.
 
 ## Open
 
 1. **Home, and the path from a bare task to the first comparison.** Most users never get to evals, data and run configs, and they should. This gets its own discussion. It includes what each page shows before there's data, and whether the fast path can require Kiln Pro (the builder that writes evals does). Our usage events should show where people stop.
-2. **Does Dataset also show eval cases?** It lists only saved runs today. Evals can also keep test cases in a separate store, which no screen lists. Nesting Dataset under Run was considered: it only fits if Dataset stays a list of past runs.
+2. **Where does Dataset sit, and does it also show eval cases?** The comps give it its own sidebar item. It lists only saved runs today. Evals can also keep test cases in a separate store, which no screen lists. Nesting it under Run was suggested, and fits if it stays a list of past runs.
 3. **Where "Docs & Demo" goes.** We found no Harness Tuner page on docs.kiln.app. The README on GitHub has both the docs and the demo video.
 
 ## Queue: P2, to settle before the spec is done
