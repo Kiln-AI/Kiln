@@ -3,6 +3,5 @@ export type CarouselFeature = {
   subtitle?: string
   description: string
   tooltip?: string
-  metrics?: Record<string, number>
   on_click: () => void
 }

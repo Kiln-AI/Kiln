@@ -4,20 +4,17 @@
 
   export let features: CarouselFeature[]
 
-  $: has_metrics = features.some((f) => f.metrics)
-
   let container_width = 0
   const GAP = 16
   const PADDING = 32
-
-  $: min_col_width = has_metrics ? 280 : 180
-  $: max_col_width = has_metrics ? 350 : 200
+  const MIN_COL_WIDTH = 180
+  const MAX_COL_WIDTH = 200
 
   $: max_fitting =
     container_width > 0
       ? Math.max(
           1,
-          Math.floor((container_width - PADDING + GAP) / (min_col_width + GAP)),
+          Math.floor((container_width - PADDING + GAP) / (MIN_COL_WIDTH + GAP)),
         )
       : features.length
 
@@ -45,7 +42,7 @@
 <div bind:clientWidth={container_width}>
   <div
     class="grid w-fit gap-4 bg-base-200 p-4 rounded-box"
-    style="grid-template-columns: repeat({col_count}, minmax({min_col_width}px, {max_col_width}px));"
+    style="grid-template-columns: repeat({col_count}, minmax({MIN_COL_WIDTH}px, {MAX_COL_WIDTH}px));"
   >
     {#each features as feature}
       <div
@@ -73,27 +70,6 @@
           <p class="text-base-content/70 text-xs leading-relaxed mt-2">
             {feature.description}
           </p>
-
-          {#if feature.metrics}
-            <div class="flex-1 flex items-center mt-4">
-              <div class="space-y-4 w-full">
-                {#each Object.entries(feature.metrics) as [label, value]}
-                  <div class="flex items-center gap-4">
-                    <span class="text-gray-500 w-24 text-xs">{label}</span>
-                    <div class="flex gap-2 flex-1">
-                      {#each Array(5) as _, i}
-                        <div
-                          class="h-3 rounded-full flex-1 {i < value
-                            ? 'bg-secondary'
-                            : 'bg-gray-200'}"
-                        />
-                      {/each}
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            </div>
-          {/if}
         </div>
 
         {#if feature.tooltip}
