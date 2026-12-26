@@ -11,6 +11,7 @@ import {
   COPILOT_TEST_API_KEY,
   MockKilnServerClient,
 } from "./mock_kiln_server/client"
+import { seedEvalResults, type SeededEvalResults } from "./eval_results_data"
 
 export type SeededProject = {
   id: string
@@ -38,6 +39,7 @@ type Fixtures = {
   registeredUser: void
   seededProject: SeededProject
   seededProjectWithTask: { project: SeededProject; task: SeededTask }
+  seededEvalResults: SeededEvalResults
   mockInferenceProvider: MockProviderClient
   connectedMockProvider: ConnectedMockProvider
   mockKilnServer: MockKilnServerClient
@@ -147,6 +149,11 @@ export const test = base.extend<Fixtures>({
         `/api/projects/${encodeURIComponent(project.id)}/tasks/${encodeURIComponent(task.id)}`,
       )
       .catch(() => {})
+  },
+
+  seededEvalResults: async ({ apiRequest, seededProjectWithTask }, use) => {
+    const { project, task } = seededProjectWithTask
+    await use(await seedEvalResults(apiRequest, project.id, task.id))
   },
 
   mockInferenceProvider: async ({ playwright }, use) => {

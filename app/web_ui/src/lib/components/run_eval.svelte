@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { createEventDispatcher } from "svelte"
   import {
     KilnError,
     createKilnError,
     server_message,
   } from "$lib/utils/error_handlers"
+  import RunEvalButton, { type EvalRunState } from "./run_eval_button.svelte"
   import Dialog from "$lib/ui/dialog.svelte"
   import Warning from "$lib/ui/warning.svelte"
   import { base_url } from "$lib/api_client"
@@ -18,12 +20,10 @@
   export let btn_size: "normal" | "mid" | "small" | "xs" = "mid"
   export let btn_primary: boolean = true
   export let btn_class: string = ""
+  // Without its button, the control is opened with `open()`.
+  export let show_button: boolean = true
   export let on_run_complete: () => void = () => {}
-  export let eval_state:
-    | "not_started"
-    | "running"
-    | "complete"
-    | "complete_with_errors" = "not_started"
+  export let eval_state: EvalRunState = "not_started"
 
   export let eval_type: "eval_config" | "run_config"
   export let project_id: string
@@ -32,6 +32,10 @@
   export let current_eval_config_id: string | null = null
   export let run_all: boolean = false
   export let run_config_ids: string[] = []
+
+  /** `close` is when the dialog that shows the run closes. */
+  const dispatch = createEventDispatcher<{ close: void }>()
+
   let run_url: string = ""
   $: {
     if (eval_type === "run_config") {
@@ -70,6 +74,13 @@
   let refused = false
 
   function run_eval(): boolean {
+    // A closed dialog's buttons can still have focus, so this can be asked for
+    // again while the run is going. A second run could cost money.
+    if (eval_state === "running") {
+      show_progress()
+      return true
+    }
+
     if (eval_type === "run_config" && !current_eval_config_id) {
       eval_run_error = new KilnError(
         "Select all options needed to run the eval.",
@@ -77,7 +88,7 @@
       )
       eval_state = "complete_with_errors"
       // True to close the run dialog, and then show the error in the progress dialog
-      running_progress_dialog?.show()
+      show_progress()
       return true
     }
 
@@ -92,7 +103,7 @@
       )
       eval_state = "complete_with_errors"
       // True to close the run dialog, and then show the error in the progress dialog
-      running_progress_dialog?.show()
+      show_progress()
       return true
     }
 
@@ -159,8 +170,15 @@
     })
 
     // Switch over to the progress dialog, closing the run dialog
-    running_progress_dialog?.show()
+    show_progress()
     return true
+  }
+
+  // Closes the run dialog first. Otherwise the browser gives focus back to its
+  // hidden Run Eval button when the progress dialog closes.
+  function show_progress() {
+    run_dialog?.close()
+    running_progress_dialog?.show()
   }
 
   // Returns false so the dialog isn't closed
@@ -195,50 +213,31 @@
     return buttons
   }
 
-  function run_button_style_class() {
-    if (btn_size === "small") {
-      return "btn-sm rounded-full"
-    } else if (btn_size === "mid") {
-      return "btn-mid"
-    } else if (btn_size === "xs") {
-      return "btn-xs rounded-full"
+  /** Asks to start the run, or shows how the last one is going. */
+  export function open() {
+    if (eval_state === "not_started") {
+      run_dialog?.show()
+    } else {
+      running_progress_dialog?.show()
     }
-    return ""
   }
 </script>
 
-{#if eval_state === "not_started"}
-  <button
-    class="btn {run_button_style_class()} {btn_primary
-      ? 'btn-primary'
-      : 'btn-outline'} whitespace-nowrap {btn_class}"
-    on:click={() => {
-      run_dialog?.show()
-    }}>Run {run_all ? "All Evals" : "Eval"}</button
-  >
-{:else}
-  <button
-    class="btn {run_button_style_class()} whitespace-nowrap {btn_class}"
-    on:click={() => {
-      running_progress_dialog?.show()
-    }}
-  >
-    {#if eval_state === "running"}
-      <div class="loading loading-spinner loading-xs"></div>
-      Running...
-    {:else if eval_state === "complete"}
-      Eval Complete
-    {:else if eval_state === "complete_with_errors"}
-      Eval Errors
-    {:else}
-      Eval Status
-    {/if}
-  </button>
+{#if show_button}
+  <RunEvalButton
+    {eval_state}
+    label={run_all ? "Run All Evals" : "Run Eval"}
+    {btn_size}
+    {btn_primary}
+    {btn_class}
+    on:click={open}
+  />
 {/if}
 
 <Dialog
   bind:this={running_progress_dialog}
   title=""
+  on:close={() => dispatch("close")}
   action_buttons={run_dialog_buttons(eval_state, refused)}
 >
   <div

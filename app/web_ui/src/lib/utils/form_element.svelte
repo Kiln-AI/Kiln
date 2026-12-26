@@ -65,6 +65,8 @@
   // Passed to FancySelect: names a selected value that has no option.
   export let unlisted_value_label: ((value: unknown) => string | null) | null =
     null
+  export let open_on_mount: boolean = false
+  export let select_class: string = ""
   export let inline_action: InlineAction | null = null
   export let aria_label: string | null = null
   // The id of an element elsewhere on the page that describes this field — a
@@ -345,6 +347,8 @@
         {empty_state_subtitle}
         {empty_state_link}
         {unlisted_value_label}
+        {open_on_mount}
+        {select_class}
       />
     {:else if inputType === "radio"}
       <div

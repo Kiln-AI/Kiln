@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from kiln_ai.datamodel.eval import Eval, ScoreDirection
+from kiln_ai.datamodel.eval import Eval, EvalOutputScore, ScoreDirection
 
 from kiln_server.statistics_lib import PairedTest
 
@@ -19,9 +19,13 @@ def paired_test(score_type: str) -> PairedTest:
     return "mcnemar_paired" if score_type in BINARY_SCORE_TYPES else "compare_paired"
 
 
+def score_spec(score: EvalOutputScore) -> ScoreSpec:
+    return ScoreSpec(score.json_key(), score.type.value, score.direction.value)
+
+
 def comparable_scores(eval: Eval) -> list[ScoreSpec]:
     return [
-        ScoreSpec(score.json_key(), score.type.value, score.direction.value)
+        score_spec(score)
         for score in eval.output_scores
         if score.direction != ScoreDirection.informational
     ]

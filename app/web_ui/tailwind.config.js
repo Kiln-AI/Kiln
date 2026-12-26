@@ -10,6 +10,27 @@ export default {
       fontFamily: {
         sans: ["InterVariable", "Inter", "system-ui", "sans-serif"],
       },
+      colors: {
+        // A score that got better, got worse, or didn't change. `band` is the
+        // likely range of the score, `dark` its dot and arrow.
+        "compare-better": {
+          tint: "#DDF1EB",
+          band: "#33B79D",
+          dark: "#0B6B58",
+        },
+        "compare-worse": {
+          tint: "#FBE1DB",
+          band: "#E74D31",
+          dark: "#A93018",
+        },
+        "compare-none": {
+          band: "#9CA3AF",
+          dark: "#4B5563",
+        },
+        // A score that's incomplete or leaves out cases. Readable on white and
+        // on both tints, unlike `warning`.
+        "compare-caution": "#855C10",
+      },
     },
   },
   plugins: [typography, daisyui],

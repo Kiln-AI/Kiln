@@ -51,6 +51,14 @@
   export let selected_model_specific_run_config_id: string | null = null
   export let filter_run_configs: ((config: TaskRunConfig) => boolean) | null =
     null
+  // Run configs already picked in a sibling dropdown. They stay in the list,
+  // marked "in use", and can't be picked.
+  export let in_use_run_config_ids: string[] = []
+  export let light_label: boolean = false
+  export let hide_label: boolean = false
+  export let empty_label: string = "Select an option"
+  export let open_on_mount: boolean = false
+  export let select_class: string = ""
 
   $: show_save_button = run_page && selected_run_config_id === "custom"
   $: show_set_default_button =
@@ -186,6 +194,7 @@
     run_page,
     selected_model_specific_run_config_id,
     filter_run_configs,
+    in_use_run_config_ids,
   )
 
   // Build the options for the dropdown
@@ -197,6 +206,7 @@
     run_page: boolean,
     selected_model_specific_run_config_id: string | null,
     filter_run_configs: ((config: TaskRunConfig) => boolean) | null,
+    in_use_run_config_ids: string[],
   ): OptionGroup[] {
     const options: OptionGroup[] = []
 
@@ -335,7 +345,11 @@
     if (saved_configuration_options.length > 0) {
       options.push({
         label: "Saved Configurations",
-        options: saved_configuration_options,
+        options: saved_configuration_options.map((option) =>
+          in_use_run_config_ids.includes(String(option.value))
+            ? { ...option, badge: "in use", disabled: true }
+            : option,
+        ),
       })
     }
 
@@ -431,6 +445,11 @@
     id="run_config"
     bind:fancy_select_options={options}
     {inline_action}
+    {light_label}
+    {hide_label}
+    {empty_label}
+    {open_on_mount}
+    {select_class}
   />
   {#if save_config_error}
     <div class="text-error text-sm text-right">
