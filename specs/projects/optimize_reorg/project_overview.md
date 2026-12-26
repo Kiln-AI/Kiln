@@ -77,6 +77,7 @@ This holds for every document and phase plan of this project.
 
 ## What gets a new layout
 
+- **Run Configs** (`run_configs.webp`): the chart, then the list. The chart is a bit shorter than today, so the list starts on the first screen. "Create Run Config" moves to the top right. There's no Experiment Evolution button. The small text link to it above the list stays.
 - **Optimize** (`optimize.webp`, `optimize_new_task.webp`): Harness Tuner takes the top half. "Manual Tuning" is below it, with today's cards and their score bars. There's no list of run configs.
 - **Add Tools** (`add_tools.webp`): the same choices as today, each shown once, and each opening what it opens today.
   - Left, all on the first screen: Search Tool (RAG), Code Tool, Kiln Task as Sub-Agent, Remote MCP Server, Local MCP Server, OpenEnv Server.
