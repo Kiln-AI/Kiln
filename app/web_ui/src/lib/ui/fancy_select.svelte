@@ -414,9 +414,37 @@
     if (searchInputElement) {
       searchInputElement.blur()
     }
-    // Return focus to the main select element so escape key works properly
+    // Return focus to the main select element so keyboard nav still works
     if (selectedElement) {
       selectedElement.focus()
+    }
+  }
+
+  // Closes the list alone. Unhandled, Escape closes the dialog around it.
+  function handleEscape(event: KeyboardEvent) {
+    if (event.key !== "Escape") {
+      return
+    }
+    event.preventDefault()
+    if (isSearching) {
+      clearSearch()
+      return
+    }
+    // The option with focus goes away with the list.
+    if (dropdownElement?.contains(document.activeElement)) {
+      selectedElement?.focus()
+    }
+    listVisible = false
+  }
+
+  // For the open list. Escape is taken from the whole document, since a click
+  // in the list moves focus out of the select, and even out of the list.
+  function closeOnEscape(_: HTMLElement) {
+    document.addEventListener("keydown", handleEscape, true)
+    return {
+      destroy() {
+        document.removeEventListener("keydown", handleEscape, true)
+      },
     }
   }
 
@@ -575,14 +603,6 @@
       }
       return
     }
-    if (event.key === "Escape") {
-      // With the list closed, Escape is for the dialog around the control.
-      if (listVisible) {
-        event.preventDefault()
-        listVisible = false
-      }
-      return
-    }
     if (event.key === "ArrowDown") {
       event.preventDefault()
       const flatOptions = getFlatOptions()
@@ -663,6 +683,7 @@
     {@const first_group_has_label = filteredOptions[0]?.label}
     <div
       bind:this={dropdownElement}
+      use:closeOnEscape
       class="bg-base-100 rounded-box z-[1000] p-2 {first_group_has_label
         ? 'pt-0'
         : ''} shadow border flex flex-col fixed"
@@ -681,10 +702,7 @@
             placeholder="Search..."
             class="input input-sm flex-1 focus:outline-none focus:ring-2 focus:ring-primary/50"
             on:keydown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault()
-                clearSearch()
-              } else if (event.key === "ArrowDown") {
+              if (event.key === "ArrowDown") {
                 event.preventDefault()
                 const flatOptions = getFlatOptions()
                 focusedIndex = findNextEnabledOptionIndex(
