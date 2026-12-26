@@ -120,17 +120,12 @@ This is the full list. The owner has approved all of them.
 | 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the real Experiment Evolution page: small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`) |
 | 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the docs page in a new window; leave a `TODO` for the URL if the page doesn't exist yet. "View Experiment Evolution" shows only when at least one run config has a parent |
 | 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
-| 5 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
-| 6 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
-| 7 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
-| 8 | Sub-Agents | **The list gets a Task column.** The API already returns it |
-| 9 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
-
-## Not confirmed
-
-The owner hasn't decided this. Until then it's **not** part of the project, and today's behavior stays.
-
-- **"Add Tools" and "Add Sub-Agents" under Manual Tuning open their pages in Kiln.** Today they open the docs site.
+| 5 | Optimize | **"Add Tools" and "Add Sub-Agents" under Manual Tuning open the Tools and Sub-Agents pages in Kiln.** Today they open the docs site. The other five cards keep today's links |
+| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
+| 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
+| 8 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
+| 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |
+| 10 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
 
 ## Queue, for later in the spec
 
