@@ -67,7 +67,13 @@ describe("Sub-Agents +page.svelte", () => {
     const headers = [...table.querySelectorAll("th")].map((th) =>
       th.textContent?.trim(),
     )
-    expect(headers).toEqual(["Name", "When to Use It", "Created At", "Status"])
+    expect(headers).toEqual([
+      "Name",
+      "Task",
+      "When to Use It",
+      "Created At",
+      "Status",
+    ])
     const [first, second] = screen.getAllByRole("button", {
       name: /refund_checker/,
     })
@@ -78,6 +84,42 @@ describe("Sub-Agents +page.svelte", () => {
 
     await fireEvent.click(first)
     expect(mock_goto.mock.calls).toEqual([["/sub_agents/proj1/newer"]])
+  })
+
+  it("shows the task of each sub-agent, with the full text of what may be cut off", async () => {
+    mock_get.mockResolvedValue({
+      data: [
+        sub_agent("full", { task_name: "Order Research" }),
+        sub_agent("no_description", {
+          task_name: "Tone Review",
+          tool_description: null,
+        }),
+      ],
+    })
+    render(Page)
+    await screen.findByRole("table")
+
+    const [first, second] = screen.getAllByRole("button", {
+      name: /refund_checker/,
+    })
+    const cells = (row: HTMLElement) =>
+      [...row.querySelectorAll("td")]
+        .slice(1, 3)
+        .map((td) => [
+          td.textContent?.trim(),
+          td.querySelector("[title]")?.getAttribute("title"),
+        ])
+    expect(cells(first)).toEqual([
+      ["Order Research", "Order Research"],
+      [
+        "Checks if an order can be refunded.",
+        "Checks if an order can be refunded.",
+      ],
+    ])
+    expect(cells(second)).toEqual([
+      ["Tone Review", "Tone Review"],
+      ["N/A", "N/A"],
+    ])
   })
 
   it("is one level under Run Configs, and adds a sub-agent from its header", async () => {

@@ -42,8 +42,8 @@ test.describe("Tools management", () => {
 
   /* @act
   ## Goals
-  The add tools page loads and displays the suggested tools carousel and the
-  custom tools section with all four custom tool options.
+  The add tools page shows every choice once: Kiln's own tools, the servers to
+  connect, and the example tools. A choice opens its page.
 
   ## Fixtures
   - registeredUser
@@ -52,21 +52,20 @@ test.describe("Tools management", () => {
   ## Hints
   - Route is /tools/{project_id}/add_tools
   - Page heading is "Add Tools"
-  - "Suggested Tools" heading visible
-  - "Custom Tools" section visible with four items: Search Tools (RAG),
-    Kiln Task as Sub-Agent, Remote MCP Servers, Local MCP Servers
+  - "Kiln Tools" has Search Tool (RAG), Code Tool and Kiln Task as Sub-Agent
+  - "Connect a Server" has Remote MCP Server, Local MCP Server and OpenEnv Server
+  - "Example Tools" has five tools, "Math Tools Demo" last
+  - Each choice is a button
   - Breadcrumbs include "Tools"
 
   ## Assertions
   - Page heading "Add Tools" is visible.
-  - "Suggested Tools" heading is visible.
-  - "Custom Tools" heading is visible.
-  - "Search Tools (RAG)" text is visible.
-  - "Remote MCP Servers" text is visible.
-  - "Local MCP Servers" text is visible.
-  - "Kiln Task as Sub-Agent" text is visible.
+  - The three headings are visible.
+  - Each choice is visible, and there's one of it.
+  - Clicking "Memory" opens /tools/{project_id}/add_tools/local_mcp with its
+    command filled in.
   */
-  test("add tools page shows suggested and custom tools", async ({
+  test("add tools page shows every choice once", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -80,18 +79,29 @@ test.describe("Tools management", () => {
       page.getByRole("heading", { name: "Add Tools", exact: true }),
     ).toBeVisible()
 
-    await expect(
-      page.getByRole("heading", { name: "Suggested Tools" }),
-    ).toBeVisible()
+    for (const name of ["Kiln Tools", "Connect a Server", "Example Tools"]) {
+      await expect(page.getByRole("heading", { name })).toBeVisible()
+    }
 
-    await expect(
-      page.getByRole("heading", { name: "Custom Tools" }),
-    ).toBeVisible()
+    for (const name of [
+      "Search Tool (RAG)",
+      "Code Tool",
+      "Kiln Task as Sub-Agent",
+      "Remote MCP Server",
+      "Local MCP Server",
+      "OpenEnv Server",
+      "Linux Sandbox",
+      "Web Search & Scrape",
+      "Run Python Code",
+      "Memory",
+      "Math Tools Demo",
+    ]) {
+      await expect(page.getByRole("button", { name })).toBeVisible()
+    }
 
-    await expect(page.getByText("Search Tools (RAG)").first()).toBeVisible()
-    await expect(page.getByText("Kiln Task as Sub-Agent").first()).toBeVisible()
-    await expect(page.getByText("Remote MCP Servers").first()).toBeVisible()
-    await expect(page.getByText("Local MCP Servers").first()).toBeVisible()
+    await page.getByRole("button", { name: "Memory" }).click()
+    await expect(page).toHaveURL(`/tools/${project.id}/add_tools/local_mcp`)
+    await expect(page.locator("#command")).toHaveValue("npx")
   })
 
   /* @act

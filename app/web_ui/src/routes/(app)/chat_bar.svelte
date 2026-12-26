@@ -15,7 +15,9 @@
   import { onDestroy, onMount } from "svelte"
   import { Section } from "$lib/ui/section"
   import { browser } from "$app/environment"
+  import { afterNavigate } from "$app/navigation"
   import AssistantProRequired from "$lib/ui/kiln_copilot/assistant_pro_required.svelte"
+  import { CONNECT_AGENT_HREF } from "$lib/ui/kiln_copilot/connect_agent_hint.svelte"
   import {
     kilnCopilotConnected,
     initCopilotConnectionStore,
@@ -151,6 +153,11 @@
     dialogOpen = true
     dialog?.show()
   }
+
+  // The dialog covers the page, so it would hide the one its hint opens.
+  afterNavigate(({ to }) => {
+    if (to?.url.pathname === CONNECT_AGENT_HREF) dialog?.close()
+  })
 
   let sidebarChat: Chat
   let dialogChat: Chat

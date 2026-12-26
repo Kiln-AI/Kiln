@@ -111,13 +111,14 @@
       </div>
     {:else}
       <div class="overflow-x-auto rounded-lg border mt-4">
-        <table class="table table-fixed w-full">
+        <table class="table table-fixed w-full min-w-[768px]">
           <thead>
             <tr>
-              <th class="w-48">Name</th>
-              <th class="w-96">When to Use It</th>
-              <th class="w-28">Created At</th>
-              <th class="w-20">Status</th>
+              <th class="w-1/5">Name</th>
+              <th class="w-1/6">Task</th>
+              <th>When to Use It</th>
+              <th class="w-40">Created At</th>
+              <th class="w-32">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -149,11 +150,19 @@
                     {tool.tool_server_id}
                   </div>
                 </td>
-                <td
-                  class="text-sm truncate align-top"
-                  title={tool.tool_description || "N/A"}
-                  >{tool.tool_description || "N/A"}</td
-                >
+                <td class="text-sm align-top">
+                  <div class="line-clamp-2 break-words" title={tool.task_name}>
+                    {tool.task_name}
+                  </div>
+                </td>
+                <td class="text-sm align-top">
+                  <div
+                    class="line-clamp-2 break-words"
+                    title={tool.tool_description || "N/A"}
+                  >
+                    {tool.tool_description || "N/A"}
+                  </div>
+                </td>
                 <td class="text-sm whitespace-nowrap align-top"
                   >{formatDate(tool.created_at)}</td
                 >

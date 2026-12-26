@@ -31,6 +31,7 @@ The real changes that are easy to forget. A person looks at each one in the fina
 
 - [ ] The Claude/Codex hint, and no Beta badge, on the Assistant page: logged in and logged out
 - [ ] The same in the **Assistant side panel**: logged in and logged out
+- [ ] The same in a small window, where the Assistant is a dialog: the link closes it and opens its page
 - [ ] Sub-agents in the Tools list and in the tool picker
 - [ ] Links from an older Harness Tuner: Compare opens with its run configs, and the graph opens
 - [ ] The new name of the graph inside Harness Tuner

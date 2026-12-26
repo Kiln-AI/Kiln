@@ -313,7 +313,7 @@ test.describe("Sub-agents and tool servers", () => {
   /* @act
   ## Goals
   The Sub-Agents page shows sub-agents in a table after creating one via API,
-  with name, when to use it, and status columns.
+  with name, task, when to use it, and status columns.
 
   ## Fixtures
   - registeredUser
@@ -323,14 +323,14 @@ test.describe("Sub-agents and tool servers", () => {
   ## Hints
   - Seed a run config and sub-agent via API
   - Route is /sub_agents/{project_id}
-  - Table has columns: Name, When to Use It, Created At, Status
+  - Table has columns: Name, Task, When to Use It, Created At, Status
   - Each row shows the tool server ID under the name, since names are
     user-typed and two tools can share one
   - Active tool shows "Ready" status
   - Name in table is clickable
 
   ## Assertions
-  - Name "list_test_tool" is visible in the table.
+  - Name "list_test_tool" is visible in the table, with the name of its task.
   - The seeded tool's tool server ID is visible in its row.
   - "Ready" status indicator is visible.
   - Table column headers are visible.
@@ -389,6 +389,7 @@ test.describe("Sub-agents and tool servers", () => {
     ).toBeVisible()
 
     await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible()
+    await expect(page.getByRole("columnheader", { name: "Task" })).toBeVisible()
     await expect(
       page.getByRole("columnheader", { name: "When to Use It" }),
     ).toBeVisible()
@@ -396,7 +397,9 @@ test.describe("Sub-agents and tool servers", () => {
       page.getByRole("columnheader", { name: "Status" }),
     ).toBeVisible()
 
-    await expect(page.getByText("list_test_tool")).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: /list_test_tool/ }),
+    ).toContainText(task.name)
     // The tool server ID is what tells two same-named sub-agents apart, so every row
     // carries it.
     await expect(page.getByText(tool.id)).toBeVisible()

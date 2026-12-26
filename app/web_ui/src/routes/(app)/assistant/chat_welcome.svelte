@@ -4,6 +4,7 @@
   import OptimizeIcon from "$lib/ui/icons/optimize_icon.svelte"
   import ArrowUpIcon from "$lib/ui/icons/arrow_up_icon.svelte"
   import EvalIcon from "$lib/ui/icons/eval_icon.svelte"
+  import ConnectAgentHint from "$lib/ui/kiln_copilot/connect_agent_hint.svelte"
   const dispatch = createEventDispatcher<{ select: string }>()
 
   const primarySuggestions = [
@@ -56,11 +57,8 @@
       <img
         src="/images/chat_icon.svg"
         alt="Assistant icon"
-        class="welcome-icon w-[72px] h-[42px] mx-auto"
+        class="welcome-icon w-[72px] h-[42px] mx-auto mb-2"
       />
-      <div class="badge badge-outline badge-primary badge-sm mb-2 font-medium">
-        BETA
-      </div>
       <h1 class="welcome-title text-lg font-medium mb-4">
         What are you optimizing?
       </h1>
@@ -103,6 +101,9 @@
       <span class="font-medium">Or just ask</span> — I can work with any task in
       your project.
     </p>
+    <div class="mt-2">
+      <ConnectAgentHint />
+    </div>
   </div>
 </div>
 
