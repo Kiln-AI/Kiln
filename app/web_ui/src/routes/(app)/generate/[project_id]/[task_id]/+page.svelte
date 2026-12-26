@@ -218,6 +218,9 @@
     no_y_padding
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/synthetic-data-generation"
+    breadcrumbs={[
+      { label: "Dataset", href: `/dataset/${project_id}/${task_id}` },
+    ]}
     action_buttons={has_data_guide
       ? [
           {

@@ -138,6 +138,15 @@ describe("generate landing +page.svelte routing", () => {
     expect(mockGoto).not.toHaveBeenCalled()
   })
 
+  it("links back to Dataset", async () => {
+    mockLoadTask.mockResolvedValue(single_turn_task)
+    const { getByRole } = render(Page)
+    await settle()
+    expect(getByRole("link", { name: "Dataset" }).getAttribute("href")).toBe(
+      "/dataset/proj1/task1",
+    )
+  })
+
   it("shows the multi-turn notice instead of the intro for multi-turn tasks", async () => {
     mockLoadTask.mockResolvedValue({
       ...single_turn_task,

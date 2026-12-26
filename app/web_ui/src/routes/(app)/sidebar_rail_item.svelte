@@ -8,14 +8,17 @@
   export let on_click: (() => void) | undefined = undefined
   export let active: boolean = false
   export let label: string
+  // One of the items in the frame under its parent: slightly smaller.
+  export let nested: boolean = false
 
   let hovered = false
   let focused = false
   $: show_tooltip = hovered || focused
 
-  $: item_class = `relative flex items-center justify-center w-10 h-8 xl:h-9 rounded-md ${
-    active ? "bg-base-300" : "hover:bg-base-300/50"
-  }`
+  $: item_class = `relative flex items-center justify-center ${
+    nested ? "w-8" : "w-10"
+  } h-8 xl:h-9 rounded-md ${active ? "bg-base-300" : "hover:bg-base-300/50"}`
+  $: icon_class = `${nested ? "w-[18px] h-[18px]" : "w-5 h-5"} block`
 </script>
 
 <div class="flex justify-center">
@@ -31,7 +34,7 @@
       on:focus={() => (focused = true)}
       on:blur={() => (focused = false)}
     >
-      <span class="w-5 h-5 block">
+      <span class={icon_class}>
         <slot name="icon" />
       </span>
       <SidebarRailTooltip show={show_tooltip}>{label}</SidebarRailTooltip>
@@ -47,7 +50,7 @@
       on:focus={() => (focused = true)}
       on:blur={() => (focused = false)}
     >
-      <span class="w-5 h-5 block">
+      <span class={icon_class}>
         <slot name="icon" />
       </span>
       <SidebarRailTooltip show={show_tooltip}>{label}</SidebarRailTooltip>

@@ -518,14 +518,20 @@
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/organizing-datasets"
   no_y_padding
-  action_buttons={runs && runs.length > 0
-    ? [
-        {
-          label: "Add Data",
-          href: `/dataset/${project_id}/${task_id}/add_data`,
-        },
-      ]
-    : []}
+  action_buttons={[
+    {
+      label: "Synthetic Data",
+      href: `/generate/${project_id}/${task_id}`,
+    },
+    ...(runs && runs.length > 0
+      ? [
+          {
+            label: "Add Data",
+            href: `/dataset/${project_id}/${task_id}/add_data`,
+          },
+        ]
+      : []),
+  ]}
 >
   {#if loading}
     <div class="w-full min-h-[50vh] flex justify-center items-center">

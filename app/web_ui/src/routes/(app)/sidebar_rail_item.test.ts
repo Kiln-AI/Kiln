@@ -70,6 +70,15 @@ describe("SidebarRailItem", () => {
     expect(anchor?.className).toContain("hover:bg-base-300/50")
   })
 
+  it("is smaller, with a smaller icon, when nested", () => {
+    const { container } = render(SidebarRailItem, {
+      props: { href: "/skills/p1", label: "Skills", nested: true },
+    })
+    const anchor = container.querySelector("a")
+    expect(anchor?.className).toContain("w-8")
+    expect(anchor?.querySelector("span")?.className).toContain("w-[18px]")
+  })
+
   it("renders a button that fires on_click when no href is given", async () => {
     let clicked = 0
     const { container } = render(SidebarRailItem, {

@@ -1,0 +1,40 @@
+<svg
+  class="w-full h-full"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+  aria-hidden="true"
+>
+  <rect
+    x="8.5"
+    y="3"
+    width="7"
+    height="6"
+    rx="2"
+    stroke="currentColor"
+    stroke-width="1.5"
+  />
+  <rect
+    x="3"
+    y="15"
+    width="7"
+    height="6"
+    rx="2"
+    stroke="currentColor"
+    stroke-width="1.5"
+  />
+  <rect
+    x="14"
+    y="15"
+    width="7"
+    height="6"
+    rx="2"
+    stroke="currentColor"
+    stroke-width="1.5"
+  />
+  <path
+    d="M12 9V12M6.5 15V14C6.5 12.8954 7.39543 12 8.5 12H15.5C16.6046 12 17.5 12.8954 17.5 14V15"
+    stroke="currentColor"
+    stroke-width="1.5"
+  />
+</svg>

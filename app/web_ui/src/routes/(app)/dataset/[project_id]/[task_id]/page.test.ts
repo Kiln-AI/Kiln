@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, cleanup } from "@testing-library/svelte"
+import { render, cleanup, fireEvent } from "@testing-library/svelte"
 import * as svelte from "svelte"
 import { get, writable } from "svelte/store"
 import type { RunSummary } from "$lib/types"
 import { tag_store_by_task_id } from "$lib/stores/tag_store"
 
-const { mockPage, mockClientGET } = vi.hoisted(() => {
+const { mockPage, mockClientGET, mockGoto } = vi.hoisted(() => {
   type PageValue = { params: Record<string, string>; url: URL }
   const page_for_task = (task_id: string): PageValue => ({
     params: { project_id: "proj1", task_id },
@@ -25,11 +25,11 @@ const { mockPage, mockClientGET } = vi.hoisted(() => {
       subscribers.forEach((fn) => fn(pageValue))
     },
   }
-  return { mockPage, mockClientGET: vi.fn() }
+  return { mockPage, mockClientGET: vi.fn(), mockGoto: vi.fn() }
 })
 
 vi.mock("$app/stores", () => ({ page: mockPage }))
-vi.mock("$app/navigation", () => ({ goto: vi.fn(), replaceState: vi.fn() }))
+vi.mock("$app/navigation", () => ({ goto: mockGoto, replaceState: vi.fn() }))
 vi.mock("$lib/api_client", () => ({ client: { GET: mockClientGET } }))
 vi.mock("$lib/stores", () => ({
   model_info: writable(null),
@@ -77,6 +77,7 @@ describe("dataset +page.svelte", () => {
       queueMicrotask(() => void fn())
     })
     mockPage.show_task("task1")
+    mockGoto.mockReset()
     mockClientGET.mockReset()
     mockClientGET.mockImplementation((path: string) => {
       if (path === SUMMARIES_PATH) {
@@ -150,5 +151,31 @@ describe("dataset +page.svelte", () => {
     await settle()
 
     expect(requested_paths()).toEqual([SUMMARIES_PATH])
+  })
+
+  it("opens Synthetic Data and Add Data from the header", async () => {
+    const { getAllByRole } = render(Page)
+    await settle()
+    resolve_summaries({ data: [run_summary], error: null })
+    await settle()
+
+    const [synthetic_data, add_data] = getAllByRole("button")
+    expect(synthetic_data.textContent?.trim()).toBe("Synthetic Data")
+    expect(add_data.textContent?.trim()).toBe("Add Data")
+
+    await fireEvent.click(synthetic_data)
+    expect(mockGoto).toHaveBeenLastCalledWith("/generate/proj1/task1")
+    await fireEvent.click(add_data)
+    expect(mockGoto).toHaveBeenLastCalledWith("/dataset/proj1/task1/add_data")
+  })
+
+  it("keeps Synthetic Data in the header of an empty dataset", async () => {
+    const { getByRole, queryByRole } = render(Page)
+    await settle()
+    resolve_summaries({ data: [], error: null })
+    await settle()
+
+    expect(getByRole("button", { name: "Synthetic Data" })).not.toBeNull()
+    expect(queryByRole("button", { name: "Add Data" })).toBeNull()
   })
 })
