@@ -49,4 +49,9 @@
       {/if}
     </div>
   </Intro>
+  {#if $$slots.below_buttons}
+    <div class="mt-8">
+      <slot name="below_buttons" />
+    </div>
+  {/if}
 </div>
