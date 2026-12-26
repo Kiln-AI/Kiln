@@ -8,6 +8,7 @@
   } from "$lib/stores/prompts_store"
   import { get_task_composite_id } from "$lib/stores"
   import PromptForm from "../../prompt_form.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -85,10 +86,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/prompts"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
+      run_configs_breadcrumb(project_id, task_id),
       {
         label: "Prompts",
         href: `/prompts/${project_id}/${task_id}`,

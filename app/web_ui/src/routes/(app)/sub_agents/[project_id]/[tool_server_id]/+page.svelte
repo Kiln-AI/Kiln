@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AppPage from "../../../../app_page.svelte"
+  import AppPage from "../../../app_page.svelte"
   import PropertyList from "$lib/ui/property_list.svelte"
   import { client } from "$lib/api_client"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
@@ -37,13 +37,18 @@
   } from "$lib/stores/prompts_store"
   import type { UiProperty } from "$lib/ui/property_list"
   import InputTransformModal from "$lib/ui/run_config_component/input_transform_modal.svelte"
+  import {
+    add_sub_agent_link,
+    run_configs_breadcrumb,
+    sub_agents_link,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
   $: tool_server_id = $page.params.tool_server_id!
   $: agentInfo.set({
-    name: "Kiln Task Tool Detail",
-    description: `Kiln task tool detail for tool server ID ${tool_server_id} in project ID ${project_id}. Server name: ${tool_server?.name ?? "[loading]"}. Shows task tool configuration and run settings.`,
+    name: "Sub-Agent Detail",
+    description: `Sub-agent (Kiln task tool) with tool server ID ${tool_server_id} in project ID ${project_id}. Name: ${tool_server?.name ?? "[loading]"}. Shows its task, its run configuration and when to use it.`,
   })
   $: is_archived = tool_server
     ? (tool_server.properties as KilnTaskServerProperties).is_archived
@@ -175,7 +180,7 @@
   }
 
   function go_back() {
-    goto(`/tools/${project_id}`)
+    goto(sub_agents_link(project_id))
   }
 
   function clone_tool() {
@@ -183,16 +188,15 @@
       return
     }
 
-    // Navigate to the add tool page with pre-filled data
     const properties = tool_server.properties as KilnTaskServerProperties
-    const params = new URLSearchParams({
-      name: String(properties.name || ""),
-      description: String(properties.description || ""),
-      task_id: String(properties.task_id || ""),
-      run_config_id: String(properties.run_config_id || ""),
-    })
-
-    goto(`/tools/${project_id}/add_tools/kiln_task?${params.toString()}`)
+    goto(
+      add_sub_agent_link(project_id, {
+        name: properties.name,
+        description: properties.description,
+        task_id: properties.task_id,
+        run_config_id: properties.run_config_id,
+      }),
+    )
   }
 
   function get_tool_properties(tool: ExternalToolServerApiDescription) {
@@ -311,23 +315,13 @@
 
 <div class="max-w-[1400px]">
   <AppPage
-    title={"Kiln Task as Tool"}
+    title="Kiln Task as Sub-Agent"
     subtitle={`Name: ${tool_server?.name || ""}`}
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/agents#multi-actor-interaction-aka-subtasks"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
-      {
-        label: "Tools",
-        href: `/tools/${project_id}`,
-      },
-      {
-        label: "Kiln Task Tools",
-        href: `/tools/${project_id}/kiln_task_tools`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
+      { label: "Sub-Agents", href: sub_agents_link(project_id) },
     ]}
     action_buttons={[
       {
@@ -361,7 +355,7 @@
     {/if}
     {#if is_archived}
       <Warning
-        warning_message="This Kiln task tool is archived. You may unarchive it to use it again."
+        warning_message="This sub-agent is archived. You may unarchive it to use it again."
         large_icon={true}
         warning_color="warning"
         outline={true}
@@ -375,12 +369,12 @@
       <div
         class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
       >
-        <div class="font-medium">Error Loading Task Tool</div>
+        <div class="font-medium">Error Loading Sub-Agent</div>
         <div class="text-error text-sm">
           {loading_error.getMessage() || "An unknown error occurred"}
         </div>
         <button class="btn btn-primary mt-4" on:click={go_back}>
-          Back to Tools
+          Back to Sub-Agents
         </button>
       </div>
     {:else if tool_server}
@@ -406,12 +400,12 @@
       <div
         class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
       >
-        <div class="font-medium">Kiln Task Tool Not Found</div>
+        <div class="font-medium">Sub-Agent Not Found</div>
         <div class="text-gray-500 text-sm">
-          The requested tool could not be found.
+          The requested sub-agent could not be found.
         </div>
         <button class="btn btn-primary mt-4" on:click={go_back}>
-          Back to Tools
+          Back to Sub-Agents
         </button>
       </div>
     {/if}

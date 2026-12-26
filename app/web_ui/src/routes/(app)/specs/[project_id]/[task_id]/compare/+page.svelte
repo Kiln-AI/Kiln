@@ -55,15 +55,20 @@
   import { rows_from_eval_scores } from "$lib/utils/compare/eval_scores"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
   import type { EvalSplitName } from "$lib/utils/eval_splits"
-  import { experiment_lineage_link } from "$lib/utils/link_builder"
+  import {
+    experiment_lineage_link,
+    run_configs_breadcrumb,
+  } from "$lib/utils/link_builder"
   import { retry_comparison, retry_scores } from "./retry_comparison"
 
   $: project_id = $page.params.project_id!
   $: task_id = $page.params.task_id!
-  $: breadcrumbs =
-    $page.url.searchParams.get("from") === "optimize"
-      ? [{ label: "Optimize", href: `/optimize/${project_id}/${task_id}` }]
-      : [{ label: "Evals", href: `/specs/${project_id}/${task_id}` }]
+  // Links in old chats, reports and Harness Tuner versions have from=optimize.
+  $: breadcrumbs = ["run_configs", "optimize"].includes(
+    $page.url.searchParams.get("from") ?? "",
+  )
+    ? [run_configs_breadcrumb(project_id, task_id)]
+    : [{ label: "Evals", href: `/specs/${project_id}/${task_id}` }]
 
   // The page's own state. All of it is in the URL.
   const from_url = read_compare_url($page.url.searchParams)
@@ -107,7 +112,7 @@
   onMount(async () => {
     // Wait for the page params to load.
     await tick()
-    // Only Compare Metrics needs these, and the scores of a failed comparison,
+    // Only Compare Overview needs these, and the scores of a failed comparison,
     // so nothing else waits for them.
     task_evals.load_specs()
     try {
@@ -287,7 +292,7 @@
     $eval_list.error ?? $spec_list.error,
   )
 
-  /** What leaves the Compare Metrics chart with none of its data. */
+  /** What leaves the Compare Overview chart with none of its data. */
   function load_error_of(
     run_config_ids: string[],
     { scores, errors }: EvalScoresState,
@@ -355,7 +360,7 @@
   {breadcrumbs}
   action_buttons={[
     {
-      label: "Experiment Lineage",
+      label: "Experiment Evolution",
       href: experiment_lineage_link(project_id, task_id),
     },
   ]}

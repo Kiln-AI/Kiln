@@ -101,7 +101,7 @@ The body is the raw Task dict: `{name, instruction, turn_mode?, description?, in
 
 Deep-link to [Task Settings](http://localhost:8757/settings/edit_task/{project_id}/{task_id}).
 
-**Do NOT stop at "task created".** A task without a run config cannot be run — proceed to *Create Initial Run Config* in the same turn, even if earlier steps were interrupted by a project-name conflict or other recovery. The session is incomplete until the user has a clickable `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` link.
+**Do NOT stop at "task created".** A task without a run config cannot be run — proceed to *Create Initial Run Config* in the same turn, even if earlier steps were interrupted by a project-name conflict or other recovery. The session is incomplete until the user has a clickable `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` link.
 
 ### Create Initial Run Config
 

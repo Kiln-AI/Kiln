@@ -125,7 +125,7 @@ call_kiln_api("POST", "/api/projects/{project_id}/tasks/{task_id}/run_configs", 
 
 Batch-creating 3+ run configs, when a task's own agent creates them: use a code tool wrapper rather than looping API calls (`references/knowledge/code_tool_wrappers/batch_with_errors.md`). When you create run configs yourself, call `call_kiln_api` once for each.
 
-After creation, deep-link to the config: [View Config](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}).
+After creation, deep-link to the config: [View Config](http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}).
 
 ## Provider Reference
 

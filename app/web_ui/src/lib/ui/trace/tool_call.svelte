@@ -2,6 +2,7 @@
   import type { ToolCallMessageParam } from "$lib/types"
   import Output from "$lib/ui/output.svelte"
   import { kiln_task_tool_server_id } from "$lib/stores/tools_store"
+  import { sub_agent_link } from "$lib/utils/link_builder"
 
   export let tool_call: ToolCallMessageParam
   export let nameTag: string = "Tool Name"
@@ -19,7 +20,7 @@
       ? kiln_task_tool_server_id(persistent_tool_id)
       : null
     if (tool_server_id) {
-      return `/tools/${project_id}/kiln_task/${tool_server_id}`
+      return sub_agent_link(project_id, tool_server_id)
     }
 
     return null

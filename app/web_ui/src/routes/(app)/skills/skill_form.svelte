@@ -7,6 +7,7 @@
     skill_name_validator,
     normalize_skill_name,
   } from "$lib/utils/input_validators"
+  import { create_run_config_link } from "$lib/utils/link_builder"
   import { uncache_available_tools } from "$lib/stores"
   import { goto } from "$app/navigation"
   import { onMount } from "svelte"
@@ -94,7 +95,9 @@
           // Skills are selected via their prefixed tool id in run configs.
           const skill_tool_id = `kiln_tool::skill::${data.id}`
           goto(
-            `/optimize/${project_id}/${redirect_task_id}/run_config/create?skill_id=${encodeURIComponent(skill_tool_id)}`,
+            create_run_config_link(project_id, redirect_task_id, {
+              skill_id: skill_tool_id,
+            }),
           )
         } else {
           goto(`/skills/${project_id}/${data.id}`)

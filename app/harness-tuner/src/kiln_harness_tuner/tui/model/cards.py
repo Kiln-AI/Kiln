@@ -593,7 +593,7 @@ def report_ended(model: RunModel) -> bool:
 
 def next_steps(model: RunModel, report_path: str | None) -> tuple[NextStep, ...]:
     """What the person can do now (functional spec 7.6, Done mode): see the
-    experiment graph, compare Best Confirmed with the starting point, and
+    experiment evolution, compare Best Confirmed with the starting point, and
     read the report. The compare link holds exactly those two configs."""
     info = model.info
     out = [NextStep(words.GRAPH_STEP, model.lineage_url())]

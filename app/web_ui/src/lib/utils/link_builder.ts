@@ -34,31 +34,108 @@ export function dataset_item_link(
   return `/dataset/${project_id}/${task_id}/${run_id}/run`
 }
 
+function encode_path(...segments: string[]): string {
+  return segments.map((segment) => `/${encodeURIComponent(segment)}`).join("")
+}
+
+/** `path` with the parameters that have a value. */
+function with_query(
+  path: string,
+  params: Record<string, string | null | undefined>,
+): string {
+  const query = new URLSearchParams()
+  for (const [name, value] of Object.entries(params)) {
+    if (value) {
+      query.set(name, value)
+    }
+  }
+  const search = query.toString()
+  return search ? `${path}?${search}` : path
+}
+
+export function run_configs_link(project_id: string, task_id: string): string {
+  return `/run_configs${encode_path(project_id, task_id)}`
+}
+
+export function create_run_config_link(
+  project_id: string,
+  task_id: string,
+  params: {
+    model?: string | null
+    prompt_id?: string | null
+    skill_id?: string | null
+  } = {},
+): string {
+  return with_query(`${run_configs_link(project_id, task_id)}/create`, params)
+}
+
+export function run_config_link(
+  project_id: string,
+  task_id: string,
+  run_config_id: string,
+): string {
+  return `/run_configs${encode_path(project_id, task_id, run_config_id)}`
+}
+
+/** The first breadcrumb of every page that the sidebar nests under Configs. */
+export function run_configs_breadcrumb(
+  project_id: string,
+  task_id: string | null,
+): { label: string; href: string } {
+  return {
+    label: "Run Configs",
+    // Without a current task, the link still opens a page that says so.
+    href: run_configs_link(project_id, String(task_id)),
+  }
+}
+
+export function sub_agents_link(project_id: string): string {
+  return `/sub_agents${encode_path(project_id)}`
+}
+
+export function add_sub_agent_link(
+  project_id: string,
+  params: {
+    name?: string | null
+    description?: string | null
+    task_id?: string | null
+    run_config_id?: string | null
+  } = {},
+): string {
+  return with_query(`${sub_agents_link(project_id)}/add`, params)
+}
+
+export function sub_agent_link(
+  project_id: string,
+  tool_server_id: string,
+): string {
+  return `/sub_agents${encode_path(project_id, tool_server_id)}`
+}
+
 export function experiment_lineage_link(
   project_id: string,
   task_id: string,
   selected_id?: string | null,
 ): string {
-  const path = `/optimize/${project_id}/${task_id}/experiment_lineage`
-  if (!selected_id) {
-    return path
-  }
-  const params = new URLSearchParams({ selected: selected_id })
-  return `${path}?${params.toString()}`
+  return with_query(
+    `/optimize${encode_path(project_id, task_id)}/experiment_evolution`,
+    { selected: selected_id },
+  )
 }
 
 // The Compare page reads `models` with URLSearchParams and splits it on ",",
-// with an empty entry for an empty column.
+// with an empty entry for an empty column. Without `models` and `columns`, it
+// opens with its own default selection.
 export function compare_run_configs_link(
   project_id: string,
   task_id: string,
   run_config_ids: (string | null)[],
 ): string {
-  const params = new URLSearchParams({
-    from: "optimize",
-    columns: String(run_config_ids.length),
-    models: run_config_ids.map((id) => id ?? "").join(","),
-  })
+  const params = new URLSearchParams({ from: "run_configs" })
+  if (run_config_ids.length > 0) {
+    params.set("columns", String(run_config_ids.length))
+    params.set("models", run_config_ids.map((id) => id ?? "").join(","))
+  }
   return `/specs/${project_id}/${task_id}/compare?${params.toString()}`
 }
 
@@ -72,7 +149,7 @@ export function tool_link(project_id: string, tool_id: string): string | null {
   ) {
     return `/tools/${project_id}/tool_servers/${tool_id.split("::")[2]}`
   } else if (tool_id.startsWith("kiln_task::")) {
-    return `/tools/${project_id}/kiln_task/${tool_id.split("::")[1]}`
+    return sub_agent_link(project_id, tool_id.split("::")[1])
   } else if (tool_id.startsWith("kiln_tool::skill::")) {
     return `/skills/${project_id}/${tool_id.split("::")[2]}`
   } else if (tool_id.startsWith("kiln_tool::rag::")) {

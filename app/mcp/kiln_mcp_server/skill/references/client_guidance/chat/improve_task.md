@@ -131,7 +131,7 @@ When the request changes to creating project resources that are not about an imp
 | `references/knowledge/tools.md` | MCP tool servers, demo tools, wiring a server, tool state: to add or check a tool |
 | `references/knowledge/code_tools.md` | Code tools: trust, testing, the dry run, create and attach: to add a Python tool |
 | `references/knowledge/code_tool_authoring.md` | A code tool for an agent as an experiment, and the eight wrapper templates: to build a new tool or a wrapper |
-| `references/knowledge/subagents.md` | A Kiln task as a tool: to wire a sub-agent |
+| `references/knowledge/subagents.md` | A Kiln task as a sub-agent: to wire one |
 | `references/knowledge/adding_skills.md` | Project skills, the name limits, attaching one: to add a skill |
 | `references/knowledge/rag.md` | Document retrieval setup: to ground the agent in the user's documents |
 

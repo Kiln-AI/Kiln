@@ -190,8 +190,8 @@ After recommending a model, **immediately create a run config for it** — do no
 
 1. Load `references/knowledge/model_create_configs.md`.
 2. POST the new run config with the recommended model. Use a sanitized name and a real `prompt_id` from `GET /api/projects/{project_id}/tasks/{task_id}/prompts` (a saved prompt's `id::<id>`, or a generator id, which the run config freezes: `references/knowledge/model_create_configs.md`, "Getting the Prompt ID").
-3. Include the `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep-link in the response.
-4. If the POST fails (provider not connected, 422, etc.), fall back to `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/create` with the recommended model as a UI suggestion.
+3. Include the `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` deep-link in the response.
+4. If the POST fails (provider not connected, 422, etc.), fall back to `http://localhost:8757/run_configs/{project_id}/{task_id}/create` with the recommended model as a UI suggestion.
 
 ## Workflow C — Ranking / "Which is best?" when evals exist or are missing
 
@@ -208,9 +208,9 @@ If the user asks "which model is best for this task?" or "what's the cheapest mo
 | View connected providers | `http://localhost:8757/settings/providers` |
 | Add provider | `http://localhost:8757/settings/providers` |
 | Add custom model | `http://localhost:8757/settings/providers/add_models` |
-| View all run configs | `http://localhost:8757/optimize/{project_id}/{task_id}` |
-| Create run config (UI) | `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/create` |
-| Single run config | `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` |
+| View all run configs | `http://localhost:8757/run_configs/{project_id}/{task_id}` |
+| Create run config (UI) | `http://localhost:8757/run_configs/{project_id}/{task_id}/create` |
+| Single run config | `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` |
 
 ## See also
 

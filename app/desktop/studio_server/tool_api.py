@@ -458,7 +458,7 @@ def connect_tool_servers_api(app: FastAPI):
             tool_sets.append(
                 ToolSetApiDescription(
                     type=ToolSetType.KILN_TASK,
-                    set_name="Kiln Tasks as Tools",
+                    set_name="Kiln Tasks as Sub-Agents",
                     tools=task_tools,
                 )
             )

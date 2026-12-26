@@ -25,7 +25,7 @@ from kiln_harness_tuner.schemas import EvalTarget, ProbeCheck, ProbeResult
 from kiln_harness_tuner.tui.model import words
 from kiln_harness_tuner.tui.model.state import DetailLine, DetailsView, Span, plain
 
-GRAPH = f"{HOST}/optimize/{INFO.project_id}/{INFO.task_id}/experiment_lineage"
+GRAPH = f"{HOST}/optimize/{INFO.project_id}/{INFO.task_id}/experiment_evolution"
 
 
 def wave_one(*items) -> Run:
@@ -292,7 +292,7 @@ def test_the_links_select_the_item_s_config_and_compare_it_with_its_parent():
     run.emit("candidate_budget", item_id="w1-1", rc_id="rc_a", usd=4.0)
     graph, compare = panel(run, "w1-1").links
     assert (graph.text, graph.url) == (
-        "Show in Experiment Graph",
+        "Show in Experiment Evolution",
         f"{GRAPH}?selected=rc_a",
     )
     assert compare.text == "Compare to parent in Kiln"

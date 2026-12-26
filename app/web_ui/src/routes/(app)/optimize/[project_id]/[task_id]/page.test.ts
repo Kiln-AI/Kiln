@@ -1,142 +1,60 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
-import { tick } from "svelte"
-import { get_task_composite_id } from "$lib/stores"
-import { run_configs_by_task_composite_id } from "$lib/stores/run_configs_store"
-import { make_agent_config } from "$lib/utils/lineage/__tests__/lineage_fixtures"
+import { readable } from "svelte/store"
 
-const { mockPage, mockGoto, mockLoadTask } = vi.hoisted(() => {
-  type PageValue = { params: Record<string, string>; url: URL }
-  const pageValue: PageValue = {
+const { mock_goto } = vi.hoisted(() => ({ mock_goto: vi.fn() }))
+
+vi.mock("$app/stores", () => ({
+  page: readable({
     params: { project_id: "proj1", task_id: "task1" },
     url: new URL("http://localhost/optimize/proj1/task1"),
-  }
-  return {
-    mockPage: {
-      subscribe(fn: (v: PageValue) => void) {
-        fn(pageValue)
-        return () => {}
-      },
-    },
-    mockGoto: vi.fn(),
-    mockLoadTask: vi.fn(),
-  }
-})
-
-vi.mock("$app/stores", () => ({ page: mockPage }))
-vi.mock("$app/navigation", () => ({ goto: mockGoto }))
-vi.mock("$lib/agent", () => ({ agentInfo: { set: vi.fn() } }))
-vi.mock("$lib/stores", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("$lib/stores")>()),
-  load_task: mockLoadTask,
-  load_model_info: vi.fn().mockResolvedValue(undefined),
-  load_available_tools: vi.fn(),
-}))
-vi.mock("$lib/stores/prompts_store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("$lib/stores/prompts_store")>()),
-  load_task_prompts: vi.fn().mockResolvedValue(undefined),
-}))
-vi.mock("$lib/stores/run_configs_store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("$lib/stores/run_configs_store")>()),
-  load_task_run_configs: vi.fn().mockResolvedValue(undefined),
-}))
-vi.mock(
-  "$lib/ui/run_config_component/create_new_run_config_dialog.svelte",
-  async () => ({
-    default: (
-      await import(
-        "$lib/ui/run_config_component/__tests__/create_new_run_config_dialog_stub.svelte"
-      )
-    ).default,
   }),
-)
+}))
+vi.mock("$app/navigation", () => ({ goto: mock_goto }))
+vi.mock("$lib/agent", () => ({ agentInfo: { set: vi.fn() } }))
 
 const Page = (await import("./+page.svelte")).default
 
-const LINEAGE_PATH = "/optimize/proj1/task1/experiment_lineage"
-
-async function render_page() {
-  const result = render(Page)
-  await tick()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await tick()
-  return result
-}
-
-function header_button_labels(): string[] {
-  const row = screen.getByRole("button", {
-    name: "Create Run Config",
-  }).parentElement
-  if (!row) {
-    throw new Error("Run Configurations header buttons not found")
-  }
-  return [...row.querySelectorAll("button")].map(
-    (button) => button.textContent?.trim() ?? "",
-  )
-}
-
-async function open_row_menu(container: HTMLElement): Promise<string[]> {
-  const trigger = container.querySelector('[aria-label="More options"]')
-  if (!trigger) {
-    throw new Error("row menu trigger not found")
-  }
-  await fireEvent.click(trigger)
-  return [...document.querySelectorAll("ul.menu button")].map(
-    (button) => button.textContent?.trim() ?? "",
-  )
-}
-
-describe("Optimize +page.svelte entry points to Experiment Lineage", () => {
-  beforeEach(() => {
-    mockGoto.mockReset()
-    mockLoadTask.mockReset()
-    mockLoadTask.mockResolvedValue({ id: "task1", name: "Support Bot" })
-    run_configs_by_task_composite_id.set({
-      [get_task_composite_id("proj1", "task1")]: [
-        make_agent_config({ id: "rc_1", name: "Gusty Forest" }),
-      ],
-    })
-  })
-
+describe("Optimize +page.svelte", () => {
   afterEach(() => {
     cleanup()
-    run_configs_by_task_composite_id.set({})
+    mock_goto.mockReset()
   })
 
-  it("links to the page from the end of the header's subtitle", async () => {
-    await render_page()
-
-    const link = screen.getByRole("link", { name: "See experiment history." })
-    expect(link.getAttribute("href")).toBe(LINEAGE_PATH)
-    expect(link.parentElement?.textContent?.trim()).toMatch(
-      /^Saved configurations for running this task\..*See experiment history\.$/s,
-    )
-    expect(header_button_labels()).toEqual(["Compare", "Create Run Config"])
-  })
-
-  it("keeps the subtitle link in select mode", async () => {
-    await render_page()
-
-    await fireEvent.click(screen.getByRole("button", { name: "Compare" }))
+  it("shows the ways to tune by hand", () => {
+    render(Page)
+    expect(screen.getByRole("heading", { name: "Manual Tuning" })).toBeTruthy()
     expect(
-      screen.getByRole("link", { name: "See experiment history." }),
-    ).toBeTruthy()
+      screen
+        .getAllByRole("button")
+        .map((card) => card.getAttribute("aria-label")),
+    ).toEqual([
+      "Refine Prompt",
+      "Try Other Models",
+      "Fine-Tune",
+      "Add Docs & Search (RAG)",
+      "Add Tools (MCP)",
+      "Add Sub-Agents",
+      "Add Skills",
+    ])
   })
 
-  it("opens the page with the row's run config selected from its menu", async () => {
-    const { container } = await render_page()
+  it.each([
+    ["Refine Prompt", "/prompts/proj1/task1/prompt_generators?from=optimize"],
+    ["Try Other Models", "/models"],
+    ["Add Skills", "/skills/proj1/create?from=optimize&task_id=task1"],
+  ])("opens the page of the card %s", async (card, href) => {
+    render(Page)
+    await fireEvent.click(screen.getByRole("button", { name: card }))
+    expect(mock_goto.mock.calls).toEqual([[href]])
+  })
 
-    const labels = await open_row_menu(container)
-    expect(labels).toEqual([
-      "Clone",
-      "Set as Task Default",
-      "Show in Experiment Lineage",
-    ])
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Show in Experiment Lineage" }),
-    )
-    expect(mockGoto).toHaveBeenCalledOnce()
-    expect(mockGoto).toHaveBeenCalledWith(`${LINEAGE_PATH}?selected=rc_1`)
+  it("leaves the list of run configs to its own page", () => {
+    render(Page)
+    expect(screen.queryByRole("table")).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Create Run Config" }),
+    ).toBeNull()
   })
 })

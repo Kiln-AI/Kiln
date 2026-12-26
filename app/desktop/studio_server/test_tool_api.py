@@ -861,7 +861,7 @@ async def test_get_available_tools_multiple_servers(client, test_project):
                 None,
             )
             kiln_task_set = next(
-                (s for s in set_result if s["set_name"] == "Kiln Tasks as Tools"),
+                (s for s in set_result if s["set_name"] == "Kiln Tasks as Sub-Agents"),
                 None,
             )
 
@@ -872,7 +872,7 @@ async def test_get_available_tools_multiple_servers(client, test_project):
                 "Could not find MCP Server: mcp_server_2 in results"
             )
             assert kiln_task_set is not None, (
-                "Could not find Kiln Tasks as Tools in results"
+                "Could not find Kiln Tasks as Sub-Agents in results"
             )
 
             assert len(server1_set["tools"]) == 2  # 2 from server1
@@ -4058,7 +4058,7 @@ async def test_available_tools_excludes_archived_rag_and_kiln_task_tools(
             (s for s in result if s["set_name"] == "Search Tools (RAG)"), None
         )
         kiln_task_set = next(
-            (s for s in result if s["set_name"] == "Kiln Tasks as Tools"), None
+            (s for s in result if s["set_name"] == "Kiln Tasks as Sub-Agents"), None
         )
 
         assert rag_set is not None

@@ -620,13 +620,13 @@ def test_done_mode_shows_the_run_summary():
     )
     assert done.report == "writing the report…"
     base = f"{HOST}/specs/{INFO.project_id}/{INFO.task_id}/compare"
-    graph = f"{HOST}/optimize/{INFO.project_id}/{INFO.task_id}/experiment_lineage"
+    graph = f"{HOST}/optimize/{INFO.project_id}/{INFO.task_id}/experiment_evolution"
     assert done.next_steps == (
-        NextStep("Visualize Experiment Graph in Kiln", graph),
+        NextStep("Visualize Experiment Evolution in Kiln", graph),
         # The item id, and exactly two configs: the starting one and rc_a.
         NextStep(
             "Compare w1-1 to the starting point in Kiln",
-            f"{base}?models={START_RC},rc_a&columns=2&from=optimize",
+            f"{base}?models={START_RC},rc_a&columns=2&from=run_configs",
             note="You may need to run evals on the 'test' dataset, which is"
             " intentionally withheld from tuning.",
         ),

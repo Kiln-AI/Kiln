@@ -17,6 +17,10 @@
   import { goto } from "$app/navigation"
   import { fetchPricingData, getModelPrice } from "./price"
   import { is_decision_model } from "./model_type"
+  import {
+    run_configs_breadcrumb,
+    run_configs_link,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $ui_state.current_project_id
@@ -611,12 +615,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/models-and-ai-providers"
     breadcrumbs={project_id && task_id
-      ? [
-          {
-            label: "Optimize",
-            href: `/optimize/${project_id}/${task_id}`,
-          },
-        ]
+      ? [run_configs_breadcrumb(project_id, task_id)]
       : []}
     action_buttons={[
       {
@@ -1169,6 +1168,10 @@
     {project_id}
     {task}
     model={create_run_config_model_id}
-    new_run_config_created={() => goto(`/optimize/${project_id}/${task_id}`)}
+    new_run_config_created={() => {
+      if (project_id && task_id) {
+        goto(run_configs_link(project_id, task_id))
+      }
+    }}
   />
 {/if}

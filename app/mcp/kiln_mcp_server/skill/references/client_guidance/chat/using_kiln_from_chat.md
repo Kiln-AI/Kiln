@@ -47,7 +47,7 @@ In a few cases the app's own page is better than the API driven from this chat. 
 | Synthetic data generation | It runs in steps, with the user reviewing and correcting each one | `references/knowledge/synthetic_data.md` |
 | Making a Data Guide | The user picks real samples, uploads a dataset and rates previews in a feedback loop | `references/knowledge/data_guides.md` |
 | Comparing run configs on evals: the Compare page | A table and charts the user can sort and explore | Read the scores through the API, and add the Compare link (`references/knowledge/eval_scores.md`) |
-| The history of the task's run configs: the Experiment Lineage page | A tree of every run config, each linked to its parent and marked with what changed | Link it when the user asks how their configs evolved: `http://localhost:8757/optimize/{project_id}/{task_id}/experiment_lineage` |
+| The history of the task's run configs: the Experiment Evolution page | A tree of every run config, each linked to its parent and marked with what changed | Link it when the user asks how their configs evolved: `http://localhost:8757/optimize/{project_id}/{task_id}/experiment_evolution` |
 
 In the first four cases, say in one or two sentences why the app is better, then link the page. When the user has heard why and still asks you to do it here, the knowledge file says what you may do. Eval data is never one of those things.
 
@@ -62,7 +62,7 @@ How to reply:
 
 ## Links into the app
 
-The Kiln app runs at `http://localhost:8757`. Write every link to an app page as `http://localhost:8757/<path>`, as a Markdown link: `[Run configs](http://localhost:8757/optimize/{project_id}/{task_id})`. Replace `{project_id}`, `{task_id}` and the other placeholders with real IDs. Never write a bare app path, and never another host: `https://kiln.app` is Kiln's website, not the app. When no page fits, give no link; never invent a path.
+The Kiln app runs at `http://localhost:8757`. Write every link to an app page as `http://localhost:8757/<path>`, as a Markdown link: `[Run Configs](http://localhost:8757/run_configs/{project_id}/{task_id})`. Replace `{project_id}`, `{task_id}` and the other placeholders with real IDs. Never write a bare app path, and never another host: `https://kiln.app` is Kiln's website, not the app. When no page fits, give no link; never invent a path.
 
 Every table, result and created resource gets a link, so the user can follow along. The main pages:
 
@@ -71,10 +71,12 @@ Every table, result and created resource gets a link, so the user can follow alo
 | Run | `http://localhost:8757/run` |
 | Dataset | `http://localhost:8757/dataset/{project_id}/{task_id}` |
 | Specs and evals | `http://localhost:8757/specs/{project_id}/{task_id}` |
-| Optimize (run configs) | `http://localhost:8757/optimize/{project_id}/{task_id}` |
+| Run Configs: the list of the task's run configs, and a chart of their scores | `http://localhost:8757/run_configs/{project_id}/{task_id}` |
+| Optimize: Kiln Harness Tuner, and the ways to improve the agent by hand | `http://localhost:8757/optimize/{project_id}/{task_id}` |
 | Prompts | `http://localhost:8757/prompts/{project_id}/{task_id}` |
 | Models | `http://localhost:8757/models` |
 | Tools | `http://localhost:8757/tools/{project_id}` |
+| Sub-Agents | `http://localhost:8757/sub_agents/{project_id}` |
 | Skills | `http://localhost:8757/skills/{project_id}` |
 | Documents and search | `http://localhost:8757/docs/{project_id}` |
 | Fine-tune | `http://localhost:8757/fine_tune/{project_id}/{task_id}` |
@@ -86,12 +88,12 @@ More pages, for one run config, one run or one task:
 
 | Page | Link |
 |------|------|
-| Create a run config | `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/create` |
-| One run config | `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{run_config_id}` |
+| Create a run config | `http://localhost:8757/run_configs/{project_id}/{task_id}/create` |
+| One run config | `http://localhost:8757/run_configs/{project_id}/{task_id}/{run_config_id}` |
 | Run page with a run config selected | `http://localhost:8757/run?run_config_id={run_config_id}` |
 | Run page with a tool selected | `http://localhost:8757/run?tool_id={tool_id}` |
 | One run and its output | `http://localhost:8757/dataset/{project_id}/{task_id}/{run_id}/run` |
-| Experiment lineage: every run config and the one it came from | `http://localhost:8757/optimize/{project_id}/{task_id}/experiment_lineage` |
+| Experiment Evolution: every run config and the one it came from | `http://localhost:8757/optimize/{project_id}/{task_id}/experiment_evolution` |
 | Add data for an eval | `http://localhost:8757/dataset/{project_id}/{task_id}/add_data?reason=eval&eval_id={eval_id}` |
 | Task settings | `http://localhost:8757/settings/edit_task/{project_id}/{task_id}` |
 

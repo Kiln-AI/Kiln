@@ -9,6 +9,7 @@
   import Output from "$lib/ui/output.svelte"
   import { formatDate } from "$lib/utils/formatters"
   import EditDialog from "$lib/ui/edit_dialog.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -53,10 +54,7 @@
     subtitle={prompt_model?.name}
     sub_subtitle={prompt_model?.description || undefined}
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
+      run_configs_breadcrumb(project_id, task_id),
       {
         label: "Prompts",
         href: `/prompts/${project_id}/${task_id}`,

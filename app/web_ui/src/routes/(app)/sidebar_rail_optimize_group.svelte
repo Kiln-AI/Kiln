@@ -129,7 +129,7 @@
 <SidebarRailItem
   href={`/fine_tune/${$ui_state.current_project_id}/${$ui_state.current_task_id}`}
   active={section === Section.FineTune}
-  label="Fine Tune"
+  label="Fine Tunes"
 >
   <div slot="icon" class="w-full h-full">
     <FinetuneIcon />

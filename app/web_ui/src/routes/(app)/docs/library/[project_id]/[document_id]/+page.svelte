@@ -19,6 +19,7 @@
   import TableActionMenu from "$lib/ui/table_action_menu.svelte"
   import EditDialog from "$lib/ui/edit_dialog.svelte"
   import Warning from "$lib/ui/warning.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
   import { agentInfo } from "$lib/agent"
 
   let initial_document: KilnDocument | null = null
@@ -218,10 +219,7 @@
   sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
   limit_max_width
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Docs & Search",
       href: `/docs/${project_id}`,

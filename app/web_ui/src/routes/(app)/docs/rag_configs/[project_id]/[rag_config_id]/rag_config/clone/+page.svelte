@@ -7,6 +7,7 @@
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
   import type { RagConfigWithSubConfigs } from "$lib/types"
   import EditRagConfigForm from "../../../create_rag_config/edit_rag_config_form.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -73,10 +74,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Docs & Search",
         href: `/docs/${project_id}`,

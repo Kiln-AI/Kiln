@@ -66,7 +66,7 @@ test.describe("Fine-tuning", () => {
   /* @act
   ## Goals
   The fine-tune list page has a "Read the Docs" sub-subtitle link pointing
-  to the fine-tuning guide and an Optimize breadcrumb.
+  to the fine-tuning guide and a Run Configs breadcrumb.
 
   ## Fixtures
   - registeredUser
@@ -75,13 +75,13 @@ test.describe("Fine-tuning", () => {
   ## Hints
   - Route is /fine_tune/{project_id}/{task_id}
   - "Read the Docs" is a sub-subtitle link
-  - Breadcrumbs contain "Optimize" which links to /optimize/{project_id}/{task_id}
+  - Breadcrumbs contain "Run Configs" which links to /run_configs/{project_id}/{task_id}
 
   ## Assertions
   - "Read the Docs" link has the correct href.
-  - "Optimize" breadcrumb link is visible.
+  - "Run Configs" breadcrumb link is visible.
   */
-  test("fine-tune list page has docs link and optimize breadcrumb", async ({
+  test("fine-tune list page has docs link and run configs breadcrumb", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -102,13 +102,13 @@ test.describe("Fine-tuning", () => {
       "https://docs.kiln.app/docs/fine-tuning-guide",
     )
 
-    const optimizeBreadcrumb = page
+    const runConfigsBreadcrumb = page
       .locator(".breadcrumbs")
-      .getByRole("link", { name: "Optimize" })
-    await expect(optimizeBreadcrumb).toBeVisible()
-    await expect(optimizeBreadcrumb).toHaveAttribute(
+      .getByRole("link", { name: "Run Configs" })
+    await expect(runConfigsBreadcrumb).toBeVisible()
+    await expect(runConfigsBreadcrumb).toHaveAttribute(
       "href",
-      `/optimize/${project.id}/${task.id}`,
+      `/run_configs/${project.id}/${task.id}`,
     )
   })
 
@@ -165,7 +165,9 @@ test.describe("Fine-tuning", () => {
       page.getByRole("button", { name: "Docs & Guide" }),
     ).toBeVisible()
 
-    const breadcrumb = page.getByRole("link", { name: "Fine Tunes" })
+    const breadcrumb = page
+      .locator(".breadcrumbs")
+      .getByRole("link", { name: "Fine Tunes" })
     await expect(breadcrumb).toBeVisible()
     await expect(breadcrumb).toHaveAttribute(
       "href",

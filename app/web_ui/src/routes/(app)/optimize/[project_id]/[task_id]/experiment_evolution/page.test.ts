@@ -8,7 +8,7 @@ const { mockPage, set_task, run_config_loads } = vi.hoisted(() => {
   const page_for = (task_id: string): PageValue => ({
     params: { project_id: "proj1", task_id },
     url: new URL(
-      `http://localhost/optimize/proj1/${task_id}/experiment_lineage`,
+      `http://localhost/optimize/proj1/${task_id}/experiment_evolution`,
     ),
   })
   let value = page_for("task_a")
@@ -63,7 +63,7 @@ async function settle() {
   await tick()
 }
 
-describe("Experiment Lineage +page.svelte", () => {
+describe("Experiment Evolution +page.svelte", () => {
   afterEach(() => {
     cleanup()
     run_config_loads.length = 0

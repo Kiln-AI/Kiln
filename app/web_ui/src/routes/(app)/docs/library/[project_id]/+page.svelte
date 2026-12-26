@@ -14,6 +14,7 @@
 
   import { ragProgressStore } from "$lib/stores/rag_progress_store"
   import TagPicker from "$lib/ui/tag_picker.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
   import { agentInfo } from "$lib/agent"
 
   let upload_file_dialog: UploadFileDialog | null = null
@@ -477,10 +478,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#document-library"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       { label: "Docs & Search", href: `/docs/${project_id}` },
     ]}
     action_buttons={documents && documents.length == 0

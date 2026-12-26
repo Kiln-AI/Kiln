@@ -18,6 +18,7 @@
     sortRagConfigs,
     getProjectRagStateStore,
   } from "$lib/stores/rag_progress_store"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
   import { agentInfo } from "$lib/agent"
 
   $: projectStateStore = getProjectRagStateStore(project_id)
@@ -111,10 +112,7 @@
     sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
     no_y_padding={!!(all_rag_configs && all_rag_configs.length == 0)}
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, current_task_id),
       { label: "Docs & Search", href: `/docs/${project_id}` },
     ]}
     action_buttons={all_rag_configs && all_rag_configs.length == 0

@@ -153,8 +153,8 @@ def test_the_stop_dialog_names_what_is_in_flight():
 def test_the_model_links_to_kiln():
     model = RunModel(INFO, started=T0)
     lineage = f"{INFO.kiln_host}/optimize/{INFO.project_id}/{INFO.task_id}"
-    assert model.lineage_url() == f"{lineage}/experiment_lineage"
-    assert model.lineage_url("rc_a").endswith("/experiment_lineage?selected=rc_a")
+    assert model.lineage_url() == f"{lineage}/experiment_evolution"
+    assert model.lineage_url("rc_a").endswith("/experiment_evolution?selected=rc_a")
 
 
 def test_learned_names_bump_the_version_only_when_they_change():

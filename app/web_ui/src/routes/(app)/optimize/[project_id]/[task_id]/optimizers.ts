@@ -31,7 +31,7 @@ export function get_optimizers(
       },
     },
     {
-      title: "Compare Models",
+      title: "Try Other Models",
       description:
         "Compare models to find the best quality/cost tradeoff for your task.",
       metrics: {

@@ -24,11 +24,15 @@
     getRunConfigUiProperties,
     getRunConfigInputTransform,
   } from "$lib/utils/run_config_formatters"
-  import AppPage from "../../../../../app_page.svelte"
+  import AppPage from "../../../../app_page.svelte"
   import EditDialog from "$lib/ui/edit_dialog.svelte"
   import PropertyList from "$lib/ui/property_list.svelte"
   import CreateNewRunConfigDialog from "$lib/ui/run_config_component/create_new_run_config_dialog.svelte"
   import InputTransformModal from "$lib/ui/run_config_component/input_transform_modal.svelte"
+  import {
+    run_config_link,
+    run_configs_breadcrumb,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -112,12 +116,7 @@
   <AppPage
     title="Run Configuration"
     subtitle={run_config?.name || "Untitled"}
-    breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
-    ]}
+    breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
     action_buttons={[
       {
         label: "Clone",
@@ -173,7 +172,9 @@
   {task}
   new_run_config_created={async (new_config) => {
     await load_task_run_configs(project_id, task_id, true)
-    goto(`/optimize/${project_id}/${task_id}/run_config/${new_config.id}`)
+    if (new_config.id) {
+      goto(run_config_link(project_id, task_id, new_config.id))
+    }
   }}
 />
 

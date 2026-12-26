@@ -119,7 +119,7 @@ The page offers several ways to add the data, and sends each item to the eval's 
 - **Existing runs.** When the user names real runs and asks you to tag them into one of the eval's splits, tag them with `POST /api/projects/{project_id}/tasks/{task_id}/runs/edit_tags`. Never choose runs yourself to fill a split, and never make runs to tag.
 - **An eval whose test split holds eval inputs** (a benchmark eval, `references/knowledge/benchmark_eval_inputs.md`): the page cannot add to it. Its data comes from the Eval Builder.
 
-**Default run config reminder.** Evals run against the task's default run config. With the handoff, check the task's `default_run_config_id` (GET task): if set, name the linked config ([Run Config](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid})); if null, tell the user to set a default run config first ([Run Configs](http://localhost:8757/optimize/{project_id}/{task_id})).
+**Default run config reminder.** Evals run against the task's default run config. With the handoff, check the task's `default_run_config_id` (GET task): if set, name the linked config ([Run Config](http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid})); if null, tell the user to set a default run config first ([Run Configs](http://localhost:8757/run_configs/{project_id}/{task_id})).
 
 ### Verify creation
 

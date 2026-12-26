@@ -1,8 +1,15 @@
 import { describe, it, expect } from "vitest"
 import {
+  add_sub_agent_link,
   compare_run_configs_link,
+  create_run_config_link,
   experiment_lineage_link,
   prompt_link,
+  run_config_link,
+  run_configs_breadcrumb,
+  run_configs_link,
+  sub_agent_link,
+  sub_agents_link,
   tool_link,
   tool_set_type_label,
 } from "./link_builder"
@@ -153,9 +160,9 @@ describe("tool_link", () => {
     )
   })
 
-  it("links kiln_task tools", () => {
-    expect(tool_link(project, "kiln_task::task1")).toBe(
-      "/tools/proj1/kiln_task/task1",
+  it("links kiln_task tools to their sub-agent page", () => {
+    expect(tool_link(project, "kiln_task::server1")).toBe(
+      "/sub_agents/proj1/server1",
     )
   })
 
@@ -202,19 +209,19 @@ describe("tool_set_type_label", () => {
 describe("experiment_lineage_link", () => {
   it("links to the page without a selection", () => {
     expect(experiment_lineage_link("p1", "t1")).toBe(
-      "/optimize/p1/t1/experiment_lineage",
+      "/optimize/p1/t1/experiment_evolution",
     )
     expect(experiment_lineage_link("p1", "t1", null)).toBe(
-      "/optimize/p1/t1/experiment_lineage",
+      "/optimize/p1/t1/experiment_evolution",
     )
     expect(experiment_lineage_link("p1", "t1", "")).toBe(
-      "/optimize/p1/t1/experiment_lineage",
+      "/optimize/p1/t1/experiment_evolution",
     )
   })
 
   it("adds the selected run config", () => {
     expect(experiment_lineage_link("p1", "t1", "rc_42")).toBe(
-      "/optimize/p1/t1/experiment_lineage?selected=rc_42",
+      "/optimize/p1/t1/experiment_evolution?selected=rc_42",
     )
   })
 
@@ -225,10 +232,103 @@ describe("experiment_lineage_link", () => {
   })
 })
 
+// A run config or tool server ID can hold any character that a file name can.
+const ODD_ID = "a/b%2F c::d"
+const ENCODED_ODD_ID = "a%2Fb%252F%20c%3A%3Ad"
+
+describe("run config links", () => {
+  it("links to the list", () => {
+    expect(run_configs_link("p1", "t1")).toBe("/run_configs/p1/t1")
+  })
+
+  it("links to one run config", () => {
+    expect(run_config_link("p1", "t1", "rc_1")).toBe("/run_configs/p1/t1/rc_1")
+  })
+
+  it("links to the create page, with the parameters that have a value", () => {
+    expect(create_run_config_link("p1", "t1")).toBe("/run_configs/p1/t1/create")
+    expect(
+      create_run_config_link("p1", "t1", { model: undefined, prompt_id: "" }),
+    ).toBe("/run_configs/p1/t1/create")
+    const link = create_run_config_link("p1", "t1", {
+      model: "openrouter/gpt_5_nano",
+      prompt_id: "id::1&2",
+      skill_id: "kiln_tool::skill::3",
+    })
+    const url = new URL(link, "http://localhost")
+    expect(url.pathname).toBe("/run_configs/p1/t1/create")
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      model: "openrouter/gpt_5_nano",
+      prompt_id: "id::1&2",
+      skill_id: "kiln_tool::skill::3",
+    })
+  })
+
+  it("encodes every ID", () => {
+    expect(run_configs_link(ODD_ID, ODD_ID)).toBe(
+      `/run_configs/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}`,
+    )
+    expect(run_config_link(ODD_ID, ODD_ID, ODD_ID)).toBe(
+      `/run_configs/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}`,
+    )
+    expect(create_run_config_link(ODD_ID, ODD_ID)).toBe(
+      `/run_configs/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}/create`,
+    )
+    expect(experiment_lineage_link(ODD_ID, ODD_ID)).toBe(
+      `/optimize/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}/experiment_evolution`,
+    )
+  })
+
+  it("makes the breadcrumb of the pages under Configs", () => {
+    expect(run_configs_breadcrumb("p1", "t1")).toEqual({
+      label: "Run Configs",
+      href: "/run_configs/p1/t1",
+    })
+    expect(run_configs_breadcrumb("p1", null).href).toBe("/run_configs/p1/null")
+  })
+})
+
+describe("sub-agent links", () => {
+  it("links to the list and to one sub-agent", () => {
+    expect(sub_agents_link("p1")).toBe("/sub_agents/p1")
+    expect(sub_agent_link("p1", "ts_1")).toBe("/sub_agents/p1/ts_1")
+  })
+
+  it("links to the add page, with the parameters that have a value", () => {
+    expect(add_sub_agent_link("p1")).toBe("/sub_agents/p1/add")
+    expect(add_sub_agent_link("p1", { name: "", task_id: undefined })).toBe(
+      "/sub_agents/p1/add",
+    )
+    const params = {
+      name: "refund_checker",
+      description: "Checks refunds & says why.",
+      task_id: "t1",
+      run_config_id: "rc_1",
+    }
+    const url = new URL(add_sub_agent_link("p1", params), "http://localhost")
+    expect(url.pathname).toBe("/sub_agents/p1/add")
+    expect(Object.fromEntries(url.searchParams)).toEqual(params)
+  })
+
+  it("encodes every ID", () => {
+    expect(sub_agents_link(ODD_ID)).toBe(`/sub_agents/${ENCODED_ODD_ID}`)
+    expect(sub_agent_link(ODD_ID, ODD_ID)).toBe(
+      `/sub_agents/${ENCODED_ODD_ID}/${ENCODED_ODD_ID}`,
+    )
+    expect(add_sub_agent_link(ODD_ID)).toBe(`/sub_agents/${ENCODED_ODD_ID}/add`)
+  })
+})
+
 describe("compare_run_configs_link", () => {
+  it("opens Compare without a selection when there are no run configs", () => {
+    expect(compare_run_configs_link("p1", "t1", [])).toBe(
+      "/specs/p1/t1/compare?from=run_configs",
+    )
+  })
+
   it("fills both columns", () => {
     expect(compare_run_configs_link("p1", "t1", ["rc_a", "rc_b"])).toBe(
-      "/specs/p1/t1/compare?from=optimize&columns=2&models=rc_a%2Crc_b",
+      "/specs/p1/t1/compare?from=run_configs&columns=2&models=rc_a%2Crc_b",
     )
   })
 
@@ -236,7 +336,7 @@ describe("compare_run_configs_link", () => {
     const link = compare_run_configs_link("p1", "t1", ["rc_a", null])
     const url = new URL(link, "http://localhost")
     expect(url.pathname).toBe("/specs/p1/t1/compare")
-    expect(url.searchParams.get("from")).toBe("optimize")
+    expect(url.searchParams.get("from")).toBe("run_configs")
     expect(url.searchParams.get("columns")).toBe("2")
     expect(url.searchParams.get("models")).toBe("rc_a,")
   })

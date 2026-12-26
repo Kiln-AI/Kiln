@@ -121,7 +121,7 @@
        under each other when they don't fit in one row. -->
   <div class="flex flex-wrap items-start gap-x-8 gap-y-4">
     <div class="grow-[999]">
-      <div class="text-xl font-bold">Compare Metrics</div>
+      <div class="text-xl font-bold">Compare Overview</div>
       <div class="text-sm text-gray-500">
         Compare all run configurations by any two metrics.
       </div>

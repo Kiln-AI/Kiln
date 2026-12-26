@@ -385,7 +385,7 @@ def test_compare_rc_ids_are_start_confirmed_then_unconfirmed_without_repeats():
     )
     assert run.model.results().compare_rc_ids == (START_RC, "rc_a")
     url = run.model.compare_url()
-    assert url.endswith(f"?models={START_RC},rc_a&columns=2&from=optimize")
+    assert url.endswith(f"?models={START_RC},rc_a&columns=2&from=run_configs")
 
 
 # ---- what keeps counting for Best Unconfirmed ----

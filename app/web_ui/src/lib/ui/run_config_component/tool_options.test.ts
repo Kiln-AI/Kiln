@@ -40,7 +40,7 @@ const mcp_set: ToolSetApiDescription = {
 
 const kiln_task_set: ToolSetApiDescription = {
   type: "kiln_task",
-  set_name: "Kiln Tasks as Tools",
+  set_name: "Kiln Tasks as Sub-Agents",
   tools: [
     {
       id: "kiln_task::abc",
@@ -68,7 +68,7 @@ const code_set: ToolSetApiDescription = {
 
 const colliding_kiln_task_set: ToolSetApiDescription = {
   type: "kiln_task",
-  set_name: "Kiln Tasks as Tools",
+  set_name: "Kiln Tasks as Sub-Agents",
   tools: [
     {
       id: "kiln_task::abc",
@@ -241,7 +241,9 @@ describe("build_tool_option_groups function-name deduplication", () => {
     ])
     // The MCP group had one tool and lost it, so it is gone rather than an empty
     // header.
-    expect(groups.map((group) => group.label)).toEqual(["Kiln Tasks as Tools"])
+    expect(groups.map((group) => group.label)).toEqual([
+      "Kiln Tasks as Sub-Agents",
+    ])
   })
 
   it("keeps every distinct function name", () => {
@@ -349,7 +351,7 @@ describe("build_tool_option_groups ordering and grouping", () => {
     const labels = build_tool_option_groups([mcp_set, kiln_task_set]).map(
       (group) => group.label,
     )
-    expect(labels).toEqual(["Kiln Tasks as Tools", "MCP Server: demo"])
+    expect(labels).toEqual(["Kiln Tasks as Sub-Agents", "MCP Server: demo"])
   })
 
   it("leaves skills out of the default agent set order", () => {
@@ -399,12 +401,12 @@ describe("build_tool_option_groups caller hooks", () => {
           ? {
               action_label: "Create New",
               action_handler: vi.fn(),
-              empty_group_label: "Kiln Tasks as Tools",
+              empty_group_label: "Kiln Tasks as Sub-Agents",
             }
           : undefined,
     })
     expect(groups.map((group) => [group.label, group.options.length])).toEqual([
-      ["Kiln Tasks as Tools", 0],
+      ["Kiln Tasks as Sub-Agents", 0],
       ["MCP Server: demo", 1],
     ])
   })
@@ -417,7 +419,7 @@ describe("build_tool_option_groups caller hooks", () => {
         group_action: () => ({
           action_label: "Create New",
           action_handler: vi.fn(),
-          empty_group_label: "Kiln Tasks as Tools",
+          empty_group_label: "Kiln Tasks as Sub-Agents",
         }),
       }),
     ).toEqual([])

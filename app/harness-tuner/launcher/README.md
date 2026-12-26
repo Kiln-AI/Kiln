@@ -49,7 +49,7 @@ It tries different methods, not just different words: one big prompt or skills, 
 - **Runs on the coding agent you already use:** Claude Code, Codex or OpenCode, on your existing subscription.
 - **Works with [Kiln](https://github.com/Kiln-AI/Kiln).** Our free app tracks every experiment and shows the trade-offs side by side.
 
-<img width="861"  alt="Screenshot of Experiment Graph" src="https://github.com/user-attachments/assets/a415679c-0059-4afc-80fe-ffd2b7e80e98" />
+<img width="861"  alt="Screenshot of Experiment Evolution" src="https://github.com/user-attachments/assets/a415679c-0059-4afc-80fe-ffd2b7e80e98" />
 
 ## Optimize the demo project
 
@@ -176,7 +176,7 @@ Harness Tuner runs on [Kiln](https://github.com/Kiln-AI/Kiln), our free app. Kil
 
 - **Evals:** creating and running them ([Kiln evals](https://kiln.app/features/evals)).
 - **Experiment tracking:** the provenance of every experiment: what it changed, and which experiments it came from.
-- **Views of the results:** a Compare view to compare experiments on evals, cost and speed, and an Experiment Graph view to see how the tuning progressed.
+- **Views of the results:** a Compare view to compare experiments on evals, cost and speed, and an Experiment Evolution view to see how the tuning progressed.
 - **Harness history:** every experiment's harness is kept, for future experiments and comparisons.
 
 </details>

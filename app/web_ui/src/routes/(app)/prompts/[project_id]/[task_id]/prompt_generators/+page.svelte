@@ -11,6 +11,7 @@
   import { client } from "$lib/api_client"
   import { onMount } from "svelte"
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -128,10 +129,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/prompts"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
+      run_configs_breadcrumb(project_id, task_id),
       {
         label: "Prompts",
         href: `/prompts/${project_id}/${task_id}`,

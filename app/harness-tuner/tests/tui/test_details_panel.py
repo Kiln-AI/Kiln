@@ -76,7 +76,7 @@ async def test_a_click_on_a_card_opens_its_panel_and_esc_closes_it():
             "Time": "0s",
         }
         assert text(panel.links) == (
-            "Show in Experiment Graph ↗    Compare to parent in Kiln ↗"
+            "Show in Experiment Evolution ↗    Compare to parent in Kiln ↗"
         )
         assert footer(app) == {
             "escape": words.CLOSE_KEY,
@@ -240,7 +240,7 @@ async def test_the_panel_updates_live_and_keeps_its_scroll_position():
         await pilot.pause()
         assert text(panel.status).startswith("* Measuring · 1 fixed")
         assert panel.body.scroll_y == 3
-        assert "Show in Experiment Graph" in text(panel.links)
+        assert "Show in Experiment Evolution" in text(panel.links)
 
 
 # ---- stopping and the end with a modal open ----

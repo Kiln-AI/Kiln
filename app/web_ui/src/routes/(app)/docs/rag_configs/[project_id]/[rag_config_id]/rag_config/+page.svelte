@@ -34,6 +34,7 @@
   } from "$lib/utils/properties_cast"
   import FixedWindowChunkerPropertyList from "./fixed_window_chunker_property_list.svelte"
   import SemanticChunkerPropertyList from "./semantic_chunker_property_list.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -242,10 +243,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag#building-a-search-tool"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Docs & Search",
         href: `/docs/${project_id}`,

@@ -88,7 +88,7 @@ def test_a_stopped_run_has_no_report():
 
 
 STEPS = (
-    NextStep("Visualize Experiment Graph in Kiln", "http://k/optimize/p/t/graph"),
+    NextStep("Visualize Experiment Evolution in Kiln", "http://k/optimize/p/t/graph"),
     NextStep(
         "Compare w3-4 to the starting point in Kiln",
         "http://k/specs/p/t/compare?models=a,b",
@@ -107,7 +107,7 @@ def test_the_next_steps_follow_with_their_addresses_written_out():
     assert closing.run_lines(None)[2:] == [
         "",
         "Next steps",
-        " · Visualize Experiment Graph in Kiln: http://k/optimize/p/t/graph",
+        " · Visualize Experiment Evolution in Kiln: http://k/optimize/p/t/graph",
         " · Compare w3-4 to the starting point in Kiln:"
         " http://k/specs/p/t/compare?models=a,b",
         "   You may need to run evals on the 'test' dataset.",
@@ -139,7 +139,7 @@ def test_on_a_terminal_the_addresses_and_the_report_path_are_links():
     )
     url = "http://k/optimize/p/t/graph"
     assert lines[-1] == (
-        f" · Visualize Experiment Graph in Kiln: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\"
+        f" · Visualize Experiment Evolution in Kiln: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\"
     )
 
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AppPage from "../../../app_page.svelte"
+  import AppPage from "../../app_page.svelte"
   import { client } from "$lib/api_client"
   import { KilnError, createKilnError } from "$lib/utils/error_handlers"
   import { onMount } from "svelte"
@@ -9,12 +9,17 @@
   import Warning from "$lib/ui/warning.svelte"
   import { formatDate } from "$lib/utils/formatters"
   import { ui_state } from "$lib/stores"
+  import {
+    add_sub_agent_link,
+    run_configs_breadcrumb,
+    sub_agent_link,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
   $: agentInfo.set({
-    name: "Kiln Task Tools",
-    description: `Kiln task tools list for project ID ${project_id}. Shows tools that run Kiln tasks as tool calls.`,
+    name: "Sub-Agents",
+    description: `Sub-agents of project ID ${project_id}. Lists the Kiln tasks that other tasks of the project can call as a tool (also called Kiln task tools).`,
   })
 
   let kiln_task_tools: KilnTaskToolDescription[] | null = null
@@ -61,30 +66,23 @@
   }
 
   function navigateToToolDetails(tool: KilnTaskToolDescription) {
-    goto(`/tools/${project_id}/kiln_task/${tool.tool_server_id}`)
+    goto(sub_agent_link(project_id, tool.tool_server_id))
   }
 </script>
 
 <div class="max-w-[1400px]">
   <AppPage
-    title="Manage Kiln Tasks as Tools"
-    subtitle="Allow your tasks to call another Kiln task, as a tool call."
+    title="Sub-Agents"
+    subtitle="Tasks that your other tasks can call to do part of the work."
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/agents#multi-actor-interaction-aka-subtasks"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
-      {
-        label: "Tools",
-        href: `/tools/${project_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     ]}
     action_buttons={[
       {
-        label: "Create New",
-        href: `/tools/${project_id}/add_tools/kiln_task`,
+        label: "Add Sub-Agent",
+        href: add_sub_agent_link(project_id),
         primary: true,
       },
     ]}
@@ -97,7 +95,7 @@
       <div
         class="w-full min-h-[50vh] flex flex-col justify-center items-center gap-2"
       >
-        <div class="font-medium">Error Loading Kiln Task Tools</div>
+        <div class="font-medium">Error Loading Sub-Agents</div>
         <div class="text-error text-sm">
           {error.getMessage() || "An unknown error occurred"}
         </div>
@@ -105,9 +103,9 @@
     {:else if !kiln_task_tools || kiln_task_tools.length === 0}
       <div class="flex flex-col items-center justify-center min-h-[60vh]">
         <div class="text-center">
-          <div class="text-2xl font-bold mb-2">No Kiln Task Tools</div>
+          <div class="text-2xl font-bold mb-2">No Sub-Agents Yet</div>
           <div class="text-gray-500 mb-6">
-            You haven't created any Kiln Task tools yet.
+            Add a sub-agent, and your tasks can call it to do part of the work.
           </div>
         </div>
       </div>
@@ -116,8 +114,8 @@
         <table class="table table-fixed w-full">
           <thead>
             <tr>
-              <th class="w-48">Tool Name</th>
-              <th class="w-96">Description</th>
+              <th class="w-48">Name</th>
+              <th class="w-96">When to Use It</th>
               <th class="w-28">Created At</th>
               <th class="w-20">Status</th>
             </tr>
@@ -140,8 +138,8 @@
                   <div class="font-medium truncate" title={tool.tool_name}>
                     {tool.tool_name}
                   </div>
-                  <!-- Tool names are user-typed and not unique, so the ID is what
-                       tells two same-named tools apart. Shown on every row: an ID
+                  <!-- Names are user-typed and not unique, so the ID is what tells
+                       two same-named sub-agents apart. Shown on every row: an ID
                        that appears only on the ambiguous ones would make the rows
                        it is meant to clarify the odd ones out. -->
                   <div

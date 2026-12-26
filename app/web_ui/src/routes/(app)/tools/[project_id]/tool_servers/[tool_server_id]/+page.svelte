@@ -19,6 +19,7 @@
   import TableActionMenu from "$lib/ui/table_action_menu.svelte"
   import ErrorDetailsBlock from "$lib/ui/error_details_block.svelte"
   import ToolArgumentsList from "$lib/components/tool_arguments_list.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -377,7 +378,7 @@
           break
         }
         case "kiln_task": {
-          // Kiln task tools is handled by /tools/[project_id]/kiln_task/[tool_server_id] page
+          // Sub-agents have their own page: /sub_agents/[project_id]/[tool_server_id]
           break
         }
         default: {
@@ -414,10 +415,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Tools",
         href: `/tools/${project_id}`,

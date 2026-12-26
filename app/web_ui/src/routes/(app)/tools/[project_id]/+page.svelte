@@ -17,12 +17,17 @@
   import { uncache_available_tools, ui_state } from "$lib/stores"
   import InfoTooltip from "$lib/ui/info_tooltip.svelte"
   import type { SearchToolApiDescription } from "$lib/types"
+  import {
+    run_configs_breadcrumb,
+    sub_agent_link,
+    sub_agents_link,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
   $: agentInfo.set({
     name: "Tools",
-    description: `Tools list for project ID ${project_id}. Shows connected tools including RAG search tools, Kiln task tools, MCP servers and OpenEnv servers.`,
+    description: `Tools list for project ID ${project_id}. Shows connected tools including RAG search tools, sub-agents (Kiln task tools), MCP servers and OpenEnv servers.`,
   })
   $: is_empty =
     !demo_tools_enabled &&
@@ -197,7 +202,7 @@
   function navigateToToolServer(tool_server: KilnToolServerDescription) {
     if (tool_server.id) {
       if (tool_server.type === "kiln_task") {
-        goto(`/tools/${project_id}/kiln_task/${tool_server.id}`)
+        goto(sub_agent_link(project_id, tool_server.id))
       } else {
         goto(`/tools/${project_id}/tool_servers/${tool_server.id}`)
       }
@@ -232,10 +237,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     ]}
     action_buttons={is_empty
       ? []
@@ -315,26 +317,26 @@
             {#if kiln_task_tools && kiln_task_tools.length > 0 && unarchived_kiln_task_tools}
               <tr
                 class="hover:bg-base-200 cursor-pointer"
-                on:click={() => goto(`/tools/${project_id}/kiln_task_tools`)}
+                on:click={() => goto(sub_agents_link(project_id))}
                 on:keydown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault()
-                    goto(`/tools/${project_id}/kiln_task_tools`)
+                    goto(sub_agents_link(project_id))
                   }
                 }}
                 role="button"
                 tabindex="0"
               >
-                <td class="font-medium">Kiln Tasks as Tools</td>
+                <td class="font-medium">Kiln Tasks as Sub-Agents</td>
                 <td class="text-sm">Kiln Tasks</td>
                 <td class="text-sm"
                   >Tools that run Kiln tasks using specified configurations.
                   {#if unarchived_kiln_task_tools.length == 0}
-                    No Kiln task tools available
+                    No sub-agents available
                   {:else if unarchived_kiln_task_tools.length == 1}
-                    One Kiln task tool available
+                    One sub-agent available
                   {:else}
-                    {unarchived_kiln_task_tools.length} Kiln task tools available
+                    {unarchived_kiln_task_tools.length} sub-agents available
                   {/if}
                   {#if unarchived_kiln_task_tools.length > 0}
                     <InfoTooltip

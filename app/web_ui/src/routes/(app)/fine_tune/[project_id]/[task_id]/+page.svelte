@@ -14,6 +14,7 @@
   } from "$lib/stores"
   import { data_strategy_name } from "$lib/utils/formatters"
   import Warning from "$lib/ui/warning.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -127,12 +128,7 @@
     subtitle="Fine-tune models for the current task."
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/fine-tuning-guide"
-    breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
-    ]}
+    breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
     action_buttons={task === null || is_multiturn || is_empty
       ? []
       : [

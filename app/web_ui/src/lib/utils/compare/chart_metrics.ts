@@ -17,7 +17,7 @@ import {
 } from "./eval_scores"
 import { format_score, score_position } from "./score_format"
 
-/** What one axis of the Compare Metrics chart shows. */
+/** What one axis of the Compare Overview chart shows. */
 export type Metric = {
   key: string
   /** Its row in the axis' list. */

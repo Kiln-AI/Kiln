@@ -230,9 +230,9 @@ def test_the_app_runs_the_start_and_the_run_then_prints_the_closing_block(
         f"Run folder: {loop.run_dir}\n"
         "\n"
         "Next steps\n"
-        " · Visualize Experiment Graph in Kiln:"
+        " · Visualize Experiment Evolution in Kiln:"
         " http://localhost:8757/optimize/424242975950/424242783061"
-        "/experiment_lineage\n"
+        "/experiment_evolution\n"
         " · No experiment was promoted, so the starting point stays best.\n"
         " · Read Tuning Report: /reports/kiln-harness-tuner-1.md\n"
         "harness-tuner: run finished — report: /reports/kiln-harness-tuner-1.md\n"
@@ -273,7 +273,7 @@ def test_the_closing_block_names_the_grounds(
     # The compare link holds the starting point and Best Confirmed only.
     compare = (
         "http://localhost:8757/specs/424242975950/424242783061/compare"
-        "?models=424242000001,rc_a&columns=2&from=optimize"
+        "?models=424242000001,rc_a&columns=2&from=run_configs"
     )
     assert f" · Compare w1-1 to the starting point in Kiln: {compare}\n" in out
 

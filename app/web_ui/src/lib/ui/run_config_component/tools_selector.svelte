@@ -19,6 +19,7 @@
     keeps_unlisted_openenv_tool,
   } from "$lib/utils/openenv"
   import { load_archived_openenv_server_ids } from "$lib/api/openenv_server_api"
+  import { add_sub_agent_link } from "$lib/utils/link_builder"
 
   export let project_id: string
   export let task_id: string | null = null
@@ -260,11 +261,11 @@
         return {
           action_label: "Create New",
           action_handler: () => {
-            goto(`/tools/${project_id}/add_tools/kiln_task`)
+            goto(add_sub_agent_link(project_id))
           },
           // Keep the group when the project has no Kiln task tools yet, so the
           // "Create New" button stays discoverable.
-          empty_group_label: "Kiln Tasks as Tools",
+          empty_group_label: "Kiln Tasks as Sub-Agents",
         }
       },
     })

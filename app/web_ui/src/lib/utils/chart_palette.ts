@@ -1,4 +1,4 @@
-// Series colors for Kiln charts and the experiment lineage graph. Equal to
+// Series colors for Kiln charts and the Experiment Evolution graph. Equal to
 // echarts 6's built-in default palette, so a chart that sets it explicitly
 // looks the same as one that relies on the echarts default.
 export const CHART_PALETTE = [

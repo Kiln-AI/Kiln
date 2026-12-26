@@ -33,7 +33,7 @@ Read eval scores, build comparison tables, and understand the eval pipeline.
 Every scorecard or score comparison response MUST:
 
 1. **Never emit placeholder link targets.** Links of the form `[Name](...)`, `[Name](run)`, `[Name]()`, or any empty/sentinel URL are forbidden. If the `rcid` isn't in hand, fetch it via `GET /run_configs` before writing the table — do not ship the table without real targets.
-2. **Every ranked config row includes a `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep-link** built from the `id` field returned by the run_configs GET.
+2. **Every ranked config row includes a `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` deep-link** built from the `id` field returned by the run_configs GET.
 3. **One Compare link after the table** using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...` where `N` is the number of run configs in the table — the `models=` query parameter MUST include **every** `rcid` in the table, URL-encoded and comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` without `models=` is incomplete. The Compare view renders **up to 10 run configs**; if the table has more, cap `models=` at the top 10 and mention the cap in the reply. It is easier to use with fewer: 2 is often best, and 5 or more is getting hard to read. The user can read test scores on that page. Identify them as test scores when sharing the link.
 4. **Latency and cost columns** when the user's ask implies optimization — cost comes from `mean_usage` on `GET /run_configs/{rcid}/eval_scores` with the experiment's `split`; latency from per-run metadata when available.
 5. **Coverage and significance before verdict-language.** Every comparison row carries a **coverage column (n scored / n expected)** and a **significance column** with the paired interval or p-value from the paired comparison — fetch the comparison before rendering the table. Sides covering different or partial item sets get fixed (re-trigger the idempotent job) or flagged — never silently compared. "Better" / "regressed" / "clear" requires the paired result behind it — `compare_paired` (continuous) or `mcnemar_paired` (binary), **never the unpaired `compare_proportions`** when both configs scored the same items, and never mental CI arithmetic in place of the call; a within-noise delta is reported as *no significant difference*.
@@ -106,7 +106,7 @@ One call returns scores across **all evals and all run configs** for the task. R
 
 When `eval_results_summary` and the per-judge `score_summary` probe both return `dataset_size: 0` (or empty score blocks) for every spec the user wants to rank across, the user is mid-setup — eval configs exist but no eval runs have completed. **Do not stop at "no scores yet."** Produce three outputs in this order:
 
-1. A **model + cost table** of the candidate run configs (model, provider, input/output $/M, est. $/call from `GET /api/model_info/model_details`), with a `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep-link per row. State explicitly that ranking is by cost only because no eval data exists yet.
+1. A **model + cost table** of the candidate run configs (model, provider, input/output $/M, est. $/call from `GET /api/model_info/model_details`), with a `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` deep-link per row. State explicitly that ranking is by cost only because no eval data exists yet.
 2. A **Compare link** of the form `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models={rcid1}%2C{rcid2}%2C...` populated with all candidate rcids URL-encoded and comma-joined — the UI compare view renders run outputs side-by-side and lets the user inspect quality manually while eval runs accumulate.
 3. The standard remediation block ("To get scores, run each eval"; you can start the runs yourself per `references/knowledge/specs_and_evals.md` ("Running an eval")) — but as a *follow-up*, not as the entire answer.
 
@@ -118,7 +118,7 @@ If the user asks for a model ranking on a task but the task has no specs or no e
 
 1. [Create Eval](http://localhost:8757/specs/{project_id}/{task_id}/select_template) — define 1–3 quality dimensions (what "good" looks like)
 2. [Add a judge (eval config)](http://localhost:8757/specs/{project_id}/{task_id}/{spec_id}/{eval_id}/eval_configs) — pick the judge model and prompt
-3. [Run configs page](http://localhost:8757/optimize/{project_id}/{task_id}) — ensure at least 2 configs exist to rank against each other; create candidates with `references/knowledge/model_create_configs.md` if needed
+3. [Run configs page](http://localhost:8757/run_configs/{project_id}/{task_id}) — ensure at least 2 configs exist to rank against each other; create candidates with `references/knowledge/model_create_configs.md` if needed
 4. Run the eval — the eval job of `references/knowledge/specs_and_evals.md` ("Running an eval")
 5. Come back and ask for the scorecard — I'll pull `eval_results_summary` once scores exist
 
@@ -169,12 +169,12 @@ Many workflows end with comparing run configs. Follow this pattern:
 
 2. **Pull batch scores** using Approach 1 above.
 
-3. **Build a comparison table** — every row uses the `id` from `run_configs_by_id` (or the bootstrap) as the rcid for the `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` deep link.
+3. **Build a comparison table** — every row uses the `id` from `run_configs_by_id` (or the bootstrap) as the rcid for the `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` deep link.
 
 | Config | Model | Spec 1 | Spec 2 | Avg Cost | Link |
 |--------|-------|--------|--------|----------|------|
-| Baseline | GPT-5 Mini | 92% | 88% | $0.002 | [View](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid_baseline}) |
-| Challenger | GPT 4.1 Mini | 89% | 85% | $0.0004 | [View](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid_challenger}) |
+| Baseline | GPT-5 Mini | 92% | 88% | $0.002 | [View](http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid_baseline}) |
+| Challenger | GPT 4.1 Mini | 89% | 85% | $0.0004 | [View](http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid_challenger}) |
 
 4. **Always include a prepopulated Compare link** after the table using `http://localhost:8757/specs/{project_id}/{task_id}/compare?columns=N&models=rcid1%2Crcid2%2C...` — the `models=` value must include **every** rcid in the table, URL-encoded comma-joined. A bare `http://localhost:8757/specs/{project_id}/{task_id}/compare` (no `models=`) is incomplete.
 

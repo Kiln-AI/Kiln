@@ -5,7 +5,7 @@ description: |
 ---
 # Knowledge: Tools (MCP Tool Servers)
 
-Tools give agents abilities beyond text generation via MCP (Model Context Protocol) tool servers — web search, API calls, database queries, custom integrations, etc. **Kiln supports any MCP server** (local-stdio or remote-http), plus Kiln-native search tools (RAG), Kiln Task as Tool (sub-agents), and **code tools** — native Python functions registered as tools, a lightweight alternative to a whole MCP server for a small piece of custom logic (Beta, trust-gated). For code tools, load `references/knowledge/code_tools.md`.
+Tools give agents abilities beyond text generation via MCP (Model Context Protocol) tool servers — web search, API calls, database queries, custom integrations, etc. **Kiln supports any MCP server** (local-stdio or remote-http), plus Kiln-native search tools (RAG), Kiln Task as Sub-Agent, and **code tools** — native Python functions registered as tools, a lightweight alternative to a whole MCP server for a small piece of custom logic (Beta, trust-gated). For code tools, load `references/knowledge/code_tools.md`.
 
 ## User vocabulary
 
@@ -20,7 +20,7 @@ Recognize any of these as "wants a tool / MCP server" and load this file:
 | "Slack" / "Github" / "stock quotes" / "filesystem access" | this file → demo tools list |
 | "agent needs to call an API" / "let it hit our internal service" | this file → custom MCP (local or remote) |
 | "RAG" / "search my documents" / "knowledge base" | `references/knowledge/rag.md` (separate flow — Kiln-native, not MCP) |
-| "sub-agent" / "Subagent" / "Kiln Task as Tool" | `references/knowledge/subagents.md` (separate flow — owns that archetype) |
+| "sub-agent" / "Subagent" / "Kiln Task as Sub-Agent" | `references/knowledge/subagents.md` (separate flow — owns that archetype) |
 
 ## API Docs
 
@@ -65,7 +65,7 @@ Load the relevant endpoint doc **before** making each API call — they have req
 |------|-----------|-------------|
 | **Local MCP Server** | A program running locally on the user's machine (typically Python, Node.js, or a uvx/npx-installable CLI). Communicates over stdio. | Custom API wrappers, internal services on a private network, anything the user wants running on their own hardware |
 | **Remote MCP Server** | An MCP server reachable over HTTP at a URL the user provides | Hosted/SaaS integrations (Github MCP, Firecrawl, etc.), shared team servers, anything already running somewhere |
-| **Kiln Task Tool** | Another Kiln task exposed as a tool | Sub-agent patterns — see `references/knowledge/subagents.md` (full workflow, including when to ask the user first, lives there) |
+| **Kiln Task as Sub-Agent** | Another Kiln task exposed as a tool | Sub-agent patterns — see `references/knowledge/subagents.md` (full workflow, including when to ask the user first, lives there) |
 | **Kiln Search (RAG)** | Built-in document search over indexed PDFs/text | When the agent needs the user's own documents — `references/knowledge/rag.md` owns the setup flow |
 | **Demo / Pre-made tools** | One-click pre-configured popular MCP servers | Fastest way to get the user started — see Demo tools list below |
 
@@ -166,7 +166,7 @@ At this time Kiln **does not** support tool calling during synthetic data genera
 
 ## Kiln as an MCP server (the other direction)
 
-The flows above are for Kiln calling external tools (Kiln-as-MCP-client). Kiln can also expose its own RAG search tools and Kiln Task as Tool agents to other MCP clients (Claude Desktop, Cursor, etc.) — install via `uv tool install kiln_server` and run `kiln_mcp` pointing at a project. This is rare and lives in a separate flow; mention it only if the user explicitly asks "can I use Kiln from Claude Desktop / Cursor / another MCP client?" and link them at the kiln_mcp README.
+The flows above are for Kiln calling external tools (Kiln-as-MCP-client). Kiln can also expose its own RAG search tools and sub-agents to other MCP clients (Claude Desktop, Cursor, etc.) — install via `uv tool install kiln_server` and run `kiln_mcp` pointing at a project. This is rare and lives in a separate flow; mention it only if the user explicitly asks "can I use Kiln from Claude Desktop / Cursor / another MCP client?" and link them at the kiln_mcp README.
 
 ## UI Deep Links
 

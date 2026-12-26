@@ -9,6 +9,7 @@
   import { goto } from "$app/navigation"
   import { onMount } from "svelte"
   import type { Task } from "$lib/types"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -92,10 +93,7 @@
     title="Edit Task Prompt"
     subtitle="Update the base prompt for this task."
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
+      run_configs_breadcrumb(project_id, task_id),
       {
         label: "Prompts",
         href: `/prompts/${project_id}/${task_id}`,

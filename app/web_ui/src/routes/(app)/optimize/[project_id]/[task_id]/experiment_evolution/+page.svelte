@@ -21,7 +21,10 @@
   import ForkIcon from "$lib/ui/icons/fork_icon.svelte"
   import Intro from "$lib/ui/intro.svelte"
   import { createKilnError, type KilnError } from "$lib/utils/error_handlers"
-  import { experiment_lineage_link } from "$lib/utils/link_builder"
+  import {
+    create_run_config_link,
+    experiment_lineage_link,
+  } from "$lib/utils/link_builder"
   import type { DisplayContext } from "$lib/utils/lineage/lineage_display"
   import {
     build_lineage_graph,
@@ -154,16 +157,16 @@
           action_buttons: [
             {
               label: "Create Run Config",
-              href: `/optimize/${project_id}/${task_id}/run_config/create`,
+              href: create_run_config_link(project_id, task_id),
               is_primary: true,
             },
           ],
         }
       : graph.edges.length === 0
         ? {
-            title: "No Experiment Lineage",
+            title: "No Experiment Evolution Yet",
             paragraphs: [
-              "Lineage is recorded when you clone a run config, or when an agent derives one from another.",
+              "It's recorded when you clone a run config, or when an agent derives one from another.",
               "No run config in this task has a parent.",
             ],
             action_buttons: [],
@@ -180,8 +183,8 @@
   }
 
   $: agentInfo.set({
-    name: "Experiment Lineage",
-    description: `Experiment lineage graph for project ID ${project_id}, task ID ${task_id}. Shows every run configuration for the task (total count ${summary.run_config_count}) as a tree, each linked to the run config it was derived from and marked with what changed from that parent.${selected_node ? ` Selected run config ID: ${selected_node.id}.` : ""}`,
+    name: "Experiment Evolution",
+    description: `Experiment evolution graph for project ID ${project_id}, task ID ${task_id}. Shows every run configuration for the task (total count ${summary.run_config_count}) as a tree, each linked to the run config it was derived from and marked with what changed from that parent.${selected_node ? ` Selected run config ID: ${selected_node.id}.` : ""}`,
   })
 
   let body_el: HTMLDivElement | null = null
@@ -230,7 +233,7 @@
 <svelte:window on:resize={measure_body} on:keydown={on_window_keydown} />
 
 <AppPage
-  title="Experiment Lineage"
+  title="Experiment Evolution"
   subtitle="Every run configuration for this task, and how they evolved."
   breadcrumbs={[
     { label: "Optimize", href: `/optimize/${project_id}/${task_id}` },

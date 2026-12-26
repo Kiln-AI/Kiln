@@ -101,5 +101,5 @@ Kiln Harness Tuner applies these restrictions to sub-agent experiments.
 
 ## See also
 
-- [Kiln tasks as tools](references/knowledge/subagents.md).
+- [Kiln tasks as sub-agents](references/knowledge/subagents.md).
 - [Attached tools](references/levers/tool_config.md).

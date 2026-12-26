@@ -188,6 +188,8 @@ BANNED_TERM_EXCEPTIONS: frozenset[tuple[str, str]] = frozenset(
 # is a knowledge file of the skill, not the gateway operation.
 _TERM_EXTRA_LOOKBEHIND = {"model_info": "/", "create_eval": "/"}
 
+RUN_CONFIGS_PAGE = "http://localhost:8757/run_configs/{project_id}/{task_id}"
+
 # The calls and app pages that read an eval's test split when the caller asks
 # for no split: endpoint doc paths or app links. Each endpoint resolves the
 # test split with no `split` argument in `app/desktop/studio_server/eval_api.py`,
@@ -200,6 +202,8 @@ TEST_SPLIT_READERS: tuple[str, ...] = (
     f"{API_DOCS_FOLDER}/get_api_projects_project_id_tasks_task_id_run_configs_run_config_id_eval_scores.md",
     f"{API_DOCS_FOLDER}/get_api_projects_project_id_tasks_task_id_evals_eval_id_eval_config_eval_config_id_run_comparison.md",
     f"{API_DOCS_FOLDER}/get_api_projects_project_id_tasks_task_id_evals_eval_id_progress.md",
+    # The Run Configs page: the run config eval scores, in its chart.
+    RUN_CONFIGS_PAGE,
     # The Compare page: the run config eval scores, and the run comparison.
     "http://localhost:8757/specs/{project_id}/{task_id}/compare",
     # A spec page and its eval pages: the score summary and the eval progress.
@@ -233,9 +237,11 @@ _DOT_RELATIVE_PATH = re.compile(
 )
 _PROSE_FILE_NAME = re.compile(r"(?<![\w./-])[A-Za-z0-9_.-]+\.md(?![\w/-])")
 _PLACEHOLDER_CHARS = frozenset("*<>{}")
+# Every app page under `/run_configs` and `/sub_agents` has an ID in its path.
+# `/run_configs` alone is the end of an API path.
 _APP_PATH = re.compile(
     r"^/(specs|settings|optimize|run|generate|dataset|skills|docs|prompts|models"
-    r"|tools|fine_tune|jobs)(/|\?|$)"
+    r"|tools|fine_tune|jobs)(/|\?|$)|^/(run_configs|sub_agents)/"
 )
 _SPLIT_WORDING = re.compile(
     r"held-out|\b(val|validation|test) (split|set|gate)\b", re.IGNORECASE
@@ -570,6 +576,8 @@ class _TreeChecker:
         if key == SPLIT_RULE_FILE or SPLIT_RULE_FILE in text:
             return
         for number, line in enumerate(lines, start=1):
+            # The pages under Run Configs, for one run config, show no scores.
+            line = line.replace(f"{RUN_CONFIGS_PAGE}/", "")
             for reader in self.test_split_readers:
                 if reader in line:
                     self.problem(

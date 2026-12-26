@@ -9,12 +9,16 @@
   import { uncache_available_tools, ui_state } from "$lib/stores"
   import FeatureCarousel from "$lib/ui/feature_carousel.svelte"
   import posthog from "posthog-js"
+  import {
+    add_sub_agent_link,
+    run_configs_breadcrumb,
+  } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
   $: agentInfo.set({
     name: "Add Tools",
-    description: `Add tools to project ID ${project_id}. Choose from local MCP, remote MCP, Kiln task tools, and pre-made tool servers.`,
+    description: `Add tools to project ID ${project_id}. Choose from local MCP, remote MCP, sub-agents (Kiln task tools), and pre-made tool servers.`,
   })
 
   type BaseMcpServer = {
@@ -137,11 +141,10 @@
       on_click: () => goto(`/docs/rag_configs/${project_id}/add_search_tool`),
     },
     {
-      name: "Kiln Task as Tool",
+      name: "Kiln Task as Sub-Agent",
       subtitle: "by Kiln",
-      description:
-        "Build smarter workflows with Kiln tasks as tools, acting as subtasks.",
-      on_click: () => goto(`/tools/${project_id}/add_tools/kiln_task`),
+      description: "Build smarter workflows with Kiln tasks as sub-agents.",
+      on_click: () => goto(add_sub_agent_link(project_id)),
     },
     {
       name: "Code Tool",
@@ -190,10 +193,7 @@
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp#connecting-tools"
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Tools",
       href: `/tools/${project_id}`,
@@ -217,11 +217,11 @@
           },
           {
             type: "settings",
-            name: "Kiln Task as Tool",
+            name: "Kiln Task as Sub-Agent",
             description:
               "Allow your tasks to call another Kiln task, as a tool call.",
             button_text: "Create",
-            on_click: () => goto(`/tools/${project_id}/add_tools/kiln_task`),
+            on_click: () => goto(add_sub_agent_link(project_id)),
           },
           {
             type: "settings",

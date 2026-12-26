@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll } from "vitest"
-import { render } from "@testing-library/svelte"
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
 import { tick } from "svelte"
 import { get } from "svelte/store"
 import { available_tools } from "$lib/stores"
@@ -8,7 +8,8 @@ import { tools_store } from "$lib/stores/tools_store"
 import type { ToolSetApiDescription } from "$lib/types"
 import type { SandboxCodeContext } from "$lib/stores/tools_store"
 
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }))
+const { mock_goto } = vi.hoisted(() => ({ mock_goto: vi.fn() }))
+vi.mock("$app/navigation", () => ({ goto: mock_goto }))
 
 const archived_ids = vi.fn<[string], Promise<Set<string>>>(
   async () => new Set(),
@@ -386,6 +387,36 @@ describe("ToolsSelector sandbox-only tool filtering", () => {
       mcp_set,
     ])
     expect(values).toEqual(["mcp::remote::demo::search"])
+  })
+})
+
+describe("ToolsSelector sub-agents group", () => {
+  const sub_agents_set: ToolSetApiDescription = {
+    type: "kiln_task",
+    // What the API calls the group.
+    set_name: "Kiln Tasks as Sub-Agents",
+    tools: [
+      {
+        id: "kiln_task::server_1",
+        name: "refund_checker",
+        description: "Checks refunds",
+        function_name: "refund_checker",
+      },
+    ],
+  }
+
+  it.each([
+    ["has none", [mcp_set]],
+    ["has some", [sub_agents_set]],
+  ])("adds one from the picker when the project %s", async (_, tool_sets) => {
+    cleanup()
+    await option_values("none", "proj1", tool_sets)
+    await fireEvent.click(
+      screen.getByRole("button", {
+        name: "Kiln Tasks as Sub-Agents: Create New",
+      }),
+    )
+    expect(mock_goto).toHaveBeenLastCalledWith("/sub_agents/proj1/add")
   })
 })
 

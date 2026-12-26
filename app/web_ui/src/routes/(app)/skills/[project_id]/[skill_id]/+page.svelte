@@ -11,6 +11,7 @@
   import type { Skill } from "$lib/types"
   import type { UiProperty } from "$lib/ui/property_list"
   import SkillPropertiesDisplay from "../../skill_properties_display.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -132,10 +133,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/skills"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Skills",
         href: `/skills/${project_id}`,

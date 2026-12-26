@@ -8,6 +8,7 @@
   import EditLocalTool from "../../add_tools/local_mcp/edit_local_tool.svelte"
   import EditRemoteTool from "../../add_tools/remote_mcp/edit_remote_tool.svelte"
   import { ui_state } from "$lib/stores"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: tool_server_id = $page.params.tool_server_id!
@@ -90,10 +91,7 @@
   title="Edit Tool Server"
   subtitle={edit_server_subtitle(tool_server)}
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Tools",
       href: `/tools/${project_id}`,

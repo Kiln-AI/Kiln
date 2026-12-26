@@ -88,7 +88,7 @@ The judge doesn't have to be an LLM. When the concern is **mechanical**, a deter
 1. Recognize that the user needs an eval (from their intent)
 2. Help them think through what to evaluate — propose ideas, discuss what "good" looks like
 3. Create the eval as `references/knowledge/create_eval.md` says: a deterministic check or a code eval you create through the API; an LLM-judge eval goes to the Eval Builder, except a RAG task's answer-accuracy eval, which is the Reference Answer Accuracy eval. Never create the eval's data: the user adds it in the app.
-4. Remind them about the default run config — evals run against it. If the task's `default_run_config_id` is set, name and link it ([Run Config](http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid})); if null, tell them to set one first ([Run Configs](http://localhost:8757/optimize/{project_id}/{task_id}))
+4. Remind them about the default run config — evals run against it. If the task's `default_run_config_id` is set, name and link it ([Run Config](http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid})); if null, tell them to set one first ([Run Configs](http://localhost:8757/run_configs/{project_id}/{task_id}))
 5. Once the eval has data, run it (below), read the scores and build comparison tables
 
 ## Running an eval

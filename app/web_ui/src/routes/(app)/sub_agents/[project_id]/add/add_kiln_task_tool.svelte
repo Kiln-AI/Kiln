@@ -12,6 +12,7 @@
   import { uncache_available_tools } from "$lib/stores"
   import SavedRunConfigurationsDropdown from "$lib/ui/run_config_component/saved_run_configs_dropdown.svelte"
   import { tool_name_validator } from "$lib/utils/input_validators"
+  import { sub_agents_link } from "$lib/utils/link_builder"
   import CreateNewRunConfigDialog from "$lib/ui/run_config_component/create_new_run_config_dialog.svelte"
   import posthog from "posthog-js"
 
@@ -182,7 +183,7 @@
 
       if (!name) {
         error = createKilnError({
-          message: "Please enter a tool name.",
+          message: "Please enter a name.",
           status: 400,
         })
         return
@@ -190,7 +191,7 @@
 
       if (!description) {
         error = createKilnError({
-          message: "Please enter a tool description.",
+          message: "Please say when to use it.",
           status: 400,
         })
         return
@@ -220,8 +221,7 @@
 
       complete = true
 
-      // Navigate to the manage tools page for the created tool
-      goto(`/tools/${project_id}/kiln_task_tools`)
+      goto(sub_agents_link(project_id))
     } catch (e) {
       error = createKilnError(e)
     } finally {
@@ -233,10 +233,10 @@
     value: unknown,
   ) => {
     if (typeof value !== "string") {
-      return "Tool description must be a string."
+      return "Must be a string."
     }
     if (value.trim() === "") {
-      return "Tool description must not be empty."
+      return "Please say when to use it."
     }
     return null
   }
@@ -246,7 +246,7 @@
   <div class="max-w-4xl">
     {#if !tasks_loading_error}
       <FormContainer
-        submit_label="Add"
+        submit_label="Add Sub-Agent"
         on:submit={add_kiln_task_tool}
         bind:error
         bind:submitting
@@ -255,13 +255,13 @@
           selected_task_id !== "__create_new_kiln_task__"}
       >
         <FormElement
-          label="Kiln Task"
+          label="Task"
           bind:value={selected_task_id}
           id="task"
           inputType="fancy_select"
           fancy_select_options={task_options}
           disabled={!data_loaded}
-          description="The Kiln task the tool will call."
+          description="The task that does the work."
           empty_state_message="Loading tasks..."
           empty_state_subtitle="Please wait."
         />
@@ -272,15 +272,15 @@
             current_task={selected_task}
             bind:selected_run_config_id
             run_page={false}
-            description="A configuration defining options the Kiln task will use when called, such as the model and prompt."
+            description="The prompt, model and tools it runs with."
             filter_run_configs={(config) =>
               isKilnAgentRunConfig(config.run_config_properties)}
           />
           <FormElement
-            label="Tool Name"
+            label="Name"
             id="task_name"
-            description="A unique short tool name such as 'web_researcher'. Be descriptive about what this task does."
-            info_description="Must be in snake_case format. It should be descriptive of what the tool does as the model will see it. When adding multiple tools to a task each tool needs a unique name, so being unique and descriptive is important."
+            description="What other agents see, such as 'web_researcher'."
+            info_description="Must be in snake_case format. It should be descriptive of what the sub-agent does as the model will see it. When adding multiple tools to a task each tool needs a unique name, so being unique and descriptive is important."
             bind:value={name}
             max_length={128}
             validator={tool_name_validator}
@@ -288,10 +288,10 @@
           />
 
           <FormElement
-            label="Tool Description"
+            label="When to Use It"
             inputType="textarea"
             id="task_description"
-            description="A description for the model to understand what this task does, and when to use it."
+            description="Tells other agents what it does, and when to call it."
             info_description="It should be descriptive of what the task does as the model will see it. Example of a high quality description: 'Performs research on a topic using reasoning and access to the web to provide expert insights.'"
             bind:value={description}
             validator={validate_description}

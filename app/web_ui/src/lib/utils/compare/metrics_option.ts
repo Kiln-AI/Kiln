@@ -37,7 +37,7 @@ const MAX_NAMED_RUN_CONFIGS = 10
 export const tick_width_in = (font_family: string): TextWidth =>
   text_width_in(`${TICK_FONT_SIZE}px ${font_family}`)
 
-/** The Compare Metrics chart. `series` has every run config of its points. */
+/** The Compare Overview chart. `series` has every run config of its points. */
 export function metrics_option(
   chart: MetricsChart,
   series: ChartSeries[],

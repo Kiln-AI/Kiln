@@ -21,7 +21,11 @@
     ToolApiDescription,
     ToolSetType,
   } from "$lib/types"
-  import { tool_link, tool_set_type_label } from "$lib/utils/link_builder"
+  import {
+    run_configs_breadcrumb,
+    tool_link,
+    tool_set_type_label,
+  } from "$lib/utils/link_builder"
   import posthog from "posthog-js"
 
   import { agentInfo } from "$lib/agent"
@@ -212,10 +216,7 @@
     title="Code Tool"
     subtitle={code_tool ? `Name: ${code_tool.name}` : ""}
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Tools",
         href: `/tools/${project_id}`,

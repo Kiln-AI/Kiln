@@ -4,7 +4,11 @@
   import { page } from "$app/stores"
   import { goto } from "$app/navigation"
   import { formatDate } from "$lib/utils/formatters"
-  import { prompt_link } from "$lib/utils/link_builder"
+  import {
+    create_run_config_link,
+    prompt_link,
+    run_configs_breadcrumb,
+  } from "$lib/utils/link_builder"
   import TableActionMenu from "$lib/ui/table_action_menu.svelte"
   import {
     load_task_prompts,
@@ -144,12 +148,7 @@
     subtitle="Manage prompts for this task."
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/prompts"
-    breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${task_id}`,
-      },
-    ]}
+    breadcrumbs={[run_configs_breadcrumb(project_id, task_id)]}
     action_buttons={[
       {
         label: "Create Prompt",
@@ -284,7 +283,9 @@
                               label: "Create Run Configuration",
                               onclick: () =>
                                 goto(
-                                  `/optimize/${project_id}/${task_id}/run_config/create?prompt_id=${encodeURIComponent(prompt.id)}`,
+                                  create_run_config_link(project_id, task_id, {
+                                    prompt_id: prompt.id,
+                                  }),
                                 ),
                             },
                             {

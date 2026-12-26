@@ -243,7 +243,8 @@ def test_test_split_readers_are_endpoint_docs_or_app_links():
     tree = get_index().files
     for reader in TEST_SPLIT_READERS:
         if reader.startswith(DEFAULT_ORIGIN):
-            assert reader.startswith(f"{DEFAULT_ORIGIN}/specs/"), reader
+            pages = (f"{DEFAULT_ORIGIN}/specs/", f"{DEFAULT_ORIGIN}/run_configs/")
+            assert reader.startswith(pages), reader
         else:
             assert reader in tree, reader
 
@@ -1126,10 +1127,12 @@ MAIN_PAGES = tuple(
         "run",
         "dataset/{project_id}/{task_id}",
         "specs/{project_id}/{task_id}",
+        "run_configs/{project_id}/{task_id}",
         "optimize/{project_id}/{task_id}",
         "prompts/{project_id}/{task_id}",
         "models",
         "tools/{project_id}",
+        "sub_agents/{project_id}",
         "skills/{project_id}",
         "docs/{project_id}",
         "fine_tune/{project_id}/{task_id}",

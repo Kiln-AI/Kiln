@@ -86,7 +86,7 @@ Skills are immutable. To change a body-only skill, read its content and create a
 - `http://localhost:8757/skills/{project_id}` — project skills list
 - `http://localhost:8757/skills/{project_id}/{sid}` — skill detail page (after creation, link here to confirm)
 - `http://localhost:8757/run?run_config_id={rcid}` — Run screen pre-loaded with a config (the user can add a skill under Advanced → Skills)
-- `http://localhost:8757/optimize/{project_id}/{task_id}` — run configs list
+- `http://localhost:8757/run_configs/{project_id}/{task_id}` — run configs list (its chart shows test scores; `references/knowledge/train_val_test.md`)
 
 ## See also
 

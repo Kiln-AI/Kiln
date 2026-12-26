@@ -87,19 +87,19 @@ test.describe("Docs overview page", () => {
 
   /* @act
   ## Goals
-  The docs overview page shows breadcrumbs including an "Optimize" link.
+  The docs overview page shows breadcrumbs including a "Run Configs" link.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
 
   ## Hints
-  - Breadcrumb "Optimize" links to /optimize/{project_id}/{task_id}.
+  - Breadcrumb "Run Configs" links to /run_configs/{project_id}/{task_id}.
 
   ## Assertions
-  - An "Optimize" breadcrumb link is visible and points to the correct URL.
+  - A "Run Configs" breadcrumb link is visible and points to the correct URL.
   */
-  test("shows Optimize breadcrumb", async ({
+  test("shows Run Configs breadcrumb", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -111,10 +111,10 @@ test.describe("Docs overview page", () => {
 
     const breadcrumb = page
       .locator(".breadcrumbs")
-      .getByRole("link", { name: "Optimize" })
+      .getByRole("link", { name: "Run Configs" })
     await expect(breadcrumb).toHaveAttribute(
       "href",
-      `/optimize/${project.id}/${task.id}`,
+      `/run_configs/${project.id}/${task.id}`,
     )
   })
 })
@@ -373,7 +373,7 @@ test.describe("Document library page", () => {
   - seededProjectWithTask
 
   ## Hints
-  - Breadcrumbs include "Optimize" and "Docs & Search".
+  - Breadcrumbs include "Run Configs" and "Docs & Search".
   - "Docs & Search" links to /docs/{project_id}.
 
   ## Assertions
@@ -502,7 +502,7 @@ test.describe("Document detail page", () => {
 
   /* @act
   ## Goals
-  The document detail page has breadcrumbs linking back to Optimize, Docs & Search,
+  The document detail page has breadcrumbs linking back to Run Configs, Docs & Search,
   and Document Library.
 
   ## Fixtures
@@ -511,7 +511,7 @@ test.describe("Document detail page", () => {
   - apiRequest (to seed a document)
 
   ## Hints
-  - Breadcrumbs: Optimize, Docs & Search, Document Library.
+  - Breadcrumbs: Run Configs, Docs & Search, Document Library.
 
   ## Assertions
   - "Document Library" breadcrumb links to /docs/library/{project_id}.

@@ -3,6 +3,7 @@ import pytest
 from kiln_mcp_server.conftest import write_tree
 from kiln_mcp_server.skill_checks.knowledge_schema import Problem
 from kiln_mcp_server.skill_checks.tree_check import (
+    RUN_CONFIGS_PAGE,
     SPLIT_RULE_FILE,
     TREE_RULES,
     PathRef,
@@ -342,6 +343,8 @@ def test_skill_md_may_not_use_the_old_call_syntax(tmp_path):
         "Open `/specs/{project_id}/{task_id}`.",
         "Open [the settings](/settings).",
         "Open `/run?task=1`.",
+        "Open `/run_configs/{project_id}/{task_id}`.",
+        "Open `/sub_agents/{project_id}`.",
     ],
 )
 def test_app_path_without_origin_fails(tmp_path, text):
@@ -361,7 +364,12 @@ def test_app_path_rule_skips_help_articles_and_api_docs(tmp_path):
 
 @pytest.mark.parametrize(
     "text",
-    ["Call `/api/settings`.", "Open `/specsheet`.", "`http://localhost:8757/specs`"],
+    [
+        "Call `/api/settings`.",
+        "Open `/specsheet`.",
+        "`http://localhost:8757/specs`",
+        "GET the task's `/run_configs`.",
+    ],
 )
 def test_api_path_is_not_an_app_link(tmp_path, text):
     assert (
@@ -437,6 +445,24 @@ def test_test_split_reader_needs_the_pointer(tmp_path):
     )
     changes = {"references/knowledge/rag.md": pointed, SPLIT_RULE_FILE: split_rule}
     assert problems_of(tmp_path, changes, test_split_readers=readers) == []
+
+
+@pytest.mark.parametrize(
+    ("page", "shows_test_scores"),
+    [
+        ("", True),
+        ("?y_axis=core", True),
+        ("/create", False),
+        ("/{rcid}", False),
+    ],
+)
+def test_only_the_run_configs_page_itself_shows_test_scores(
+    tmp_path, page, shows_test_scores
+):
+    text = with_line(RAG_MD, f"Open `{RUN_CONFIGS_PAGE}{page}`.")
+    problems = problems_of(tmp_path, {"references/knowledge/rag.md": text})
+    expected = {("tree-test-split", "references/knowledge/rag.md")}
+    assert rules_of(problems) == (expected if shows_test_scores else set())
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,7 @@ These are reference knowledge files. Load as needed based on what the user is as
 | **Eval Scores & Scorecards** | Score reading patterns, jq filters, scorecard building, comparison tables | `references/knowledge/eval_scores.md` |
 | **Model Work** | Recommend models, assess existing configs, tier guide, pricing, provider reference, cost estimation. **Use the model info endpoints** (`GET /api/model_info/models`, `GET /api/model_info/model_details`) for live data first — see `references/knowledge/model_work.md` | `references/knowledge/model_work.md` |
 | **Run Config Creation** | Creating run configs, model parameters, naming validation | `references/knowledge/model_create_configs.md` |
-| **Tools** | MCP tool servers — local, remote, Kiln task tools | `references/knowledge/tools.md` |
+| **Tools** | MCP tool servers — local, remote; sub-agents | `references/knowledge/tools.md` |
 | **RAG** | Document retrieval — document library and RAG setup | `references/knowledge/rag.md` |
 | **Docs Index** | Official Kiln help documentation — index of all articles with descriptions | `references/docs/docs_index.md` |
 | **Provider Setup** | Provider/API key setup — triage, non-technical explanations, troubleshooting | `references/knowledge/provider_setup.md` |

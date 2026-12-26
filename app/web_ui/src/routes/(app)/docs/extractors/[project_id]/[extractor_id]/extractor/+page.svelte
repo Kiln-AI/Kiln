@@ -9,6 +9,7 @@
   import { extractor_output_format, formatDate } from "$lib/utils/formatters"
   import Output from "$lib/ui/output.svelte"
   import Warning from "$lib/ui/warning.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -111,10 +112,7 @@
   title="Document Extractor"
   subtitle={loading ? "" : "Name: " + (extractor_config?.name || "Unknown")}
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Docs & Search",
       href: `/docs/${project_id}`,

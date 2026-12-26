@@ -123,7 +123,7 @@ export function with_score_name(
 }
 
 /**
- * The rows of any number of run configs, for the Compare Metrics chart, and for
+ * The rows of any number of run configs, for the Compare Overview chart, and for
  * the table when the comparison didn't load. They have no changes and no likely
  * ranges, so nothing on them can be read as a tested result.
  */

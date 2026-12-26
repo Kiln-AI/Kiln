@@ -36,8 +36,8 @@ All Kiln resources are project-scoped. There is **no** `/api/tasks/{task_id}`, `
 
 Only emit deep links matching one of these prefixes (each starts with the app address `http://localhost:8757`). Anything else is a guess — don't link it:
 
-- `http://localhost:8757/optimize/{project_id}/{task_id}` — run configs page
-- `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` — single run config
+- `http://localhost:8757/run_configs/{project_id}/{task_id}` — Run Configs page (its chart shows test scores; `references/knowledge/train_val_test.md`)
+- `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` — single run config
 - `http://localhost:8757/specs/{project_id}/{task_id}/builder` — Eval Builder (the guided flow for an LLM judge; needs Kiln Pro)
 - `http://localhost:8757/specs/{project_id}/{task_id}/select_template` — Create Eval (every way to make an eval: the Eval Builder, the templates and the checks)
 - `http://localhost:8757/specs/{project_id}/{task_id}/spec_builder` — the form for a template or a check (`?type={spec_type}` preselects the eval type — verified values: `desired_behaviour`, `issue`; `?judge={type}` a check)

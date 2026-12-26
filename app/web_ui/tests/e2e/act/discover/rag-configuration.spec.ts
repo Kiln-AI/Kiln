@@ -47,7 +47,7 @@ test.describe("RAG configs list page", () => {
   /* @act
   ## Goals
   The RAG configs list page renders the correct title, subtitle, and breadcrumbs
-  linking to Optimize and Docs & Search.
+  linking to Run Configs and Docs & Search.
 
   ## Fixtures
   - registeredUser
@@ -55,7 +55,7 @@ test.describe("RAG configs list page", () => {
 
   ## Hints
   - Page title is "Search Tools (RAG)".
-  - Breadcrumbs include "Optimize" and "Docs & Search".
+  - Breadcrumbs include "Run Configs" and "Docs & Search".
 
   ## Assertions
   - The heading "Search Tools (RAG)" is visible.
@@ -82,8 +82,8 @@ test.describe("RAG configs list page", () => {
     ).toHaveAttribute("href", `/docs/${project.id}`)
 
     await expect(
-      breadcrumbs.getByRole("link", { name: "Optimize" }),
-    ).toHaveAttribute("href", `/optimize/${project.id}/${task.id}`)
+      breadcrumbs.getByRole("link", { name: "Run Configs" }),
+    ).toHaveAttribute("href", `/run_configs/${project.id}/${task.id}`)
   })
 
   /* @act
@@ -211,7 +211,7 @@ test.describe("Create RAG config page", () => {
   - seededProjectWithTask
 
   ## Hints
-  - Breadcrumbs: Optimize, Docs & Search, Search Tools, Add Search Tool.
+  - Breadcrumbs: Run Configs, Docs & Search, Search Tools, Add Search Tool.
   - "Search Tools" links to /docs/rag_configs/{project_id}.
   - "Docs & Search" links to /docs/{project_id}.
 
@@ -315,7 +315,7 @@ test.describe("RAG config detail page", () => {
   /* @act
   ## Goals
   The RAG config detail page shows the correct title and breadcrumbs
-  linking to Search Tools, Docs & Search, and Optimize.
+  linking to Search Tools, Docs & Search, and Run Configs.
 
   ## Fixtures
   - registeredUser
@@ -323,7 +323,7 @@ test.describe("RAG config detail page", () => {
 
   ## Hints
   - Page title heading is "Search Tool (RAG)".
-  - Breadcrumbs: Optimize, Docs & Search, Search Tools.
+  - Breadcrumbs: Run Configs, Docs & Search, Search Tools.
   - "Search Tools" links to /docs/rag_configs/{project_id}.
 
   ## Assertions

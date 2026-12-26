@@ -3,6 +3,7 @@
   import { page } from "$app/stores"
   import { ui_state } from "$lib/stores"
   import MultiIntro from "$lib/ui/multi_intro.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -18,12 +19,7 @@
   limit_max_width
   sub_subtitle="Read the Docs"
   sub_subtitle_link="https://docs.kiln.app/docs/documents-and-search-rag"
-  breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
-  ]}
+  breadcrumbs={[run_configs_breadcrumb(project_id, $ui_state.current_task_id)]}
 >
   <MultiIntro
     intros={[

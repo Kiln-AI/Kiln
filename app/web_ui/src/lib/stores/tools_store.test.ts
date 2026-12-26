@@ -96,7 +96,7 @@ describe("tools_store", () => {
       tools: ToolApiDescription[],
     ): ToolSetApiDescription => ({
       type: "kiln_task",
-      set_name: "Kiln Tasks as Tools",
+      set_name: "Kiln Tasks as Sub-Agents",
       tools,
     })
     const mcp_set = (tools: ToolApiDescription[]): ToolSetApiDescription => ({

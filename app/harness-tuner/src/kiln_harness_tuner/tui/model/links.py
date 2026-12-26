@@ -25,14 +25,14 @@ def compare_url(host: str, project_id: str, task_id: str, rc_ids: Iterable[str])
     return (
         f"{host}/specs/{project_id}/{task_id}/compare"
         f"?models={','.join(quote(m, safe='') for m in models)}"
-        f"&columns={columns}&from=optimize"
+        f"&columns={columns}&from=run_configs"
     )
 
 
 def lineage_url(
     host: str, project_id: str, task_id: str, selected: str | None = None
 ) -> str:
-    """The experiment lineage, with one node selected when `selected` is
+    """Experiment Evolution, with one node selected when `selected` is
     given."""
-    url = f"{host}/optimize/{project_id}/{task_id}/experiment_lineage"
+    url = f"{host}/optimize/{project_id}/{task_id}/experiment_evolution"
     return f"{url}?selected={quote(selected, safe='')}" if selected else url

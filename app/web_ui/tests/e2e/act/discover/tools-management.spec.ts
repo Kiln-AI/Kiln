@@ -54,7 +54,7 @@ test.describe("Tools management", () => {
   - Page heading is "Add Tools"
   - "Suggested Tools" heading visible
   - "Custom Tools" section visible with four items: Search Tools (RAG),
-    Kiln Task as Tool, Remote MCP Servers, Local MCP Servers
+    Kiln Task as Sub-Agent, Remote MCP Servers, Local MCP Servers
   - Breadcrumbs include "Tools"
 
   ## Assertions
@@ -64,7 +64,7 @@ test.describe("Tools management", () => {
   - "Search Tools (RAG)" text is visible.
   - "Remote MCP Servers" text is visible.
   - "Local MCP Servers" text is visible.
-  - "Kiln Task as Tool" text is visible.
+  - "Kiln Task as Sub-Agent" text is visible.
   */
   test("add tools page shows suggested and custom tools", async ({
     page,
@@ -89,7 +89,7 @@ test.describe("Tools management", () => {
     ).toBeVisible()
 
     await expect(page.getByText("Search Tools (RAG)").first()).toBeVisible()
-    await expect(page.getByText("Kiln Task as Tool").first()).toBeVisible()
+    await expect(page.getByText("Kiln Task as Sub-Agent").first()).toBeVisible()
     await expect(page.getByText("Remote MCP Servers").first()).toBeVisible()
     await expect(page.getByText("Local MCP Servers").first()).toBeVisible()
   })

@@ -21,7 +21,7 @@ from kiln_harness_tuner.setup import (
 )
 
 BASE = task_base(PROJECT_ID, TASK_ID)
-RUN_CONFIGS_LINK = f"{HOST}/optimize/{PROJECT_ID}/{TASK_ID}"
+RUN_CONFIGS_LINK = f"{HOST}/run_configs/{PROJECT_ID}/{TASK_ID}"
 EVALS_LINK = f"{HOST}/specs/{PROJECT_ID}/{TASK_ID}"
 TITLE = "Moderate posts isn't ready to tune yet"
 WHY = (

@@ -104,7 +104,10 @@
       section = Section.Generate
     } else if (path_start("/fine_tune", $page.url.pathname)) {
       section = Section.FineTune
-    } else if (path_start("/tools", $page.url.pathname)) {
+    } else if (
+      path_start("/tools", $page.url.pathname) ||
+      path_start("/sub_agents", $page.url.pathname)
+    ) {
       section = Section.Tools
     } else if (path_start("/skills", $page.url.pathname)) {
       section = Section.Skills
@@ -116,7 +119,10 @@
       section = Section.Models
     } else if (path_start("/specs", $page.url.pathname)) {
       section = Section.Specs
-    } else if (path_start("/optimize", $page.url.pathname)) {
+    } else if (
+      path_start("/optimize", $page.url.pathname) ||
+      path_start("/run_configs", $page.url.pathname)
+    ) {
       section = Section.Optimize
     } else if (path_start("/assistant", $page.url.pathname)) {
       section = Section.Assistant
@@ -404,7 +410,7 @@
                 <div class="sidebar-icon">
                   <FinetuneIcon />
                 </div>
-                Fine Tune
+                Fine Tunes
               </a>
             </li>
             <li class="menu-sm menu-nested">

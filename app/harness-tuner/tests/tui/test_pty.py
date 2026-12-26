@@ -84,7 +84,7 @@ def test_the_closing_block_prints_after_the_app_in_the_scrollback(tmp_path):
         f"report: {linked}",
         f"Run folder: {tmp_path / 'run'}",
         "Next steps",
-        " · Visualize Experiment Graph in Kiln: \x1b]8;;http",
+        " · Visualize Experiment Evolution in Kiln: \x1b]8;;http",
         f" · Read Tuning Report: {linked}",
         f"harness-tuner: run finished — report: {report}",
     ]

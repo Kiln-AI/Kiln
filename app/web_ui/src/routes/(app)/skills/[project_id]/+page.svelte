@@ -11,6 +11,7 @@
   import SkillsIcon from "$lib/ui/icons/skills_icon.svelte"
   import TableActionMenu from "$lib/ui/table_action_menu.svelte"
   import { ui_state } from "$lib/stores"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -68,10 +69,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/skills"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     ]}
     action_buttons={!loading && skills.length === 0
       ? []

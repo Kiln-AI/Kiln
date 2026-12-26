@@ -22,4 +22,11 @@
   data-unlisted-labels={JSON.stringify(
     value.map((v) => unlisted_value_label?.(v) ?? null),
   )}
-></div>
+>
+  {#each fancy_select_options as { label, action_label, action_handler }}
+    {#if action_handler}
+      <button aria-label={`${label}: ${action_label}`} on:click={action_handler}
+      ></button>
+    {/if}
+  {/each}
+</div>

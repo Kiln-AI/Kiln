@@ -6,7 +6,7 @@
   export let series: ChartSeries[]
 </script>
 
-<!-- Stands in for the Compare Metrics chart, which draws on a canvas. -->
+<!-- Stands in for the Compare Overview chart, which draws on a canvas. -->
 <div
   data-testid="metrics-stub"
   data-x={chart.x.title}

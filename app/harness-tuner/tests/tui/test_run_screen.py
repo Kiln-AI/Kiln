@@ -458,7 +458,7 @@ async def test_done_mode_shows_the_run_summary_with_its_links():
         await pilot.pause()
         steps = [text(row) for row in section.done.query(".next-step-text")]
         assert steps == [
-            "Visualize Experiment Graph in Kiln ↗",
+            "Visualize Experiment Evolution in Kiln ↗",
             "Compare w1-1 to the starting point in Kiln ↗  You may need to run"
             " evals on the 'test' dataset, which is intentionally withheld from"
             " tuning.",
@@ -488,7 +488,7 @@ async def test_before_the_report_its_step_is_muted_and_with_no_promotion_no_link
         await pilot.pause()
         rows = list(card.query(".next-step-text"))
         assert [text(row) for row in rows] == [
-            "Visualize Experiment Graph in Kiln ↗",
+            "Visualize Experiment Evolution in Kiln ↗",
             "No experiment was promoted, so the starting point stays best.",
             "Read Tuning Report (writing…)",
         ]

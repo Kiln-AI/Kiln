@@ -35,7 +35,7 @@ What next?
 ```
 
 - **One action per link.** `c` opens the task's run configs in Kiln
-  (`http://localhost:8757/optimize/<project_id>/<task_id>`), and `e` its evals
+  (`http://localhost:8757/run_configs/<project_id>/<task_id>`), and `e` its evals
   (`http://localhost:8757/specs/<project_id>/<task_id>`). Each appears only
   when its line does.
 - **`t) Pick a different task`** appears only when you picked the task from a
@@ -832,8 +832,8 @@ included. The panel shows the item in full: what kind of item it is, its
 wave and its parent, its targets, its lever, its spend (and the spending cap
 on its measurement), the planner's whole hypothesis and predicted effect,
 what the build changed, its results on train and on val, and the analyzer's
-findings. A probe shows its question and its evidence. A measurement shows why the planner requested it. Two links open the
-Experiment Graph with the item selected, and Compare its run config with
+findings. A probe shows its question and its evidence. A measurement shows why the planner requested it. Two links open
+Experiment Evolution with the item selected, and Compare its run config with
 its parent's. The panel updates while it is open. Esc, or a click outside
 it, closes it.
 
@@ -843,7 +843,7 @@ it, closes it.
 |---|---|
 | `e` | Once the run has items: opens the list of the tuning's items, newest wave first. ↑↓ and Enter open an item's details panel; Esc goes back. A click on a card opens its panel too. |
 | `c` | Opens Compare in Kiln: Start, Best Confirmed and each Best Unconfirmed run config, side by side. |
-| `g` | Opens the Experiment Graph in Kiln: the run configs of the task and where each came from. |
+| `g` | Opens Experiment Evolution in Kiln: the run configs of the task and where each came from. |
 | `r` | Opens the report. The key shows once the report is written. |
 | `q`, Ctrl-C | Opens the stop dialog, also over a details panel. At the end, `q` or Enter closes the app (in a panel, Esc closes the panel first). |
 
@@ -868,7 +868,7 @@ next steps, each a link:
 
 ```
 Next steps
- · Visualize Experiment Graph in Kiln ↗
+ · Visualize Experiment Evolution in Kiln ↗
  · Compare w2-1 to the starting point in Kiln ↗  You may need to run evals on the 'test' dataset, which is intentionally withheld from tuning.
  · Read Tuning Report ↗
 ```
@@ -902,8 +902,8 @@ report: /Users/you/.kiln_ai/harness_tuner/reports/kiln-harness-tuner-261109-1412
 Run folder: /Users/you/.kiln_ai/harness_tuner/runs/261109-1412
 
 Next steps
- · Visualize Experiment Graph in Kiln: http://localhost:8757/optimize/424242975950/424242783061/experiment_lineage
- · Compare w2-1 to the starting point in Kiln: http://localhost:8757/specs/424242975950/424242783061/compare?models=424242000003,424242002001&columns=2&from=optimize
+ · Visualize Experiment Evolution in Kiln: http://localhost:8757/optimize/424242975950/424242783061/experiment_evolution
+ · Compare w2-1 to the starting point in Kiln: http://localhost:8757/specs/424242975950/424242783061/compare?models=424242000003,424242002001&columns=2&from=run_configs
    You may need to run evals on the 'test' dataset, which is intentionally withheld from tuning.
  · Read Tuning Report: /Users/you/.kiln_ai/harness_tuner/reports/kiln-harness-tuner-261109-1412.md
 harness-tuner: run finished — report: /Users/you/.kiln_ai/harness_tuner/reports/kiln-harness-tuner-261109-1412.md

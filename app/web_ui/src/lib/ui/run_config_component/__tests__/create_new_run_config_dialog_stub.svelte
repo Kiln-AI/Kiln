@@ -7,7 +7,11 @@
     | ((run_config: TaskRunConfig) => void)
     | null = null
 
-  export function show() {}
+  let shown = false
+
+  export function show() {
+    shown = true
+  }
   export function showClone(run_config: TaskRunConfig) {
     void run_config
   }
@@ -21,4 +25,5 @@
   data-project-id={project_id}
   data-task-id={task?.id ?? ""}
   data-has-created-callback={new_run_config_created !== null}
+  data-shown={shown}
 ></div>

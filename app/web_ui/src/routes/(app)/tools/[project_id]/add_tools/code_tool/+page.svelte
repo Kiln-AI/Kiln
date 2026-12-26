@@ -29,6 +29,7 @@
     plainTextParamsSchema,
     resolveStep2Code,
   } from "$lib/utils/code_tool_helpers"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -301,10 +302,7 @@
       title="New Code Tool"
       subtitle="Define the tool's identity and parameters"
       breadcrumbs={[
-        {
-          label: "Optimize",
-          href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-        },
+        run_configs_breadcrumb(project_id, $ui_state.current_task_id),
         {
           label: "Tools",
           href: `/tools/${project_id}`,
@@ -371,10 +369,7 @@
       title="New Code Tool"
       subtitle="Write a tool that invokes a Python function, optionally calling other tools."
       breadcrumbs={[
-        {
-          label: "Optimize",
-          href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-        },
+        run_configs_breadcrumb(project_id, $ui_state.current_task_id),
         {
           label: "Tools",
           href: `/tools/${project_id}`,

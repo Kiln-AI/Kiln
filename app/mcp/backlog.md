@@ -693,7 +693,7 @@ in run configs. `SKILL.md` "Kiln features" now links only `prompt_rewrite.md`, a
 
 Give each UI-first case that creates data an agent path as good as the app's, then drop the case.
 The cases now: the Eval Builder, the Data Guide builder, synthetic data generation (and eval data).
-Not a goal for the analysis views (Compare, Experiment Lineage): their UI stays the best answer.
+Not a goal for the analysis views (Compare, Experiment Evolution): their UI stays the best answer.
 
 ### using_harness_tuner
 

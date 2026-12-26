@@ -132,7 +132,7 @@ afterEach(() => {
 describe("CompareMetricsCard", () => {
   it("starts with the core tag by cost, and counts who isn't shown", () => {
     render_card()
-    expect(screen.getByText("Compare Metrics")).toBeTruthy()
+    expect(screen.getByText("Compare Overview")).toBeTruthy()
     expect(text_of(select("Y Axis"))).toBe("Y Axis: Evals Tagged core")
     expect(text_of(select("X Axis"))).toBe("X Axis: Cost")
     expect(chart()).toMatchObject({

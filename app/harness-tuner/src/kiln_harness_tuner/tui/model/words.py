@@ -359,7 +359,7 @@ LIST_BULLET = " · "
 ARROW = "→"
 # After a train change whose interval crosses zero.
 NOT_CLEAR = "could be noise"
-GRAPH_DETAIL_LINK = "Show in Experiment Graph"
+GRAPH_DETAIL_LINK = "Show in Experiment Evolution"
 COMPARE_PARENT_LINK = "Compare to parent in Kiln"
 QUEUED_STATUS = "Queued: waiting for an agent slot"
 LIVE_STATES = {
@@ -742,7 +742,7 @@ KEPT_START = "no promotion: the starting point stays best"
 
 NEXT_STEPS = "Next steps"
 NEXT_STEP_BULLET = " · "
-GRAPH_STEP = "Visualize Experiment Graph in Kiln"
+GRAPH_STEP = "Visualize Experiment Evolution in Kiln"
 TEST_SPLIT_NOTE = (
     "You may need to run evals on the 'test' dataset, which is intentionally"
     " withheld from tuning."
@@ -807,7 +807,7 @@ EXPERIMENTS = "EXPERIMENTS"
 LOG = "LOG"
 
 COMPARE_LINK = "Compare in Kiln"
-GRAPH_KEY = "Experiment graph"
+GRAPH_KEY = "Experiment Evolution"
 REPORT_LINK = "Report"
 STOP_KEY = "Stop"
 CLOSE_KEY = "Close"

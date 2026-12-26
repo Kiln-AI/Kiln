@@ -5,7 +5,7 @@
   import { createKilnError, KilnError } from "$lib/utils/error_handlers"
   import { onMount } from "svelte"
   import { page } from "$app/stores"
-  import AppPage from "../../../../../app_page.svelte"
+  import AppPage from "../../../../app_page.svelte"
   import FormContainer from "$lib/utils/form_container.svelte"
   import { goto } from "$app/navigation"
   import Output from "$lib/ui/output.svelte"
@@ -14,6 +14,7 @@
     prompts_by_task_composite_id,
   } from "$lib/stores/prompts_store"
   import { agentInfo } from "$lib/agent"
+  import { run_configs_link } from "$lib/utils/link_builder"
 
   interface PromptInfo {
     id: string
@@ -75,7 +76,7 @@
     try {
       save_config_error = null
       await run_config_component?.save_new_run_config()
-      goto(`/optimize/${project_id}/${task_id}`)
+      goto(run_configs_link(project_id, task_id))
     } catch (e) {
       save_config_error = createKilnError(e)
     } finally {

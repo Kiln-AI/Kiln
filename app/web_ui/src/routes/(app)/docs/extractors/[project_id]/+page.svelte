@@ -10,6 +10,7 @@
   import EmptyExtractorsIntro from "./empty_extractors_intro.svelte"
   import { extractorProgressStore } from "$lib/stores/extractor_progress_store"
   import TableExtractorRow from "./table_extractor_row.svelte"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
 
@@ -125,10 +126,7 @@
   subtitle="Extractors convert files like PDFs or images into text your models can use"
   limit_max_width
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Docs & Search",
       href: `/docs/${project_id}`,

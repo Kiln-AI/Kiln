@@ -16,9 +16,11 @@ async function openCompare(
   await page.goto(
     `/specs/${project.id}/${task.id}/compare?models=${runConfigIds.join(",")}`,
   )
-  await expect(page.getByText("Compare Metrics", { exact: true })).toBeVisible({
-    timeout: FIRST_LOAD_TIMEOUT,
-  })
+  await expect(page.getByText("Compare Overview", { exact: true })).toBeVisible(
+    {
+      timeout: FIRST_LOAD_TIMEOUT,
+    },
+  )
 }
 
 async function pick(page: Page, select: string, option: string) {
@@ -202,7 +204,7 @@ test("Compare shows the plain scores when the comparison fails, and Retry recove
   ).toHaveCount(0)
 })
 
-test("Compare Metrics opens on the core evals by cost, and keeps the metrics and scales picked for its axes after a reload", async ({
+test("Compare Overview opens on the core evals by cost, and keeps the metrics and scales picked for its axes after a reload", async ({
   page,
   registeredUser,
   seededProjectWithTask,
@@ -269,7 +271,7 @@ test("Compare Metrics opens on the core evals by cost, and keeps the metrics and
   await expectAllEvalsByLatency()
 })
 
-test("Compare Metrics doesn't change with the run configs picked at the top", async ({
+test("Compare Overview doesn't change with the run configs picked at the top", async ({
   page,
   registeredUser,
   seededProjectWithTask,

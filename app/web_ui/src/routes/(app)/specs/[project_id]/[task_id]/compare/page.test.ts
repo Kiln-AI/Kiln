@@ -259,23 +259,38 @@ afterEach(() => {
 })
 
 describe("Compare +page.svelte", () => {
-  it("opens Experiment Lineage from the header, before anything loads", async () => {
+  it("opens Experiment Evolution from the header, before anything loads", async () => {
     mock_load_task.mockReturnValue(new Promise(() => {}))
     render(Page)
 
-    await fireEvent.click(button("Experiment Lineage"))
+    await fireEvent.click(button("Experiment Evolution"))
     expect(mock_goto).toHaveBeenCalledWith(
-      "/optimize/proj1/task1/experiment_lineage",
+      "/optimize/proj1/task1/experiment_evolution",
     )
   })
 
+  it.each([
+    ["from=run_configs", "Run Configs", "/run_configs/proj1/task1"],
+    ["from=optimize", "Run Configs", "/run_configs/proj1/task1"],
+    ["", "Evals", "/specs/proj1/task1"],
+  ])("goes back to where the link %o came from", async (query, label, href) => {
+    await open_page(query)
+    const breadcrumbs = document.querySelectorAll(".breadcrumbs a")
+    expect(
+      [...breadcrumbs].map((link) => [
+        text_of(link),
+        link.getAttribute("href"),
+      ]),
+    ).toEqual([[label, href]])
+  })
+
   it("starts with the task's default run config as the baseline", async () => {
-    await open_page("from=optimize")
+    await open_page("from=run_configs")
     expect(
       screen.getByRole("listbox", { name: "Baseline" }).textContent,
     ).toContain("Config rc_1")
     expect(url_state()).toEqual({
-      from: "optimize",
+      from: "run_configs",
       columns: "2",
       models: "rc_1,",
     })
@@ -452,7 +467,7 @@ describe("Compare +page.svelte", () => {
     respond[EVALS] = () => ({ error: { message: "No evals" } })
     respond[SPECS] = () => ({ error: { message: "No specs" } })
     await open_page("columns=2&models=rc_1,rc_2&view_tag=core")
-    // Compare Metrics has its own, for the evals.
+    // Compare Overview has its own, for the evals.
     const [retry] = await screen.findAllByRole("button", { name: "Retry" })
     expect(select_text("Evals")).toBe("Evals: Changed")
 
@@ -538,7 +553,7 @@ describe("Compare +page.svelte", () => {
         expect(is_loading()).toBe(true)
         expect(container.querySelectorAll(".loading")).toHaveLength(1)
         expect(screen.queryByRole("table")).toBeNull()
-        expect(screen.queryByText("Compare Metrics")).toBeNull()
+        expect(screen.queryByText("Compare Overview")).toBeNull()
       }
       expect(screen.getByRole("listbox", { name: "Candidate 2" })).toBeTruthy()
       expect(is_inert(baseline())).toBe(true)
@@ -716,11 +731,11 @@ describe("Compare +page.svelte", () => {
     expect(chart_title()).toBeNull()
   })
 
-  describe("the Compare Metrics chart", () => {
+  describe("the Compare Overview chart", () => {
     const metrics = () => ({ ...screen.getByTestId("metrics-stub").dataset })
     async function open_chart(query = "columns=2&models=rc_1,rc_2") {
       await open_page(query)
-      await screen.findByText("Compare Metrics")
+      await screen.findByText("Compare Overview")
       await loaded()
     }
 

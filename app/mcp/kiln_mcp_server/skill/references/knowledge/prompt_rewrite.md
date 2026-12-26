@@ -85,7 +85,7 @@ When the user asks for the task instruction to be changed in place, that is a pr
 
 | Action | How to access |
 |--------|--------------|
-| View/manage prompts | Navigate to the [**View all run configs** page](http://localhost:8757/optimize/{project_id}/{task_id}) → click **Prompts** in sidebar |
+| View/manage prompts | Navigate to the [**View all run configs** page](http://localhost:8757/run_configs/{project_id}/{task_id}) → click **Prompts** in sidebar |
 | Edit base task prompt | Task overview → Prompts → Edit base prompt |
 | Create a new saved prompt | Task overview → Prompts → Create |
 

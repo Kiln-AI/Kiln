@@ -11,24 +11,24 @@ BASE = f"{HOST}/specs/p1/t1/compare"
 
 def test_compare_url_with_one_config_still_has_two_columns():
     assert compare_url(HOST, "p1", "t1", ["rc1"]) == (
-        f"{BASE}?models=rc1&columns=2&from=optimize"
+        f"{BASE}?models=rc1&columns=2&from=run_configs"
     )
 
 
 def test_compare_url_drops_repeats_and_keeps_the_order():
     assert compare_url(HOST, "p1", "t1", ["rc1", "rc2", "rc1", "", "rc3"]) == (
-        f"{BASE}?models=rc1,rc2,rc3&columns=3&from=optimize"
+        f"{BASE}?models=rc1,rc2,rc3&columns=3&from=run_configs"
     )
 
 
 def test_compare_url_keeps_the_first_ten():
     ids = [f"rc{n}" for n in range(11)]
     url = compare_url(HOST, "p1", "t1", ids)
-    assert url == f"{BASE}?models={','.join(ids[:10])}&columns=10&from=optimize"
+    assert url == f"{BASE}?models={','.join(ids[:10])}&columns=10&from=run_configs"
 
 
 def test_lineage_url_with_and_without_a_selection():
-    lineage = f"{HOST}/optimize/p1/t1/experiment_lineage"
+    lineage = f"{HOST}/optimize/p1/t1/experiment_evolution"
     assert lineage_url(HOST, "p1", "t1") == lineage
     assert lineage_url(HOST, "p1", "t1", "rc 7") == f"{lineage}?selected=rc%207"
 

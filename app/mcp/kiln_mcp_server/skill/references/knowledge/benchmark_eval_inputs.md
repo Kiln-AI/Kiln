@@ -79,7 +79,7 @@ Set the `split` query parameter on `score_summary` and `eval_results_summary` to
 | Action | Link |
 |--------|------|
 | Benchmark eval detail / results (usually spec-less → legacy) | `http://localhost:8757/specs/{project_id}/{task_id}/legacy/{eval_id}` |
-| Candidate run config | `http://localhost:8757/optimize/{project_id}/{task_id}/run_config/{rcid}` |
+| Candidate run config | `http://localhost:8757/run_configs/{project_id}/{task_id}/{rcid}` |
 | A driven conversation leaf (tagged `sei_<eval_input_id>`) | `http://localhost:8757/dataset/{project_id}/{task_id}/{run_id}/run` |
 
 ## See also

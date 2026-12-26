@@ -1,28 +1,28 @@
 import { test, expect } from "../../fixtures"
 
-test.describe("Tools - Kiln task tools and servers", () => {
+test.describe("Sub-agents and tool servers", () => {
   /* @act
   ## Goals
-  The Kiln task tools list page shows an empty state when no tools exist,
-  including the title, subtitle, Create New button, and empty-state message.
+  The Sub-Agents page shows an empty state when there are none, including the
+  title, subtitle, Add Sub-Agent button, and empty-state message.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
 
   ## Hints
-  - Route is /tools/{project_id}/kiln_task_tools
-  - Title is "Manage Kiln Tasks as Tools"
-  - Subtitle is "Allow your tasks to call another Kiln task, as a tool call."
-  - Empty state shows "No Kiln Task Tools" heading
-  - "Create New" action button links to add_tools/kiln_task
+  - Route is /sub_agents/{project_id}
+  - Title is "Sub-Agents"
+  - Subtitle is "Tasks that your other tasks can call to do part of the work."
+  - Empty state shows "No Sub-Agents Yet" heading
+  - "Add Sub-Agent" action button links to /sub_agents/{project_id}/add
 
   ## Assertions
-  - Page heading "Manage Kiln Tasks as Tools" is visible.
-  - "No Kiln Task Tools" text is visible.
-  - "Create New" link is visible.
+  - Page heading "Sub-Agents" is visible.
+  - "No Sub-Agents Yet" text is visible.
+  - "Add Sub-Agent" opens the add page.
   */
-  test("kiln task tools list shows empty state", async ({
+  test("sub-agents list shows empty state", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -30,44 +30,45 @@ test.describe("Tools - Kiln task tools and servers", () => {
     void registeredUser
     const { project } = seededProjectWithTask
 
-    await page.goto(`/tools/${project.id}/kiln_task_tools`)
+    await page.goto(`/sub_agents/${project.id}`)
 
     await expect(
       page.getByRole("heading", {
-        name: "Manage Kiln Tasks as Tools",
+        name: "Sub-Agents",
         exact: true,
       }),
     ).toBeVisible()
 
-    await expect(page.getByText("No Kiln Task Tools")).toBeVisible()
+    await expect(page.getByText("No Sub-Agents Yet")).toBeVisible()
 
-    await expect(page.getByRole("button", { name: "Create New" })).toBeVisible()
+    await page.getByRole("button", { name: "Add Sub-Agent" }).click()
+    await expect(page).toHaveURL(`/sub_agents/${project.id}/add`)
   })
 
   /* @act
   ## Goals
-  The add Kiln task tool page loads and shows the form with the task selector
-  and the submit button. The Tool Name and Tool Description fields should
-  appear only after a task is selected.
+  The Add Sub-Agent page loads and shows the form with the task selector and
+  the submit button. The Name and When to Use It fields should appear only
+  after a task is selected.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
 
   ## Hints
-  - Route is /tools/{project_id}/add_tools/kiln_task
-  - Page title is "Create Tool from Kiln Task"
-  - Subtitle is "Allow your tasks to call another Kiln task, as a tool call."
-  - Form has a "Kiln Task" fancy select dropdown
-  - After selecting a task, Tool Name (#task_name) and Tool Description (#task_description) fields appear
-  - Submit button label is "Add"
+  - Route is /sub_agents/{project_id}/add
+  - Page title is "Add Sub-Agent"
+  - Subtitle is "Allow your tasks to call another task, as a sub-agent."
+  - Form has a "Task" fancy select dropdown
+  - After selecting a task, Name (#task_name) and When to Use It (#task_description) fields appear
+  - Submit button label is "Add Sub-Agent"
 
   ## Assertions
-  - Page heading "Create Tool from Kiln Task" is visible.
-  - "Add" submit button is visible.
-  - The Kiln Task label is visible.
+  - Page heading "Add Sub-Agent" is visible.
+  - "Add Sub-Agent" submit button is visible.
+  - The Task label is visible.
   */
-  test("add kiln task tool page loads with form", async ({
+  test("add sub-agent page loads with form", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -75,23 +76,25 @@ test.describe("Tools - Kiln task tools and servers", () => {
     void registeredUser
     const { project } = seededProjectWithTask
 
-    await page.goto(`/tools/${project.id}/add_tools/kiln_task`)
+    await page.goto(`/sub_agents/${project.id}/add`)
 
     await expect(
       page.getByRole("heading", {
-        name: "Create Tool from Kiln Task",
+        name: "Add Sub-Agent",
         exact: true,
       }),
     ).toBeVisible()
 
-    await expect(page.getByText("Kiln Task", { exact: true })).toBeVisible()
+    await expect(page.getByText("Task", { exact: true })).toBeVisible()
 
-    await expect(page.getByRole("button", { name: "Add" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Add Sub-Agent" }),
+    ).toBeVisible()
   })
 
   /* @act
   ## Goals
-  Submitting the add Kiln task tool form without selecting a task shows a
+  Submitting the Add Sub-Agent form without selecting a task shows a
   validation error message.
 
   ## Fixtures
@@ -99,14 +102,14 @@ test.describe("Tools - Kiln task tools and servers", () => {
   - seededProjectWithTask
 
   ## Hints
-  - Route is /tools/{project_id}/add_tools/kiln_task
-  - Click "Add" without selecting a task
+  - Route is /sub_agents/{project_id}/add
+  - Click "Add Sub-Agent" without selecting a task
   - Error message "Please select a task." appears
 
   ## Assertions
-  - After clicking Add with no task selected, "Please select a task." error is visible.
+  - After clicking Add Sub-Agent with no task selected, "Please select a task." error is visible.
   */
-  test("add kiln task tool validates required task", async ({
+  test("add sub-agent validates required task", async ({
     page,
     registeredUser,
     seededProjectWithTask,
@@ -114,44 +117,46 @@ test.describe("Tools - Kiln task tools and servers", () => {
     void registeredUser
     const { project } = seededProjectWithTask
 
-    await page.goto(`/tools/${project.id}/add_tools/kiln_task`)
+    await page.goto(`/sub_agents/${project.id}/add`)
 
-    await expect(page.getByRole("button", { name: "Add" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Add Sub-Agent" }),
+    ).toBeVisible()
 
-    await page.getByRole("button", { name: "Add" }).click()
+    await page.getByRole("button", { name: "Add Sub-Agent" }).click()
 
     await expect(page.getByText("Please select a task.")).toBeVisible()
   })
 
   /* @act
   ## Goals
-  The Kiln task tool detail page loads for an API-seeded tool and shows
+  The sub-agent detail page loads for an API-seeded sub-agent and shows
   tool properties (ID, Tool Name, Tool Description) and task properties.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
-  - apiRequest (to seed a kiln task tool via POST)
+  - apiRequest (to seed a sub-agent via POST)
 
   ## Hints
   - First create a run config via POST /api/projects/{project_id}/tasks/{task_id}/run_configs
-  - Then seed a kiln task tool via POST /api/projects/{project_id}/kiln_task_tool
-  - Route is /tools/{project_id}/kiln_task/{tool_server_id}
-  - Page title is "Kiln Task as Tool"
+  - Then seed a sub-agent via POST /api/projects/{project_id}/kiln_task_tool
+  - Route is /sub_agents/{project_id}/{tool_server_id}
+  - Page title is "Kiln Task as Sub-Agent"
   - Subtitle shows "Name: {tool_name}"
   - Tool Properties section shows ID, Tool Name, Tool Description
   - Task Properties section shows task info
   - "Clone" and "Archive" action buttons are visible
 
   ## Assertions
-  - Page heading "Kiln Task as Tool" is visible.
+  - Page heading "Kiln Task as Sub-Agent" is visible.
   - Tool name is visible in subtitle.
   - "Tool Properties" section heading is visible.
   - "Task Properties" section heading is visible.
   - "Clone" button is visible.
   - "Archive" button is visible.
   */
-  test("kiln task tool detail shows properties", async ({
+  test("sub-agent detail shows properties", async ({
     page,
     apiRequest,
     registeredUser,
@@ -179,7 +184,7 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(rcResp.ok()).toBeTruthy()
     const runConfig = (await rcResp.json()) as { id: string }
 
-    // Create a kiln task tool
+    // Create a sub-agent
     const toolResp = await apiRequest.post(
       `/api/projects/${encodeURIComponent(project.id)}/kiln_task_tool`,
       {
@@ -195,11 +200,11 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(toolResp.ok()).toBeTruthy()
     const tool = (await toolResp.json()) as { id: string }
 
-    await page.goto(`/tools/${project.id}/kiln_task/${tool.id}`)
+    await page.goto(`/sub_agents/${project.id}/${tool.id}`)
 
     await expect(
       page.getByRole("heading", {
-        name: "Kiln Task as Tool",
+        name: "Kiln Task as Sub-Agent",
         exact: true,
       }),
     ).toBeVisible()
@@ -216,30 +221,30 @@ test.describe("Tools - Kiln task tools and servers", () => {
 
   /* @act
   ## Goals
-  Archiving a Kiln task tool on the detail page shows the archived warning
+  Archiving a sub-agent on its page shows the archived warning
   and changes the button to "Unarchive". Unarchiving removes the warning
   and restores the "Archive" button.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
-  - apiRequest (to seed a kiln task tool via POST)
+  - apiRequest (to seed a sub-agent via POST)
 
   ## Hints
-  - Seed a run config and kiln task tool via API
-  - Navigate to /tools/{project_id}/kiln_task/{tool_server_id}
+  - Seed a run config and sub-agent via API
+  - Navigate to /sub_agents/{project_id}/{tool_server_id}
   - Click "Archive" button
-  - Archived state shows warning "This Kiln task tool is archived"
+  - Archived state shows warning "This sub-agent is archived"
   - Button becomes "Unarchive"
   - Click "Unarchive" to restore
 
   ## Assertions
-  - After archiving, "This Kiln task tool is archived" warning is visible.
+  - After archiving, "This sub-agent is archived" warning is visible.
   - "Unarchive" button is visible after archiving.
   - After unarchiving, archived warning is not visible.
   - "Archive" button is visible after unarchiving.
   */
-  test("kiln task tool detail archive and unarchive", async ({
+  test("sub-agent detail archive and unarchive", async ({
     page,
     apiRequest,
     registeredUser,
@@ -267,7 +272,7 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(rcResp.ok()).toBeTruthy()
     const runConfig = (await rcResp.json()) as { id: string }
 
-    // Create a kiln task tool
+    // Create a sub-agent
     const toolResp = await apiRequest.post(
       `/api/projects/${encodeURIComponent(project.id)}/kiln_task_tool`,
       {
@@ -283,58 +288,54 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(toolResp.ok()).toBeTruthy()
     const tool = (await toolResp.json()) as { id: string }
 
-    await page.goto(`/tools/${project.id}/kiln_task/${tool.id}`)
+    await page.goto(`/sub_agents/${project.id}/${tool.id}`)
 
     await expect(
       page.getByRole("heading", {
-        name: "Kiln Task as Tool",
+        name: "Kiln Task as Sub-Agent",
         exact: true,
       }),
     ).toBeVisible()
 
     await page.getByRole("button", { name: "Archive" }).click()
 
-    await expect(
-      page.getByText("This Kiln task tool is archived"),
-    ).toBeVisible()
+    await expect(page.getByText("This sub-agent is archived")).toBeVisible()
 
     await expect(page.getByRole("button", { name: "Unarchive" })).toBeVisible()
 
     await page.getByRole("button", { name: "Unarchive" }).click()
 
-    await expect(
-      page.getByText("This Kiln task tool is archived"),
-    ).not.toBeVisible()
+    await expect(page.getByText("This sub-agent is archived")).not.toBeVisible()
 
     await expect(page.getByRole("button", { name: "Archive" })).toBeVisible()
   })
 
   /* @act
   ## Goals
-  The Kiln task tools list page shows tools in a table after creating one
-  via API, with tool name, description, status columns.
+  The Sub-Agents page shows sub-agents in a table after creating one via API,
+  with name, when to use it, and status columns.
 
   ## Fixtures
   - registeredUser
   - seededProjectWithTask
-  - apiRequest (to seed a kiln task tool)
+  - apiRequest (to seed a sub-agent)
 
   ## Hints
-  - Seed a run config and kiln task tool via API
-  - Route is /tools/{project_id}/kiln_task_tools
-  - Table has columns: Tool Name, Description, Created At, Status
-  - Each row shows the tool server ID under the tool name, since tool names are
+  - Seed a run config and sub-agent via API
+  - Route is /sub_agents/{project_id}
+  - Table has columns: Name, When to Use It, Created At, Status
+  - Each row shows the tool server ID under the name, since names are
     user-typed and two tools can share one
   - Active tool shows "Ready" status
-  - Tool name in table is clickable
+  - Name in table is clickable
 
   ## Assertions
-  - Tool name "list_test_tool" is visible in the table.
+  - Name "list_test_tool" is visible in the table.
   - The seeded tool's tool server ID is visible in its row.
   - "Ready" status indicator is visible.
   - Table column headers are visible.
   */
-  test("kiln task tools list shows seeded tools", async ({
+  test("sub-agents list shows seeded sub-agents", async ({
     page,
     apiRequest,
     registeredUser,
@@ -362,7 +363,7 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(rcResp.ok()).toBeTruthy()
     const runConfig = (await rcResp.json()) as { id: string }
 
-    // Create a kiln task tool
+    // Create a sub-agent
     const toolResp = await apiRequest.post(
       `/api/projects/${encodeURIComponent(project.id)}/kiln_task_tool`,
       {
@@ -378,27 +379,25 @@ test.describe("Tools - Kiln task tools and servers", () => {
     expect(toolResp.ok()).toBeTruthy()
     const tool = (await toolResp.json()) as { id: string }
 
-    await page.goto(`/tools/${project.id}/kiln_task_tools`)
+    await page.goto(`/sub_agents/${project.id}`)
 
     await expect(
       page.getByRole("heading", {
-        name: "Manage Kiln Tasks as Tools",
+        name: "Sub-Agents",
         exact: true,
       }),
     ).toBeVisible()
 
+    await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible()
     await expect(
-      page.getByRole("columnheader", { name: "Tool Name" }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole("columnheader", { name: "Description" }),
+      page.getByRole("columnheader", { name: "When to Use It" }),
     ).toBeVisible()
     await expect(
       page.getByRole("columnheader", { name: "Status" }),
     ).toBeVisible()
 
     await expect(page.getByText("list_test_tool")).toBeVisible()
-    // The tool server ID is what tells two same-named tools apart, so every row
+    // The tool server ID is what tells two same-named sub-agents apart, so every row
     // carries it.
     await expect(page.getByText(tool.id)).toBeVisible()
     await expect(page.getByText("Ready")).toBeVisible()

@@ -36,6 +36,7 @@
     reload_details_after_edit,
     set_openenv_server_archived,
   } from "./openenv_server_detail"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
   import { agentInfo } from "$lib/agent"
 
   $: project_id = $page.params.project_id!
@@ -285,10 +286,7 @@
     title="OpenEnv Server"
     subtitle={`Name: ${openenv_server?.name || ""}`}
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Tools",
         href: `/tools/${project_id}`,

@@ -14,6 +14,7 @@
   import { selected_tool_for_task } from "$lib/stores/tools_store"
   import type { ExternalToolApiDescription } from "$lib/types"
   import posthog from "posthog-js"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
 
   import { agentInfo } from "$lib/agent"
   $: project_id = $page.params.project_id!
@@ -144,10 +145,7 @@
     sub_subtitle="Read the Docs"
     sub_subtitle_link="https://docs.kiln.app/docs/tools-and-mcp/running-tools-as-tasks"
     breadcrumbs={[
-      {
-        label: "Optimize",
-        href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-      },
+      run_configs_breadcrumb(project_id, $ui_state.current_task_id),
       {
         label: "Tools",
         href: `/tools/${project_id}`,

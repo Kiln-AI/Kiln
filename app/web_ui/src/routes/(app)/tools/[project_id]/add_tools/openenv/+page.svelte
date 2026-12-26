@@ -23,6 +23,7 @@
     openenv_server_error,
   } from "$lib/api/openenv_server_api"
   import posthog from "posthog-js"
+  import { run_configs_breadcrumb } from "$lib/utils/link_builder"
   import { agentInfo } from "$lib/agent"
 
   $: project_id = $page.params.project_id!
@@ -65,10 +66,7 @@
   sub_subtitle="Read the Docs"
   sub_subtitle_link={OPENENV_DOCS_URL}
   breadcrumbs={[
-    {
-      label: "Optimize",
-      href: `/optimize/${project_id}/${$ui_state.current_task_id}`,
-    },
+    run_configs_breadcrumb(project_id, $ui_state.current_task_id),
     {
       label: "Tools",
       href: `/tools/${project_id}`,

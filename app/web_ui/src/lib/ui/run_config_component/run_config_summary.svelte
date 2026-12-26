@@ -10,6 +10,7 @@
   import { prompts_by_task_composite_id } from "$lib/stores/prompts_store"
   import { goto } from "$app/navigation"
   import { split_tool_and_skill_ids } from "$lib/stores/tools_store"
+  import { run_config_link } from "$lib/utils/link_builder"
 
   export let project_id: string
   export let task_id: string
@@ -33,7 +34,9 @@
   $: skills_count = skill_ids.length
 
   function openRunConfig() {
-    goto(`/optimize/${project_id}/${task_id}/run_config/${task_run_config.id}`)
+    if (task_run_config.id) {
+      goto(run_config_link(project_id, task_id, task_run_config.id))
+    }
   }
 </script>
 

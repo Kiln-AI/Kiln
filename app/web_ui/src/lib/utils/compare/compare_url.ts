@@ -10,7 +10,7 @@ export type CompareUrlState = EvalsFilter & {
   /** One per column, the baseline first. Null is an empty column. */
   run_config_ids: (string | null)[]
   hidden_eval_ids: string[]
-  /** The Compare Metrics chart's metrics, by key. Null for the default. */
+  /** The Compare Overview chart's metrics, by key. Null for the default. */
   x_axis: string | null
   y_axis: string | null
   /** Whether each axis is set to a log scale. Only x is by default. */

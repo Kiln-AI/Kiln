@@ -7,6 +7,7 @@
     filename_string_validator_default,
     normalize_filename_string,
   } from "$lib/utils/input_validators"
+  import { create_run_config_link } from "$lib/utils/link_builder"
   import { load_task_prompts } from "$lib/stores/prompts_store"
   import { goto } from "$app/navigation"
   import posthog from "posthog-js"
@@ -108,7 +109,7 @@
       complete = true
       if (redirect_from === "optimize") {
         goto(
-          `/optimize/${project_id}/${task_id}/run_config/create?prompt_id=${encodeURIComponent(data.id)}`,
+          create_run_config_link(project_id, task_id, { prompt_id: data.id }),
         )
       } else {
         goto(
