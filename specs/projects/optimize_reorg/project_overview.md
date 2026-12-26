@@ -12,7 +12,8 @@ This project moves pages, changes the sidebar, and changes titles and labels. **
 
 - **Everything keeps working as it does today.** A page, list, form or chart that moves keeps its columns, sorting, options, actions, defaults and states.
 - **The only exceptions are tagged [KNOWN FEATURE CHANGE].** Don't read anything without that tag as a request to change what something does. All of them are listed in one table below. If a change isn't in it, it's out of scope.
-- **When in doubt, keep today's behavior and ask.** That includes anything a comp shows that differs from today. Comps show layout and names, never behavior.
+- **The comps in `comps/new/` are the approved designs.** Build the pages to look like them. They don't approve a change in behavior: only the tag does.
+- **When in doubt, keep today's behavior and ask.**
 - **Don't fix or improve things on the way.** Write the idea down for the owner instead.
 
 This holds for every document and phase plan of this project.
@@ -75,37 +76,61 @@ This holds for every document and phase plan of this project.
 | "Compare Models", the card on Optimize | "Try Other Models" |
 | "Beta", on the Assistant | Removed |
 
-## What gets a new layout
+## Approved designs
 
-- **Run Configs** (`run_configs.webp`): the chart, then the list. The chart is a bit shorter than today, so the list starts on the first screen. "Create Run Config" moves to the top right. There's no Experiment Evolution button. The small text link to it above the list stays.
-- **Optimize** (`optimize.webp`, `optimize_new_task.webp`): Harness Tuner takes the top half. "Manual Tuning" is below it, with today's cards and their score bars. There's no list of run configs.
-- **Add Tools** (`add_tools.webp`): the same choices as today, each shown once, and each opening what it opens today.
-  - Left, all on the first screen: Search Tool (RAG), Code Tool, Kiln Task as Sub-Agent, Remote MCP Server, Local MCP Server, OpenEnv Server.
-  - Right, "Example Tools": Linux Sandbox, Web Search & Scrape, Run Python Code, Memory, Math Tools Demo.
+The owner has approved every design here. Each one names its comp in `comps/new/`.
+
+### Run Configs: `run_configs.webp`
+
+- The chart is at the top, and the list is below it. The chart is a bit shorter than today, so the list starts on the first screen.
+- The chart keeps its default Y axis, the `core` tag. That's a decision: it must be stable, and show what the user cares about, not what has the most results.
+- The list is today's list, with the same columns, sorting, stars, row menu and Compare button. Its title is "All Run Configs".
+- "Create Run Config" moves to the top right. There's no Experiment Evolution button. The small text link to it above the list stays.
+
+### Optimize: `optimize.webp`, `optimize_new_task.webp`
+
+- The top half is Harness Tuner.
+  - Left: what the tuner is, the experiment graphic, and the two grey buttons.
+  - Right: "Ready to Tune", with what the tuner will use, the commands, and "Copy Commands". When something is missing, the steps to set it up show there instead.
+- "Manual Tuning" is below, with one card for each of the seven items nested under Configs. The cards keep their score bars. There's no list of run configs.
+
+### Sub-Agents: `sub_agents.webp`, `add_sub_agent.webp`
+
+- The list has the columns Name, Task, When to Use It, Created At and Status. The ID stays under each name, because names aren't unique. The blue button is "Add Sub-Agent".
+- The add page is today's form, with the new labels. It says "your tasks", not "this task", because a sub-agent belongs to the project and any of its tasks can use it.
+
+### Add Tools: `add_tools.webp`
+
+The same choices as today, each shown once, and each opening what it opens today.
+
+- Left, all on the first screen: "Kiln Tools" (Search Tool (RAG), Code Tool, Kiln Task as Sub-Agent) and "Connect a Server" (Remote MCP Server, Local MCP Server, OpenEnv Server).
+- Right, "Example Tools": Linux Sandbox, Web Search & Scrape, Run Python Code, Memory, Math Tools Demo.
+
+### Assistant: `assistant.webp`, `assistant_signed_out.webp`
+
+- No Beta badge, and the Claude/Codex hint. The side panel shows the same screens.
 
 ## Known feature changes
 
-This is the full list.
+This is the full list. The owner has approved all of them.
 
 | # | Where | [KNOWN FEATURE CHANGE] |
 |---|---|---|
 | 1 | Optimize | **The Harness Tuner section is new.** It says what the tuner is, and shows the commands to install and start it, with this project and task filled in |
-| 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the colors and style of the real Experiment Evolution page |
+| 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the real Experiment Evolution page: small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`) |
 | 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the docs page in a new window; leave a `TODO` for the URL if the page doesn't exist yet. "View Experiment Evolution" shows only when at least one run config has a parent |
-| 4 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
-| 5 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
-| 6 | Sub-Agents | **The list gets a Task column.** The API already returns it. The other columns stay, and so does the ID under each name |
-| 7 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen. The side panel shows the same screens |
+| 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
+| 5 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
+| 6 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
+| 7 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
+| 8 | Sub-Agents | **The list gets a Task column.** The API already returns it |
+| 9 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
 
 ## Not confirmed
 
-The owner hasn't decided these. Until then they are **not** part of the project, and today's behavior stays.
+The owner hasn't decided this. Until then it's **not** part of the project, and today's behavior stays.
 
-- **Scores, cost and latency in the list of run configs.** An earlier comp showed them.
-- **Checkboxes that always show in that list.** Today the Compare button turns them on.
-- **Setup steps on Optimize for a task that isn't ready to tune.** `optimize_new_task.webp` shows them.
 - **"Add Tools" and "Add Sub-Agents" under Manual Tuning open their pages in Kiln.** Today they open the docs site.
-- **Hiding an eval on Compare no longer affects the chart.** It does today. After the move, the chart isn't on that page.
 
 ## Queue, for later in the spec
 
@@ -115,6 +140,7 @@ The owner hasn't decided these. Until then they are **not** part of the project,
 
 - **A Home page.** It's the next project, see `home_page_ideas.md`.
 - Running or watching Harness Tuner from the app.
+- Scores, cost and latency in the list of run configs, and checkboxes that always show there. The owner decided to leave both out.
 - Showing eval cases in Dataset.
 - What Compare shows when it's opened without a selection.
 - What happens after you add a sub-agent.
@@ -142,6 +168,6 @@ The Compare Metrics chart hasn't been released yet. If it moves before the next 
 |---|---|
 | `visual_review.md` | What a person must look at before this ships |
 | `home_page_ideas.md` | Notes for the Home page, a later project |
-| `comps/new/` | Layout and names of the new pages. They still show a Home item, which isn't part of this project. The list of run configs is cut out of `run_configs.webp`, because it moves as it is today |
+| `comps/new/` | The approved designs |
 | `comps/today/` | Optimize, Evals and Compare before this project |
 | `comps/explored/` | An earlier idea for the Optimize homepage. Not chosen |

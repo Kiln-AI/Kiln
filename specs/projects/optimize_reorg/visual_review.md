@@ -17,7 +17,10 @@ The real changes that are easy to forget. A person looks at each one in the fina
 - [ ] Run Configs, with fewer than two scored run configs: "Create an eval" in place of the chart
 - [ ] Compare, without the chart
 - [ ] Optimize, for a task that's ready to tune
-- [ ] Optimize, for a new task
+- [ ] Optimize, for a new task: **no run config and no eval**, so both setup steps show
+- [ ] Optimize, with a run config but **no eval with a judge**, so only that step is left
+- [ ] Optimize, with an eval but **no run config**, so only that step is left
+- [ ] Optimize, when no run config has a parent: "View Experiment Evolution" is hidden
 - [ ] The experiment graphic, next to the real Experiment Evolution page: same colors and style, and good enough to ship
 - [ ] Sub-Agents: the list, the empty list, and the add page
 - [ ] Add Tools, on a laptop screen and in a narrow window
