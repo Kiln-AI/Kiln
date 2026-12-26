@@ -1,15 +1,12 @@
 ---
-status: draft
+status: complete
 ---
 
 # UI Design: Optimize Reorganization
 
 What each page looks like. The comps in `comps/new/` are the reference. The states and texts are in `functional_spec.md`.
 
-| Comp | Status |
-|---|---|
-| `run_configs`, `optimize`, `optimize_new_task`, `sub_agents`, `add_sub_agent`, `add_tools`, `assistant`, `assistant_signed_out` | Approved by the owner |
-| `narrow_sidebar`, `run_configs_no_scores`, `dataset` | New in this step. They draw what was already agreed, but the owner hasn't seen them |
+The owner has approved all of them: `run_configs`, `run_configs_no_scores`, `optimize`, `optimize_new_task`, `sub_agents`, `add_sub_agent`, `add_tools`, `dataset`, `assistant`, `assistant_signed_out` and `narrow_sidebar`.
 
 Two known differences from the comps: they leave out the first breadcrumb ("Run Configs"), and the open Assistant panel in `narrow_sidebar` is missing the Claude/Codex hint.
 
@@ -35,7 +32,7 @@ Two known differences from the comps: they leave out the first breadcrumb ("Run 
 
 - Header: title, "Every way you've set up this task: its prompt, model, tools and skills.", "Read the Docs", and the blue "Create Run Config".
 - The chart's card, then the list, 24px apart. The chart's plot is 330px tall, so the list's title shows at 1440×900.
-- Without scores, the banner that Evals uses today takes the card's place, with a drawing of a stepped line in the same blue.
+- Without scores, the banner that Evals uses today takes the card's place, with the same chart drawing.
 
 ## Optimize
 
@@ -89,15 +86,15 @@ After the move, the word "Compare" isn't in the sidebar. So these ways in have t
 
 **What changed the question:** the banner on Evals draws the Pareto chart, and today it opens the page that has it. After the move, it opens Compare without the chart, with one run config and an empty picker. That's the weakest state of the page, and it's not what the picture promises.
 
+The owner chose **A**.
+
 | Option | What it is | For | Against |
 |---|---|---|---|
 | **A. Point the banner at Run Configs** (`comps/compare_options/a_evals_banner.webp`) | The banner looks the same. It opens the page with the chart and the list, and Compare is one click further | The picture matches the page. People pick run configs first, so Compare opens with something to compare. The smallest change | One more click for someone who wants the table |
 | **B. A button in the header of Evals** (`b_header_button.webp`) | "Compare Run Configs" next to "Create Eval", and no banner | The evals list starts higher. Same place on every page | Easier to miss than a banner. Opens the same weak state unless it also goes to Run Configs |
 | **C. Tabs on Run Configs** (`c_tabs.webp`) | "Overview" and "Detailed Comparison" side by side | Both compare views in one place. The most visible | Moves Compare itself, with its path, breadcrumb and links. More than a re-org should do now |
 
-**Recommendation: A.** It's one link, and it removes the weak landing. C is where I'd go later if people still don't find the detailed view.
-
-A changes where a link goes, so it needs the owner's yes. Until then the banner keeps opening Compare.
+A is one link, and it removes the weak landing. C is worth another look if people still don't find the detailed view.
 
 ## House controls
 

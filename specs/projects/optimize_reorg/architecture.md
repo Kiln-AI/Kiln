@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 ---
 
 # Architecture: Optimize Reorganization
@@ -135,6 +135,10 @@ After the first load, a retry or a new run config doesn't bring the first line b
 
 `retry_scores` moves from Compare's folder to `lib/stores/retry_scores.ts`, because both pages use it.
 
+## Evals
+
+The banner's `href` becomes `run_configs_link(project_id, task_id)`. Its chart drawing moves from the page into `lib/ui/icons/compare_chart_icon.svelte`, because the banner on Run Configs uses the same one.
+
 ## Compare
 
 Remove the card and its data. Everything else stays, including two things that look removable:
@@ -179,7 +183,7 @@ export function tuner_readiness(
 
 **The graphic** uses the graph page's own parts, so it can't drift from it: `LineageGlyph` draws the squares, `join_edge_paths` the curves, and `CHANGE_KIND_COLORS` the colors. `lineage_glyph.svelte` moves to `lib/components/lineage/`, because two pages use it. The positions are a fixed list in the file. It's an inline SVG with `role="img"` and one label.
 
-**The docs link** is a constant with a `TODO` until the page exists. CI doesn't let a `TODO` reach `main`, so the URL is needed before the merge.
+**The docs link** is a constant with the README's URL (`https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md`) and a `TODO` comment to change it once there's a docs page. The Debug Detector check fails on a `TODO`, so it has to be settled before the merge: put in the docs page's URL, or take the comment out.
 
 ## Sub-Agents, Add Tools, Dataset, Assistant
 
@@ -227,6 +231,7 @@ Follow the `knowledge-maintenance` skill. 14 files under `references/knowledge/`
 | `tuner_readiness` | Default, deleted default, newest, none. Active, inactive and spec-less evals. No judge. Not loaded |
 | `tuner_commands` | Plain ID, space, `;`, `'` |
 | Tuner card | Each state's title, steps and buttons. Copy works, and copy refused |
+| Evals | The banner opens Run Configs |
 | Optimize | "View Experiment Evolution" with and without a parent. Where each of the seven cards goes |
 | Add Tools | Every choice once, and where each goes |
 | Assistant | The hint on both screens, on the page and in the side panel. No Beta badge |

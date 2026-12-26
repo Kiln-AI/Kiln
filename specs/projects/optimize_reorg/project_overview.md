@@ -57,7 +57,7 @@ This holds for every document and phase plan of this project.
 | Synthetic Data | Sidebar, under Optimize | A button at the top of Dataset |
 
 - **Sub-agents also stay in the Tools list and on Add Tools**, as today. Those entries open the Sub-Agents pages.
-- **Compare keeps everything else**: its filters, radar chart and table. The Compare banner stays on Evals only.
+- **Compare keeps everything else**: its filters, radar chart and table. The Compare banner stays on Evals only, and opens Run Configs (feature change 11).
 - **Paths move to match, and every old path redirects** to its new one, for good. A redirect keeps the query string. Old links live on in chats, reports, bookmarks and older Harness Tuner versions. Pages whose path is already at the top level (such as `/prompts`) keep it, and so does Compare.
 - **Breadcrumbs match the sidebar.** About 40 pages start with "Optimize" today. They start with "Run Configs" instead, the name of the page that Configs opens.
 
@@ -118,18 +118,19 @@ This is the full list. The owner has approved all of them.
 |---|---|---|
 | 1 | Optimize | **The Harness Tuner section is new.** It says what the tuner is, and shows the commands to install and start it, with this project and task filled in |
 | 2 | Optimize | **A graphic of an experiment graph**, in that section. The one in the comps is a placeholder. We expect higher quality, and a close match to the real Experiment Evolution page: small squares, colored by what changed (`CHANGE_KIND_COLORS` in `lib/utils/lineage/lineage_glyph.ts`) |
-| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the docs page in a new window; leave a `TODO` for the URL if the page doesn't exist yet. "View Experiment Evolution" shows only when at least one run config has a parent |
+| 3 | Optimize | **Two grey buttons**, in that section. "Docs & Demo" opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md) in a new window for now, with a `TODO` in the code to change it once there's a docs page. "View Experiment Evolution" shows only when at least one run config has a parent |
 | 4 | Optimize | **Setup steps for a task that isn't ready to tune.** Harness Tuner needs a run config, and an active eval with a judge. When one is missing, the section shows both as steps, with a button on each missing one, in place of the commands. Older versions of Harness Tuner send people here to create a run config |
 | 5 | Optimize | **"Add Tools" and "Add Sub-Agents" under Manual Tuning open the Tools and Sub-Agents pages in Kiln.** Today they open the docs site. The other five cards keep today's links |
-| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place |
+| 6 | Run Configs | **The chart is hidden until two run configs have scores.** "Create an eval" shows in its place, with the chart drawing that the banner on Evals uses |
 | 7 | Run Configs | **Up to 10 run configs can be selected to compare**, not 6. Compare already takes 10 |
 | 8 | Compare | **Hiding an eval no longer affects the chart.** It does today, while both are on one page |
 | 9 | Sub-Agents | **The list gets a Task column.** The API already returns it |
 | 10 | Assistant | **A hint: "Or connect Claude/Codex to Kiln"**, which links to Settings → Connect Your Agent. It's on the welcome screen and the login screen |
+| 11 | Evals | **The Compare banner opens Run Configs**, not Compare. It draws the chart, and that's where the chart is now. Its look and text stay |
 
-## Waiting for the owner
+## How people reach Compare
 
-- **How people reach Compare.** The design sprint is done: three options and a recommendation are at the end of `ui_design.md`, and the owner picks one. Until then it's the button on the list, the link on the chart, and the banner on Evals. Compare's breadcrumb says Run Configs or Evals, depending on where you came from.
+From the Compare button on the list of run configs, the link on the chart, and the banner on Evals, which opens Run Configs. The design sprint at the end of `ui_design.md` has the options that were considered. Compare's breadcrumb says Run Configs or Evals, depending on where you came from.
 
 ## Out of scope
 
@@ -163,7 +164,7 @@ The Compare Metrics chart hasn't been released yet. If it moves before the next 
 |---|---|
 | `visual_review.md` | What a person must look at before this ships |
 | `home_page_ideas.md` | Notes for the Home page, a later project |
-| `comps/new/` | The approved designs. `ui_design.md` says which three are new and not approved yet |
+| `comps/new/` | The approved designs |
 | `comps/compare_options/` | The options from the design sprint |
 | `comps/today/` | Optimize, Evals and Compare before this project |
 | `comps/explored/` | An earlier idea for the Optimize homepage. Not chosen |

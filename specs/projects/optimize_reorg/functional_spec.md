@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 ---
 
 # Functional Spec: Optimize Reorganization
@@ -89,8 +89,8 @@ The chosen axes and scales stay in the page's URL, with the same parameter names
 |---|---|
 | Scores are loading | The chart's card with its spinner, as today |
 | Evals, specs or any run config's scores didn't load | The chart's card with its errors and Retry, as today |
-| Fewer than two run configs have an eval score, and the task has no evals | A card: "Create an eval, and score at least two run configs with it. Then you can see here which one is best." Its button, "Create an Eval", opens the Create Eval page |
-| Fewer than two run configs have an eval score, and the task has evals | The same card: "Score at least two run configs with an eval. Then you can see here which one is best." Its button, "Open Evals", opens Evals |
+| Fewer than two run configs have an eval score, and the task has no evals | A card: "Create an eval, and score at least two run configs with it to start comparing." Its button, "Create an Eval", opens the Create Eval page |
+| Fewer than two run configs have an eval score, and the task has evals | The same card: "Score at least two run configs with an eval to start comparing." Its button, "Open Evals", opens Evals |
 | Two or more run configs have an eval score | The chart |
 
 A score counts once the eval has run on all its cases, as in the chart today. Cost and latency alone don't count. The two run configs don't need a score on the same eval: the chart already explains when the chosen axes have nothing to show.
@@ -98,6 +98,10 @@ A score counts once the eval has run on all its cases, as in the chart today. Co
 ### Compare
 
 Today's page without the chart. The filters, radar chart, table, dialogs, and what shows with no selection don't change. Its header button is now "Experiment Evolution".
+
+### Evals
+
+**[KNOWN FEATURE CHANGE 11]** The Compare banner opens Run Configs, not Compare. Its look and text stay.
 
 ### Optimize
 
@@ -107,7 +111,7 @@ Title "Optimize", subtitle "Make your agent better, cheaper or faster."
 
 - "Kiln Harness Tuner", and "Improves your agent for you. It tunes tools, prompts, skills, model and settings together, and checks each change against your evals."
 - The experiment graphic. It's a picture, not a control.
-- "Docs & Demo": opens the docs page in a new window.
+- "Docs & Demo": opens the [Harness Tuner README](https://github.com/Kiln-AI/Kiln/blob/main/app/harness-tuner/README.md) in a new window, until there's a docs page.
 - "View Experiment Evolution": shows only when at least one run config of the task has a parent that Experiment Evolution would draw a line to. So it never opens an empty page.
 
 Right side, by what Harness Tuner needs:
